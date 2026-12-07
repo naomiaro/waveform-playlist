@@ -1,0 +1,11 @@
+---
+'@waveform-playlist/browser': major
+---
+
+`loadWaveformData`, `loadPeaksFromWaveformData` and `getWaveformDataMetadata` fail a peaks file that stops arriving (#1074): no response, or no new bytes, for 30 seconds rejects with an `Error` named `'TimeoutError'`. Before, a request that hung left the app's "Loading…" for ever. `WaveformDataLoadOptions` takes `stallTimeout` (milliseconds; `Infinity` for the old wait) beside `signal`.
+
+- A response that is not ok rejects with `Failed to fetch <url>: <status> <statusText>` (it was `Failed to fetch waveform data: <statusText>`, often empty on HTTP/2). The URL is named without its query string, fragment or credentials.
+- A JSON peaks file that is not an object (an array, `null`) rejects with an `Error` naming the file.
+- `fetch` receives a signal of the loader's own that follows yours, not yours.
+
+See the upgrade guide.
