@@ -39,9 +39,11 @@
  * "100.2"-style beats at bar 100. Run with the estimate held at its 16 px
  * value (the served code rewritten so the root font reads 16), every
  * long-label test fails, counting overlapping pairs among all drawn labels:
- * dawcore hours 36, dawcore bar 1000 at 80 ticks per pixel 57, React bar 100
- * at 100 BPM and 512 samples per pixel 28, React bar 1000 at 108 BPM and 2048
- * samples per pixel 34. With the real estimate each has none.
+ * dawcore hours 36, dawcore bar 1000 at 12 px a beat (80 ticks per pixel at
+ * ppqn 960) 57, React bar 100 at 100 BPM and 512 samples per pixel 28, React
+ * bar 1000 at 108 BPM and 2048 samples per pixel 34. With the real estimate
+ * each has none. The dawcore bar-1000 zoom and scroll are derived from the
+ * editor's ppqn, which the adapter can replace.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -62,6 +64,9 @@ const FORCED_CHANNEL_TOLERANCE = 8;
 const HOURS_PIXELS_PER_SECOND = 0.08;
 /** A dawcore label at the 32 px root: 0.7rem. */
 const LARGE_DAWCORE_LABEL = '22.4px';
+/** The dawcore bar of four digits the 200 % test scrolls to, and its zoom: 12 px a beat. */
+const LONG_BAR = 1000;
+const LONG_BAR_PIXELS_PER_BEAT = 12;
 
 type Surface = 'react' | 'dawcore';
 type Tier = 'major' | 'minor' | 'minorMinor';
@@ -443,6 +448,15 @@ async function scrollTimeline(page: Page, surface: Surface, target: number) {
   expect(Math.abs(reached - target), `scrolled to ${target} px`).toBeLessThan(2);
 }
 
+/** The lowest bar number wholly inside the visible part of the ruler, or Infinity with none. */
+async function firstBarOnScreen(page: Page): Promise<number> {
+  const { labels, clip } = await rulerGeometry(page, 'dawcore');
+  const shown = labels
+    .filter((l) => l.x >= clip.x && l.x + l.width <= clip.x + clip.width && /^\d+$/.test(l.text))
+    .map((l) => Number(l.text));
+  return Math.min(...shown);
+}
+
 /** The pixel where a bar starts in the React timeline, from the bar numbers the ruler shows now. */
 async function barPixel(page: Page, bar: number): Promise<number> {
   const { labels, originX } = await rulerGeometry(page, 'react');
@@ -718,18 +732,30 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
   test('labels do not overlap at 200 % text size at four-digit bars', async ({ page }) => {
     await openDawcore(page, 'beats-grid.html');
     await page.addStyleTag({ content: LARGE_ROOT_FONT });
-    // 80 ticks per pixel (12 px a beat at 960 ticks a beat), at bar 1000.
-    await setEditor(page, { scaleMode: 'beats', ticksPerPixel: 80 });
-    await scrollTimeline(page, 'dawcore', 48_000);
-    await expect
-      .poll(async () =>
-        (await rulerGeometry(page, 'dawcore')).labels.some((l) => /^\d{4}$/.test(l.text))
-      )
-      .toBe(true);
+    // 12 px a beat, from the editor's ppqn (the adapter's replaces the
+    // page's), scrolled to the start of bar 1000.
+    const { ppqn, timeSignature } = await page.evaluate(() => {
+      const editor = document.querySelector('daw-editor') as unknown as {
+        ppqn: number;
+        timeSignature: [number, number];
+      };
+      return { ppqn: editor.ppqn, timeSignature: editor.timeSignature };
+    });
+    const ticksPerPixel = ppqn / LONG_BAR_PIXELS_PER_BEAT;
+    const [beats, unit] = timeSignature;
+    const barPixels = (beats * (4 / unit) * ppqn) / ticksPerPixel;
+    await setEditor(page, { scaleMode: 'beats', ticksPerPixel });
+    await scrollTimeline(page, 'dawcore', Math.round((LONG_BAR - 1) * barPixels));
+    // The state meant: the first bar labelled on screen is bar 1000, or
+    // 1001 where the ruler labels every other bar.
+    await expect.poll(() => firstBarOnScreen(page)).toBeGreaterThanOrEqual(LONG_BAR);
+    expect(await firstBarOnScreen(page), 'the first bar labelled on screen').toBeLessThanOrEqual(
+      LONG_BAR + 1
+    );
     await expectNoLabelOverlap(
       page,
       'dawcore',
-      'dawcore beats, 80 ticks per pixel, bar 1000',
+      `dawcore beats, ${ticksPerPixel} ticks per pixel (ppqn ${ppqn}), bar ${LONG_BAR}`,
       LARGE_DAWCORE_LABEL
     );
   });
