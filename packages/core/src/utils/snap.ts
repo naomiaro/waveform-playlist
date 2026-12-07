@@ -1,5 +1,7 @@
-import { PPQN, samplesToTicks, ticksToSamples } from './beatsAndBars';
-import { snapTickToGrid, type MeterEntry, type SnapTo } from './musicalTicks';
+import { PPQN, samplesToTicks, ticksPerBar, ticksPerBeat, ticksToSamples } from './beatsAndBars';
+import { beatRulerSteps } from './beatRuler';
+import { meterSegmentsInRange, snapTickToGrid, type MeterEntry, type SnapTo } from './musicalTicks';
+import { isMusicalSnap } from './snapValues';
 import type { RulerStep } from './timeRuler';
 import { rulerTickSample, stepHasWholeSamples } from './rulerTickSample';
 
@@ -59,4 +61,57 @@ export function snapSampleToBeats(
   return (
     ticksToSamples(snapTickToGrid(ticks, snapTo, meterEntries, ppqn), bpm, sampleRate, ppqn) + 0
   );
+}
+
+/** The musical grid of a position in ticks: its meters, resolution and zoom. */
+export interface TickSnapGrid {
+  meterEntries: readonly MeterEntry[];
+  ppqn: number;
+  /** The beats ruler's zoom, for `'smart'`. */
+  ticksPerPixel: number;
+}
+
+/** The nearer of two grid lines; an exact tie goes to the later one. */
+function nearer(tick: number, previous: number, next: number): number {
+  return tick - previous < next - tick ? previous : next;
+}
+
+/**
+ * The tick of the beats ruler nearest to `tick`, at the step that ruler draws
+ * at `ticksPerPixel` in the meter segment holding `tick` (`beatRulerSteps`).
+ * A step within a bar restarts at each bar line; a step of whole bars counts
+ * from the segment's first bar, as the ruler draws them. Unchanged when the
+ * ruler draws no step there.
+ */
+function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number {
+  const { ppqn, ticksPerPixel } = grid;
+  if (!positive(ticksPerPixel) || !positive(ppqn)) return tick;
+  const segment = meterSegmentsInRange(grid.meterEntries, tick, tick + 1)[0];
+  if (!segment) return tick;
+  const meter: [number, number] = [segment.meter.numerator, segment.meter.denominator];
+  const beatTicks = ticksPerBeat(meter, ppqn);
+  const steps = beatRulerSteps(beatTicks / ticksPerPixel, segment.meter.numerator);
+  if (!steps) return tick;
+  const step = steps.stepBeats * beatTicks;
+  const bar = ticksPerBar(meter, ppqn);
+  if (step <= bar) {
+    const barStart = segment.start + Math.floor((tick - segment.start) / bar) * bar;
+    const previous = barStart + Math.floor((tick - barStart) / step) * step;
+    return nearer(tick, previous, Math.min(previous + step, barStart + bar, segment.end));
+  }
+  const previous = segment.start + Math.floor((tick - segment.start) / step) * step;
+  return nearer(tick, previous, Math.min(previous + step, segment.end));
+}
+
+/**
+ * Snap a position in ticks: a musical value on its grid (`snapTickToGrid`),
+ * `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
+ * other value (`'off'`, a time value, a string that is not a `SnapTo`), or a
+ * zoom at which the ruler draws no step, returns `tick` unchanged. The result
+ * is not rounded to a whole tick; a zero result is `+0`.
+ */
+export function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number {
+  if (snapTo === 'smart') return snapTickToBeatRuler(tick, grid) + 0;
+  if (!isMusicalSnap(snapTo)) return tick;
+  return snapTickToGrid(tick, snapTo, [...grid.meterEntries], grid.ppqn) + 0;
 }

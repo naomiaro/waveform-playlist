@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { snapSampleToStep, snapSampleToBeats } from '../utils/snap';
+import { snapSampleToStep, snapSampleToBeats, snapTick } from '../utils/snap';
+import { computeMusicalTicks, type MeterEntry } from '../utils/musicalTicks';
 import {
   samplesToTicks,
   ticksToSamples,
@@ -191,5 +192,89 @@ describe('snapSampleToBeats', () => {
         }
       }
     });
+  });
+});
+
+function mulberry32(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('snapTick', () => {
+  const grid = (ticksPerPixel: number, meterEntries: MeterEntry[] = []) => ({
+    meterEntries,
+    ppqn: 960,
+    ticksPerPixel,
+  });
+
+  it('smart takes the beats ruler step: 1/32 of a beat at 1000 px a beat', () => {
+    expect(snapTick(44, 'smart', grid(0.96))).toBe(30);
+  });
+
+  it('smart takes groups of bars when zoomed far out (16 bars at 0.3 px a beat)', () => {
+    expect(snapTick(40000, 'smart', grid(3200))).toBe(61440);
+  });
+
+  it('musical values go through snapTickToGrid', () => {
+    expect(snapTick(1000, 'beat', grid(10))).toBe(960);
+  });
+
+  it('leaves the tick for a value that does not snap in ticks, or no ruler step', () => {
+    expect(snapTick(1000, 'centisecond', grid(10))).toBe(1000);
+    expect(snapTick(1000, 'off', grid(10))).toBe(1000);
+    expect(snapTick(1000, 'nope' as never, grid(10))).toBe(1000);
+    expect(snapTick(1000, 'smart', grid(NaN))).toBe(1000);
+  });
+
+  it('smart lands on the nearest drawn tick', () => {
+    const meters: MeterEntry[][] = [
+      [{ tick: 0, numerator: 4, denominator: 4 }],
+      [{ tick: 0, numerator: 3, denominator: 4 }],
+      [{ tick: 0, numerator: 7, denominator: 8 }],
+      [{ tick: 0, numerator: 5, denominator: 4 }],
+      [{ tick: 0, numerator: 6, denominator: 8 }],
+    ];
+    const pixelsPerBeatList = [0.05, 0.3, 1, 3, 7, 13, 50, 100, 300, 600, 1000];
+    const random = mulberry32(1139);
+    let checked = 0;
+    for (const ppqn of [960, 192]) {
+      // 4/4 for four bars, then 7/8
+      const map: MeterEntry[] = [
+        { tick: 0, numerator: 4, denominator: 4 },
+        { tick: 16 * ppqn, numerator: 7, denominator: 8 },
+      ];
+      for (const meterEntries of [...meters, map]) {
+        for (const pixelsPerBeat of pixelsPerBeatList) {
+          // pixels per quarter note: the zoom is the same for every segment
+          const ticksPerPixel = ppqn / pixelsPerBeat;
+          for (let i = 0; i < 200; i++) {
+            const input = random() * 64 * ppqn * (1 + 1 / pixelsPerBeat);
+            const snapped = snapTick(input, 'smart', { meterEntries, ppqn, ticksPerPixel });
+            const inputPx = input / ticksPerPixel;
+            const { ticks } = computeMusicalTicks({
+              meterEntries,
+              ticksPerPixel,
+              startPixel: Math.max(0, Math.floor(inputPx) - 3000),
+              endPixel: Math.floor(inputPx) + 3000,
+              ppqn,
+            });
+            const drawn = ticks.map((tick) => tick.pixel);
+            const px = Math.round(snapped / ticksPerPixel);
+            const nearest = Math.min(...drawn.map((d) => Math.abs(d - inputPx)));
+            const context = { ppqn, meterEntries, pixelsPerBeat, input, snapped };
+            expect(drawn, JSON.stringify(context)).toContain(px);
+            expect(Math.abs(px - inputPx), JSON.stringify(context)).toBeLessThanOrEqual(
+              nearest + 1
+            );
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBe(2 * 6 * 11 * 200);
   });
 });
