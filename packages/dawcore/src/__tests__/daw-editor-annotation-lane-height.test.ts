@@ -28,6 +28,7 @@ beforeEach(() => {
     beginPath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
+    setLineDash: vi.fn(),
     stroke: vi.fn(),
     fill: vi.fn(),
     fillText: vi.fn(),

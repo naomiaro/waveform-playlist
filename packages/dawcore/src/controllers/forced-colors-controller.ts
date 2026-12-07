@@ -1,6 +1,10 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 
-const FORCED_COLORS_QUERY = '(forced-colors: active)';
+/** A Lit element: its `requestUpdate` takes the changed name and old value. */
+type Host = ReactiveControllerHost & {
+  requestUpdate(name?: PropertyKey, oldValue?: unknown): void;
+};
 
 function mediaQuery(): MediaQueryList | null {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -12,16 +16,19 @@ function mediaQuery(): MediaQueryList | null {
  * Re-renders its host when forced colours (a high-contrast theme) turn on or
  * off. The browser forces the colours of elements, not what a canvas draws: a
  * host that draws on a canvas reads `active` and draws in a system colour
- * (`CanvasText`) while it is true.
+ * (core's `FORCED_SYSTEM_COLORS`) while it is true. The change reaches
+ * `willUpdate` / `updated` as the changed property `forcedColors` (not a
+ * declared property: forced colours are the page's, not an option of the
+ * element), so a host that redraws only what changed can redraw everything.
  */
 export class ForcedColorsController implements ReactiveController {
-  private host: ReactiveControllerHost;
+  private host: Host;
   private query: MediaQueryList | null = null;
   /** The state the host last rendered for. */
   private last = this.active;
   private readonly onChange = () => this.follow();
 
-  constructor(host: ReactiveControllerHost) {
+  constructor(host: Host) {
     this.host = host;
     host.addController(this);
   }
@@ -39,8 +46,9 @@ export class ForcedColorsController implements ReactiveController {
   }
 
   private follow(): void {
+    const previous = this.last;
     this.last = this.active;
-    this.host.requestUpdate();
+    this.host.requestUpdate('forcedColors', previous);
   }
 
   hostDisconnected(): void {

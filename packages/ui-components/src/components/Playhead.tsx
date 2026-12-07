@@ -1,5 +1,17 @@
 import React, { useRef, useEffect } from 'react';
-import styled from 'styled-components';
+import styled, { css } from 'styled-components';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+
+/**
+ * Forced colours force a background to the page colour, which hid the line:
+ * there it takes a system colour (#1140).
+ */
+const forcedPlayheadFill = css`
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    background: ${FORCED_SYSTEM_COLORS.playhead};
+  }
+`;
 
 interface PlayheadLineProps {
   readonly $position: number;
@@ -20,10 +32,12 @@ const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
   z-index: 100; /* Above clips (10), fades (50) and the selection (60) beside it; the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
+  ${forcedPlayheadFill}
 `;
 
 /**
- * Props passed to the default playhead component or custom render function.
+ * Props passed to a `renderPlayhead` function (and taken by `Playhead` and
+ * `PlayheadWithMarker`).
  * The same six under `WebAudioProvider` and
  * `MediaElementProvider`. The raw playback position is not a prop: a playhead
  * that needs it calls `usePlaybackRefs()` from `@waveform-playlist/browser`
@@ -63,8 +77,10 @@ export interface PlayheadProps {
 export type RenderPlayheadFunction = (props: PlayheadProps) => React.ReactNode;
 
 /**
- * Default playhead component - a simple vertical line.
- * Uses GPU-accelerated transform for smooth animation.
+ * A 2 px vertical line at `position`, for `renderPlayhead`. Not the playhead
+ * `<WaveformPlayhead>` draws without `renderPlayhead`: that is browser's own
+ * line, `progressBarWidth` wide and moved by the provider's animation loop.
+ * Uses a transform for the position.
  */
 export const Playhead: React.FC<PlayheadProps> = ({ position, color = '#ff0000' }) => {
   return <PlayheadLine $position={position} $color={color} />;
@@ -91,6 +107,11 @@ const MarkerTriangle = styled.div<{ $color: string }>`
   border-left: 7px solid transparent;
   border-right: 7px solid transparent;
   border-top: 10px solid ${(props) => props.$color};
+
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    border-top-color: ${FORCED_SYSTEM_COLORS.playhead};
+  }
 `;
 
 const MarkerLine = styled.div<{ $color: string }>`
@@ -100,6 +121,7 @@ const MarkerLine = styled.div<{ $color: string }>`
   width: 2px;
   height: 100%;
   background: ${(props) => props.$color};
+  ${forcedPlayheadFill}
 `;
 
 /**

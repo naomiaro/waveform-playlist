@@ -1,0 +1,49 @@
+/**
+ * Forced colours (a high-contrast theme the user chose): the browser replaces
+ * the colours of elements with a system palette, but not what a canvas
+ * draws. Both editors draw their canvases in these system colours while
+ * {@link FORCED_COLORS_QUERY} matches, and redraw when it changes. A canvas
+ * `fillStyle` or `strokeStyle` given a system colour keyword resolves to the
+ * forced palette. The playhead, the selection and the loop region are
+ * elements, whose backgrounds the browser forces to the page colour: they opt
+ * out of that (`forced-color-adjust: none`) and use these system colours
+ * instead. React's fades are SVG, whose `fill` Chromium does not force: a
+ * stylesheet rule gives them their colour.
+ */
+
+/** The media query that matches while the page is shown in forced colours. */
+export const FORCED_COLORS_QUERY = '(forced-colors: active)';
+
+/**
+ * The system colour each drawn part takes in forced colours, in both editors.
+ *
+ * - `waveform`: the waveform bars, solid, the rest of the canvas transparent
+ *   (the forced page colour shows around them). A selected track's bars too,
+ *   and the played part is not shaded.
+ * - `pianoRollNote`: the notes of a MIDI clip, solid (velocity is not shown).
+ * - `rulerTick`: every tier of the ruler's ticks, time or beats, and its
+ *   middle line.
+ * - `gridLine`: the beats grid's lines (`<daw-grid>`), major solid and minor
+ *   dashed; the beat stripes are not drawn.
+ * - `fade`: React's fade overlays (`FadeOverlay`; dawcore draws no fades), a
+ *   see-through fill of this colour over the faded part and a solid 1 px
+ *   line along the fade curve.
+ * - `playhead`: the playhead line (and the marker of React's
+ *   `PlayheadWithMarker`), an element whose background the browser would
+ *   force to the page colour.
+ * - `selection`: the time selection, an element too: a see-through fill of
+ *   this colour over the waveform, and solid edges at its start and end.
+ * - `loopRegion`: React's loop region in the timescale, the same see-through
+ *   fill, its marker triangles solid and its edges dashed: the shape, not
+ *   the colour, tells it from the selection.
+ */
+export const FORCED_SYSTEM_COLORS = Object.freeze({
+  waveform: 'CanvasText',
+  pianoRollNote: 'CanvasText',
+  rulerTick: 'CanvasText',
+  gridLine: 'GrayText',
+  fade: 'GrayText',
+  playhead: 'Highlight',
+  selection: 'Highlight',
+  loopRegion: 'Highlight',
+} as const);

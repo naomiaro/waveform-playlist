@@ -1,0 +1,104 @@
+// #1140: in forced colours the piano roll's notes are drawn in CanvasText,
+// solid: a canvas keeps its own colours, and a note faded by velocity (alpha
+// 0.3 for the softest) would fall under 3:1 against the forced page colour.
+import React from 'react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, cleanup } from '@testing-library/react';
+import type { MidiNoteData } from '@waveform-playlist/core';
+import { PianoRollChannel } from '../components/PianoRollChannel';
+import { forcedColors, removeMatchMedia } from './helpers/forcedColors';
+
+interface Fill {
+  fillStyle: unknown;
+  globalAlpha: number;
+}
+
+let fills: Fill[];
+let clears: number;
+
+beforeEach(() => {
+  fills = [];
+  clears = 0;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function () {
+    const state = { fillStyle: '#000000' as unknown, globalAlpha: 1, imageSmoothingEnabled: true };
+    return Object.assign(state, {
+      resetTransform() {},
+      scale() {},
+      beginPath() {},
+      roundRect() {},
+      clearRect() {
+        clears++;
+      },
+      fill() {
+        fills.push({ fillStyle: state.fillStyle, globalAlpha: state.globalAlpha });
+      },
+    }) as unknown as CanvasRenderingContext2D;
+  } as unknown as HTMLCanvasElement['getContext']);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  removeMatchMedia();
+});
+
+const NOTES: MidiNoteData[] = [
+  { midi: 60, name: 'C4', time: 0.1, duration: 0.2, velocity: 0.1 },
+  { midi: 64, name: 'E4', time: 0.4, duration: 0.2, velocity: 0.9 },
+];
+
+const props = {
+  index: 0,
+  midiNotes: NOTES,
+  length: 100,
+  waveHeight: 80,
+  devicePixelRatio: 1,
+  samplesPerPixel: 480,
+  sampleRate: 48000,
+  clipOffsetSeconds: 0,
+  noteColor: '#2a7070',
+  selectedNoteColor: '#3d9e9e',
+};
+
+describe('PianoRollChannel in forced colours', () => {
+  it('draws every note in CanvasText, solid, selected or not', () => {
+    forcedColors(true);
+    const { unmount } = render(<PianoRollChannel {...props} />);
+    render(<PianoRollChannel {...props} isSelected />);
+    unmount();
+    expect(fills).toHaveLength(4);
+    for (const fill of fills) expect(fill).toEqual({ fillStyle: 'CanvasText', globalAlpha: 1 });
+  });
+
+  it('keeps the note colour and the velocity without forced colours', () => {
+    forcedColors(false);
+    render(<PianoRollChannel {...props} />);
+    expect(fills.map((f) => f.fillStyle)).toEqual(['#2a7070', '#2a7070']);
+    expect(fills[0].globalAlpha).toBeCloseTo(0.37);
+    expect(fills[1].globalAlpha).toBeCloseTo(0.93);
+  });
+
+  it('redraws when forced colours turn on and off', () => {
+    const setForced = forcedColors(false);
+    render(<PianoRollChannel {...props} />);
+    expect(clears).toBe(1);
+    setForced(true);
+    expect(clears).toBe(2);
+    expect(fills.slice(-1)[0]).toEqual({ fillStyle: 'CanvasText', globalAlpha: 1 });
+    setForced(false);
+    expect(clears).toBe(3);
+    expect(fills.slice(-1)[0].fillStyle).toBe('#2a7070');
+  });
+
+  it('redraws a note colour of CanvasText too: forced colours also drop the velocity', () => {
+    const setForced = forcedColors(false);
+    render(<PianoRollChannel {...props} noteColor="CanvasText" />);
+    expect(fills[0].globalAlpha).toBeCloseTo(0.37);
+    setForced(true);
+    expect(clears).toBe(2);
+    expect(fills.slice(-2)).toEqual([
+      { fillStyle: 'CanvasText', globalAlpha: 1 },
+      { fillStyle: 'CanvasText', globalAlpha: 1 },
+    ]);
+  });
+});

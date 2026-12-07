@@ -391,13 +391,11 @@ Import pre-built playhead variants:
 import { Playhead, PlayheadWithMarker } from '@waveform-playlist/ui-components';
 ```
 
-#### Default Playhead
+#### Playhead
 
-A simple vertical line (used by default):
+A 2 px vertical line at `position`, in the theme's `playheadColor`, placed again on each render. It is not the line `<WaveformPlayhead />` draws without `renderPlayhead`: that one is `progressBarWidth` wide (by default `barWidth + barGap`, 1 px), moved by the provider's animation loop on every frame during playback and placed after each render at rest. To draw `Playhead` instead:
 
 ```tsx
-<WaveformPlayhead />
-// or explicitly:
 <WaveformPlayhead renderPlayhead={(props) => <Playhead {...props} />} />
 ```
 

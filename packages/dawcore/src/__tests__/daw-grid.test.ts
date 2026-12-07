@@ -1,14 +1,21 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import type { DawGridElement } from '../elements/daw-grid';
+import { forcedColors, restoreMatchMedia } from './helpers/forced-colors';
 
 beforeAll(async () => {
   await import('../elements/daw-grid');
 });
 
-/** What the grid drew: each stroked path with its style, each filled rectangle with its fill. */
+/**
+ * What the grid drew: each stroked path with its style, each filled rectangle
+ * with its fill, and the line dash each path was stroked with (in the order of
+ * `strokes`).
+ */
 function recordingContext() {
   const strokes: Array<{ strokeStyle: string; xs: number[] }> = [];
   const fills: Array<{ fillStyle: string; x: number; width: number }> = [];
+  const dashes: number[][] = [];
+  let dash: number[] = [];
   let xs: number[] = [];
   const ctx = {
     strokeStyle: '#000000',
@@ -30,14 +37,18 @@ function recordingContext() {
     lineTo: (x: number) => {
       xs.push(x);
     },
+    setLineDash: (segments: number[]) => {
+      dash = [...segments];
+    },
     stroke: () => {
       strokes.push({ strokeStyle: ctx.strokeStyle, xs });
+      dashes.push(dash);
     },
   };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
     () => ctx as unknown as CanvasRenderingContext2D
   );
-  return { strokes, fills };
+  return { strokes, fills, dashes };
 }
 
 async function mountGrid(
@@ -64,6 +75,7 @@ const AT_100_PX = {
 afterEach(() => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
+  restoreMatchMedia();
 });
 
 describe('DawGridElement', () => {
@@ -213,5 +225,57 @@ describe('<daw-grid> lines and stripes', () => {
     ]);
     // An eighth of a beat is 50 px: 20 lines from 1000 px, chunk-local 0 to 950.
     expect(strokes.map((s) => s.xs[0])).toEqual(Array.from({ length: 20 }, (_, i) => i * 50 + 0.5));
+  });
+});
+
+// #1140: a canvas keeps its own colours in forced colours, and the grid's
+// default lines are white at 6 to 10 % opacity: gone on the forced white. In
+// forced colours the lines are drawn in GrayText, major solid and minor
+// dashed (the difference is a shape, not a colour), and the stripes, a tint
+// no system colour has, are not drawn.
+describe('<daw-grid> in forced colours', () => {
+  const colours = {
+    '--daw-grid-major-line': 'rgb(1, 1, 1)',
+    '--daw-grid-minor-line': 'rgb(2, 2, 2)',
+    '--daw-grid-highlight': 'rgb(3, 3, 3)',
+  };
+
+  it('draws major lines solid and the others dashed, all in GrayText, and no stripes', async () => {
+    forcedColors(true);
+    const { strokes, fills, dashes } = recordingContext();
+    await mountGrid(AT_100_PX, colours);
+    expect(fills).toEqual([]);
+    expect(strokes).toHaveLength(40);
+    for (const stroke of strokes) expect(stroke.strokeStyle).toBe('GrayText');
+    const dashAt = (x: number) => dashes[strokes.findIndex((s) => s.xs[0] === x + 0.5)];
+    // Bars at 0 and 400 px; a beat at 100, a quarter beat at 25.
+    expect(dashAt(0)).toEqual([]);
+    expect(dashAt(400)).toEqual([]);
+    expect(dashAt(100).length).toBeGreaterThan(0);
+    expect(dashAt(25)).toEqual(dashAt(100));
+  });
+
+  it('draws solid lines again after forced colours turn off', async () => {
+    const setForced = forcedColors(true);
+    const { strokes, fills, dashes } = recordingContext();
+    const el = await mountGrid(AT_100_PX, colours);
+    const forcedStrokes = strokes.length;
+
+    setForced(false);
+    await el.updateComplete;
+    const after = strokes.slice(forcedStrokes);
+    expect(after).toHaveLength(40);
+    expect(after.find((s) => s.xs[0] === 25.5)?.strokeStyle).toBe('rgb(2, 2, 2)');
+    expect(dashes.slice(forcedStrokes).every((d) => d.length === 0)).toBe(true);
+    expect(fills.map((f) => f.fillStyle)).toEqual(Array(5).fill('rgb(3, 3, 3)'));
+  });
+
+  it('redraws in GrayText when forced colours turn on', async () => {
+    const setForced = forcedColors(false);
+    const { strokes } = recordingContext();
+    const el = await mountGrid(AT_100_PX, colours);
+    setForced(true);
+    await el.updateComplete;
+    expect(strokes.slice(40).map((s) => s.strokeStyle)).toEqual(Array(40).fill('GrayText'));
   });
 });

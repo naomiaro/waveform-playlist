@@ -594,6 +594,7 @@ describe('DawPlayerElement — waveform', () => {
       beginPath: vi.fn(),
       moveTo: vi.fn(),
       lineTo: vi.fn(),
+      setLineDash: vi.fn(),
       stroke: vi.fn(),
       fillText: vi.fn(),
       measureText: vi.fn().mockReturnValue({ width: 0 }),

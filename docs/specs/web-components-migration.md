@@ -144,6 +144,8 @@ Only the chunks in the visible range are drawn, and the ticks are computed for t
 --daw-grid-minor-line: rgba(255, 255, 255, 0.06); /* the other ticks */
 ```
 
+In forced colours none of them is read: the lines are `GrayText`, the major lines solid and the others dashed, and no stripe is drawn.
+
 **Data source:** the editor renders the grid in its shadow root while `scale-mode="beats"` and hands it `ticksPerPixel`, `meterEntries` (the editor's `meterEntries`, else one entry from `timeSignature`), `ppqn`, the visible range, the timeline width and the height of the track rows (with no tracks: what is left of the scroll area below the annotation lanes) as properties. The grid listens to no editor or transport event: it redraws when the editor's render gives it new values (zoom, scroll, a meter or `ppqn` change), and when the device pixel ratio changes (#998). The tempo does not enter: the grid is drawn in ticks.
 
 **Usage:**
@@ -877,6 +879,8 @@ daw-annotation-list {
 
 The grid's and the piano roll's properties are under [Beat & Bar Grid](#beat--bar-grid) and [Piano-Roll Theming](#piano-roll-theming). Where to set them: the twelve properties `<daw-editor>` gives a value in its own `:host` rule (`--daw-wave-color`, `--daw-progress-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`) are set on `<daw-editor>` itself, not on an ancestor: the `:host` value wins over an inherited one. The others in the block (`--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-controls-width`, `--daw-min-height`, `--daw-placeholder-clip-opacity`, `--daw-clip-failed-color`, `--daw-spectrogram-background`, the `--daw-annotation-*` properties) are read with a fallback and may be set on the editor or any ancestor. `<daw-transport>` has no shadow root and sets none: its buttons read `--daw-controls-background` / `--daw-controls-text` from whatever they inherit. `<daw-annotation-list>` also reads `--daw-annotation-text-color`, `--daw-annotation-box-border`, `--daw-annotation-playing-background` and `--daw-annotation-active-background`; a list outside the editor does not inherit the editor's values.
 
+**Forced colours** (`forced-colors: active`): the canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>`, `<daw-grid>`) draw in `FORCED_SYSTEM_COLORS` from `@waveform-playlist/core` and redraw when forced colours turn on or off (`ForcedColorsController`); `<daw-playhead>` and `<daw-selection>` take `forced-color-adjust: none` and a system colour from the same object (`Highlight`; the selection a see-through fill with solid edges). The properties of those parts (`--daw-wave-color`, `--daw-piano-roll-note-color`, `--daw-piano-roll-selected-note-color`, `--daw-ruler-color`, `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight`, `--daw-playhead-color`, `--daw-selection-color`) are not read there; the ruler's labels are elements, whose colours the browser forces. React's editor uses the same colours.
+
 ### CSS Parts (External Styling)
 
 ```css
@@ -1401,7 +1405,7 @@ daw-editor {
 }
 ```
 
-Velocity maps to opacity (0.3 → 1.0). Pitch range auto-fits to actual note data. No JS configuration needed.
+Velocity maps to opacity (0.3 → 1.0); in forced colours every note is `CanvasText`, solid. Pitch range auto-fits to actual note data. No JS configuration needed.
 
 ---
 

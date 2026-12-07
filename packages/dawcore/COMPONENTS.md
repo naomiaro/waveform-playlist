@@ -345,17 +345,21 @@ Renders waveform data on canvas. Receives peak data as JS properties (not attrib
 
 Uses chunked rendering (1000px chunks) with virtual scrolling for performance. Only visible chunks are rendered. Dirty pixel tracking enables incremental updates without full redraws.
 
+In forced colours (a high-contrast theme, `forced-colors: active`) the bars are drawn in the system text colour (`CanvasText`) and `--daw-wave-color` is not read; the waveforms are redrawn when forced colours turn on or off.
+
 ### `<daw-piano-roll>`
 
 Renders MIDI notes on canvas — alternative to `<daw-waveform>` for clips on MIDI tracks (`<daw-track kind="midi">`). Auto-mounted by `<daw-editor>`; rarely instantiated directly.
 
-Same chunked rendering pattern as `<daw-waveform>` (1000px chunks, virtual scrolling). Auto-fits the pitch range to the actual notes (± 1 note for breathing room), maps velocity to opacity (0.3 → 1.0), and respects `--daw-piano-roll-note-color` / `--daw-piano-roll-selected-note-color` / `--daw-piano-roll-background` CSS custom properties.
+Same chunked rendering pattern as `<daw-waveform>` (1000px chunks, virtual scrolling). Auto-fits the pitch range to the actual notes (± 1 note for breathing room), maps velocity to opacity (0.3 → 1.0), and respects `--daw-piano-roll-note-color` / `--daw-piano-roll-selected-note-color` / `--daw-piano-roll-background` CSS custom properties. In forced colours every note is drawn in `CanvasText`, solid (the velocity is not shown), and the two note colours are not read.
 
 Properties (set by `<daw-editor>`): `midiNotes`, `length`, `waveHeight`, `samplesPerPixel`, `sampleRate`, `clipOffsetSeconds`, `visibleStart`, `visibleEnd`, `originX`, `selected`.
 
 ### `<daw-playhead>`
 
 Animated vertical line showing current playback position. Uses `requestAnimationFrame` for smooth 60fps updates.
+
+In forced colours the line is the system selection colour (`Highlight`), solid, and `--daw-playhead-color` is not read: the browser would otherwise give it the page colour.
 
 ### `<daw-ruler>`
 
@@ -369,13 +373,15 @@ CSS custom properties: `--daw-ruler-color` (ticks, labels, the middle line), `--
 
 ### `<daw-grid>`
 
-The beats grid behind the tracks in beats mode, following `<daw-ruler>`: a full-height line at every ruler tick (major ticks in `--daw-grid-major-line`, default `rgba(255,255,255,0.1)`; the others in `--daw-grid-minor-line`, default `rgba(255,255,255,0.06)`), and a stripe on every other beat, counted from each meter segment's first beat, in segments whose beat is 12 px or more and under 512 px (`--daw-grid-highlight`, default `rgba(255,255,255,0.02)`). Same chunked rendering as `<daw-waveform>`: only the chunks in `visibleStart`–`visibleEnd` are drawn.
+The beats grid behind the tracks in beats mode, following `<daw-ruler>`: a full-height line at every ruler tick (major ticks in `--daw-grid-major-line`, default `rgba(255,255,255,0.1)`; the others in `--daw-grid-minor-line`, default `rgba(255,255,255,0.06)`), and a stripe on every other beat, counted from each meter segment's first beat, in segments whose beat is 12 px or more and under 512 px (`--daw-grid-highlight`, default `rgba(255,255,255,0.02)`). Same chunked rendering as `<daw-waveform>`: only the chunks in `visibleStart`–`visibleEnd` are drawn. In forced colours the lines are the system grey text colour (`GrayText`), the major lines solid and the others dashed, no stripe is drawn, and the three properties are not read.
 
 Properties (set by `<daw-editor>`): `ticksPerPixel`, `meterEntries` (an empty list means 4/4 from tick 0), `ppqn`, `visibleStart`, `visibleEnd` (default: core's `initialVisibleRange()`), `length`, `height`.
 
 ### `<daw-selection>`
 
 Visual overlay for the selected time region.
+
+In forced colours it is a see-through fill of the system selection colour (`Highlight`), so the waveform shows through, with 2 px solid `Highlight` edges at its start and end; `--daw-selection-color` is not read.
 
 ### `<daw-track-controls>`
 
