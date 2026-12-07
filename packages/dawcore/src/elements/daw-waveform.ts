@@ -11,6 +11,9 @@ import {
   barStep,
   scalePeakByGain,
   calculateBarRects,
+  DEFAULT_WAVE_HEIGHT,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_BAR_GAP,
 } from '@waveform-playlist/core';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
@@ -124,9 +127,9 @@ export class DawWaveformElement extends LitElement {
   }
 
   @property({ type: Number, attribute: false }) length = 0;
-  @property({ type: Number, attribute: false }) waveHeight = 128;
-  @property({ type: Number, attribute: false }) barWidth = 1;
-  @property({ type: Number, attribute: false }) barGap = 0;
+  @property({ type: Number, attribute: false }) waveHeight = DEFAULT_WAVE_HEIGHT;
+  @property({ type: Number, attribute: false }) barWidth = DEFAULT_BAR_WIDTH;
+  @property({ type: Number, attribute: false }) barGap = DEFAULT_BAR_GAP;
   /** Draw bars with pill-shaped rounded caps (radius barWidth/2). */
   @property({ type: Boolean, attribute: false }) roundedBars = false;
   /** Linear gain applied to the DRAWN bars (clamped to the channel height).

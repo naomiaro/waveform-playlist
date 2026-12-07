@@ -8,6 +8,7 @@ import {
   addBarToPath,
   getVisibleChunkIndices,
   initialVisibleRange,
+  DEFAULT_WAVE_HEIGHT,
 } from '@waveform-playlist/core';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
@@ -48,7 +49,7 @@ export class DawPianoRollElement extends LitElement {
   private _forcedColors = new ForcedColorsController(this);
   @property({ attribute: false }) midiNotes: MidiNoteData[] = [];
   @property({ type: Number, attribute: false }) length = 0;
-  @property({ type: Number, attribute: false }) waveHeight = 128;
+  @property({ type: Number, attribute: false }) waveHeight = DEFAULT_WAVE_HEIGHT;
   @property({ attribute: 'samples-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get samplesPerPixel(): number {
     return this._samplesPerPixel;

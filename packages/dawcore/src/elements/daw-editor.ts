@@ -46,6 +46,9 @@ import {
   sourceLabel,
   trackKind,
   endlessTimelineEnd,
+  DEFAULT_WAVE_HEIGHT,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_BAR_GAP,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -428,7 +431,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._waveHeight = drawnNumber(given, WAVEFORM.waveHeight);
     this.requestUpdate('waveHeight', old);
   }
-  private _waveHeight = 128;
+  private _waveHeight = DEFAULT_WAVE_HEIGHT;
   @property({ type: Boolean }) timescale = false;
   @property({ type: Boolean }) mono = false;
   @property({ attribute: 'bar-width', noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -440,7 +443,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._barWidth = drawnNumber(given, WAVEFORM.barWidth);
     this.requestUpdate('barWidth', old);
   }
-  private _barWidth = 1;
+  private _barWidth = DEFAULT_BAR_WIDTH;
   @property({ attribute: 'bar-gap', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get barGap(): number {
     return this._barGap;
@@ -450,7 +453,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._barGap = drawnNumber(given, WAVEFORM.barGap);
     this.requestUpdate('barGap', old);
   }
-  private _barGap = 0;
+  private _barGap = DEFAULT_BAR_GAP;
   @property({ type: Boolean, attribute: 'rounded-bars' }) roundedBars = false;
   @property({ type: Boolean, attribute: 'file-drop' }) fileDrop = false;
   @property({ type: Boolean, attribute: 'clip-headers' }) clipHeaders = false;

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import { AnnotationController } from '../controllers/annotation-controller';
-import { ANNOTATION_LANE_HEIGHT } from '../utils/annotation-lane-height';
+import { DEFAULT_ANNOTATION_LANE_HEIGHT } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { probeListeners } from './helpers/listener-probe';
 
@@ -89,7 +89,7 @@ describe('AnnotationController', () => {
 
   it('registers connected tracks and reports lane height', () => {
     expect(controller.tracks).toEqual([track]);
-    expect(controller.totalLaneHeight).toBe(ANNOTATION_LANE_HEIGHT);
+    expect(controller.totalLaneHeight).toBe(DEFAULT_ANNOTATION_LANE_HEIGHT);
   });
 
   it('deduplicates repeat registration of the same track', () => {

@@ -67,6 +67,8 @@ const PEAKS = new Int16Array([-QUARTER, QUARTER, -QUARTER, QUARTER]);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function mountWaveform(setup: (el: any) => void): Promise<any> {
   const el = document.createElement('daw-waveform');
+  // The bar math below is worked out for a 128 px channel (not the default, 80).
+  Object.assign(el, { waveHeight: 128 });
   setup(el);
   document.body.appendChild(el);
   mounted.push(el);

@@ -671,10 +671,10 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
 describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   'WaveformAnnotationBoxes under %s (#686)',
   (kind) => {
-    it('draws a box per annotation, 30 px high, labelled with the id', async () => {
+    it('draws a box per annotation, 32 px high (DEFAULT_ANNOTATION_LANE_HEIGHT), labelled with the id', async () => {
       const { container } = await mount(kind, view(kind, <WaveformAnnotationBoxes />));
       expect(container.querySelectorAll('[data-box]')).toHaveLength(3);
-      expect(lastWrapper().height).toBe(30);
+      expect(lastWrapper().height).toBe(32);
       expect(boxProps.n2.label).toBe('n2');
       expect(boxProps.n2.editable).toBe(false);
       // 882 samples per pixel at 44100 Hz: 50 px per second.
@@ -808,7 +808,7 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       const { container } = await mount(kind, <Composition />);
       expect(container.querySelectorAll('[data-box]')).toHaveLength(3);
       expect(container.querySelector('[data-list]')).not.toBeNull();
-      expect(lastWrapper().height).toBe(30);
+      expect(lastWrapper().height).toBe(32);
       expect(lastList().height).toBeUndefined();
     });
 

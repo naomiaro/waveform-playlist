@@ -296,10 +296,12 @@ The type is `WaveformViewOptionsProps`.
 
 **Values that cannot be drawn** are corrected by the root, with one warning per message in development:
 
-- a `waveHeight` or a `barWidth` that is not above 0 (0, a negative number, `NaN`) is replaced by the default (80, 1);
-- a `barGap` that is `NaN` is replaced by 0;
-- a `barGap` that, with the bar width as corrected, makes `barWidth + barGap` less than 1 is raised until the next bar is one pixel on (the gap becomes `1 - barWidth`);
-- a `progressBarWidth` that is not above 0 is replaced by `barWidth + barGap` (as corrected). To draw no playhead, leave `<WaveformPlayhead>` out.
+- a `waveHeight` is cut to whole pixels (80.9 draws 80); one that is then below 1 or above 2147483647, or is not a finite number, is replaced by the default, 80;
+- a `barWidth` that is not a finite number above 0 (0, a negative number, `NaN`, `Infinity`) is replaced by the default, 1;
+- a `barGap` that is not a finite number of 0 or more (a negative number, `NaN`, `Infinity`) is replaced by the default, 0;
+- a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (as corrected). To draw no playhead, leave `<WaveformPlayhead>` out.
+
+These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (core's `drawnPixels`, `isValidBarWidth`, `isValidBarGap`). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
 
 `null` for an option means "left out".
 

@@ -38,6 +38,8 @@ let el: HTMLElement | null = null;
 /** Create a daw-waveform, append it, and wait for Lit to render canvases. */
 async function mountWaveform(setup: (el: any) => void): Promise<any> {
   el = document.createElement('daw-waveform');
+  // The bar math below is worked out for a 128 px channel (not the default, 80).
+  Object.assign(el, { waveHeight: 128 });
   setup(el);
   document.body.appendChild(el);
   await new Promise((r) => setTimeout(r, 50));

@@ -14,7 +14,10 @@ import {
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
   DEFAULT_WAVE_HEIGHT,
-} from '@waveform-playlist/ui-components';
+  drawnPixels,
+  isValidBarGap,
+  isValidBarWidth,
+} from '@waveform-playlist/core';
 import { warnOnce } from './partWarnings';
 
 export interface WaveformViewOptionsValue {
@@ -83,31 +86,35 @@ export interface ResolvedViewOptions {
   progressBarWidth: number;
 }
 
-const isPositive = (value: number) => value > 0;
+/** A playhead width that can be drawn: a finite number above 0. */
+const isDrawableWidth = (value: number) => Number.isFinite(value) && value > 0;
 
 /**
  * INTERNAL: the options a root draws with. Called by the two roots only; what
  * is drawn below a root reads the resolved values from ui-components'
  * `WaveformViewInfoContext`, where the root publishes them once (memoized there).
  *
- * Values that cannot be drawn are replaced, with one development warning per
- * message: a row height or a bar width that is not above 0 becomes the
- * default, a gap that is no number becomes the default, a gap that would put
- * the next bar less than one pixel on is raised until the step is one pixel,
- * and a playhead width that is not above 0 becomes the bar and its gap.
+ * The rules and defaults are core's, the ones `<daw-editor>` draws with
+ * (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`). A value that cannot be
+ * drawn is replaced by its default, with one development warning per
+ * message: a row height is cut to whole pixels and must then be from 1 to
+ * `MAX_PIXELS`; a bar width must be a finite number above 0; a gap a finite
+ * number of 0 or more; a playhead width that is not a finite number above 0
+ * becomes the bar and its gap.
  */
 export function useResolvedViewOptions(): ResolvedViewOptions {
   const options = use(WaveformViewOptionsContext);
-  let waveHeight = options.waveHeight ?? DEFAULT_WAVE_HEIGHT;
+  const givenWaveHeight = options.waveHeight ?? DEFAULT_WAVE_HEIGHT;
   let barWidth = options.barWidth ?? DEFAULT_BAR_WIDTH;
   let barGap = options.barGap ?? DEFAULT_BAR_GAP;
   const roundedBars = options.roundedBars ?? false;
 
-  if (!isPositive(waveHeight)) {
+  let waveHeight = drawnPixels(givenWaveHeight);
+  if (waveHeight === null) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions waveHeight> must be a positive number of pixels: ${String(waveHeight)} ` +
+          `<WaveformViewOptions waveHeight> must be whole pixels from 1: ${String(givenWaveHeight)} ` +
             `is replaced by ${DEFAULT_WAVE_HEIGHT}.`
         );
       }
@@ -116,11 +123,11 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     }
     waveHeight = DEFAULT_WAVE_HEIGHT;
   }
-  if (!isPositive(barWidth)) {
+  if (!isValidBarWidth(barWidth)) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions barWidth> must be a positive number of pixels: ${String(barWidth)} ` +
+          `<WaveformViewOptions barWidth> must be a finite number of pixels above 0: ${String(barWidth)} ` +
             `is replaced by ${DEFAULT_BAR_WIDTH}.`
         );
       }
@@ -129,12 +136,12 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     }
     barWidth = DEFAULT_BAR_WIDTH;
   }
-  if (Number.isNaN(barGap)) {
+  if (!isValidBarGap(barGap)) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions barGap> must be a number of pixels: ${String(barGap)} is replaced by ` +
-            `${DEFAULT_BAR_GAP}.`
+          `<WaveformViewOptions barGap> must be a finite number of pixels, 0 or more: ${String(barGap)} ` +
+            `is replaced by ${DEFAULT_BAR_GAP}.`
         );
       }
     } catch {
@@ -142,27 +149,13 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     }
     barGap = DEFAULT_BAR_GAP;
   }
-  if (!(barWidth + barGap >= 1)) {
-    const raised = 1 - barWidth;
-    try {
-      if (process.env.NODE_ENV !== 'production') {
-        warnOnce(
-          `<WaveformViewOptions barGap> of ${String(barGap)} with a bar ${barWidth} px wide puts the ` +
-            `next bar less than one pixel on, which cannot be drawn: the gap is ${raised}.`
-        );
-      }
-    } catch {
-      // No `process` (no bundler): a production page.
-    }
-    barGap = raised;
-  }
   // As wide as a bar and its gap unless a width is given.
   let progressBarWidth = options.progressBarWidth ?? barWidth + barGap;
-  if (!isPositive(progressBarWidth)) {
+  if (!isDrawableWidth(progressBarWidth)) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions progressBarWidth> must be a positive number of pixels: ` +
+          `<WaveformViewOptions progressBarWidth> must be a finite number of pixels above 0: ` +
             `${String(progressBarWidth)} is replaced by the bar and its gap, ${barWidth + barGap}. ` +
             'Leave <WaveformPlayhead> out to draw no playhead.'
         );

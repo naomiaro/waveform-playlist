@@ -1,5 +1,6 @@
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
+import { DEFAULT_ANNOTATION_LANE_HEIGHT } from '@waveform-playlist/core';
 
 interface ContainerProps {
   readonly $height: number;
@@ -25,6 +26,7 @@ const BoxesContainer = styled.div`
 export interface AnnotationBoxesWrapperProps {
   className?: string;
   children?: React.ReactNode;
+  /** Height of the row in pixels. Default: 32 (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`). */
   height?: number;
   width?: number;
 }
@@ -32,7 +34,7 @@ export interface AnnotationBoxesWrapperProps {
 export const AnnotationBoxesWrapper: FunctionComponent<AnnotationBoxesWrapperProps> = ({
   children,
   className,
-  height = 30,
+  height = DEFAULT_ANNOTATION_LANE_HEIGHT,
   width,
 }) => {
   return (

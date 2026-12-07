@@ -40,7 +40,7 @@ import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 | `WaveformClipHeaders` | a header on every clip | none | either |
 | `WaveformFades` | each clip's fade-in and fade-out curves | none | either |
 | `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WebAudioProvider` |
-| `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` (pixels, default 30) | either |
+| `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` (whole pixels, default 32) | either |
 | `WaveformSelection` | the highlighted selection | none | either |
 | `WaveformPlayhead` | the playhead | `renderPlayhead` | either |
 

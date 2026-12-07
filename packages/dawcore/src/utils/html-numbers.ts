@@ -14,6 +14,15 @@
  * In both, the attribute keeps the page's text: nothing writes it back.
  */
 
+import {
+  DEFAULT_BAR_GAP,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_WAVE_HEIGHT,
+  drawnPixels,
+  isValidBarGap,
+  isValidBarWidth,
+} from '@waveform-playlist/core';
+
 /**
  * HTML's rules for parsing integers, as `<canvas height>` reads its attribute:
  * leading ASCII whitespace, an optional sign, then the leading digits; the
@@ -173,21 +182,20 @@ export const ATTRIBUTE_TEXT = {
   toAttribute: (value: unknown): string => String(value),
 };
 
-/** The largest whole number of pixels: above it `<canvas height>` falls back to
- *  its default (a reflected `unsigned long`). */
-export const MAX_PIXELS = 2147483647;
-
-/** Whole pixels from 1 to {@link MAX_PIXELS}. */
+/** Whole pixels from 1 to core's `MAX_PIXELS` (core's `drawnPixels`). */
 export const POSITIVE_PIXELS: NumberRule = {
   kind: 'integer',
-  isValid: (n) => n >= 1 && n <= MAX_PIXELS,
+  isValid: (n) => drawnPixels(n) === n,
 };
 
 /** A finite number above 0, read by HTML's float rules. */
 export const POSITIVE: NumberRule = { kind: 'float', isValid: (n) => n > 0 };
 
-/** A finite number of 0 or more, read by HTML's float rules. */
-export const NON_NEGATIVE: NumberRule = { kind: 'float', isValid: (n) => n >= 0 };
+/** A bar width, read by HTML's float rules: core's `isValidBarWidth`, as React's `barWidth`. */
+const BAR_WIDTH: NumberRule = { kind: 'float', isValid: isValidBarWidth };
+
+/** A bar gap, read by HTML's float rules: core's `isValidBarGap`, as React's `barGap`. */
+const BAR_GAP: NumberRule = { kind: 'float', isValid: isValidBarGap };
 
 /** Data: text that is all a number of 0 or more. */
 export const STRICT_NON_NEGATIVE: NumberRule = {
@@ -202,15 +210,20 @@ export function strictIntegerFrom(min: number, max = Number.MAX_SAFE_INTEGER): N
   return { kind: 'integer', strict: true, isValid: (n) => n >= min && n <= max };
 }
 
-/** The waveform numbers `<daw-editor>` and `<daw-player>` both draw with. */
+/** The waveform numbers `<daw-editor>` and `<daw-player>` both draw with: core's rules and defaults, as React's `<WaveformViewOptions>`. */
 export function waveformNumbers(element: string): {
   readonly waveHeight: DrawnNumberSpec;
   readonly barWidth: DrawnNumberSpec;
   readonly barGap: DrawnNumberSpec;
 } {
   return {
-    waveHeight: { element, attribute: 'wave-height', fallback: 128, rule: POSITIVE_PIXELS },
-    barWidth: { element, attribute: 'bar-width', fallback: 1, rule: POSITIVE },
-    barGap: { element, attribute: 'bar-gap', fallback: 0, rule: NON_NEGATIVE },
+    waveHeight: {
+      element,
+      attribute: 'wave-height',
+      fallback: DEFAULT_WAVE_HEIGHT,
+      rule: POSITIVE_PIXELS,
+    },
+    barWidth: { element, attribute: 'bar-width', fallback: DEFAULT_BAR_WIDTH, rule: BAR_WIDTH },
+    barGap: { element, attribute: 'bar-gap', fallback: DEFAULT_BAR_GAP, rule: BAR_GAP },
   };
 }

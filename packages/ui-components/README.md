@@ -82,7 +82,7 @@ const {
 }: WaveformViewInfo = useWaveformViewInfo();
 ```
 
-If you render `<WaveformViewInfoContext value={…}>` yourself, give it every field of `WaveformViewInfo` (`roundedBars` and `progressBarWidth` are required; `controls` and `zoomLevels` are no longer part of it). `DEFAULT_WAVE_HEIGHT` (80), `DEFAULT_BAR_WIDTH` (1) and `DEFAULT_BAR_GAP` (0) are exported.
+If you render `<WaveformViewInfoContext value={…}>` yourself, give it every field of `WaveformViewInfo` (`roundedBars` and `progressBarWidth` are required; `controls` and `zoomLevels` are no longer part of it). The defaults (`DEFAULT_WAVE_HEIGHT` 80, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0) are exported by `@waveform-playlist/core`.
 
 `Channel` steps from one bar to the next by `barWidth + barGap` rounded up to whole pixels, and at least 1 (core's `barStep`): a `barWidth + barGap` under 1 is drawn with a step of 1, and `barWidth={1.5}` draws a 1.5 px bar every 2 px. The bar keeps its `barWidth`.
 

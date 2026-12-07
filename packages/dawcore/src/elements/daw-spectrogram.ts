@@ -4,7 +4,11 @@ import type { PropertyValues } from 'lit';
 // The orchestrator's clip-relative sample math assumes chunk k starts at
 // clip pixel k * MAX_CANVAS_WIDTH — the constant must be the shared one,
 // not a local copy that can drift (#554 layout contract).
-import { MAX_CANVAS_WIDTH, buildSpectrogramCanvasId } from '@waveform-playlist/core';
+import {
+  MAX_CANVAS_WIDTH,
+  buildSpectrogramCanvasId,
+  DEFAULT_WAVE_HEIGHT,
+} from '@waveform-playlist/core';
 import { canvasPixels } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 
@@ -31,7 +35,7 @@ export class DawSpectrogramElement extends LitElement {
   @property({ attribute: false }) trackId = '';
   @property({ type: Number, attribute: false }) channelIndex = 0;
   @property({ type: Number, attribute: false }) length = 0;
-  @property({ type: Number, attribute: false }) waveHeight = 128;
+  @property({ type: Number, attribute: false }) waveHeight = DEFAULT_WAVE_HEIGHT;
 
   @property({ type: Number, attribute: false, noAccessor: true })
   get samplesPerPixel(): number {

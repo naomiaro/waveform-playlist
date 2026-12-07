@@ -22,7 +22,7 @@ describe('DawEditorElement', () => {
   it('reflects attribute defaults', () => {
     const el = document.createElement('daw-editor') as any;
     expect(el.samplesPerPixel).toBe(1024);
-    expect(el.waveHeight).toBe(128);
+    expect(el.waveHeight).toBe(80);
     expect(el.timescale).toBe(false);
     expect(el.mono).toBe(false);
   });

@@ -1,4 +1,5 @@
 import { createContext, use } from 'react';
+import { DEFAULT_BAR_GAP, DEFAULT_BAR_WIDTH, DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 
 /**
  * What the drawing primitives (`Track`, `SmartChannel`, `SmartScale`,
@@ -21,10 +22,6 @@ export type WaveformViewInfo = {
   /** Width in pixels of the playhead line. Default: barWidth + barGap. */
   progressBarWidth: number;
 };
-
-export const DEFAULT_WAVE_HEIGHT = 80;
-export const DEFAULT_BAR_WIDTH = 1;
-export const DEFAULT_BAR_GAP = 0;
 
 export const WaveformViewInfoContext = createContext<WaveformViewInfo>({
   sampleRate: 48000,

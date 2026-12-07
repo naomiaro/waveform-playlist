@@ -54,3 +54,4 @@ export * from './viewport';
 export * from './rootFontSize';
 export * from './forcedColors';
 export * from './peakBars';
+export * from './drawnSizes';
