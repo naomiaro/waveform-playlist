@@ -764,7 +764,7 @@ describe('DawPlayerElement — waveform', () => {
         expect(ready).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(1);
         expect(ready).toHaveBeenCalledTimes(1);
-        expect(String(warn.mock.calls.at(-1)?.[0])).toContain('TimeoutError');
+        expect(String(warn.mock.lastCall?.[0])).toContain('TimeoutError');
         expect(el.shadowRoot!.querySelectorAll('daw-waveform').length).toBe(0);
       } finally {
         vi.useRealTimers();
