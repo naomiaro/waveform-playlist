@@ -7,17 +7,17 @@ import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
 import { useForcedColors } from '../hooks/useForcedColors';
-import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
+import { MAX_CANVAS_WIDTH, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import type { TickType } from '@waveform-playlist/core';
 
 /** Opacity of minor and minorMinor ticks when `timeMinorTickColor` is not set. */
 const MINOR_TICK_ALPHA = 0.6;
 /**
- * Every tier's colour in forced colours: the system text colour, which a
- * canvas resolves to the forced palette (the browser does not force what a
- * canvas draws, and does force the background behind it).
+ * Every tier's colour in forced colours: a system colour, which a canvas
+ * resolves to the forced palette (the browser does not force what a canvas
+ * draws, and does force the background behind it).
  */
-const FORCED_TICK_COLOR = 'CanvasText';
+const FORCED_TICK_COLOR = FORCED_SYSTEM_COLORS.rulerTick;
 
 interface TimeScaleScrollProps {
   readonly $cssWidth: number;

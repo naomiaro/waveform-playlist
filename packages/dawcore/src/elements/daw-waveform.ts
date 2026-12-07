@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { Peaks, Bits } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
+  FORCED_SYSTEM_COLORS,
   getVisibleChunkIndices,
   initialVisibleRange,
 } from '@waveform-playlist/core';
@@ -15,6 +16,7 @@ import {
 } from '../utils/peak-rendering';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
+import { ForcedColorsController } from '../controllers/forced-colors-controller';
 
 /** A segment mapping a peak-index range to a pixel range within the waveform. */
 export interface WaveformSegment {
@@ -40,6 +42,9 @@ const LAYOUT_PROPS = new Set([
   // Not a declared property: DevicePixelRatioController reports a change of
   // the ratio under this name. The canvases are resized, which clears them.
   'devicePixelRatio',
+  // Not a declared property either: ForcedColorsController reports a change
+  // of forced colours under this name. Every bar is drawn in another colour.
+  'forcedColors',
 ]);
 
 /**
@@ -86,6 +91,8 @@ function groupDirtyByChunk(
 export class DawWaveformElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
   private _dpr = new DevicePixelRatioController(this);
+  /** Forced colours, followed: a change redraws the bars in the system text colour (#1140). */
+  private _forcedColors = new ForcedColorsController(this);
   private _peaks: Peaks = new Int16Array(0);
   private _dirtyPixels: Set<number> = new Set();
   private _drawScheduled = false;
@@ -208,8 +215,11 @@ export class DawWaveformElement extends LitElement {
     const step = this.barWidth + this.barGap;
     const halfHeight = this.waveHeight / 2;
     const bits = this.bits;
-    const waveColor =
-      getComputedStyle(this).getPropertyValue('--daw-wave-color').trim() || '#c49a6c';
+    // In forced colours a canvas keeps its own colours: the bars are drawn in
+    // a system colour, which resolves to the forced palette (#1140).
+    const waveColor = this._forcedColors.active
+      ? FORCED_SYSTEM_COLORS.waveform
+      : getComputedStyle(this).getPropertyValue('--daw-wave-color').trim() || '#c49a6c';
 
     this._drawnChunks.clear();
 

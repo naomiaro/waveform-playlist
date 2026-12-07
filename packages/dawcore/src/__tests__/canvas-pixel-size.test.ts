@@ -114,6 +114,7 @@ function recordContexts(): ContextLog {
       stroke() {},
       moveTo() {},
       lineTo() {},
+      setLineDash() {},
       scale(x: number, y: number) {
         const list = log.scales.get(index) ?? [];
         list.push([x, y]);
