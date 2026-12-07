@@ -11,10 +11,11 @@ import React, {
 } from 'react';
 import {
   VIEWPORT_OVERSCAN,
-  VIEWPORT_SCROLL_THRESHOLD,
   calculateViewportBounds,
   getVisibleChunkIndices,
+  initialViewportWidth,
   initialVisibleRange,
+  shouldUpdateViewport,
 } from '@waveform-playlist/core';
 
 /** Window width assumed where there is no window: a server render, and the render that hydrates it. */
@@ -44,9 +45,7 @@ class ViewportStore {
     // estimate from window.innerWidth. Inside WaveformFrame the ref is not set
     // yet (the store is made in the provider's first render, before the scroll
     // area's ref is attached), so the seed there is window.innerWidth.
-    const width =
-      containerEl?.clientWidth ??
-      (typeof window !== 'undefined' ? window.innerWidth : SERVER_WINDOW_WIDTH);
+    const width = containerEl?.clientWidth ?? initialViewportWidth();
     this._state = { scrollLeft: 0, containerWidth: width, ...initialVisibleRange(width) };
   }
 
@@ -73,7 +72,7 @@ class ViewportStore {
     if (
       this._state &&
       this._state.containerWidth === containerWidth &&
-      Math.abs(this._state.scrollLeft - scrollLeft) < VIEWPORT_SCROLL_THRESHOLD
+      !shouldUpdateViewport(this._state.scrollLeft, scrollLeft)
     ) {
       return;
     }

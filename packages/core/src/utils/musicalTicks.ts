@@ -195,6 +195,54 @@ function segmentIndexAt(entries: readonly MeterEntry[], tick: number): number {
   return found;
 }
 
+/** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */
+export interface MeterSegmentInRange {
+  /** The segment's entry; 4/4 from tick 0 for an empty meter list. */
+  meter: MeterEntry;
+  /** The entry's index in the meter list. */
+  index: number;
+  /** The segment's first tick, the entry's `tick`. */
+  start: number;
+  /** Exclusive: the next entry's tick, or `Number.MAX_SAFE_INTEGER` for the last segment. */
+  end: number;
+  /** False for the last segment: no meter change follows it. */
+  hasNext: boolean;
+}
+
+/**
+ * The meter segments that reach into `[startTick, endTick)`, in order: the
+ * segment of the last entry at or before `startTick` (the first entry's when
+ * every entry is after it), then each entry before `endTick`. Found with a
+ * binary search, then one step per segment in the range, so the work does not
+ * depend on the entries before the range. Empty `meterEntries` mean 4/4 from
+ * tick 0. Empty when either bound is `NaN`. The entries are sorted by `tick`,
+ * as everywhere else.
+ */
+export function meterSegmentsInRange(
+  meterEntries: readonly MeterEntry[],
+  startTick: number,
+  endTick: number
+): MeterSegmentInRange[] {
+  const segments: MeterSegmentInRange[] = [];
+  if (Number.isNaN(startTick) || Number.isNaN(endTick)) return segments;
+  const entries = meterEntries.length > 0 ? meterEntries : DEFAULT_METER_ENTRIES;
+  for (
+    let index = segmentIndexAt(entries, startTick);
+    index < entries.length && entries[index].tick < endTick;
+    index++
+  ) {
+    const next = entries[index + 1];
+    segments.push({
+      meter: entries[index],
+      index,
+      start: entries[index].tick,
+      end: next ? next.tick : Number.MAX_SAFE_INTEGER,
+      hasNext: next !== undefined,
+    });
+  }
+  return segments;
+}
+
 function isPositiveFinite(value: number): boolean {
   return Number.isFinite(value) && value > 0;
 }
@@ -231,20 +279,18 @@ export function computeMusicalTicks(params: MusicalTickParams): MusicalTickData 
   const barsBefore = barsBeforeEachSegment(entries, ppqn);
   const ticks: MusicalTick[] = [];
   // One turn per meter entry in view.
-  for (
-    let index = segmentIndexAt(entries, range.startTick);
-    index < entries.length && entries[index].tick < range.endTick;
-    index++
-  ) {
-    const meter = entries[index];
-    const next = entries[index + 1];
+  for (const { meter, index, start, end, hasNext } of meterSegmentsInRange(
+    entries,
+    range.startTick,
+    range.endTick
+  )) {
     const segment: BeatSegment = {
-      start: meter.tick,
-      end: next ? next.tick : Number.MAX_SAFE_INTEGER,
+      start,
+      end,
       numerator: meter.numerator,
       ticksPerBeat: ticksPerBeat([meter.numerator, meter.denominator], ppqn),
       barsBefore: barsBefore[index],
-      hasNext: next !== undefined,
+      hasNext,
     };
     // Appended one by one: a spread of a large segment overflows the call stack.
     for (const tick of segmentTicks(segment, range)) ticks.push(tick);

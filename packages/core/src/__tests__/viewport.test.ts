@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   calculateViewportBounds,
   getVisibleChunkIndices,
+  initialViewportWidth,
   initialVisibleRange,
   shouldUpdateViewport,
   visibleChunkRange,
@@ -115,6 +116,24 @@ describe('getVisibleChunkIndices at huge widths', () => {
 describe('initialVisibleRange', () => {
   it('spans the window plus the overscan on the right', () => {
     expect(initialVisibleRange(1000)).toEqual({ visibleStart: 0, visibleEnd: 2500 });
+  });
+
+  it('takes the window from initialViewportWidth without an argument', () => {
+    vi.stubGlobal('window', { innerWidth: 800 });
+    try {
+      expect(initialViewportWidth()).toBe(800);
+      expect(initialVisibleRange()).toEqual({ visibleStart: 0, visibleEnd: 2000 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('initialViewportWidth', () => {
+  it('is 1024 where there is no window', () => {
+    expect(typeof window).toBe('undefined');
+    expect(initialViewportWidth()).toBe(1024);
+    expect(initialVisibleRange()).toEqual({ visibleStart: 0, visibleEnd: 2560 });
   });
 });
 

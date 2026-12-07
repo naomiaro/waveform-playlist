@@ -38,16 +38,24 @@ export function shouldUpdateViewport(
 }
 
 /**
+ * The container width assumed before the first measurement: `window.innerWidth`,
+ * 1024 where there is no `window`.
+ */
+export function initialViewportWidth(): number {
+  return typeof window !== 'undefined' ? window.innerWidth : DEFAULT_WINDOW_WIDTH;
+}
+
+/**
  * The visible range before the first scroll measurement: from 0 to the window
- * width plus the overscan. Without an argument the window is `window.innerWidth`
- * (1024 when there is no `window`).
+ * width plus the overscan. Without an argument the window is
+ * {@link initialViewportWidth}'s (`window.innerWidth`, 1024 when there is no
+ * `window`).
  */
 export function initialVisibleRange(windowWidth?: number): {
   visibleStart: number;
   visibleEnd: number;
 } {
-  const width =
-    windowWidth ?? (typeof window !== 'undefined' ? window.innerWidth : DEFAULT_WINDOW_WIDTH);
+  const width = windowWidth ?? initialViewportWidth();
   return { visibleStart: 0, visibleEnd: width * (1 + VIEWPORT_OVERSCAN) };
 }
 

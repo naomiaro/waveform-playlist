@@ -3,6 +3,7 @@ import {
   snapToTicks,
   snapTickToGrid,
   computeMusicalTicks,
+  meterSegmentsInRange,
   ticksToBarBeat,
 } from '../utils/musicalTicks';
 import type { MeterEntry, MusicalTick, MusicalTickParams, SnapTo } from '../utils/musicalTicks';
@@ -555,6 +556,52 @@ describe('computeMusicalTicks', () => {
 // ---------------------------------------------------------------------------
 // ticksToBarBeat — 1-based bar.beat conversion, multi-meter aware
 // ---------------------------------------------------------------------------
+describe('meterSegmentsInRange', () => {
+  const entries: MeterEntry[] = [
+    { tick: 0, numerator: 4, denominator: 4 },
+    { tick: 7680, numerator: 3, denominator: 4 },
+    { tick: 13440, numerator: 7, denominator: 8 },
+  ];
+
+  it('gives the segments that reach into the range, with their ends', () => {
+    expect(meterSegmentsInRange(entries, 8000, 14000)).toEqual([
+      { meter: entries[1], index: 1, start: 7680, end: 13440, hasNext: true },
+      { meter: entries[2], index: 2, start: 13440, end: Number.MAX_SAFE_INTEGER, hasNext: false },
+    ]);
+  });
+
+  it('starts at the segment the range starts in, and stops before an entry at the range end', () => {
+    expect(meterSegmentsInRange(entries, 0, 7680).map((s) => s.index)).toEqual([0]);
+    expect(meterSegmentsInRange(entries, 7679, 7681).map((s) => s.index)).toEqual([0, 1]);
+    expect(meterSegmentsInRange(entries, 20000, 30000).map((s) => s.index)).toEqual([2]);
+  });
+
+  it('starts at the first entry when every entry is after the range start', () => {
+    const late = [{ tick: 1000, numerator: 3, denominator: 4 }];
+    expect(meterSegmentsInRange(late, -500, 2000)).toEqual([
+      { meter: late[0], index: 0, start: 1000, end: Number.MAX_SAFE_INTEGER, hasNext: false },
+    ]);
+    expect(meterSegmentsInRange(late, -500, 1000)).toEqual([]);
+  });
+
+  it('reads an empty meter list as 4/4 from tick 0', () => {
+    expect(meterSegmentsInRange([], 0, 100)).toEqual([
+      {
+        meter: { tick: 0, numerator: 4, denominator: 4 },
+        index: 0,
+        start: 0,
+        end: Number.MAX_SAFE_INTEGER,
+        hasNext: false,
+      },
+    ]);
+  });
+
+  it('is empty for a NaN bound', () => {
+    expect(meterSegmentsInRange(entries, 0, NaN)).toEqual([]);
+    expect(meterSegmentsInRange(entries, NaN, 100)).toEqual([]);
+  });
+});
+
 describe('ticksToBarBeat', () => {
   const single44 = [{ tick: 0, numerator: 4, denominator: 4 }];
 

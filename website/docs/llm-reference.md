@@ -3911,9 +3911,16 @@ function shouldUpdateViewport(
 ): boolean;
 
 /**
+ * The container width assumed before the first measurement: `window.innerWidth`,
+ * 1024 where there is no `window`.
+ */
+function initialViewportWidth(): number;
+
+/**
  * The visible range before the first scroll measurement: from 0 to the window
- * width plus the overscan. Without an argument the window is `window.innerWidth`
- * (1024 when there is no `window`).
+ * width plus the overscan. Without an argument the window is
+ * {@link initialViewportWidth}'s (`window.innerWidth`, 1024 when there is no
+ * `window`).
  */
 function initialVisibleRange(windowWidth?: number): { visibleStart: number; visibleEnd: number };
 
@@ -4110,6 +4117,35 @@ interface MusicalTickParams {
  * finite number. Empty `meterEntries` mean 4/4 from tick 0.
  */
 function computeMusicalTicks(params: MusicalTickParams): MusicalTickData;
+
+/** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */
+interface MeterSegmentInRange {
+  /** The segment's entry; 4/4 from tick 0 for an empty meter list. */
+  meter: MeterEntry;
+  /** The entry's index in the meter list. */
+  index: number;
+  /** The segment's first tick, the entry's `tick`. */
+  start: number;
+  /** Exclusive: the next entry's tick, or `Number.MAX_SAFE_INTEGER` for the last segment. */
+  end: number;
+  /** False for the last segment: no meter change follows it. */
+  hasNext: boolean;
+}
+
+/**
+ * The meter segments that reach into `[startTick, endTick)`, in order: the
+ * segment of the last entry at or before `startTick` (the first entry's when
+ * every entry is after it), then each entry before `endTick`. Found with a
+ * binary search, then one step per segment in the range, so the work does not
+ * depend on the entries before the range. Empty `meterEntries` mean 4/4 from
+ * tick 0. Empty when either bound is `NaN`. The entries are sorted by `tick`,
+ * as everywhere else.
+ */
+function meterSegmentsInRange(
+  meterEntries: readonly MeterEntry[],
+  startTick: number,
+  endTick: number
+): MeterSegmentInRange[];
 
 // Snaps (the built-in snaps of the React editor's clip moves and trims)
 

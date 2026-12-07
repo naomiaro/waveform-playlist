@@ -1,13 +1,10 @@
-import { ticksPerBeat } from '@waveform-playlist/core';
+import { meterSegmentsInRange, ticksPerBeat } from '@waveform-playlist/core';
 import type { MeterEntry } from '@waveform-playlist/core';
 
 /** Stripes are drawn from this many pixels a beat (inclusive). */
 const MIN_STRIPE_PIXELS_PER_BEAT = 12;
 /** Stripes are drawn below this many pixels a beat (exclusive). */
 const MAX_STRIPE_PIXELS_PER_BEAT = 512;
-
-/** The meter an empty meter list means: 4/4 from tick 0. */
-const DEFAULT_METER_ENTRIES: readonly MeterEntry[] = [{ tick: 0, numerator: 4, denominator: 4 }];
 
 export interface StripeRangeParams {
   meterEntries: readonly MeterEntry[];
@@ -45,23 +42,6 @@ interface StripeWindow {
 
 function isPositiveFinite(value: number): boolean {
   return Number.isFinite(value) && value > 0;
-}
-
-/** Index of the last entry at or before `tick`, or 0 when every entry is after it. */
-function segmentIndexAt(entries: readonly MeterEntry[], tick: number): number {
-  let low = 0;
-  let high = entries.length - 1;
-  let found = 0;
-  while (low <= high) {
-    const mid = (low + high) >>> 1;
-    if (entries[mid].tick <= tick) {
-      found = mid;
-      low = mid + 1;
-    } else {
-      high = mid - 1;
-    }
-  }
-  return found;
 }
 
 /**
@@ -112,7 +92,6 @@ export function stripeRanges(params: StripeRangeParams): StripeRange[] {
   ) {
     return [];
   }
-  const entries = params.meterEntries.length > 0 ? params.meterEntries : DEFAULT_METER_ENTRIES;
   // Padded by a pixel's worth of ticks on each side: the pixel rule can move a
   // beat across either end.
   const window: StripeWindow = {
@@ -123,14 +102,12 @@ export function stripeRanges(params: StripeRangeParams): StripeRange[] {
     pixelOf: params.pixelOf ?? ((tick) => Math.round(tick / ticksPerPixel)),
   };
   const out: StripeRange[] = [];
-  // One turn per meter entry in view.
-  for (
-    let index = segmentIndexAt(entries, window.startTick);
-    index < entries.length && entries[index].tick < window.endTick;
-    index++
-  ) {
-    const meter = entries[index];
-    const next = entries[index + 1];
+  // One turn per meter entry in view (core's segments, as the ruler reads them).
+  for (const { meter, start, end } of meterSegmentsInRange(
+    params.meterEntries,
+    window.startTick,
+    window.endTick
+  )) {
     // A numerator the ruler refuses (core's `beatRulerSteps`) gets no ticks there, so no stripes.
     if (!Number.isInteger(meter.numerator) || meter.numerator < 1) continue;
     const beatTicks = ticksPerBeat([meter.numerator, meter.denominator], ppqn);
@@ -140,12 +117,8 @@ export function stripeRanges(params: StripeRangeParams): StripeRange[] {
     ) {
       continue;
     }
-    const segment: StripeSegment = {
-      start: meter.tick,
-      // As core ends it: the ruler draws no ticks past 2^53 − 1 ticks.
-      end: next ? next.tick : Number.MAX_SAFE_INTEGER,
-      ticksPerBeat: beatTicks,
-    };
+    // The last segment ends at 2^53 − 1 ticks, past which the ruler draws no ticks.
+    const segment: StripeSegment = { start, end, ticksPerBeat: beatTicks };
     if (segment.end > segment.start) segmentStripes(segment, window, out);
   }
   return out;
