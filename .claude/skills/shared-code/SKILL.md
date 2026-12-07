@@ -30,27 +30,43 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
   pointer gesture, a value out of range, a missing theme or option), both
   editors take it or both refuse it, with the same result. Found in a design,
   a build, a review or an issue, the difference is fixed in the PR that found
-  it, or in the next PR when it is outside the current one's subject, never
-  put to the maintainer as "should React do what dawcore does?".
+  it; when it is outside that PR's subject, it is reported in the same message
+  and filed as an issue of its own (root `CLAUDE.md`, "A bug found on the
+  way"). It is never put to the maintainer as "should React do what dawcore
+  does?". This is about React against dawcore; the two React providers follow
+  the skill `design-proposals` ("One part for both providers").
 - **Which behaviour both get is decided without asking, in this order:**
-  1. a ruling of the maintainer on either side (grep the notes, skills and
-     issue bodies for "(maintainer" and the input's name): the other side
-     follows it;
+  1. a ruling of the maintainer on that question, on either side (grep the
+     notes, skills and issue bodies for "(maintainer" and the input's name in
+     both spellings, `barGap` and `bar-gap`): the other side follows it. A
+     ruling about how one editor corrects or reports a bad value (React's
+     "clamp and warn" in `useResolvedViewOptions`; dawcore's "an invalid
+     number draws its default", after the native elements) is not a ruling
+     on which values are valid: where the two editors' correction rulings
+     differ, steps 2 to 4 decide the valid range, and the correction of the
+     editor whose range is chosen goes to both;
   2. the project's rules (root `CLAUDE.md`, the skills): refusing an input at
-     the door over a new state with its own exceptions ("When an edge case
-     keeps producing choices"), the platform's guidance, WCAG and the ARIA
-     patterns;
-  3. otherwise the side that refuses the input that cannot be drawn or played
-     correctly (dawcore refuses a negative `bar-gap`, so React refuses a
-     negative `barGap` the same way, rather than React drawing overlapping
-     bars).
+     the door rather than keeping a state that needs its own exceptions, the
+     platform's guidance, WCAG and the ARIA patterns;
+  3. the side that refuses an input it cannot draw or play correctly: dawcore
+     refuses a negative `bar-gap` (it warns and draws the default, 0), so a
+     negative `barGap` in React warns and draws 0 too, rather than drawing
+     overlapping bars;
+  4. otherwise (a default, a key, a gesture where neither side refuses): the
+     behaviour already in core, else the one that follows a native element or
+     the platform's guidance, else dawcore's, whose inputs follow the native
+     elements (#975). For dawcore's annotation lane height of 32 against
+     React's 30, that is 32.
 
   Write the rule once, in core (below), and have both editors call it.
-- **Only two things go to the maintainer:** a choice between two behaviours
-  where steps 1 to 3 do not decide (two rulings that contradict each other, or
-  a new behaviour neither editor has), and that choice is then made for both
-  editors at once; and the report afterwards of what changed in which editor
-  ("Before telling the maintainer the two sides now share", below).
+- **Only two things go to the maintainer:** a choice steps 1 to 4 do not
+  decide (two rulings that answer the same question differently, or a new
+  behaviour neither editor has), made for both editors at once; and the report
+  afterwards of what changed in which editor ("Before telling the maintainer
+  the two sides now share", below). Root `CLAUDE.md`'s rules for asking
+  ("What goes to the maintainer, and how") do not make an alignment a
+  question; a new shape of a public value that an alignment needs still goes
+  to the maintainer before it is built, as that section says.
 - **A question about one editor's behaviour is asked about both.** When a
   behaviour choice does go to the maintainer, the question states what each
   editor does now and offers only options that apply to both.
@@ -210,6 +226,7 @@ wrong, not that the twin is missing.
 Merging two copies picks one behaviour for both, by "The two editors always
 match" above. List where the copies differed (each input, what each side did,
 and which step of that list chose the result) in the report to the
-maintainer: it is a report, not a question. Every difference is a behaviour change for one editor,
-and it needs a line in that editor's upgrade notes (`website/docs/react/upgrading.md`,
-or "Upgrading" in `packages/dawcore/README.md`) and in the changeset.
+maintainer: it is a report, not a question. Every difference is a behaviour
+change for one editor, and it needs a line in that editor's upgrade notes
+(`website/docs/react/upgrading.md`, or "Upgrading" in
+`packages/dawcore/README.md`) and in the changeset.
