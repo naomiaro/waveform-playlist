@@ -1,6 +1,6 @@
 {
   "name": "@dawcore/midi",
-  "version": "0.0.7-next.0",
+  "version": "0.0.7-next.1",
   "description": "Framework-agnostic MIDI file parsing, and loading a MIDI file as waveform-playlist tracks",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
