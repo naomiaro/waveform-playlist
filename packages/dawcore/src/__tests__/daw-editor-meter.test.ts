@@ -347,4 +347,16 @@ describe('a ppqn set once the engine is built (#1146)', () => {
     expect(editor.ppqn).toBe(480);
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it('follows a new adapter given while the editor is out of the page', async () => {
+    const editor = await mountBuilt(192);
+    editor.remove();
+    const fresh = makeFakeAdapter().adapter;
+    fresh.ppqn = 960;
+    (editor as unknown as { adapter: unknown }).adapter = fresh;
+    document.body.appendChild(editor);
+    await settle(editor as unknown as Parameters<typeof settle>[0]);
+    expect(editor.ppqn).toBe(960);
+    expect(enginePpqn(editor)).toBe(960);
+  });
 });

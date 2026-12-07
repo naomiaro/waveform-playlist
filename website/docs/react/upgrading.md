@@ -483,6 +483,28 @@ if (context?.hasTempo) {
 }
 ```
 
+## `createToneAdapter` throws for a `ppqn` that is not a whole number
+
+**Packages:** `@waveform-playlist/playout`.
+
+`createToneAdapter({ ppqn })` throws an `Error` for a `ppqn` that is not a whole number from 1 to 2^53 − 1 (`0`, `1.5`, `NaN`, `2 ** 53`, the string `"960"`), before it builds anything, with the rule and the text of `@dawcore/transport`'s `Transport`: `[waveform-playlist] createToneAdapter: ppqn must be a whole number from 1 to 2^53 - 1, got 1.5`. Before, it kept such a value, while the engine ignored it with a warning and used its own, so the adapter converted ticks at another rate than the engine. `null` and leaving it out give 192, as before. The provider's default adapter passes no `ppqn` and is not affected. In a `createAdapter` factory the throw reaches `WebAudioProvider`'s `onError`, and the provider stays in its loading state, as for any factory that throws.
+
+**Find:**
+
+```bash
+grep -rnE "createToneAdapter\(\{[^}]*ppqn" --exclude-dir=node_modules .
+```
+
+**Replace with:** a whole number of ticks per quarter note, or no `ppqn` for 192:
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} createAdapter={() => createToneAdapter({ ppqn: 480.5 })}>
+
+// After
+<WebAudioProvider arrangement={arrangement} createAdapter={() => createToneAdapter({ ppqn: 480 })}>
+```
+
 ## From v16 to v17
 
 The changes between v16 and v17. Each package is versioned independently: v16 and v17 are the release numbers, and each package has its own version in them. Upgrade all `@waveform-playlist/*` packages together, to these versions:

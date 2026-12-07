@@ -1704,6 +1704,17 @@ interface ToneEffectsTransport {
 
 // On ToneAdapter (createToneAdapter() return type):
 //   readonly transport: ToneEffectsTransport;
+
+interface ToneAdapterOptions {
+  effects?: EffectsFunction;                                           // master chain
+  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined; // asked per track build
+  soundFontCache?: SoundFontCache;                                     // MIDI through SoundFont samples
+  /** Ticks per quarter note: a whole number from 1 to 2^53 - 1 (default 192,
+   *  Tone.js native; null is read as not given). Any other value throws, with
+   *  the rule and the error of the native Transport constructor (core's meterProblem). */
+  ppqn?: number;
+}
+function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter;
 ```
 
 ```typescript
