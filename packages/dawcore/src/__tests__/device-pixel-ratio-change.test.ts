@@ -10,6 +10,8 @@ interface FakeQuery {
 }
 let queries: FakeQuery[];
 const live = () => queries.filter((q) => q.listeners.size > 0);
+/** The live device-pixel-ratio queries (the ruler also follows `(forced-colors: active)`). */
+const liveRatio = () => live().filter((q) => q.media.startsWith('(resolution:'));
 
 function setRatio(value: number) {
   vi.stubGlobal('devicePixelRatio', value);
@@ -126,12 +128,12 @@ describe('the canvas elements follow a change of the device pixel ratio (#998)',
   it('keeps one page-wide subscription, re-made for the new ratio, and none when no element is left', async () => {
     const a = await mount('daw-waveform', { length: 10, waveHeight: 10 });
     const b = await mount('daw-ruler', { scaleMode: 'beats', totalWidth: 10, rulerHeight: 10 });
-    expect(live().map((q) => q.media)).toEqual(['(resolution: 1dppx)']);
+    expect(liveRatio().map((q) => q.media)).toEqual(['(resolution: 1dppx)']);
 
     changeRatio(2);
     await a.updateComplete;
     await b.updateComplete;
-    expect(live().map((q) => q.media)).toEqual(['(resolution: 2dppx)']);
+    expect(liveRatio().map((q) => q.media)).toEqual(['(resolution: 2dppx)']);
 
     a.remove();
     b.remove();

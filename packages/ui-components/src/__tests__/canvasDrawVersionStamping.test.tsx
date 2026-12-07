@@ -3,7 +3,7 @@
 // with the parameters it was drawn with and skip the ones that are current.
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render as rtlRender, cleanup, screen } from '@testing-library/react';
+import { render as rtlRender, cleanup, screen, act } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import type { MidiNoteData } from '@waveform-playlist/core';
 
@@ -89,7 +89,37 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  // jsdom has no matchMedia: remove the one a forced-colours test installed.
+  delete (window as { matchMedia?: unknown }).matchMedia;
 });
+
+/**
+ * Installs a `matchMedia` whose `(forced-colors: active)` is `active`, and
+ * returns a switch that changes it and tells the listeners, as the browser
+ * does when a high-contrast theme is turned on or off.
+ */
+function forcedColors(active: boolean): (next: boolean) => void {
+  let matches = active;
+  const listeners = new Set<() => void>();
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      get matches() {
+        return query === '(forced-colors: active)' && matches;
+      },
+      // Only the forced-colours query changes here: other queries (the
+      // device pixel ratio's) keep no listener.
+      addEventListener: (_type: string, listener: () => void) => {
+        if (query === '(forced-colors: active)') listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    }),
+  });
+  return (next) => {
+    matches = next;
+    act(() => [...listeners].forEach((listener) => listener()));
+  };
+}
 
 const clears = () =>
   Object.fromEntries([...log.entries()].sort(([a], [b]) => a - b).map(([i, e]) => [i, e.clears]));
@@ -415,6 +445,44 @@ describe('TimeScale', () => {
     expect(major).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 1 });
   });
 
+  it('in forced colours draws every tier and the middle line in CanvasText, solid', () => {
+    forcedColors(true);
+    visibleChunks = [0, 1];
+    render(
+      <ThemeProvider theme={{ ...defaultTheme, timeMinorTickColor: '#00ff00' }}>
+        <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+      </ThemeProvider>
+    );
+    const fills = [...log.get(0)!.fills, ...log.get(1)!.fills];
+    // Two middle lines, two majors, a minor and a minorMinor.
+    expect(fills).toHaveLength(6);
+    for (const fill of fills) {
+      expect(fill).toMatchObject({ fillStyle: 'CanvasText', globalAlpha: 1 });
+    }
+  });
+
+  it('redraws in CanvasText when forced colours turn on, and in the theme when they turn off', () => {
+    const setForced = forcedColors(false);
+    visibleChunks = [0];
+    render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    const minorFill = () =>
+      log
+        .get(0)!
+        .fills.filter(({ rect }) => rect[0] === 500)
+        .slice(-1)[0];
+    expect(minorFill()).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 0.6 });
+
+    setForced(true);
+    expect(clears()).toEqual({ 0: 2 });
+    expect(minorFill()).toMatchObject({ fillStyle: 'CanvasText', globalAlpha: 1 });
+
+    setForced(false);
+    expect(clears()).toEqual({ 0: 3 });
+    expect(minorFill()).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 0.6 });
+  });
+
   it('puts the labels after the canvases, so their text paints above the middle line', () => {
     visibleChunks = [0, 1];
     const { container } = render(
@@ -502,6 +570,15 @@ describe('SmartScale', () => {
     );
     const label = screen.getByText('0:05');
     expect(label.style.color).toBe('rgb(18, 52, 86)');
+    expect(label.style.opacity).toBe('');
+  });
+
+  it('does not fade a minor label in forced colours, whose colour the browser forces', () => {
+    forcedColors(true);
+    visibleChunks = [0];
+    render(<SmartScale durationMs={30000} />);
+    const label = screen.getByText('0:05');
+    expect(label.style.fontWeight).toBe('normal');
     expect(label.style.opacity).toBe('');
   });
 

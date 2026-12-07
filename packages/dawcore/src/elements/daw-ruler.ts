@@ -11,6 +11,7 @@ import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
+import { ForcedColorsController } from '../controllers/forced-colors-controller';
 
 /** What the ruler draws of a tick, from either tick function. */
 interface RulerTick {
@@ -22,10 +23,18 @@ interface RulerTick {
 const DEFAULT_RULER_COLOR = '#c49a6c';
 /** Opacity of minor and minorMinor ticks when `--daw-ruler-minor-tick-color` is not set. */
 const MINOR_TICK_ALPHA = 0.6;
+/**
+ * Every tier's colour in forced colours: the system text colour, which a
+ * canvas resolves to the forced palette (the browser does not force what a
+ * canvas draws, and does force the background behind it).
+ */
+const FORCED_TICK_COLOR = 'CanvasText';
 @customElement('daw-ruler')
 export class DawRulerElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
   private _dpr = new DevicePixelRatioController(this);
+  /** Forced colours, followed: a change redraws the ticks in the system text colour. */
+  private _forcedColors = new ForcedColorsController(this);
   @property({ type: Number, attribute: false }) samplesPerPixel = 1024;
   @property({ type: Number, attribute: false }) sampleRate = 48000;
   @property({ type: Number, attribute: false }) duration = 0;
@@ -180,8 +189,13 @@ export class DawRulerElement extends LitElement {
     if (!canvases) return;
 
     const style = getComputedStyle(this);
-    const rulerColor = style.getPropertyValue('--daw-ruler-color').trim() || DEFAULT_RULER_COLOR;
-    const minorTickColor = style.getPropertyValue('--daw-ruler-minor-tick-color').trim();
+    const forced = this._forcedColors.active;
+    const rulerColor = forced
+      ? FORCED_TICK_COLOR
+      : style.getPropertyValue('--daw-ruler-color').trim() || DEFAULT_RULER_COLOR;
+    const minorTickColor = forced
+      ? FORCED_TICK_COLOR
+      : style.getPropertyValue('--daw-ruler-minor-tick-color').trim();
     const middleY = Math.floor(this.rulerHeight / 2) + 0.5;
 
     for (const canvas of canvases) {
@@ -207,7 +221,8 @@ export class DawRulerElement extends LitElement {
       ctx.stroke();
       this._strokeTicks(ctx, chunkTicks, chunkLeft, (type) => type === 'major');
 
-      // Minor and minorMinor ticks: their own colour, else the ruler colour faded.
+      // Minor and minorMinor ticks: their own colour, else the ruler colour
+      // faded; in forced colours the system text colour, solid.
       ctx.strokeStyle = minorTickColor || rulerColor;
       ctx.globalAlpha = minorTickColor ? 1 : MINOR_TICK_ALPHA;
       this._strokeTicks(ctx, chunkTicks, chunkLeft, (type) => type !== 'major');

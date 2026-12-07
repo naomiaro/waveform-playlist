@@ -108,11 +108,44 @@ const TEN_HOURS_AT_THE_END = {
   visibleEnd: 13_500_000,
 };
 
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+
 afterEach(() => {
   document.body.innerHTML = '';
   document.documentElement.style.fontSize = '';
   vi.restoreAllMocks();
+  if (originalMatchMedia) Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+  else delete (window as { matchMedia?: unknown }).matchMedia;
 });
+
+/**
+ * Installs a `matchMedia` whose `(forced-colors: active)` is `active`, and
+ * returns a switch that changes it and tells the listeners, as the browser
+ * does when a high-contrast theme is turned on or off.
+ */
+function forcedColors(active: boolean): (next: boolean) => void {
+  let matches = active;
+  const listeners = new Set<() => void>();
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      get matches() {
+        return query === '(forced-colors: active)' && matches;
+      },
+      // Only the forced-colours query changes here: other queries (the
+      // device pixel ratio's) keep no listener.
+      addEventListener: (_type: string, listener: () => void) => {
+        if (query === '(forced-colors: active)') listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    }),
+  });
+  return (next) => {
+    matches = next;
+    [...listeners].forEach((listener) => listener());
+  };
+}
 
 describe('DawRulerElement', () => {
   it('is registered as a custom element', () => {
@@ -341,6 +374,52 @@ describe('<daw-ruler> ticks', () => {
     for (const x of [46.5, 234.5]) {
       expect(ticksAt(strokes, x)).toMatchObject([{ strokeStyle: '#abcdef', globalAlpha: 1 }]);
     }
+  });
+
+  it('in forced colours draws every tier and the middle line in CanvasText, solid', async () => {
+    forcedColors(true);
+    const { strokes } = mockCanvasContext();
+    await mountRuler(
+      { duration: 60, visibleStart: 0, visibleEnd: 900 },
+      { '--daw-ruler-color': '#123456', '--daw-ruler-minor-tick-color': '#abcdef' }
+    );
+    // The middle line, the major at 0, the minorMinor at 46 and the minor at 234.
+    expect(ticksAt(strokes, 0.5)).toMatchObject([{ strokeStyle: 'CanvasText', globalAlpha: 1 }]);
+    for (const x of [46.5, 234.5]) {
+      expect(ticksAt(strokes, x)).toMatchObject([{ strokeStyle: 'CanvasText', globalAlpha: 1 }]);
+    }
+    const middles = segmentsWhere(strokes, (seg) => seg.from[1] === 15.5 && seg.to[1] === 15.5);
+    expect(middles).toMatchObject([{ strokeStyle: 'CanvasText', globalAlpha: 1 }]);
+  });
+
+  it('redraws in CanvasText when forced colours turn on, and in its colours when they turn off', async () => {
+    const setForced = forcedColors(false);
+    const { strokes } = mockCanvasContext();
+    const el = await mountRuler({ duration: 60, visibleStart: 0, visibleEnd: 900 });
+    const minor = () => ticksAt(strokes, 234.5).slice(-1)[0];
+    expect(minor()).toMatchObject({ strokeStyle: '#c49a6c', globalAlpha: 0.6 });
+
+    setForced(true);
+    await el.updateComplete;
+    expect(minor()).toMatchObject({ strokeStyle: 'CanvasText', globalAlpha: 1 });
+
+    setForced(false);
+    await el.updateComplete;
+    expect(minor()).toMatchObject({ strokeStyle: '#c49a6c', globalAlpha: 0.6 });
+  });
+
+  it('follows a change of forced colours made while it was out of the page', async () => {
+    const setForced = forcedColors(false);
+    const { strokes } = mockCanvasContext();
+    const el = await mountRuler({ duration: 60, visibleStart: 0, visibleEnd: 900 });
+    el.remove();
+    setForced(true);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(ticksAt(strokes, 234.5).slice(-1)[0]).toMatchObject({
+      strokeStyle: 'CanvasText',
+      globalAlpha: 1,
+    });
   });
 
   it('draws each tick on its own chunk, at its local pixel', async () => {

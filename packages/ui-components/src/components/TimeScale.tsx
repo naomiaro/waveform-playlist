@@ -6,11 +6,18 @@ import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
+import { useForcedColors } from '../hooks/useForcedColors';
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 import type { TickType } from '@waveform-playlist/core';
 
 /** Opacity of minor and minorMinor ticks when `timeMinorTickColor` is not set. */
 const MINOR_TICK_ALPHA = 0.6;
+/**
+ * Every tier's colour in forced colours: the system text colour, which a
+ * canvas resolves to the forced palette (the browser does not force what a
+ * canvas draws, and does force the background behind it).
+ */
+const FORCED_TICK_COLOR = 'CanvasText';
 
 interface TimeScaleScrollProps {
   readonly $cssWidth: number;
@@ -103,6 +110,7 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
   const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
   const { timeScaleHeight } = use(WaveformViewInfoContext);
   const devicePixelRatio = useDevicePixelRatio();
+  const forcedColors = useForcedColors();
 
   const visibleChunkIndices = useVisibleChunkIndices(widthX, MAX_CANVAS_WIDTH);
 
@@ -112,7 +120,7 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
   const ticksVersion = useIdentityVersion(chunkTicks);
   // widthX is included because it sets the last chunk's canvas width, and
   // resizing a canvas clears it.
-  const drawVersion = `${ticksVersion}-${widthX}-${devicePixelRatio}-${timeColor}-${timeMinorTickColor}-${timeMinorLabelColor}-${timeScaleHeight}`;
+  const drawVersion = `${ticksVersion}-${widthX}-${devicePixelRatio}-${timeColor}-${timeMinorTickColor}-${timeMinorLabelColor}-${timeScaleHeight}-${forcedColors}`;
 
   // Draw the visible chunks. visibleChunkIndices changes only when chunks
   // mount or unmount, not on every scroll pixel.
@@ -135,13 +143,14 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
 
       // The middle line and the major ticks, in the time colour.
       ctx.globalAlpha = 1;
-      ctx.fillStyle = timeColor;
+      ctx.fillStyle = forcedColors ? FORCED_TICK_COLOR : timeColor;
       ctx.fillRect(0, middleY, chunkWidth, 1);
       fillTicks(ctx, ticks, chunkLeft, chunkRight, timeScaleHeight, (t) => t === 'major');
 
-      // Minor and minorMinor ticks: their own colour, else the time colour faded.
-      ctx.fillStyle = timeMinorTickColor ?? timeColor;
-      ctx.globalAlpha = timeMinorTickColor === undefined ? MINOR_TICK_ALPHA : 1;
+      // Minor and minorMinor ticks: their own colour, else the time colour
+      // faded; in forced colours the system text colour, solid.
+      ctx.fillStyle = forcedColors ? FORCED_TICK_COLOR : (timeMinorTickColor ?? timeColor);
+      ctx.globalAlpha = !forcedColors && timeMinorTickColor === undefined ? MINOR_TICK_ALPHA : 1;
       fillTicks(ctx, ticks, chunkLeft, chunkRight, timeScaleHeight, (t) => t !== 'major');
       ctx.globalAlpha = 1;
 
@@ -151,6 +160,7 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
     canvasMapRef,
     chunkTicks,
     drawVersion,
+    forcedColors,
     timeColor,
     timeMinorTickColor,
     timeScaleHeight,

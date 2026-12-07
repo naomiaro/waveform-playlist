@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { useBeatsAndBars } from '../contexts/BeatsAndBars';
 import { StyledTimeScale } from './TimeScale';
+import { useForcedColors } from '../hooks/useForcedColors';
 import type { RulerTick } from './TimeScale';
 import {
   MAX_CANVAS_WIDTH,
@@ -63,13 +64,18 @@ function defaultLabelCharWidth(): number {
 interface RulerLabelProps {
   readonly $left: number;
   readonly $major: boolean;
+  /** Forced colours: the browser forces the colour, and a minor label is not faded. */
+  readonly $forcedColors: boolean;
 }
-const RulerLabel = styled.div.attrs<RulerLabelProps>(({ $left, $major, theme }) => ({
+const RulerLabel = styled.div.attrs<RulerLabelProps>(({ $left, $major, $forcedColors, theme }) => ({
   style: {
     left: `${$left + LABEL_OFFSET_PX}px`,
     fontWeight: $major ? 'bold' : 'normal',
     color: $major ? theme.timeColor : (theme.timeMinorLabelColor ?? theme.timeColor),
-    opacity: !$major && theme.timeMinorLabelColor === undefined ? MINOR_LABEL_OPACITY : undefined,
+    opacity:
+      !$major && !$forcedColors && theme.timeMinorLabelColor === undefined
+        ? MINOR_LABEL_OPACITY
+        : undefined,
   },
 }))<RulerLabelProps>`
   position: absolute;
@@ -93,6 +99,7 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
 }) => {
   const { samplesPerPixel, sampleRate } = use(WaveformViewInfoContext);
   const beatsAndBars = useBeatsAndBars();
+  const forcedColors = useForcedColors();
   // A width that is not a finite number above 0 means the default here, not
   // core's fixed fallback.
   const charWidth =
@@ -160,12 +167,17 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
           return renderTick ? (
             <React.Fragment key={key}>{renderTick(label, pixel)}</React.Fragment>
           ) : (
-            <RulerLabel key={key} $left={pixel} $major={type === 'major'}>
+            <RulerLabel
+              key={key}
+              $left={pixel}
+              $major={type === 'major'}
+              $forcedColors={forcedColors}
+            >
               {label}
             </RulerLabel>
           );
         }),
-    [chunkTicks, renderTick, mode]
+    [chunkTicks, renderTick, mode, forcedColors]
   );
 
   return (
