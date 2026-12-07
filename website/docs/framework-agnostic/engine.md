@@ -86,7 +86,7 @@ const engine = new EditorEngine(options?: EditorEngineOptions);
 | `undoLimit` | `number` | `100` | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning |
 | `attachDecodeContext` | `boolean` | `true` | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio) |
 | `bpm` | `number` | `120` | Initial tempo. Throws for a value that is not a positive finite number; `undefined` or `null` takes the default |
-| `ppqn` | `number` | `960` | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is given but is not a whole number of 1 or more is ignored with a console warning: the next valid one is used, else `960`. `undefined` or `null` is passed over without a warning |
+| `ppqn` | `number` | `960` | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is given but is not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid one is used, else `960`. `undefined` or `null` is passed over without a warning |
 
 ### State Snapshot
 
