@@ -1,6 +1,6 @@
 ---
 name: shared-code
-description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition, not a literal that only styles one view - before writing it, to put it in core (or engine, or the @dawcore/<feature> package of a feature that has one) from the first line and to find every existing copy; when adding or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
+description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition, not a literal that only styles one view - before writing it, to put it in core (or engine, or the @dawcore/<feature> package of a feature that has one) from the first line and to find every existing copy; when adding or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; before asking the maintainer anything about how one editor should behave (the two always match, and the skill says which behaviour both get without asking); when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
 ---
 
 # Shared code: one implementation, in core by default
@@ -15,8 +15,45 @@ disagree.
 2026-12-07: "the app no longer gets duplicated code everywhere and shared code
 in core happens by default"). See "Core by default" below.
 
+**React and dawcore always behave the same** (maintainer, 2026-12-07: "React
+and daw-core should always match behaviour"). Whether they should match is
+never a question for the maintainer, and "keep the difference" is never an
+option. See "The two editors always match" below.
+
 This is the code-level sibling of the skill `state-ownership` (one owner per
 piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
+
+## The two editors always match
+
+- **A difference between the editors is a bug in one of them.** For every
+  input a user or an app can give both (an attribute and its prop, a key, a
+  pointer gesture, a value out of range, a missing theme or option), both
+  editors take it or both refuse it, with the same result. Found in a design,
+  a build, a review or an issue, the difference is fixed in the PR that found
+  it, or in the next PR when it is outside the current one's subject, never
+  put to the maintainer as "should React do what dawcore does?".
+- **Which behaviour both get is decided without asking, in this order:**
+  1. a ruling of the maintainer on either side (grep the notes, skills and
+     issue bodies for "(maintainer" and the input's name): the other side
+     follows it;
+  2. the project's rules (root `CLAUDE.md`, the skills): refusing an input at
+     the door over a new state with its own exceptions ("When an edge case
+     keeps producing choices"), the platform's guidance, WCAG and the ARIA
+     patterns;
+  3. otherwise the side that refuses the input that cannot be drawn or played
+     correctly (dawcore refuses a negative `bar-gap`, so React refuses a
+     negative `barGap` the same way, rather than React drawing overlapping
+     bars).
+
+  Write the rule once, in core (below), and have both editors call it.
+- **Only two things go to the maintainer:** a choice between two behaviours
+  where steps 1 to 3 do not decide (two rulings that contradict each other, or
+  a new behaviour neither editor has), and that choice is then made for both
+  editors at once; and the report afterwards of what changed in which editor
+  ("Before telling the maintainer the two sides now share", below).
+- **A question about one editor's behaviour is asked about both.** When a
+  behaviour choice does go to the maintainer, the question states what each
+  editor does now and offers only options that apply to both.
 
 ## Core by default
 
@@ -49,8 +86,8 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
   the search finds other copies of it, all of them move onto the core one in
   that PR; the rule's own tests move to core, and each package keeps a test
   through its own surface ("Moving code down changes its tests' home" below). A
-  behaviour that differed between copies goes to the maintainer first ("Before
-  telling the maintainer" below). Not a follow-up issue, unless the move is too
+  behaviour that differed between copies is made the same by "The two editors
+  always match" above, and reported ("Before telling the maintainer" below). Not a follow-up issue, unless the move is too
   large for the PR (root `CLAUDE.md`, "Lows are fixed, not left"): then it goes
   to the maintainer with the reason, and into an issue of its own.
 - **What stays out of core:** code that needs a framework, a component's own
@@ -162,16 +199,17 @@ wrong, not that the twin is missing.
 - Rendering and lifecycle: a React component and a Lit element that draw the
   same thing are two implementations by design. Share what they compute, not
   what they render.
-- Two values that differ (dawcore's `<daw-annotation-track height>` default is
-  32, React's 30): a difference can be a ruling. Grep the notes for
-  "(maintainer" before merging them, say what differs and ask.
+- Nothing a user or an app can observe stays separate: two defaults that
+  differ (dawcore's `<daw-annotation-track height>` 32, React's 30) are made
+  one by "The two editors always match" above.
 - Descriptions and other drawn text: each editor passes its own (skill
   `translatable-strings`).
 
 ## Before telling the maintainer the two sides now share
 
-Merging two copies picks one behaviour for both. List where the copies
-differed (each input, what each side did) and put the differences to the
-maintainer with the result: every one is a behaviour change for one editor,
+Merging two copies picks one behaviour for both, by "The two editors always
+match" above. List where the copies differed (each input, what each side did,
+and which step of that list chose the result) in the report to the
+maintainer: it is a report, not a question. Every difference is a behaviour change for one editor,
 and it needs a line in that editor's upgrade notes (`website/docs/react/upgrading.md`,
 or "Upgrading" in `packages/dawcore/README.md`) and in the changeset.
