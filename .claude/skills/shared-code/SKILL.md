@@ -1,9 +1,9 @@
 ---
 name: shared-code
-description: Use when adding, changing or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) or in one of two sibling packages - a key binding, a default value, a limit, a formula, a parser, a validation, a table of names - before writing it, to find whether the other side already has it; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; and when a test file copies another package's tests.
+description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition - before writing it, to put it in core (or engine) from the first line and to find every existing copy; when adding or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
 ---
 
-# Shared code: one implementation for both editors
+# Shared code: one implementation, in core by default
 
 **Logic that both editors need exists once, in the lowest package both can
 reach, and both read it.** (Maintainer, 2026-12-03: "make react and dawcore
@@ -11,13 +11,56 @@ share code".) A second copy is a second owner of a rule: a fix lands in one
 editor, the other keeps the bug, and the copies drift until the editors
 disagree.
 
+**Core is the default home of a rule, not an option to offer** (maintainer,
+2026-12-07: "the app no longer gets duplicated code everywhere and shared code
+in core happens by default"). See "Core by default" below.
+
 This is the code-level sibling of the skill `state-ownership` (one owner per
 piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
+
+## Core by default
+
+- **A rule is written in core from its first line, also when only one package
+  needs it today.** A rule is anything that decides an answer without a
+  framework: a validation (`ppqn` is a whole number from 1 to 2^53 - 1), a
+  limit and its default (a 30 s stall timeout), a formula, a parser, a fetch
+  policy, a media query and the system colours drawn under it, an error
+  message's condition. Kept in a hook, a Lit element, an adapter or a feature
+  package, it is the copy the next package writes again. About tracks, clips,
+  undo or loading, it goes in engine (the table below).
+- **It is not a question for the maintainer.** A design message names the new
+  export and its signature as part of the design. It does not offer "matching
+  literals in each package", "keep it local for now" or "a separate PR to share
+  it later" as an option: those are the weaker shape, offered no more than
+  root `CLAUDE.md` lets a design offer a weaker shape as "the non-breaking
+  option". The maintainer rules on the name and the shape, not on whether it
+  goes to core.
+- **Every package, not only the two editors.** Copies live in transport,
+  engine, playout, `@dawcore/midi`, `@dawcore/wam` and the adapters as well as
+  in browser and dawcore. Search all of `packages` ("How to find the twin"
+  below) for the rule's condition, its message text and its literal.
+- **Copies found are moved in the same PR.** When a change touches a rule and
+  the search finds other copies of it, all of them move onto the core one in
+  that PR, each with its package's tests still passing unchanged (a behaviour
+  that differed between copies goes to the maintainer first: "Before telling
+  the maintainer" below). Not a follow-up issue.
+- **What stays out of core:** code that needs a framework, a component's own
+  DOM or an audio engine, and a literal that only styles one view ("What stays
+  separate" below). Split such code: the decision goes to core, the drawing or
+  the wiring stays.
+- **Parallel PRs that add core exports merge one at a time.** They all edit
+  core's `src/index.ts`, core's README export table, `llm-reference.md`,
+  `llms.txt` and the hand-written core peer floors of the packages that import
+  the new names, and every merge publishes a new core prerelease. Between two
+  such merges, merge `dev` into the next branch, resolve those files, and
+  re-read the floors (skill `release`, "Hand-written peer floors").
 
 ## When to look
 
 Before writing, and again in review of the final diff:
 
+- **Any new or changed rule in any package.** Write it in core (above), then
+  search for copies of it before the first line of the change.
 - **Any change to what a user or an app can observe in one editor.** Ask
   "does the other editor do this too?" before the first line. If it does, the
   change is to the shared code, or it creates the shared code.
@@ -56,7 +99,17 @@ the two sides name things differently:
   `additionalShortcuts` / `customShortcuts`, `linkEndpoints` / `link-endpoints`;
 - the core helper one side already calls, and its wrapper: `git grep -n -w -e
   matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
-  and a side that calls neither has its own copy.
+  and a side that calls neither has its own copy;
+- for a rule, its condition and its message, across every package, not only
+  the editors:
+  - `git grep -n -F "isSafeInteger(ppqn" -- packages`
+  - `git grep -n -F "forced-colors: active" -- packages`
+  - `git grep -n -F "No data arrived" -- packages`
+
+  A copy is often written another way (engine's
+  `validPpqn` is `Number.isSafeInteger(value) && value >= 1`, which the first
+  search misses; dawcore's is a number spec with a `rule`), so also grep the
+  value's name next to `throw`, `warn` and `return null`.
 
 An empty result for something both editors plainly do means the search is
 wrong, not that the twin is missing.
