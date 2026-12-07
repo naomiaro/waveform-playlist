@@ -1,6 +1,6 @@
 ---
 name: shared-code
-description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition - before writing it, to put it in core (or engine, or the feature's @dawcore/* package) from the first line and to find every existing copy (not a literal that only styles one view); when adding or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
+description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition, not a literal that only styles one view - before writing it, to put it in core (or engine, or the @dawcore/<feature> package of a feature that has one) from the first line and to find every existing copy; when adding or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
 ---
 
 # Shared code: one implementation, in core by default
@@ -24,13 +24,15 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
   needs it today.** A rule is anything that decides an answer without a
   framework: a validation (`ppqn` is a whole number from 1 to 2^53 - 1), a
   limit and its default (an annotation's minimum length, core's
-  `MIN_ANNOTATION_DURATION`), a formula, a parser that needs no library, a
-  fetch policy, a media query and the system colours drawn under it, an error
-  message's condition. Kept in a hook, a Lit element or an adapter, it is the
-  copy the next package writes again. About tracks, clips, undo or loading, it
-  goes in engine; a framework-free half of an opt-in feature that needs a
-  library (the MIDI parser over `@tonejs/midi`) goes in its `@dawcore/<feature>`
-  package ("Where the one implementation goes" below).
+  `MIN_ANNOTATION_DURATION`), a formula, a parser, a fetch policy, a media
+  query and the system colours drawn under it, an error message's condition.
+  Kept in a hook, a Lit element or an adapter, it is the copy the next package
+  writes again. About tracks, clips, undo or loading, it goes in engine. The
+  framework-free half of a feature that has its own `@dawcore/<feature>`
+  package goes there, whether or not it needs a library: the spectrogram's FFT,
+  colour maps and frequency scales in `@dawcore/spectrogram`, the MIDI parser
+  in `@dawcore/midi` (root `CLAUDE.md`, "`@dawcore/*` Framework Split"; "Where
+  the one implementation goes" below).
 - **It is not a question for the maintainer.** A design message names the new
   export and its signature as part of the design. It does not offer "matching
   literals in each package", "keep it local for now" or "a separate PR to share
@@ -40,8 +42,9 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
   shape, not on whether it goes to core.
 - **Every package, not only the two editors.** Copies can be in any package:
   transport, engine, playout, media-element-playout, `@dawcore/midi`,
-  `@dawcore/wam`, as well as browser, ui-components and dawcore. Search all of `packages` ("How to find the twin"
-  below) for the rule's condition, its message text and its literal.
+  `@dawcore/wam`, as well as browser, ui-components and dawcore. Search all
+  of `packages` ("How to find the twin" below) for the rule's condition, its
+  message text and its literal.
 - **Copies found are moved in the same PR.** When a change touches a rule and
   the search finds other copies of it, all of them move onto the core one in
   that PR; the rule's own tests move to core, and each package keeps a test
@@ -52,15 +55,16 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
   to the maintainer with the reason, and into an issue of its own.
 - **What stays out of core:** code that needs a framework, a component's own
   DOM, an audio engine or a runtime dependency (core has none:
-  `packages/core/CLAUDE.md`), and a literal that only styles one view ("What stays
-  separate" below). Split such code: the decision goes to core, the drawing or
-  the wiring stays.
+  `packages/core/CLAUDE.md`), and a literal that only styles one view ("What
+  stays separate" below). Split such code: the decision goes to core, the
+  drawing or the wiring stays.
 - **Parallel PRs that add core exports merge one at a time.** They all edit
   core's `src/index.ts` (or `src/utils/index.ts`), core's README export table
   and `CLAUDE.md`, `llm-reference.md`, `llms.txt` and the hand-written core
-  peer floors of the packages that import the new names, and every merge publishes a new core prerelease. Between two
-  such merges, merge `dev` into the next branch, resolve those files, and
-  re-read the floors (skill `release`, "Hand-written peer floors").
+  peer floors of the packages that import the new names, and every merge
+  publishes a new core prerelease. Between two such merges, merge `dev` into
+  the next branch, resolve those files, and re-read the floors (skill
+  `release`, "Hand-written peer floors").
 
 ## When to look
 
