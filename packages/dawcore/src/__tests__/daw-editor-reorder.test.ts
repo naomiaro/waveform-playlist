@@ -338,6 +338,21 @@ describe('<daw-editor> reorderTrack input hardening (#612)', () => {
     editor.remove();
   });
 
+  it('checks the index before the id, as editor.arrangement.reorderTrack does', async () => {
+    const editor = await makeEditor(2);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    for (const target of [editor, editor.arrangement]) {
+      expect(() => target.reorderTrack('does-not-exist', 1.5)).toThrow(
+        /reorderTrack: toIndex must be an integer, got 1\.5/
+      );
+    }
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    warnSpy.mockRestore();
+    editor.remove();
+  });
+
   it('warns when trackId matches neither a DOM element nor an engine track', async () => {
     const editor = await makeEditor(2);
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});

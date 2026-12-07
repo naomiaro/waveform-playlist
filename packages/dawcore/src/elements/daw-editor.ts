@@ -4648,18 +4648,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Move a track to a 0-based position in the arrangement's order (every
    * track counts, those with no element too; `trackEl.index` and
    * `editor.tracks` give the positions). One undo step; no element moves.
-   * `toIndex` is handed to the arrangement as given: one that is not a whole
-   * number throws its `TypeError` and moves nothing; a whole number past
-   * either end moves the track to that end.
+   * `toIndex` is handed to the arrangement as given and checked first, also
+   * for an id the arrangement does not hold: one that is not a whole number
+   * throws its `TypeError` and moves nothing; a whole number past either end
+   * moves the track to that end. An id the arrangement does not hold (a
+   * track still waiting to enter included) then moves nothing, with a warning.
    */
   reorderTrack(trackId: string, toIndex: number): void {
-    if (!this._isEntered(trackId)) {
-      console.warn('[dawcore] reorderTrack: no track found for id "' + trackId + '"');
-      return;
-    }
+    const entered = this._isEntered(trackId);
     // The arrangement's order; no element moves (#848: the markup is the
-    // starting declaration, order included). The index as given (#1027).
+    // starting declaration, order included). The index as given, checked by
+    // the arrangement before it looks for the id (#1027); an id it does not
+    // hold moves nothing there.
     this._arrangement.reorderTrack(trackId, toIndex);
+    if (!entered) console.warn('[dawcore] reorderTrack: no track found for id "' + trackId + '"');
   }
 
   /**

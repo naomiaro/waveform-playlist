@@ -1,7 +1,8 @@
 /**
- * `reorderTrack` takes an integer index, and `setTempo` an `atTick` that is a
- * tick (#934, after the number rule of #985): anything else throws before
- * anything changes. An out-of-range INTEGER index is clamped, on purpose.
+ * `reorderTrack` takes an integer index, and `setTempo` a `bpm` it can play
+ * (core's `isValidTempo`, #1027) and an `atTick` that is a tick (#934, after
+ * the number rule of #985): anything else throws before anything changes.
+ * An out-of-range INTEGER index is clamped, on purpose.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';

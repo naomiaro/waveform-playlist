@@ -310,8 +310,9 @@ engine.setZoomLevel(samplesPerPixel: number): void;
 // finite number, a RangeError for 0 or less. atTick, when given (not undefined or
 // null), is where the tempo starts on an adapter with a tempo map: a finite tick of
 // 0 or more, else it throws the same way. A tempo that would move a clip with a
-// startTick to 2^22 s or past it throws a RangeError. An adapter whose setTempo
-// returns false refuses the change and nothing changes. Not an undo step.
+// startTick to 2^22 s or past it throws a RangeError (not checked for a tempo at a
+// tick on an adapter that has ticksToSeconds and no previewTempo). An adapter whose
+// setTempo returns false refuses the change and nothing changes. Not an undo step.
 engine.setTempo(bpm: number, atTick?: number): void;
 ```
 
