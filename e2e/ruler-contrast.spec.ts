@@ -44,6 +44,17 @@
  * bar 1000 at 108 BPM and 2048 samples per pixel 34. With the real estimate
  * each has none. The dawcore bar-1000 zoom and scroll are derived from the
  * editor's ppqn, which the adapter can replace.
+ *
+ * A change of the root font size alone (no scroll, zoom or resize) spaces
+ * the labels again: each editor follows it through core's
+ * `observeRootFontSize`. The states are the long-label ones above, where the
+ * label width sets the spacing; at the pages' starting zooms the 48 px
+ * spacing does, and the label set does not change. The docs site's layout is
+ * sized in rem, so the React test holds the scroll area at its size, which
+ * would otherwise resize and render the scale again by itself. Run with the
+ * observation disabled (a `ResizeObserver` that ignores the 1rem probe,
+ * injected before load), both tests fail: 80 React labels and 42 dawcore
+ * labels stay as they were at 16 px.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -371,6 +382,47 @@ async function expectNoLabelOverlap(page: Page, surface: Surface, what: string, 
   expect(overlaps, `${what}: overlapping labels`).toEqual([]);
 }
 
+/** The drawn labels' texts, in timeline order. */
+async function labelTexts(page: Page, surface: Surface): Promise<string[]> {
+  const { labels } = await rulerGeometry(page, surface);
+  return [...labels].sort((a, b) => a.x - b.x).map((l) => l.text);
+}
+
+/**
+ * On a page at rest, changes only the root font size (no scroll, zoom or
+ * resize, so nothing else renders the ruler again) and waits for the ruler
+ * to space its labels for the new size: fewer of them, none overlapping.
+ */
+async function expectRespacedForRootFont(
+  page: Page,
+  surface: Surface,
+  what: string,
+  fontSize: string
+) {
+  // At rest: two reads a while apart agree.
+  let before: string[] = [];
+  await expect(async () => {
+    before = await labelTexts(page, surface);
+    await page.waitForTimeout(300);
+    expect(await labelTexts(page, surface)).toEqual(before);
+  }).toPass({ timeout: 10_000 });
+  expect(before.length, `${what}: labels at rest`).toBeGreaterThan(2);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+  });
+  await expect
+    .poll(async () => (await labelTexts(page, surface)).length, {
+      message: `${what}: fewer labels after the root font size doubled (${before.length} before)`,
+      timeout: 3_000,
+    })
+    .toBeLessThan(before.length);
+  test.info().annotations.push({
+    type: 'root font size 16 px to 32 px',
+    description: `${what}: ${before.join(' ')} -> ${(await labelTexts(page, surface)).join(' ')}`,
+  });
+  await expectNoLabelOverlap(page, surface, what, fontSize);
+}
+
 // --- React ---------------------------------------------------------------
 
 /** The beats-and-bars example, drawn, in the scale mode asked for. */
@@ -574,6 +626,38 @@ test.describe('React ruler in the browser', REACT_TAGS, () => {
       await expectNoLabelOverlap(page, 'react', `React beats, ${bpm} BPM, bar ${bar}`, '24px');
     });
   }
+
+  test('labels are spaced again when only the root font size changes', async ({
+    page,
+    baseURL,
+  }) => {
+    // Three-digit bars, where the label width sets the spacing (see the header).
+    const { bpm, zoom, bar, labels } = LONG_LABEL_CASES[0];
+    await openReact(page, baseURL, 'beats');
+    await page.getByRole('spinbutton', { name: 'BPM' }).fill(bpm);
+    await zoomStep(page, page.getByRole('button', { name: zoom }));
+    await scrollTimeline(page, 'react', await barPixel(page, bar));
+    await expect
+      .poll(async () =>
+        (await rulerGeometry(page, 'react')).labels.some((l) => labels.test(l.text))
+      )
+      .toBe(true);
+    // The site's layout is sized in rem, so a new root font size also
+    // resizes the scroll area, which renders the scale again by itself.
+    // Held at its size, nothing but the root font size changes.
+    const held = await page.evaluate(() => {
+      const area = document.querySelector<HTMLElement>('[data-scroll-container]')!;
+      const { width, height } = area.getBoundingClientRect();
+      Object.assign(area.style, { width: `${width}px`, height: `${height}px`, flex: 'none' });
+      return `${area.clientWidth}x${area.clientHeight}`;
+    });
+    await expectRespacedForRootFont(page, 'react', `React beats, ${bpm} BPM, bar ${bar}`, '24px');
+    const area = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-scroll-container]')!;
+      return `${el.clientWidth}x${el.clientHeight}`;
+    });
+    expect(area, 'the scroll area kept its size').toBe(held);
+  });
 });
 
 // --- dawcore -------------------------------------------------------------
@@ -756,6 +840,27 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
       page,
       'dawcore',
       `dawcore beats, ${ticksPerPixel} ticks per pixel (ppqn ${ppqn}), bar ${LONG_BAR}`,
+      LARGE_DAWCORE_LABEL
+    );
+  });
+
+  test('labels are spaced again when only the root font size changes', async ({ page }) => {
+    await openDawcore(page, 'beats-grid.html');
+    // Hour labels, where the label width sets the spacing (see the header).
+    const sampleRate = await page.evaluate(
+      () =>
+        (document.querySelector('daw-editor') as unknown as { audioContext: AudioContext })
+          .audioContext.sampleRate
+    );
+    const samplesPerPixel = Math.round(sampleRate / HOURS_PIXELS_PER_SECOND);
+    await setEditor(page, { scaleMode: 'temporal', samplesPerPixel });
+    await expect
+      .poll(async () => (await rulerGeometry(page, 'dawcore')).labels.map((l) => l.text))
+      .toContain('1:00:00');
+    await expectRespacedForRootFont(
+      page,
+      'dawcore',
+      `dawcore temporal, ${samplesPerPixel} samples per pixel`,
       LARGE_DAWCORE_LABEL
     );
   });
