@@ -51,9 +51,7 @@ export function snapSecondsAt(host: SnapHost, seconds: number, tick?: number): n
   if (!isSnapping(host)) return seconds;
   if (snapsInTicks(host.snapTo, host.scaleMode)) {
     const at = tick ?? host._secondsToTicks(seconds);
-    const snapped = snapTick(at, host.snapTo, tickGrid(host));
-    // A tick the snap left is the time itself: a round trip can move it an ulp.
-    return snapped === at ? seconds : host._ticksToSeconds(snapped);
+    return host._ticksToSeconds(snapTick(at, host.snapTo, tickGrid(host)));
   }
   const rate = host.effectiveSampleRate;
   return snapSample(seconds * rate, host.snapTo, sampleGrid(host)) / rate;

@@ -377,6 +377,28 @@ describe('snapSample', () => {
     expect(Object.is(snapSample(26237958.622723818, 'bar', grid), 26237958.622723818)).toBe(true);
   });
 
+  it('lands on the line under a tempo that rounds to whole ticks (0.3 tick past a beat)', () => {
+    const exact = constantTempo(126, [4, 4], 960);
+    const rounding = {
+      ...exact,
+      secondsToTicks: (s: number) => Math.round(exact.secondsToTicks(s)),
+    };
+    const line = exact.ticksToSeconds(7680) * 48000;
+    const input = exact.ticksToSeconds(7680.3) * 48000;
+    expect(Object.is(snapSample(input, 'beat', { ...T, tempo: rounding }), line)).toBe(true);
+  });
+
+  it('smart with no ruler step leaves the position exactly under a tempo that rounds', () => {
+    const exact = constantTempo(126, [4, 4], 960);
+    const rounding = {
+      ...exact,
+      secondsToTicks: (s: number) => Math.round(exact.secondsToTicks(s)),
+    };
+    const input = exact.ticksToSeconds(7680.3) * 48000;
+    const grid: SampleSnapGrid = { ...T, scaleMode: 'beats', ticksPerPixel: NaN, tempo: rounding };
+    expect(Object.is(snapSample(input, 'smart', grid), input)).toBe(true);
+  });
+
   it('off and an unknown value leave the position', () => {
     expect(snapSample(1440, 'off', T)).toBe(1440);
     expect(snapSample(1440, 'nope' as SnapTo, T)).toBe(1440);

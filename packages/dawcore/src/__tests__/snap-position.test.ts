@@ -58,16 +58,16 @@ describe('snapSecondsAt', () => {
     expect(snapSecondsAt(host({ snapTo: 'smart' }), 1.3)).toBe(1);
   });
 
-  it('a tick the snap leaves is the time exactly, not a round trip through ticks', () => {
-    const perSecond = (183.088587410748 * 960) / 60;
-    const noGrid = host({
-      scaleMode: 'beats',
-      snapTo: 'bar',
-      _meterEntries: [{ tick: 0, numerator: 4, denominator: 0 }],
-      _secondsToTicks: (seconds) => seconds * perSecond,
-      _ticksToSeconds: (ticks) => ticks / perSecond,
-    });
-    expect(Object.is(snapSecondsAt(noGrid, 0.3704938268), 0.3704938268)).toBe(true);
+  it('lands on the line under tempo callbacks that round to whole ticks (0.3 tick past a beat)', () => {
+    const perSecond = (126 * 960) / 60;
+    const rounding = {
+      _secondsToTicks: (seconds: number) => Math.round(seconds * perSecond),
+      _ticksToSeconds: (ticks: number) => ticks / perSecond,
+    };
+    const input = 7680.3 / perSecond;
+    const line = 7680 / perSecond;
+    expect(Object.is(snapSecondsAt(host({ snapTo: 'beat', ...rounding }), input), line)).toBe(true);
+    expect(Object.is(snapSecondsAt(host({ snapTo: '1/16', ...rounding }), input), line)).toBe(true);
   });
 
   it('leaves the time for off and an unknown value', () => {

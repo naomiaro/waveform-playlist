@@ -138,15 +138,15 @@ function nearer(tick: number, previous: number, next: number): number {
  * from the segment's first bar, as the ruler draws them. Unchanged when the
  * ruler draws no step there.
  */
-function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number {
+function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
   const { ppqn, ticksPerPixel } = grid;
-  if (!positive(ticksPerPixel) || !positive(ppqn)) return tick;
+  if (!positive(ticksPerPixel) || !positive(ppqn)) return null;
   const segment = meterSegmentsInRange(grid.meterEntries, tick, tick + 1)[0];
-  if (!segment) return tick;
+  if (!segment) return null;
   const meter: [number, number] = [segment.meter.numerator, segment.meter.denominator];
   const beatTicks = ticksPerBeat(meter, ppqn);
   const steps = beatRulerSteps(beatTicks / ticksPerPixel, segment.meter.numerator);
-  if (!steps) return tick;
+  if (!steps) return null;
   const step = steps.stepBeats * beatTicks;
   const bar = ticksPerBar(meter, ppqn);
   if (step <= bar) {
@@ -167,13 +167,25 @@ function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number {
  * is not rounded to a whole tick; a zero result is `+0`.
  */
 export function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number {
+  return snappedTick(tick, snapTo, grid) ?? tick;
+}
+
+/**
+ * `snapTick`'s line, or `null` where there is no grid to snap to: a value
+ * that does not snap in ticks, no ruler step, or a meter or ppqn that gives
+ * no grid (a denominator of 0). A line equal to `tick` is a line, not `null`,
+ * so a caller can tell "left" from "landed where it was".
+ */
+function snappedTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number | null {
   let snapped: number;
-  if (snapTo === 'smart') snapped = snapTickToBeatRuler(tick, grid);
-  else if (isMusicalSnap(snapTo)) {
+  if (snapTo === 'smart') {
+    const line = snapTickToBeatRuler(tick, grid);
+    if (line === null) return null;
+    snapped = line;
+  } else if (isMusicalSnap(snapTo)) {
     snapped = snapTickToGrid(tick, snapTo, [...grid.meterEntries], grid.ppqn);
-  } else return tick;
-  // An unusable meter or ppqn (a denominator of 0) has no grid: no snap.
-  return Number.isFinite(snapped) ? snapped + 0 : tick;
+  } else return null;
+  return Number.isFinite(snapped) ? snapped + 0 : null;
 }
 
 /**
@@ -203,13 +215,14 @@ export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid)
   const { tempo } = grid;
   if (!tempo) return sample;
   const tick = tempo.secondsToTicks(sample / sampleRate);
-  const snapped = snapTick(tick, snapTo, {
+  const snapped = snappedTick(tick, snapTo, {
     meterEntries: tempo.meterEntries,
     ppqn: tempo.ppqn,
     ticksPerPixel: grid.ticksPerPixel ?? NaN,
   });
-  // A tick the snap left is the position itself: a round trip can move it an ulp.
-  if (snapped === tick) return sample;
+  // No grid: the position itself, not a round trip through ticks (an ulp off,
+  // or a whole tick off under a tempo that rounds).
+  if (snapped === null) return sample;
   const result = tempo.ticksToSeconds(snapped) * sampleRate;
   // An unusable tempo (a bpm of 0, NaN or Infinity) has no grid: no snap.
   return Number.isFinite(result) ? result + 0 : sample;
