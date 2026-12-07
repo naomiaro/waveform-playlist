@@ -1,5 +1,5 @@
 import type { PanLaw, PlayoutTrack, Track } from '@waveform-playlist/core';
-import { meterProblem, trackPanLaw, trackKind } from '@waveform-playlist/core';
+import { ppqnProblem, trackPanLaw, trackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
 import type { EffectsFunction } from './TonePlayout';
@@ -65,13 +65,12 @@ export function isToneAdapter(adapter: PlayoutAdapter | null | undefined): adapt
 }
 
 /** The tick resolution of the adapter: 192 when not given; a ppqn core's rule
- *  refuses throws, with the rule and the error of the native `Transport`
- *  (core's `meterProblem`, which checks the ppqn first; a 4/4 beat is a whole
- *  number of ticks at every ppqn it takes), so both shipped adapters refuse
- *  the same input the same way (#1147). */
+ *  refuses (`ppqnProblem`) throws, with the error text of the native
+ *  `Transport`, so both shipped adapters refuse the same input the same way
+ *  (#1147). */
 function adapterPpqn(given: number | null | undefined): number {
   const ppqn = given ?? 192;
-  const problem = meterProblem(4, 4, ppqn);
+  const problem = ppqnProblem(ppqn);
   if (problem !== null) throw new Error('[waveform-playlist] createToneAdapter: ' + problem);
   return ppqn;
 }

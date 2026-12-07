@@ -40,6 +40,7 @@ import {
   isDecidedPanLaw,
   isLoadingClip,
   isSnapTo,
+  isValidPpqn,
   trackKind,
   endlessTimelineEnd,
 } from '@waveform-playlist/core';
@@ -170,7 +171,6 @@ import {
   drawnNumber,
   numberUnder,
   requestedNumber,
-  strictIntegerFrom,
   waveformNumbers,
 } from '../utils/html-numbers';
 import {
@@ -292,7 +292,8 @@ const PPQN: DataNumberSpec = {
   element: 'daw-editor',
   attribute: 'ppqn',
   fallback: 960,
-  rule: strictIntegerFrom(1),
+  // Text must be all digits; the number itself is core's ppqn rule.
+  rule: { kind: 'integer', strict: true, isValid: isValidPpqn },
 };
 
 /** The outcome of `_settleEntry` for a track that entered. */
