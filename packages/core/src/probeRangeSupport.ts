@@ -1,4 +1,17 @@
+import { DEFAULT_STALL_TIMEOUT, assertTimeLimit, isTimeLimit } from './timeLimits';
+
 export type RangeSupport = 'supported' | 'unsupported' | 'unknown';
+
+/** Options of `probeRangeSupport`. */
+export interface ProbeRangeSupportOptions {
+  /**
+   * How long to wait for the response to start, in milliseconds. Default
+   * 30000 (`DEFAULT_STALL_TIMEOUT`); `Infinity` for no limit. A probe that
+   * gets no response in that time answers `'unknown'`. A value that is not a
+   * number above 0 rejects (`TypeError`, or `RangeError` for 0 or less).
+   */
+  stallTimeout?: number;
+}
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -22,16 +35,39 @@ type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
  * works cross-origin *without* CORS, so seeking should stay enabled. A naive
  * "no 206 ⇒ failure" would false-positive on every CORS-opaque host.
  *
+ * - no response within `stallTimeout` (30 s by default) → `'unknown'`, and the
+ *   request is aborted
+ *
  * @param url       The audio URL to probe.
  * @param fetchImpl Injectable fetch (defaults to the global `fetch`) — pass a
  *                  stub in tests so no real network is hit, and pass an explicit
  *                  implementation on runtimes without a global `fetch`.
+ * @param options   `stallTimeout`: how long to wait for the response to start.
  */
 export async function probeRangeSupport(
   url: string,
-  fetchImpl: FetchLike = fetch
+  fetchImpl: FetchLike = fetch,
+  options: ProbeRangeSupportOptions = {}
 ): Promise<RangeSupport> {
+  const stallTimeout = options.stallTimeout ?? DEFAULT_STALL_TIMEOUT;
+  assertTimeLimit(stallTimeout, 'stallTimeout');
   const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Answers also when an injected fetch ignores its signal.
+  const stalled = new Promise<RangeSupport>((resolve) => {
+    if (!isTimeLimit(stallTimeout)) return;
+    timer = setTimeout(() => resolve('unknown'), stallTimeout);
+  });
+  try {
+    return await Promise.race([probe(url, fetchImpl, controller.signal), stalled]);
+  } finally {
+    clearTimeout(timer);
+    // Never consume the body — abort the moment we have the status line.
+    controller.abort();
+  }
+}
+
+async function probe(url: string, fetchImpl: FetchLike, signal: AbortSignal): Promise<RangeSupport> {
   try {
     const res = await fetchImpl(url, {
       method: 'GET',
@@ -39,15 +75,12 @@ export async function probeRangeSupport(
       // Bypass the HTTP cache: RFC 7234 lets a UA satisfy a range request from a
       // cached full 200, which would falsely read as the server ignoring Range.
       cache: 'no-store',
-      signal: controller.signal,
+      signal,
     });
     if (res.status === 206) return 'supported';
     if (res.status === 200) return 'unsupported';
     return 'unknown';
   } catch {
     return 'unknown';
-  } finally {
-    // Never consume the body — abort the moment we have the status line.
-    controller.abort();
   }
 }

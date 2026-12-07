@@ -303,43 +303,87 @@ describe('extractPeaksFromWaveformDataFull', () => {
   });
 });
 
-describe('loadWaveformData and its siblings take a signal (#848, D7)', () => {
+describe('loadWaveformData and its siblings take a signal (#848, D7) and a stall limit (#1074)', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
-  const stubAbortableFetch = () => {
-    const seen: Array<AbortSignal | undefined> = [];
+  /** A fetch that never answers; it rejects with its signal's reason when aborted, as fetch does. */
+  const stubHangingFetch = () => {
+    const seen: AbortSignal[] = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn((_url: string, init?: RequestInit) => {
-        seen.push(init?.signal ?? undefined);
+      vi.fn((_url: string, init: RequestInit) => {
+        const signal = init.signal as AbortSignal;
+        seen.push(signal);
         return new Promise((_, reject) => {
-          if (init?.signal?.aborted) reject(init.signal.reason);
-          init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+          if (signal.aborted) reject(signal.reason);
+          signal.addEventListener('abort', () => reject(signal.reason));
         });
       })
     );
     return seen;
   };
 
-  it('loadWaveformData passes the signal to fetch and rejects with its reason', async () => {
-    const seen = stubAbortableFetch();
+  it('loadWaveformData aborts the fetch with the signal and rejects with its reason', async () => {
+    const seen = stubHangingFetch();
     const c = new AbortController();
     const p = loadWaveformData('/x.dat', { signal: c.signal });
-    expect(seen[0]).toBe(c.signal);
     const reason = new DOMException('stop', 'AbortError');
     c.abort(reason);
     await expect(p).rejects.toBe(reason);
+    expect(seen[0].aborted).toBe(true);
   });
 
   it('loadPeaksFromWaveformData and getWaveformDataMetadata pass it on', async () => {
-    const seen = stubAbortableFetch();
+    const seen = stubHangingFetch();
     const c = new AbortController();
     const a = loadPeaksFromWaveformData('/x.dat', 0, { signal: c.signal });
     const b = getWaveformDataMetadata('/x.dat', { signal: c.signal });
-    expect(seen).toEqual([c.signal, c.signal]);
+    await Promise.resolve();
+    expect(seen).toHaveLength(2);
     c.abort();
     await expect(a).rejects.toMatchObject({ name: 'AbortError' });
     await expect(b).rejects.toMatchObject({ name: 'AbortError' });
+    expect(seen.every((signal) => signal.aborted)).toBe(true);
+  });
+
+  it('a fetch that receives no data fails with a TimeoutError after 30 seconds by default', async () => {
+    vi.useFakeTimers();
+    const seen = stubHangingFetch();
+    let error: unknown;
+    loadWaveformData('/peaks/a.dat?token=SECRET').catch((e: unknown) => (error = e));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(error).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(error).toMatchObject({
+      name: 'TimeoutError',
+      message: 'No data arrived from /peaks/a.dat for 30 s',
+    });
+    expect(seen[0].aborted).toBe(true);
+  });
+
+  it('every loader takes stallTimeout', async () => {
+    vi.useFakeTimers();
+    stubHangingFetch();
+    const errors: unknown[] = [];
+    loadWaveformData('/a.dat', { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
+    loadPeaksFromWaveformData('/a.dat', 0, { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
+    getWaveformDataMetadata('/a.dat', { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
+    loadWaveformData('/b.dat', { stallTimeout: Infinity }).catch((e: unknown) => errors.push(e));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(errors).toHaveLength(3);
+    expect(errors.every((e) => (e as Error).name === 'TimeoutError')).toBe(true);
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(errors).toHaveLength(3);
+  });
+
+  it('reads a .json file, and names the status of a response that is not ok', async () => {
+    const json = { version: 2, channels: 1, sample_rate: 48000, samples_per_pixel: 256, bits: 8, length: 1, data: [-1, 1] };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(json))));
+    const wd = await loadWaveformData('/a.json');
+    expect(wd.sample_rate).toBe(48000);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404, statusText: 'Not Found' })));
+    await expect(loadWaveformData('/a.dat')).rejects.toThrow('Failed to fetch /a.dat: 404 Not Found');
   });
 });

@@ -3,30 +3,20 @@
  */
 
 import WaveformData from 'waveform-data';
+import { fetchPeaksFile } from '@waveform-playlist/core';
 
 /**
- * Fetch and parse a waveform data file (.dat binary or .json). An aborted
- * `signal` rejects with its reason (an `AbortError`), as `fetch()` does.
+ * Fetch and parse a waveform data file (.dat binary or .json) through core's
+ * `fetchPeaksFile`, with its stall limit at the default: no data for 30
+ * seconds fails the fetch with an `Error` named `'TimeoutError'` (#1074;
+ * `peaks-src` has no attribute for the time). An aborted `signal` rejects
+ * with its reason (an `AbortError`), as `fetch()` does.
  */
 export async function loadWaveformDataFromUrl(
   src: string,
   signal?: AbortSignal
 ): Promise<WaveformData> {
-  const response = await fetch(src, signal ? { signal } : undefined);
-
-  if (!response.ok) {
-    throw new Error('[dawcore] Failed to fetch peaks data: ' + response.statusText);
-  }
-
-  // Detect binary format from pathname (ignores query string and fragment)
-  const { pathname } = new URL(src, globalThis.location?.href ?? 'http://localhost');
-  const isBinary = pathname.toLowerCase().endsWith('.dat');
-
-  if (isBinary) {
-    const arrayBuffer = await response.arrayBuffer();
-    return WaveformData.create(arrayBuffer);
-  } else {
-    const json = await response.json();
-    return WaveformData.create(json);
-  }
+  const data = await fetchPeaksFile(src, signal ? { signal } : {});
+  // waveform-data's own type for the JSON format; the shape is checked by create().
+  return WaveformData.create(data as Parameters<typeof WaveformData.create>[0]);
 }
