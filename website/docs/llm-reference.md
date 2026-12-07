@@ -4248,7 +4248,7 @@ function isValidPpqn(ppqn: unknown): ppqn is number;
 
 /** Why `ppqn` is not a ppqn ("ppqn must be a whole number from 1 to 2^53 - 1, got …"),
  *  or `null` when it is one; a value that is not a number is named with its type.
- *  `meterProblem` and `meterEntriesProblem` check it first. */
+ *  `meterProblem` checks it first, `meterEntriesProblem` once the list is a non-empty array. */
 function ppqnProblem(ppqn: unknown): string | null;
 
 /**

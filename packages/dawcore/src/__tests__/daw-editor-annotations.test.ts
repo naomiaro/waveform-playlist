@@ -360,6 +360,13 @@ describe('<daw-editor> annotation lanes', () => {
       { id: 'a', startTick: 1920, endTick: 5760, start: 2, end: 6 },
       { id: 'b', startTick: 5760, endTick: 9600, start: 6, end: 10 },
     ]);
+    // With no drag (no cancel that writes the lane back), the ppqn set still
+    // sweeps: 240 ticks per quarter at 120 BPM, so 1920 ticks = 4 s.
+    editor.ppqn = 240;
+    expect(track.annotations).toMatchObject([
+      { id: 'a', startTick: 1920, endTick: 5760, start: 4, end: 12 },
+      { id: 'b', startTick: 5760, endTick: 9600, start: 12, end: 20 },
+    ]);
     editor.remove();
   });
 

@@ -169,7 +169,6 @@ import {
   POSITIVE_PIXELS,
   STRICT_POSITIVE,
   drawnNumber,
-  numberUnder,
   requestedNumber,
   waveformNumbers,
 } from '../utils/html-numbers';
@@ -646,10 +645,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  anything else is ignored with a warning, as for `bpm` (it places
    *  tick-based annotations in time), and so is a ppqn the meter cannot use
    *  (a beat that is not a whole number of ticks, a meter change off its bar
-   *  line). Removing the attribute sets 960. The adapter's `ppqn` replaces it
-   *  when the engine is built, and the meter gives way to it. While an engine
-   *  exists, a set that asks for another ppqn is ignored with a warning: the
-   *  adapter's ppqn decides, and the editor keeps it (#1146). */
+   *  line). Removing the attribute sets 960. When the engine is built, the
+   *  `ppqn` of the adapter it is built with replaces it if that one is valid
+   *  (with a warning when the page had set another), and the meter gives way
+   *  to it. While an engine exists, a set that asks for another ppqn is
+   *  ignored with a warning: the engine's ppqn decides, and the editor keeps
+   *  it (#1146). */
   // Declared before timeSignature and meterEntries: Lit sets values given
   // before the element upgraded in declaration order, and a meter is checked
   // at the ppqn the editor has when it is set.
@@ -658,9 +659,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._ppqn;
   }
   set ppqn(given: number | string | null) {
-    const old = this._ppqn;
     const value = requestedNumber(given, PPQN);
     if (value == null) return;
+    // Removing the attribute (null) asks for the default: no longer the page's.
+    if (this._acceptPpqn(value)) this._ppqnSetByPage = given !== null;
+  }
+  private _ppqn = 960;
+  /** Whether the page set the ppqn the editor holds (by the attribute or the
+   *  property) since the last engine build: the build then warns when the
+   *  adapter's ppqn replaces it. The editor's own takes of the adapter's ppqn
+   *  do not set it, and a build clears it (the page's request is answered). */
+  private _ppqnSetByPage = false;
+  /** Takes a ppqn the rule allows, unless an engine or the meter refuses it
+   *  (with a warning); true when the editor holds it. */
+  private _acceptPpqn(value: number): boolean {
+    const old = this._ppqn;
     // An engine cannot change its ppqn once built, and it took the adapter's:
     // a set that asks for another is refused, so the editor, the engine and
     // the adapter count in the same ticks. (`_takeAdapterPpqn` runs before
@@ -673,12 +686,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           String(old) +
           ' and keeps it'
       );
-      return;
+      return false;
     }
     const meter = meterPpqnProblem(value, this._timeSignature, this._meterEntryList);
     if (meter !== null) {
       console.warn('[dawcore] daw-editor: ppqn ' + String(value) + ' ignored: ' + meter);
-      return;
+      return false;
     }
     this._ppqn = value;
     this.requestUpdate('ppqn', old);
@@ -688,8 +701,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._annotationDrag.cancel();
       this._annotations.deriveSecondsCaches();
     }
+    return true;
   }
-  private _ppqn = 960;
   /** The meter when `meterEntries` is not set: a whole numerator from 1 to 32
    *  over a power of 2 up to 32 whose beat is a whole number of ticks at
    *  `ppqn` (core's `meterProblem`). Anything else is ignored with a warning
@@ -4135,7 +4148,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._timeSignature = meter.timeSignature;
       this.requestUpdate('timeSignature', old);
     }
-    this.ppqn = ppqn;
+    this._acceptPpqn(ppqn);
   }
 
   private _buildEngine(): EditorEngine {
@@ -4162,19 +4175,35 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Try to set the editor's desired PPQN on the adapter, then sync back.
     // Adapter is the source of truth — it may ignore the request.
     adapter.setPpqn?.(this._ppqn);
-    // Copied only when it is one (the PlayoutAdapter type requires it): the
-    // page's ppqn is not replaced by the default, and the setter's warning
-    // would name <daw-editor ppqn> for the adapter's value. The engine ignores
-    // an invalid adapter ppqn and uses the editor's as its fallback, so both
-    // agree on the page's ppqn (#985).
-    if (numberUnder(adapter.ppqn, PPQN.rule) !== null) this._takeAdapterPpqn(adapter.ppqn);
-    else
+    // Copied only when it is one by core's rule, a number (the PlayoutAdapter
+    // type requires it; the attribute's text rule would take the string
+    // "960"): the page's ppqn is not replaced by the default, and the setter's
+    // warning would name <daw-editor ppqn> for the adapter's value. The engine
+    // ignores an invalid adapter ppqn and uses the editor's as its fallback,
+    // so both agree on the page's ppqn (#985).
+    // A ppqn the page set and the adapter replaces is named once, as a set
+    // after the build is (the build answers the page's request).
+    const pagePpqn = this._ppqnSetByPage ? this._ppqn : null;
+    this._ppqnSetByPage = false;
+    if (isValidPpqn(adapter.ppqn)) {
+      if (pagePpqn !== null && adapter.ppqn !== pagePpqn) {
+        console.warn(
+          '[dawcore] daw-editor: ppqn ' +
+            String(pagePpqn) +
+            " replaced by the adapter's ppqn " +
+            String(adapter.ppqn) +
+            ', which the engine is built with'
+        );
+      }
+      this._takeAdapterPpqn(adapter.ppqn);
+    } else {
       console.warn(
         "[dawcore] the adapter's ppqn " +
           String(adapter.ppqn) +
           ' is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps ' +
           this._ppqn
       );
+    }
 
     const engine = new EditorEngine({
       adapter,
