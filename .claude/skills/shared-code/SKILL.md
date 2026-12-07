@@ -56,8 +56,9 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
 - **What stays out of core:** code that needs a framework, a component's own
   DOM, an audio engine or a runtime dependency (core has none:
   `packages/core/CLAUDE.md`), and a literal that only styles one view ("What
-  stays separate" below). Split such code: the decision goes to core, the
-  drawing or the wiring stays.
+  stays separate" below). Split such code: the decision goes to core (or to
+  the feature's `@dawcore/<feature>` package, above), the drawing or the wiring
+  stays.
 - **Parallel PRs that add core exports merge one at a time.** They all edit
   core's `src/index.ts` (or `src/utils/index.ts`), core's README export table
   and `CLAUDE.md`, `llm-reference.md`, `llms.txt` and the hand-written core
@@ -83,8 +84,9 @@ Before writing, and again in review of the final diff:
   `1024`), a threshold, a list of accepted values, an error message's
   condition. Rules are shared; a literal that only styles one view is not.
 - **A function with no framework in its body** inside a React hook or a Lit
-  element: no hook call, no `this`, no DOM of the component. It goes to core
-  ("Core by default") whether or not the twin has it yet.
+  element: no hook call, no `this`, no DOM of the component. It goes to core,
+  or to its feature's `@dawcore/<feature>` package ("Core by default"),
+  whether or not the twin has it yet.
 - **A test file that imports only another package's function.** It is a copy
   of that package's tests: delete it, and keep in this package the tests of
   what this package adds (the list it builds, the order, the wiring).
