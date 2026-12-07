@@ -101,9 +101,11 @@ describe('forced colours: fades', () => {
     );
     const area = container.querySelector('[data-fade-area]')!;
     const curve = container.querySelector('[data-fade-curve]')!;
-    // Outside forced colours the line has no stroke and no fill: nothing is drawn.
+    // Outside forced colours the line has no stroke and no fill: nothing is
+    // drawn. No attribute gives it one, and no rule outside the media query.
     expect(curve.getAttribute('fill')).toBe('none');
     expect(curve.getAttribute('stroke')).toBeNull();
+    expect(getComputedStyle(curve).stroke).toBe('');
     expect(forcedColorsRules(curve)).toEqual([
       `forced-color-adjust: none; stroke: ${FORCED_SYSTEM_COLORS.fade}; ` +
         'stroke-width: 1px; vector-effect: non-scaling-stroke;',

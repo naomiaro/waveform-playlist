@@ -9,8 +9,9 @@
  * in CanvasText, the grid in GrayText, the playhead, the selection and the
  * loop region in Highlight, the selection's edges solid and the loop region's
  * dashed. React's fades (SVG, whose fill Chromium does not force) take a
- * see-through GrayText fill and a GrayText line along the curve. The expected colours are resolved in the page (a probe element per
- * system colour), so the test holds in either palette.
+ * see-through GrayText fill and a GrayText line along the curve. The expected
+ * colours are resolved in the page (a probe element per system colour), so
+ * the test holds in either palette.
  */
 import { test, expect, type Page } from '@playwright/test';
 
