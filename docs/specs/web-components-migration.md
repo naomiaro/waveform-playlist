@@ -384,7 +384,7 @@ editor.spectrogramConfig: SpectrogramConfig | null  // Global spectrogram defaul
 editor.spectrogramColorMap: ColorMapValue | null    // Colour map of every spectrogram track: a preset name or an array of [r, g, b, a?] entries
 editor.timeFormat: TimeDisplayFormat // Live time display format; a set fires daw-time-format-change and never writes the attribute
 editor.trackReordering: boolean      // The track-reordering attribute's property; turning it off cancels a reorder drag
-editor.meterEntries?: MeterEntry[]   // A meter map for the ruler and grid; when not set, one entry from timeSignature
+editor.meterEntries?: readonly MeterEntry[] // A meter map for the ruler and grid (from tick 0, increasing, each on a bar line of the one before: core's meterEntriesProblem; anything else ignored with a warning); when not set, one entry from timeSignature
 editor.secondsToTicks / ticksToSeconds  // Optional tempo-map callbacks; with BOTH set the tempo is variable and bpm is display-only (#407)
 editor.canUndo: boolean              // Has undo history
 editor.canRedo: boolean              // Has redo history
@@ -437,7 +437,8 @@ editor.bpm = 140                                       // Display/grid tempo. Fo
                                                        // transport ONLY when no tick callbacks are set;
                                                        // with consumer tick callbacks the external tempo
                                                        // map is authoritative and bpm is display-only (#407)
-editor.timeSignature = [3, 4]                          // Property setter ([numerator, denominator])
+editor.timeSignature = [3, 4]                          // Property setter ([numerator, denominator]; core's meterProblem,
+                                                       // anything else ignored with a warning; null sets 4/4)
 editor.snapTo = 'beat'                                 // Property setter (full SnapTo union — see Snap Subdivisions)
 editor.scaleMode = 'beats'                             // Property setter ('beats' | 'temporal')
 editor.setLoopEnabled(enabled: boolean): void          // Toggle loop playback — not implemented (#461)

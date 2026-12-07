@@ -3633,8 +3633,8 @@ function Editor() {
 type ScaleMode = 'beats' | 'temporal';
 
 interface BeatsAndBarsProviderProps {
-  bpm: number;
-  timeSignature: [number, number];     // [numerator, denominator]
+  bpm: number;                         // A finite number above 0 (core's isValidTempo)
+  timeSignature: [number, number];     // [numerator, denominator] (core's meterProblem at PPQN 192)
   /** Which timescale to render. Defaults to `'beats'`. `'temporal'` draws
    *  minutes:seconds; the tempo stays available, so a musical snap value
    *  (`ClipInteractionProvider`'s `snap`) still snaps to beats. */
@@ -3648,6 +3648,11 @@ interface BeatsAndBarsContextValue {
   scaleMode: ScaleMode;
   ticksPerBeat: number;                // Derived from timeSignature + PPQN
   ticksPerBar: number;                 // Derived from timeSignature + PPQN
+  /** Whether `bpm` and `timeSignature` pass core's rules. False is no tempo:
+   *  the beats ruler draws no ticks, a musical snap value (and `'smart'` in
+   *  beats mode) does not snap, and the provider warns in development. `bpm`
+   *  and `timeSignature` are still the values passed. */
+  hasTempo: boolean;
 }
 ```
 
@@ -4125,7 +4130,7 @@ interface MusicalTickData {
 
 /** Parameters for computeMusicalTicks(). */
 interface MusicalTickParams {
-  meterEntries: MeterEntry[];
+  meterEntries: readonly MeterEntry[];
   /** Ticks per pixel (zoom level — lower value = more zoomed in). */
   ticksPerPixel: number;
   /** First visible pixel (inclusive). */
@@ -4222,6 +4227,25 @@ const SNAP_TO_VALUES: readonly SnapTo[]; // 'off', 'smart', 'bar', 'beat', '1/2'
 /** True when `value` is one of the `SnapTo` strings. */
 function isSnapTo(value: unknown): value is SnapTo;
 
+/** True for a tempo that can be played: a finite number of beats per minute above 0. */
+function isValidTempo(bpm: unknown): bpm is number;
+
+/**
+ * Why `numerator`/`denominator` is not a meter at `ppqn` ticks per quarter
+ * note, or `null` when it is one: a whole numerator from 1 to 32 over a power
+ * of 2 up to 32, whose beat (`ppqn * 4 / denominator`) is a whole number of
+ * ticks. The rule of both editors and of `@dawcore/transport`.
+ */
+function meterProblem(numerator: unknown, denominator: unknown, ppqn: number): string | null;
+
+/**
+ * Why `entries` is not a list of meter changes at `ppqn`, or `null` when it is
+ * one: at least one entry, each a valid meter, the first at tick 0, ticks
+ * strictly increasing, and each later entry on a bar line of the entry before
+ * it. Nothing is sorted or moved: a list that needs either is refused.
+ */
+function meterEntriesProblem(entries: unknown, ppqn: number): string | null;
+
 /** True for a value of the time list: `'second'` … `'millisecond'`, `'sample'`. */
 function isTimeSnap(value: SnapTo): boolean;
 
@@ -4280,7 +4304,7 @@ function snapSampleToBeats(
     snapTo: SnapTo;
     bpm: number;
     sampleRate: number;
-    meterEntries: MeterEntry[];
+    meterEntries: readonly MeterEntry[];
     ppqn?: number;
   }
 ): number;
