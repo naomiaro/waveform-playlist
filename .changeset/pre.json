@@ -75,6 +75,7 @@
     "tempo-meter-rule-engine",
     "tempo-meter-rule-transport",
     "tempo-meter-rule-ui-components",
+    "tempo-ppqn-boolean-core",
     "track-control-names-browser",
     "track-control-names-core",
     "track-control-names-dawcore",
