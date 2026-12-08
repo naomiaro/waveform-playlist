@@ -73,9 +73,11 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     await page.keyboard.press('[');
     await expect(page.getByText('0:09.230 - 0:11.920')).toBeVisible();
 
-    // Stop: nothing is playing, and the selection is still there.
+    // Stop: nothing is playing, and the selection is still there. The Stop
+    // click took focus; the boundary keys act in the list (#723).
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(page.locator('[aria-current="true"]')).toHaveCount(0);
+    await page.getByRole('gridcell', { selected: true }).focus();
     await page.keyboard.press('[');
     await expect(page.getByText('0:09.220 - 0:11.920')).toBeVisible();
   });
@@ -539,6 +541,97 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     test('features documentation is visible', async ({ page }) => {
       await expect(page.getByRole('heading', { name: 'Features' })).toBeVisible();
       await expect(page.getByText('Toggle to enable/disable annotation editing')).toBeVisible();
+    });
+  });
+
+  // #723: the annotation keys belong to the lane (a listbox) and the list (a
+  // grid), and act only while focus is in one of them.
+  test.describe('the lane and the list are keyboard widgets', () => {
+    test('the lane: one Tab stop; the first arrow selects the focused box, the next moves on', async ({
+      page,
+    }) => {
+      const lane = page.getByRole('listbox', { name: 'Annotations', exact: true });
+      const options = lane.getByRole('option');
+      await expect(options.first()).toHaveAttribute('tabindex', '0');
+      await expect(options.nth(1)).toHaveAttribute('tabindex', '-1');
+      await expect(options.first()).toHaveAttribute('aria-selected', 'false');
+
+      await options.first().focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+      await expect(options.first()).toBeFocused();
+
+      await page.keyboard.press('ArrowRight');
+      await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+      await expect(options.nth(1)).toBeFocused();
+      await expect(options.nth(1)).toHaveAttribute('tabindex', '0');
+
+      // The list follows the selection: its Tab stop moves, focus does not.
+      const cells = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      await expect(cells.nth(1)).toHaveAttribute('aria-selected', 'true');
+      await expect(cells.nth(1)).toHaveAttribute('tabindex', '0');
+
+      // Escape deselects; focus and the Tab stop stay on the box.
+      await page.keyboard.press('Escape');
+      await expect(options.nth(1)).toHaveAttribute('aria-selected', 'false');
+      await expect(options.nth(1)).toBeFocused();
+      await expect(options.nth(1)).toHaveAttribute('tabindex', '0');
+    });
+
+    test('the lane boxes are named by their label and time range, and their handles take no focus', async ({
+      page,
+    }) => {
+      const lane = page.getByRole('listbox', { name: 'Annotations', exact: true });
+      await expect(lane.getByRole('option').first()).toHaveAccessibleName(/0:00\.000–0:/);
+      // Nothing in the lane is a Tab stop but its one option.
+      await expect(lane.locator('[tabindex="0"]')).toHaveCount(1);
+    });
+
+    test('a key with focus outside both widgets does nothing', async ({ page }) => {
+      const options = page
+        .getByRole('listbox', { name: 'Annotations', exact: true })
+        .getByRole('option');
+      await options.first().focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+
+      await page.getByRole('heading', { name: 'Annotations', level: 1 }).click();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Escape');
+      await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+      await expect(options.nth(1)).toHaveAttribute('aria-selected', 'false');
+    });
+
+    test('the list: arrows move between rows; F2 enters a row, Escape returns to it', async ({
+      page,
+    }) => {
+      const cells = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      await expect(cells.first()).toHaveAttribute('tabindex', '0');
+      await cells.first().focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(cells.first()).toHaveAttribute('aria-selected', 'true');
+      await page.keyboard.press('ArrowDown');
+      await expect(cells.nth(1)).toHaveAttribute('aria-selected', 'true');
+      await expect(cells.nth(1)).toBeFocused();
+
+      // The row's fields and buttons are out of the Tab order until F2.
+      const field = cells.nth(1).locator('[contenteditable="true"]').first();
+      await expect(field).toHaveAttribute('tabindex', '-1');
+      await page.keyboard.press('F2');
+      await expect(field).toBeFocused();
+      await expect(field).toHaveAttribute('tabindex', '0');
+      // A key in the field is the field's: the selection stays.
+      await page.keyboard.press('ArrowDown');
+      await expect(cells.nth(1)).toHaveAttribute('aria-selected', 'true');
+
+      await page.keyboard.press('Escape');
+      await expect(cells.nth(1)).toBeFocused();
+      await expect(field).toHaveAttribute('tabindex', '-1');
     });
   });
 });
