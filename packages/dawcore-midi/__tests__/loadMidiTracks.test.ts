@@ -224,7 +224,12 @@ describe('loadMidiTracks', () => {
     const bad: Array<[string, Record<string, unknown>, ErrorConstructor, RegExp]> = [
       ['start: -1', { start: -1 }, RangeError, /loadMidiTracks: start must be >= 0, got -1$/],
       ['start: NaN', { start: NaN }, TypeError, /loadMidiTracks: start must be a finite number/],
-      ["start: '2'", { start: '2' }, TypeError, /loadMidiTracks: start must be a finite number/],
+      [
+        "start: '2'",
+        { start: '2' },
+        TypeError,
+        /loadMidiTracks: start must be a finite number >= 0, got the string "2"$/,
+      ],
       ['duration: 0', { duration: 0 }, RangeError, /loadMidiTracks: duration must be > 0, got 0$/],
       ['duration: -1', { duration: -1 }, RangeError, /loadMidiTracks: duration must be > 0/],
       [

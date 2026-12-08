@@ -47,6 +47,7 @@ import {
   trackKind,
   endlessTimelineEnd,
   DEFAULT_WAVE_HEIGHT,
+  DEFAULT_TIMESCALE_HEIGHT,
   DEFAULT_BAR_WIDTH,
   DEFAULT_BAR_GAP,
   shownClipName,
@@ -188,8 +189,6 @@ import {
 } from '../utils/number-specs';
 import type { DataNumberSpec, DrawnNumberSpec, NumberRule } from '../utils/html-numbers';
 
-/** Height of the ruler band — single source for the ruler element and the header row. */
-const RULER_HEIGHT = 30;
 /** The scroll area's height before its first render: its default `min-height`. */
 const UNRENDERED_SCROLL_AREA_HEIGHT = 200;
 
@@ -5841,7 +5840,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
     return html`
       ${showRuler
-        ? html`<div class="header-row" style="height: ${RULER_HEIGHT}px;">
+        ? html`<div class="header-row" style="height: ${DEFAULT_TIMESCALE_HEIGHT}px;">
             <div class="ruler-gap"></div>
             <div class="ruler-viewport" @pointerdown=${this._pointer.onPointerDown}>
               <div
@@ -5857,7 +5856,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                   .meterEntries=${this._meterEntries}
                   .ppqn=${this.ppqn}
                   .totalWidth=${this._totalWidth}
-                  .rulerHeight=${RULER_HEIGHT}
+                  .rulerHeight=${DEFAULT_TIMESCALE_HEIGHT}
                   .visibleStart=${this._viewport.visibleStart}
                   .visibleEnd=${this._viewport.visibleEnd}
                 ></daw-ruler>

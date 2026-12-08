@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, type RefObject } from 'react';
 import type { EditorEngine } from '@waveform-playlist/engine';
+import { shownValue } from '@waveform-playlist/core';
 
 export interface UseMasterVolumeProps {
   engineRef: RefObject<EditorEngine | null>;
@@ -33,12 +34,12 @@ export function useMasterVolume({
       // Number.isFinite does not convert: a string or null is refused too.
       if (!Number.isFinite(volume)) {
         throw new TypeError(
-          `[waveform-playlist] setMasterVolume: volume must be a finite number >= 0, got ${String(volume)}`
+          `[waveform-playlist] setMasterVolume: volume must be a finite number >= 0, got ${shownValue(volume)}`
         );
       }
       if (volume < 0) {
         throw new RangeError(
-          `[waveform-playlist] setMasterVolume: volume must be >= 0, got ${String(volume)}`
+          `[waveform-playlist] setMasterVolume: volume must be >= 0, got ${shownValue(volume)}`
         );
       }
       masterVolumeRef.current = volume;

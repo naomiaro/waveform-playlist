@@ -33,6 +33,14 @@ describe('useMasterVolume numeric validation (#985)', () => {
     }
   );
 
+  it('names a numeric string as a string, not as the number it holds (#1156)', () => {
+    const engineRef = { current: null };
+    const { result } = renderHook(() => useMasterVolume({ engineRef, initialVolume: 0.8 }));
+    expect(() => result.current.setMasterVolume('0.5' as unknown as number)).toThrow(
+      'volume must be a finite number >= 0, got the string "0.5"'
+    );
+  });
+
   it('forwards a valid volume to the ref, the state and the engine', () => {
     const setMasterVolumeSpy = vi.fn();
     const engineRef = {

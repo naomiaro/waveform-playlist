@@ -1,4 +1,4 @@
-import { isValidPpqn, isValidTempo } from '@waveform-playlist/core';
+import { isValidPpqn, isValidTempo, shownValue } from '@waveform-playlist/core';
 import type { Tick, TempoEntry, TempoInterpolation } from '../types';
 
 const CURVE_EPSILON = 1e-15;
@@ -65,7 +65,9 @@ function curveNormalizedAt(x: number, slope: number): number {
 
 function assertFiniteInput(what: string, value: number): void {
   if (!Number.isFinite(value)) {
-    throw new Error('[waveform-playlist] TempoMap: ' + what + ' must be finite, got ' + value);
+    throw new Error(
+      '[waveform-playlist] TempoMap: ' + what + ' must be finite, got ' + shownValue(value)
+    );
   }
 }
 

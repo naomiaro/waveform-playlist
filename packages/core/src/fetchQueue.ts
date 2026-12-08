@@ -1,3 +1,4 @@
+import { shownValue } from './shownValue';
 /**
  * A first-in, first-out limit on how many fetches run at once (#1151).
  * Internal to core: `fetchPeaksFile` holds one for every peaks file of the
@@ -16,7 +17,9 @@ export interface FetchQueue {
 
 export function createFetchQueue(concurrency: number): FetchQueue {
   if (!Number.isInteger(concurrency) || concurrency < 1) {
-    throw new RangeError(`concurrency must be a whole number from 1, got ${String(concurrency)}`);
+    throw new RangeError(
+      `concurrency must be a whole number from 1, got ${shownValue(concurrency)}`
+    );
   }
   let active = 0;
   const waiting: Array<() => void> = [];

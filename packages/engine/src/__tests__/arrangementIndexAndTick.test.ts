@@ -171,6 +171,25 @@ describe('setTempo takes an atTick that is a tick', () => {
   });
 });
 
+describe('a refused value is named as what it is (#1156)', () => {
+  it('a numeric string is named as a string, not as the number it holds', () => {
+    expect(() => three().reorderTrack('A', '0' as never)).toThrow(
+      'reorderTrack: toIndex must be an integer, got the string "0"'
+    );
+    const engine = new EditorEngine({ adapter: recordingAdapter({ setTempoResult: 'void' }) });
+    expect(() => engine.setTempo('120' as never)).toThrow(
+      'setTempo: bpm must be a finite number above 0, got the string "120"'
+    );
+    engine.dispose();
+  });
+
+  it('an object is named by its type', () => {
+    expect(() => three().reorderTrack('A', {} as never)).toThrow(
+      'reorderTrack: toIndex must be an integer, got a value of type object'
+    );
+  });
+});
+
 describe('setTempo throws for a bpm that cannot be played (#1027)', () => {
   const setup = () => {
     const adapter = recordingAdapter({ setTempoResult: 'void' });

@@ -234,7 +234,7 @@ describe('resolveLoadingClip: a clip that cannot be made', () => {
     // Fields that are not numbers at all.
     const odd = { id: 'c', src: 'a', start: 'soon' } as unknown as LoadingClip;
     expect(reasonOf(resolveLoadingClip(odd, TEN_SECONDS()))).toBe(
-      'clip "c": start must be a finite number of seconds >= 0, got soon'
+      'clip "c": start must be a finite number of seconds >= 0, got the string "soon"'
     );
   });
 });

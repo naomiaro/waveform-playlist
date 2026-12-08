@@ -1,3 +1,4 @@
+import { shownValue } from './shownValue';
 /**
  * Time limits on a load: the stall limit of `fetchArrayBuffer` (no data for a
  * time) and the engine's `sourceTimeout` (a total time) are built from these.
@@ -34,7 +35,7 @@ export function assertTimeLimit(value: number, label: string): void {
   if (typeof value !== 'number' || Number.isNaN(value)) {
     throw new TypeError(
       `[waveform-playlist] ${label} must be a number of milliseconds above 0 ` +
-        `(Infinity for no limit), got ${String(value)}`
+        `(Infinity for no limit), got ${shownValue(value)}`
     );
   }
   if (value <= 0) {

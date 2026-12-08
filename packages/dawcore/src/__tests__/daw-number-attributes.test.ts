@@ -95,7 +95,9 @@ describe.each(DRAWN)(
         expect(el.getAttribute(attribute)).toBe(text);
       }
       expect(warn).toHaveBeenCalledTimes(3);
-      expect(String(warn.mock.calls[0][0])).toContain(`<${tag}> ${attribute} "abc" is invalid`);
+      expect(String(warn.mock.calls[0][0])).toContain(
+        `<${tag}> ${attribute} the string "abc" is invalid`
+      );
     });
 
     it('removing the attribute draws the default, without a warning', async () => {
@@ -207,7 +209,9 @@ describe.each(DATA)(
       }
       const warnings = invalidWarnings(warn);
       expect(warnings).toHaveLength(invalid.length);
-      expect(warnings[0]).toBe(`[dawcore] <${tag}> ${attribute} "abc" is invalid — ignored`);
+      expect(warnings[0]).toBe(
+        `[dawcore] <${tag}> ${attribute} the string "abc" is invalid — ignored`
+      );
     });
 
     it('a property set of NaN is refused', async () => {
@@ -445,10 +449,10 @@ describe('a live element: a refused value reaches nothing', () => {
     api.updateTrack(declared[0], { volume: '0.2', pan: 'x' });
     expect(api._pending.get(declared[0])!.mix).toMatchObject({ volume: 0.2, pan: 0 });
     expect(invalidWarnings(warn)).toEqual([
-      '[dawcore] editor.updateTrack volume "abc" is invalid — ignored',
-      '[dawcore] editor.addTrack volume "abc" is invalid — ignored',
+      '[dawcore] editor.updateTrack volume the string "abc" is invalid — ignored',
+      '[dawcore] editor.addTrack volume the string "abc" is invalid — ignored',
       '[dawcore] editor.addTrack pan 2 is invalid — ignored',
-      '[dawcore] editor.updateTrack pan "x" is invalid — ignored',
+      '[dawcore] editor.updateTrack pan the string "x" is invalid — ignored',
     ]);
   });
 
@@ -481,7 +485,7 @@ describe('a live element: a refused value reaches nothing', () => {
     expect(mix?.pan).toBe(0.25);
     expect(mix?.muted).toBe(true);
     expect(invalidWarnings(warn)).toEqual([
-      '[dawcore] editor.updateTrack volume "abc" is invalid — ignored',
+      '[dawcore] editor.updateTrack volume the string "abc" is invalid — ignored',
       '[dawcore] editor.updateTrack pan 5 is invalid — ignored',
     ]);
   });
@@ -534,7 +538,7 @@ describe('a live element: a refused value reaches nothing', () => {
     expect(second.gain).toBe(1);
     expect(invalidWarnings(warn)).toEqual([
       '[dawcore] editor.addTrack volume NaN is invalid — ignored',
-      '[dawcore] editor.addTrack clip start "abc" is invalid — ignored',
+      '[dawcore] editor.addTrack clip start the string "abc" is invalid — ignored',
       '[dawcore] editor.addClip gain -1 is invalid — ignored',
     ]);
   });

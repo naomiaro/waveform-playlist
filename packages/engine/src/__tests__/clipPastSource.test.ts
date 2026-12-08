@@ -260,7 +260,9 @@ describe('a MIDI clip takes no audioBuffer (#1096)', () => {
   });
 });
 
-describe('no edit makes a clip that runs past its source (#1093)', () => {
+// The random edits run 200 seeds of 60 edits: a quarter of a second here, over
+// 5 s (vitest's default limit) on a busy CI runner.
+describe('no edit makes a clip that runs past its source (#1093)', { timeout: 60_000 }, () => {
   // A small seeded generator (mulberry32), so a failure names the same steps on every run.
   const random = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0;

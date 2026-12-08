@@ -1,5 +1,10 @@
 import { createContext, use } from 'react';
-import { DEFAULT_BAR_GAP, DEFAULT_BAR_WIDTH, DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
+import {
+  DEFAULT_BAR_GAP,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_TIMESCALE_HEIGHT,
+  DEFAULT_WAVE_HEIGHT,
+} from '@waveform-playlist/core';
 
 /**
  * What the drawing primitives (`Track`, `SmartChannel`, `SmartScale`,
@@ -11,7 +16,7 @@ export type WaveformViewInfo = {
   samplesPerPixel: number;
   /** Height in pixels of one channel. Default: 80 */
   waveHeight: number;
-  /** Height in pixels of the timescale strip; 0 when there is none. */
+  /** Height in pixels of the timescale strip; 0 when there is none. Default: 30 */
   timeScaleHeight: number;
   /** Width in pixels of waveform bars. Default: 1 */
   barWidth: number;
@@ -27,7 +32,7 @@ export const WaveformViewInfoContext = createContext<WaveformViewInfo>({
   sampleRate: 48000,
   samplesPerPixel: 1000,
   waveHeight: DEFAULT_WAVE_HEIGHT,
-  timeScaleHeight: 15,
+  timeScaleHeight: DEFAULT_TIMESCALE_HEIGHT,
   barWidth: DEFAULT_BAR_WIDTH,
   barGap: DEFAULT_BAR_GAP,
   roundedBars: false,

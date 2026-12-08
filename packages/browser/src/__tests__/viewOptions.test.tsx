@@ -898,7 +898,24 @@ describe('the timescale strip has a height option (#689)', () => {
     ).toBe(0);
   });
 
-  it.each([0, -10, Number.NaN])(
+  it('a fractional height is cut to whole pixels, as core cuts every drawn height', async () => {
+    const { warn } = await mountMultitrack(() => (
+      <WaveformRoot>
+        <WaveformTimescale height={44.8} />
+        <WaveformTrackControls />
+        <WaveformTracks />
+        <InfoProbe />
+      </WaveformRoot>
+    ));
+    expect(stripHeight()).toBe(44);
+    expect(spacerHeight()).toBe('45px');
+    expect(
+      warn.mock.calls.filter((call) => String(call[0]).includes('<WaveformTimescale height>'))
+        .length
+    ).toBe(0);
+  });
+
+  it.each([0, -10, Number.NaN, 0.5, Infinity, 2147483648])(
     'a height of %s warns once and draws the default strip',
     async (height) => {
       const { warn } = await mountMultitrack(() => (

@@ -5,6 +5,7 @@ import {
   createClipFromSeconds,
   refuseSignalAsOptions,
   createTrack,
+  shownValue,
 } from '@waveform-playlist/core';
 import { parseMidiFile, parseMidiUrl, type ParsedMidi } from './parseMidiFile';
 
@@ -89,13 +90,13 @@ const PREFIX = '[waveform-playlist] loadMidiTracks: ';
 function assertFinite(value: unknown, name: string, requirement: string): asserts value is number {
   // Number.isFinite does not convert: a numeric string is not a number.
   if (!Number.isFinite(value)) {
-    throw new TypeError(`${PREFIX}${name} must be ${requirement}, got ${String(value)}`);
+    throw new TypeError(`${PREFIX}${name} must be ${requirement}, got ${shownValue(value)}`);
   }
 }
 
 function assertPositive(value: unknown, name: string): void {
   assertFinite(value, name, 'a positive finite number');
-  if (value <= 0) throw new RangeError(`${PREFIX}${name} must be > 0, got ${String(value)}`);
+  if (value <= 0) throw new RangeError(`${PREFIX}${name} must be > 0, got ${shownValue(value)}`);
 }
 
 /**
@@ -108,7 +109,7 @@ function assertPlacement(options: LoadMidiTracksOptions): void {
   const { start, duration } = options;
   if (start != null) {
     assertFinite(start, 'start', 'a finite number >= 0');
-    if (start < 0) throw new RangeError(`${PREFIX}start must be >= 0, got ${String(start)}`);
+    if (start < 0) throw new RangeError(`${PREFIX}start must be >= 0, got ${shownValue(start)}`);
   }
   if (duration != null) assertPositive(duration, 'duration');
   // Checked for every source, a File or Blob included, as the fetch would.

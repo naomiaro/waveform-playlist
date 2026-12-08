@@ -3,6 +3,7 @@ import {
   DEFAULT_ANNOTATION_LANE_HEIGHT,
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
+  DEFAULT_TIMESCALE_HEIGHT,
   DEFAULT_WAVE_HEIGHT,
   MAX_PIXELS,
   drawnPixels,
@@ -11,11 +12,12 @@ import {
 } from '../drawnSizes';
 
 describe('the defaults both editors draw with', () => {
-  it('are 80, 1, 0 and 32', () => {
+  it('are 80, 1, 0, 32 and 30', () => {
     expect(DEFAULT_WAVE_HEIGHT).toBe(80);
     expect(DEFAULT_BAR_WIDTH).toBe(1);
     expect(DEFAULT_BAR_GAP).toBe(0);
     expect(DEFAULT_ANNOTATION_LANE_HEIGHT).toBe(32);
+    expect(DEFAULT_TIMESCALE_HEIGHT).toBe(30);
   });
 });
 

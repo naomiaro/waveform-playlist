@@ -47,6 +47,7 @@ import {
   isDecidedPanLaw,
   isLoadingClip,
   trackKind,
+  shownValue,
 } from '@waveform-playlist/core';
 import { ARRANGEMENT_ATTACH_DECODE, ARRANGEMENT_ATTACH_TIME_BASE } from './attach';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
@@ -218,7 +219,7 @@ function insertIndex(index: number | undefined, length: number): number {
   if (index === undefined) return length;
   if (typeof index !== 'number' || !Number.isFinite(index)) {
     throw new TypeError(
-      `[waveform-playlist] addTrack: index must be a finite number, got ${String(index)}`
+      `[waveform-playlist] addTrack: index must be a finite number, got ${shownValue(index)}`
     );
   }
   return Math.max(0, Math.min(Math.trunc(index), length));
@@ -836,7 +837,7 @@ export class ArrangementImpl implements Arrangement {
   setTrackPanLaw(trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void {
     if (!isDecidedPanLaw(panLaw)) {
       throw new TypeError(
-        `setTrackPanLaw: panLaw must be 'mono' or 'stereo', got ${JSON.stringify(panLaw) ?? String(panLaw)}`
+        `setTrackPanLaw: panLaw must be 'mono' or 'stereo', got ${shownValue(panLaw)}`
       );
     }
     const track = this._tracks.find((t) => t.id === trackId);

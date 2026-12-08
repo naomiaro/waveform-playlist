@@ -197,7 +197,7 @@ describe('drawnNumber: the native rule (draw the default)', () => {
     expect(drawnNumber(0, spec)).toBe(128);
     expect(warn).toHaveBeenCalledTimes(2);
     expect(warn.mock.calls[0][0]).toBe(
-      '[dawcore] <daw-x> wave-height "abc" is invalid — 128 is used'
+      '[dawcore] <daw-x> wave-height the string "abc" is invalid — 128 is used'
     );
   });
 });
@@ -224,10 +224,12 @@ describe('requestedNumber: refused with a warning (data values)', () => {
     expect(requestedNumber('abc', spec)).toBeUndefined();
     expect(requestedNumber(NaN, spec)).toBeUndefined();
     expect(requestedNumber(undefined, spec)).toBeUndefined();
+    expect(requestedNumber({} as never, spec)).toBeUndefined();
     expect(warn.mock.calls.map((c) => c[0])).toEqual([
-      '[dawcore] <daw-x> start "abc" is invalid — ignored',
+      '[dawcore] <daw-x> start the string "abc" is invalid — ignored',
       '[dawcore] <daw-x> start NaN is invalid — ignored',
       '[dawcore] <daw-x> start undefined is invalid — ignored',
+      '[dawcore] <daw-x> start a value of type object is invalid — ignored',
     ]);
   });
 
@@ -235,7 +237,7 @@ describe('requestedNumber: refused with a warning (data values)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     requestedNumber('abc', spec, 'editor.updateClip start');
     expect(warn.mock.calls[0][0]).toBe(
-      '[dawcore] editor.updateClip start "abc" is invalid — ignored'
+      '[dawcore] editor.updateClip start the string "abc" is invalid — ignored'
     );
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { forcedColors, restoreMatchMedia } from './helpers/forced-colors';
 import type { DawRulerElement } from '../elements/daw-ruler';
+import { DEFAULT_TIMESCALE_HEIGHT } from '@waveform-playlist/core';
 
 beforeAll(async () => {
   await import('../elements/daw-ruler');
@@ -133,7 +134,7 @@ describe('DawRulerElement', () => {
     expect(el.samplesPerPixel).toBe(1024);
     expect(el.sampleRate).toBe(48000);
     expect(el.duration).toBe(0);
-    expect(el.rulerHeight).toBe(30);
+    expect(el.rulerHeight).toBe(DEFAULT_TIMESCALE_HEIGHT);
     expect(el.visibleStart).toBe(0);
     expect(el.visibleEnd).toBe(window.innerWidth * 2.5);
   });

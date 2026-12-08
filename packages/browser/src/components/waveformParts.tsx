@@ -19,6 +19,7 @@
  */
 import React, { use, type ReactNode } from 'react';
 import { SmartScale } from '@waveform-playlist/ui-components';
+import { DEFAULT_TIMESCALE_HEIGHT, MAX_PIXELS, drawnPixels } from '@waveform-playlist/core';
 import {
   WaveformTracks,
   scanTracksParts,
@@ -62,13 +63,12 @@ export interface WaveformTimescaleProps {
   /**
    * Height in pixels of the timescale strip. The root reads it from the
    * element, as it reads the width of the controls part: the strip is the
-   * root's own, above the scrolling area. Default: 30
+   * root's own, above the scrolling area. Cut to whole pixels; one that is
+   * then not from 1 to core's `MAX_PIXELS` draws the default, with a
+   * development warning. Default: 30 (core's `DEFAULT_TIMESCALE_HEIGHT`)
    */
   height?: number;
 }
-
-/** Height in pixels of the timescale strip when the timescale part gives none. */
-export const DEFAULT_TIMESCALE_HEIGHT = 30;
 
 /** The time ruler, as long as the root's timeline. */
 export const WaveformTimescale = React.memo(function WaveformTimescale({
@@ -160,11 +160,14 @@ export function sortWaveformParts(children: ReactNode): SortedWaveformParts {
             const { height } = child.props as WaveformTimescaleProps;
             // `null` (plain JavaScript) means "not given", like `undefined`.
             const given = height !== undefined && height !== null;
-            if (given && !(height > 0)) {
+            const pixels = given ? drawnPixels(height) : null;
+            if (given && pixels === null) {
               try {
                 if (process.env.NODE_ENV !== 'production') {
                   warnMisplacedPart(
-                    '<WaveformTimescale height> must be a positive number of pixels: ' +
+                    '<WaveformTimescale height> must be whole pixels from 1 to ' +
+                      MAX_PIXELS +
+                      ': ' +
                       String(height) +
                       ' is replaced by ' +
                       DEFAULT_TIMESCALE_HEIGHT +
@@ -175,7 +178,7 @@ export function sortWaveformParts(children: ReactNode): SortedWaveformParts {
                 // No `process` (no bundler): a production page.
               }
             }
-            sorted.timescaleHeight = given && height > 0 ? height : DEFAULT_TIMESCALE_HEIGHT;
+            sorted.timescaleHeight = pixels ?? DEFAULT_TIMESCALE_HEIGHT;
           } else if (sorted.timescaleHeight === 0) {
             sorted.timescaleHeight = DEFAULT_TIMESCALE_HEIGHT;
           }

@@ -8,6 +8,7 @@ import {
   MAX_CANVAS_WIDTH,
   buildSpectrogramCanvasId,
   DEFAULT_WAVE_HEIGHT,
+  shownValue,
 } from '@waveform-playlist/core';
 import { canvasPixels } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
@@ -43,7 +44,9 @@ export class DawSpectrogramElement extends LitElement {
   }
   set samplesPerPixel(value: number) {
     if (!Number.isFinite(value) || value <= 0) {
-      console.warn('[dawcore] daw-spectrogram samplesPerPixel ' + value + ' is invalid — ignored');
+      console.warn(
+        '[dawcore] daw-spectrogram samplesPerPixel ' + shownValue(value) + ' is invalid — ignored'
+      );
       return;
     }
     const old = this._samplesPerPixel;
@@ -58,7 +61,9 @@ export class DawSpectrogramElement extends LitElement {
   }
   set sampleRate(value: number) {
     if (!Number.isFinite(value) || value <= 0) {
-      console.warn('[dawcore] daw-spectrogram sampleRate ' + value + ' is invalid — ignored');
+      console.warn(
+        '[dawcore] daw-spectrogram sampleRate ' + shownValue(value) + ' is invalid — ignored'
+      );
       return;
     }
     const old = this._sampleRate;

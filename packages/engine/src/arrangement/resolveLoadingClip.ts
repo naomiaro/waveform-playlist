@@ -22,6 +22,7 @@ import {
   clipTimeUnits,
   createClipFromSeconds,
   fitClipToSource,
+  shownValue,
 } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import type { ClipSpan } from '../operations/clipOperations';
@@ -63,11 +64,11 @@ function givenDuration(loading: LoadingClip): number | undefined {
 function fadeProblem(fade: unknown, name: 'fadeIn' | 'fadeOut'): string | null {
   if (fade == null) return null;
   if (typeof fade !== 'object') {
-    return `${name} must be an object with a finite duration >= 0, got ${String(fade)}`;
+    return `${name} must be an object with a finite duration >= 0, got ${shownValue(fade)}`;
   }
   const duration = (fade as { duration?: unknown }).duration;
   if (typeof duration !== 'number' || !isNonNegative(duration)) {
-    return `${name}.duration must be a finite number >= 0, got ${String(duration)}`;
+    return `${name}.duration must be a finite number >= 0, got ${shownValue(duration)}`;
   }
   return null;
 }
@@ -75,17 +76,17 @@ function fadeProblem(fade: unknown, name: 'fadeIn' | 'fadeOut'): string | null {
 /** What is wrong with the loading clip's own numbers, or null. */
 function fieldProblem(loading: LoadingClip): string | null {
   if (!isNonNegative(loading.start ?? 0)) {
-    return `start must be a finite number of seconds >= 0, got ${String(loading.start)}`;
+    return `start must be a finite number of seconds >= 0, got ${shownValue(loading.start)}`;
   }
   if (!isNonNegative(loading.offset ?? 0)) {
-    return `offset must be a finite number of seconds >= 0, got ${String(loading.offset)}`;
+    return `offset must be a finite number of seconds >= 0, got ${shownValue(loading.offset)}`;
   }
   const duration = givenDuration(loading);
   if (duration !== undefined && !(Number.isFinite(duration) && duration > 0)) {
-    return `duration must be a positive, finite number of seconds, got ${String(duration)}`;
+    return `duration must be a positive, finite number of seconds, got ${shownValue(duration)}`;
   }
   if (loading.gain != null && !isNonNegative(loading.gain)) {
-    return `gain must be a finite number >= 0, got ${String(loading.gain)}`;
+    return `gain must be a finite number >= 0, got ${shownValue(loading.gain)}`;
   }
   const fadeInErr = fadeProblem(loading.fadeIn, 'fadeIn');
   if (fadeInErr) return fadeInErr;
