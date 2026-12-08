@@ -761,6 +761,18 @@ grep -rn --exclude-dir=node_modules ppqn .
 
 **Replace with:** the ticks per quarter note you want, given to the adapter: `createToneAdapter({ ppqn: 960 })`, or `new NativePlayoutAdapter(audioContext, { ppqn: 960 })` (it passes the option to the `Transport`, whose default is 960). A `ppqn` set on the editor is for an editor with no engine yet; to change it later, give the editor a new adapter with that `ppqn` on an editor that is out of the document (removing it from the document disposes the engine and the adapter), then put it back.
 
+### `<daw-grid>` and `<daw-ruler>` draw nothing for a `ppqn` property that is not a whole number from 1 to 2^53 − 1
+
+A page that sets `ppqn` on a `<daw-grid>` or a `<daw-ruler>` itself, outside a `<daw-editor>`, gets no lines, stripes or ticks for a value core's `isValidPpqn` refuses (`0`, a negative or fractional number, `NaN`, an infinity). In 0.0.39 both drew at a fractional `ppqn` (`1.5`). Inside the editor nothing changes: the editor gives them only a `ppqn` it has accepted.
+
+**Find:**
+
+```bash
+grep -rnE 'daw-(grid|ruler)' --exclude-dir=node_modules .
+```
+
+**Replace with:** a whole number of ticks per quarter note, the `ppqn` of the editor or adapter the element is drawn for.
+
 ### `--daw-grid-bar-highlight` is renamed `--daw-grid-highlight`; the grid stripes beats and draws a line at every ruler tick
 
 In beats mode `<daw-grid>` now stripes every other beat, counted from each meter segment's first beat, where it alternated bars; it draws stripes only where a beat is 12 px or more and under 512 px. The stripe colour's custom property is renamed to match: `--daw-grid-highlight` (default `rgba(255,255,255,0.02)`). The old name is no longer read, so a page that set it gets the default stripe colour. The grid also draws a full-height line at every tick of the ruler, the subdivisions included (it drew bar and beat lines only): major ticks (bar lines, or every few bars when zoomed out) in `--daw-grid-major-line`, the others in `--daw-grid-minor-line`.

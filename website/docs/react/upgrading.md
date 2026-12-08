@@ -460,6 +460,29 @@ const onBeat = ticks.filter((t) => t.beat !== undefined);
 
 Code that compared a tick's `pixel` with a fraction, or added two ranges' results together, reads whole pixels now and gets each tick once.
 
+## Core's snaps and beats ruler give no grid for a `ppqn` that is not a whole number from 1 to 2^53 − 1
+
+**Package:** `@waveform-playlist/core`.
+
+This affects you if you call `snapToTicks`, `snapTickToGrid` or `ticksToBarBeat` with a `ppqn` of your own. They judge it with `isValidPpqn`, the rule of the engine, the transport, dawcore and the Tone.js adapter, and a `ppqn` it refuses (`0`, a negative or fractional number, `NaN`, an infinity, a whole number above 2^53 − 1) gives no grid: `snapToTicks` returns 0, `snapTickToGrid` returns the tick unchanged, and `ticksToBarBeat` returns `{ bar: 1, beat: 1 }`. Before, a fractional `ppqn` (`1.5`) gave a grid at that `ppqn`, and `NaN` gave `NaN` (`snapToTicks`, `snapTickToGrid`, and both fields of `ticksToBarBeat`); `snapToTicks` also returned a negative or infinite size for a negative or infinite `ppqn`. The new `snapTick`, `snapTickLine`, `snapSample` and `snapSampleToBeats` follow the same rule, as `computeMusicalTicks` does (the entry above).
+
+**Find:**
+
+```bash
+grep -rnwE 'snapToTicks|snapTickToGrid|ticksToBarBeat' src
+```
+
+**Replace with:** a whole number of ticks per quarter note. Check a `ppqn` from outside your code with `isValidPpqn` before you pass it:
+
+```ts
+// Before
+const line = snapTickToGrid(tick, 'beat', meterEntries, 480.5);
+
+// After
+import { isValidPpqn, snapTickToGrid } from '@waveform-playlist/core';
+const line = isValidPpqn(ppqn) ? snapTickToGrid(tick, 'beat', meterEntries, ppqn) : tick;
+```
+
 ## The rulers draw new ticks and labels
 
 **Packages:** `@waveform-playlist/ui-components` (`SmartScale`, drawn by `WaveformTimescale`), `@waveform-playlist/browser`.

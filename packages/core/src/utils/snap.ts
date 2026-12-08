@@ -210,8 +210,8 @@ export function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): 
  * tempo, is snapped by `snapTick`, and comes back, none of it rounded.
  * `'off'`, a value that is not a `SnapTo`, a musical value with no tempo, a
  * tempo or meter that gives no grid (a bpm of 0, `NaN` or `Infinity`, a
- * `ppqn` that `isValidPpqn` refuses, a denominator of 0) and a zoom at which the ruler draws no step return
- * `sample` unchanged, never `NaN`.
+ * `ppqn` that `isValidPpqn` refuses, a denominator of 0) and a zoom at which
+ * the ruler draws no step return `sample` unchanged, never `NaN`.
  */
 export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number {
   if (!isSnapTo(snapTo) || snapTo === 'off') return sample;

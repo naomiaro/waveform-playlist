@@ -122,7 +122,8 @@ describe('snapSampleToBeats', () => {
     ['ppqn negative', { ppqn: -1 }],
     ['meterEntries not an array', { meterEntries: undefined as unknown as never[] }],
   ])('returns the position for %s', (_name, override) => {
-    expect(snapSampleToBeats(13000, { ...base, snapTo: 'beat', ...override })).toBe(13000);
+    // Not a whole sample: a position returned by snapSample and then rounded would be 13000.
+    expect(snapSampleToBeats(13000.4, { ...base, snapTo: 'beat', ...override })).toBe(13000.4);
   });
 
   it('snaps a negative position to a beat line', () => {

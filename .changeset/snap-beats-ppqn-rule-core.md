@@ -3,9 +3,11 @@
 '@dawcore/components': patch
 ---
 
-Every function that takes a ppqn judges it with `isValidPpqn` (a whole number from 1 to 2^53 - 1), the ppqn rule of the engine, the transport, dawcore and the Tone.js adapter (#1176). A ppqn that is not a whole number (1.5, 0.5) gave a grid; it now gives none, as 0, `NaN` and a negative ppqn already did:
+The snaps and the beats ruler judge their `ppqn` with `isValidPpqn` (a whole number from 1 to 2^53 - 1), the ppqn rule of the engine, the transport, dawcore and the Tone.js adapter (#1176). A `ppqn` it refuses (0, a negative or fractional number, `NaN`, an infinity, a whole number above 2^53 - 1) gives no grid:
 
-- `snapSampleToBeats`, `snapTick`, `snapSample` and `snapTickToGrid` return the position unchanged, and `snapTickLine` returns `null`.
+- `snapSampleToBeats`, `snapTick`, `snapTickToGrid`, and `snapSample` with a musical value or `'smart'` in beats mode, return the position unchanged; `snapTickLine` returns `null`.
 - `snapToTicks` returns 0.
 - `computeMusicalTicks` returns no ticks, and `ticksToBarBeat` returns `{ bar: 1, beat: 1 }`.
-- `<daw-grid>` draws no stripes for a `ppqn` property `isValidPpqn` refuses (`<daw-editor>` gives it only a valid one).
+- `<daw-grid>` draws no lines or stripes, and `<daw-ruler>` no ticks, for a `ppqn` property it refuses (`<daw-editor>` gives them only a valid one).
+
+Before, a fractional `ppqn` (1.5, 0.5) gave a grid at that `ppqn` in all of them. `NaN` gave `NaN` from `snapToTicks`, `snapTickToGrid` and `ticksToBarBeat`, and `snapToTicks` gave a negative or infinite size for a negative or infinite `ppqn`. Conversions that take a `ppqn` (`ticksPerBeat`, `ticksToSamples`, `constantTempo`, …) do not judge it.
