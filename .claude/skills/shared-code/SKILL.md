@@ -139,6 +139,12 @@ Before writing, and again in review of the final diff:
 - **A bug fix on one side.** Find the twin (table below) and run the same
   reproduction there. A twin that does not have the bug usually has the fix
   written inline: that inline fix is what to move down.
+- **A shared rule over data each editor builds itself.** One function for both
+  editors gives one result only when both hand it the same fields: list what
+  each editor's loaders and builders write into the fields the rule reads
+  (`editor.loadMidi()` built its clips with no `name` while `loadMidiTracks`
+  named them after the track, so a split named the halves in one editor only).
+  Compare the loaders, not only the call sites of the rule.
 - **A literal that states a rule:** a key name, a default (`30`, `0.1`,
   `1024`), a threshold, a list of accepted values, an error message's
   condition. Rules are shared; a literal that only styles one view is not.

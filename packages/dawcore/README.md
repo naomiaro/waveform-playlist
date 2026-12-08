@@ -1224,7 +1224,7 @@ In forced colours (a high-contrast theme) the track and the thumb of `<daw-volum
 
 ### `editor.loadMidi()` names each clip after its track; `null` in `trackControlStrings` is not given (#1168)
 
-`editor.loadMidi()` gives each track's clip the track's name, as `@dawcore/midi`'s `loadMidiTracks` does in the React editor (the clip had no name; `editor.tracks` now reports the clip's `name`). The header reads the same when it loads. A split names the halves after the clip, so the halves of a clip on the track `Piano` now read `Piano (1)` and `Piano (2)` (both read `Piano`), and a track renamed afterwards keeps its clip's name in the header (it followed the track).
+`editor.loadMidi()` gives each track's clip the track's name, as `@dawcore/midi`'s `loadMidiTracks` does in the React editor (the clip had no name: `editor.tracks` lists the clip's `name` as the track's name, where it read `''`). The header reads the same when it loads. A split names the halves after the clip, so the halves of a clip on the track `Piano` now read `Piano (1)` and `Piano (2)` (both read `Piano`), and a track renamed afterwards keeps its clip's name in the header (it followed the track).
 
 A `null` word, function or `untitledTrack` in `trackControlStrings` now counts as not given: the default, with no warning (it warned that the value is not a string or not a function), as in the React editor.
 
