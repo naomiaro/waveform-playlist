@@ -339,7 +339,9 @@ test.describe('Mobile Multi-Clip Example — while the peaks load', { tag: '@rea
 
       await page.goto(`${baseURL}/examples/mobile-multi-clip`);
       await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
-      await expect.poll(() => held).toBe(3);
+      // At most two peaks files are fetched at once (core's fetchPeaksFile):
+      // the third waits for a place.
+      await expect.poll(() => held).toBe(2);
 
       // The peaks are held: no editor yet, and the one loading text is shown.
       const status = page.getByRole('status').filter({ hasText: '(Loading: 0/3 files)' });
@@ -348,7 +350,9 @@ test.describe('Mobile Multi-Clip Example — while the peaks load', { tag: '@rea
       await expect(page.getByText(/Loading:/)).toHaveCount(1);
       const region = await status.elementHandle();
 
+      expect(held).toBe(2);
       release();
+      await expect.poll(() => held).toBe(3);
       await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, {
         timeout: 30000,
       });

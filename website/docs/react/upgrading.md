@@ -621,7 +621,7 @@ loadWaveformData('/peaks/song.dat')
     setError(stalled ? 'The peaks file stopped arriving.' : String(err));
   });
 
-// The old wait, if a slow server needs it
+// The old wait, if a slow server needs it (not counted in the two peaks files fetched at once)
 loadWaveformData('/peaks/song.dat', { stallTimeout: Infinity });
 ```
 

@@ -2,8 +2,16 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { fetchPeaksFile } from '../fetchPeaksFile';
 
 const originalFetch = globalThis.fetch;
-afterEach(() => {
+/** Answers of fetches `holdFetches` still holds; a failed test must not leave the queue full. */
+const heldAnswers: Array<() => void> = [];
+afterEach(async () => {
   vi.useRealTimers();
+  // Answering two starts the next two waiting, whose answers arrive in the
+  // tick after: drain until none is left.
+  do {
+    while (heldAnswers.length > 0) heldAnswers.shift()!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  } while (heldAnswers.length > 0);
   globalThis.fetch = originalFetch;
 });
 
@@ -85,5 +93,107 @@ describe('fetchPeaksFile', () => {
     fetchPeaksFile('/a.json', { stallTimeout: 500 }).catch((e: unknown) => (error = e));
     await vi.advanceTimersByTimeAsync(500);
     expect(error).toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it('takes null options, and a null stallTimeout, as not given (plain JavaScript)', async () => {
+    respondWith(new Uint8Array([1]));
+    const fromNull = fetchPeaksFile('/p/a.dat', null as unknown as undefined);
+    await expect(fromNull).resolves.toBeInstanceOf(ArrayBuffer);
+    const nullLimit = fetchPeaksFile('/p/a.dat', { stallTimeout: null as unknown as undefined });
+    await expect(nullLimit).resolves.toBeInstanceOf(ArrayBuffer);
+  });
+
+  it('rejects a wrong stallTimeout at once, also when the queue is full', async () => {
+    const { end } = holdFetches();
+    const held = [fetchPeaksFile('/p/1.dat'), fetchPeaksFile('/p/2.dat')];
+    await expect(fetchPeaksFile('/p/3.dat', { stallTimeout: 0 })).rejects.toThrow(RangeError);
+    end();
+    await Promise.all(held);
+  });
+});
+
+/** Every fetch waits until `end()` answers all of them; `urls` lists the fetches started. */
+function holdFetches() {
+  const urls: string[] = [];
+  const answers = heldAnswers;
+  globalThis.fetch = vi.fn(
+    (url: string, init: { signal: AbortSignal }) =>
+      new Promise<Response>((resolve, reject) => {
+        urls.push(url);
+        answers.push(() => resolve(new Response(new Uint8Array([1]))));
+        init.signal.addEventListener('abort', () => reject(init.signal.reason));
+      })
+  ) as unknown as typeof fetch;
+  return {
+    urls,
+    end: () => {
+      while (answers.length > 0) answers.shift()!();
+    },
+  };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('fetchPeaksFile: at most two at once on the page (#1151)', () => {
+  it('starts a third peaks file when one of the first two ends', async () => {
+    const { urls, end } = holdFetches();
+    const all = ['/p/1.dat', '/p/2.dat', '/p/3.dat', '/p/4.dat'].map((src) => fetchPeaksFile(src));
+    await flush();
+    expect(urls).toEqual(['/p/1.dat', '/p/2.dat']);
+    end();
+    await flush();
+    expect(urls).toEqual(['/p/1.dat', '/p/2.dat', '/p/3.dat', '/p/4.dat']);
+    end();
+    await Promise.all(all);
+  });
+
+  it("starts a waiting file's stall limit when its fetch starts, not when it is called", async () => {
+    vi.useFakeTimers();
+    const { urls, end } = holdFetches();
+    const held = [fetchPeaksFile('/p/1.dat'), fetchPeaksFile('/p/2.dat')];
+    let error: unknown;
+    const waiting = fetchPeaksFile('/p/3.dat', { stallTimeout: 1000 }).catch(
+      (e: unknown) => (error = e)
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(error).toBeUndefined();
+    end();
+    await Promise.all(held);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(urls).toContain('/p/3.dat');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(error).toMatchObject({ name: 'TimeoutError' });
+    await waiting;
+  });
+
+  it('does not count a fetch with no stall limit: two that hang stop no later file', async () => {
+    const { urls, end } = holdFetches();
+    const unlimited = [
+      fetchPeaksFile('/p/1.dat', { stallTimeout: Infinity }),
+      // Longer than a timer holds: no limit either.
+      fetchPeaksFile('/p/2.dat', { stallTimeout: 2 ** 31 }),
+    ];
+    const limited = [fetchPeaksFile('/p/3.dat'), fetchPeaksFile('/p/4.dat')];
+    const waiting = fetchPeaksFile('/p/5.dat');
+    await flush();
+    expect(urls).toEqual(['/p/1.dat', '/p/2.dat', '/p/3.dat', '/p/4.dat']);
+    end();
+    await Promise.all([...unlimited, ...limited]);
+    await flush();
+    expect(urls).toContain('/p/5.dat');
+    end();
+    await waiting;
+  });
+
+  it('rejects a waiting call whose signal aborts, without fetching it', async () => {
+    const { urls, end } = holdFetches();
+    const held = [fetchPeaksFile('/p/1.dat'), fetchPeaksFile('/p/2.dat')];
+    const controller = new AbortController();
+    const waiting = fetchPeaksFile('/p/3.dat', { signal: controller.signal });
+    controller.abort(new DOMException('swap', 'AbortError'));
+    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
+    end();
+    await Promise.all(held);
+    expect(urls).toEqual(['/p/1.dat', '/p/2.dat']);
   });
 });

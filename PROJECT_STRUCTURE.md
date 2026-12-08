@@ -120,7 +120,8 @@ waveform-playlist/
   - `utils/snapValues.ts` — the list of snap values for both editors: `SNAP_TO_VALUES`, `isSnapTo`, `isTimeSnap`, `isMusicalSnap`, `snapsInTicks`
   - `utils/tempoMeterRules.ts` — the tempo and meter rules of both editors and `@dawcore/transport`: `isValidTempo`, `meterProblem` (a whole numerator 1-32 over a power of 2 up to 32, a beat of whole ticks at the ppqn), `meterEntriesProblem` (whole ticks from 0, increasing, each change on a bar line of the meter before it)
   - `fetchArrayBuffer.ts` — `fetchArrayBuffer(url, { signal, stallTimeout })`: the fetch every fetch of the library goes through, except `probeRangeSupport` (a timer of its own): audio, peaks, MIDI, SoundFonts, WAM manifests and descriptors (a WAM plugin's module `import()`, an AudioWorklet module's `audioWorklet.addModule(url)` and an `<audio>` element's source are not fetches of the library); a request that receives no data for `stallTimeout` (30 s by default) fails with an `Error` named `TimeoutError`
-  - `fetchPeaksFile.ts` — `fetchPeaksFile(src, options)`: a peaks file through `fetchArrayBuffer`, a `.dat` path as bytes, anything else as a JSON object (core does not depend on `waveform-data`)
+  - `fetchPeaksFile.ts` — `fetchPeaksFile(src, options)`: a peaks file through `fetchArrayBuffer`, a `.dat` path as bytes, anything else as a JSON object (core does not depend on `waveform-data`); at most two at once on the page, through `fetchQueue.ts`
+  - `fetchQueue.ts` — `createFetchQueue(concurrency)`: a first-in, first-out limit on fetches running at once; a waiting call whose signal aborts rejects without starting. Internal (not in the package entry)
   - `timeLimits.ts` — `DEFAULT_STALL_TIMEOUT`, `isTimeLimit`, `assertTimeLimit`, `timeoutError`, `followSignal`: the time limits on a load, shared by the stall limit and the engine's `sourceTimeout`
   - `utils/abort.ts` — `isAbortSignal` (a duck test) and `refuseSignalAsOptions`: the `TypeError` every call that takes its signal in an options object (the loaders, `<daw-editor>`'s `addTrack`, `addClip` and `loadFiles`) gives for a signal passed where its options go
   - `sourceLabel.ts` — `sourceLabel(src)`: what an error message calls a source (a URL without its query, fragment and credentials)
@@ -505,7 +506,7 @@ The browser package includes utilities for loading pre-computed waveform data in
 
 **Functions:**
 
-- `loadWaveformData(src, options?)` - Load .dat or .json waveform file through core's `fetchPeaksFile`, returns WaveformData instance (`options.signal` aborts the fetch; a file that receives no data for `options.stallTimeout`, 30 s by default, rejects with a `TimeoutError`)
+- `loadWaveformData(src, options?)` - Load .dat or .json waveform file through core's `fetchPeaksFile`, returns WaveformData instance (`options.signal` aborts the fetch; a file that receives no data for `options.stallTimeout`, 30 s by default, rejects with a `TimeoutError`; at most two peaks files are fetched at once on the page)
 - `waveformDataToPeaks(waveformData, channelIndex)` - Convert to our Peaks format (Int8Array/Int16Array)
 - `loadPeaksFromWaveformData(src, channelIndex, options?)` - Combined load + convert
 - `getWaveformDataMetadata(src, options?)` - Get metadata without full conversion

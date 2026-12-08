@@ -1103,8 +1103,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._effectsManager = null;
     }
     this._externalAdapter = value;
-    // The engine is built as soon as the editor is connected with an adapter (#848).
-    if (value && this.isConnected && !this._engine) this._buildEngineReporting();
+    // The engine is built as soon as the editor is connected with an adapter
+    // (#848). A disconnect disposed the engine, let go of the adapter and
+    // aborted the previews: asked again here (#1151), and not on an adapter set
+    // over a built engine, which would fetch failed peaks files again.
+    if (value && this.isConnected && !this._engine) {
+      this._buildEngineReporting();
+      this._requestMissingPreviews();
+    }
   }
   get adapter(): PlayoutAdapter | null {
     return this._externalAdapter;
@@ -2318,6 +2324,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Follow the arrangement played again (a disconnect let it go, #848),
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
+    this._requestMissingPreviews();
     this._refreshLinkStates();
     this._recomputeDuration();
     // A control that reads the connection (the grip) redraws (#484).
@@ -3874,6 +3881,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
   }
   /**
+   * Ask again for the preview of every clip still loading that has a
+   * `peaks-src` and no preview: a disconnect aborted its fetch (#1151). Only
+   * with an adapter, whose rate the peaks are checked against: a disconnect
+   * that disposed the engine let go of it, and setting a new one asks.
+   */
+  private _requestMissingPreviews(): void {
+    if (!this._externalAdapter) return;
+    for (const track of this._arrangement.getTracks()) {
+      for (const clip of track.clips) {
+        if (!isLoadingClip(clip) || this._previewPeaks.has(clip.id)) continue;
+        const peaksSrc = this._takenPeaksSrc(clip.id);
+        if (peaksSrc) this._requestPreview(clip.id, peaksSrc);
+      }
+    }
+  }
+  /**
    * Fetch a loading clip's `.dat` peaks and draw them until its audio
    * arrives (an editor-only cache, not the arrangement: writing the clip
    * after it entered would be an undo step).
@@ -4067,10 +4090,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _fetchPeaks(src: string): Promise<import('waveform-data').default> {
     const cached = this._peaksCache.get(src);
     if (cached) return cached;
-    // The fetch belongs to the arrangement played now: a swap aborts it (D2),
-    // and an aborted one is dropped from the cache so a later request fetches again.
-    const promise = loadWaveformDataFromUrl(src, this._playSignal).catch((err) => {
-      this._peaksCache.delete(src);
+    // The fetch belongs to the arrangement played now and to this connection:
+    // a swap (D2) or a disconnect aborts it, so it gives back its place among
+    // the page's two peaks fetches (#1151); a reconnect asks again
+    // (`_requestMissingPreviews`). A rejected one is dropped from the cache so
+    // a later request fetches again; only its own entry: a move in one step
+    // (disconnect, then connect) may have put a new fetch there already.
+    const signal = AbortSignal.any([this._playSignal, this._connection.signal]);
+    const promise: Promise<import('waveform-data').default> = loadWaveformDataFromUrl(
+      src,
+      signal
+    ).catch((err) => {
+      if (this._peaksCache.get(src) === promise) this._peaksCache.delete(src);
       throw err;
     });
     this._peaksCache.set(src, promise);

@@ -646,7 +646,7 @@ Attributes are seconds, and so is the clip the arrangement holds (`start`, `offs
 Fetch and decode are done once per source, by two owners:
 
 - **Audio: the arrangement** (#848). It loads each `src` its clips name once (`arrangement.sources` reports each source as `pending`, `loaded` or `failed`), so multiple `<daw-clip>` elements with the same `src` share one `AudioBuffer`: each clip is an independent window (start/offset/duration/fades) into the same data. Nothing is fetched until the editor has an adapter (the decode context is the adapter's). The loaded audio belongs to the arrangement and survives a disconnect of the editor; a load in flight at the disconnect is aborted and starts again with the next adapter. A source no state of the arrangement names any more is let go.
-- **Peaks: the editor.** A `Map<string, Promise<WaveformData>>` keyed by `peaks-src`, scoped to the editor instance and cleared when the editor is disconnected.
+- **Peaks: the editor.** A `Map<string, Promise<WaveformData>>` keyed by `peaks-src`, scoped to the editor instance and cleared when the editor is disconnected, which also aborts the fetches in flight (#1151).
 
 ### `<daw-annotation-track>` API
 

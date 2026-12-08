@@ -304,8 +304,18 @@ describe('extractPeaksFromWaveformDataFull', () => {
 });
 
 describe('loadWaveformData and its siblings take a signal (#848, D7) and a stall limit (#1074)', () => {
-  afterEach(() => {
+  // Core fetches at most two peaks files at once on the page (#1151): a test
+  // that fails before ending its fetches must not hold the places for the next.
+  const controllers: AbortController[] = [];
+  const signalToEnd = () => {
+    const c = new AbortController();
+    controllers.push(c);
+    return c;
+  };
+  afterEach(async () => {
     vi.useRealTimers();
+    controllers.splice(0).forEach((c) => c.abort());
+    await new Promise((resolve) => setTimeout(resolve, 0));
     vi.unstubAllGlobals();
   });
   /** A fetch that never answers; it rejects with its signal's reason when aborted, as fetch does. */
@@ -337,7 +347,7 @@ describe('loadWaveformData and its siblings take a signal (#848, D7) and a stall
 
   it('loadPeaksFromWaveformData and getWaveformDataMetadata pass it on', async () => {
     const seen = stubHangingFetch();
-    const c = new AbortController();
+    const c = signalToEnd();
     const a = loadPeaksFromWaveformData('/x.dat', 0, { signal: c.signal });
     const b = getWaveformDataMetadata('/x.dat', { signal: c.signal });
     await Promise.resolve();
@@ -367,17 +377,44 @@ describe('loadWaveformData and its siblings take a signal (#848, D7) and a stall
     vi.useFakeTimers();
     stubHangingFetch();
     const errors: unknown[] = [];
-    loadWaveformData('/a.dat', { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
-    loadPeaksFromWaveformData('/a.dat', 0, { stallTimeout: 100 }).catch((e: unknown) =>
+    const limited = signalToEnd();
+    loadWaveformData('/a.dat', { stallTimeout: 100, signal: limited.signal }).catch((e: unknown) =>
       errors.push(e)
     );
-    getWaveformDataMetadata('/a.dat', { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
-    loadWaveformData('/b.dat', { stallTimeout: Infinity }).catch((e: unknown) => errors.push(e));
+    loadPeaksFromWaveformData('/a.dat', 0, { stallTimeout: 100, signal: limited.signal }).catch(
+      (e: unknown) => errors.push(e)
+    );
+    getWaveformDataMetadata('/a.dat', { stallTimeout: 100, signal: limited.signal }).catch(
+      (e: unknown) => errors.push(e)
+    );
+    const c = signalToEnd();
+    const unlimited = loadWaveformData('/b.dat', { stallTimeout: Infinity, signal: c.signal });
+    unlimited.catch(() => {});
+    // Two peaks files are fetched at once (#1151): the third waits for a place.
+    await vi.advanceTimersByTimeAsync(100);
+    expect(errors).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(100);
     expect(errors).toHaveLength(3);
     expect(errors.every((e) => (e as Error).name === 'TimeoutError')).toBe(true);
     await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
     expect(errors).toHaveLength(3);
+    // A call with no stall limit holds no place in the queue (#1151); end it anyway.
+    c.abort();
+    await expect(unlimited).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('fetches at most two peaks files at once; an abort ends a waiting call without fetching it (#1151)', async () => {
+    const seen = stubHangingFetch();
+    const c = signalToEnd();
+    const calls = ['/1.dat', '/2.dat', '/3.dat'].map((src) =>
+      loadWaveformData(src, { signal: c.signal })
+    );
+    calls.forEach((call) => call.catch(() => {}));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seen).toHaveLength(2);
+    c.abort();
+    await Promise.allSettled(calls);
+    expect(seen).toHaveLength(2);
   });
 
   it('reads a .json file, and names the status of a response that is not ok', async () => {

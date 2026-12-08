@@ -69,19 +69,30 @@ test.describe('BBC Waveform Data Example — peaks that arrive late or not at al
     page,
     baseURL,
   }) => {
-    // The later in config order, the sooner the file arrives.
-    const order = ['01_Kick', '08_Bass', '09_Synth1', '11_Synth2'];
+    // The files arrive out of config order, and the first one last. Two peaks
+    // files are fetched at once (core's fetchPeaksFile): Kick and Bass start;
+    // Bass ends at 400 ms and Synth1 takes its place (ends at 550 ms), then
+    // Synth2 (600 ms); Kick ends at 1600 ms.
+    const delays: Record<string, number> = {
+      '01_Kick': 1600,
+      '08_Bass': 400,
+      '09_Synth1': 150,
+      '11_Synth2': 50,
+    };
+    const arrived: string[] = [];
     let hits = 0;
     await page.route(PEAKS_FILES, async (route) => {
       hits++;
-      const index = order.findIndex((name) => route.request().url().includes(name));
-      await new Promise((resolve) => setTimeout(resolve, 400 * (order.length - index)));
+      const name = Object.keys(delays).find((n) => route.request().url().includes(n))!;
+      await new Promise((resolve) => setTimeout(resolve, delays[name]));
+      arrived.push(name);
       await route.continue();
     });
 
     await page.goto(`${baseURL}/examples/waveform-data`);
     await expectFourRowsOfFour(page);
     expect(hits).toBe(4);
+    expect(arrived).toEqual(['08_Bass', '09_Synth1', '11_Synth2', '01_Kick']);
 
     // Nothing is added or taken away afterwards.
     await page.waitForTimeout(1000);
