@@ -510,7 +510,7 @@ test.describe('Recording example — the arrangement and a take', REACT_RECORDIN
     await page.getByRole('button', { name: '+ New Track' }).click();
     await page.getByRole('button', { name: '+ New Track' }).click();
     await expect(page.locator('[data-track-row]')).toHaveCount(2);
-    const mutes = page.getByRole('button', { name: 'Mute', exact: true });
+    const mutes = page.getByRole('button', { name: /^Mute, / });
     await expect(mutes).toHaveCount(2);
     const takeTrack = mutes.nth(1); // the track added last is selected
     const other = mutes.nth(0);

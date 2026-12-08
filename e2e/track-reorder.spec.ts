@@ -19,7 +19,7 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
 
   test('move down button swaps track order', async ({ page }) => {
     const firstPanelName = await page
-      .locator('button[aria-label="Move track down"]')
+      .locator('button[aria-label^="Move track down "]')
       .first()
       .evaluate(trackNameFromButton);
 
@@ -27,7 +27,7 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
 
     await expect(async () => {
       const nowSecondName = await page
-        .locator('button[aria-label="Move track down"]')
+        .locator('button[aria-label^="Move track down "]')
         .nth(1)
         .evaluate(trackNameFromButton);
       expect(nowSecondName).toBe(firstPanelName);
@@ -68,7 +68,7 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
     const before = await readState();
     expect(before.ids.length).toBeGreaterThan(1);
 
-    const grips = page.locator('button[aria-label="Drag to reorder track"]');
+    const grips = page.locator('button[aria-label^="Drag to reorder track "]');
     // Bring the first rows to the middle of the viewport before measuring. A
     // drop point in the bottom 20% of the viewport (dnd-kit's default
     // auto-scroll threshold) scrolls the page during the drag, which moves the
@@ -197,7 +197,7 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
     // Restore via the move-up button and confirm BOTH order and name follow
     // back — this second reorder is what the corruption bug broke: names
     // stayed frozen even though ids kept moving correctly.
-    await page.locator('button[aria-label="Move track up"]').nth(1).click();
+    await page.locator('button[aria-label^="Move track up "]').nth(1).click();
 
     await expect(async () => {
       const restored = await readState();
@@ -212,7 +212,7 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
   test('a track lifted right after another is dropped stays under the pointer', async ({
     page,
   }) => {
-    const grips = page.locator('button[aria-label="Drag to reorder track"]');
+    const grips = page.locator('button[aria-label^="Drag to reorder track "]');
     // Keep every pointer position out of dnd-kit's auto-scroll bands (the top
     // and bottom 20% of the viewport).
     await grips.nth(1).evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -333,7 +333,7 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
       }));
     const before = await readState();
 
-    const grips = page.locator('button[aria-label="Drag to reorder track"]');
+    const grips = page.locator('button[aria-label^="Drag to reorder track "]');
     // Bring the first rows to the middle of the viewport before measuring. A
     // drop point in the bottom 20% of the viewport (dnd-kit's default
     // auto-scroll threshold) scrolls the page during the drag, which moves the

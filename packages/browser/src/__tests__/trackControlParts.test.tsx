@@ -272,18 +272,18 @@ describe('<WaveformTrackControls> without children', () => {
     await ready();
     expect(screen.getByText('Name a')).toBeTruthy();
     expect(screen.getByText('Name b')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Mute' })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: 'Solo' })).toHaveLength(2);
-    expect(screen.getAllByRole('slider', { name: 'Volume' })).toHaveLength(2);
-    expect(screen.getAllByRole('slider', { name: 'Pan' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Mute, / })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Solo, / })).toHaveLength(2);
+    expect(screen.getAllByRole('slider', { name: /^Volume, / })).toHaveLength(2);
+    expect(screen.getAllByRole('slider', { name: /^Pan, / })).toHaveLength(2);
   });
 
   it('draws no remove button and no reorder grip: those are drawn by being rendered', async () => {
     mount({ tracks: [A, B], controls: <WaveformTrackControls /> });
     await ready();
-    expect(screen.queryByTitle('Remove track')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Move track up' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Drag to reorder track' })).toBeNull();
+    expect(screen.queryByTitle(/^Remove track /)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Move track up / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Drag to reorder track / })).toBeNull();
   });
 
   it('is the same as <DefaultTrackControls /> written as the child', async () => {
@@ -320,7 +320,7 @@ describe('<DefaultTrackControls> with children', () => {
     });
     await ready();
     const spy = screen.getByTestId('spy-b');
-    const pan = within(slotOf('b')).getByRole('slider', { name: 'Pan' });
+    const pan = within(slotOf('b')).getByRole('slider', { name: /^Pan, / });
     // Same frame as the pan slider's wrapper, and after it.
     expect(spy.parentElement).toBe(pan.closest('label')!.parentElement);
     expect(pan.compareDocumentPosition(spy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -635,9 +635,9 @@ describe('the template is compared with the previous one', () => {
   it('a changed template is drawn', async () => {
     const view = render(<Parent tick={0} />);
     await ready();
-    expect(screen.queryByTitle('Remove track')).toBeNull();
+    expect(screen.queryByTitle(/^Remove track /)).toBeNull();
     view.rerender(<Parent tick={1} onRemove={() => {}} />);
-    expect(screen.getAllByTitle('Remove track')).toHaveLength(2);
+    expect(screen.getAllByTitle(/^Remove track /)).toHaveLength(2);
   });
 });
 
@@ -657,41 +657,41 @@ describe('the pieces', () => {
     const { adapter } = mount({ tracks: [A, B], controls: PIECES });
     await ready();
     const b = within(slotOf('b'));
-    fireEvent.click(b.getByRole('button', { name: 'Mute' }));
-    fireEvent.click(b.getByRole('button', { name: 'Solo' }));
-    fireEvent.change(b.getByRole('slider', { name: 'Volume' }), { target: { value: '0.4' } });
-    fireEvent.change(b.getByRole('slider', { name: 'Pan' }), { target: { value: '0.5' } });
+    fireEvent.click(b.getByRole('button', { name: /^Mute, / }));
+    fireEvent.click(b.getByRole('button', { name: /^Solo, / }));
+    fireEvent.change(b.getByRole('slider', { name: /^Volume, / }), { target: { value: '0.4' } });
+    fireEvent.change(b.getByRole('slider', { name: /^Pan, / }), { target: { value: '0.5' } });
     expect(adapter.calls).toEqual([
       ['mute', 'b', true],
       ['solo', 'b', true],
       ['volume', 'b', 0.4],
       ['pan', 'b', 0.5],
     ]);
-    expect(b.getByRole('button', { name: 'Mute' }).getAttribute('aria-pressed')).toBe('true');
-    expect(b.getByRole('button', { name: 'Solo' }).getAttribute('aria-pressed')).toBe('true');
-    expect((b.getByRole('slider', { name: 'Volume' }) as HTMLInputElement).value).toBe('0.4');
-    expect((b.getByRole('slider', { name: 'Pan' }) as HTMLInputElement).value).toBe('0.5');
+    expect(b.getByRole('button', { name: /^Mute, / }).getAttribute('aria-pressed')).toBe('true');
+    expect(b.getByRole('button', { name: /^Solo, / }).getAttribute('aria-pressed')).toBe('true');
+    expect((b.getByRole('slider', { name: /^Volume, / }) as HTMLInputElement).value).toBe('0.4');
+    expect((b.getByRole('slider', { name: /^Pan, / }) as HTMLInputElement).value).toBe('0.5');
     const a = within(slotOf('a'));
-    expect(a.getByRole('button', { name: 'Mute' }).getAttribute('aria-pressed')).toBe('false');
-    expect((a.getByRole('slider', { name: 'Volume' }) as HTMLInputElement).value).toBe('1');
+    expect(a.getByRole('button', { name: /^Mute, / }).getAttribute('aria-pressed')).toBe('false');
+    expect((a.getByRole('slider', { name: /^Volume, / }) as HTMLInputElement).value).toBe('1');
   });
 
   // A6 (#812): every track has its mix in the arrangement from the start, so
   // a change made while its audio loads is kept and nothing is disabled.
-  it('work while their track loads, and a change made then is kept; the name falls back to the position', async () => {
+  it('work while their track loads, and a change made then is kept; an empty name is Untitled', async () => {
     mount({
       tracks: [{ ...makeTrack('a', { name: '' }), clips: [LOADING_CLIP] } as ArrangementTrack],
       controls: PIECES,
     });
-    const mute = await screen.findByRole('button', { name: 'Mute' });
+    const mute = await screen.findByRole('button', { name: 'Mute, Untitled' });
     expect(probe.trackStates).toHaveLength(1);
-    expect(seen.get('a')).toMatchObject({ name: 'Track 1' });
+    expect(seen.get('a')).toMatchObject({ name: 'Untitled' });
     expect('isLoading' in seen.get('a')!).toBe(false);
     for (const control of [
       mute,
-      screen.getByRole('button', { name: 'Solo' }),
-      screen.getByRole('slider', { name: 'Volume' }),
-      screen.getByRole('slider', { name: 'Pan' }),
+      screen.getByRole('button', { name: /^Solo, / }),
+      screen.getByRole('slider', { name: /^Volume, / }),
+      screen.getByRole('slider', { name: /^Pan, / }),
     ]) {
       expect(control.getAttribute('aria-disabled')).toBeNull();
     }
@@ -713,7 +713,7 @@ describe('the pieces', () => {
       ),
     });
     await ready();
-    const [first, second] = screen.getAllByRole('button', { name: 'Mute' });
+    const [first, second] = screen.getAllByRole('button', { name: /^Mute, / });
     fireEvent.click(first);
     expect(second.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(second);
@@ -750,7 +750,7 @@ describe('a click in a panel', () => {
       ),
     });
     await ready();
-    fireEvent.click(within(slotOf('b')).getByTitle('Remove track'));
+    fireEvent.click(within(slotOf('b')).getByTitle(/^Remove track /));
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onRemove).toHaveBeenCalledWith('b');
     expect(probe.selectedTrackId).toBeNull();
@@ -769,10 +769,10 @@ describe('<TrackReorderGrip />', () => {
   it('draws the grip and the two move buttons, unavailable at the ends (aria-disabled)', async () => {
     mount({ tracks: [A, B, C], controls: WITH_GRIP });
     await ready();
-    expect(screen.getAllByRole('button', { name: 'Drag to reorder track' })).toHaveLength(3);
-    const up = (id: string) => within(slotOf(id)).getByRole('button', { name: 'Move track up' });
+    expect(screen.getAllByRole('button', { name: /^Drag to reorder track / })).toHaveLength(3);
+    const up = (id: string) => within(slotOf(id)).getByRole('button', { name: /^Move track up / });
     const down = (id: string) =>
-      within(slotOf(id)).getByRole('button', { name: 'Move track down' });
+      within(slotOf(id)).getByRole('button', { name: /^Move track down / });
     // aria-disabled, not disabled: the button keeps focus (#726).
     const off = (el: HTMLElement) => el.getAttribute('aria-disabled') === 'true';
     expect([off(up('a')), off(down('a'))]).toEqual([true, false]);
@@ -790,8 +790,8 @@ describe('<TrackReorderGrip />', () => {
     const parentClicks = vi.fn();
     slotOf('a').addEventListener('click', parentClicks);
     await act(async () => {
-      fireEvent.click(within(slotOf('a')).getByRole('button', { name: 'Move track up' }));
-      fireEvent.click(within(slotOf('c')).getByRole('button', { name: 'Move track down' }));
+      fireEvent.click(within(slotOf('a')).getByRole('button', { name: /^Move track up / }));
+      fireEvent.click(within(slotOf('c')).getByRole('button', { name: /^Move track down / }));
     });
     expect(probe.trackIds).toEqual(['a', 'b', 'c']);
     expect(probe.selectedTrackId).toBeNull();
@@ -806,14 +806,14 @@ describe('<TrackReorderGrip />', () => {
     });
     await ready();
     await act(async () => {
-      fireEvent.click(within(slotOf('a')).getByRole('button', { name: 'Move track down' }));
+      fireEvent.click(within(slotOf('a')).getByRole('button', { name: /^Move track down / }));
     });
     expect(probe.trackIds).toEqual(['b', 'a', 'c']);
     await act(async () => {
-      fireEvent.click(within(slotOf('c')).getByRole('button', { name: 'Move track up' }));
+      fireEvent.click(within(slotOf('c')).getByRole('button', { name: /^Move track up / }));
     });
     expect(probe.trackIds).toEqual(['b', 'c', 'a']);
-    fireEvent.click(within(slotOf('a')).getByRole('button', { name: 'Drag to reorder track' }));
+    fireEvent.click(within(slotOf('a')).getByRole('button', { name: /^Drag to reorder track / }));
     expect(probe.selectedTrackId).toBeNull();
   });
 
@@ -844,7 +844,7 @@ describe('<TrackReorderGrip />', () => {
     expect(source.element).toBe(slotOf('b').parentElement);
     expect(source.element!.parentElement).toBe(slotOf('a').parentElement!.parentElement);
     expect(source.handle).toBe(
-      within(slotOf('b')).getByRole('button', { name: 'Drag to reorder track' })
+      within(slotOf('b')).getByRole('button', { name: /^Drag to reorder track / })
     );
   });
 
@@ -908,8 +908,8 @@ describe('<TrackReorderGrip />', () => {
       tracks: [A, { ...B, clips: [LOADING_CLIP] } as ArrangementTrack],
       controls: WITH_GRIP,
     });
-    await screen.findAllByRole('button', { name: 'Mute' });
-    const up = within(slotOf('b')).getByRole('button', { name: 'Move track up' });
+    await screen.findAllByRole('button', { name: /^Mute, / });
+    const up = within(slotOf('b')).getByRole('button', { name: /^Move track up / });
     expect(up.getAttribute('aria-disabled')).toBeNull();
     await act(async () => {
       fireEvent.click(up);
@@ -1078,9 +1078,9 @@ describe('the removed props', () => {
     });
     await ready();
     expect(renderTrackControls).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy();
-    expect(screen.queryByTitle('Remove track')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Drag to reorder track' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Mute, / })).toBeTruthy();
+    expect(screen.queryByTitle(/^Remove track /)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Drag to reorder track / })).toBeNull();
   });
 });
 
@@ -1093,7 +1093,7 @@ describe('a slider gesture is one undo step (#843)', () => {
     </WaveformTrackControls>
   );
   const slider = (name: string) =>
-    within(slotOf('a')).getByRole('slider', { name }) as HTMLInputElement;
+    within(slotOf('a')).getByRole('slider', { name: `${name}, Name a` }) as HTMLInputElement;
   const volumeOf = () => probe.trackStates[0].volume;
   // React's onChange is the native `input` event; the native `change` ends a drag.
   const move = (el: HTMLInputElement, value: string) => fireEvent.input(el, { target: { value } });

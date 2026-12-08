@@ -2532,7 +2532,8 @@ interface UpdateTrackOptions {
 
 // editor.trackControlStrings: Partial<DawTrackControlStrings> | undefined — English for each
 // key left out. A new object redraws every control; a mutation in place does not.
-// A function that throws or returns no string falls back to English (one warning).
+// A function that throws or returns no string falls back to English (one warning); one that
+// returns an empty or blank string falls back too, with no warning (as the React pieces do).
 interface DawTrackControlStrings {
   volume: string; // 'Volume'
   pan: string; // 'Pan'
@@ -3170,6 +3171,10 @@ interface WaveformTrackControlsProps {   // WebAudioProvider only
    *  pieces (`<TrackName />`, `<TrackMuteButton />`, …) read. Default:
    *  `<DefaultTrackControls />`. */
   children?: ReactNode;
+  /** The name shown and spoken for a track whose name is empty or only whitespace, by every piece
+   *  (`useTrack().name`): `Untitled`, `Mute, Untitled`. Default 'Untitled'; an
+   *  empty word, or one of only spaces, keeps it. */
+  untitledTrack?: string;
 }
 // Removed (#687): renderTrackControls, onRemoveTrack, trackReordering, SortableTrackControls.
 
@@ -3186,7 +3191,11 @@ interface TrackContextValue {
   /** The track's position in the list of tracks, from 0. Changes on a reorder. */
   index: number;
 
-  /** The track's name, or "Track N" (N is the position, from 1) when it has none. */
+  /**
+   * The track's name, or the untitled word (`<WaveformTrackControls untitledTrack>`,
+   * default `Untitled`) when its name is empty or only whitespace. Shown and spoken by the
+   * built-in pieces.
+   */
   name: string;
   /** The track's own mute, or true while a take is recording onto it (`isRecording`). */
   muted: boolean;
@@ -3258,20 +3267,59 @@ interface DefaultTrackControlsProps {
   children?: ReactNode;
 }
 
-// Pieces without props, each bound to the track whose panel it is rendered in:
-//   TrackName          the name on one line ("Track N" without one); attribute data-track-name
-//   TrackMuteButton    "Mute", aria-pressed; aria-disabled while a take is recorded onto the track
-//   TrackSoloButton    "Solo", aria-pressed
-//   TrackVolumeSlider  0 to 1, aria-label "Volume"
-//   TrackPanSlider     -1 to 1, aria-label "Pan"
+// The pieces, each bound to the track whose panel it is rendered in. Every control is
+// named with its track, after its word (`Mute, Vocals`; WCAG 2.4.6 and 2.5.3), and the
+// sliders speak their value. English defaults: core's DEFAULT_TRACK_CONTROL_TEXT (the
+// same texts as dawcore's track controls).
+//   TrackName          the name on one line (useTrack().name: 'Untitled' for an empty
+//                      name, see untitledTrack); attribute data-track-name; no props
+//   TrackMuteButton    shows "Mute", named "Mute, <track>", aria-pressed; aria-disabled
+//                      while a take is recorded onto the track
+//   TrackSoloButton    shows "Solo", named "Solo, <track>", aria-pressed
+//   TrackVolumeSlider  0 to 1, named "Volume, <track>", aria-valuetext "75%"
+//   TrackPanSlider     -1 to 1, named "Pan, <track>", aria-valuetext "Left 30" / "Centre" /
+//                      "Right 30"; the L and R beside it are aria-hidden
 //   TrackMenuButton    render mode + spectrogram settings; draws nothing without a
-//                      SpectrogramProvider and nothing for a MIDI track
-//   TrackReorderGrip   drag grip + move up/down buttons; buttons work with no setup, the
-//                      drag needs ClipInteractionProvider; attribute data-track-reorder-grip
+//                      SpectrogramProvider and nothing for a MIDI track; no props
+//   TrackReorderGrip   drag grip + move up/down buttons ("Drag to reorder track <track>",
+//                      "Move track up <track>", "Move track down <track>"); buttons work with
+//                      no setup, the drag needs ClipInteractionProvider; attribute
+//                      data-track-reorder-grip
+// An app's text function that throws or returns no string falls back to the English
+// default (one development warning per piece and prop); one that returns an empty or
+// blank string falls back too, with no warning. A visible word (children) that is not
+// text (an icon, a translation component) is spoken as the English word: give `label`
+// with it (one development warning without).
+
+interface TrackToggleButtonProps {   // TrackMuteButton, TrackSoloButton
+  /** The visible word. Default 'Mute' / 'Solo'. Spoken before the track's name when it
+   *  is text (`Stumm, Vocals`); content that is not text is spoken as the English word. */
+  children?: ReactNode;
+  /** The spoken name, from the track's name. Default: the word, ', ', the track's name. */
+  label?: (trackName: string) => string;
+}
+
+interface TrackSliderProps {   // TrackVolumeSlider, TrackPanSlider
+  /** The spoken name. Default 'Volume, <track>' / 'Pan, <track>'. */
+  label?: (trackName: string) => string;
+  /** The spoken value (aria-valuetext). Default '75%' / 'Left 30', 'Centre', 'Right 30'. */
+  formatValueText?: (value: number) => string;
+}
 
 interface TrackRemoveButtonProps {
   /** Called with the track's id. Removing the track from your `tracks` is yours to do. */
   onRemove: (trackId: string) => void;
+  /** The button's name and tooltip. Default 'Remove track <track>'. */
+  label?: (trackName: string) => string;
+}
+
+interface TrackReorderGripProps {
+  /** Default 'Move track up <track>'. */
+  moveUpLabel?: (trackName: string) => string;
+  /** Default 'Move track down <track>'. */
+  moveDownLabel?: (trackName: string) => string;
+  /** The grip's name and tooltip. Default 'Drag to reorder track <track>'. */
+  dragLabel?: (trackName: string) => string;
 }
 
 /** `useTrackReorderHandle()`: for a drag grip of your own. Once per panel. */
@@ -3539,6 +3587,8 @@ Under either provider (from @waveform-playlist/browser):
          SkipBackwardButton, SkipForwardButton, ClearAllButton,
          AudioPosition, TimeFormatSelect, SelectionTimeInputs, AutomaticScrollCheckbox,
          AnnotationList (draws nothing without <AnnotationProvider>)
+         AudioPosition: role="timer" (not live), props { className?, 'aria-label'? }
+           (type AudioPositionProps; name default "Audio position")
 Under either provider (from @waveform-playlist/annotations; no <AnnotationProvider> needed,
 a playlist provider is; NOT exported by @waveform-playlist/browser since #770):
          ContinuousPlayCheckbox, LinkEndpointsCheckbox, EditableCheckbox
@@ -3567,6 +3617,15 @@ WebAudioProvider only (from @waveform-playlist/browser/tone):
 Playheads: Playhead, PlayheadWithMarker (from @waveform-playlist/ui-components)
            both take PlayheadProps; see "Custom playhead" below
 Error Handling: WaveformErrorBoundary (from @waveform-playlist/ui-components)
+Track control primitives (from @waveform-playlist/ui-components; browser's TrackRemoveButton
+and TrackReorderGrip draw them with the track's name):
+         CloseButton props { onClick, 'aria-label'?, title? }: an × button, type="button";
+           'aria-label' defaults to title when given, else 'Remove track'; title defaults
+           to the name
+         ReorderRail props { onMoveUp, onMoveDown, upDisabled?, downDisabled?, gripRef?,
+           onGripClick?, style?, moveUpLabel?, moveDownLabel?, gripLabel? }: the grip (named and
+           titled gripLabel, default 'Drag to reorder track') between move-up and move-down
+           buttons ('Move track up', 'Move track down'); a disabled one is aria-disabled
 ```
 
 ### Custom playhead
@@ -3642,7 +3701,7 @@ function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undef
 // <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
 
-All button/control components connect to context automatically. No props required for basic usage. The transport, loop, zoom and export buttons accept `className` (no `style`); the track buttons (TrackMuteButton, TrackSoloButton, TrackMenuButton) take no props.
+All button/control components connect to context automatically. No props required for basic usage. The transport, loop, zoom and export buttons accept `className` (no `style`); TrackMenuButton takes no props; TrackMuteButton and TrackSoloButton take only their words (TrackToggleButtonProps).
 
 ### ClipInteractionProvider
 
@@ -4103,7 +4162,46 @@ const FORCED_SYSTEM_COLORS: {
   readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)
   readonly selection: 'Highlight'; // a see-through fill with solid 2 px edges
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
+  readonly sliderTrack: 'GrayText'; // a range input's track (the track controls' volume and pan, React's master volume)
+  readonly sliderThumb: 'CanvasText'; // its thumb, ringed 2 px with Canvas (CanvasText against GrayText can be under 3:1)
 };
+
+// Track control texts (trackControlText.ts): the English texts of a track's
+// controls, the same in both editors. React's pieces take them as defaults of
+// their props; dawcore's editor.trackControlStrings starts from them.
+
+interface TrackControlText {
+  readonly untitledTrack: string; // 'Untitled'
+  readonly mute: string; // 'Mute' (the spoken word; dawcore shows 'M')
+  readonly solo: string; // 'Solo'
+  readonly volume: string; // 'Volume'
+  readonly pan: string; // 'Pan'
+  readonly formatVolume: (value: number) => string; // '100%' (0 to 1)
+  readonly formatPan: (pan: number) => string; // 'L30', 'C', 'R30' (-1 to 1)
+  readonly formatVolumeText: (value: number) => string; // '100%'
+  readonly formatPanText: (pan: number) => string; // 'Left 30', 'Centre', 'Right 30'
+  readonly removeTrack: (trackName: string) => string; // 'Remove track Vocals'
+  readonly moveTrackUp: (trackName: string) => string; // 'Move track up Vocals'
+  readonly moveTrackDown: (trackName: string) => string; // 'Move track down Vocals'
+  readonly dragToReorder: (trackName: string) => string; // 'Drag to reorder track Vocals'
+}
+/** Frozen. */
+const DEFAULT_TRACK_CONTROL_TEXT: TrackControlText;
+/** A mix control's spoken name: `${word}, ${trackName}`, or the word alone when trackName is ''. */
+function trackControlName(word: string, trackName: string): string;
+/** An app's text function's string, or undefined (after onProblem(detail)) when it throws
+ *  or returns something that is not a string: 'threw (…)', 'returned number, not a string'. */
+function callTextFunction<A>(
+  fn: (arg: A) => unknown,
+  arg: A,
+  onProblem: (detail: string) => void
+): string | undefined;
+/** The text, trimmed, or undefined when it is empty or only whitespace (nothing to
+ *  read): both editors then use their default. */
+function readableText(text: string | undefined): string | undefined;
+/** A track's shown and spoken name: its name, trimmed, or `untitled` for one that
+ *  is empty, only whitespace, or not a string. */
+function shownTrackName(name: unknown, untitled: string): string;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
 // Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,

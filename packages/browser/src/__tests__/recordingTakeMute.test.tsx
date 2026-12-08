@@ -140,7 +140,7 @@ const recordingIds = (view: ArrangementRender) => [...view.arrangement.recording
 /** The built-in Mute button in the panel of track `id`. */
 function muteButtonOf(id: string): HTMLButtonElement {
   const button = screen
-    .getAllByRole('button', { name: 'Mute' })
+    .getAllByRole('button', { name: /^Mute, / })
     .find((b) => b.closest('[data-track-controls]')?.getAttribute('data-track-controls') === id);
   if (!button) throw new Error('no Mute button for ' + id);
   return button as HTMLButtonElement;
@@ -458,7 +458,7 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
   it('an app that never records onto a track: nothing is disabled, nothing is recording and every isRecording is false', async () => {
     const view = await mount([makeTrack('a'), makeTrack('b')]);
     act(() => probe.controls.setRecordingActive(true));
-    const buttons = screen.getAllByRole('button', { name: 'Mute' }) as HTMLButtonElement[];
+    const buttons = screen.getAllByRole('button', { name: /^Mute, / }) as HTMLButtonElement[];
     expect(buttons.every((b) => !b.disabled)).toBe(true);
     expect(recordingIds(view)).toEqual([]);
     expect(seen.get('a')!.isRecording).toBe(false);

@@ -1933,7 +1933,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 ## Accessibility
 
-> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a status role, and `<daw-time-format>` has an accessible label. Epic #456 tracks the remaining work, including editor and track semantics, live announcements, and keyboard track navigation.
+> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a timer role, and `<daw-time-format>` has an accessible label. Epic #456 tracks the remaining work, including editor and track semantics, live announcements, and keyboard track navigation.
 
 ### ARIA Roles & Semantics
 
@@ -1982,9 +1982,8 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 **`<daw-time-display>`:**
 
-- `role="status"`
+- `role="timer"` — not live: not announced every frame; screen reader users query on demand (the React editor's `AudioPosition` is the same)
 - `aria-label="Playback time"`
-- `aria-live="off"` — not announced every frame; screen reader users query on demand
 
 **`<daw-vu-meter>`:**
 

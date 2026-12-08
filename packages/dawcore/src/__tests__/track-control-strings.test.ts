@@ -3,6 +3,7 @@ import {
   DEFAULT_TRACK_CONTROL_STRINGS,
   resolveTrackControlStrings,
 } from '../elements/track-control-strings';
+import { DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 import { mountEditor } from './helpers/editor-harness';
 import { trackControlHostOf, type TrackControlHost } from '../interactions/track-control-host';
 
@@ -80,6 +81,14 @@ describe('untitledTrack', () => {
     expect(String(warn.mock.calls[0][0])).toContain(
       'trackControlStrings.untitledTrack is not a string'
     );
+  });
+
+  it('trims the words and untitledTrack, as the React editor does (#1109)', () => {
+    const el = document.createElement('div');
+    const r = resolveTrackControlStrings({ mute: ' Stumm ', untitledTrack: ' Sans titre ' }, el);
+    expect(r.mute).toBe('Stumm');
+    expect(r.supplied.has('mute')).toBe(true);
+    expect(r.untitledTrack).toBe('Sans titre');
   });
 
   it('untitledTrack is not recorded in supplied', () => {
@@ -186,6 +195,42 @@ describe('resolveTrackControlStrings', () => {
     );
     expect(r.removeTrack('Kick')).toBe('Remove track Kick');
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a function that returns an empty or blank text gives the default, with no warning (#1109)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = resolveTrackControlStrings(
+      {
+        removeTrack: () => '',
+        moveTrackUp: () => '  ',
+        moveTrackDown: () => '',
+        dragToReorder: () => '\t',
+        formatVolume: () => '',
+        formatPan: () => ' ',
+        formatVolumeText: () => '',
+        formatPanText: () => '  ',
+        muteLabel: () => '   ',
+      },
+      target()
+    );
+    expect(r.removeTrack('Kick')).toBe('Remove track Kick');
+    expect(r.moveTrackUp('Kick')).toBe('Move track up Kick');
+    expect(r.moveTrackDown('Kick')).toBe('Move track down Kick');
+    expect(r.dragToReorder('Kick')).toBe('Drag to reorder track Kick');
+    expect(r.formatVolume(0.75)).toBe('75%');
+    expect(r.formatPan(-0.3)).toBe('L30');
+    expect(r.formatVolumeText(0.75)).toBe('75%');
+    expect(r.formatPanText(0)).toBe('Centre');
+    // A label falls back to '', which the spoken-name order reads as not supplied.
+    expect(r.muteLabel!('Kick')).toBe('');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("the defaults are core's texts, shared with the React editor (#1109)", () => {
+    const d = DEFAULT_TRACK_CONTROL_STRINGS;
+    expect(d.formatPanText).toBe(DEFAULT_TRACK_CONTROL_TEXT.formatPanText);
+    expect(d.removeTrack).toBe(DEFAULT_TRACK_CONTROL_TEXT.removeTrack);
+    expect(d.untitledTrack).toBe(DEFAULT_TRACK_CONTROL_TEXT.untitledTrack);
   });
 
   it("a throwing label function returns '' (the spoken-name order goes on) and warns once", () => {

@@ -54,12 +54,22 @@ const PositionDisplay = styled.span`
   user-select: none;
 `;
 
+export interface AudioPositionProps {
+  className?: string;
+  /** The readout's name. Default `Audio position`. */
+  'aria-label'?: string;
+}
+
 /**
  * Audio position display that uses the playlist context.
  * Updates via the shared animation frame registry — no own rAF loop.
- * Direct DOM manipulation avoids React re-renders.
+ * Direct DOM manipulation avoids React re-renders. A `timer`: a screen
+ * reader reads the time when asked, not at every frame (the role is not live).
  */
-export const AudioPosition: React.FC<{ className?: string }> = ({ className }) => {
+export const AudioPosition: React.FC<AudioPositionProps> = ({
+  className,
+  'aria-label': ariaLabel = 'Audio position',
+}) => {
   const timeRef = useRef<HTMLSpanElement>(null);
   const { currentTimeRef, registerFrameCallback, unregisterFrameCallback } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
@@ -91,7 +101,7 @@ export const AudioPosition: React.FC<{ className?: string }> = ({ className }) =
   });
 
   return (
-    <PositionDisplay ref={timeRef} className={className} aria-label="Audio position">
+    <PositionDisplay ref={timeRef} className={className} role="timer" aria-label={ariaLabel}>
       {formatTime(currentTimeRef.current, format)}
     </PositionDisplay>
   );

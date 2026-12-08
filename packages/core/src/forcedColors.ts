@@ -36,6 +36,13 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  * - `loopRegion`: React's loop region in the timescale, the same see-through
  *   fill, its marker triangles solid and its edges dashed: the shape, not
  *   the colour, tells it from the selection.
+ * - `sliderTrack`, `sliderThumb`: a range input's track and thumb (the
+ *   track controls' volume and pan, React's master volume), drawn with
+ *   backgrounds the browser would force to the page colour. The input opts
+ *   out (`forced-color-adjust: none`): the track takes `sliderTrack`, the
+ *   thumb `sliderThumb` with a 2 px ring of `Canvas`, which keeps the thumb
+ *   apart from the track where the two colours are close (in a dark palette
+ *   `CanvasText` against `GrayText` is under 3:1).
  */
 export const FORCED_SYSTEM_COLORS = Object.freeze({
   waveform: 'CanvasText',
@@ -46,4 +53,6 @@ export const FORCED_SYSTEM_COLORS = Object.freeze({
   playhead: 'Highlight',
   selection: 'Highlight',
   loopRegion: 'Highlight',
+  sliderTrack: 'GrayText',
+  sliderThumb: 'CanvasText',
 } as const);

@@ -49,6 +49,8 @@ import {
   DEFAULT_WAVE_HEIGHT,
   DEFAULT_BAR_WIDTH,
   DEFAULT_BAR_GAP,
+  readableText,
+  shownTrackName,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -5657,9 +5659,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       ${hdrH > 0
         ? html`<div class="clip-header">
             <span
-              >${clip.name ||
-              row.descriptor?.name ||
-              this._trackControlStrings().untitledTrack}</span
+              >${readableText(clip.name) ??
+              shownTrackName(row.descriptor?.name, this._trackControlStrings().untitledTrack)}</span
             >
           </div>`
         : ''}
@@ -5987,7 +5988,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                               ?data-interactive=${this.interactiveClips}
                             >
                               <span
-                                >${clip.name || t.descriptor?.name || strings.untitledTrack}</span
+                                >${readableText(clip.name) ??
+                                shownTrackName(t.descriptor?.name, strings.untitledTrack)}</span
                               >
                             </div>`
                           : ''}

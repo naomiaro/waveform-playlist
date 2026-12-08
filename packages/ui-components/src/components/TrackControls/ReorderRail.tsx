@@ -82,6 +82,12 @@ export interface ReorderRailProps {
   onGripClick?: (e: React.MouseEvent) => void;
   /** Positioning within the parent panel is the consumer's responsibility. */
   style?: React.CSSProperties;
+  /** The move-up button's name. Default `Move track up`; browser's `TrackReorderGrip` adds the track. */
+  moveUpLabel?: string;
+  /** The move-down button's name. Default `Move track down`. */
+  moveDownLabel?: string;
+  /** The grip's name and tooltip. Default `Drag to reorder track`. */
+  gripLabel?: string;
 }
 
 /**
@@ -96,31 +102,29 @@ export const ReorderRail: React.FC<ReorderRailProps> = ({
   gripRef,
   onGripClick,
   style,
+  moveUpLabel = 'Move track up',
+  moveDownLabel = 'Move track down',
+  gripLabel = 'Drag to reorder track',
 }) => (
   <Rail style={style}>
     <ChevronButton
-      aria-label="Move track up"
+      aria-label={moveUpLabel}
       aria-disabled={upDisabled || undefined}
       ref={stopUnavailableClicks}
       onClick={onMoveUp}
     >
-      <MoveUpIcon size={12} />
+      <MoveUpIcon size={12} aria-hidden="true" />
     </ChevronButton>
-    <GripButton
-      ref={gripRef}
-      aria-label="Drag to reorder track"
-      title="Drag to reorder track"
-      onClick={onGripClick}
-    >
-      <GripIcon size={14} />
+    <GripButton ref={gripRef} aria-label={gripLabel} title={gripLabel} onClick={onGripClick}>
+      <GripIcon size={14} aria-hidden="true" />
     </GripButton>
     <ChevronButton
-      aria-label="Move track down"
+      aria-label={moveDownLabel}
       aria-disabled={downDisabled || undefined}
       ref={stopUnavailableClicks}
       onClick={onMoveDown}
     >
-      <MoveDownIcon size={12} />
+      <MoveDownIcon size={12} aria-hidden="true" />
     </ChevronButton>
   </Rail>
 );

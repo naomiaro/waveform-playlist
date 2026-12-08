@@ -187,6 +187,7 @@ The strip exists when a root has a `WaveformTimescale` or a `WaveformLoopRegion`
 |------|------|---------|-------------|
 | `width` | `number` | `200` | Width of the controls column in pixels. The root reads it from the element, so it must be on the part itself |
 | `children` | `ReactNode` | `<DefaultTrackControls />` | The control panel of ONE track. The part renders it once per track, each copy inside that track's context, which `useTrack()` and the [pieces](#track-controls) read |
+| `untitledTrack` | `string` | `'Untitled'` | The name shown and spoken for a track whose name is empty or only whitespace, by every piece (`useTrack().name`): `Untitled`, `Mute, Untitled`. An empty word, or one of only spaces, keeps the default |
 
 ```tsx
 <WaveformTrackControls width={180}>
@@ -600,7 +601,12 @@ The control sets the master volume from 0 (silent) to 1 (full), and that is what
 
 ### AudioPosition
 
-Shows the current playback position. It follows playback through the provider's animation loop, and shows the resting cursor position while stopped.
+Shows the current playback position. It follows playback through the provider's animation loop, and shows the resting cursor position while stopped. It is a `timer` (`role="timer"`), which is not live: a screen reader reads the time when asked, not at every frame.
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `aria-label` | `string` | `'Audio position'` | The readout's name |
+| `className` | `string` | | A class for the element |
 
 ```tsx
 <AudioPosition />
@@ -722,6 +728,8 @@ import {
 } from '@waveform-playlist/browser';
 ```
 
+Each control is named with its track, after the word it shows: `Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`, so a screen reader's list of controls and a voice-control command ("click Mute") tell the tracks apart; the sliders speak their value (`75%`, `Left 30`, `Centre`). A track whose name is empty or only whitespace is `Untitled` (`<WaveformTrackControls untitledTrack>`). Every word can be supplied by the app: the visible word is `children`, a spoken name built from the track's name is a `label` function, a spoken value a `formatValueText` function. A function that throws or returns something that is not a string falls back to the English default, with one development warning per piece and prop; one that returns an empty or blank string falls back too, with no warning. The English defaults are core's `DEFAULT_TRACK_CONTROL_TEXT`, which dawcore's track controls speak too.
+
 The pieces work while a track's audio is still loading: the values are the arrangement's mix, and a change made then is kept. While a take is recorded onto a track (`useTrack().isRecording`), its mute button is unavailable (`aria-disabled="true"`) and shown pressed: the take plays the track muted, while its own mute is left as it is. Every change the pieces make is an undo step: a click on mute or solo is one, and a drag of `<TrackVolumeSlider />` or `<TrackPanSlider />`, or a held arrow key on it, is one.
 
 ### DefaultTrackControls
@@ -745,19 +753,33 @@ The panel fills the slot. An element rendered beside it in the normal flow is th
 
 ### TrackName
 
-The track's name on one line, cut off with an ellipsis; "Track N" (N is the position, from 1) for a track without a name. No props. The element has the attribute `data-track-name`.
+The track's name, trimmed, on one line, cut off with an ellipsis; the untitled word (`<WaveformTrackControls untitledTrack>`, default `Untitled`) for a track whose name is empty or only whitespace. No props. The element has the attribute `data-track-name`.
 
 ### TrackMuteButton and TrackSoloButton
 
-Toggle buttons labelled "Mute" and "Solo", with `aria-pressed`. No props. Each click is an undo step. The mute button is unavailable (`aria-disabled="true"`), and pressed, while a take is recorded onto the track.
+Toggle buttons showing "Mute" and "Solo", with `aria-pressed`, named with the track: `Mute, Vocals`. Each click is an undo step. The mute button is unavailable (`aria-disabled="true"`), and pressed, while a take is recorded onto the track.
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `children` | `ReactNode` | `'Mute'` / `'Solo'` | The visible word. Spoken before the track's name when it is text: a string, a number, or an array or fragment of them (`Stumm, Vocals`). Other content (an icon, a translation component) is spoken as the English word: give `label` with it (one development warning without) |
+| `label` | `(trackName: string) => string` | the word, a comma and the track's name | The spoken name. Keep the visible word in it, at the start, for voice control |
+
+```tsx
+<TrackMuteButton label={(name) => `Couper ${name}`}>Couper</TrackMuteButton>
+```
 
 ### TrackVolumeSlider
 
-The track's volume, 0 to 1 in steps of 0.01, between two speaker icons. The input is labelled "Volume". No props. A drag, or a held arrow, Page, Home or End key, is one undo step.
+The track's volume, 0 to 1 in steps of 0.01, between two speaker icons. The input is named `Volume, Vocals` and speaks its value as a percentage (`75%`). A drag, or a held arrow, Page, Home or End key, is one undo step.
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `label` | `(trackName: string) => string` | `Volume, <track name>` | The spoken name |
+| `formatValueText` | `(value: number) => string` | `75%` | The spoken value (`aria-valuetext`) |
 
 ### TrackPanSlider
 
-The track's pan, -1 (left) to 1 (right) in steps of 0.01, between "L" and "R". The input is labelled "Pan". No props. A drag, or a held key, is one undo step, as for the volume slider.
+The track's pan, -1 (left) to 1 (right) in steps of 0.01, between "L" and "R" (hidden from assistive technology). The input is named `Pan, Vocals` and speaks its value in words: `Left 30`, `Centre`, `Right 30`. A drag, or a held key, is one undo step, as for the volume slider. It takes the props of `TrackVolumeSlider`, with the default `Pan, <track name>` for `label` and the words above for `formatValueText`.
 
 ### TrackMenuButton
 
@@ -770,12 +792,13 @@ A close button at the top left corner of the track's slot (it positions itself; 
 | Prop | Type | Description |
 |------|------|-------------|
 | `onRemove` | `(trackId: string) => void` | Called with the track's id. Removing the track from your `tracks` is yours to do |
+| `label` | `(trackName: string) => string` | The button's name and tooltip. Default `Remove track <track name>` |
 
 Pass a function that keeps its identity (`useCallback`, or a hook's stable function): a new function on every render of your component renders every panel each time.
 
 ### TrackReorderGrip
 
-A drag grip with a move-up and a move-down button, at the right edge of the track's slot (it positions itself). No props. The default panel makes room for it on both sides when the grip is rendered beside the panel, as a sibling (CSS `:has()`). The buttons work with no other setup; dragging needs a `ClipInteractionProvider` above the view. The up button is unavailable (`aria-disabled="true"`) for the first track, the down button for the last. Neither the grip nor the buttons select the track. The element around them has the attribute `data-track-reorder-grip`.
+A drag grip with a move-up and a move-down button, at the right edge of the track's slot (it positions itself), each named with the track: `Move track up Vocals`, `Drag to reorder track Vocals` (the grip's tooltip too), `Move track down Vocals`. The props `moveUpLabel`, `moveDownLabel` and `dragLabel`, each `(trackName: string) => string`, replace them. The default panel makes room for it on both sides when the grip is rendered beside the panel, as a sibling (CSS `:has()`). The buttons work with no other setup; dragging needs a `ClipInteractionProvider` above the view. The up button is unavailable (`aria-disabled="true"`) for the first track, the down button for the last. Neither the grip nor the buttons select the track. The element around them has the attribute `data-track-reorder-grip`.
 
 A reorder is committed with `useEditorControls().reorderTrack(trackId, toIndex)`: an undo step of the arrangement, which the view and the engine follow.
 
@@ -989,7 +1012,7 @@ function FullFeaturedPlaylist() {
 
 ## Styling Components
 
-The transport, loop, zoom and export buttons take a `className` (no `style`); the track buttons (`TrackMuteButton`, `TrackSoloButton`, `TrackMenuButton`) take no props:
+The transport, loop, zoom and export buttons take a `className` (no `style`); `TrackMenuButton` takes no props, and `TrackMuteButton` and `TrackSoloButton` take only their words (`children`, `label`; see [Track Controls](#trackmutebutton-and-tracksolobutton)):
 
 ```tsx
 <PlayPauseButton className="my-play-button" />

@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { BaseSlider } from '../../styled/index';
 
 /**
@@ -69,5 +70,43 @@ export const Slider = styled(BaseSlider)`
 
   &:focus::-moz-range-thumb {
     border: 2px solid ${(props) => props.theme.textColor};
+  }
+
+  /* Forced colours (#1149): BaseSlider's opt-out, redone for this slider's
+     track and borderless thumb, which would otherwise be the page colour. */
+  @media ${FORCED_COLORS_QUERY} {
+    &::-webkit-slider-runnable-track,
+    &:focus::-webkit-slider-runnable-track {
+      background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+    }
+
+    &::-moz-range-track,
+    &:focus::-moz-range-track {
+      background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+    }
+
+    /* The ring goes around the 12 px thumb (16 px in all), not into it. */
+    &::-webkit-slider-thumb {
+      box-sizing: content-box;
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
+      border: 2px solid Canvas;
+      margin-top: -5.5px;
+    }
+
+    &::-moz-range-thumb {
+      box-sizing: content-box;
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
+      border: 2px solid Canvas;
+    }
+
+    /* The focused thumb's ring, which the theme draws in the text colour. */
+    &:focus::-webkit-slider-thumb {
+      border-color: Highlight;
+    }
+
+    /* Its own rule: a list naming an unknown pseudo-element is dropped whole. */
+    &:focus::-moz-range-thumb {
+      border-color: Highlight;
+    }
   }
 `;

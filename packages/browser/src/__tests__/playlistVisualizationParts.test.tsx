@@ -223,13 +223,13 @@ describe('each option reaches its part (#685)', () => {
   it('with no props: rows, panels and a timescale; no headers, fades, gain scaling, close buttons or reorder rails', async () => {
     await mount();
     expect(document.querySelectorAll('[data-track-row]').length).toBe(2);
-    expect(document.querySelectorAll('input[aria-label="Volume"]').length).toBe(2);
+    expect(document.querySelectorAll('input[aria-label^="Volume, "]').length).toBe(2);
     expect(seen.scale).toBeGreaterThan(0);
     expect(seen.headers).toBe(0);
     expect(seen.fades).toEqual([]);
     expect(seen.gains.length).toBeGreaterThan(0);
     expect(seen.gains.every((gain) => gain === 1)).toBe(true);
-    expect(document.querySelectorAll('[title="Remove track"]').length).toBe(0);
+    expect(document.querySelectorAll('[title^="Remove track "]').length).toBe(0);
     expect(seen.rails).toBe(0);
     // The default box label is the annotation's id.
     expect(document.querySelector('[data-box="n1"]')?.textContent).toBe('n1');
@@ -291,7 +291,7 @@ describe('each option reaches its part (#685)', () => {
   it('no controls are drawn without the controls part', async () => {
     await mount({ noControls: true });
     expect(document.querySelectorAll('[data-custom-panel]').length).toBe(0);
-    expect(document.querySelectorAll('input[aria-label="Volume"]').length).toBe(0);
+    expect(document.querySelectorAll('input[aria-label^="Volume, "]').length).toBe(0);
   });
 
   it('showClipHeaders gives every clip a header', async () => {
@@ -318,13 +318,13 @@ describe('each option reaches its part (#685)', () => {
         el.getAttribute('data-custom-panel')
       )
     ).toEqual(['0', '1']);
-    expect(document.querySelectorAll('input[aria-label="Volume"]').length).toBe(0);
+    expect(document.querySelectorAll('input[aria-label^="Volume, "]').length).toBe(0);
   });
 
   it('a remove button draws a close button per track and is called with the track id', async () => {
     const onRemoveTrack = vi.fn();
     await mount({ onRemoveTrack });
-    const buttons = document.querySelectorAll('[title="Remove track"]');
+    const buttons = document.querySelectorAll('[title^="Remove track "]');
     expect(buttons.length).toBe(2);
     await act(async () => {
       fireEvent.click(buttons[1]);

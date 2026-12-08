@@ -22,7 +22,11 @@ export interface TrackContextValue {
   /** The track's position in the list of tracks, from 0. Changes on a reorder. */
   index: number;
 
-  /** The track's name, or "Track N" (N is the position, from 1) when it has none and while it is loading. */
+  /**
+   * The track's name, or the untitled word (`<WaveformTrackControls untitledTrack>`,
+   * default `Untitled`) when its name is empty or only whitespace. Shown and spoken by the
+   * built-in pieces.
+   */
   name: string;
   /** The track's own mute, or true while a take is recording onto it (`isRecording`). */
   muted: boolean;

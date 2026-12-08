@@ -1,3 +1,8 @@
+import {
+  callTextFunction,
+  DEFAULT_TRACK_CONTROL_TEXT,
+  readableText,
+} from '@waveform-playlist/core';
 import { warnOnce } from '../utils/transport-capability';
 
 /**
@@ -60,32 +65,24 @@ export type ResolvedTrackControlStrings = DawTrackControlStrings & {
   supplied: ReadonlySet<TrackControlKey>;
 };
 
-const percent = (value: number) => `${Math.round(value * 100)}%`;
-const panAmount = (pan: number) => Math.round(Math.abs(pan) * 100);
-
-/** The English defaults. */
+/**
+ * The English defaults: core's texts (shared with the React editor), with
+ * the strip's own visible words (`M` and `S` on its one-letter buttons).
+ */
 export const DEFAULT_TRACK_CONTROL_STRINGS: DawTrackControlStrings = {
-  volume: 'Volume',
-  pan: 'Pan',
+  volume: DEFAULT_TRACK_CONTROL_TEXT.volume,
+  pan: DEFAULT_TRACK_CONTROL_TEXT.pan,
   mute: 'M',
   solo: 'S',
-  untitledTrack: 'Untitled',
-  formatVolume: percent,
-  formatPan: (pan) => {
-    const n = panAmount(pan);
-    if (n === 0) return 'C';
-    return pan < 0 ? `L${n}` : `R${n}`;
-  },
-  formatVolumeText: percent,
-  formatPanText: (pan) => {
-    const n = panAmount(pan);
-    if (n === 0) return 'Centre';
-    return pan < 0 ? `Left ${n}` : `Right ${n}`;
-  },
-  removeTrack: (name) => `Remove track ${name}`,
-  moveTrackUp: (name) => `Move track up ${name}`,
-  moveTrackDown: (name) => `Move track down ${name}`,
-  dragToReorder: (name) => `Drag to reorder track ${name}`,
+  untitledTrack: DEFAULT_TRACK_CONTROL_TEXT.untitledTrack,
+  formatVolume: DEFAULT_TRACK_CONTROL_TEXT.formatVolume,
+  formatPan: DEFAULT_TRACK_CONTROL_TEXT.formatPan,
+  formatVolumeText: DEFAULT_TRACK_CONTROL_TEXT.formatVolumeText,
+  formatPanText: DEFAULT_TRACK_CONTROL_TEXT.formatPanText,
+  removeTrack: DEFAULT_TRACK_CONTROL_TEXT.removeTrack,
+  moveTrackUp: DEFAULT_TRACK_CONTROL_TEXT.moveTrackUp,
+  moveTrackDown: DEFAULT_TRACK_CONTROL_TEXT.moveTrackDown,
+  dragToReorder: DEFAULT_TRACK_CONTROL_TEXT.dragToReorder,
 };
 
 /** The defaults, resolved: nothing supplied. */
@@ -110,7 +107,9 @@ function problem(key: string, detail: string): string {
 /**
  * Wrap an app function so a throw or a value that is not a string gives
  * `fallback(arg)` instead, with one warning per wrapped function (the first
- * problem's text; a drag would otherwise warn at every value).
+ * problem's text; a drag would otherwise warn at every value). An empty or
+ * blank text gives `fallback(arg)` too, with no warning (core's
+ * `readableText`), as in the React editor (#1109).
  */
 function guarded<A>(
   key: string,
@@ -124,22 +123,13 @@ function guarded<A>(
     warned = true;
     warnOnce(warnTarget, problem(key, detail));
   };
-  return (arg: A) => {
-    try {
-      const out = fn(arg);
-      if (typeof out === 'string') return out;
-      warn('returned ' + typeof out + ', not a string');
-    } catch (err) {
-      warn('threw (' + String(err) + ')');
-    }
-    return fallback(arg);
-  };
+  return (arg: A) => readableText(callTextFunction(fn, arg, warn)) ?? fallback(arg);
 }
 
 /**
  * The app's object over the defaults. Each function is wrapped to fall back
  * to its default (one warning on `warnTarget`) when it throws or returns no
- * string; a label function (`muteLabel`, ...) falls back to `''`, which the
+ * string, and (no warning) when it returns an empty or blank one; a label function (`muteLabel`, ...) falls back to `''`, which the
  * spoken-name order reads as "not supplied". Records which visible words the
  * app supplied, and bakes in the spoken-value rule: a readout formatter
  * given without its text formatter is spoken as well.
@@ -154,18 +144,20 @@ export function resolveTrackControlStrings(
   for (const key of WORD_KEYS) {
     const word = given[key];
     if (word === undefined) continue;
-    // An empty word is no word: the default stays, and nothing is supplied.
-    if (typeof word === 'string' && word.trim() === '') continue;
     if (typeof word === 'string') {
-      resolved[key] = word;
+      // Trimmed; an empty word is no word: the default stays, and nothing is supplied.
+      const readable = readableText(word);
+      if (readable === undefined) continue;
+      resolved[key] = readable;
       supplied.add(key);
     } else warnOnce(warnTarget, problem(key, 'is not a string'));
   }
   const untitled = given.untitledTrack;
   if (untitled !== undefined) {
     if (typeof untitled === 'string') {
-      // An empty word is no word: the default stays.
-      if (untitled.trim() !== '') resolved.untitledTrack = untitled;
+      // Trimmed; an empty word is no word: the default stays.
+      const readable = readableText(untitled);
+      if (readable !== undefined) resolved.untitledTrack = readable;
     } else warnOnce(warnTarget, problem('untitledTrack', 'is not a string'));
   }
   const fnOf = (key: string): Fn | undefined => {

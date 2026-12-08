@@ -62,6 +62,16 @@ Before using it, find it: `git grep -n 'Messages' -- 'packages/*/src/index.ts*'`
 - A new prop or catalogue key is a doc surface: `llm-reference.md`, the
   component's API page, and the package README if it names the component.
 - Development warnings and thrown errors are not translated.
+- An app's text reaches the view through core's `callTextFunction` (a throw
+  or a value that is not a string gives the default, with a warning,
+  development-only in React) and `readableText` (trimmed; an empty or blank text gives the
+  default, with no warning), in both editors. A track's name goes through
+  `shownTrackName`. A `children` prop is spoken only when it renders as text
+  (strings, numbers, and arrays or fragments of them).
+- A development warning about an app's function warns once per component
+  and prop, keyed (`warnOnce(message, key)`), not once per message: a
+  function that puts its argument in its error (`'bad ' + value`) would
+  otherwise warn once per track and per slider step.
 
 ## Audit: find strings the app cannot replace
 
