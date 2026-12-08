@@ -125,7 +125,14 @@ The table has one row per line below. A line that does not apply says why.
   page (30 % `Highlight`: 1.6 to 1.75), so the edges carry the contrast, and
   two marks of one colour differ by shape (the selection's edges solid, the
   loop region's dashed). Chromium's emulation paints `Highlight` at 0.8
-  alpha: measure rendered pixels, not the computed colour.
+  alpha: measure rendered pixels, not the computed colour. The pixel it
+  leaves depends on what is under it (a ring over a `CanvasText` thumb is
+  not the pixel of `Highlight` over the page), so count against a reference
+  element painted the same way: a `Highlight` border over a `CanvasText`
+  background for a slider thumb's focus ring (`e2e/forced-colors.spec.ts`,
+  "focused slider thumbs"). A computed style read of a
+  `::-webkit-slider-thumb` does not follow `:focus`, so a ring is measured
+  on a screenshot too.
 - **chrome-devtools MCP**: the accessibility tree (`take_snapshot`) and
   `lighthouse_audit` (skill `browser-probes`).
 - **Measuring a rendered control** (contrast, ring, size):
