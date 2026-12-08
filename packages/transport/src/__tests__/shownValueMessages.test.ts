@@ -74,6 +74,9 @@ describe("the transport's messages name a refused string as a string", () => {
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
     expect(() => quantizeTick(meter, 0, cyclic as never)).toThrow('got a value of type object');
+    expect(() => quantizeTick(meter, 0, { toJSON: () => undefined } as never)).toThrow(
+      'got a value of type object'
+    );
     expect(() => quantizeTick(meter, 0, beat, { mode: 'up' as never })).toThrow(`got ${S('up')}`);
     expect(() => quantizeTick(meter, 0, beat, { strength: '0.5' as never })).toThrow(
       `got ${S('0.5')}`

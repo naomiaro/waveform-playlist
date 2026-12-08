@@ -26,10 +26,16 @@ export function shownValue(value: unknown): string {
   // getter, a Proxy, a revoked Proxy) is named by its type.
   try {
     if (!Array.isArray(value)) return shownPart(value);
-    const shown = Math.min(value.length, MAX_SHOWN_PARTS);
+    const length: unknown = value.length;
+    // A Proxy can report any length: one that is not a whole number of 0 or
+    // more is an array that cannot be read.
+    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0) {
+      return 'a value of type object';
+    }
+    const shown = Math.min(length, MAX_SHOWN_PARTS);
     const parts: string[] = [];
     for (let i = 0; i < shown; i++) parts.push(shownPart(value[i]));
-    const more = value.length - shown;
+    const more = length - shown;
     return '[' + parts.join(', ') + (more > 0 ? `, … ${more} more` : '') + ']';
   } catch {
     return 'a value of type object';

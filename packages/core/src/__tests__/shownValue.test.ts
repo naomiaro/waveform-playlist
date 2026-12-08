@@ -70,6 +70,12 @@ describe('shownValue', () => {
     expect(shownValue(throwingGetter)).toBe('a value of type object');
     expect(shownValue(trap)).toBe('a value of type object');
     expect(shownValue(revocable.proxy)).toBe('a value of type object');
+    for (const length of ['abc', -3, Infinity, 1.5]) {
+      const lying = new Proxy([1], {
+        get: (t, k) => (k === 'length' ? length : Reflect.get(t, k)),
+      });
+      expect(shownValue(lying)).toBe('a value of type object');
+    }
   });
 
   it('shows the first 10 parts of a longer array', () => {

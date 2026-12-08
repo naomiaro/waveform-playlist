@@ -719,7 +719,7 @@ A warning for a number attribute or property the editor refuses, the warnings of
 **Find:** tests or log filters that match these warnings:
 
 ```bash
-grep -rnE 'is invalid|(^|[^a-z])got |invalid (sampleRate|format)|non-finite time|is not a (whole|track) ' src
+grep -rnE 'is invalid|(^|[^a-z])got |invalid (sampleRate|format)|non-finite time|is not a (whole|track) |nothing to render' src
 ```
 
 **Replace with:** the new text, or a match on the subject and `is invalid`, which are unchanged.

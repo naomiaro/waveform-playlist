@@ -110,7 +110,8 @@ function describeSubdivision(subdivision: unknown): string {
   // value JSON cannot write (a cycle, a BigInt) by its type.
   if (typeof subdivision === 'object' && subdivision !== null && !Array.isArray(subdivision)) {
     try {
-      return JSON.stringify(subdivision);
+      // undefined from a toJSON that returns nothing.
+      return JSON.stringify(subdivision) ?? shownValue(subdivision);
     } catch {
       return shownValue(subdivision);
     }
