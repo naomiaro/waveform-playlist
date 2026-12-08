@@ -224,11 +224,18 @@ describe('stripeRanges', () => {
     }
   });
 
-  it('is empty for a zoom, ppqn or range that is not a finite number', () => {
+  it('is empty for a zoom or range that is not a finite number, or a ppqn isValidPpqn refuses', () => {
     const base = { meterEntries: FOUR_FOUR, ppqn: 960, ticksPerPixel: 9.6 };
     expect(stripeRanges({ ...base, ticksPerPixel: 0, startPixel: 0, endPixel: 800 })).toEqual([]);
     expect(stripeRanges({ ...base, ticksPerPixel: NaN, startPixel: 0, endPixel: 800 })).toEqual([]);
-    expect(stripeRanges({ ...base, ppqn: 0, startPixel: 0, endPixel: 800 })).toEqual([]);
+    for (const ppqn of [0, -1, NaN, Infinity]) {
+      expect(stripeRanges({ ...base, ppqn, startPixel: 0, endPixel: 800 })).toEqual([]);
+    }
+    // A beat of 100 px at each ppqn, a zoom that draws stripes at a valid one.
+    for (const ppqn of [1.5, 0.5]) {
+      const range = { ...base, ppqn, ticksPerPixel: ppqn / 100, startPixel: 0, endPixel: 800 };
+      expect(stripeRanges(range)).toEqual([]);
+    }
     expect(stripeRanges({ ...base, startPixel: 0, endPixel: Infinity })).toEqual([]);
     expect(stripeRanges({ ...base, startPixel: NaN, endPixel: 800 })).toEqual([]);
   });

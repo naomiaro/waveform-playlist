@@ -426,7 +426,7 @@ This affects you if you call `computeMusicalTicks`, or read the types and consta
 - A tick is returned when `startPixel <= pixel < endPixel`; one on `endPixel` was returned too.
 - Labels never overlap: a bar label is on every `k`-th major tick, 48 px and its own width apart, and a beat label (`bar.beat`) from 48 px a beat (it was 60), where it fits. The new `labelCharWidth` option is the width of one label character (7 px by default).
 - An empty `meterEntries` draws 4/4 from tick 0. It drew nothing.
-- A `ticksPerPixel` or `ppqn` that is not a finite number above 0, or a bound that is not a finite number, gives no ticks.
+- A `ticksPerPixel` that is not a finite number above 0, a `ppqn` that `isValidPpqn` refuses (a whole number from 1 to 2^53 - 1), or a bound that is not a finite number, gives no ticks.
 
 **Find:**
 
@@ -459,6 +459,28 @@ const onBeat = ticks.filter((t) => t.beat !== undefined);
 ```
 
 Code that compared a tick's `pixel` with a fraction, or added two ranges' results together, reads whole pixels now and gets each tick once.
+
+## Core's snaps and beats ruler give no grid for a `ppqn` that is not a whole number from 1 to 2^53 − 1
+
+**Package:** `@waveform-playlist/core`.
+
+This affects you if you call `snapToTicks`, `snapTickToGrid` or `ticksToBarBeat` with a `ppqn` of your own. They judge it with `isValidPpqn`, the rule of the engine, the transport, dawcore and the Tone.js adapter, and a `ppqn` it refuses (`0`, a negative or fractional number, `NaN`, an infinity, a whole number above 2^53 − 1) gives no grid: `snapToTicks` returns 0, `snapTickToGrid` returns the tick unchanged, and `ticksToBarBeat` returns `{ bar: 1, beat: 1 }`. Before, a fractional `ppqn` (`1.5`) and a whole one above 2^53 − 1 gave a grid at that `ppqn` (at `2 ** 53`, `snapTickToGrid` moved a tick to 0); `NaN` gave `NaN` (`snapToTicks`, `snapTickToGrid`, and both fields of `ticksToBarBeat`), and an infinite `ppqn` gave `NaN` from `snapTickToGrid`; `snapToTicks` also returned a negative or infinite size for a negative or infinite `ppqn`. The new `snapTick`, `snapTickLine` and `snapSampleToBeats` follow the same rule, as `computeMusicalTicks` does (the entry above), and so does `snapSample` with a musical value or `'smart'` in beats mode (a time value does not use the `ppqn`).
+
+**Find:**
+
+```bash
+grep -rnwE 'snapToTicks|snapTickToGrid|ticksToBarBeat' src
+```
+
+**Replace with:** a whole number of ticks per quarter note (`isValidPpqn` tells you whether a value from outside your code is one):
+
+```ts
+// Before
+const line = snapTickToGrid(tick, 'beat', meterEntries, 480.5);
+
+// After
+const line = snapTickToGrid(tick, 'beat', meterEntries, 480);
+```
 
 ## The rulers draw new ticks and labels
 

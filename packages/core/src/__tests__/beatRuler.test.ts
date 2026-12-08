@@ -470,11 +470,13 @@ describe('computeMusicalTicks', () => {
     }
   });
 
-  it('returns no ticks for inputs that are not finite numbers above 0', () => {
+  it('returns no ticks for inputs that are not finite numbers above 0, or a ppqn isValidPpqn refuses', () => {
     for (const ticksPerPixel of [0, -1, NaN, Infinity]) {
       expect(computeMusicalTicks({ ...base44, ticksPerPixel }).ticks).toEqual([]);
     }
-    expect(computeMusicalTicks({ ...base44, ppqn: 0 }).ticks).toEqual([]);
+    for (const ppqn of [0, -1, NaN, Infinity, 1.5, 0.5]) {
+      expect(computeMusicalTicks({ ...base44, ppqn }).ticks).toEqual([]);
+    }
     expect(computeMusicalTicks({ ...base44, startPixel: NaN }).ticks).toEqual([]);
     expect(computeMusicalTicks({ ...base44, endPixel: Infinity }).ticks).toEqual([]);
   });

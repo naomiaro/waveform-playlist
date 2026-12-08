@@ -1,4 +1,4 @@
-import { meterSegmentsInRange, ticksPerBeat } from '@waveform-playlist/core';
+import { isValidPpqn, meterSegmentsInRange, ticksPerBeat } from '@waveform-playlist/core';
 import type { MeterEntry } from '@waveform-playlist/core';
 
 /** Stripes are drawn from this many pixels a beat (inclusive). */
@@ -79,14 +79,15 @@ function segmentStripes(segment: StripeSegment, window: StripeWindow, out: Strip
  * under 512 px and its numerator is a whole number of 1 or more, and there are
  * none past `Number.MAX_SAFE_INTEGER` ticks, where the ruler draws no ticks
  * either. The work is bounded by the range and the meter entries in it.
- * Empty `meterEntries` mean 4/4 from tick 0; empty when the zoom or ppqn is not
- * a finite number above 0, or a bound is not a finite number.
+ * Empty `meterEntries` mean 4/4 from tick 0; empty when the zoom is not a
+ * finite number above 0, `ppqn` is one `isValidPpqn` refuses, or a bound is not
+ * a finite number.
  */
 export function stripeRanges(params: StripeRangeParams): StripeRange[] {
   const { ticksPerPixel, ppqn, startPixel, endPixel } = params;
   if (
     !isPositiveFinite(ticksPerPixel) ||
-    !isPositiveFinite(ppqn) ||
+    !isValidPpqn(ppqn) ||
     !Number.isFinite(startPixel) ||
     !Number.isFinite(endPixel)
   ) {

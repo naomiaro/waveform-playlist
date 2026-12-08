@@ -117,10 +117,13 @@ describe('snapSampleToBeats', () => {
     ['sampleRate negative', { sampleRate: -48000 }],
     ['ppqn 0', { ppqn: 0 }],
     ['ppqn NaN', { ppqn: NaN }],
+    ['ppqn 1.5', { ppqn: 1.5 }],
+    ['ppqn 0.5', { ppqn: 0.5 }],
     ['ppqn negative', { ppqn: -1 }],
     ['meterEntries not an array', { meterEntries: undefined as unknown as never[] }],
   ])('returns the position for %s', (_name, override) => {
-    expect(snapSampleToBeats(13000, { ...base, snapTo: 'beat', ...override })).toBe(13000);
+    // Not a whole sample: a position returned by snapSample and then rounded would be 13000.
+    expect(snapSampleToBeats(13000.4, { ...base, snapTo: 'beat', ...override })).toBe(13000.4);
   });
 
   it('snaps a negative position to a beat line', () => {
@@ -243,6 +246,15 @@ describe('snapTick', () => {
     expect(snapTick(1234, 'beat', { ...grid(1), ppqn: NaN })).toBe(1234);
   });
 
+  it('a ppqn isValidPpqn refuses has no grid: no line, the tick unchanged', () => {
+    for (const ppqn of [0, -1, NaN, Infinity, 1.5, 0.5]) {
+      for (const snapTo of ['beat', 'smart'] as const) {
+        expect(snapTickLine(100.3, snapTo, { ...grid(1), ppqn })).toBeNull();
+        expect(snapTick(100.3, snapTo, { ...grid(1), ppqn })).toBe(100.3);
+      }
+    }
+  });
+
   it('smart takes groups of bars when zoomed far out (16 bars at 0.3 px a beat)', () => {
     expect(snapTick(40000, 'smart', grid(3200))).toBe(61440);
   });
@@ -340,6 +352,19 @@ describe('snapSample', () => {
     expect(snapSample(7000, 'decisecond', T)).toBe(4800);
     expect(snapSample(1234, 'centisecond', T)).toBe(1440);
     expect(snapSample(1234, 'millisecond', T)).toBe(1248);
+  });
+
+  it('a tempo whose ppqn isValidPpqn refuses has no musical grid, as in snapSampleToBeats', () => {
+    for (const ppqn of [1.5, 0.5]) {
+      const grid: SampleSnapGrid = {
+        ...T,
+        scaleMode: 'beats',
+        tempo: constantTempo(120, [4, 4], ppqn),
+        ticksPerPixel: 1,
+      };
+      expect(snapSample(30000, 'beat', grid)).toBe(30000);
+      expect(snapSample(30000, 'smart', grid)).toBe(30000);
+    }
   });
 
   it('sample is the nearest whole sample', () => {

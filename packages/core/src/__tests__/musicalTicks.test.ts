@@ -661,9 +661,10 @@ describe('ticksToBarBeat', () => {
     expect(ticksToBarBeat(3840, [], 960)).toEqual({ bar: 2, beat: 1 });
   });
 
-  it('ppqn <= 0 guards to { bar: 1, beat: 1 }', () => {
-    expect(ticksToBarBeat(3840, single44, 0)).toEqual({ bar: 1, beat: 1 });
-    expect(ticksToBarBeat(3840, single44, -10)).toEqual({ bar: 1, beat: 1 });
+  it('a ppqn isValidPpqn refuses gives { bar: 1, beat: 1 }', () => {
+    for (const ppqn of [0, -10, NaN, Infinity, 1.5, 0.5]) {
+      expect(ticksToBarBeat(10, single44, ppqn)).toEqual({ bar: 1, beat: 1 });
+    }
   });
 });
 
@@ -688,5 +689,13 @@ describe('snapToTicks: the finer values and the values without ticks', () => {
 
   it('leaves the tick unchanged for an unknown value (no NaN)', () => {
     expect(snapTickToGrid(1000, 'nope' as SnapTo, [], 960)).toBe(1000);
+  });
+
+  it('gives 0, and leaves the tick unchanged, for a ppqn isValidPpqn refuses', () => {
+    for (const ppqn of [0, -1, NaN, Infinity, 1.5, 0.5]) {
+      expect(snapToTicks('beat', [4, 4], ppqn)).toBe(0);
+      expect(snapToTicks('1/8', [4, 4], ppqn)).toBe(0);
+      expect(snapTickToGrid(100.3, 'beat', [], ppqn)).toBe(100.3);
+    }
   });
 });
