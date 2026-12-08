@@ -154,6 +154,7 @@ Before writing, and again in review of the final diff:
   dawcore inner element such as `<daw-waveform>`) keeps its own copy of a
   default the editors resolve elsewhere. Grep the value next to the prop
   name in every package, and import core's constant there too.
+- **A message that names a refused value** (`got ${…}`, `' is invalid'`): core's `shownValue(value)`, never `String(value)` or a local helper. `String('0')` prints `0`, which reads as a valid number being refused, and `String({})` prints `[object Object]`. Grep `got \$\{String\(` and `' + value + '` in every package after adding a message.
 - **A function with no framework in its body** inside a React hook or a Lit
   element: no hook call, no `this`, no DOM of the component. It goes to core,
   or to its feature's `@dawcore/<feature>` package ("Core by default"),
