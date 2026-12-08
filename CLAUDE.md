@@ -128,7 +128,7 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 | `mutation-testing`     | checking that new tests can fail                                                                                     |
 | `e2e-playwright`       | writing, running or debugging a Playwright spec                                                                      |
 | `browser-probes`       | measuring a page from a script or an MCP browser                                                                     |
-| `web-component-design` | designing or changing a dawcore element: attributes, properties, children, lifecycle, cancellation                   |
+| `web-component-design` | designing or changing a dawcore element: attributes, properties, children, lifecycle, cancellation; writing Lit code |
 | `review-rounds`        | briefing a review, audit or documentation agent                                                                      |
 | `dependency-updates`   | Dependabot alerts, `pnpm update`, overrides, adding or removing a peer                                               |
 | `release`              | versioning, publishing, the GitHub release                                                                           |

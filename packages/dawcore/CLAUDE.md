@@ -23,7 +23,6 @@ Read before adding or changing an element, its attributes or properties, the tra
 - Empty State
 - Spectrogram
 - `<daw-keyboard-shortcuts>` Must Be Inside `<daw-editor>`
-- Elements Inside `<daw-editor>`'s Shadow DOM Use `getRootNode().host`, Not `closest()`
 - Canvas Sizes: The Exact Pixel Ratio, Rounded (the ratio followed; whole-pixel incremental redraw)
 
 ### Recording: `notes/recording.md`
@@ -181,8 +180,6 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 - `ForcedColorsController` — follows core's `FORCED_COLORS_QUERY`; `active` is read in a draw, and a change calls `requestUpdate('forcedColors', previous)`, so an element that redraws on named changes lists `'forcedColors'` (`<daw-waveform>`'s `LAYOUT_PROPS`). `<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>` and `<daw-grid>` draw their canvases in core's `FORCED_SYSTEM_COLORS` while it is active; `<daw-playhead>` and `<daw-selection>` need no controller, an `@media ${unsafeCSS(FORCED_COLORS_QUERY)}` rule with `forced-color-adjust: none` gives their divs the system colour. A canvas context keeps its line dash across draws: `<daw-grid>` sets `setLineDash` for every line, and a test's fake context needs `setLineDash`.
 - `ScrollSyncController` — frozen-panes transform sync (`.ruler-content` x, `.controls-column` y) plus wheel forwarding from `.controls-viewport` and `.ruler-viewport` (both axes, deltaMode-aware, preventDefault only when the container actually moved). Re-queries targets per scroll event because conditional templates recreate them; `sync()` is called from the editor's `updated()`.
 
-**Lit controller lifecycle gotcha:** `hostConnected()` fires during `connectedCallback()`, BEFORE the first `willUpdate()`. Controllers that read properties set from attributes must defer work with `requestAnimationFrame` (as `ViewportController` and `AudioResumeController` do), otherwise the property will still be `undefined`.
-
 ## Adapter Pluggability
 
 - **`editor.adapter` required** — Set a `PlayoutAdapter` before use. No default adapter created. Without one, the `audioContext` getter and the engine build throw `noAdapterError()`, whose text gives the install command, the import and the `editor.adapter = …` line for each of the two adapters; `play()` catches it, warns and fires `daw-error` (`operation: 'play'`).
@@ -221,6 +218,8 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 - `_getOrderedTracks()` draws the rows in the arrangement's order; a dropped file enters at the end, so drops keep their drop order.
 
 ## Lit/TypeScript Requirements
+
+General Lit mechanics (updates, controllers, moves and readiness, `closest()` across a shadow root, decorator placement, frame-driven tests) are in the project skill `web-component-design`, file `lit.md`. This section lists this package's own setup.
 
 - `experimentalDecorators: true` and `useDefineForClassFields: false` in tsconfig — required for Lit's `@property` and `@customElement` decorators
 - Light DOM elements override `createRenderRoot()` to return `this` (`<daw-clip>`, `<daw-transport>`, `<daw-keyboard-shortcuts>`). `<daw-annotation-track>` and `<daw-annotation>` do not: a shadow root with no slot and `:host { display: none }` keeps their text from drawing, where `this.style.display = 'none'` would write a `style` attribute onto the page's markup. Neither does `<daw-track>`: it renders `<slot name="controls">` in an open shadow root, and its children stay light-DOM children (`querySelectorAll('daw-clip')`, `closest('daw-track')` unchanged)
