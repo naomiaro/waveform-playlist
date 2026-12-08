@@ -1,11 +1,13 @@
 ---
 name: web-component-design
-description: Use when designing or changing a custom element in packages/ (dawcore's <daw-editor>, <daw-track>, <daw-clip> and the others) - an attribute, a property, what its children mean, connect/disconnect/move behaviour, what an undo or a swap does to the page, cancellation with AbortSignal, or a test of any of these.
+description: Use when designing or changing a custom element in packages/ (dawcore's <daw-editor>, <daw-track>, <daw-clip> and the others) - an attribute, a property, what its children mean, connect/disconnect/move behaviour, what an undo or a swap does to the page, cancellation with AbortSignal, or a test of any of these - and when writing Lit code there: an updated() or willUpdate(), a @property option or converter, a reactive controller or frame loop, a link to another element by id, a readiness event, a callback a page can render through, or a test that drives frames.
 ---
 
 # Web component design
 
 The rule for this codebase's data elements is in `packages/dawcore/CLAUDE.md` ("As close to the native DOM as possible"); the full lifecycle table is `docs/specs/web-components-migration.md`, "Element Lifecycle: Declaration and Live State". This skill is how to design the next one. Read the modern-web-guidance `custom-elements` guide too.
+
+Lit mechanics outside the attribute rules below (updates, moves and readiness, controllers, render callbacks, frame-driven tests) are in `lit.md` in this folder: read it before writing Lit code.
 
 ## Declaration and live state
 

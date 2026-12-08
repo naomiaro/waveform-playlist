@@ -82,7 +82,7 @@ Notes of the dawcore package (`@dawcore/components`). Read before adding or chan
 ## Spectrogram
 
 - **`render-mode="spectrogram"`** — one of the `RenderMode` variants (`'waveform' | 'spectrogram' | 'both'`) shared with core via the `TrackRenderMode` alias (see the `TrackRenderMode` bullet in `notes/tempo-and-midi.md`). `<daw-track render-mode="spectrogram">` switches that track's rendering branch in `<daw-editor>`'s template to emit one `<daw-spectrogram>` per channel instead of `<daw-waveform>`. `'both'` currently warns + falls back to `'spectrogram'`.
-- **`<daw-spectrogram>`** — Shadow DOM, 1000px chunked canvases. Each canvas is transferred via `transferControlToOffscreen()` and handed up to the editor via `editor._spectrogramRegisterCanvas(...)`. Lives inside the editor's shadow root; uses `getRootNode().host` to find the editor (see "Elements Inside `<daw-editor>`'s Shadow DOM Use `getRootNode().host`, Not `closest()`" later in this file for the rationale).
+- **`<daw-spectrogram>`** — Shadow DOM, 1000px chunked canvases. Each canvas is transferred via `transferControlToOffscreen()` and handed up to the editor via `editor._spectrogramRegisterCanvas(...)`. Lives inside the editor's shadow root; uses `getRootNode().host` to find the editor (see the project skill `web-component-design`, `lit.md` ("`closest()` does not cross a shadow boundary") for the rationale).
 - **`SpectrogramController`** — Lit reactive controller on `<daw-editor>`. Built lazily on first `registerCanvas`; disposed when no spectrogram tracks remain (`_disposeSpectrogramControllerIfEmpty`). Holds editor-level defaults + per-track overrides separately and merges them down to one `(config, colorMap)` pair for the orchestrator (v1 limitation: orchestrator accepts a single config/colorMap at a time; first track override wins).
 - **`editor.spectrogramConfig` + `editor.spectrogramColorMap`** — editor-level defaults. Separate properties because `ColorMapValue` is not a field on `SpectrogramConfig`. Both setters forward to the controller and `requestUpdate()`.
 - **`track.spectrogramConfig`** (on `<daw-track>`) — per-track override. Reflected through `daw-track-update` like the other track props.
@@ -93,10 +93,6 @@ Notes of the dawcore package (`@dawcore/components`). Read before adding or chan
 ## `<daw-keyboard-shortcuts>` Must Be Inside `<daw-editor>`
 
 Resolves its parent via `closest('daw-editor')`. Placing it as a sibling (e.g. inside `<daw-transport>`) silently fails — runtime warns "Preset shortcuts will be inactive; only customShortcuts will fire." Easy to miss because transport buttons in `<daw-transport>` work via id-based lookup, suggesting both should.
-
-## Elements Inside `<daw-editor>`'s Shadow DOM Use `getRootNode().host`, Not `closest()`
-
-`closest(selector)` does NOT cross shadow boundaries. Elements rendered inside `<daw-editor>`'s shadow root (e.g. `<daw-spectrogram>`, `<daw-waveform>`, `<daw-piano-roll>`) cannot find the editor via `this.closest('daw-editor')` — it returns `null`. Use `(this.getRootNode() as ShadowRoot).host`, optionally falling back to `host.closest('daw-editor')` for deeper shadow nesting. `<daw-spectrogram>._findHostEditor()` is the reference implementation. Light-DOM children of `<daw-editor>` (like `<daw-keyboard-shortcuts>`) CAN use `closest('daw-editor')` since they're not inside a shadow root.
 
 ## Canvas Sizes: The Exact Pixel Ratio, Rounded
 
