@@ -163,7 +163,6 @@ export abstract class TrackFlush {
   }
 
   private removeIds(ids: ReadonlySet<string>): void {
-    this.selection.noSettle();
     const announce = [...ids].some((id) => this.selection.clearIf(id));
     this.store.update((current) => current.filter((a) => !ids.has(a.id)));
     noteChange();

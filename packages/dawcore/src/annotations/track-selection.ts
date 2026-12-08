@@ -82,17 +82,12 @@ export class TrackSelection {
     return changed;
   }
 
-  /** The memory before the last change: the last `settle`'s, or the memory after a change with no settle (`noSettle`). */
+  /** The memory before the last change: the last `settle`'s. */
   private memoryBefore: string | null = null;
 
   /** The Tab stop memory before the change the track is reporting now (#723). */
   get rememberedBeforeChange(): string | null {
     return this.memoryBefore;
-  }
-
-  /** A change made without `settle` (a removal after a move): it renames nothing. */
-  noSettle(): void {
-    this.memoryBefore = this.lastId;
   }
 
   /** Put back after a failed commit (no event: nothing was announced). */

@@ -485,4 +485,39 @@ describe('useAnnotationKeyboardControls: a batch that ends on what is drawn', ()
     act(() => hostSelect('d'));
     expect(document.activeElement).toBe(view.getByTestId('item-b'));
   });
+
+  it('puts back a memory the batch began with (a rename undone)', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
+    const view = render(<ProviderHost store={store} />);
+    act(() => hostSelect('c'));
+    act(() => hostSelect(null));
+    act(() => view.getByTestId('item-b').focus());
+    const drawn = store.getAnnotations();
+    act(() => {
+      store.rename('b', 'b2');
+      store.set(drawn);
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-b'));
+    expect(view.getByTestId('item-c').tabIndex).toBe(0);
+  });
+
+  it('puts the memory back once under a provider when the last change renames', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<ProviderHost store={store} />);
+    act(() => hostSelect('a'));
+    act(() => hostSelect(null));
+    act(() => view.getByTestId('item-c').focus());
+    const swap: [string, string][] = [
+      ['a', 'b'],
+      ['b', 'a'],
+    ];
+    const swapped = ANNOTATIONS.map((x) =>
+      x.id === 'a' ? { ...x, id: 'b' } : x.id === 'b' ? { ...x, id: 'a' } : x
+    );
+    act(() => {
+      emit(swapped, swap);
+      emit(ANNOTATIONS, swap);
+    });
+    expect(view.getByTestId('item-a').tabIndex).toBe(0);
+  });
 });
