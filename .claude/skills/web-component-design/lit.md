@@ -4,14 +4,14 @@ Lit behaviour that the element design in `SKILL.md` does not cover. Read it befo
 
 Already written elsewhere, not repeated here:
 
-- `SKILL.md`, "Lit mechanics for such an attribute": getter-backed reflected properties, `useDefault`, `hasChanged`, property replay before the upgrade, and finding an editor that is not defined yet.
+- `SKILL.md`, "Lit mechanics for such an attribute": getter-backed reflected properties, `useDefault`, `hasChanged` and property replay before the upgrade; "Redraws and layout": finding an editor that is not defined yet.
 - `packages/dawcore/CLAUDE.md`: the tsconfig decorator settings, light-DOM elements (`createRenderRoot`), `sideEffects: true`, connected events deferred with `setTimeout(0)`, and why `--daw-*` overrides go on the host.
 - `packages/dawcore/notes/interactions.md`: every pointer drag needs a `pointercancel` terminal.
 - `packages/dawcore/notes/testing.md`: happy-dom stubs (layout, canvas, `isConnected`, registration), and synthetic pointer events.
 
 ## Declaring an element
 
-- **Module-level helpers go above the `@customElement` decorator.** A class or constant inserted between the decorator and the element class makes the decorator apply to the helper: a confusing `TS1238` ("not assignable to CustomElementClass") at compile time, not a runtime error.
+- **Module-level helpers go above the `@customElement` decorator.** Anything inserted between the decorator and the element class takes the decorator: a class gives a confusing `TS1238` ("Unable to resolve signature of class decorator"), a `const` gives `TS1206` ("Decorators are not valid here"); both at compile time, neither at runtime.
 - **`closest()` does not cross a shadow boundary.** An element rendered inside `<daw-editor>`'s shadow root (`<daw-spectrogram>`, `<daw-waveform>`, `<daw-piano-roll>`) gets `null` from `this.closest('daw-editor')`; it finds the editor with `(this.getRootNode() as ShadowRoot).host`, falling back to `host.closest('daw-editor')` for deeper nesting (`<daw-spectrogram>`'s `_findHostEditor()`). A light-DOM child of the editor (`<daw-keyboard-shortcuts>`) can use `closest()`.
 
 ## Updates
@@ -30,7 +30,7 @@ Already written elsewhere, not repeated here:
 
 ## Controllers
 
-- **`hostConnected()` runs inside `connectedCallback()`, before the first `willUpdate()`:** a property set from an attribute is still `undefined` there. A controller that reads one defers the work with `requestAnimationFrame` (`ViewportController`, `AudioResumeController`).
+- **`hostConnected()` runs inside `connectedCallback()`, before the first `willUpdate()` and the first render.** A `@property` from markup is already set there in a browser (`attributeChangedCallback` runs before `connectedCallback`), but what the host derives in `willUpdate()` is not, nor is its shadow DOM, and happy-dom runs no `attributeChangedCallback` at an upgrade. A controller that reads either defers the work with `requestAnimationFrame`: `AudioResumeController` reads the `target` the editor sets from `eagerResume` in `willUpdate()`, `ViewportController` queries the shadow DOM.
 - **A frame loop checks that it is still running before it schedules the next frame.** In `const loop = () => { this._cb?.(); this._id = requestAnimationFrame(loop); }`, a callback that calls `stop()` cancels the id of the frame already running (nothing) and clears the callback, and the loop schedules again anyway: a loop that never ends. Test `if (this._cb !== null)` before `requestAnimationFrame`. Stops from inside a frame are the common case (an auto-stop, the end of the media).
 - **A controller that changes outside state for a while (a mute, a lock, a subscription) restores it through one idempotent helper,** which clears the saved value after restoring, called from every way out: normal completion, the error path and `hostDisconnected()`. Type its host as a small structural interface of only the members it uses, and check those names against the real class.
 - **An element that wraps stateful I/O (media, a socket) keeps its decisions in a pure reducer** `(snapshot, event, config) => { state, actions }`: the element feeds observations in and runs the actions. The table is unit-tested without a DOM, and races are rows of it (an event that arrives in a state that ignores it), so no sequence tokens are needed.
@@ -44,4 +44,4 @@ Already written elsewhere, not repeated here:
 
 - **Drive frames by hand for deterministic tests.** Replace `requestAnimationFrame` only after the element is set up (`connectedCallback` and controllers schedule real frames; replacing it earlier stalls the setup). Keep an id-to-callback map so `cancelAnimationFrame` works, and step one frame at a time: `const stepFrame = () => { const cbs = [...pending.values()]; pending.clear(); cbs.forEach((cb) => cb(performance.now())); }`.
 - **Playwright's CSS and role locators reach into open shadow roots** (`getByRole`, `getByLabel`, label-wrapped inputs included); XPath does not. Prefer role and label locators to structural CSS.
-- **Lit's development warnings (change-in-update, an update scheduled after an update) show only in a real browser run,** not in vitest, typecheck or lint. Read the console of a real page after changing an `updated()`.
+- **Lit's development warnings fail nothing.** The change-in-update warning ("scheduled an update … after an update completed") prints in vitest output (Lit's development build loads there) and in a page's console, but no test, typecheck or lint fails on it. Read the output after changing an `updated()`.

@@ -219,7 +219,7 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 
 ## Lit/TypeScript Requirements
 
-General Lit mechanics (updates, controllers, moves and readiness, `closest()` across a shadow root, decorator placement, frame-driven tests) are in the project skill `web-component-design`, file `lit.md`. This section lists this package's own setup.
+General Lit mechanics (updates, controllers, moves and readiness, `closest()` across a shadow root, decorator placement, frame-driven tests) are in the project skill `web-component-design`, file `lit.md`. This section lists this package's own setup. One of them bites in every new controller: `hostConnected()` runs before the first `willUpdate()` and render, so a controller that reads a value the host sets in `willUpdate()`, or its shadow DOM, defers with `requestAnimationFrame` (`lit.md`, "Controllers").
 
 - `experimentalDecorators: true` and `useDefineForClassFields: false` in tsconfig — required for Lit's `@property` and `@customElement` decorators
 - Light DOM elements override `createRenderRoot()` to return `this` (`<daw-clip>`, `<daw-transport>`, `<daw-keyboard-shortcuts>`). `<daw-annotation-track>` and `<daw-annotation>` do not: a shadow root with no slot and `:host { display: none }` keeps their text from drawing, where `this.style.display = 'none'` would write a `style` attribute onto the page's markup. Neither does `<daw-track>`: it renders `<slot name="controls">` in an open shadow root, and its children stay light-DOM children (`querySelectorAll('daw-clip')`, `closest('daw-track')` unchanged)
