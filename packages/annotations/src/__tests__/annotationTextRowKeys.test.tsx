@@ -152,4 +152,19 @@ describe('AnnotationText row keys', () => {
       window.removeEventListener('keydown', onWindowKey);
     }
   });
+
+  it('after an Escape, the next edit of the same field is stored', () => {
+    const store = createAnnotationStore(list());
+    const { cells, getByText } = mount(store);
+    const field = getByText('first');
+    act(() => field.focus());
+    field.textContent = 'dropped';
+    act(() => {
+      fireEvent.keyDown(field, { key: 'Escape' });
+    });
+    act(() => field.focus());
+    field.textContent = 'kept';
+    act(() => cells()[1].focus());
+    expect(store.getAnnotations()[0].lines).toEqual(['kept']);
+  });
 });

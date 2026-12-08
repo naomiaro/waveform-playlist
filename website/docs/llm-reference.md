@@ -1389,7 +1389,7 @@ interface AnnotationTextProps {
 // playing annotation: the default row's item itself, or the cell around what
 // renderAnnotationItem returns. The fields and buttons of a row have tabIndex -1 until F2
 // moves focus into the row (core's annotationRowKey); Escape inside it, or Enter in a text
-// field, gives focus back to the cell. A focused cell has an outline (forced colours:
+// field, gives focus back to the cell (Escape cancels the field's edit: nothing is written). A focused cell has an outline (forced colours:
 // FORCED_SYSTEM_COLORS.focusRing).
 // The browser package types what it passes as AnnotationTextIntegrationProps (in
 // AnnotationIntegration): the same fields, `store` and `playingAnnotationId` included; the
