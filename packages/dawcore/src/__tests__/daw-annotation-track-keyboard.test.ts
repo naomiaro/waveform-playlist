@@ -397,6 +397,92 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
     });
   });
 
+  describe('the focused annotation removed', () => {
+    const focusedId = () =>
+      (focused() as HTMLElement | null)?.querySelector<HTMLElement>('.annotation-row-text')?.dataset
+        .id;
+    const remove = (id: string) => track.querySelector(`daw-annotation[id="${id}"]`)!.remove();
+
+    it('focus moves to the next row, which becomes the Tab stop', async () => {
+      track.activeAnnotationId = 'b';
+      await settle();
+      cell(1).focus();
+      remove('b');
+      await settle();
+      expect(focusedId()).toBe('c');
+      expect(cells().map((c) => c.getAttribute('tabindex'))).toEqual(['-1', '0']);
+      expect(track.activeAnnotationId).toBeNull();
+    });
+
+    it('the last one removed: focus moves to the row before it', async () => {
+      cell(2).focus();
+      remove('c');
+      await settle();
+      expect(focusedId()).toBe('b');
+      expect(cell(1).getAttribute('tabindex')).toBe('0');
+    });
+
+    it('focus in the text field of the removed row moves to the next cell', async () => {
+      track.editable = true;
+      await track.updateComplete;
+      await settle();
+      cell(0).dispatchEvent(key('F2'));
+      await settle();
+      expect(focused()).toBe(field(0));
+      remove('a');
+      await settle();
+      expect(focusedId()).toBe('b');
+      expect(focused()).toBe(cell(0));
+    });
+
+    it('nothing left: focus is not moved', async () => {
+      cell(0).focus();
+      remove('b');
+      remove('c');
+      await settle();
+      remove('a');
+      await settle();
+      expect(cells()).toHaveLength(0);
+      expect(focused()).toBeNull();
+    });
+
+    it('focus outside the list is not moved', async () => {
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      try {
+        outside.focus();
+        remove('a');
+        await settle();
+        expect(document.activeElement).toBe(outside);
+      } finally {
+        outside.remove();
+      }
+    });
+
+    it('a rename during an edit leaves focus in the field, and the edit commits', async () => {
+      track.editable = true;
+      await track.updateComplete;
+      await settle();
+      cell(1).dispatchEvent(key('F2'));
+      await settle();
+      const editing = field(1);
+      track.querySelector('daw-annotation[id="b"]')!.id = 'b2';
+      await settle();
+      expect(focused()).toBe(editing);
+      editing.textContent = 'changed';
+      editing.dispatchEvent(key('Enter'));
+      await settle();
+      expect(track.annotations.find((a) => a.id === 'b2')?.lines).toEqual(['changed']);
+    });
+
+    it('a rename of the focused annotation keeps focus on its row', async () => {
+      cell(1).focus();
+      track.querySelector('daw-annotation[id="b"]')!.id = 'b2';
+      await settle();
+      expect(focusedId()).toBe('b2');
+    });
+  });
+
   it('a click on a row selects it and focuses its cell', () => {
     const row = list.shadowRoot!.querySelectorAll<HTMLElement>('[role="row"]')[2];
     row.click();

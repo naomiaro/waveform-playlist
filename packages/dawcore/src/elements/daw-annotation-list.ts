@@ -16,6 +16,7 @@ import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import type { IdsChange } from '../annotations/track-flush';
 import { ownerForHost } from '../annotations/track-annotations';
+import { focusTargetAfter } from '../annotations/focus-after-removal';
 import { textToLines } from '../annotations/track-patch';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
@@ -241,11 +242,42 @@ export class DawAnnotationListElement extends LitElement {
     this._watchedTrack = track;
     const redraw = () => this.requestUpdate();
     const stopStore = owner.subscribe(redraw);
+    const stopIds = owner.onIdsChanged((change) => this._moveFocusAfter(change));
     track.addEventListener('daw-annotation-track-drawn-change', redraw);
     this._unwatch = () => {
       stopStore();
+      stopIds();
       track.removeEventListener('daw-annotation-track-drawn-change', redraw);
     };
+  }
+
+  /**
+   * The watched track's ids changed while focus may be in one of its rows
+   * (#723): a removed annotation passes focus to `focusTargetAfter`'s, in
+   * this list, and that annotation becomes the Tab stop; a renamed one keeps
+   * it. Runs before the rows are redrawn, so the rows are the order before
+   * the change.
+   */
+  private _moveFocusAfter(change: IdsChange): void {
+    const focused = this.shadowRoot?.activeElement;
+    const row = focused instanceof HTMLElement ? focused.closest('.annotation-row') : null;
+    const id = row?.querySelector<HTMLElement>('.annotation-row-text')?.dataset.id;
+    const track = this._watchedTrack;
+    const owner = track ? ownerForHost(track) : undefined;
+    if (id === undefined || !owner) return;
+    const drawn = Array.from(
+      this.shadowRoot?.querySelectorAll<HTMLElement>('.annotation-row-text') ?? [],
+      (el) => el.dataset.id ?? ''
+    );
+    const target = focusTargetAfter(
+      change,
+      id,
+      drawn,
+      owner.list().map((a) => a.id)
+    );
+    if (target === null) return;
+    if (target.removed) owner.rememberTabStop(target.id);
+    void this.updateComplete.then(() => this._cellOf(target.id)?.focus());
   }
 
   /** The track's annotations; empty for no track or one not upgraded yet. */
@@ -494,8 +526,8 @@ export class DawAnnotationListElement extends LitElement {
     // Its editor is not defined yet: times without the no-editor warning (#981).
     const editorPending = editor === null && track !== null && editorNotDefinedYet(track);
     const timesOf = (a: AnnotationData) => this._formatTimes(a, editor, editorPending);
-    // The Tab stop: the selected row's cell, else the first (roving tabindex).
-    // The track's rule: the selected annotation, else the last selected, else the first.
+    // The Tab stop (roving tabindex), the track's rule: the selected
+    // annotation's cell, else the last selected one's, else the first.
     const tabStop = track ? Math.max(0, track._tabStopIndex()) : 0;
     const label = readableText(track?.name) ?? DEFAULT_ANNOTATION_WIDGET_LABEL;
     return html`<div class="annotation-grid" role="grid" aria-label=${label}>

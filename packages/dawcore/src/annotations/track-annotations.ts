@@ -189,6 +189,11 @@ export class TrackAnnotations extends TrackFlush {
     return this.selection.lastSelected;
   }
 
+  /** The widgets' Tab stop moves to `id`, the selection unchanged (`TrackSelection.rememberTabStop`). */
+  rememberTabStop(id: string): void {
+    this.selection.rememberTabStop(id);
+  }
+
   /**
    * The values a request on `el` would change here, read WITHOUT a flush (a number set
    * does not flush): the linked annotation, or the stash it waits with.

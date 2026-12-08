@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit';
-import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
+import type { ReactiveController, ReactiveControllerHost } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
 import {
   annotationBoxName,
   createAnnotationLookup,
@@ -13,6 +14,8 @@ import { annotationLaneHeight } from '../utils/annotation-lane-height';
 import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
 import { trackOwner } from '../annotations/track-annotations';
+import type { IdsChange } from '../annotations/track-flush';
+import { focusTargetAfter } from '../annotations/focus-after-removal';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
@@ -64,6 +67,8 @@ export class AnnotationController implements ReactiveController {
   private _playingIds: Map<DawAnnotationTrackElement, string | null> = new Map();
   /** Core's per-frame lookup, one per track: each caches against its track's list. */
   private _lookups = new WeakMap<DawAnnotationTrackElement, AnnotationLookup<AnnotationData>>();
+  /** The track of each lane that has had focus (lanes are keyed by track). */
+  private _laneTracks = new WeakMap<Element, DawAnnotationTrackElement>();
 
   constructor(host: AnnotationControllerHost) {
     this._host = host;
@@ -189,10 +194,16 @@ export class AnnotationController implements ReactiveController {
     if (this._tracks.includes(el)) return;
     this._tracks = [...this._tracks, el];
     el._isDrawnByEditor = true;
-    const unsubscribe = trackOwner(el).subscribe(() => {
+    const owner = trackOwner(el);
+    const stopStore = owner.subscribe(() => {
       this._sweep(el);
       this._host.requestUpdate();
     });
+    const stopIds = owner.onIdsChanged((change) => this._onIdsChanged(el, change));
+    const unsubscribe = () => {
+      stopStore();
+      stopIds();
+    };
     this._unsubscribers = new Map([...this._unsubscribers, [el, unsubscribe]]);
     this._sweep(el);
     this._host.requestUpdate();
@@ -273,6 +284,41 @@ export class AnnotationController implements ReactiveController {
   }
 
   /**
+   * The track's ids changed while focus may be on one of its boxes (#723): a
+   * removed annotation passes focus on (`focusTargetAfter`), and the
+   * annotation that takes it becomes the Tab stop; a renamed one keeps it.
+   * Runs before the lane is redrawn, so the boxes in the lane are the order
+   * before the change. Only focus on a box of this track's lane moves.
+   */
+  private _onIdsChanged(track: DawAnnotationTrackElement, change: IdsChange): void {
+    const focused = this._host.shadowRoot?.activeElement;
+    const box =
+      focused instanceof HTMLElement ? focused.closest<HTMLElement>('.annotation-box') : null;
+    const lane = box?.closest<HTMLElement>('.annotation-lane');
+    const id = box?.dataset.annotationId;
+    if (!lane || id === undefined || this._laneTracks.get(lane) !== track) return;
+    const drawn = Array.from(
+      lane.querySelectorAll<HTMLElement>('.annotation-box'),
+      (el) => el.dataset.annotationId ?? ''
+    );
+    const owner = trackOwner(track);
+    const after = owner.list().map((a) => a.id);
+    const target = focusTargetAfter(change, id, drawn, after);
+    if (target === null) return;
+    if (target.removed) owner.rememberTabStop(target.id);
+    void this._host.updateComplete.then(() => {
+      if (lane.isConnected) this._boxIn(lane, target.id)?.focus();
+    });
+  }
+
+  /** The box of the annotation `id` in `lane`, if it is drawn. */
+  private _boxIn(lane: HTMLElement, id: string): HTMLElement | undefined {
+    return Array.from(lane.querySelectorAll<HTMLElement>('.annotation-box')).find(
+      (el) => el.dataset.annotationId === id
+    );
+  }
+
+  /**
    * A key press in a lane (the listbox): the track runs it. After a
    * navigation the newly selected box takes focus, once the editor has drawn
    * it; only a key pressed in this lane moves focus, so a selection made in
@@ -291,66 +337,74 @@ export class AnnotationController implements ReactiveController {
     void this._host.updateComplete.then(() => {
       const id = track.activeAnnotationId;
       if (id === null || !lane.isConnected) return;
-      const box = Array.from(lane.querySelectorAll<HTMLElement>('.annotation-box')).find(
-        (el) => el.dataset.annotationId === id
-      );
-      box?.focus();
+      this._boxIn(lane, id)?.focus();
     });
   }
 
   /**
    * Lane templates for the editor's .timeline. onPointerDown is supplied by
-   * the editor and dispatches into the drag interaction.
+   * the editor and dispatches into the drag interaction. Lanes are keyed by
+   * track and boxes by annotation id, so a focused box stays with its
+   * annotation when others are added or removed.
    */
   renderLanes(
     spp: number,
     sampleRate: number,
     onPointerDown: (e: PointerEvent, track: DawAnnotationTrackElement) => void = () => {},
     ticksPerPixel: number | null = null
-  ): TemplateResult[] {
-    return this._tracks.map((track) => {
-      const activeId = track.activeAnnotationId;
-      const playingId = this._playingIds.get(track) ?? null;
-      const annotations = trackOwner(track).list();
-      const tabStop = track._tabStopIndex();
-      return html`
-        <div
-          class="annotation-lane"
-          role="listbox"
-          aria-orientation="horizontal"
-          aria-label=${readableText(track.name) ?? DEFAULT_ANNOTATION_WIDGET_LABEL}
-          style="height: ${this.laneHeight(track)}px;"
-          @pointerdown=${(e: PointerEvent) => onPointerDown(e, track)}
-          @keydown=${(e: KeyboardEvent) => this._onLaneKeyDown(e, track)}
-        >
-          ${annotations.map((a, i) => {
-            const geo = this.boxGeometry(a, spp, sampleRate, ticksPerPixel);
-            const label = boxLabelText(track.boxLabel, a, i);
-            return html`
-              <div
-                class="annotation-box ${a.id === activeId ? 'active' : ''} ${a.id === playingId
-                  ? 'playing'
-                  : ''}"
-                role="option"
-                aria-selected=${a.id === activeId ? 'true' : 'false'}
-                tabindex=${i === tabStop ? '0' : '-1'}
-                aria-label=${annotationBoxName(label, a.start, a.end)}
-                data-annotation-id=${a.id}
-                aria-current=${a.id === playingId ? 'true' : nothing}
-                style="left: ${geo.left}px; width: ${geo.width}px;"
-              >
-                ${track.editable
-                  ? html`<div class="annotation-boundary" data-edge="start"></div>`
-                  : ''}
-                <span class="annotation-box-text">${label}</span>
-                ${track.editable
-                  ? html`<div class="annotation-boundary" data-edge="end"></div>`
-                  : ''}
-              </div>
-            `;
-          })}
-        </div>
-      `;
-    });
+  ): ReturnType<typeof repeat> {
+    return repeat(
+      this._tracks,
+      (track) => track,
+      (track) => {
+        const activeId = track.activeAnnotationId;
+        const playingId = this._playingIds.get(track) ?? null;
+        const annotations = trackOwner(track).list();
+        const tabStop = track._tabStopIndex();
+        return html`
+          <div
+            class="annotation-lane"
+            role="listbox"
+            aria-orientation="horizontal"
+            aria-label=${readableText(track.name) ?? DEFAULT_ANNOTATION_WIDGET_LABEL}
+            style="height: ${this.laneHeight(track)}px;"
+            @pointerdown=${(e: PointerEvent) => onPointerDown(e, track)}
+            @keydown=${(e: KeyboardEvent) => this._onLaneKeyDown(e, track)}
+            @focusin=${(e: FocusEvent) => this._laneTracks.set(e.currentTarget as Element, track)}
+          >
+            ${repeat(
+              annotations,
+              (a) => a.id,
+              (a, i) => {
+                const geo = this.boxGeometry(a, spp, sampleRate, ticksPerPixel);
+                const label = boxLabelText(track.boxLabel, a, i);
+                return html`
+                  <div
+                    class="annotation-box ${a.id === activeId ? 'active' : ''} ${a.id === playingId
+                      ? 'playing'
+                      : ''}"
+                    role="option"
+                    aria-selected=${a.id === activeId ? 'true' : 'false'}
+                    tabindex=${i === tabStop ? '0' : '-1'}
+                    aria-label=${annotationBoxName(label, a.start, a.end)}
+                    data-annotation-id=${a.id}
+                    aria-current=${a.id === playingId ? 'true' : nothing}
+                    style="left: ${geo.left}px; width: ${geo.width}px;"
+                  >
+                    ${track.editable
+                      ? html`<div class="annotation-boundary" data-edge="start"></div>`
+                      : ''}
+                    <span class="annotation-box-text">${label}</span>
+                    ${track.editable
+                      ? html`<div class="annotation-boundary" data-edge="end"></div>`
+                      : ''}
+                  </div>
+                `;
+              }
+            )}
+          </div>
+        `;
+      }
+    );
   }
 }

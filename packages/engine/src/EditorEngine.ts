@@ -52,6 +52,8 @@ export class EditorEngine {
   private _currentTime = 0;
   private _playStartPosition = 0;
   private _isPlaying = false;
+  /** Counts play() calls: an adapter's end belongs to the play it was counted in. */
+  private _playCount = 0;
   private _selectedTrackId: string | null = null;
   private _sampleRate: number;
   private _zoomLevels: number[];
@@ -89,9 +91,12 @@ export class EditorEngine {
     // stopping the Transport re-entrantly from a tick callback is the hazard
     // the microtask sidesteps. Re-check _isPlaying inside: a consumer stop()
     // can land between the callback and the microtask.
+    // The play that ended is named by its number: a play() that starts in
+    // between (a restart) is not ended by the earlier play's end.
     this._adapter?.onPlaybackEnded?.(() => {
+      const endedPlay = this._playCount;
       queueMicrotask(() => {
-        if (this._isPlaying && !this._disposed) {
+        if (this._isPlaying && !this._disposed && this._playCount === endedPlay) {
           this.stop();
         }
       });
@@ -358,6 +363,11 @@ export class EditorEngine {
   play(startTime?: number, endTime?: number): void {
     const prevCurrentTime = this._currentTime;
     const prevPlayStartPosition = this._playStartPosition;
+    // A play while playing starts again at its own position. The adapter is
+    // stopped first (the native transport ignores play() while it plays);
+    // that stop belongs to the restart and sends no 'stop' event.
+    const restarting = this._isPlaying;
+    this._playCount++;
 
     if (startTime !== undefined) {
       this._currentTime = Math.max(0, startTime);
@@ -367,26 +377,30 @@ export class EditorEngine {
     this._playStartPosition = this._currentTime;
 
     if (this._adapter) {
-      // Configure loop state BEFORE play(). The adapter caches loopStart/
-      // loopEnd/enabled from setLoop(), then TonePlayout.play() applies
-      // them to the Transport before transport.start() and advances
-      // Clock._lastUpdate to skip stale ghost ticks.
-      if (endTime !== undefined) {
-        // Disable Transport loop for duration-limited playback (selection/annotation)
-        this._adapter.setLoop(false, this._loopStart, this._loopEnd);
-      } else if (this._isLoopEnabled) {
-        // Activate Transport loop if starting before loopEnd. Starting at or
-        // past loopEnd plays to the end without looping (click-past-loop behavior).
-        const beforeLoopEnd = this._currentTime < this._loopEnd;
-        this._adapter.setLoop(beforeLoopEnd, this._loopStart, this._loopEnd);
-      }
       try {
+        if (restarting) this._adapter.stop();
+        // Configure loop state BEFORE play(). The adapter caches loopStart/
+        // loopEnd/enabled from setLoop(), then TonePlayout.play() applies
+        // them to the Transport before transport.start() and advances
+        // Clock._lastUpdate to skip stale ghost ticks.
+        if (endTime !== undefined) {
+          // Disable Transport loop for duration-limited playback (selection/annotation)
+          this._adapter.setLoop(false, this._loopStart, this._loopEnd);
+        } else if (this._isLoopEnabled) {
+          // Activate Transport loop if starting before loopEnd. Starting at or
+          // past loopEnd plays to the end without looping (click-past-loop behavior).
+          const beforeLoopEnd = this._currentTime < this._loopEnd;
+          this._adapter.setLoop(beforeLoopEnd, this._loopStart, this._loopEnd);
+        }
         this._adapter.play(this._currentTime, endTime);
       } catch (err) {
         // Restore state so the engine isn't left with a moved playhead
         // but no audio. The throw propagates to the caller.
         this._currentTime = prevCurrentTime;
         this._playStartPosition = prevPlayStartPosition;
+        // A refused restart has already stopped the earlier play: the engine
+        // is stopped as after any stop, 'stop' event included.
+        if (restarting) this.stop();
         throw err;
       }
     }

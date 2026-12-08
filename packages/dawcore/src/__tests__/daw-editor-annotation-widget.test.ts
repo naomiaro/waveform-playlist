@@ -258,4 +258,111 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
       shortcuts.remove();
     }
   });
+
+  describe('the focused annotation removed (the boxes are keyed by id)', () => {
+    const focusedBox = () => editor.shadowRoot!.activeElement as HTMLElement | null;
+    const remove = (id: string) => track.querySelector(`daw-annotation[id="${id}"]`)!.remove();
+
+    it('focus moves to the next annotation, which becomes the Tab stop', async () => {
+      track.activeAnnotationId = 'b';
+      await settle();
+      box(1).focus();
+      remove('b');
+      await settle();
+      expect(focusedBox()?.dataset.annotationId).toBe('c');
+      expect(boxes().map((b) => b.getAttribute('tabindex'))).toEqual(['-1', '0']);
+      // The selection goes with its annotation, as before.
+      expect(track.activeAnnotationId).toBeNull();
+      // The keys act from there: with nothing selected, an arrow selects the focused one.
+      focusedBox()!.dispatchEvent(key('ArrowLeft'));
+      expect(track.activeAnnotationId).toBe('c');
+    });
+
+    it('the last one removed: focus moves to the one before it', async () => {
+      box(2).focus();
+      remove('c');
+      await settle();
+      expect(focusedBox()?.dataset.annotationId).toBe('b');
+      expect(box(1).getAttribute('tabindex')).toBe('0');
+    });
+
+    it('nothing left: focus is not moved', async () => {
+      box(0).focus();
+      remove('b');
+      remove('c');
+      await settle();
+      remove('a');
+      await settle();
+      expect(boxes()).toHaveLength(0);
+      expect(focusedBox()).toBeNull();
+    });
+
+    it('focus on another box stays on that annotation', async () => {
+      track.activeAnnotationId = 'c';
+      await settle();
+      const c = box(2);
+      c.focus();
+      remove('b');
+      await settle();
+      expect(focusedBox()).toBe(c);
+      expect(c.dataset.annotationId).toBe('c');
+      expect(c.getAttribute('tabindex')).toBe('0');
+    });
+
+    it('focus outside the lane is not moved', async () => {
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      try {
+        outside.focus();
+        remove('a');
+        await settle();
+        expect(document.activeElement).toBe(outside);
+      } finally {
+        outside.remove();
+      }
+    });
+
+    it('a removal on another track moves no focus in this lane', async () => {
+      const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+      // The same ids as this lane's: only the track of the focused lane counts.
+      other.innerHTML =
+        '<daw-annotation id="b" start="1" end="2">Other</daw-annotation>' +
+        '<daw-annotation id="c" start="2" end="3">Other</daw-annotation>';
+      editor.appendChild(other);
+      await settle();
+      const b = box(1);
+      b.focus();
+      other.querySelector('daw-annotation[id="b"]')!.remove();
+      await settle();
+      expect(focusedBox()).toBe(b);
+    });
+
+    it('removing the annotation track drawn first keeps focus on the box (lanes are keyed by track)', async () => {
+      // Tracks are drawn in the order they connected: this one is drawn second.
+      track.remove();
+      const first = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+      first.innerHTML = '<daw-annotation id="x" start="1" end="2">First</daw-annotation>';
+      editor.appendChild(first);
+      await settle();
+      editor.appendChild(track);
+      await settle();
+      const lanes = () => editor.shadowRoot!.querySelectorAll<HTMLElement>('.annotation-lane');
+      expect(lanes()).toHaveLength(2);
+      const b = lanes()[1].querySelector<HTMLElement>('[data-annotation-id="b"]')!;
+      b.focus();
+      first.remove();
+      await settle();
+      expect(lanes()).toHaveLength(1);
+      expect(focusedBox()).toBe(b);
+    });
+
+    it('a rename of the focused annotation keeps focus on it', async () => {
+      track.activeAnnotationId = 'b';
+      await settle();
+      box(1).focus();
+      track.querySelector('daw-annotation[id="b"]')!.id = 'b2';
+      await settle();
+      expect(focusedBox()?.dataset.annotationId).toBe('b2');
+    });
+  });
 });

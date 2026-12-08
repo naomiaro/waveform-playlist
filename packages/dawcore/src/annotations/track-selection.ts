@@ -31,6 +31,15 @@ export class TrackSelection {
     return this.selectedId ?? this.lastId;
   }
 
+  /**
+   * The widgets' Tab stop moves to `id` with no change of selection: the
+   * annotation focus moved to after the focused one was removed (#723). It is
+   * the Tab stop while nothing is selected.
+   */
+  rememberTabStop(id: string): void {
+    this.lastId = id;
+  }
+
   /** The page's set, checked against `list` (already flushed by the caller). */
   select(value: string | null, list: readonly AnnotationData[]): void {
     if (value !== null && !list.some((a) => a.id === value)) {
