@@ -17,7 +17,7 @@ The changes since v17.0.0 that are published under `@next`. They are breaking in
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`, `core`.
 
-Apply this entry before the others of this part: the entries below use the new names, in their **Find** patterns and in their "Before" code too.
+Apply this entry and the next one (also a rename) before the others of this part: the entries below use the new names, in their **Find** patterns and in their "Before" code too.
 
 One value now decides whether a clip move or trim snaps, and to what: `snap` on `ClipInteractionProvider` (or `ClipInteractionOptions`), a value of core's `SnapTo` or a function of your own. `BeatsAndBarsProvider` keeps the tempo, the meter and the scale mode, and no longer takes the snap value.
 

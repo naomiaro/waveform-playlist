@@ -197,6 +197,24 @@ describe('what is drawn for a nameless track', () => {
     expect(header?.getAttribute('title')).toBe('Vocals');
   });
 
+  it('a named clip keeps its name in the header when its track is renamed, as in the React editor (#1168)', async () => {
+    const editor = (await mountEditor()) as any;
+    editor.setAttribute('clip-headers', '');
+    const id = await editor.addTrack({
+      name: 'Vocals',
+      kind: 'midi',
+      clips: [{ name: 'Vocals', midiNotes: NOTES, start: 0 }],
+    });
+    await tick(2);
+    await editor.updateComplete;
+    editor.updateTrack(id, { name: 'Lead' });
+    await tick(2);
+    await editor.updateComplete;
+    expect(editor.tracks.map((t: { name: string }) => t.name)).toEqual(['Lead']);
+    const header = editor.shadowRoot.querySelector('.clip-header span');
+    expect(header?.textContent).toBe('Vocals');
+  });
+
   it("a clip with no name on a nameless track: the header text is the app's word", async () => {
     const editor = (await mountEditor()) as any;
     editor.setAttribute('clip-headers', '');

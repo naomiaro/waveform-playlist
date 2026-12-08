@@ -307,7 +307,7 @@ The type is `WaveformViewOptionsProps`.
 
 These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (whole pixels from 1 to core's `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
 
-An `untitledTrack` that is empty or only whitespace keeps `Untitled`; one that is not a string keeps it, with a warning in development. It is the word `<daw-editor>` takes as `trackControlStrings.untitledTrack`, which resolves it the same way (dawcore's warning is not limited to development).
+An `untitledTrack` that is empty or only whitespace keeps `Untitled`; one that is not a string keeps it, with a warning in development; `null` counts as not given. It is the word `<daw-editor>` takes as `trackControlStrings.untitledTrack`, which resolves it the same way (dawcore's warning is not limited to development).
 
 `null` for an option means "left out".
 
