@@ -43,6 +43,8 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   thumb `sliderThumb` with a 2 px ring of `Canvas`, which keeps the thumb
  *   apart from the track where the two colours are close (in a dark palette
  *   `CanvasText` against `GrayText` is under 3:1).
+ * - `focusRing`: the outline of a focused element the library draws its own
+ *   ring on (the annotation lane's boxes and list rows, #723).
  */
 export const FORCED_SYSTEM_COLORS = Object.freeze({
   waveform: 'CanvasText',
@@ -55,4 +57,5 @@ export const FORCED_SYSTEM_COLORS = Object.freeze({
   loopRegion: 'Highlight',
   sliderTrack: 'GrayText',
   sliderThumb: 'CanvasText',
+  focusRing: 'Highlight',
 } as const);

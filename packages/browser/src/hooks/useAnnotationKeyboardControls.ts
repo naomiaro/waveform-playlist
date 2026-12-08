@@ -1,22 +1,33 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type React from 'react';
 import {
   DEFAULT_ANNOTATION_SHORTCUTS,
+  annotationIndexAfter,
+  annotationWidgetAction,
   changedTickBasedAnnotation,
   annotationProblemMessage,
   bindShortcuts,
-  keyBindingOf,
+  matchesKeyBinding,
   remapBindings,
+  takenBeforeAnnotationKeys,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
+  AnnotationShortcutAction,
   AnnotationShortcutMap,
   AnnotationStore,
   KeyBinding,
   KeyboardShortcut,
 } from '@waveform-playlist/core';
 import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
-import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
 import { warnTickBased } from '../utils/annotationTickBased';
 
@@ -39,17 +50,14 @@ interface UseAnnotationKeyboardControlsOptions {
    *  no end, #851). */
   duration: number;
   linkEndpoints: boolean;
-  /** Whether continuous play is enabled (affects playback duration) */
-  continuousPlay?: boolean;
-  /**
-   * Whether the hook listens for the keys. Default true. The `shortcuts` it
-   * returns are built either way, for a list of your own.
-   */
-  enabled?: boolean;
+  /** Whether the boundary keys (`[ ] { }`) move the selected annotation's edges. Default false. */
+  editable?: boolean;
   /**
    * Key combinations the app's own shortcuts use. An annotation key leaves a
    * key press that matches one of them alone (it does nothing and does not
-   * prevent the default), so the app's shortcut runs in its place.
+   * prevent the default), so the app's shortcut runs in its place. The
+   * shortcuts of a mounted `<KeyboardShortcuts>` (its `additionalShortcuts`,
+   * and Stop while playing) go first without being listed here.
    */
   reservedBindings?: readonly KeyBinding[];
   /**
@@ -69,8 +77,13 @@ interface UseAnnotationKeyboardControlsOptions {
    * the one called, so an inline one rebuilds nothing.
    */
   getScrollContainers?: () => readonly (HTMLElement | null)[];
-  /** Optional: callback to start playback at a time with optional duration */
-  onPlay?: (startTime: number, duration?: number) => void;
+  /**
+   * Plays an annotation: Enter, and the returned `playActiveAnnotation`.
+   * Pass `playAnnotation` from `usePlaybackControls()` (either provider),
+   * which selects and plays it as a click on it does, with the provider's
+   * continuous play. Without it, Enter selects the annotation.
+   */
+  onPlay?: (annotation: AnnotationData) => void;
   /**
    * Samples per pixel, for the scroll position. Defaults to the zoom of the
    * provider above (either provider); pass it when the hook is used outside
@@ -82,7 +95,13 @@ interface UseAnnotationKeyboardControlsOptions {
 }
 
 /**
- * Hook for keyboard-based annotation navigation and boundary editing
+ * The keys of an annotation widget (#723): a lane or a list of annotations
+ * that takes focus. The hook installs no listener: give the returned
+ * `onKeyDown` to the widget's element, and `tabIndex={0}` to the item whose
+ * annotation id is the returned `tabStopId` (`-1` to the others), with the
+ * id in its `data-annotation-id` attribute. A key moves the selection, and
+ * focus moves to the item it selects. The library's lane
+ * (`<WaveformAnnotationBoxes>`) and list (`<AnnotationList>`) use it.
  *
  * Navigation Shortcuts:
  * - ArrowUp / ArrowLeft = Select previous annotation
@@ -90,15 +109,15 @@ interface UseAnnotationKeyboardControlsOptions {
  * - Home = Select first annotation
  * - End = Select last annotation
  * - Escape = Deselect annotation
- * - Enter = Play selected annotation
+ * - Enter = Play the annotation at the Tab stop (and select it)
  *
- * Boundary Editing Shortcuts (requires active annotation):
+ * Boundary Editing Shortcuts (require `editable` and a selected annotation):
  * - [ = Move start boundary earlier (left)
  * - ] = Move start boundary later (right)
  * - Shift+[ = Move end boundary earlier (left)
  * - Shift+] = Move end boundary later (right)
  *
- * Respects linkEndpoints and continuousPlay settings.
+ * Respects linkEndpoints.
  *
  * With `getScrollContainers`, a navigation key (or a call of a returned
  * `select…` function) centres the annotation it selects, as far as the scroll
@@ -108,19 +127,26 @@ interface UseAnnotationKeyboardControlsOptions {
  *
  * @example
  * ```tsx
- * const { annotationStore, setActiveAnnotationId } = usePlaybackControls();
- * useAnnotationKeyboardControls({
+ * const { annotationStore, setActiveAnnotationId, playAnnotation } = usePlaybackControls();
+ * const { onKeyDown, tabStopId } = useAnnotationKeyboardControls({
  *   store: annotationStore,
  *   activeAnnotationId,
  *   onActiveAnnotationChange: setActiveAnnotationId,
  *   duration,
  *   linkEndpoints,
+ *   onPlay: playAnnotation,
  * });
+ * <div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown}>
+ *   {annotations.map((a) => (
+ *     <div key={a.id} role="option" data-annotation-id={a.id}
+ *       aria-selected={a.id === activeAnnotationId}
+ *       tabIndex={a.id === tabStopId ? 0 : -1}>{a.lines.join(' ')}</div>
+ *   ))}
+ * </div>
  * ```
  */
 const NO_ANNOTATIONS: readonly AnnotationData[] = Object.freeze([]);
 const NO_BINDINGS: readonly KeyBinding[] = [];
-const leaveAlone = () => {};
 const noSubscription = () => () => {};
 const noAnnotations = () => NO_ANNOTATIONS;
 
@@ -159,8 +185,7 @@ export function useAnnotationKeyboardControls({
   onActiveAnnotationChange,
   duration,
   linkEndpoints,
-  continuousPlay = false,
-  enabled = true,
+  editable = false,
   reservedBindings = NO_BINDINGS,
   shortcuts: shortcutMap,
   getScrollContainers,
@@ -303,31 +328,14 @@ export function useAnnotationKeyboardControls({
     onActiveAnnotationChange(null);
   }, [onActiveAnnotationChange]);
 
-  // Play the currently selected annotation
+  // Play the selected annotation.
   const playActiveAnnotation = useCallback(() => {
     if (activeIndex < 0 || !onPlay) return;
-
-    const annotation = annotations[activeIndex];
-    // If continuous play is off, play just this annotation's duration
-    const playDuration = !continuousPlay ? annotation.end - annotation.start : undefined;
-    onPlay(annotation.start, playDuration);
-  }, [annotations, activeIndex, continuousPlay, onPlay]);
+    onPlay(annotations[activeIndex]);
+  }, [annotations, activeIndex, onPlay]);
 
   // The keys are core's `DEFAULT_ANNOTATION_SHORTCUTS`, the same as
   // <daw-annotation-track keyboard-controls>, with the app's remap applied.
-
-  // The app's combinations go first in the list, bound to nothing: the first
-  // match runs, so a key press of the app's reaches no annotation key and
-  // keeps its default.
-  const reserved = useMemo(
-    (): KeyboardShortcut[] =>
-      reservedBindings.map((binding) => ({
-        ...keyBindingOf(binding),
-        action: leaveAlone,
-        preventDefault: false,
-      })),
-    [reservedBindings]
-  );
 
   const bindings = useMemo(
     () => remapBindings(DEFAULT_ANNOTATION_SHORTCUTS, shortcutMap),
@@ -390,9 +398,142 @@ export function useAnnotationKeyboardControls({
     ]
   );
 
-  // One listener: a key press runs one annotation action.
-  const installed = useMemo(() => [...reserved, ...shortcuts], [reserved, shortcuts]);
-  useKeyboardShortcuts({ shortcuts: installed, enabled });
+  // The Tab stop: the selected annotation, else the one selected last (still
+  // in the list: Escape keeps focus where it was), else the first. Derived
+  // during render; the last selected id follows the prop during render.
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(activeAnnotationId);
+  if (activeAnnotationId !== null && activeAnnotationId !== lastSelectedId) {
+    setLastSelectedId(activeAnnotationId);
+  }
+  const tabStopIndex = useMemo(() => {
+    if (activeIndex >= 0) return activeIndex;
+    const last =
+      lastSelectedId === null ? -1 : annotations.findIndex((a) => a.id === lastSelectedId);
+    if (last >= 0) return last;
+    return annotations.length > 0 ? 0 : -1;
+  }, [annotations, activeIndex, lastSelectedId]);
+  const tabStopId = tabStopIndex >= 0 ? annotations[tabStopIndex].id : null;
+  const tabStopSelected = tabStopIndex >= 0 && tabStopIndex === activeIndex;
+
+  // A navigation key asks for focus on the item it selects, in the widget it
+  // was pressed in; the focus is given after the commit that draws the item
+  // as the Tab stop. Nothing else moves focus (a click focuses by itself).
+  const focusRequestRef = useRef<{ widget: HTMLElement; id: string } | null>(null);
+  useLayoutEffect(() => {
+    const request = focusRequestRef.current;
+    if (!request || request.id !== tabStopId) return;
+    focusRequestRef.current = null;
+    for (const item of request.widget.querySelectorAll<HTMLElement>('[data-annotation-id]')) {
+      if (item.dataset.annotationId === request.id) {
+        // The hook scrolls the views itself (smoothly, to the centre).
+        item.focus({ preventScroll: true });
+        return;
+      }
+    }
+  }, [tabStopId]);
+
+  const runWidgetAction = useCallback(
+    (action: AnnotationShortcutAction, widget: HTMLElement | null) => {
+      const next = annotationIndexAfter(action, annotations.length, tabStopIndex, tabStopSelected);
+      if (next !== null) {
+        if (!onActiveAnnotationChange) return;
+        const id = annotations[next].id;
+        focusRequestRef.current = widget ? { widget, id } : null;
+        select(id);
+        return;
+      }
+      switch (action) {
+        case 'clearSelection':
+          clearSelection();
+          return;
+        case 'moveStartEarlier':
+          moveStartBoundary(-TIME_DELTA);
+          return;
+        case 'moveStartLater':
+          moveStartBoundary(TIME_DELTA);
+          return;
+        case 'moveEndEarlier':
+          moveEndBoundary(-TIME_DELTA);
+          return;
+        case 'moveEndLater':
+          moveEndBoundary(TIME_DELTA);
+          return;
+        case 'playActive': {
+          // `onPlay` selects it (the provider's `playAnnotation` does);
+          // without one, Enter only selects it.
+          const annotation = annotations[tabStopIndex];
+          if (onPlay) onPlay(annotation);
+          else onActiveAnnotationChange?.(annotation.id);
+          return;
+        }
+      }
+    },
+    [
+      annotations,
+      tabStopIndex,
+      tabStopSelected,
+      onActiveAnnotationChange,
+      onPlay,
+      select,
+      clearSelection,
+      moveStartBoundary,
+      moveEndBoundary,
+    ]
+  );
+
+  // The widget's key handler. The app's shortcuts (`reservedBindings`, a
+  // mounted <KeyboardShortcuts>'s own) and Stop while playing go first; an
+  // Escape that cancelled a drag does nothing else.
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => {
+      const native = 'nativeEvent' in event ? event.nativeEvent : event;
+      if (native.key === 'Escape' && native.defaultPrevented) return;
+      if (takenBeforeAnnotationKeys(native)) return;
+      if (reservedBindings.some((binding) => matchesKeyBinding(native, binding))) return;
+      const action = annotationWidgetAction(native, bindings, {
+        count: annotations.length,
+        index: tabStopIndex,
+        selected: tabStopSelected,
+        editable,
+      });
+      if (action === null) return;
+      if (action !== 'playActive' && action !== 'clearSelection' && !onActiveAnnotationChange) {
+        // Nothing to select with: leave the key alone.
+        if (
+          annotationIndexAfter(action, annotations.length, tabStopIndex, tabStopSelected) !== null
+        )
+          return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      runWidgetAction(
+        action,
+        event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+      );
+    },
+    [
+      reservedBindings,
+      bindings,
+      annotations,
+      tabStopIndex,
+      tabStopSelected,
+      editable,
+      onActiveAnnotationChange,
+      runWidgetAction,
+    ]
+  );
+
+  // Handed out with one identity: it reads the latest handler, written in a
+  // layout effect so a key pressed right after a commit sees that render. A
+  // selection change then gives the widget no new prop.
+  const handleKeyDownRef = useRef(handleKeyDown);
+  useLayoutEffect(() => {
+    handleKeyDownRef.current = handleKeyDown;
+  });
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => handleKeyDownRef.current(event),
+    []
+  );
 
   return {
     moveStartBoundary,
@@ -405,5 +546,7 @@ export function useAnnotationKeyboardControls({
     scrollToAnnotation,
     playActiveAnnotation,
     shortcuts,
+    onKeyDown,
+    tabStopId,
   };
 }

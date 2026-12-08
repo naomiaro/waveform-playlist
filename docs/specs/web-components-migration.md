@@ -297,11 +297,11 @@ editor.armedTrackIds.forEach((id) => {
 
 > Annotation elements shipped under epic #455. `parseAeneas`/`serializeAeneas` remain React-only in `@waveform-playlist/annotations` — the dawcore elements consume `<daw-annotation>` light-DOM children directly, not those parsers. Hosting `<daw-annotation-track>`/`<daw-annotation>` children inside `<daw-player>` is still open (#477); today they're documented under `<daw-editor>`.
 
-| Element                  | Package    | Responsibilities                                                                                                                                                                                                     |
-| ------------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<daw-annotation-track>` | components | Timeline row containing draggable annotation boxes. Owns its annotations in a store (#983). Children are `<daw-annotation>` elements that declare them. Attributes: `editable`, `link-endpoints`, `continuous-play`, `keyboard-controls`, `box-label`, `name`, `height`.       |
-| `<daw-annotation>`       | components | Declares one annotation: `start`, `end` (seconds) attributes, optional `start-tick`, `end-tick` (musical position) attributes, `id`, and text content, none of which the library writes. Drawn as a box in the track from the track's store. The track keeps its annotations in time order (by start tick in a tick-based track); their times are below 2^22 seconds, they are all of one kind, and none may overlap or end before it starts: a child or a set that would break a rule is refused with a warning.    |
-| `<daw-annotation-list>`  | components | Scrollable text panel. Links to a `<daw-annotation-track>` via `for` attribute and reads its store — no duplicate data. `time-display` (`'time'` default \| `'bars'`) switches the times column between clock times and bar.beat ranges. |
+| Element                  | Package    | Responsibilities                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<daw-annotation-track>` | components | Timeline row containing draggable annotation boxes. Owns its annotations in a store (#983). Children are `<daw-annotation>` elements that declare them. Attributes: `editable`, `link-endpoints`, `continuous-play`, `box-label`, `name`, `height`. Its lane is a `listbox` of `option`s.                                                                                                                                                                                                                         |
+| `<daw-annotation>`       | components | Declares one annotation: `start`, `end` (seconds) attributes, optional `start-tick`, `end-tick` (musical position) attributes, `id`, and text content, none of which the library writes. Drawn as a box in the track from the track's store. The track keeps its annotations in time order (by start tick in a tick-based track); their times are below 2^22 seconds, they are all of one kind, and none may overlap or end before it starts: a child or a set that would break a rule is refused with a warning. |
+| `<daw-annotation-list>`  | components | Scrollable text panel. Links to a `<daw-annotation-track>` via `for` attribute and reads its store — no duplicate data. `time-display` (`'time'` default \| `'bars'`) switches the times column between clock times and bar.beat ranges. A `grid`: one `row` and one `gridcell` per annotation.                                                                                                                                                                                                                   |
 
 ```html
 <!-- Annotations: declared once, one store in the track, dual view -->
@@ -656,13 +656,12 @@ Fetch and decode are done once per source, by two owners:
 editable           Boolean   false    Allow drag/resize of annotation boxes
 link-endpoints     Boolean   false    Snap adjacent annotation boundaries together
 continuous-play    Boolean   false    Auto-advance playback through annotations
-keyboard-controls  Boolean   false    Enable keyboard navigation and boundary editing
 box-label          String    'text'   Lane box label mode: 'text' | 'id' | 'none'
 name               String    ''       Display label for the editor's controls-column lane row
 height             Number    32       Lane height in whole pixels, read as <canvas height> (the default is not written until a set)
 ```
 
-`editable`, `link-endpoints`, and `continuous-play` map directly to `AnnotationListOptions` from `@waveform-playlist/core`. `keyboard-controls` enables keyboard shortcuts for annotation navigation and boundary editing (see [Keyboard Shortcuts](#keyboard-shortcuts)). `box-label` only affects the timeline lane's box text — `'text'` shows the annotation's text lines joined with spaces (default), `'id'` shows the annotation's id, or a 1-based position when the id is a generated one, `'none'` renders bare region bars; `<daw-annotation-list>` always shows full text regardless of this setting. `name` mirrors `<daw-track name>` — an empty string (default) renders a blank spacer so setting it is opt-in and doesn't shift layout. `height` is the lane's height in pixels, also the height of its controls-column row; each lane has its own, and the beats grid starts below their sum. It follows `<canvas height>`: the text is read by HTML's integer rules (`"40px"` is 40, `"12.5"` is 12), a number set from JavaScript is cut to whole pixels, a value that gives no whole pixels from 1 to 2147483647 draws 32 (and warns once per element), the property reports the height drawn and the attribute keeps the page's text; every property set writes the drawn value to the attribute. Removing the attribute goes back to 32, and the default is not written onto the markup until a set (Lit's `useDefault`). A change to `height`, `name`, `box-label` or `editable` after the track connected redraws the lane and its controls-column row (#975).
+The annotation keys always work, while focus is in the track's lane or in a `<daw-annotation-list>` of it (see [Annotation Keyboard Controls](#annotation-keyboard-controls)). `box-label` only affects the timeline lane's box text — `'text'` shows the annotation's text lines joined with spaces (default), `'id'` shows the annotation's id, or a 1-based position when the id is a generated one, `'none'` renders bare region bars; `<daw-annotation-list>` always shows full text regardless of this setting. `name` mirrors `<daw-track name>` — an empty string (default) renders a blank spacer so setting it is opt-in and doesn't shift layout. `height` is the lane's height in pixels, also the height of its controls-column row; each lane has its own, and the beats grid starts below their sum. It follows `<canvas height>`: the text is read by HTML's integer rules (`"40px"` is 40, `"12.5"` is 12), a number set from JavaScript is cut to whole pixels, a value that gives no whole pixels from 1 to 2147483647 draws 32 (and warns once per element), the property reports the height drawn and the attribute keeps the page's text; every property set writes the drawn value to the attribute. Removing the attribute goes back to 32, and the default is not written onto the markup until a set (Lit's `useDefault`). A change to `height`, `name`, `box-label` or `editable` after the track connected redraws the lane and its controls-column row (#975).
 
 **Properties (JS only):**
 
@@ -687,9 +686,9 @@ annotationTrack.moveStartBoundary(deltaMs: number): void
 annotationTrack.moveEndBoundary(deltaMs: number): void
 ```
 
-**Navigation with no active selection:** `selectNext()` with no `activeAnnotationId` selects the FIRST annotation (not the second); `selectPrevious()` with no selection selects the LAST annotation. Both wrap normally (last→first, first→last) once a selection exists. This lets `ArrowDown`/`ArrowRight` and `ArrowUp`/`ArrowLeft` behave symmetrically as "enter the list from either end" on first press.
+**Navigation with no active selection:** `selectNext()` with no `activeAnnotationId` selects the FIRST annotation (not the second); `selectPrevious()` with no selection selects the LAST annotation. Both wrap normally (last→first, first→last) once a selection exists. The keys of the widgets move from the focused annotation instead (core's `annotationIndexAfter`): with nothing selected focus is on the first box or row, so `ArrowDown` there selects the second, as focus moves in a listbox.
 
-**Capture-phase keyboard priority:** each `<daw-annotation-track keyboard-controls>` registers its keydown listener on `document` in the **capture** phase (`addEventListener('keydown', handler, true)`), which runs before `<daw-keyboard-shortcuts>`' bubble-phase listener regardless of DOM position. A consumed key calls `e.stopImmediatePropagation()` (not `stopPropagation()`) — this is required because multiple annotation tracks each register their own capture listener on the same `document` node, and `stopPropagation()` does not stop sibling listeners on that node, only `stopImmediatePropagation()` does. The practical effect: when two or more `<daw-annotation-track keyboard-controls>` elements are present, a consumed key acts on exactly the **first-registered track (DOM connection order)** — not every track, and not the "closest" or "focused" one. Before consuming a key the track asks the connected `<daw-keyboard-shortcuts>` elements whether one takes it first: a custom shortcut on the combination, or the Stop key of the `playback` preset while its editor is playing (so the first Escape of a playing editor stops it). Keys the track doesn't consume (those, `Escape` with no selection, boundary-edit keys when not `editable` or nothing selected) fall through both to sibling annotation tracks and to `<daw-keyboard-shortcuts>`.
+**The keys belong to the widgets (#723):** the track listens for no key. Its lane in the editor and each `<daw-annotation-list>` of it handle a key pressed on one of their boxes or cells and hand it to the track, which runs core's `annotationWidgetAction` for the annotation that has focus. A key pressed elsewhere is not an annotation key. Before taking a key the track asks core's page-wide registry of `<daw-keyboard-shortcuts>` checks (`takenBeforeAnnotationKeys`) whether one takes it first: a custom shortcut on the combination, or the Stop key of the `playback` preset while its editor is playing (so the first Escape of a playing editor stops it). A key it takes is prevented and stopped (the widget is in the shadow tree, below `<daw-keyboard-shortcuts>`' `document` listener). Keys it does not take (those, `Escape` with no selection, boundary keys when not `editable` or nothing selected) go on to `<daw-keyboard-shortcuts>`.
 
 **Beats-mode variable-tempo limitation (seconds-based annotations only):** a **seconds-based** annotation (no `start-tick`/`end-tick`) positions its lane box with `left = floor(start_seconds * sampleRate / spp)` — using the same `spp` (`_renderSpp`) the beats grid uses. Clip positions in beats mode instead derive pixels from `startTick / ticksPerPixel` directly. Under a **fixed** tempo the two mappings agree, but under **variable tempo** (consumer-supplied `secondsToTicks`/`ticksToSeconds` callbacks with tempo changes), a seconds-based annotation's box drifts out of alignment with the tick-positioned clips and grid. A **tick-based** annotation (both `start-tick` and `end-tick` set) does not have this limitation: its lane box uses the same clip-identical tick math as clips (`round(tick / ticksPerPixel)`), so it stays pixel-exact under variable tempo. Give drifting annotations first-class tick positions (`start-tick`/`end-tick`) to eliminate the limitation.
 
@@ -1413,7 +1412,7 @@ Velocity maps to opacity (0.3 → 1.0); in forced colours every note is `CanvasT
 
 ## Keyboard Shortcuts
 
-Keyboard shortcuts are opt-in via two mechanisms: `<daw-keyboard-shortcuts>` for editor-level shortcuts, and `keyboard-controls` attribute on `<daw-annotation-track>` for annotation shortcuts.
+Editor-level shortcuts are opt-in with `<daw-keyboard-shortcuts>`. The annotation keys need no opt-in: they act while focus is in an annotation lane or list.
 
 ### `<daw-keyboard-shortcuts>` Element
 
@@ -1523,14 +1522,14 @@ shortcuts.playbackShortcuts = null;
 - First match wins
 - An action that throws is caught and reported with `daw-error` (`{ operation: 'keyboard-shortcut', key, error }`)
 
-**Priority rule:** When both `<daw-keyboard-shortcuts>` and `<daw-annotation-track keyboard-controls>` are active, annotation shortcuts run first — the annotation track's `keydown` listener registers on `document` in the **capture** phase, ahead of `<daw-keyboard-shortcuts>`' bubble-phase listener. If an annotation is selected and the key matches an annotation action, the event is consumed via `stopImmediatePropagation()` (also blocks sibling annotation-track capture listeners — see [multi-track arbitration](#daw-annotation-track-api)). Otherwise it falls through to editor-level shortcuts. This means `Escape` clears the annotation selection first; pressing `Escape` again (with no selection) stops playback.
+**Priority rule:** `<daw-keyboard-shortcuts>`' custom shortcuts, and its Stop while the editor plays, come before the annotation keys. Otherwise, with focus in an annotation lane or list, a key that is an annotation action there is taken by the widget and does not reach `<daw-keyboard-shortcuts>`; any other key does. So `Escape` in a widget stops a playing editor, then (stopped) clears the selection, then (nothing selected) is Stop's; `Escape` anywhere else is Stop only.
 
 ### Annotation Keyboard Controls
 
-Enabled via `keyboard-controls` attribute on `<daw-annotation-track>`. Shortcuts are scoped to the annotation track that owns them — multiple annotation tracks can each have independent keyboard controls.
+Always on, and only while focus is in one of the track's two widgets (#723): its lane in the editor (`role="listbox"`, `aria-orientation="horizontal"`, each box `role="option"` with `aria-selected` and a name of its shown label and time range) or a `<daw-annotation-list>` of it (`role="grid"`, one `role="row"` per annotation holding one `role="gridcell"` with `aria-selected`). Both are named by the track's `name`, else `Annotations`. Each widget is one Tab stop (roving tabindex: the selected annotation, else the first); a navigation key moves the selection and focus with it, in that widget only, and the other widget's Tab stop follows without focus. A press on a box or a click on a row focuses it. The edge handles are not focusable. In the list the text of an `editable` row is out of the Tab order: F2 on the cell moves focus into it (an edit), Enter commits and Escape cancels, both returning focus to the cell. Each track's widgets act on that track only.
 
 ```html
-<daw-annotation-track id="lyrics" editable link-endpoints keyboard-controls>
+<daw-annotation-track id="lyrics" editable link-endpoints>
   <daw-annotation start="0.0" end="2.5">First line</daw-annotation>
   <daw-annotation start="2.5" end="5.1">Second line</daw-annotation>
 </daw-annotation-track>
@@ -1545,18 +1544,18 @@ annotationTrack.annotationShortcuts: AnnotationShortcutMap | null  // Key remapp
 
 **Default key bindings:**
 
-| Action             | Default Key                | Description              |
-| ------------------ | -------------------------- | ------------------------ |
-| `selectPrevious`   | `ArrowUp` / `ArrowLeft`    | Select previous (wraps)  |
-| `selectNext`       | `ArrowDown` / `ArrowRight` | Select next (wraps)      |
-| `selectFirst`      | `Home`                     | Select first             |
-| `selectLast`       | `End`                      | Select last              |
+| Action             | Default Key                | Description                                                                            |
+| ------------------ | -------------------------- | -------------------------------------------------------------------------------------- |
+| `selectPrevious`   | `ArrowUp` / `ArrowLeft`    | Select previous (wraps)                                                                |
+| `selectNext`       | `ArrowDown` / `ArrowRight` | Select next (wraps)                                                                    |
+| `selectFirst`      | `Home`                     | Select first                                                                           |
+| `selectLast`       | `End`                      | Select last                                                                            |
 | `clearSelection`   | `Escape`                   | Deselect (while playing, with `<daw-keyboard-shortcuts playback>`: Stop takes the key) |
-| `moveStartEarlier` | `[`                        | Start −10ms              |
-| `moveStartLater`   | `]`                        | Start +10ms              |
-| `moveEndEarlier`   | `{` (Shift+[)              | End −10ms                |
-| `moveEndLater`     | `}` (Shift+])              | End +10ms                |
-| `playActive`       | `Enter`                    | Play selected annotation |
+| `moveStartEarlier` | `[`                        | Start −10ms                                                                            |
+| `moveStartLater`   | `]`                        | Start +10ms                                                                            |
+| `moveEndEarlier`   | `{` (Shift+[)              | End −10ms                                                                              |
+| `moveEndLater`     | `}` (Shift+])              | End +10ms                                                                              |
+| `playActive`       | `Enter`                    | Select the focused annotation and play it                                              |
 
 **Remapping:**
 
@@ -1602,9 +1601,9 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 - Respects `link-endpoints` — a moved edge moves the touching edge of its neighbour, and stops where that neighbour reaches its minimum duration; without it (and for a neighbour that does not touch), a neighbour's edge is a hard stop. Annotations further along never move (#748)
 - Boundary constraints: minimum 0.1s duration for seconds-based annotations, no end bound but the limit of an annotation's times (the timeline has none, #851; a seconds-based end stops at the last time below 2^22 s, #1141), so annotations may extend past the audio. In temporal mode (not beats mode) the timeline width also extends to cover the furthest annotation end, keeping such annotations reachable/scrollable. Tick-based annotations use a tick-space minimum duration instead: `max(1, round(ppqn / 32))` ticks (a 128th note, floored at 1 tick so it's never zero even at very low PPQN) — boundary math runs entirely in tick space (`ANNOTATION_LINK_THRESHOLD_TICKS` link threshold) so edits stay tempo-independent.
 - With `snapTo` set to a snap value other than `'off'`, in either scale mode, dragging an annotation's boundary snaps the target position before applying boundary/link math — same snap behavior as clip drag: a seconds-based annotation's edge in seconds, a tick-based annotation's edge in ticks (a time value snaps the edge's time and converts it back; the boundary merge then rounds to a whole tick). Non-drag boundary edits (`moveStartBoundary`/`moveEndBoundary`) never snap.
-- Navigation shortcuts always active; boundary editing requires `editable` attribute
+- Navigation keys always work in a widget; boundary keys require the `editable` attribute and a selection
 - `selectNext`/`selectPrevious` with no active selection jump to the first/last annotation respectively rather than a no-op (see [Navigation with no active selection](#daw-annotation-track-api))
-- Multiple `keyboard-controls` tracks: a consumed key acts on the first-registered track only (capture-phase `stopImmediatePropagation` — see [Capture-phase keyboard priority](#daw-annotation-track-api))
+- Several tracks: a key acts on the track whose lane or list has focus
 - In `scale-mode="beats"` with variable tempo, annotation-box positions can drift from tick-positioned clips/grid (see [Beats-mode variable-tempo limitation](#daw-annotation-track-api))
 
 ---
@@ -2007,9 +2006,11 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 **`<daw-annotation-track>` / `<daw-annotation>`:**
 
-- Track: `role="list"`, annotations: `role="listitem"`
-- `aria-label` from text content and time range (e.g., "First line, 0.0 to 2.5 seconds")
-- Selection state: not `aria-selected`, which WAI-ARIA does not allow on `role="listitem"`; #723 decided the selectable annotation widget, and its roles are left to that widget's design
+- Lane: `role="listbox"` with `aria-orientation="horizontal"`, named by the track's `name` (else `Annotations`); boxes: `role="option"` with `aria-selected`, roving tabindex
+- A box's `aria-label` is the label it shows (`box-label`) and its time range (core's `annotationBoxName`: `First line 0:00.000–0:02.500`; the range alone for an empty label)
+- `<daw-annotation-list>`: `role="grid"`, one `role="row"` per annotation holding one `role="gridcell"` (the Tab stop, `aria-selected`); the text field leaves the Tab order until F2
+- The edge handles have no role and no Tab stop: the boundary keys are their keyboard way
+- A focused box or cell has an outline ring (forced colours: core's `FORCED_SYSTEM_COLORS.focusRing`)
 - `aria-current="true"` on the lane box and on the `<daw-annotation-list>` row of the annotation the playhead is in while playing (the elements that carry the `playing` class); kept on pause, removed on stop. The selection and the playing annotation are separate: playback never changes `activeAnnotationId`
 
 ### Keyboard Navigation
@@ -2024,7 +2025,7 @@ Arrow keys navigate between tracks when the editor has focus. Standard Tab order
 | `Shift+Tab` | Move focus backwards                                             |
 | `Enter`     | Select focused track                                             |
 
-**Note:** `Space` is reserved for play/pause (via `<daw-keyboard-shortcuts playback>`), not track selection. ArrowUp/Down for track navigation only applies when no `<daw-annotation-track keyboard-controls>` has an active selection — annotation shortcuts take priority per the [Keyboard Shortcuts](#keyboard-shortcuts) priority rule.
+**Note:** `Space` is reserved for play/pause (via `<daw-keyboard-shortcuts playback>`), not track selection. ArrowUp/Down for track navigation would not apply while focus is in an annotation lane or list: there the arrows are annotation keys (#723).
 
 **Focus order within a track:**
 
@@ -2527,7 +2528,7 @@ The React packages are **not** being replaced — both surfaces coexist (see Pac
 | `SpectrogramProvider` (React context)              | `render-mode="spectrogram"` attribute + `spectrogramConfig` property          |
 | `loadMidiTracks()` function                        | `editor.loadMidi()` method                                                    |
 | `<KeyboardShortcuts>` (React component)            | `<daw-keyboard-shortcuts>` element                                            |
-| `useAnnotationKeyboardControls()` hook             | `<daw-annotation-track keyboard-controls>` attribute                          |
+| `useAnnotationKeyboardControls()` hook             | the lane and `<daw-annotation-list>` handle their own keys                    |
 | `arrangement.addTrack(audioTrack({ src: file }), { undoable: true })`  | `editor.loadFiles()` method + `file-drop` attribute                           |
 | `useUndoRedo()` hook                               | `editor.undo()` / `editor.redo()`, `editor.canUndo` / `canRedo` + `<daw-undo-button>` / `<daw-redo-button>` (not implemented, #466) |
 | `MediaElementProvider` (React context)     | `<daw-player>` element                                                        |

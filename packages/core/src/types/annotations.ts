@@ -1,7 +1,6 @@
 /**
  * Shared annotation types used across waveform-playlist packages
  */
-import type { AnnotationShortcutMap } from '../annotations/shortcuts';
 
 /**
  * Base annotation data structure
@@ -25,31 +24,6 @@ export interface AnnotationFormat {
   name: string;
   parse: (data: unknown) => AnnotationData[];
   serialize: (annotations: readonly AnnotationData[]) => unknown;
-}
-
-/**
- * Options for annotation list behavior
- */
-export interface AnnotationListOptions {
-  editable?: boolean;
-  linkEndpoints?: boolean;
-  isContinuousPlay?: boolean;
-  /**
-   * Other keys for the annotation actions, one binding per action
-   * (`{ moveStartEarlier: { key: ',' } }`), read by the lane and the list
-   * alike. A remapped action has that binding in place of its default keys.
-   */
-  shortcuts?: AnnotationShortcutMap | null;
-}
-
-/**
- * Event handlers for annotation operations
- */
-export interface AnnotationEventMap {
-  'annotation-select': (annotation: AnnotationData) => void;
-  'annotation-update': (annotation: AnnotationData) => void;
-  'annotation-delete': (id: string) => void;
-  'annotation-create': (annotation: AnnotationData) => void;
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   useTimeline,
   useTrackReorderPreview,
   useEditorControls,
+  useAnnotationEdgeEnd,
 } from '../contexts/providerContexts';
 import {
   applyTrackOrderPreview,
@@ -275,12 +276,13 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
   // The frame, with the multitrack extras of the selection drag: a press
   // selects the row under the pointer, and a click while stopped moves the
   // cursor only (the selection the press collapsed stays).
+  const annotationEdgeEnd = useAnnotationEdgeEnd();
   const frame = useWaveformFrame({
     className,
     viewOptions,
     parts,
     displayDuration,
-    annotationEdgeEnd: Infinity,
+    annotationEdgeEnd,
     rows,
     waveformState: isReady ? 'ready' : 'loading',
     controlsWidth: parts.controlsWidth,

@@ -30,6 +30,19 @@ export interface AnnotationTextIntegrationProps {
   /** Where the list's edits are written: the provider's annotation store. */
   store?: AnnotationStore;
   renderAnnotationItem?: (props: RenderAnnotationItemProps) => React.ReactNode;
+  /**
+   * The list is a grid (#723): put these on the element that holds the rows;
+   * its `onKeyDown` gets the keys pressed on a row (not in a row's field).
+   * Each row is a `row` holding one `gridcell`, the element that takes focus,
+   * with `aria-selected` and `data-annotation-id`.
+   */
+  gridProps?: {
+    role: 'grid';
+    'aria-label': string;
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+  };
+  /** The annotation whose row is the list's Tab stop (`tabIndex` 0; the others -1). */
+  tabStopId?: string | null;
 }
 
 /**
@@ -49,6 +62,26 @@ export interface AnnotationBoxIntegrationProps {
   isPlaying?: boolean;
   onClick?: () => void;
   editable?: boolean;
+  /**
+   * The box is an `option` of the lane's listbox (#723): `0` on the box that
+   * is the lane's Tab stop, `-1` on the others. Put it, with
+   * `role="option"`, `aria-selected={isActive}` and
+   * `data-annotation-id={annotationId}`, on the element that takes focus.
+   */
+  tabIndex?: 0 | -1;
+  /** The box's accessible name (`aria-label`): its label and its time range. */
+  accessibleName?: string;
+}
+
+/**
+ * What makes the lane a listbox (#723). Spread it onto the element that
+ * holds the boxes; its `onKeyDown` handles the lane's keys.
+ */
+export interface AnnotationLaneWidgetProps {
+  role: 'listbox';
+  'aria-orientation': 'horizontal';
+  'aria-label': string;
+  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
 }
 
 /**
@@ -59,6 +92,8 @@ export interface AnnotationBoxesWrapperIntegrationProps {
   children?: React.ReactNode;
   height?: number;
   width?: number;
+  /** Spread onto the element that holds the boxes (see `AnnotationLaneWidgetProps`). */
+  widgetProps?: AnnotationLaneWidgetProps;
 }
 
 /**

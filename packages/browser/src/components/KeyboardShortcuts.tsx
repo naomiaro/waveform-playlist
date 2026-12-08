@@ -1,13 +1,14 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import {
   DEFAULT_PLAYBACK_SHORTCUTS,
   DEFAULT_SPLITTING_SHORTCUTS,
   bindShortcuts,
+  matchesKeyBinding,
+  registerShortcutsFirst,
   remapBindings,
   remapUndoBindings,
 } from '@waveform-playlist/core';
 import type {
-  AnnotationShortcutMap,
   KeyboardShortcut,
   PlaybackShortcutMap,
   SplittingShortcutMap,
@@ -15,29 +16,27 @@ import type {
 } from '@waveform-playlist/core';
 import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
-import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
-import {
-  useActiveAnnotation,
-  useIsPlaying,
-  useAnnotationOptions,
-  usePlaybackControls,
-  useEditorControls,
-} from '../contexts/providerContexts';
+import { useIsPlaying, useEditorControlsOptional } from '../contexts/providerContexts';
 
 export interface KeyboardShortcutsProps {
   /** Enable default playback shortcuts (Space, Escape, 0). Defaults to false. */
   playback?: boolean;
-  /** Enable clip splitting shortcut ('s' key). Defaults to false. */
+  /**
+   * Enable clip splitting shortcut ('s' key). Defaults to false. Under
+   * `MediaElementProvider`, which has no clips to split, it does nothing.
+   */
   clipSplitting?: boolean;
-  /** Enable annotation keyboard controls (arrow nav, boundary editing). Defaults to false. */
-  annotations?: boolean;
-  /** Enable undo/redo shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). Defaults to false. */
+  /**
+   * Enable undo/redo shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). Defaults to
+   * false. Under `MediaElementProvider`, which has no edit history, it does
+   * nothing.
+   */
   undo?: boolean;
   /**
    * The app's own shortcuts. They are matched before the built-in ones, so one
-   * on a built-in's key combination runs in its place, the annotation keys
-   * included.
+   * on a built-in's key combination runs in its place, the annotation keys of
+   * a focused lane or list included.
    */
   additionalShortcuts?: KeyboardShortcut[];
   /**
@@ -54,15 +53,43 @@ export interface KeyboardShortcutsProps {
    * one.
    */
   undoShortcuts?: UndoShortcutMap | null;
-  /** `{ moveStartEarlier: { key: ',' } }`. */
-  annotationShortcuts?: AnnotationShortcutMap | null;
 }
 
 const NO_SHORTCUTS: KeyboardShortcut[] = [];
 
+interface EditingActions {
+  splitClipAtPlayhead: () => void;
+  undo: () => void;
+  redo: () => void;
+}
+
 /**
- * Self-closing component that sets up keyboard shortcuts for the playlist.
- * Must be rendered inside a WebAudioProvider.
+ * The multitrack editor's actions for the splitting and undo keys, rendered
+ * only under `WebAudioProvider` (its hooks throw under the other provider).
+ * It writes them into the parent's ref; the keys call through the ref.
+ */
+const EditingActionsSource: React.FC<{
+  actionsRef: React.RefObject<EditingActions | null>;
+  undo: () => void;
+  redo: () => void;
+}> = ({ actionsRef, undo, redo }) => {
+  const { splitClipAtPlayhead } = useClipSplitting();
+  useLayoutEffect(() => {
+    actionsRef.current = { splitClipAtPlayhead, undo, redo };
+  });
+  useLayoutEffect(
+    () => () => {
+      actionsRef.current = null;
+    },
+    [actionsRef]
+  );
+  return null;
+};
+
+/**
+ * Self-closing component that sets up keyboard shortcuts for the playlist,
+ * under either provider. The annotation keys are not here: they belong to the
+ * annotation lane and list, and act while one of them has focus.
  *
  * @example
  * ```tsx
@@ -75,66 +102,33 @@ const NO_SHORTCUTS: KeyboardShortcut[] = [];
 export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   playback = false,
   clipSplitting = false,
-  annotations = false,
   undo: undoEnabled = false,
   additionalShortcuts = NO_SHORTCUTS,
   playbackShortcuts,
   splittingShortcuts,
   undoShortcuts,
-  annotationShortcuts,
 }) => {
-  const { linkEndpoints, continuousPlay } = useAnnotationOptions();
-  const { activeAnnotationId } = useActiveAnnotation();
-  const { annotationStore, setActiveAnnotationId, getScrollContainers, playAnnotation } =
-    usePlaybackControls();
-  const { undo, redo } = useEditorControls();
-
-  const { splitClipAtPlayhead } = useClipSplitting();
+  const editorControls = useEditorControlsOptional();
+  const editingActionsRef = useRef<EditingActions | null>(null);
 
   const { isPlaying } = useIsPlaying();
   const { togglePlayPause, stopPlayback, rewindToStart } = usePlaybackShortcuts({
     enabled: false,
   });
 
-  // Enter plays the selected annotation the way a click on it does
-  // (`playAnnotation`): with continuous play off the play ends with that
-  // annotation and the cursor returns to its start.
-  const playSelectedAnnotation = useCallback(() => {
-    const selected = annotationStore
-      ?.getAnnotations()
-      .find((annotation) => annotation.id === activeAnnotationId);
-    if (selected) playAnnotation(selected);
-  }, [annotationStore, activeAnnotationId, playAnnotation]);
-
-  // The annotation keys that apply now (not installed by the hook: they go
-  // into the one list below).
-  const { shortcuts: annotationKeys } = useAnnotationKeyboardControls({
-    store: annotationStore,
-    activeAnnotationId,
-    onActiveAnnotationChange: setActiveAnnotationId,
-    // The multitrack timeline has no end (#851).
-    duration: Infinity,
-    linkEndpoints,
-    continuousPlay,
-    getScrollContainers,
-    onPlay: playSelectedAnnotation,
-    enabled: false,
-    shortcuts: annotationShortcuts,
-  });
+  const splitAtPlayhead = useCallback(() => {
+    editingActionsRef.current?.splitClipAtPlayhead();
+  }, []);
+  const undo = useCallback(() => editingActionsRef.current?.undo(), []);
+  const redo = useCallback(() => editingActionsRef.current?.redo(), []);
 
   // One list, so a key press runs one action: the first match. The order is
-  // <daw-editor>'s: the app's shortcuts, an annotation key that applies, then
-  // playback, splitting and undo, with core's bindings.
-  //
-  // Stop goes before the annotation keys while playing (maintainer): the
-  // first Escape of a playing editor stops it and keeps the selection, the
-  // next one, stopped, deselects. As in <daw-editor>.
+  // <daw-editor>'s: the app's shortcuts, Stop while playing, then playback,
+  // splitting and undo, with core's bindings.
   const playbackBindings = remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts);
   const stop = { action: stopPlayback, description: 'Stop' };
   const shortcuts: KeyboardShortcut[] = [
     ...additionalShortcuts,
-    ...(playback && isPlaying ? bindShortcuts(playbackBindings, { stop }) : []),
-    ...(annotations ? annotationKeys : []),
     ...(playback
       ? bindShortcuts(playbackBindings, {
           playPause: { action: togglePlayPause, description: 'Play/Pause' },
@@ -142,12 +136,12 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
           rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
         })
       : []),
-    ...(clipSplitting
+    ...(clipSplitting && editorControls
       ? bindShortcuts(remapBindings(DEFAULT_SPLITTING_SHORTCUTS, splittingShortcuts), {
-          splitAtPlayhead: { action: splitClipAtPlayhead, description: 'Split clip at playhead' },
+          splitAtPlayhead: { action: splitAtPlayhead, description: 'Split clip at playhead' },
         })
       : []),
-    ...(undoEnabled
+    ...(undoEnabled && editorControls
       ? bindShortcuts(remapUndoBindings(undoShortcuts), {
           undo: { action: undo, description: 'Undo' },
           redo: { action: redo, description: 'Redo' },
@@ -156,5 +150,26 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   ];
   useKeyboardShortcuts({ shortcuts });
 
-  return null;
+  // A focused annotation lane or list asks before it acts on a key: the
+  // app's shortcuts go first, and so does Stop while playing (maintainer):
+  // the first Escape of a playing editor stops it and keeps the selection,
+  // the next one, stopped, deselects. As in <daw-editor>.
+  const takesFirstRef = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  useLayoutEffect(() => {
+    takesFirstRef.current = (event) =>
+      additionalShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut)) ||
+      (playback &&
+        isPlaying &&
+        playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
+  });
+  useLayoutEffect(() => registerShortcutsFirst((event) => takesFirstRef.current(event)), []);
+
+  if (!editorControls) return null;
+  return (
+    <EditingActionsSource
+      actionsRef={editingActionsRef}
+      undo={editorControls.undo}
+      redo={editorControls.redo}
+    />
+  );
 };

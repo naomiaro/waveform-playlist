@@ -183,6 +183,12 @@ export class TrackAnnotations extends TrackFlush {
     this.selection.select(value, this.list());
   }
 
+  /** The selected id, else the last one selected (the widgets' Tab stop, #723). */
+  get lastSelectedId(): string | null {
+    this.flush();
+    return this.selection.lastSelected;
+  }
+
   /**
    * The values a request on `el` would change here, read WITHOUT a flush (a number set
    * does not flush): the linked annotation, or the stash it waits with.

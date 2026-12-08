@@ -4,7 +4,18 @@ import { dispatchSelect } from './track-events';
 import { copyAnnotation } from './track-patch';
 
 export class TrackSelection {
-  private id: string | null = null;
+  private selectedId: string | null = null;
+  /** The last id that was selected: the widgets' Tab stop after a deselect (#723). */
+  private lastId: string | null = null;
+
+  private get id(): string | null {
+    return this.selectedId;
+  }
+
+  private set id(value: string | null) {
+    this.selectedId = value;
+    if (value !== null) this.lastId = value;
+  }
 
   constructor(
     private readonly host: Element,
@@ -13,6 +24,11 @@ export class TrackSelection {
 
   get current(): string | null {
     return this.id;
+  }
+
+  /** The selected id, else the last one selected (it may have left the list since). */
+  get lastSelected(): string | null {
+    return this.selectedId ?? this.lastId;
   }
 
   /** The page's set, checked against `list` (already flushed by the caller). */

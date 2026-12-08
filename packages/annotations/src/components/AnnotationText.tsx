@@ -1,7 +1,10 @@
-import React, { FunctionComponent, useCallback, useRef, useEffect } from 'react';
+import React, { FunctionComponent, useCallback, useRef, useEffect, useState } from 'react';
 import { runAnnotationAction } from '../utils/runAnnotationAction';
 import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
   annotationProblemMessage,
+  annotationRowKey,
   changedTickBasedAnnotation,
   formatAnnotationTime,
   updateAnnotationsIfValid,
@@ -73,9 +76,32 @@ const AnnotationItem = styled.div<{ $isActive?: boolean; $isPlaying?: boolean }>
       props.$isActive ? activeColor(props) : props.theme?.borderColor || '#ddd'};
   }
 
+  /* The list's focused row (#723): an outline, which forced colours keep. */
   &:focus-visible {
-    outline: 2px solid ${activeColor};
-    outline-offset: 2px;
+    outline: 2px solid ${(props) => props.theme?.textColor || '#333'};
+    /* Inside the row: the list scrolls, and clips a ring drawn outside it. */
+    outline-offset: -2px;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &:focus-visible {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
+  }
+`;
+
+/** A custom row's cell: the focusable part of the row. */
+const CustomCell = styled.div`
+  &:focus-visible {
+    outline: 2px solid ${(props) => props.theme?.textColor || '#333'};
+    /* Inside the row: the list scrolls, and clips a ring drawn outside it. */
+    outline-offset: -2px;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &:focus-visible {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 `;
 
@@ -195,8 +221,21 @@ export interface AnnotationTextProps {
    * Custom render function for annotation items.
    * When provided, completely replaces the default annotation item rendering.
    * Use this to customize the appearance of each annotation in the list.
+   * Give `fieldTabIndex` to each focusable element of the row.
    */
   renderAnnotationItem?: (props: RenderAnnotationItemProps) => React.ReactNode;
+  /**
+   * The list's grid attributes and key handler (#723): `role`,
+   * `aria-label` and `onKeyDown`, which gets the keys pressed on a row.
+   * Without them the rows still take focus, and only F2 and Escape work.
+   */
+  gridProps?: {
+    role: 'grid';
+    'aria-label': string;
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+  };
+  /** The annotation whose row is the list's Tab stop. Default: the first. */
+  tabStopId?: string | null;
 }
 
 const NO_CONTROLS: AnnotationAction[] = [];
@@ -205,10 +244,19 @@ const getIconClass = (classString: string) => {
   return classString.replace(/\./g, ' ');
 };
 
-const blurOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
+/** The row's cell around an element of the row. */
+const cellOf = (element: Element | null): HTMLElement | null =>
+  (element?.closest?.('[role="gridcell"]') as HTMLElement | null) ?? null;
+
+/**
+ * Enter in a field commits it, and Escape leaves it: both give focus back to
+ * the row, whose blur of the field commits the edit.
+ */
+const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    e.currentTarget.blur();
+    e.stopPropagation();
+    cellOf(e.currentTarget)?.focus();
   }
 };
 
@@ -217,6 +265,10 @@ interface AnnotationListItemProps {
   index: number;
   isActive: boolean;
   isPlaying: boolean;
+  /** The row is the list's Tab stop. */
+  isTabStop: boolean;
+  /** `0` once focus has moved into the row (F2), else `-1`. */
+  fieldTabIndex: 0 | -1;
   /** Set on the selected and on the playing item, so the list can scroll to them. */
   itemRef?: React.Ref<HTMLDivElement>;
   editable: boolean;
@@ -240,6 +292,8 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
   index,
   isActive,
   isPlaying,
+  isTabStop,
+  fieldTabIndex,
   itemRef,
   editable,
   controls,
@@ -259,70 +313,91 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
     handleClick();
   };
 
+  // The row's one cell is what takes focus (#723).
+  const cellProps = {
+    role: 'gridcell',
+    tabIndex: isTabStop ? 0 : -1,
+    'aria-selected': isActive,
+    'aria-current': isPlaying ? ('true' as const) : undefined,
+    'data-annotation-id': annotation.id,
+  };
+
   // Use custom render function if provided
   if (renderAnnotationItem) {
     return (
-      <div ref={itemRef} aria-current={isPlaying ? 'true' : undefined}>
-        {renderAnnotationItem({
-          annotation,
-          index,
-          isActive,
-          isPlaying,
-          onClick: handleClick,
-          formatTime: formatAnnotationTime,
-        })}
+      <div role="row">
+        <CustomCell ref={itemRef} {...cellProps}>
+          {renderAnnotationItem({
+            annotation,
+            index,
+            isActive,
+            isPlaying,
+            onClick: handleClick,
+            formatTime: formatAnnotationTime,
+            fieldTabIndex,
+          })}
+        </CustomCell>
       </div>
     );
   }
 
   // Default rendering
   return (
-    <AnnotationItem
-      ref={itemRef}
-      $isActive={isActive}
-      $isPlaying={isPlaying}
-      aria-current={isPlaying ? 'true' : undefined}
-      onClick={handleRowClick}
-    >
-      <AnnotationHeader>
-        <AnnotationInfo>
-          <AnnotationIdLabel
-            $isEditable={editable}
-            contentEditable={editable}
-            suppressContentEditableWarning
-            onBlur={(e) => onIdEdit(index, e.currentTarget.textContent || '', e.currentTarget)}
-            onKeyDown={blurOnEnter}
-          >
-            {annotation.id}
-          </AnnotationIdLabel>
-          <TimeRange>
-            {formatAnnotationTime(annotation.start)} - {formatAnnotationTime(annotation.end)}
-          </TimeRange>
-        </AnnotationInfo>
-        {controls.length > 0 && (
-          <AnnotationControls onClick={(e) => e.stopPropagation()}>
-            {controls.map((control, idx) => (
-              <ControlButton
-                key={idx}
-                title={control.title}
-                onClick={() => onControlClick(control, index)}
-              >
-                {control.text ? control.text : <i className={getIconClass(control.class || '')} />}
-              </ControlButton>
-            ))}
-          </AnnotationControls>
-        )}
-      </AnnotationHeader>
-      <AnnotationTextContent
-        $isEditable={editable}
-        contentEditable={editable}
-        suppressContentEditableWarning
-        onBlur={(e) => onTextEdit(index, e.currentTarget.textContent || '', e.currentTarget)}
-        onKeyDown={blurOnEnter}
+    <div role="row">
+      <AnnotationItem
+        ref={itemRef}
+        {...cellProps}
+        $isActive={isActive}
+        $isPlaying={isPlaying}
+        onClick={handleRowClick}
       >
-        {annotation.lines.join('\n')}
-      </AnnotationTextContent>
-    </AnnotationItem>
+        <AnnotationHeader>
+          <AnnotationInfo>
+            <AnnotationIdLabel
+              $isEditable={editable}
+              contentEditable={editable}
+              suppressContentEditableWarning
+              tabIndex={editable ? fieldTabIndex : undefined}
+              onBlur={(e) => onIdEdit(index, e.currentTarget.textContent || '', e.currentTarget)}
+              onKeyDown={backToRowOnEnter}
+            >
+              {annotation.id}
+            </AnnotationIdLabel>
+            <TimeRange>
+              {formatAnnotationTime(annotation.start)} - {formatAnnotationTime(annotation.end)}
+            </TimeRange>
+          </AnnotationInfo>
+          {controls.length > 0 && (
+            <AnnotationControls onClick={(e) => e.stopPropagation()}>
+              {controls.map((control, idx) => (
+                <ControlButton
+                  key={idx}
+                  title={control.title}
+                  tabIndex={fieldTabIndex}
+                  onClick={() => onControlClick(control, index)}
+                >
+                  {control.text ? (
+                    control.text
+                  ) : (
+                    <i className={getIconClass(control.class || '')} />
+                  )}
+                </ControlButton>
+              ))}
+            </AnnotationControls>
+          )}
+        </AnnotationHeader>
+        <AnnotationTextContent
+          $isEditable={editable}
+          contentEditable={editable}
+          suppressContentEditableWarning
+          tabIndex={editable ? fieldTabIndex : undefined}
+          onBlur={(e) => onTextEdit(index, e.currentTarget.textContent || '', e.currentTarget)}
+          onKeyDown={backToRowOnEnter}
+        >
+          {annotation.lines.join('\n')}
+        </AnnotationTextContent>
+      </AnnotationItem>
+    </div>
   );
 });
 
@@ -340,6 +415,8 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   onAnnotationClick,
   store,
   renderAnnotationItem,
+  gridProps,
+  tabStopId,
 }) => {
   // Nowhere to write: the list is read-only.
   const writable = store !== undefined;
@@ -490,6 +567,55 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
     [store]
   );
 
+  // The row focus is inside (F2, or a click into a field): its fields and
+  // buttons are in the Tab order while it is.
+  const [enteredId, setEnteredId] = useState<string | null>(null);
+
+  const handleFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    const cell = cellOf(target);
+    if (!cell) return;
+    setEnteredId(cell === target ? null : (cell.dataset.annotationId ?? null));
+  }, []);
+
+  const handleBlur = useCallback((event: React.FocusEvent<HTMLElement>) => {
+    const next = event.relatedTarget as Element | null;
+    const leftCell = cellOf(event.target as Element);
+    if (leftCell && (!next || !leftCell.contains(next))) setEnteredId(null);
+  }, []);
+
+  const gridKeyDown = gridProps?.onKeyDown;
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>) => {
+      const target = event.target as HTMLElement;
+      const cell = cellOf(target);
+      if (!cell) return;
+      const inside = cell !== target;
+      const rowKey = annotationRowKey(event.nativeEvent, inside);
+      if (rowKey === 'enter') {
+        const first = cell.querySelector<HTMLElement>('[contenteditable="true"], button');
+        if (!first) return;
+        event.preventDefault();
+        setEnteredId(cell.dataset.annotationId ?? null);
+        first.focus();
+        return;
+      }
+      if (rowKey === 'leave') {
+        event.preventDefault();
+        event.stopPropagation();
+        cell.focus();
+        return;
+      }
+      // A key pressed in a field or on a button of the row is theirs.
+      if (inside) return;
+      gridKeyDown?.(event);
+    },
+    [gridKeyDown]
+  );
+
+  // Without a Tab stop given, the first row is one: the list stays reachable.
+  const shownTabStopId = tabStopId ?? annotations[0]?.id ?? null;
+
   const rowRef = (isActive: boolean, isPlaying: boolean) => {
     if (isActive && isPlaying) return selectedAndPlayingRef;
     if (isActive) return activeAnnotationRef;
@@ -497,7 +623,14 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   };
 
   return (
-    <Container $height={height}>
+    <Container
+      $height={height}
+      role={gridProps?.role ?? 'grid'}
+      aria-label={gridProps?.['aria-label']}
+      onKeyDown={handleKeyDown}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+    >
       {annotations.map((annotation, index) => {
         const isActive = annotation.id === activeAnnotationId;
         const isPlaying = annotation.id === playingAnnotationId;
@@ -508,6 +641,8 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
             index={index}
             isActive={isActive}
             isPlaying={isPlaying}
+            isTabStop={annotation.id === shownTabStopId}
+            fieldTabIndex={annotation.id === enteredId ? 0 : -1}
             itemRef={rowRef(isActive, isPlaying)}
             editable={fieldsEditable}
             controls={shownControls}

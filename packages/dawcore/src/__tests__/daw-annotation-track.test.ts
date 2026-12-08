@@ -499,7 +499,7 @@ describe('<daw-annotation-track>: the store owns the annotations (#983)', () => 
     expect(track.hasAttribute('is-drawn-by-editor')).toBe(false);
   });
 
-  it('an editable change tells the lists through an internal event that does not bubble', async () => {
+  it('an editable or name change tells the lists through an internal event that does not bubble', async () => {
     const onTrack = vi.fn();
     const onDocument = vi.fn();
     track.addEventListener('daw-annotation-track-drawn-change', onTrack);
@@ -509,9 +509,13 @@ describe('<daw-annotation-track>: the store owns the annotations (#983)', () => 
       await track.updateComplete;
       expect(onTrack).toHaveBeenCalledTimes(1);
       expect(onDocument).not.toHaveBeenCalled();
+      // The name is the lists' grid label (#723).
       track.name = 'Sections';
       await track.updateComplete;
-      expect(onTrack).toHaveBeenCalledTimes(1);
+      expect(onTrack).toHaveBeenCalledTimes(2);
+      track.height = 40;
+      await track.updateComplete;
+      expect(onTrack).toHaveBeenCalledTimes(2);
     } finally {
       document.removeEventListener('daw-annotation-track-drawn-change', onDocument);
     }
@@ -524,18 +528,16 @@ describe('<daw-annotation-track>: listeners of a connection (D8, #848)', () => {
     document.body.innerHTML = '';
   });
 
-  it('its listeners go when it disconnects and come back on a reconnect', () => {
+  it('it adds no document listener: its keys come from its widgets (#723)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = document.createElement('daw-annotation-track');
     const onDocument = probeListeners(document);
     document.body.appendChild(el);
-    expect(onDocument.live()).toBe(1);
-    el.remove();
     expect(onDocument.live()).toBe(0);
+    el.remove();
     document.body.appendChild(el);
-    expect(onDocument.live()).toBe(1);
-    el.remove();
     expect(onDocument.live()).toBe(0);
+    el.remove();
   });
 });
 

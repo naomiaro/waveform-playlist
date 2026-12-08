@@ -69,17 +69,24 @@ export function annotationWidgetAction(
 }
 
 /**
- * The index a navigation action moves to among `count` annotations from
- * `index` (-1: none). Next and previous wrap; from none, next goes to the
- * first and previous to the last. `null` with no annotations and for an
- * action that does not navigate.
+ * The index a navigation action moves to among `count` annotations from the
+ * Tab stop at `index` (-1: none). From a `selected` annotation, next and
+ * previous move one and wrap. With nothing selected they select the
+ * annotation at the Tab stop, as the first ArrowDown in a native listbox
+ * with nothing selected selects the focused option; from no Tab stop, next
+ * goes to the first and previous to the last. Home and End go to the first
+ * and the last. `null` with no annotations and for an action that does not
+ * navigate.
  */
 export function annotationIndexAfter(
   action: AnnotationShortcutAction,
   count: number,
-  index: number
+  index: number,
+  selected: boolean
 ): number | null {
   if (count <= 0) return null;
+  const isStep = action === 'selectNext' || action === 'selectPrevious';
+  if (isStep && !selected && index >= 0 && index < count) return index;
   switch (action) {
     case 'selectFirst':
       return 0;

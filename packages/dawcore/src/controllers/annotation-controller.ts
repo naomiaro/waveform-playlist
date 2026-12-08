@@ -1,6 +1,11 @@
 import { html, nothing } from 'lit';
 import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
-import { createAnnotationLookup } from '@waveform-playlist/core';
+import {
+  annotationBoxName,
+  createAnnotationLookup,
+  readableText,
+  DEFAULT_ANNOTATION_WIDGET_LABEL,
+} from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawTimeUpdateDetail } from '../events';
@@ -268,6 +273,32 @@ export class AnnotationController implements ReactiveController {
   }
 
   /**
+   * A key press in a lane (the listbox): the track runs it. After a
+   * navigation the newly selected box takes focus, once the editor has drawn
+   * it; only a key pressed in this lane moves focus, so a selection made in
+   * the list moves the lane's Tab stop and leaves focus where it is.
+   */
+  private _onLaneKeyDown(e: KeyboardEvent, track: DawAnnotationTrackElement): void {
+    const lane = e.currentTarget as HTMLElement;
+    const origin = e.composedPath()[0];
+    const box = origin instanceof Element ? origin.closest<HTMLElement>('.annotation-box') : null;
+    const id = box?.dataset.annotationId;
+    if (id === undefined) return;
+    const action = track._handleWidgetKey(e, id);
+    if (action === null || action === 'clearSelection') return;
+    // Focus follows the selection: a navigation key, or Enter on an
+    // unselected Tab stop (it selects that annotation, which has focus).
+    void this._host.updateComplete.then(() => {
+      const id = track.activeAnnotationId;
+      if (id === null || !lane.isConnected) return;
+      const box = Array.from(lane.querySelectorAll<HTMLElement>('.annotation-box')).find(
+        (el) => el.dataset.annotationId === id
+      );
+      box?.focus();
+    });
+  }
+
+  /**
    * Lane templates for the editor's .timeline. onPointerDown is supplied by
    * the editor and dispatches into the drag interaction.
    */
@@ -281,11 +312,16 @@ export class AnnotationController implements ReactiveController {
       const activeId = track.activeAnnotationId;
       const playingId = this._playingIds.get(track) ?? null;
       const annotations = trackOwner(track).list();
+      const tabStop = track._tabStopIndex();
       return html`
         <div
           class="annotation-lane"
+          role="listbox"
+          aria-orientation="horizontal"
+          aria-label=${readableText(track.name) ?? DEFAULT_ANNOTATION_WIDGET_LABEL}
           style="height: ${this.laneHeight(track)}px;"
           @pointerdown=${(e: PointerEvent) => onPointerDown(e, track)}
+          @keydown=${(e: KeyboardEvent) => this._onLaneKeyDown(e, track)}
         >
           ${annotations.map((a, i) => {
             const geo = this.boxGeometry(a, spp, sampleRate, ticksPerPixel);
@@ -295,6 +331,10 @@ export class AnnotationController implements ReactiveController {
                 class="annotation-box ${a.id === activeId ? 'active' : ''} ${a.id === playingId
                   ? 'playing'
                   : ''}"
+                role="option"
+                aria-selected=${a.id === activeId ? 'true' : 'false'}
+                tabindex=${i === tabStop ? '0' : '-1'}
+                aria-label=${annotationBoxName(label, a.start, a.end)}
                 data-annotation-id=${a.id}
                 aria-current=${a.id === playingId ? 'true' : nothing}
                 style="left: ${geo.left}px; width: ${geo.width}px;"

@@ -1,19 +1,21 @@
 import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
+  annotationIndexAfter,
+  annotationWidgetAction,
   compareAnnotationOrder,
   isTickBasedAnnotation,
-  resolveAnnotationShortcuts,
-  matchesKeyBinding,
-  keyBelongsToFocusedControl,
+  remapBindings,
+  takenBeforeAnnotationKeys,
   DEFAULT_ANNOTATION_LANE_HEIGHT,
+  DEFAULT_ANNOTATION_SHORTCUTS,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
   AnnotationShortcutMap,
   AnnotationShortcutAction,
   AnnotationStore,
-  KeyBinding,
+  ShortcutBindings,
 } from '@waveform-playlist/core';
 import type { PropertyValues } from 'lit';
 import type { DawAnnotationElement } from './daw-annotation';
@@ -21,7 +23,6 @@ import { TrackAnnotations } from '../annotations/track-annotations';
 import { copyAnnotation } from '../annotations/track-patch';
 import { boundaryKeyWrite, editorConverters } from '../annotations/boundary-keys';
 import { editorNotDefinedYet, hostEditorOf, missingEditorText } from '../utils/host-editor';
-import { takenBeforeAnnotationKeys } from '../interactions/shortcuts-first';
 import { annotationLaneHeight, isValidAnnotationLaneHeight } from '../utils/annotation-lane-height';
 
 /** The properties the editor draws in this track's lane and spacer row: a
@@ -55,8 +56,6 @@ export class DawAnnotationTrackElement extends LitElement {
   @property({ type: Boolean, reflect: true }) editable = false;
   @property({ type: Boolean, reflect: true, attribute: 'link-endpoints' }) linkEndpoints = false;
   @property({ type: Boolean, reflect: true, attribute: 'continuous-play' }) continuousPlay = false;
-  @property({ type: Boolean, reflect: true, attribute: 'keyboard-controls' })
-  keyboardControls = false;
   /** Lane box label mode: 'text' (default) | 'id' (the annotation's id,
    * or its 1-based position when the id is a generated one) | 'none' (pure region bars). The list
    * always shows full text — this only affects the timeline lane. */
@@ -303,77 +302,67 @@ export class DawAnnotationTrackElement extends LitElement {
   // --- Keyboard remapping (accessor pair: cache invalidation on set) ---
 
   private _annotationShortcuts: AnnotationShortcutMap | null = null;
-  private _resolvedShortcuts: Array<{
-    action: AnnotationShortcutAction;
-    binding: KeyBinding;
-  }> | null = null;
+  private _bindings: ShortcutBindings<AnnotationShortcutAction> | null = null;
 
+  /** The remap of the annotation keys, read by both widgets (the editor's
+   *  lane and `<daw-annotation-list>`): an action given here keeps only the
+   *  binding given; `null` is core's defaults. */
   get annotationShortcuts(): AnnotationShortcutMap | null {
     return this._annotationShortcuts;
   }
   set annotationShortcuts(value: AnnotationShortcutMap | null) {
     this._annotationShortcuts = value;
-    this._resolvedShortcuts = null;
+    this._bindings = null;
   }
 
-  private _shortcutEntries(): Array<{ action: AnnotationShortcutAction; binding: KeyBinding }> {
-    if (!this._resolvedShortcuts) {
-      this._resolvedShortcuts = resolveAnnotationShortcuts(this._annotationShortcuts);
+  private _shortcutBindings(): ShortcutBindings<AnnotationShortcutAction> {
+    if (!this._bindings) {
+      this._bindings = remapBindings(DEFAULT_ANNOTATION_SHORTCUTS, this._annotationShortcuts);
     }
-    return this._resolvedShortcuts;
+    return this._bindings;
   }
 
-  private static readonly _boundaryActions: ReadonlySet<AnnotationShortcutAction> = new Set([
-    'moveStartEarlier',
-    'moveStartLater',
-    'moveEndEarlier',
-    'moveEndLater',
-  ]);
+  /**
+   * @internal The index of the annotation the widgets' Tab stop is on: the
+   * selected annotation, else the last one selected (a deselect leaves the
+   * Tab stop where focus is, the roving-tabindex rule), else the first; -1
+   * with no annotations. The React hook's rule.
+   */
+  _tabStopIndex(): number {
+    const list = this._owner.list();
+    if (list.length === 0) return -1;
+    const last = this._owner.lastSelectedId;
+    const at = last === null ? -1 : list.findIndex((a) => a.id === last);
+    return at === -1 ? 0 : at;
+  }
 
-  // Capture phase: runs before <daw-keyboard-shortcuts>' bubble-phase listener,
-  // giving annotation shortcuts deterministic priority (spec rule).
-  private _onKeyDownCapture = (e: KeyboardEvent): void => {
-    if (!this.keyboardControls) return;
-    if (e.repeat) return;
-    // <daw-editor>'s drag cancel (a window capture listener, so it runs
-    // first) prevented this Escape: it cancelled a drag and does nothing
-    // else, so the selection stays (#848).
-    if (e.key === 'Escape' && e.defaultPrevented) return;
-    // Same rule as the editor shortcuts: a key the focused control uses itself
-    // (text entry, Escape in a modal dialog, Space/Enter on a focused button)
-    // is not a shortcut. Reads the composed path, so it
-    // sees controls inside shadow roots that `e.target` hides at `document`.
-    if (keyBelongsToFocusedControl(e)) return;
-    const match = this._shortcutEntries().find((entry) => matchesKeyBinding(e, entry.binding));
-    if (!match) return;
-    // A <daw-keyboard-shortcuts> takes this key press first: the page's own
-    // shortcut on the combination (`customShortcuts`), or Stop while playing.
-    if (takenBeforeAnnotationKeys(e)) return;
-
-    const hasSelection = this.activeAnnotationId !== null;
-    // Escape with no selection falls through so a second press reaches the
-    // editor's stop shortcut.
-    if (match.action === 'clearSelection' && !hasSelection) return;
-    // Boundary editing requires editable + a selection; don't eat keys otherwise.
-    if (DawAnnotationTrackElement._boundaryActions.has(match.action)) {
-      if (!this.editable || !hasSelection) return;
-    }
-    if (match.action === 'playActive' && !hasSelection) return;
-
+  /**
+   * @internal A key press in one of this track's widgets (the editor's lane,
+   * a `<daw-annotation-list>`): the annotation keys act only while focus is
+   * in a widget (#723). `id` is the annotation whose box or row has focus
+   * (the widget's Tab stop). Returns the action it ran, or null when the key is
+   * not an annotation key there; an action it ran has its default prevented
+   * and its propagation stopped. The page's own shortcuts and Stop while
+   * playing come first (`takenBeforeAnnotationKeys`), and an Escape that a
+   * drag cancel already prevented does nothing else (#848).
+   */
+  _handleWidgetKey(e: KeyboardEvent, id: string): AnnotationShortcutAction | null {
+    if (e.key === 'Escape' && e.defaultPrevented) return null;
+    if (takenBeforeAnnotationKeys(e)) return null;
+    const list = this._owner.list();
+    const index = list.findIndex((a) => a.id === id);
+    const selected = index >= 0 && list[index].id === this._owner.selectedId;
+    const action = annotationWidgetAction(e, this._shortcutBindings(), {
+      count: list.length,
+      index,
+      selected,
+      editable: this.editable,
+    });
+    if (action === null) return null;
     e.preventDefault();
-    // stopImmediatePropagation (not stopPropagation): multiple
-    // <daw-annotation-track keyboard-controls> elements each register their
-    // own capture listener on `document`, and stopPropagation does NOT stop
-    // sibling listeners on the same node — only stopImmediatePropagation
-    // does (it also implies stopPropagation). Without it, one keypress would
-    // act on every annotation track at once. This makes a consumed key act
-    // on exactly the first-registered track (DOM order) and also prevents
-    // bubble-phase editor shortcuts from firing. Unconsumed keys (Escape
-    // with no selection, gated boundary keys) still fall through everywhere
-    // via the early returns above.
-    e.stopImmediatePropagation();
+    e.stopPropagation();
     try {
-      this._runShortcutAction(match.action);
+      this._runWidgetAction(action, list, index, selected);
     } catch (err) {
       console.warn('[dawcore] Annotation shortcut failed (key=' + e.key + '): ' + String(err));
       this.dispatchEvent(
@@ -384,22 +373,21 @@ export class DawAnnotationTrackElement extends LitElement {
         })
       );
     }
-  };
+    return action;
+  }
 
-  private _runShortcutAction(action: AnnotationShortcutAction): void {
+  private _runWidgetAction(
+    action: AnnotationShortcutAction,
+    list: readonly AnnotationData[],
+    index: number,
+    selected: boolean
+  ): void {
+    const next = annotationIndexAfter(action, list.length, index, selected);
+    if (next !== null) {
+      this.activeAnnotationId = list[next].id;
+      return;
+    }
     switch (action) {
-      case 'selectPrevious':
-        this.selectPrevious();
-        break;
-      case 'selectNext':
-        this.selectNext();
-        break;
-      case 'selectFirst':
-        this.selectFirst();
-        break;
-      case 'selectLast':
-        this.selectLast();
-        break;
       case 'clearSelection':
         this.clearSelection();
         break;
@@ -416,6 +404,8 @@ export class DawAnnotationTrackElement extends LitElement {
         this.moveEndBoundary(10);
         break;
       case 'playActive':
+        // Enter plays the focused annotation, selecting it first.
+        if (!selected) this.activeAnnotationId = list[index].id;
         this.playActive();
         break;
     }
@@ -436,8 +426,9 @@ export class DawAnnotationTrackElement extends LitElement {
       this._hostEditor('requestUpdate')?.requestUpdate();
     }
     // Internal (not in DawEventMap): the <daw-annotation-list> views of this
-    // track listen for it on the track to redraw their edit controls.
-    if (changed.has('editable')) {
+    // track listen for it on the track to redraw their edit controls and
+    // their name (the grid's label).
+    if (changed.has('editable') || changed.has('name')) {
       this.dispatchEvent(new Event('daw-annotation-track-drawn-change'));
     }
   }
@@ -466,9 +457,6 @@ export class DawAnnotationTrackElement extends LitElement {
     }
   `;
 
-  /** The listeners of this connection, aborted in disconnectedCallback. */
-  private _listeners: AbortController | null = null;
-
   connectedCallback() {
     super.connectedCallback();
     // Upgrade-property dance: a remap assigned before element definition
@@ -478,12 +466,6 @@ export class DawAnnotationTrackElement extends LitElement {
       delete (this as Record<string, unknown>)['annotationShortcuts'];
       this.annotationShortcuts = value as AnnotationShortcutMap | null;
     }
-    this._listeners?.abort();
-    this._listeners = new AbortController();
-    document.addEventListener('keydown', this._onKeyDownCapture, {
-      capture: true, // capture phase
-      signal: this._listeners.signal,
-    });
     setTimeout(() => {
       this.dispatchEvent(
         new CustomEvent('daw-annotation-track-connected', {
@@ -496,12 +478,6 @@ export class DawAnnotationTrackElement extends LitElement {
     // On connect the track reads its children (an upgrade of this
     // track gives its observer no record of the children it already has).
     this._owner.flush();
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this._listeners?.abort();
-    this._listeners = null;
   }
 }
 

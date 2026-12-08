@@ -1,9 +1,5 @@
 import { useCallback } from 'react';
-import {
-  usePlaybackControls,
-  useIsPlaying,
-  useWebAudioProviderOnly,
-} from '../contexts/providerContexts';
+import { usePlaybackControls, useIsPlaying } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from './usePlayFromSelectionOrCursor';
 import { DEFAULT_PLAYBACK_SHORTCUTS, bindShortcuts, remapBindings } from '@waveform-playlist/core';
 import type { KeyboardShortcut, PlaybackShortcutMap } from '@waveform-playlist/core';
@@ -43,7 +39,8 @@ export interface UsePlaybackShortcutsReturn {
 }
 
 /**
- * Hook that provides common playback keyboard shortcuts for the playlist.
+ * Hook that provides common playback keyboard shortcuts for the playlist,
+ * under `WebAudioProvider` or `MediaElementProvider`.
  *
  * Default shortcuts (core's `DEFAULT_PLAYBACK_SHORTCUTS`), each the key alone:
  * with Ctrl, Cmd or Alt held the key is left to the browser.
@@ -81,9 +78,7 @@ export const usePlaybackShortcuts = (
     shortcuts: overrideShortcuts,
   } = options;
 
-  // The keys act on the whole window, so this hook is not for a page that may
-  // hold several single-track players (maintainer's decision, #688).
-  useWebAudioProviderOnly('usePlaybackShortcuts');
+  // The same keys under either provider (#723); they act on the whole window.
   const { isPlaying } = useIsPlaying();
   const { seekTo, pause, stop } = usePlaybackControls();
   // Space starts playback exactly as the Play button does.

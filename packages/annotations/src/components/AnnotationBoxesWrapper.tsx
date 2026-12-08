@@ -29,6 +29,12 @@ export interface AnnotationBoxesWrapperProps {
   /** Height of the row in pixels. Default: 32 (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`). */
   height?: number;
   width?: number;
+  /**
+   * The lane's listbox attributes and key handler (#723), spread onto the
+   * element that holds the boxes: `role`, `aria-orientation`, `aria-label`,
+   * `onKeyDown`.
+   */
+  widgetProps?: React.HTMLAttributes<HTMLDivElement>;
 }
 
 export const AnnotationBoxesWrapper: FunctionComponent<AnnotationBoxesWrapperProps> = ({
@@ -36,10 +42,11 @@ export const AnnotationBoxesWrapper: FunctionComponent<AnnotationBoxesWrapperPro
   className,
   height = DEFAULT_ANNOTATION_LANE_HEIGHT,
   width,
+  widgetProps,
 }) => {
   return (
     <Container className={className} $height={height} $width={width}>
-      <BoxesContainer>{children}</BoxesContainer>
+      <BoxesContainer {...widgetProps}>{children}</BoxesContainer>
     </Container>
   );
 };

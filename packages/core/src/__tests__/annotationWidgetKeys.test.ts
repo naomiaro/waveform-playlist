@@ -117,24 +117,34 @@ describe('annotationWidgetAction', () => {
 });
 
 describe('annotationIndexAfter', () => {
-  it('moves and wraps', () => {
-    expect(annotationIndexAfter('selectNext', 3, 1)).toBe(2);
-    expect(annotationIndexAfter('selectNext', 3, 2)).toBe(0);
-    expect(annotationIndexAfter('selectPrevious', 3, 1)).toBe(0);
-    expect(annotationIndexAfter('selectPrevious', 3, 0)).toBe(2);
-    expect(annotationIndexAfter('selectFirst', 3, 1)).toBe(0);
-    expect(annotationIndexAfter('selectLast', 3, 1)).toBe(2);
+  it('moves and wraps from the selected annotation', () => {
+    expect(annotationIndexAfter('selectNext', 3, 1, true)).toBe(2);
+    expect(annotationIndexAfter('selectNext', 3, 2, true)).toBe(0);
+    expect(annotationIndexAfter('selectPrevious', 3, 1, true)).toBe(0);
+    expect(annotationIndexAfter('selectPrevious', 3, 0, true)).toBe(2);
+    expect(annotationIndexAfter('selectFirst', 3, 1, true)).toBe(0);
+    expect(annotationIndexAfter('selectLast', 3, 1, true)).toBe(2);
+  });
+
+  // A native listbox with nothing selected: the first ArrowDown selects the
+  // focused option, not the one after it.
+  it('with nothing selected, next and previous select the annotation at the Tab stop', () => {
+    expect(annotationIndexAfter('selectNext', 3, 0, false)).toBe(0);
+    expect(annotationIndexAfter('selectPrevious', 3, 0, false)).toBe(0);
+    expect(annotationIndexAfter('selectNext', 3, 2, false)).toBe(2);
+    expect(annotationIndexAfter('selectFirst', 3, 2, false)).toBe(0);
+    expect(annotationIndexAfter('selectLast', 3, 0, false)).toBe(2);
   });
 
   it('starts at the first (next) or the last (previous) from no annotation', () => {
-    expect(annotationIndexAfter('selectNext', 3, -1)).toBe(0);
-    expect(annotationIndexAfter('selectPrevious', 3, -1)).toBe(2);
+    expect(annotationIndexAfter('selectNext', 3, -1, false)).toBe(0);
+    expect(annotationIndexAfter('selectPrevious', 3, -1, false)).toBe(2);
   });
 
   it('is null with no annotations and for an action that does not move', () => {
-    expect(annotationIndexAfter('selectNext', 0, -1)).toBeNull();
-    expect(annotationIndexAfter('playActive', 3, 1)).toBeNull();
-    expect(annotationIndexAfter('clearSelection', 3, 1)).toBeNull();
+    expect(annotationIndexAfter('selectNext', 0, -1, false)).toBeNull();
+    expect(annotationIndexAfter('playActive', 3, 1, true)).toBeNull();
+    expect(annotationIndexAfter('clearSelection', 3, 1, true)).toBeNull();
   });
 });
 

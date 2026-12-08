@@ -137,6 +137,10 @@ export class AnnotationDragHandler {
 
     e.stopPropagation();
     e.preventDefault();
+    // The default it prevents (text selection, native drag) also gives a
+    // press no focus: a press on a box focuses it, as a click on an option
+    // does (#723; the box is an option of the lane's listbox).
+    box.focus({ preventScroll: true });
 
     const annotationId = box.getAttribute('data-annotation-id') ?? '';
     // The store's list (flushed) at drag start: any annotation can be dragged.

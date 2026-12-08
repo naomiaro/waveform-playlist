@@ -159,7 +159,8 @@ describe('AnnotationList under WebAudioProvider (#740)', () => {
       new Set([...Object.keys(before), ...Object.keys(after)])
     ) as (keyof AnnotationTextIntegrationProps)[];
     const changed = keys.filter((key) => after[key] !== before[key]);
-    expect(changed).toEqual(['activeAnnotationId']);
+    // The selected row is the grid's Tab stop (#723).
+    expect(changed).toEqual(['activeAnnotationId', 'tabStopId']);
   });
 
   // #1080: this is the change that happens at every annotation boundary.

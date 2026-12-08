@@ -1,0 +1,261 @@
+import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import '../index'; // registers all elements
+import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
+import type { DawEditorElement } from '../elements/daw-editor';
+
+/**
+ * The editor's annotation lane is a listbox of options (#723): one Tab stop,
+ * the keys act only while focus is on a box, and focus follows a selection
+ * made with a key in this lane. The list's keys: daw-annotation-track-keyboard.test.ts.
+ */
+
+beforeAll(async () => {
+  await import('../elements/daw-editor');
+});
+
+beforeEach(() => {
+  vi.stubGlobal('devicePixelRatio', 1);
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no fetch in lane tests')));
+  const mockCtx = {
+    clearRect: vi.fn(),
+    resetTransform: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    clip: vi.fn(),
+    rect: vi.fn(),
+    scale: vi.fn(),
+    fillRect: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    setLineDash: vi.fn(),
+    stroke: vi.fn(),
+    fill: vi.fn(),
+    fillText: vi.fn(),
+    roundRect: vi.fn(),
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textBaseline: '',
+    globalAlpha: 1,
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    mockCtx as unknown as CanvasRenderingContext2D
+  );
+});
+
+function makeMockAdapter() {
+  const ctx = {
+    sampleRate: 48000,
+    state: 'suspended' as AudioContextState,
+    destination: {} as AudioDestinationNode,
+    resume: vi.fn().mockResolvedValue(undefined),
+    decodeAudioData: vi.fn(),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
+  return {
+    audioContext: ctx as unknown as AudioContext,
+    ppqn: 960,
+    setTracks: vi.fn(),
+    updateTrack: vi.fn(),
+    setTempo: vi.fn(),
+    play: vi.fn(),
+    pause: vi.fn(),
+    stop: vi.fn(),
+    seek: vi.fn(),
+    init: vi.fn().mockResolvedValue(undefined),
+    dispose: vi.fn(),
+    isPlaying: vi.fn().mockReturnValue(false),
+  };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+const key = (k: string, init: KeyboardEventInit = {}) =>
+  new KeyboardEvent('keydown', {
+    key: k,
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    ...init,
+  });
+
+describe('<daw-editor> annotation lane (the listbox widget)', () => {
+  let editor: DawEditorElement;
+  let track: DawAnnotationTrackElement;
+
+  const lane = () => editor.shadowRoot!.querySelector('.annotation-lane') as HTMLElement;
+  const boxes = () => Array.from(lane().querySelectorAll<HTMLElement>('.annotation-box'));
+  const box = (i: number) => boxes()[i];
+  const settle = async () => {
+    await flush();
+    await editor.updateComplete;
+  };
+
+  beforeEach(async () => {
+    editor = document.createElement('daw-editor') as DawEditorElement;
+    editor.adapter = makeMockAdapter() as unknown as DawEditorElement['adapter'];
+    document.body.appendChild(editor);
+    editor.innerHTML =
+      '<daw-annotation-track id="lyrics">' +
+      '<daw-annotation id="a" start="1" end="3">Hello</daw-annotation>' +
+      '<daw-annotation id="b" start="3" end="5.5">World</daw-annotation>' +
+      '<daw-annotation id="c" start="6" end="7"></daw-annotation>' +
+      '</daw-annotation-track>';
+    track = editor.querySelector('daw-annotation-track')!;
+    await settle();
+  });
+
+  afterEach(() => {
+    editor.remove();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('a horizontal listbox named by the track, its boxes options named by label and range', async () => {
+    expect(lane().getAttribute('role')).toBe('listbox');
+    expect(lane().getAttribute('aria-orientation')).toBe('horizontal');
+    expect(lane().getAttribute('aria-label')).toBe('Annotations');
+    expect(boxes().map((b) => b.getAttribute('role'))).toEqual(['option', 'option', 'option']);
+    expect(boxes().map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Hello 0:01.000–0:03.000',
+      'World 0:03.000–0:05.500',
+      '0:06.000–0:07.000',
+    ]);
+    // The name holds the label the box shows (WCAG 2.5.3): with box-label="id", the id.
+    track.boxLabel = 'id';
+    await track.updateComplete;
+    await settle();
+    expect(box(0).getAttribute('aria-label')).toBe('a 0:01.000–0:03.000');
+    track.name = 'Lyrics';
+    await track.updateComplete;
+    await settle();
+    expect(lane().getAttribute('aria-label')).toBe('Lyrics');
+    track.name = ' ';
+    await track.updateComplete;
+    await settle();
+    expect(lane().getAttribute('aria-label')).toBe('Annotations');
+  });
+
+  it('the edge handles have no role and no Tab stop', async () => {
+    track.editable = true;
+    await track.updateComplete;
+    await settle();
+    const handles = lane().querySelectorAll('.annotation-boundary');
+    expect(handles.length).toBe(6);
+    handles.forEach((h) => {
+      expect(h.hasAttribute('role')).toBe(false);
+      expect(h.hasAttribute('tabindex')).toBe(false);
+    });
+  });
+
+  it('roving tabindex: the first box with no selection, else the selected one; aria-selected', async () => {
+    expect(boxes().map((b) => b.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    expect(boxes().map((b) => b.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'false',
+      'false',
+    ]);
+    track.activeAnnotationId = 'c';
+    await settle();
+    expect(boxes().map((b) => b.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+    expect(boxes().map((b) => b.getAttribute('aria-selected'))).toEqual(['false', 'false', 'true']);
+  });
+
+  it('a selection made elsewhere moves the Tab stop and takes no focus', async () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    try {
+      outside.focus();
+      track.activeAnnotationId = 'b';
+      await settle();
+      expect(box(1).getAttribute('tabindex')).toBe('0');
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it('keys on <body> do nothing', () => {
+    document.body.dispatchEvent(key('ArrowRight'));
+    expect(track.activeAnnotationId).toBeNull();
+    track.activeAnnotationId = 'a';
+    document.body.dispatchEvent(key('Escape'));
+    expect(track.activeAnnotationId).toBe('a');
+  });
+
+  it('ArrowRight on a box selects the next, and focus follows the selection', async () => {
+    track.activeAnnotationId = 'a';
+    await settle();
+    box(0).focus();
+    const right = key('ArrowRight');
+    box(0).dispatchEvent(right);
+    expect(right.defaultPrevented).toBe(true);
+    expect(track.activeAnnotationId).toBe('b');
+    await settle();
+    expect(editor.shadowRoot!.activeElement).toBe(box(1));
+    box(1).dispatchEvent(key('End'));
+    await settle();
+    expect(track.activeAnnotationId).toBe('c');
+    expect(editor.shadowRoot!.activeElement).toBe(box(2));
+  });
+
+  it('a key on a box that is no annotation key there goes on to the page', () => {
+    const below = vi.fn();
+    document.addEventListener('keydown', below);
+    try {
+      box(0).dispatchEvent(key('Escape')); // nothing selected: Stop's, not ours
+      expect(below).toHaveBeenCalledTimes(1);
+      box(0).dispatchEvent(key('ArrowRight'));
+      expect(below).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener('keydown', below);
+    }
+  });
+
+  it('Escape on the selected box deselects and leaves focus there', async () => {
+    track.activeAnnotationId = 'b';
+    await settle();
+    box(1).focus();
+    box(1).dispatchEvent(key('Escape'));
+    expect(track.activeAnnotationId).toBeNull();
+    await settle();
+    expect(editor.shadowRoot!.activeElement).toBe(box(1));
+  });
+
+  it('Enter on a box selects its annotation and plays it', () => {
+    const play = vi.spyOn(editor, 'play').mockResolvedValue(undefined);
+    box(1).dispatchEvent(key('Enter'));
+    expect(track.activeAnnotationId).toBe('b');
+    expect(play).toHaveBeenCalledWith(3, 5.5);
+  });
+
+  it('boundary keys on a box need editable', async () => {
+    track.activeAnnotationId = 'a';
+    box(0).dispatchEvent(key(']'));
+    expect(track.annotations[0].start).toBe(1);
+    track.editable = true;
+    await track.updateComplete;
+    box(0).dispatchEvent(key(']'));
+    expect(track.annotations[0].start).toBeCloseTo(1.01);
+  });
+
+  it("the page's own shortcut on the key runs in its place", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const shortcuts = document.createElement('daw-keyboard-shortcuts') as HTMLElement & {
+      customShortcuts: unknown[];
+    };
+    const action = vi.fn();
+    shortcuts.customShortcuts = [{ key: 'ArrowRight', action }];
+    document.body.appendChild(shortcuts);
+    try {
+      box(0).dispatchEvent(key('ArrowRight'));
+      expect(action).toHaveBeenCalledTimes(1);
+      expect(track.activeAnnotationId).toBeNull();
+    } finally {
+      // Its check is in core's page-wide set while connected.
+      shortcuts.remove();
+    }
+  });
+});

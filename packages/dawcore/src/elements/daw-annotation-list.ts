@@ -1,10 +1,16 @@
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import {
+  annotationRowKey,
   createAnnotationLookup,
   formatAnnotationTime,
+  readableText,
+  takenBeforeAnnotationKeys,
   ticksToBarBeat,
+  DEFAULT_ANNOTATION_WIDGET_LABEL,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
 import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
@@ -43,6 +49,11 @@ export class DawAnnotationListElement extends LitElement {
 
   /** Suppress re-render while a row's text is being edited. */
   @state() private _editingId: string | null = null;
+
+  /** The row whose text field is in the Tab order (#723, the grid pattern):
+   *  F2 on a row's cell enters it, Escape or Enter in the field and focus
+   *  leaving the row exit it. */
+  @state() private _enteredId: string | null = null;
 
   /** Playback-following highlight, separate from the track's selection so
    *  playback never disturbs selection/keyboard editing. Driven by
@@ -85,12 +96,26 @@ export class DawAnnotationListElement extends LitElement {
       font-size: 13px;
     }
     .annotation-row {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      cursor: pointer;
+    }
+    /* The row's one cell, its Tab stop (#723): the ring is an outline in the
+       text's colour, as in React, but inset: the list is a scroll box, which
+       would clip a ring drawn outside a full-width cell. */
+    .annotation-cell {
       display: flex;
       gap: 10px;
       align-items: baseline;
       padding: 6px 10px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      cursor: pointer;
+    }
+    .annotation-cell:focus-visible {
+      outline: 2px solid var(--daw-annotation-text-color, #e0d4c8);
+      outline-offset: -2px;
+    }
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+      .annotation-cell:focus-visible {
+        outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
+      }
     }
     .annotation-row.playing {
       background: var(--daw-annotation-playing-background, rgba(196, 154, 108, 0.12));
@@ -392,6 +417,74 @@ export class DawAnnotationListElement extends LitElement {
     this.requestUpdate();
   }
 
+  /** The event started in a row's text field. */
+  private _inField(e: Event): boolean {
+    const origin = e.composedPath()[0];
+    return origin instanceof Element && origin.closest('.annotation-row-text') !== null;
+  }
+
+  /** The cell of the annotation `id` in this list, if it is drawn. */
+  private _cellOf(id: string): HTMLElement | null {
+    const rows = this.shadowRoot?.querySelectorAll<HTMLElement>('.annotation-row-text') ?? [];
+    const span = Array.from(rows).find((el) => el.dataset.id === id);
+    return span?.closest<HTMLElement>('.annotation-cell') ?? null;
+  }
+
+  /**
+   * A key on a row's cell: F2 enters the row (its text field, when the track
+   * is editable); every other key goes to the track, as from the lane. After
+   * a navigation the newly selected row's cell takes focus, once drawn: only
+   * a key pressed in this list moves focus.
+   */
+  private _onCellKeyDown(e: KeyboardEvent, a: AnnotationData): void {
+    // Keys of the text field are the field's (it stops them itself).
+    if (e.composedPath()[0] !== e.currentTarget) return;
+    const track = this.track;
+    if (!track) return;
+    if (annotationRowKey(e, false) === 'enter') {
+      if (!track.editable || takenBeforeAnnotationKeys(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this._enterRow(a.id);
+      return;
+    }
+    const action = track._handleWidgetKey(e, a.id);
+    if (action === null || action === 'clearSelection') return;
+    void this.updateComplete.then(() => {
+      const id = track.activeAnnotationId;
+      if (id !== null) this._cellOf(id)?.focus();
+    });
+  }
+
+  /** F2: the row's text field joins the Tab order and takes focus (an edit starts). */
+  private async _enterRow(id: string): Promise<void> {
+    this._enteredId = id;
+    await this.updateComplete;
+    const span = Array.from(
+      this.shadowRoot?.querySelectorAll<HTMLElement>('.annotation-row-text') ?? []
+    ).find((el) => el.dataset.id === id);
+    span?.focus();
+  }
+
+  /**
+   * A key in a row's text field: Enter commits the edit, Escape cancels it,
+   * and both return focus to the row's cell. Every key stays in the field.
+   */
+  private _onFieldKeyDown(e: KeyboardEvent, a: AnnotationData, editable: boolean): void {
+    if (!editable) return;
+    e.stopPropagation(); // never leak into shortcut handlers or the cell
+    const span = e.target as HTMLElement;
+    const cell = span.closest<HTMLElement>('.annotation-cell');
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      span.blur(); // blur commits
+    } else if (annotationRowKey(e, true) === 'leave') {
+      this._cancelEdit(a, span);
+    } else return;
+    // Both blur the field first, which leaves the row (the row's focusout).
+    cell?.focus();
+  }
+
   render() {
     const track = this.track;
     const annotations = this._listOf(track);
@@ -401,16 +494,20 @@ export class DawAnnotationListElement extends LitElement {
     // Its editor is not defined yet: times without the no-editor warning (#981).
     const editorPending = editor === null && track !== null && editorNotDefinedYet(track);
     const timesOf = (a: AnnotationData) => this._formatTimes(a, editor, editorPending);
-    return html`
+    // The Tab stop: the selected row's cell, else the first (roving tabindex).
+    // The track's rule: the selected annotation, else the last selected, else the first.
+    const tabStop = track ? Math.max(0, track._tabStopIndex()) : 0;
+    const label = readableText(track?.name) ?? DEFAULT_ANNOTATION_WIDGET_LABEL;
+    return html`<div class="annotation-grid" role="grid" aria-label=${label}>
       ${repeat(
         annotations,
         (a) => a.id,
-        (a) => html`
+        (a, i) => html`
           <div
+            role="row"
             class="annotation-row ${a.id === activeId ? 'active' : ''} ${a.id === this._playingId
               ? 'playing'
               : ''}"
-            aria-current=${a.id === this._playingId ? 'true' : nothing}
             @click=${(e: Event) => {
               // Ignore clicks that land on the text span while this row is
               // ALREADY the active/selected one and mid-edit — avoids
@@ -426,34 +523,51 @@ export class DawAnnotationListElement extends LitElement {
               // the DOM method skips the native focus-then-click sequence.)
               if (this._editingId === a.id && activeId === a.id) return;
               e.stopPropagation();
+              // A click on the text field focuses the field (an edit); a
+              // click anywhere else in the row focuses its cell.
+              const cell = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
+                '.annotation-cell'
+              );
+              if (!this._inField(e)) cell?.focus();
               this._onRowClick(a);
             }}
+            @focusout=${(e: FocusEvent) => {
+              // Focus leaving the row exits it (the grid pattern).
+              const row = e.currentTarget as HTMLElement;
+              const next = e.relatedTarget as Node | null;
+              if (this._enteredId === a.id && !(next && row.contains(next))) {
+                this._enteredId = null;
+              }
+            }}
           >
-            <span class="annotation-row-times"> ${timesOf(a)} </span>
-            <span
-              class="annotation-row-text"
-              data-id=${a.id}
-              contenteditable=${editable ? 'true' : nothing}
-              @focus=${() => {
-                if (!editable) return;
-                this._beginEdit(a.id);
-              }}
-              @blur=${(e: Event) => this._commitEdit(e.target as HTMLElement)}
-              @keydown=${(e: KeyboardEvent) => {
-                if (!editable) return;
-                e.stopPropagation(); // never leak into shortcut handlers
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  (e.target as HTMLElement).blur(); // blur commits
-                } else if (e.key === 'Escape') {
-                  this._cancelEdit(a, e.target as HTMLElement);
-                }
-              }}
-            ></span>
+            <div
+              class="annotation-cell"
+              role="gridcell"
+              tabindex=${i === tabStop ? '0' : '-1'}
+              aria-selected=${a.id === activeId ? 'true' : 'false'}
+              aria-current=${a.id === this._playingId ? 'true' : nothing}
+              @keydown=${(e: KeyboardEvent) => this._onCellKeyDown(e, a)}
+            >
+              <span class="annotation-row-times"> ${timesOf(a)} </span>
+              <span
+                class="annotation-row-text"
+                data-id=${a.id}
+                contenteditable=${editable ? 'true' : nothing}
+                tabindex=${editable ? (this._enteredId === a.id ? '0' : '-1') : nothing}
+                @focus=${() => {
+                  if (!editable) return;
+                  // Focus in the field (F2, or a click on the text) is in the row.
+                  this._enteredId = a.id;
+                  this._beginEdit(a.id);
+                }}
+                @blur=${(e: Event) => this._commitEdit(e.target as HTMLElement)}
+                @keydown=${(e: KeyboardEvent) => this._onFieldKeyDown(e, a, editable)}
+              ></span>
+            </div>
           </div>
         `
       )}
-    `;
+    </div>`;
   }
 }
 

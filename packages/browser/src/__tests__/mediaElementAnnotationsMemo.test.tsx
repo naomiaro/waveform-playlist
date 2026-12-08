@@ -354,7 +354,8 @@ describe('MediaElement annotation list (#744)', () => {
     const after = lastList();
     expect(after).not.toBe(before);
     expect(after.activeAnnotationId).toBe('n2');
-    expect(changedListProps(before, after)).toEqual(['activeAnnotationId']);
+    // The selected row is the grid's Tab stop (#723).
+    expect(changedListProps(before, after)).toEqual(['activeAnnotationId', 'tabStopId']);
   });
 
   it('through MediaElementWaveform, a render of the parent keeps the options object', async () => {
@@ -393,7 +394,8 @@ describe('MediaElement annotation list (#744)', () => {
 
     const after = lastList();
     expect(after.activeAnnotationId).toBe('n2');
-    expect(changedListProps(before, after)).toEqual(['activeAnnotationId']);
+    // The selected row is the grid's Tab stop (#723).
+    expect(changedListProps(before, after)).toEqual(['activeAnnotationId', 'tabStopId']);
   });
 
   it('the list gets link endpoints and continuous play of the provider', async () => {
@@ -412,7 +414,12 @@ describe('MediaElement annotation list (#744)', () => {
       probe.controls.setLinkEndpoints(true);
     });
     expect(lastList().annotationListConfig).toEqual({ linkEndpoints: true, continuousPlay: true });
-    expect(probe.options).toEqual({ editable: false, linkEndpoints: true, continuousPlay: true });
+    expect(probe.options).toEqual({
+      editable: false,
+      linkEndpoints: true,
+      continuousPlay: true,
+      shortcuts: null,
+    });
   });
 
   it('actions are handed to the list only when editable', async () => {

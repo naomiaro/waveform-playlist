@@ -8,7 +8,12 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { createAnnotationLookup, createValueSource } from '@waveform-playlist/core';
-import type { AnnotationData, AnnotationLookup, AnnotationStore } from '@waveform-playlist/core';
+import type {
+  AnnotationData,
+  AnnotationLookup,
+  AnnotationShortcutMap,
+  AnnotationStore,
+} from '@waveform-playlist/core';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
 import type {
   ActiveAnnotationContextValue,
@@ -31,6 +36,13 @@ export interface AnnotationListProp {
   linkEndpoints?: boolean;
   /** Whether playback runs on past the end of an annotation. Default: false. */
   isContinuousPlay?: boolean;
+  /**
+   * Other keys for the annotation actions of the lane and the list, one
+   * binding per action (`{ moveStartEarlier: { key: ',' } }`). A remapped
+   * action has that binding in place of its default keys; the others keep
+   * theirs. Read by both widgets (`useAnnotationOptions().shortcuts`).
+   */
+  shortcuts?: AnnotationShortcutMap | null;
 }
 
 export interface UseAnnotationStateOptions {
@@ -296,10 +308,16 @@ export function useAnnotationState({
   const [editable, setAnnotationsEditable] = useFollowedOption(annotationList?.editable);
   const [linkEndpoints, setLinkEndpoints] = useFollowedOption(annotationList?.linkEndpoints);
 
+  // The remap is the prop's, compared by its content: an app writes it inline,
+  // and a new object with the same bindings changes nothing.
+  const shortcutsKey = JSON.stringify(annotationList?.shortcuts ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the content
+  const shortcuts = useMemo(() => annotationList?.shortcuts ?? null, [shortcutsKey]);
+
   const annotationsValue = useMemo(() => ({ annotations }), [annotations]);
   const annotationOptionsValue = useMemo(
-    () => ({ editable, linkEndpoints, continuousPlay }),
-    [editable, linkEndpoints, continuousPlay]
+    () => ({ editable, linkEndpoints, continuousPlay, shortcuts }),
+    [editable, linkEndpoints, continuousPlay, shortcuts]
   );
 
   const [annotationPreview] = useState<AnnotationPreviewHandle>(() =>

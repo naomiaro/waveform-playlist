@@ -434,7 +434,7 @@ Add `<daw-keyboard-shortcuts>` as a child of `<daw-editor>`:
 
 | Attribute | Shortcuts |
 |-----------|-----------|
-| `playback` | Space (play/pause), Escape (stop; with `<daw-annotation-track keyboard-controls>`, while not playing it first deselects a selected annotation), 0 (rewind to start) |
+| `playback` | Space (play/pause), Escape (stop; with focus in an annotation lane or list, while not playing it first deselects a selected annotation), 0 (rewind to start) |
 | `splitting` | S (split at playhead) |
 | `undo` | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo) |
 
@@ -442,7 +442,9 @@ During a clip move or trim, or a track-reorder drag, undo and redo do nothing (t
 
 Space, Escape, `0` and S do not run with Ctrl, Cmd or Alt held: Cmd+S, Ctrl+0 or Alt+Space stay the browser's. Space and S also do nothing with Shift; Escape still stops with Shift held. Undo and redo are exactly Ctrl+Z / Cmd+Z (redo with Shift). They are the same bindings React's `<KeyboardShortcuts>` uses (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS` in `@waveform-playlist/core`).
 
-Custom shortcuts via JS properties: `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` (another key for a preset's action) and `customShortcuts` (your own actions). A binding runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: `{ key: 'k' }` is K alone (in `undoShortcuts`, a binding that names neither Ctrl nor Cmd runs with either of them). Shift left unset matches either state. `customShortcuts` are matched before the presets and before the keys of `<daw-annotation-track keyboard-controls>`, so one on a built-in combination runs in its place.
+Custom shortcuts via JS properties: `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` (another key for a preset's action) and `customShortcuts` (your own actions). A binding runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: `{ key: 'k' }` is K alone (in `undoShortcuts`, a binding that names neither Ctrl nor Cmd runs with either of them). Shift left unset matches either state. `customShortcuts` are matched before the presets and before the annotation keys of the lane and the list, so one on a built-in combination runs in its place.
+
+The annotation keys (arrows, Home, End, Enter, Escape, `[ ] { }`) act only while focus is in an annotation track's lane (a `listbox`) or in a `<daw-annotation-list>` (a `grid`); see `COMPONENTS.md`, `<daw-annotation-track>`, "Keys".
 
 ## CSS Theming
 
@@ -674,7 +676,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the annotation widgets' keys with names 14.0.0-next.9 does not have (`annotationWidgetAction`, `annotationIndexAfter`, `annotationBoxName`, `annotationRowKey`, `DEFAULT_ANNOTATION_WIDGET_LABEL`, `registerShortcutsFirst`, `takenBeforeAnnotationKeys`, `FORCED_SYSTEM_COLORS.focusRing`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -1105,6 +1107,42 @@ grep -rnE --exclude-dir=node_modules 'bar-width|bar-gap|barWidth|barGap' .
 ```
 
 **Replace with:** a whole `bar-width` plus `bar-gap` keeps the bars where they were. Tests or screenshots that check bar positions or heights take the new ones.
+
+### `keyboard-controls` is removed: the annotation keys act only while focus is in the lane or the list (#723)
+
+`<daw-annotation-track>` has no `keyboard-controls` attribute or `keyboardControls` property, and no longer listens for keys on `document`. Its annotation keys always work, but only while focus is in one of its two widgets: its lane in the editor, now a `listbox` whose boxes are `option`s, and a `<daw-annotation-list>`, now a `grid` with one `gridcell` per row. Each is one Tab stop (the selected annotation, else the first), the arrow keys, Home and End move the selection and focus with it, Enter plays the focused annotation (selecting it first), Escape deselects, and `[ ] { }` move a boundary of the selected annotation on an `editable` track. With focus anywhere else (`<body>`, a button), these keys do nothing: Escape on the page is only Stop (`<daw-keyboard-shortcuts playback>`), and no longer deselects. The page's own `customShortcuts`, and Stop while playing, still come before the annotation keys, and `annotationShortcuts` remaps both widgets. In the list, the text of an `editable` row leaves the Tab order: F2 on the row edits it, Enter or Escape returns to the row.
+
+A box takes focus when pressed and shows an outline ring; a row's ring is inset. The edge handles are not focusable.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "keyboard-controls|keyboardControls" .
+```
+
+Also find tests and scripts that dispatch annotation keys on `document`, `document.body` or `window`, and styles that select `.annotation-row` as a flex container (the row's content is now in a `.annotation-cell` inside it).
+
+**Replace with:** drop the attribute, and send keys to a box or a row's cell:
+
+```html
+<!-- Before -->
+<daw-annotation-track id="lyrics" editable keyboard-controls>…</daw-annotation-track>
+
+<!-- After -->
+<daw-annotation-track id="lyrics" editable>…</daw-annotation-track>
+```
+
+```js
+// Before
+document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+
+// After: focus a cell of the list (or a box of the lane) and press there
+const cell = list.shadowRoot.querySelector('[role="gridcell"]');
+cell.focus();
+cell.dispatchEvent(
+  new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true, cancelable: true })
+);
+```
 
 ### `wave-height` defaults to 80, as in the React editor (#1161)
 
