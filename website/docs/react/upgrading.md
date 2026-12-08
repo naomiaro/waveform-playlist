@@ -813,6 +813,65 @@ expect(row).toHaveTextContent('62:05.250');
 expect(row).toHaveTextContent('1:02:05.250');
 ```
 
+## The track controls are named with their track, and the sliders speak their value
+
+**Packages:** `@waveform-playlist/browser` (`TrackMuteButton`, `TrackSoloButton`, `TrackVolumeSlider`, `TrackPanSlider`, `TrackRemoveButton`, `TrackReorderGrip`, `AudioPosition`), `@waveform-playlist/ui-components` (`ReorderRail`, `CloseButton`).
+
+Every track's controls had the same names, so a screen reader's list of controls showed twelve "Mute" buttons for twelve tracks, and a voice-control user could not say which one to press. Each control is now named with its track, after the word it shows, as `<daw-editor>`'s track controls are (WCAG 2.4.6, 2.5.3). The visible words do not change.
+
+| Control | Name before | Name after | Spoken value after |
+| --- | --- | --- | --- |
+| `<TrackMuteButton />`, `<TrackSoloButton />` | `Mute`, `Solo` (the text) | `Mute, Vocals`, `Solo, Vocals` | |
+| `<TrackVolumeSlider />` | `Volume` | `Volume, Vocals` | `75%` (was the raw `0.75`) |
+| `<TrackPanSlider />` | `Pan` | `Pan, Vocals` | `Left 30`, `Centre`, `Right 30` (was `-0.3`); the `L` and `R` beside it are hidden from assistive technology |
+| `<TrackRemoveButton>` | `Remove track` (its `title` only) | `Remove track Vocals`, as its name and its `title` | |
+| `<TrackReorderGrip />` | `Move track up`, `Drag to reorder track`, `Move track down` | `Move track up Vocals`, `Drag to reorder track Vocals`, `Move track down Vocals` | |
+| `<AudioPosition />` | `Audio position` on an element with no role | the same name on a `timer` (`role="timer"`, not live) | |
+
+Every word can be supplied by the app: `children` (the visible word) and `label` on the two buttons, `label` and `formatValueText` on the sliders, `label` on `<TrackRemoveButton>`, `moveUpLabel`, `moveDownLabel` and `dragLabel` on `<TrackReorderGrip />`, and `aria-label` on `<AudioPosition />` (see [Track Controls](/docs/react/api/components#track-controls)). In ui-components, `ReorderRail` takes `moveUpLabel`, `moveDownLabel` and `gripLabel`, and `CloseButton` takes `aria-label` (`title` defaults to it), all with the old English words as defaults.
+
+**Find:** tests and selectors that name a control by its old, exact name:
+
+```bash
+grep -rnE --exclude-dir=node_modules "(name|aria-label|title)[:=] ?['\"](Mute|Solo|Volume|Pan|Remove track|Move track (up|down)|Drag to reorder track)['\"]" .
+```
+
+A Testing Library or Playwright query without `exact` matches a part of the name and keeps working; `exact: true`, an `[aria-label="Volume"]` selector and a `toHaveAccessibleName('Mute')` do not.
+
+**Replace with:** the name with the track, or a pattern for the start of it:
+
+```ts
+// Before
+page.getByRole('slider', { name: 'Volume', exact: true });
+document.querySelector('input[aria-label="Volume"]');
+
+// After
+page.getByRole('slider', { name: 'Volume, Vocals', exact: true });
+document.querySelector('input[aria-label^="Volume, "]');
+```
+
+## A track with an empty name is `Untitled`, not `Track N`
+
+**Packages:** `@waveform-playlist/browser` (`useTrack().name`, `<TrackName />` and the names of the pieces).
+
+A track whose name is empty was shown as `Track N`, N its position from 1, a name that changed when the track moved. It is now `Untitled`, as in `<daw-editor>`, and the pieces speak it (`Mute, Untitled`). `<WaveformTrackControls untitledTrack>` gives the word for another language. A track named in its config is not affected.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "Track [0-9]+|useTrack\(\)" .
+```
+
+**Replace with:** a name for each track where its position should be its name, or `Untitled` where a test expects the fallback:
+
+```ts
+// Before
+expect(useTrack().name).toBe('Track 2');
+
+// After
+expect(useTrack().name).toBe('Untitled');
+```
+
 ## From v16 to v17
 
 The changes between v16 and v17. Each package is versioned independently: v16 and v17 are the release numbers, and each package has its own version in them. Upgrade all `@waveform-playlist/*` packages together, to these versions:

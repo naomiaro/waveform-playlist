@@ -32,11 +32,11 @@ describe('daw-time-display', () => {
     vi.restoreAllMocks();
   });
 
-  it('has status role and aria attributes per the accessibility spec', () => {
+  it('is a named timer, which is not live (read when asked for, not every frame)', () => {
     const span = display.shadowRoot!.querySelector('span')!;
-    expect(span.getAttribute('role')).toBe('status');
+    expect(span.getAttribute('role')).toBe('timer');
     expect(span.getAttribute('aria-label')).toBe('Playback time');
-    expect(span.getAttribute('aria-live')).toBe('off');
+    expect(span.hasAttribute('aria-live')).toBe(false);
   });
 
   it('renders the target currentTime in the target timeFormat initially', () => {

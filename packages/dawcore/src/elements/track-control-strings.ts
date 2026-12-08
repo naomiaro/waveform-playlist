@@ -1,3 +1,4 @@
+import { callTextFunction, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 import { warnOnce } from '../utils/transport-capability';
 
 /**
@@ -60,32 +61,24 @@ export type ResolvedTrackControlStrings = DawTrackControlStrings & {
   supplied: ReadonlySet<TrackControlKey>;
 };
 
-const percent = (value: number) => `${Math.round(value * 100)}%`;
-const panAmount = (pan: number) => Math.round(Math.abs(pan) * 100);
-
-/** The English defaults. */
+/**
+ * The English defaults: core's texts (shared with the React editor), with
+ * the strip's own visible words (`M` and `S` on its one-letter buttons).
+ */
 export const DEFAULT_TRACK_CONTROL_STRINGS: DawTrackControlStrings = {
-  volume: 'Volume',
-  pan: 'Pan',
+  volume: DEFAULT_TRACK_CONTROL_TEXT.volume,
+  pan: DEFAULT_TRACK_CONTROL_TEXT.pan,
   mute: 'M',
   solo: 'S',
-  untitledTrack: 'Untitled',
-  formatVolume: percent,
-  formatPan: (pan) => {
-    const n = panAmount(pan);
-    if (n === 0) return 'C';
-    return pan < 0 ? `L${n}` : `R${n}`;
-  },
-  formatVolumeText: percent,
-  formatPanText: (pan) => {
-    const n = panAmount(pan);
-    if (n === 0) return 'Centre';
-    return pan < 0 ? `Left ${n}` : `Right ${n}`;
-  },
-  removeTrack: (name) => `Remove track ${name}`,
-  moveTrackUp: (name) => `Move track up ${name}`,
-  moveTrackDown: (name) => `Move track down ${name}`,
-  dragToReorder: (name) => `Drag to reorder track ${name}`,
+  untitledTrack: DEFAULT_TRACK_CONTROL_TEXT.untitledTrack,
+  formatVolume: DEFAULT_TRACK_CONTROL_TEXT.formatVolume,
+  formatPan: DEFAULT_TRACK_CONTROL_TEXT.formatPan,
+  formatVolumeText: DEFAULT_TRACK_CONTROL_TEXT.formatVolumeText,
+  formatPanText: DEFAULT_TRACK_CONTROL_TEXT.formatPanText,
+  removeTrack: DEFAULT_TRACK_CONTROL_TEXT.removeTrack,
+  moveTrackUp: DEFAULT_TRACK_CONTROL_TEXT.moveTrackUp,
+  moveTrackDown: DEFAULT_TRACK_CONTROL_TEXT.moveTrackDown,
+  dragToReorder: DEFAULT_TRACK_CONTROL_TEXT.dragToReorder,
 };
 
 /** The defaults, resolved: nothing supplied. */
@@ -124,16 +117,7 @@ function guarded<A>(
     warned = true;
     warnOnce(warnTarget, problem(key, detail));
   };
-  return (arg: A) => {
-    try {
-      const out = fn(arg);
-      if (typeof out === 'string') return out;
-      warn('returned ' + typeof out + ', not a string');
-    } catch (err) {
-      warn('threw (' + String(err) + ')');
-    }
-    return fallback(arg);
-  };
+  return (arg: A) => callTextFunction(fn, arg, warn) ?? fallback(arg);
 }
 
 /**
@@ -183,7 +167,12 @@ export function resolveTrackControlStrings(
     const fn = fnOf(key) as ((arg: never) => string) | undefined;
     if (!fn) continue;
     const fallback = DEFAULT_TRACK_CONTROL_STRINGS[key] as (arg: never) => string;
-    (resolved as unknown as Record<string, unknown>)[key] = guarded(key, fn, fallback, warnTarget);
+    const wrapped = guarded(key, fn, fallback, warnTarget);
+    // A button's name that is empty names nothing: the default, as in React (#1109).
+    const isName = (BUTTON_KEYS as readonly string[]).includes(key);
+    (resolved as unknown as Record<string, unknown>)[key] = isName
+      ? (arg: never) => wrapped(arg) || fallback(arg)
+      : wrapped;
   }
   for (const [textKey, readoutKey] of Object.entries(TEXT_OF) as [
     keyof typeof TEXT_OF,

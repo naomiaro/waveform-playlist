@@ -36,6 +36,11 @@ export {
   TrackReorderGrip,
   TrackRemoveButton,
 } from './TrackControlPieces';
-export type { TrackRemoveButtonProps } from './TrackControlPieces';
+export type {
+  TrackRemoveButtonProps,
+  TrackReorderGripProps,
+  TrackSliderProps,
+  TrackToggleButtonProps,
+} from './TrackControlPieces';
 export { useTrack } from './trackContext';
 export type { TrackContextValue } from './trackContext';

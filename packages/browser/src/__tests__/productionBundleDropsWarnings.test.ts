@@ -42,6 +42,8 @@ const WARNINGS = [
   'inside a waveform root does nothing for that root',
   'A waveform root has more than one <WaveformTrackControls>',
   'A waveform root has more than one <WaveformTracks>',
+  // TrackControlPieces: an app's text function that throws or gives no string
+  'The track control prop',
   // useTrackReorderHandle
   'has more than one reorder handle',
   // useArrangementEditing

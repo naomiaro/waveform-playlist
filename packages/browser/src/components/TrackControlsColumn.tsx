@@ -1,4 +1,5 @@
 import React, { use, useMemo, useRef, useState, type ReactNode } from 'react';
+import { DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 import type { DecidedPanLaw, PanLaw, RenderMode, TrackKind } from '@waveform-playlist/core';
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
 import { warnMisplacedPart } from './partWarnings';
@@ -39,6 +40,12 @@ export interface WaveformTrackControlsProps {
    * `<DefaultTrackControls />`.
    */
   children?: ReactNode;
+  /**
+   * The name shown and spoken for a track whose name is empty, by every
+   * piece of its panel (`useTrack().name`): `Untitled`, `Mute, Untitled`.
+   * Default `Untitled`; an empty word, or one of only spaces, keeps it.
+   */
+  untitledTrack?: string;
 }
 
 /** What the part renders for a track when it has no children. */
@@ -52,6 +59,7 @@ interface TrackControlsSlotProps {
   index: number;
   kind: TrackKind;
   name: string;
+  untitledTrack: string;
   muted: boolean;
   soloed: boolean;
   volume: number;
@@ -85,6 +93,7 @@ function TrackControlsSlotImpl({
   index,
   kind,
   name,
+  untitledTrack,
   muted,
   soloed,
   volume,
@@ -153,7 +162,7 @@ function TrackControlsSlotImpl({
       id: trackId,
       kind,
       index,
-      name: name || `Track ${index + 1}`,
+      name: name || untitledTrack,
       muted,
       soloed,
       volume,
@@ -172,6 +181,7 @@ function TrackControlsSlotImpl({
       kind,
       index,
       name,
+      untitledTrack,
       muted,
       soloed,
       volume,
@@ -234,7 +244,11 @@ const TrackControlsSlot = React.memo(TrackControlsSlotImpl);
  * (#768), so a volume or pan step renders this column, the slot of that track
  * and the pieces of that track, and not the root above it.
  */
-function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
+function WaveformTrackControlsImpl({ children, untitledTrack }: WaveformTrackControlsProps) {
+  const untitled =
+    typeof untitledTrack === 'string' && untitledTrack.trim() !== ''
+      ? untitledTrack
+      : DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
   const {
     rows: tracks,
     renderModeById,
@@ -299,6 +313,7 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
               index={trackIndex}
               kind={track.kind}
               name={state.name}
+              untitledTrack={untitled}
               muted={state.muted}
               soloed={state.soloed}
               volume={state.volume}

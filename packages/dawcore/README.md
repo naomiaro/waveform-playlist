@@ -591,7 +591,7 @@ Render-less child of `<daw-editor>`. Boolean attributes: `playback`, `splitting`
 
 ### `<daw-time-display>`
 
-Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id">` (resolves its target the same way the transport buttons do). Reads the target's `currentTime` / `timeFormat` and stays in sync via bubbled `daw-timeupdate` / `daw-time-format-change` events. `role="status"`, `aria-live="off"`.
+Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id">` (resolves its target the same way the transport buttons do). Reads the target's `currentTime` / `timeFormat` and stays in sync via bubbled `daw-timeupdate` / `daw-time-format-change` events. `role="timer"`, which is not live: the time is read when asked for, not every frame.
 
 ### `<daw-time-format>`
 
@@ -674,7 +674,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -1125,6 +1125,32 @@ grep -rnE --exclude-dir=node_modules '<daw-(editor|player)|waveHeight|wave-heigh
 <!-- After -->
 <daw-editor id="editor" wave-height="128"></daw-editor>
 ```
+
+### `<daw-time-display>` is a `timer`, and an empty name for a track button gives its default (#1109)
+
+The readout's `<span>` has `role="timer"` (it was `role="status"` with `aria-live="off"`), as the React editor's `AudioPosition`: a timer is not live, so the time is still read when asked for and not at every frame. Its name is still `Playback time`.
+
+A `trackControlStrings.removeTrack`, `moveTrackUp`, `moveTrackDown` or `dragToReorder` function that returns `''` gave the button an empty name; it now gives the English default, as the React editor's pieces do. The English texts of the track controls are `@waveform-playlist/core`'s `DEFAULT_TRACK_CONTROL_TEXT`, which the React editor speaks too.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "getByRole\\(['\"]status|role=\"?status|removeTrack|moveTrackUp|moveTrackDown|dragToReorder" .
+```
+
+**Replace with:** a test that found the readout by its role finds the timer:
+
+```js
+// Before
+page.getByRole('status', { name: 'Playback time' });
+
+// After
+page.getByRole('timer', { name: 'Playback time' });
+```
+
+### The volume and pan sliders are drawn in forced colours (#1149)
+
+In forced colours (a high-contrast theme) the track and the thumb of `<daw-volume-slider>` and `<daw-pan-slider>` were painted in the page colour, so the sliders could not be seen. They now draw the track in `GrayText` and the thumb in `CanvasText` with a `Canvas` ring (`@waveform-playlist/core`'s `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), as the React editor's sliders do. Nothing to change in a page.
 
 ### From 0.0.38 to 0.0.39
 

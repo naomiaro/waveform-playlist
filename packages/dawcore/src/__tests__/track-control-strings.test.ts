@@ -3,6 +3,7 @@ import {
   DEFAULT_TRACK_CONTROL_STRINGS,
   resolveTrackControlStrings,
 } from '../elements/track-control-strings';
+import { DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 import { mountEditor } from './helpers/editor-harness';
 import { trackControlHostOf, type TrackControlHost } from '../interactions/track-control-host';
 
@@ -186,6 +187,34 @@ describe('resolveTrackControlStrings', () => {
     );
     expect(r.removeTrack('Kick')).toBe('Remove track Kick');
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a button name function that returns an empty string gives the default, with no warning (#1109)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = resolveTrackControlStrings(
+      {
+        removeTrack: () => '',
+        moveTrackUp: () => '',
+        moveTrackDown: () => '',
+        dragToReorder: () => '',
+        formatPanText: () => '',
+      },
+      target()
+    );
+    expect(r.removeTrack('Kick')).toBe('Remove track Kick');
+    expect(r.moveTrackUp('Kick')).toBe('Move track up Kick');
+    expect(r.moveTrackDown('Kick')).toBe('Move track down Kick');
+    expect(r.dragToReorder('Kick')).toBe('Drag to reorder track Kick');
+    // A value format keeps an empty string: it is the app's text.
+    expect(r.formatPanText(0)).toBe('');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("the defaults are core's texts, shared with the React editor (#1109)", () => {
+    const d = DEFAULT_TRACK_CONTROL_STRINGS;
+    expect(d.formatPanText).toBe(DEFAULT_TRACK_CONTROL_TEXT.formatPanText);
+    expect(d.removeTrack).toBe(DEFAULT_TRACK_CONTROL_TEXT.removeTrack);
+    expect(d.untitledTrack).toBe(DEFAULT_TRACK_CONTROL_TEXT.untitledTrack);
   });
 
   it("a throwing label function returns '' (the spoken-name order goes on) and warns once", () => {

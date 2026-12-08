@@ -5,11 +5,15 @@
  * the `input` events of one drag or one key press, a held key included,
  * are one undo step.
  */
-import { html, css, nothing } from 'lit';
+import { html, css, nothing, unsafeCSS } from 'lit';
 import type { PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
-import { createMixerGesture } from '@waveform-playlist/core';
+import {
+  createMixerGesture,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+} from '@waveform-playlist/core';
 import type { MixerGesture } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
 import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
@@ -115,6 +119,32 @@ export abstract class TrackSliderElement extends TrackControlElement {
       background: var(--daw-controls-text, #c49a6c);
       border: none;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+    /* Forced colours would paint the track and the thumb, both backgrounds,
+       in the page colour (#1149): core's system colours instead. */
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+      input[type='range'] {
+        forced-color-adjust: none;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)};
+      }
+      input[type='range']::-moz-range-track {
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)};
+      }
+      input[type='range']::-webkit-slider-thumb {
+        box-sizing: content-box;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)};
+        border: 2px solid Canvas;
+        margin-top: -6.5px;
+        box-shadow: none;
+      }
+      input[type='range']::-moz-range-thumb {
+        box-sizing: content-box;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)};
+        border: 2px solid Canvas;
+        box-shadow: none;
+      }
     }
   `;
 

@@ -386,7 +386,7 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       await expect(rows.nth(4).locator('[data-clip-placeholder="true"]')).toHaveCount(0, {
         timeout: 10000,
       });
-      const mute = page.getByRole('button', { name: 'Mute', exact: true }).nth(4);
+      const mute = page.getByRole('button', { name: /^Mute, / }).nth(4);
       await mute.click();
       await expect(mute).toHaveAttribute('aria-pressed', 'true');
 
@@ -426,7 +426,7 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
         await expect(rows.nth(4).locator('[data-clip-placeholder="true"]')).toHaveCount(0, {
           timeout: 10000,
         });
-        const solo = page.getByRole('button', { name: 'Solo', exact: true }).nth(4);
+        const solo = page.getByRole('button', { name: /^Solo, / }).nth(4);
         await solo.click();
         await expect(solo).toHaveAttribute('aria-pressed', 'true');
       });

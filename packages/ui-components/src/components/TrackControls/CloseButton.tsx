@@ -28,11 +28,19 @@ const StyledCloseButton = styled.button`
 
 export interface CloseButtonProps {
   onClick: (e: React.MouseEvent) => void;
+  /** The button's name. Default `Remove track`; browser's `TrackRemoveButton` adds the track. */
+  'aria-label'?: string;
+  /** The tooltip. Default: the name. */
   title?: string;
 }
 
-export const CloseButton: React.FC<CloseButtonProps> = ({ onClick, title = 'Remove track' }) => (
-  <StyledCloseButton onClick={onClick} title={title}>
-    <XIcon size={12} weight="bold" />
+/** An icon button with an ×; the icon is hidden from assistive technology, the name says it. */
+export const CloseButton: React.FC<CloseButtonProps> = ({
+  onClick,
+  'aria-label': ariaLabel = 'Remove track',
+  title = ariaLabel,
+}) => (
+  <StyledCloseButton type="button" onClick={onClick} aria-label={ariaLabel} title={title}>
+    <XIcon size={12} weight="bold" aria-hidden="true" />
   </StyledCloseButton>
 );

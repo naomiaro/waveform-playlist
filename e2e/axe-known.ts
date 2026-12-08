@@ -100,7 +100,7 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'target-size',
     issue: 1111,
     what: 'track Volume slider, 5 px high (39.6 to 124.5 px wide by page)',
-    selectors: ['input[type="range"][aria-label="Volume"]'],
+    selectors: ['input[type="range"][aria-label^="Volume, "]'],
     pages: [
       '/examples/annotations',
       '/examples/beats-and-bars',
@@ -121,7 +121,7 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'target-size',
     issue: 1111,
     what: 'track Pan slider, 5 px high (45.5 to 124.5 px wide by page)',
-    selectors: ['input[type="range"][aria-label="Pan"]'],
+    selectors: ['input[type="range"][aria-label^="Pan, "]'],
     pages: [
       '/examples/annotations',
       '/examples/beats-and-bars',
@@ -148,7 +148,7 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'target-size',
     issue: 1111,
     what: 'Remove track button, 20×16 px',
-    selectors: ['button[title="Remove track"]'],
+    selectors: ['button[title^="Remove track "]'],
     pages: ['/examples/effects'],
   },
   {
@@ -156,9 +156,9 @@ export const KNOWN: readonly KnownViolation[] = [
     issue: 1111,
     what: 'track reorder rail: grip 16×20 px, Move track up/down 16×14 px',
     selectors: [
-      'button[aria-label="Drag to reorder track"]',
-      'button[aria-label="Move track up"]',
-      'button[aria-label="Move track down"]',
+      'button[aria-label^="Drag to reorder track "]',
+      'button[aria-label^="Move track up "]',
+      'button[aria-label^="Move track down "]',
     ],
     pages: ['/examples/stem-tracks'],
   },

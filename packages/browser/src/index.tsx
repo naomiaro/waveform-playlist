@@ -141,6 +141,10 @@ export type {
   DefaultTrackControlsProps,
   TrackContextValue,
   TrackRemoveButtonProps,
+  TrackReorderGripProps,
+  TrackSliderProps,
+  TrackToggleButtonProps,
+  AudioPositionProps,
 } from './components';
 export { useTrackReorderHandle } from './hooks/useTrackReorderHandle';
 export type { TrackReorderHandle } from './hooks/useTrackReorderHandle';

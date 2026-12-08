@@ -355,6 +355,34 @@ test.describe('Stem Tracks Example', { tag: '@react' }, () => {
     });
   });
 
+  // #1109: twelve tracks gave twelve controls named Mute, Solo, Volume and
+  // Pan; each now names its track after the visible word, and the sliders
+  // speak their value.
+  test.describe('Track control names', { tag: '@accessibility' }, () => {
+    test('every control names its track, and the sliders speak their value', async ({ page }) => {
+      for (const word of ['Mute', 'Solo']) {
+        await expect(page.getByRole('button', { name: `${word}, Kick`, exact: true })).toHaveCount(
+          1
+        );
+      }
+      const volume = page.getByRole('slider', { name: 'Volume, Kick', exact: true });
+      await expect(volume).toHaveAttribute('aria-valuetext', /^\d+%$/);
+      const pan = page.getByRole('slider', { name: 'Pan, Kick', exact: true });
+      await expect(pan).toHaveAttribute('aria-valuetext', /^(Centre|Left \d+|Right \d+)$/);
+
+      const names = await page
+        .locator('[data-track-controls]')
+        .evaluateAll((rows) =>
+          rows.flatMap((row) =>
+            [...row.querySelectorAll('button, input')].map((el) => el.getAttribute('aria-label'))
+          )
+        );
+      expect(names.length).toBeGreaterThanOrEqual(12 * 4);
+      expect(names.every((name) => name)).toBe(true);
+      expect(new Set(names).size).toBe(names.length);
+    });
+  });
+
   test.describe('Custom Playhead (PlayheadWithMarker)', () => {
     // The Stem Tracks example uses <WaveformPlayhead renderPlayhead={PlayheadWithMarker} />,
     // which calls useEffect internally. This test verifies the hook isolation
@@ -490,8 +518,8 @@ test.describe('Stem Tracks Example — track controls while loading', { tag: '@r
 
     const mute = page.getByRole('button', { name: 'Mute' }).first();
     const solo = page.getByRole('button', { name: 'Solo' }).first();
-    const volume = page.getByRole('slider', { name: 'Volume', exact: true }).first();
-    const pan = page.getByRole('slider', { name: 'Pan', exact: true }).first();
+    const volume = page.getByRole('slider', { name: /^Volume, / }).first();
+    const pan = page.getByRole('slider', { name: /^Pan, / }).first();
 
     await expect(mute).toBeVisible({ timeout: 30000 });
     await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(0);

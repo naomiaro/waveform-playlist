@@ -1109,7 +1109,11 @@ interface TrackContextValue {
   /** The track's position in the list of tracks, from 0. Changes on a reorder. */
   index: number;
 
-  /** The track's name, or "Track N" (N is the position, from 1) when it has none. */
+  /**
+   * The track's name, or the untitled word (`<WaveformTrackControls untitledTrack>`,
+   * default `Untitled`) when its name is empty. Shown and spoken by the
+   * built-in pieces.
+   */
   name: string;
   /** The track's own mute, or true while a take is recording onto it (`isRecording`). */
   muted: boolean;
@@ -1185,7 +1189,7 @@ No reorder remounts a slot, whether by drag or by the move buttons: React state 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
 import { WaveformTrackControls, useTrack } from '@waveform-playlist/browser';
-import { createMixerGesture } from '@waveform-playlist/core';
+import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 
 function TrackStrip() {
   const { name, muted, volume, isRecording, setMuted, setVolume } = useTrack();
@@ -1199,8 +1203,16 @@ function TrackStrip() {
   return (
     <div style={{ height: '100%', padding: 8, boxSizing: 'border-box' }}>
       <strong>{name}</strong>
-      {/* Pressed during a take: a click would set the track's own mute from it */}
-      <button disabled={isRecording} aria-pressed={muted} onClick={() => setMuted(!muted)}>
+      {/* Named with the track, after the word. Pressed during a take, and
+          unavailable: a click would set the track's own mute from it */}
+      <button
+        aria-pressed={muted}
+        aria-label={`Mute, ${name}`}
+        aria-disabled={isRecording || undefined}
+        onClick={() => {
+          if (!isRecording) setMuted(!muted);
+        }}
+      >
         Mute
       </button>
       <input
@@ -1210,7 +1222,8 @@ function TrackStrip() {
         max="1"
         step="0.01"
         value={volume}
-        aria-label="Volume"
+        aria-label={`Volume, ${name}`}
+        aria-valuetext={DEFAULT_TRACK_CONTROL_TEXT.formatVolumeText(volume)}
         onChange={(e) => setVolume(parseFloat(e.target.value), { gesture: gesture.id })}
       />
     </div>
@@ -1249,11 +1262,12 @@ interface TrackReorderHandle {
 
 ```tsx
 function MyGrip() {
+  const { name } = useTrack();
   const { handleRef, isDragSource } = useTrackReorderHandle();
   return (
     <button
       ref={handleRef}
-      aria-label="Drag to reorder"
+      aria-label={`Drag to reorder track ${name}`}
       onClick={(e) => e.stopPropagation()}
       style={{ cursor: isDragSource ? 'grabbing' : 'grab' }}
     >

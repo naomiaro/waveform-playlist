@@ -1,10 +1,12 @@
 import styled from 'styled-components';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 
 /**
  * BaseSlider - Themed range input for volume controls, etc.
  *
  * Uses theme values for consistent styling across light/dark modes.
- * Provides custom styling for the track and thumb.
+ * Provides custom styling for the track and thumb, and core's system colours
+ * for both in forced colours.
  */
 export const BaseSlider = styled.input.attrs({ type: 'range' })`
   -webkit-appearance: none;
@@ -85,5 +87,29 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
 
   &:disabled::-moz-range-thumb {
     cursor: not-allowed;
+  }
+
+  /* Forced colours would paint the track and the thumb, both backgrounds, in
+     the page colour (#1149): core's system colours instead, the thumb ringed
+     with the page colour so it stays apart from the track. */
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+
+    &::-webkit-slider-thumb {
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
+      border: 2px solid Canvas;
+      box-shadow: none;
+    }
+
+    &::-moz-range-thumb {
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
+      border: 2px solid Canvas;
+      box-shadow: none;
+    }
+
+    &::-moz-range-track {
+      background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+    }
   }
 `;
