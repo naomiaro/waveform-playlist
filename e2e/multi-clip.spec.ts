@@ -264,12 +264,19 @@ test.describe('Multi-Clip Example', { tag: '@react' }, () => {
   });
 
   test.describe('Clip Headers', () => {
-    test('clip headers exist and show track names', async ({ page }) => {
-      // Check for clip headers with track names (they're divs with data-clip-id)
-      const kickHeader = page.locator('[data-clip-id]:has-text("Kick")').first();
+    test("clip headers exist and show each clip's name", async ({ page }) => {
+      // The page names each clip `<track> <from>-<to>s`; a header shows the clip's
+      // name (#1168), not its track's (headers are divs with data-clip-id)
+      const kickHeader = page
+        .locator('[data-clip-id]')
+        .filter({ hasText: /^Kick [\d.]+-[\d.]+s$/ })
+        .first();
       await expect(kickHeader).toBeVisible();
 
-      const hihatHeader = page.locator('[data-clip-id]:has-text("HiHat")').first();
+      const hihatHeader = page
+        .locator('[data-clip-id]')
+        .filter({ hasText: /^HiHat [\d.]+-[\d.]+s$/ })
+        .first();
       await expect(hihatHeader).toBeVisible();
     });
 

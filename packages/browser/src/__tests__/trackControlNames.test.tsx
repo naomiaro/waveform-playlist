@@ -18,6 +18,7 @@ import {
   WaveformRoot,
   WaveformTrackControls,
   WaveformTracks,
+  WaveformViewOptions,
 } from '../index';
 
 /**
@@ -46,13 +47,19 @@ function makeTrack(id: string, over: Partial<ClipTrack> = {}): ClipTrack {
   } as ClipTrack;
 }
 
-function mountControls(panel: React.ReactElement, tracks: ClipTrack[] = [makeTrack('a')]) {
+function mountControls(
+  panel: React.ReactElement,
+  tracks: ClipTrack[] = [makeTrack('a')],
+  untitledTrack?: string
+) {
   return renderWithArrangement(tracks, {
     children: (
-      <WaveformRoot>
-        {panel}
-        <WaveformTracks />
-      </WaveformRoot>
+      <WaveformViewOptions untitledTrack={untitledTrack}>
+        <WaveformRoot>
+          {panel}
+          <WaveformTracks />
+        </WaveformRoot>
+      </WaveformViewOptions>
     ),
   });
 }
@@ -136,13 +143,14 @@ describe('a track with an empty name', () => {
     expect(screen.getByText('Untitled')).toBeTruthy();
   });
 
-  it('takes the app word from <WaveformTrackControls untitledTrack>', async () => {
+  it('takes the app word from <WaveformViewOptions untitledTrack>', async () => {
     mountControls(
-      <WaveformTrackControls untitledTrack="Sans titre">
+      <WaveformTrackControls>
         <TrackName />
         <TrackMuteButton />
       </WaveformTrackControls>,
-      [makeTrack('a', { name: '' })]
+      [makeTrack('a', { name: '' })],
+      'Sans titre'
     );
     expect(await screen.findByRole('button', { name: 'Mute, Sans titre' })).toBeTruthy();
     expect(screen.getByText('Sans titre')).toBeTruthy();
@@ -155,10 +163,11 @@ describe('a track with an empty name', () => {
 
   it('keeps Untitled for an empty or blank word', async () => {
     mountControls(
-      <WaveformTrackControls untitledTrack="  ">
+      <WaveformTrackControls>
         <TrackMuteButton />
       </WaveformTrackControls>,
-      [makeTrack('a', { name: '' })]
+      [makeTrack('a', { name: '' })],
+      '  '
     );
     expect(await screen.findByRole('button', { name: 'Mute, Untitled' })).toBeTruthy();
   });

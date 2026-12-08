@@ -160,8 +160,10 @@ test.describe('MIDI Clip Splitting Example', { tag: ['@react', '@midi'] }, () =>
     const halves = clipsOfRow(page, 0);
     await expect(halves).toHaveCount(2);
     await expect(page.locator('[data-clip-container]')).toHaveCount(4);
-    // A header in the React view shows the track's name, so each half has one
-    await expect(headerOf(page, 0, TRACK_NAMES[0])).toHaveCount(2);
+    // A header shows the clip's name (#1168), and the split names the halves
+    // after the clip, as in <daw-editor>
+    await expect(headerOf(page, 0, `${TRACK_NAMES[0]} (1)`)).toHaveCount(1);
+    await expect(headerOf(page, 0, `${TRACK_NAMES[0]} (2)`)).toHaveCount(1);
     // Both halves keep the notes: each draws some (before #838 they lost them)
     await expect(async () => {
       expect(await paintedCanvases(halves.nth(0))).toBeGreaterThan(0);

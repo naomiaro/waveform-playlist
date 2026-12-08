@@ -96,15 +96,15 @@ import { ButtonGroup, Controls, Header } from '@waveform-playlist/ui-components'
 </WaveformTrackControls>;
 ```
 
-| Piece                                        | Draws                                                                                                                                 |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `<TrackName />`                              | the track's name on one line; `Untitled` for a track whose name is empty or only whitespace (`<WaveformTrackControls untitledTrack>`) |
-| `<TrackMuteButton />`, `<TrackSoloButton />` | the two toggle buttons                                                                                                                |
-| `<TrackVolumeSlider />`                      | the volume, 0 to 1                                                                                                                    |
-| `<TrackPanSlider />`                         | the pan, -1 (left) to 1 (right)                                                                                                       |
-| `<TrackMenuButton />`                        | the track menu (render mode and spectrogram settings); nothing without a `SpectrogramProvider`, nothing for a MIDI track              |
-| `<TrackRemoveButton onRemove />`             | a close button at the top left of the slot                                                                                            |
-| `<TrackReorderGrip />`                       | a drag grip with move-up and move-down buttons at the right edge of the slot                                                          |
+| Piece                                        | Draws                                                                                                                               |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `<TrackName />`                              | the track's name on one line; `Untitled` for a track whose name is empty or only whitespace (`<WaveformViewOptions untitledTrack>`) |
+| `<TrackMuteButton />`, `<TrackSoloButton />` | the two toggle buttons                                                                                                              |
+| `<TrackVolumeSlider />`                      | the volume, 0 to 1                                                                                                                  |
+| `<TrackPanSlider />`                         | the pan, -1 (left) to 1 (right)                                                                                                     |
+| `<TrackMenuButton />`                        | the track menu (render mode and spectrogram settings); nothing without a `SpectrogramProvider`, nothing for a MIDI track            |
+| `<TrackRemoveButton onRemove />`             | a close button at the top left of the slot                                                                                          |
+| `<TrackReorderGrip />`                       | a drag grip with move-up and move-down buttons at the right edge of the slot                                                        |
 
 Each piece is named with its track (`Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`) and the sliders speak their value (`75%`, `Left 30`); the words are props of the pieces ([Track Controls](/docs/react/api/components#track-controls)). `Controls`, `Header` and `ButtonGroup` are the layout elements of the default panel, from `@waveform-playlist/ui-components`. The pieces work while a track's audio is still loading, and a value set then is kept. While a take is recorded onto a track, its mute button is unavailable (`aria-disabled="true"`; see the [Recording guide](/docs/react/guides/recording)).
 

@@ -61,6 +61,12 @@ import { useArrangementKey } from './providerInternals/arrangementIdentity';
  */
 export interface ClipPeaks {
   clipId: string;
+  /** The clip's own name (`AudioClip.name`), as given; the header shows it first. */
+  clipName?: string;
+  /**
+   * The name of the clip's track, as given. A clip header shows the clip's
+   * name, else this, else the untitled word (core's `shownClipName`).
+   */
   trackName: string;
   peaks: PeakData;
   /**

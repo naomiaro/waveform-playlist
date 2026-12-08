@@ -192,6 +192,7 @@ function sameClipPeaks(
 ): boolean {
   return (
     a.peaks === peaks &&
+    a.clipName === clip.name &&
     a.trackName === trackName &&
     a.startSample === inputs.startSample &&
     a.durationSamples === inputs.durationSamples &&
@@ -255,6 +256,7 @@ export function clipPeaksFor(
     peaks,
     clipPeaks: {
       clipId: clip.id,
+      clipName: clip.name,
       trackName,
       peaks,
       startSample: inputs.startSample,

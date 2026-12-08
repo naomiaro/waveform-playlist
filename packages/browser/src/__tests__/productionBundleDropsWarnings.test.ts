@@ -35,6 +35,7 @@ const WARNINGS = [
   'barWidth> must be a finite number of pixels above 0',
   'barGap> must be a finite number of pixels, 0 or more',
   'progressBarWidth> must be a finite number of pixels above 0',
+  'untitledTrack> must be a string: ',
   // waveformParts
   '<WaveformTimescale> is drawn among the tracks',
   '<WaveformTimescale height> must be a positive number of pixels',

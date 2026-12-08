@@ -34,7 +34,7 @@ function placeholder({ theme = {}, isSelected = false, showHeader = true }: Opti
           clipId="c1"
           trackIndex={0}
           clipIndex={0}
-          trackName="Vocals"
+          name="Vocals"
           startSample={0}
           durationSamples={DURATION_SAMPLES}
           samplesPerPixel={SAMPLES_PER_PIXEL}

@@ -21,7 +21,7 @@ function mountClip() {
         clipId="c1"
         trackIndex={0}
         clipIndex={0}
-        trackName="Track 1"
+        name="Track 1"
         startSample={0}
         durationSamples={48000}
         samplesPerPixel={100}

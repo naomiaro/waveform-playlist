@@ -1,5 +1,5 @@
 import React, { use, useMemo, useRef, useState, type ReactNode } from 'react';
-import { DEFAULT_TRACK_CONTROL_TEXT, readableText, shownTrackName } from '@waveform-playlist/core';
+import { shownTrackName } from '@waveform-playlist/core';
 import type { DecidedPanLaw, PanLaw, RenderMode, TrackKind } from '@waveform-playlist/core';
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
 import { warnMisplacedPart } from './partWarnings';
@@ -10,7 +10,11 @@ import {
   useSelectedTrackId,
 } from '../contexts/providerContexts';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
-import { useWaveformRows, WaveformPartPlaceContext } from './waveformLayoutContext';
+import {
+  UntitledTrackContext,
+  useWaveformRows,
+  WaveformPartPlaceContext,
+} from './waveformLayoutContext';
 import { DefaultTrackControls } from './DefaultTrackControls';
 import { ControlSlot, TracksLayout } from './visualizationLayout';
 import { useStableTemplate } from '../utils/stableTemplate';
@@ -40,12 +44,6 @@ export interface WaveformTrackControlsProps {
    * `<DefaultTrackControls />`.
    */
   children?: ReactNode;
-  /**
-   * The name shown and spoken for a track whose name is empty, by every
-   * piece of its panel (`useTrack().name`): `Untitled`, `Mute, Untitled`.
-   * Default `Untitled`; an empty word, or one of only spaces, keeps it.
-   */
-  untitledTrack?: string;
 }
 
 /** What the part renders for a track when it has no children. */
@@ -244,10 +242,10 @@ const TrackControlsSlot = React.memo(TrackControlsSlotImpl);
  * (#768), so a volume or pan step renders this column, the slot of that track
  * and the pieces of that track, and not the root above it.
  */
-function WaveformTrackControlsImpl({ children, untitledTrack }: WaveformTrackControlsProps) {
-  const untitled =
-    (typeof untitledTrack === 'string' ? readableText(untitledTrack) : undefined) ??
-    DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
+function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
+  // `<WaveformViewOptions untitledTrack>`, resolved by the root: the clip
+  // headers read the same word.
+  const untitled = use(UntitledTrackContext);
   const {
     rows: tracks,
     renderModeById,

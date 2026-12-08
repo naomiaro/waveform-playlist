@@ -212,6 +212,13 @@ describe('<daw-editor>.loadMidi', () => {
     expect(editor.tracks.map((t) => t.name)).toEqual(['Track 1', 'Track 2']);
   });
 
+  it("names each track's clip after the track, as loadMidiTracks does (#1168)", async () => {
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    await editor.loadMidi('/midi/named.mid');
+    const clipNames = editor.arrangement!.getTracks().map((t) => t.clips.map((c) => c.name));
+    expect(clipNames).toEqual([['Track 1'], ['Track 2']]);
+  });
+
   it('makes every created track a MIDI track (kind="midi")', async () => {
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 3 }));
     await editor.loadMidi('/midi/x.mid');

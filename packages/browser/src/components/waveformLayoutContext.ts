@@ -9,6 +9,7 @@
  * does not render them.
  */
 import { createContext, use } from 'react';
+import { DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 import type { RenderMode, TrackKind } from '@waveform-playlist/core';
 import type { TrackClipPeaks } from '../WebAudioProvider';
 import type { TrackLayout } from '../utils/trackOrderPreview';
@@ -79,6 +80,14 @@ export const WaveformPartPlaceContext = createContext<WaveformPartPlace>('tracks
  * must not render because the marker came or went.
  */
 export const RootSeesRecordingPreviewContext = createContext(false);
+
+/**
+ * The word for a track whose name is empty or only whitespace
+ * (`<WaveformViewOptions untitledTrack>`, resolved by the root): read by the
+ * track controls and by each clip's header, so both name such a track alike.
+ * A string, so the value changes only when the word does.
+ */
+export const UntitledTrackContext = createContext<string>(DEFAULT_TRACK_CONTROL_TEXT.untitledTrack);
 
 /**
  * Which view a part is drawn in, under a provider with several (#803): the

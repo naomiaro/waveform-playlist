@@ -143,7 +143,8 @@ export function resolveTrackControlStrings(
   const supplied = new Set<TrackControlKey>();
   for (const key of WORD_KEYS) {
     const word = given[key];
-    if (word === undefined) continue;
+    // `null` is "not given", as everywhere (and in the React editor).
+    if (word == null) continue;
     if (typeof word === 'string') {
       // Trimmed; an empty word is no word: the default stays, and nothing is supplied.
       const readable = readableText(word);
@@ -153,7 +154,7 @@ export function resolveTrackControlStrings(
     } else warnOnce(warnTarget, problem(key, 'is not a string'));
   }
   const untitled = given.untitledTrack;
-  if (untitled !== undefined) {
+  if (untitled != null) {
     if (typeof untitled === 'string') {
       // Trimmed; an empty word is no word: the default stays.
       const readable = readableText(untitled);
@@ -162,7 +163,7 @@ export function resolveTrackControlStrings(
   }
   const fnOf = (key: string): Fn | undefined => {
     const value = (given as Record<string, unknown>)[key];
-    if (value === undefined) return undefined;
+    if (value == null) return undefined;
     if (typeof value === 'function') return value as Fn;
     warnOnce(warnTarget, problem(key, 'is not a function'));
     return undefined;
