@@ -142,12 +142,12 @@ function nearer(tick: number, previous: number, next: number): number {
  * at `ticksPerPixel` in the meter segment holding `tick` (`beatRulerSteps`).
  * A step within a bar restarts at each bar line; a step of whole bars counts
  * from the segment's first bar, as the ruler draws them. `null` when the
- * ruler draws no step there (or the zoom or ppqn is not a finite number
- * above 0, or no meter segment holds `tick`).
+ * ruler draws no step there (or the zoom is not a finite number above 0, or
+ * no meter segment holds `tick`).
  */
 function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
   const { ppqn, ticksPerPixel } = grid;
-  if (!positive(ticksPerPixel) || !positive(ppqn)) return null;
+  if (!positive(ticksPerPixel)) return null;
   const segment = meterSegmentsInRange(grid.meterEntries, tick, tick + 1)[0];
   if (!segment) return null;
   const meter: [number, number] = [segment.meter.numerator, segment.meter.denominator];
@@ -170,8 +170,8 @@ function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
  * `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
  * other value (`'off'`, a time value, a value that is not a `SnapTo`), a zoom
  * at which the ruler draws no step or a tick no meter segment holds
- * (`'smart'`), and a meter or ppqn that gives no grid (a denominator of 0)
- * return `tick` unchanged, never `NaN`. The result
+ * (`'smart'`), a `ppqn` that `isValidPpqn` refuses, and a meter that gives no
+ * grid (a denominator of 0) return `tick` unchanged, never `NaN`. The result
  * is not rounded to a whole tick; a line at zero is `+0`, and a tick left
  * unchanged comes back exactly as given.
  */
@@ -183,12 +183,13 @@ export function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): numb
  * The line `snapTick` snaps a tick to, or `null` where there is no grid: a
  * value that does not snap in ticks (`'off'`, a time value, a value that is
  * not a `SnapTo`), a zoom at which the beats ruler draws no step or a tick no
- * meter segment holds (`'smart'`), or a meter or ppqn that gives no grid (a
- * denominator of 0). A line equal to `tick` is
+ * meter segment holds (`'smart'`), a `ppqn` that `isValidPpqn` refuses, or a
+ * meter that gives no grid (a denominator of 0). A line equal to `tick` is
  * a line, not `null`, so a caller that holds a time can keep it exactly where
  * there is no grid and still convert a line back. A line at zero is `+0`.
  */
 export function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number | null {
+  if (!isValidPpqn(grid.ppqn)) return null;
   let snapped: number;
   if (snapTo === 'smart') {
     const line = snapTickToBeatRuler(tick, grid);
@@ -209,7 +210,7 @@ export function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): 
  * tempo, is snapped by `snapTick`, and comes back, none of it rounded.
  * `'off'`, a value that is not a `SnapTo`, a musical value with no tempo, a
  * tempo or meter that gives no grid (a bpm of 0, `NaN` or `Infinity`, a
- * denominator of 0) and a zoom at which the ruler draws no step return
+ * `ppqn` that `isValidPpqn` refuses, a denominator of 0) and a zoom at which the ruler draws no step return
  * `sample` unchanged, never `NaN`.
  */
 export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number {

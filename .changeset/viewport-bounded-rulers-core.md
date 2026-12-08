@@ -21,7 +21,7 @@ Breaking, `computeMusicalTicks`:
 - The range is half-open: a tick is returned when `startPixel <= pixel < endPixel`. A tick on `endPixel` was returned too, so two calls for adjacent ranges both returned it.
 - Labels never overlap. A bar label is drawn on every `k`-th major tick of a segment (a bar line, or every few bars when zoomed out), counted from the segment's first bar, `k` the smallest power of two that keeps drawn labels 48 px and the label's own width apart; a beat label (`bar.beat`) from 48 px a beat (it was 60), when its own text and the text of the beat before it fit one beat gap. At a meter change the old segment's last drawn label is dropped when it starts less than 48 px, or its own width, before the new segment's first bar, which keeps its label. Their width is a character width (the new `labelCharWidth` option, 7 px by default) times the label's length, plus 8 px.
 - An empty `meterEntries` draws 4/4 from tick 0, as `ticksToBarBeat` and `snapTickToGrid` already read it. It drew nothing.
-- A `ticksPerPixel` or `ppqn` that is not a finite number above 0, or a `startPixel` or `endPixel` that is not a finite number, gives no ticks.
+- A `ticksPerPixel` that is not a finite number above 0, a `ppqn` that `isValidPpqn` refuses (a whole number from 1 to 2^53 - 1), or a `startPixel` or `endPixel` that is not a finite number, gives no ticks.
 - New: `MusicalTick.beat`, the 0-based beat within the tick's meter segment, present when the tick is on a beat.
 
 See the upgrade guide.

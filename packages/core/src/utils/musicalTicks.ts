@@ -2,6 +2,7 @@ import { ticksPerBeat, ticksPerBar } from './beatsAndBars';
 import { segmentTicks, type BeatRange, type BeatSegment } from './beatRuler';
 import type { MeterEntry } from './meterDetection';
 import { resolveLabelCharWidth } from './rulerLabels';
+import { isValidPpqn } from './tempoMeterRules';
 
 export type { MeterEntry } from './meterDetection';
 
@@ -44,9 +45,10 @@ export type SnapTo =
  * value.  'bar' and 'beat' depend on the `timeSignature` argument (the
  * caller passes the meter entry active at the position).
  * A value that is not musical (`'off'`, `'smart'`, a time value) or not a
- * `SnapTo` at all returns 0.
+ * `SnapTo` at all returns 0, and so does a `ppqn` that `isValidPpqn` refuses.
  */
 export function snapToTicks(snapTo: SnapTo, timeSignature: [number, number], ppqn = 960): number {
+  if (!isValidPpqn(ppqn)) return 0;
   const ts = timeSignature;
   switch (snapTo) {
     case 'bar':
@@ -281,14 +283,14 @@ function isPositiveFinite(value: number): boolean {
  * each segment; labels depend only on the tick, the zoom and the meter entries,
  * never on the range, so per-chunk calls give the same ticks as one call. The
  * work is bounded by the range and the meter entries in it. Empty when
- * `ticksPerPixel` or `ppqn` is not a finite number above 0, or a bound is not a
- * finite number. Empty `meterEntries` mean 4/4 from tick 0.
+ * `ticksPerPixel` is not a finite number above 0, `ppqn` is one `isValidPpqn`
+ * refuses, or a bound is not a finite number. Empty `meterEntries` mean 4/4 from tick 0.
  */
 export function computeMusicalTicks(params: MusicalTickParams): MusicalTickData {
   const { ticksPerPixel, startPixel, endPixel, ppqn = 960 } = params;
   if (
     !isPositiveFinite(ticksPerPixel) ||
-    !isPositiveFinite(ppqn) ||
+    !isValidPpqn(ppqn) ||
     !Number.isFinite(startPixel) ||
     !Number.isFinite(endPixel)
   ) {
@@ -333,16 +335,16 @@ export function computeMusicalTicks(params: MusicalTickParams): MusicalTickData 
  * the integer beat the tick falls WITHIN (floor, 1-based) — a tick exactly on
  * a bar line is beat 1.
  *
- * Guards: empty `meterEntries` → treat as 4/4 from tick 0. `ppqn <= 0` →
- * returns `{ bar: 1, beat: 1 }` (division-by-zero guard, matches
- * `computeMusicalTicks`'s ppqn guard).
+ * Guards: empty `meterEntries` → treat as 4/4 from tick 0. A `ppqn` that
+ * `isValidPpqn` refuses → returns `{ bar: 1, beat: 1 }` (the ppqn rule
+ * `computeMusicalTicks` draws no ticks for).
  */
 export function ticksToBarBeat(
   tick: number,
   meterEntries: readonly MeterEntry[],
   ppqn: number
 ): { bar: number; beat: number } {
-  if (ppqn <= 0) return { bar: 1, beat: 1 };
+  if (!isValidPpqn(ppqn)) return { bar: 1, beat: 1 };
 
   const entries =
     meterEntries.length > 0 ? meterEntries : [{ tick: 0, numerator: 4, denominator: 4 }];
@@ -398,7 +400,8 @@ export function ticksToBarBeat(
  * preceding meter (the next line is capped at the following entry).
  *
  * Returns the original tick unchanged when `snapTo` is not a musical value
- * (`'off'`, `'smart'`, a time value, or a string that is not a `SnapTo`).
+ * (`'off'`, `'smart'`, a time value, or a string that is not a `SnapTo`), or
+ * when `ppqn` is one `isValidPpqn` refuses.
  */
 export function snapTickToGrid(
   tick: number,

@@ -426,7 +426,7 @@ This affects you if you call `computeMusicalTicks`, or read the types and consta
 - A tick is returned when `startPixel <= pixel < endPixel`; one on `endPixel` was returned too.
 - Labels never overlap: a bar label is on every `k`-th major tick, 48 px and its own width apart, and a beat label (`bar.beat`) from 48 px a beat (it was 60), where it fits. The new `labelCharWidth` option is the width of one label character (7 px by default).
 - An empty `meterEntries` draws 4/4 from tick 0. It drew nothing.
-- A `ticksPerPixel` or `ppqn` that is not a finite number above 0, or a bound that is not a finite number, gives no ticks.
+- A `ticksPerPixel` that is not a finite number above 0, a `ppqn` that `isValidPpqn` refuses (a whole number from 1 to 2^53 - 1), or a bound that is not a finite number, gives no ticks.
 
 **Find:**
 
