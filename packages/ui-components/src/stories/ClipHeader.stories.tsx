@@ -15,28 +15,28 @@ type Story = StoryObj<typeof ClipHeaderPresentational>;
 
 export const Default: Story = {
   args: {
-    trackName: 'Vocals',
+    name: 'Vocals',
     isSelected: false,
   },
 };
 
 export const Selected: Story = {
   args: {
-    trackName: 'Vocals',
+    name: 'Vocals',
     isSelected: true,
   },
 };
 
-export const LongTrackName: Story = {
+export const LongName: Story = {
   args: {
-    trackName: 'Very Long Track Name That Might Overflow',
+    name: 'A Very Long Clip Name That Might Overflow',
     isSelected: false,
   },
 };
 
-export const ShortTrackName: Story = {
+export const ShortName: Story = {
   args: {
-    trackName: 'BGM',
+    name: 'BGM',
     isSelected: false,
   },
 };

@@ -90,6 +90,19 @@ export function shownTrackName(name: unknown, untitled: string): string {
 }
 
 /**
+ * The name drawn in a clip's header, the same in both editors: the clip's
+ * name, trimmed; else its track's name ({@link shownTrackName}); else
+ * `untitled`. A clip name that is empty, only whitespace or (from plain
+ * JavaScript) not a string is no name.
+ */
+export function shownClipName(clipName: unknown, trackName: unknown, untitled: string): string {
+  return (
+    (typeof clipName === 'string' ? readableText(clipName) : undefined) ??
+    shownTrackName(trackName, untitled)
+  );
+}
+
+/**
  * The spoken name of a mix control: its word, then the track's name
  * (`Mute, Vocals`); the word alone when `trackName` is empty (a control
  * linked to no track). Pass the untitled word for a track with an empty name.

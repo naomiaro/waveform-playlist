@@ -183,11 +183,10 @@ The strip exists when a root has a `WaveformTimescale` or a `WaveformLoopRegion`
 
 #### WaveformTrackControls
 
-| Prop            | Type        | Default                    | Description                                                                                                                                                                                             |
-| --------------- | ----------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `width`         | `number`    | `200`                      | Width of the controls column in pixels. The root reads it from the element, so it must be on the part itself                                                                                            |
-| `children`      | `ReactNode` | `<DefaultTrackControls />` | The control panel of ONE track. The part renders it once per track, each copy inside that track's context, which `useTrack()` and the [pieces](#track-controls) read                                    |
-| `untitledTrack` | `string`    | `'Untitled'`               | The name shown and spoken for a track whose name is empty or only whitespace, by every piece (`useTrack().name`): `Untitled`, `Mute, Untitled`. An empty word, or one of only spaces, keeps the default |
+| Prop       | Type        | Default                    | Description                                                                                                                                                          |
+| ---------- | ----------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `width`    | `number`    | `200`                      | Width of the controls column in pixels. The root reads it from the element, so it must be on the part itself                                                         |
+| `children` | `ReactNode` | `<DefaultTrackControls />` | The control panel of ONE track. The part renders it once per track, each copy inside that track's context, which `useTrack()` and the [pieces](#track-controls) read |
 
 ```tsx
 <WaveformTrackControls width={180}>
@@ -210,7 +209,7 @@ Under `MediaElementWaveformRoot` it draws nothing.
 | `gainScaled` | `boolean`   | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height), so clips levelled with clip gain look the way they sound. Draw-time only: peaks are not regenerated |
 | `children`   | `ReactNode` | -       | `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`. Nothing else is rendered from here                                                                              |
 
-`WaveformClipHeaders`, `WaveformFades` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementProvider` the header shows the track's `name` ("Track" without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
+`WaveformClipHeaders`, `WaveformFades` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. A header shows the clip's `name`, else its track's name, else the untitled word (`<WaveformViewOptions untitledTrack>`, default `Untitled`), as `<daw-editor clip-headers>` does; a name that is empty or only whitespace counts as none. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementProvider` the header shows the track's `name` (`Untitled` without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
 
 ```tsx
 <WaveformTracks gainScaled>
@@ -257,7 +256,7 @@ The playhead is shown while playing, and at rest when no range is selected.
 
 ### WaveformViewOptions
 
-Sets the options that only affect how a view draws, for every root below it, under either provider. It draws nothing itself. It may sit below the provider, above it, or above several providers; the roots, the parts and the ready-made compositions take none of these options.
+Sets the options that only affect how a view draws, and the word for a track with no name, for every root below it, under either provider. It draws nothing itself. It may sit below the provider, above it, or above several providers; the roots, the parts and the ready-made compositions take none of these options.
 
 It goes above a root, not inside one. A root reads the options above itself: a `<WaveformViewOptions>` among a root's children does nothing for that root, the parts inside it are not recognised (they count as wrapped in a component), and a development build warns once.
 
@@ -271,14 +270,15 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 </WaveformViewOptions>;
 ```
 
-| Prop               | Type        | Default                         | Description                                                                                                           |
-| ------------------ | ----------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `waveHeight`       | `number`    | `80`                            | Height in pixels of one channel of a track                                                                            |
-| `barWidth`         | `number`    | `1`                             | Width in pixels of a waveform bar                                                                                     |
-| `barGap`           | `number`    | `0`                             | Space in pixels between two bars                                                                                      |
-| `roundedBars`      | `boolean`   | `false`                         | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0 |
-| `progressBarWidth` | `number`    | `barWidth + barGap`, at least 1 | Width in pixels of the playhead line                                                                                  |
-| `children`         | `ReactNode` | -                               | The tree the options apply to                                                                                         |
+| Prop               | Type        | Default                         | Description                                                                                                                                                                                                      |
+| ------------------ | ----------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `waveHeight`       | `number`    | `80`                            | Height in pixels of one channel of a track                                                                                                                                                                       |
+| `barWidth`         | `number`    | `1`                             | Width in pixels of a waveform bar                                                                                                                                                                                |
+| `barGap`           | `number`    | `0`                             | Space in pixels between two bars                                                                                                                                                                                 |
+| `roundedBars`      | `boolean`   | `false`                         | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0                                                                                            |
+| `progressBarWidth` | `number`    | `barWidth + barGap`, at least 1 | Width in pixels of the playhead line                                                                                                                                                                             |
+| `untitledTrack`    | `string`    | `'Untitled'`                    | The word shown and spoken for a track whose name is empty or only whitespace: by every track control piece (`useTrack().name`: `Untitled`, `Mute, Untitled`) and in the header of a clip with no name of its own |
+| `children`         | `ReactNode` | -                               | The tree the options apply to                                                                                                                                                                                    |
 
 The type is `WaveformViewOptionsProps`.
 
@@ -306,6 +306,8 @@ The type is `WaveformViewOptionsProps`.
 - a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (as corrected, at least 1). To draw no playhead, leave `<WaveformPlayhead>` out.
 
 These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (whole pixels from 1 to core's `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
+
+An `untitledTrack` that is empty or only whitespace keeps `Untitled`; one that is not a string keeps it, with a warning in development. It is the word `<daw-editor>` takes as `trackControlStrings.untitledTrack`.
 
 `null` for an option means "left out".
 
@@ -743,7 +745,7 @@ import {
 } from '@waveform-playlist/browser';
 ```
 
-Each control is named with its track, after the word it shows: `Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`, so a screen reader's list of controls and a voice-control command ("click Mute") tell the tracks apart; the sliders speak their value (`75%`, `Left 30`, `Centre`). A track whose name is empty or only whitespace is `Untitled` (`<WaveformTrackControls untitledTrack>`). Every word can be supplied by the app: the visible word is `children`, a spoken name built from the track's name is a `label` function, a spoken value a `formatValueText` function. A function that throws or returns something that is not a string falls back to the English default, with one development warning per piece and prop; one that returns an empty or blank string falls back too, with no warning. The English defaults are core's `DEFAULT_TRACK_CONTROL_TEXT`, which dawcore's track controls speak too.
+Each control is named with its track, after the word it shows: `Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`, so a screen reader's list of controls and a voice-control command ("click Mute") tell the tracks apart; the sliders speak their value (`75%`, `Left 30`, `Centre`). A track whose name is empty or only whitespace is `Untitled` (`<WaveformViewOptions untitledTrack>`). Every word can be supplied by the app: the visible word is `children`, a spoken name built from the track's name is a `label` function, a spoken value a `formatValueText` function. A function that throws or returns something that is not a string falls back to the English default, with one development warning per piece and prop; one that returns an empty or blank string falls back too, with no warning. The English defaults are core's `DEFAULT_TRACK_CONTROL_TEXT`, which dawcore's track controls speak too.
 
 The pieces work while a track's audio is still loading: the values are the arrangement's mix, and a change made then is kept. While a take is recorded onto a track (`useTrack().isRecording`), its mute button is unavailable (`aria-disabled="true"`) and shown pressed: the take plays the track muted, while its own mute is left as it is. Every change the pieces make is an undo step: a click on mute or solo is one, and a drag of `<TrackVolumeSlider />` or `<TrackPanSlider />`, or a held arrow key on it, is one.
 
@@ -768,7 +770,7 @@ The panel fills the slot. An element rendered beside it in the normal flow is th
 
 ### TrackName
 
-The track's name, trimmed, on one line, cut off with an ellipsis; the untitled word (`<WaveformTrackControls untitledTrack>`, default `Untitled`) for a track whose name is empty or only whitespace. No props. The element has the attribute `data-track-name`.
+The track's name, trimmed, on one line, cut off with an ellipsis; the untitled word (`<WaveformViewOptions untitledTrack>`, default `Untitled`) for a track whose name is empty or only whitespace. No props. The element has the attribute `data-track-name`.
 
 ### TrackMuteButton and TrackSoloButton
 

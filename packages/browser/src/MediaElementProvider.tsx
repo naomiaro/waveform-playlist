@@ -430,7 +430,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     if (!trackPeaks) return [];
     const clipPeaks: ClipPeaks = {
       clipId: 'media-element-clip',
-      trackName: trackName ?? 'Track',
+      // No name: the header shows the untitled word, as for any track.
+      trackName: trackName ?? '',
       peaks: trackPeaks.peaks,
       startSample: 0,
       durationSamples: trackPeaks.durationSamples,

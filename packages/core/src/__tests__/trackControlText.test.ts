@@ -3,6 +3,7 @@ import {
   callTextFunction,
   DEFAULT_TRACK_CONTROL_TEXT as t,
   readableText,
+  shownClipName,
   shownTrackName,
   trackControlName,
 } from '../trackControlText';
@@ -109,9 +110,23 @@ describe('track control text', () => {
     expect(shownTrackName(null, 'Untitled')).toBe('Untitled');
   });
 
+  it("shows a clip's name, else its track's name, else the untitled word", () => {
+    expect(shownClipName('Take 2', 'Vocals', 'Untitled')).toBe('Take 2');
+    expect(shownClipName(' Take 2 ', 'Vocals', 'Untitled')).toBe('Take 2');
+    expect(shownClipName(undefined, 'Vocals', 'Untitled')).toBe('Vocals');
+    expect(shownClipName('', 'Vocals', 'Untitled')).toBe('Vocals');
+    expect(shownClipName('   ', ' Vox ', 'Untitled')).toBe('Vox');
+    expect(shownClipName(undefined, '', 'Untitled')).toBe('Untitled');
+    expect(shownClipName('  ', '  ', 'Sans titre')).toBe('Sans titre');
+    // From plain JavaScript: a name that is not a string is no name.
+    expect(shownClipName(7, 'Vocals', 'Untitled')).toBe('Vocals');
+    expect(shownClipName(null, null, 'Untitled')).toBe('Untitled');
+  });
+
   it('is exported from the package entry', () => {
     expect(core.readableText).toBe(readableText);
     expect(core.shownTrackName).toBe(shownTrackName);
+    expect(core.shownClipName).toBe(shownClipName);
     expect(core.callTextFunction).toBe(callTextFunction);
     expect(core.DEFAULT_TRACK_CONTROL_TEXT).toBe(t);
     expect(core.trackControlName).toBe(trackControlName);

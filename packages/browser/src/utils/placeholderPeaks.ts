@@ -83,6 +83,7 @@ function build(
 
   return {
     clipId: clip.id,
+    clipName: clip.name,
     trackName,
     peaks,
     startSample,

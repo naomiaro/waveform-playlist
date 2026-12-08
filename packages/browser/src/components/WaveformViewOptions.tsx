@@ -1,7 +1,7 @@
 /**
  * The options that only affect how a view draws (#689): row height, bar
- * style, playhead width, and whether a multitrack timeline fills its
- * container. One home for them, read by the root of each view below.
+ * style, playhead width, and the word drawn for a track with no name. One
+ * home for them, read by the root of each view below.
  *
  * It is a context and not props of a root or a part because several
  * components draw with these values (the root lays the rows out, the channels
@@ -13,11 +13,13 @@ import React, { createContext, use, useMemo, type ReactNode } from 'react';
 import {
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
+  DEFAULT_TRACK_CONTROL_TEXT,
   DEFAULT_WAVE_HEIGHT,
   MAX_PIXELS,
   drawnPixels,
   isValidBarGap,
   isValidBarWidth,
+  readableText,
 } from '@waveform-playlist/core';
 import { warnOnce } from './partWarnings';
 
@@ -32,6 +34,13 @@ export interface WaveformViewOptionsValue {
   roundedBars?: boolean;
   /** Width in pixels of the playhead line. Default: `barWidth + barGap`, at least 1 */
   progressBarWidth?: number;
+  /**
+   * The word shown and spoken for a track whose name is empty or only
+   * whitespace: in its track controls (`Mute, Untitled`) and in the header
+   * of a clip that has no name of its own. Default: `Untitled`. An empty or
+   * blank word keeps the default.
+   */
+  untitledTrack?: string;
 }
 
 export interface WaveformViewOptionsProps extends WaveformViewOptionsValue {
@@ -62,6 +71,7 @@ export const WaveformViewOptions: React.FC<WaveformViewOptionsProps> = ({
   barGap: ownBarGap,
   roundedBars: ownRoundedBars,
   progressBarWidth: ownProgressBarWidth,
+  untitledTrack: ownUntitledTrack,
 }) => {
   const above = use(WaveformViewOptionsContext);
   const waveHeight = ownWaveHeight ?? above.waveHeight;
@@ -69,11 +79,12 @@ export const WaveformViewOptions: React.FC<WaveformViewOptionsProps> = ({
   const barGap = ownBarGap ?? above.barGap;
   const roundedBars = ownRoundedBars ?? above.roundedBars;
   const progressBarWidth = ownProgressBarWidth ?? above.progressBarWidth;
-  // Memoized on the five values: the component that renders this usually
+  const untitledTrack = ownUntitledTrack ?? above.untitledTrack;
+  // Memoized on the six values: the component that renders this usually
   // holds the tracks and renders whenever they change.
   const value = useMemo<WaveformViewOptionsValue>(
-    () => ({ waveHeight, barWidth, barGap, roundedBars, progressBarWidth }),
-    [waveHeight, barWidth, barGap, roundedBars, progressBarWidth]
+    () => ({ waveHeight, barWidth, barGap, roundedBars, progressBarWidth, untitledTrack }),
+    [waveHeight, barWidth, barGap, roundedBars, progressBarWidth, untitledTrack]
   );
   return <WaveformViewOptionsContext value={value}>{children}</WaveformViewOptionsContext>;
 };
@@ -85,6 +96,7 @@ export interface ResolvedViewOptions {
   barGap: number;
   roundedBars: boolean;
   progressBarWidth: number;
+  untitledTrack: string;
 }
 
 /** A playhead width that can be drawn: a finite number above 0. */
@@ -101,7 +113,9 @@ const isDrawableWidth = (value: number) => Number.isFinite(value) && value > 0;
  * message: a row height is cut to whole pixels and must then be from 1 to
  * `MAX_PIXELS`; a bar width must be a finite number above 0; a gap a finite
  * number of 0 or more; a playhead width that is not a finite number above 0
- * becomes the bar and its gap (at least 1).
+ * becomes the bar and its gap (at least 1). An untitled word that is not a
+ * string is replaced by the default with a warning, and an empty or blank one
+ * without (core's `readableText`), as `<daw-editor>`'s `trackControlStrings` do.
  */
 export function useResolvedViewOptions(): ResolvedViewOptions {
   const options = use(WaveformViewOptionsContext);
@@ -169,7 +183,24 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     progressBarWidth = barAndGap;
   }
 
+  const givenUntitled: unknown = options.untitledTrack;
+  if (givenUntitled != null && typeof givenUntitled !== 'string') {
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `<WaveformViewOptions untitledTrack> must be a string: ${String(givenUntitled)} ` +
+            `is replaced by ${DEFAULT_TRACK_CONTROL_TEXT.untitledTrack}.`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+  }
+  const untitledTrack =
+    (typeof givenUntitled === 'string' ? readableText(givenUntitled) : undefined) ??
+    DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
+
   // A new object on every call: the roots read its fields, and the frame
   // memoizes what it publishes on those values, so nothing follows its identity.
-  return { waveHeight, barWidth, barGap, roundedBars, progressBarWidth };
+  return { waveHeight, barWidth, barGap, roundedBars, progressBarWidth, untitledTrack };
 }

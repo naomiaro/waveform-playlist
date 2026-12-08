@@ -458,7 +458,7 @@ interface PlaybackRefsContextValue {
  * never during an interaction.
  *
  * The options that only affect how a view draws (row height, bar style,
- * playhead width, the filled layout) are not here: they are
+ * playhead width) are not here: they are
  * `<WaveformViewOptions>`, and what is drawn reads them from ui-components'
  * `useWaveformViewInfo()` inside a root.
  */
@@ -972,6 +972,10 @@ interface TrackState {
 
 interface ClipPeaks {
   clipId: string;
+  /** The clip's own name (AudioClip.name), as given. */
+  clipName?: string;
+  /** The name of the clip's track, as given. A clip header shows the clip's name, else
+   *  this, else the untitled word (core's shownClipName). */
   trackName: string;
   peaks: PeakData;
   /** Where the clip starts on the timeline, in samples at the provider's rate
@@ -3369,11 +3373,8 @@ interface WaveformTrackControlsProps {
    *  pieces (`<TrackName />`, `<TrackMuteButton />`, …) read. Default:
    *  `<DefaultTrackControls />`. */
   children?: ReactNode;
-  /** The name shown and spoken for a track whose name is empty or only whitespace, by every piece
-   *  (`useTrack().name`): `Untitled`, `Mute, Untitled`. Default 'Untitled'; an
-   *  empty word, or one of only spaces, keeps it. */
-  untitledTrack?: string;
 }
+// The word for a track with an empty name is <WaveformViewOptions untitledTrack>.
 // Removed (#687): renderTrackControls, onRemoveTrack, trackReordering, SortableTrackControls.
 
 // The control panel of a track. Everything below works ONLY among the children of
@@ -3390,7 +3391,7 @@ interface TrackContextValue {
   index: number;
 
   /**
-   * The track's name, or the untitled word (`<WaveformTrackControls untitledTrack>`,
+   * The track's name, or the untitled word (`<WaveformViewOptions untitledTrack>`,
    * default `Untitled`) when its name is empty or only whitespace. Shown and spoken by the
    * built-in pieces.
    */
@@ -3564,6 +3565,8 @@ interface WaveformTracksProps {
   children?: ReactNode;
 }
 // WaveformClipHeaders, WaveformFades: no props. Children of WaveformTracks only.
+// A clip header shows the clip's name, else its track's name, else the untitled word
+// (<WaveformViewOptions untitledTrack>, default 'Untitled'), as <daw-editor clip-headers> does.
 
 interface WaveformRecordingPreviewProps {
   // child of WaveformTracks; WebAudioProvider only
@@ -3733,14 +3736,14 @@ Rules:
 - `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview` are children of `WaveformTracks` and draw nothing elsewhere. One `WaveformTracks` per root, as the root's own child.
 - The timescale strip (30 px, or the `height` of the first `WaveformTimescale`) exists when the root has a `WaveformTimescale` or a `WaveformLoopRegion`; the controls column exists when it has a `WaveformTrackControls`.
 - A child of a root that is not a part is drawn in the scrolling tracks area, in order.
-- Under `MediaElementProvider`: `WaveformLoopRegion` throws, `WaveformTrackControls` draws nothing as a child of the root (wrapped in a component it throws), `WaveformClipHeaders` shows the track's `name` ("Track" without one) and nothing supports dragging the clip.
+- Under `MediaElementProvider`: `WaveformLoopRegion` throws, `WaveformTrackControls` draws nothing as a child of the root (wrapped in a component it throws), `WaveformClipHeaders` shows the track's `name` (`Untitled` without one) and nothing supports dragging the clip.
 - `WaveformTimescale`, `WaveformLoopRegion`, `WaveformTrackControls`, `WaveformTracks` and `WaveformAnnotationBoxes` throw outside a root. `WaveformSelection` and `WaveformPlayhead` draw wherever they are rendered under a provider.
 - Switch a part with `{flag ? <Part /> : null}`; a list of changing length remounts later parts unless they have keys.
 - The time ruler and the controls column are not provider props and not in `useAudioSettings()`: they exist when their parts are rendered.
 
 ### View options
 
-Row height, bar style, playhead width and the filled layout are set with `<WaveformViewOptions>` (`@waveform-playlist/browser`), for every root below it, under either provider. It may sit above the provider and above several providers. The roots, the parts, the ready-made compositions and the providers take none of these options. Upgrade entry: [view options](./react/upgrading.md#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
+Row height, bar style, playhead width and the word for an untitled track are set with `<WaveformViewOptions>` (`@waveform-playlist/browser`), for every root below it, under either provider. It may sit above the provider and above several providers. The roots, the parts, the ready-made compositions and the providers take none of these options. Upgrade entry: [view options](./react/upgrading.md#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
 
 ```typescript
 // packages/browser/src/components/WaveformViewOptions.tsx
@@ -3755,6 +3758,11 @@ interface WaveformViewOptionsProps {
   roundedBars?: boolean;
   /** Width in pixels of the playhead line. Default: `barWidth + barGap`, at least 1 */
   progressBarWidth?: number;
+  /** The word shown and spoken for a track whose name is empty or only whitespace: in its
+   *  track controls (`Mute, Untitled`) and in the header of a clip with no name of its own.
+   *  Default: 'Untitled'. An empty or blank word keeps the default; one that is not a
+   *  string keeps it with a development warning. */
+  untitledTrack?: string;
   children?: ReactNode;
 }
 ```
@@ -4461,6 +4469,10 @@ function readableText(text: string | undefined): string | undefined;
 /** A track's shown and spoken name: its name, trimmed, or `untitled` for one that
  *  is empty, only whitespace, or not a string. */
 function shownTrackName(name: unknown, untitled: string): string;
+/** The name in a clip's header, in both editors: the clip's name, trimmed, else
+ *  shownTrackName(trackName, untitled). A clip name that is empty, only whitespace or
+ *  not a string is no name. */
+function shownClipName(clipName: unknown, trackName: unknown, untitled: string): string;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
 // Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,

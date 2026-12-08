@@ -41,7 +41,7 @@ function row(isPlaceholder: boolean) {
         clipId="c1"
         trackIndex={0}
         clipIndex={0}
-        trackName="Vocals"
+        name="Vocals"
         startSample={0}
         durationSamples={48000}
         samplesPerPixel={500}

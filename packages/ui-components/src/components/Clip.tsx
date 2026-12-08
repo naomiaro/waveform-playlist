@@ -109,7 +109,11 @@ export interface ClipProps {
   clipId: string; // Unique clip ID
   trackIndex: number; // Track index (for drag operations)
   clipIndex: number; // Clip index within track (for drag operations)
-  trackName: string; // Track name (shown in header)
+  /**
+   * The name shown in the header. The browser package passes the clip's
+   * name, else its track's, else the untitled word (core's `shownClipName`).
+   */
+  name: string;
   /** Start on the timeline, in samples of the view: the rate `samplesPerPixel` counts in. */
   startSample: number;
   /** Length on the timeline, in samples of the view. */
@@ -159,7 +163,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
   clipId,
   trackIndex,
   clipIndex,
-  trackName,
+  name,
   startSample,
   durationSamples,
   samplesPerPixel,
@@ -256,7 +260,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
       {showHeader && (
         <ClipHeader
           clipId={clipId}
-          trackName={trackName}
+          name={name}
           isSelected={isSelected}
           disableDrag={headerDragDisabled}
           dragHandleProps={enableDrag ? { handleRef } : undefined}

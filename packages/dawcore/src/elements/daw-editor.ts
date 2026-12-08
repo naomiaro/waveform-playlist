@@ -49,8 +49,7 @@ import {
   DEFAULT_WAVE_HEIGHT,
   DEFAULT_BAR_WIDTH,
   DEFAULT_BAR_GAP,
-  readableText,
-  shownTrackName,
+  shownClipName,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
@@ -5704,8 +5703,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       ${hdrH > 0
         ? html`<div class="clip-header">
             <span
-              >${readableText(clip.name) ??
-              shownTrackName(row.descriptor?.name, this._trackControlStrings().untitledTrack)}</span
+              >${shownClipName(
+                clip.name,
+                row.descriptor?.name,
+                this._trackControlStrings().untitledTrack
+              )}</span
             >
           </div>`
         : ''}
@@ -6033,8 +6035,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                               ?data-interactive=${this.interactiveClips}
                             >
                               <span
-                                >${readableText(clip.name) ??
-                                shownTrackName(t.descriptor?.name, strings.untitledTrack)}</span
+                                >${shownClipName(
+                                  clip.name,
+                                  t.descriptor?.name,
+                                  strings.untitledTrack
+                                )}</span
                               >
                             </div>`
                           : ''}

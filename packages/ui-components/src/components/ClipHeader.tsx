@@ -40,7 +40,7 @@ const HeaderContainer = styled.div<HeaderContainerProps>`
   `}
 `;
 
-const TrackName = styled.span`
+const HeaderName = styled.span`
   font-size: 11px;
   font-weight: 600;
   font-family: ${(props) => props.theme.clipHeaderFontFamily};
@@ -52,17 +52,18 @@ const TrackName = styled.span`
 
 // Presentational-only header (no drag behavior)
 export interface ClipHeaderPresentationalProps {
-  trackName: string;
+  /** The name shown, also as its tooltip (it is cut with an ellipsis when it does not fit). */
+  name: string;
   isSelected?: boolean; // Whether the track is selected
 }
 
 export const ClipHeaderPresentational: FunctionComponent<ClipHeaderPresentationalProps> = ({
-  trackName,
+  name,
   isSelected = false,
 }) => {
   return (
     <HeaderContainer $interactive={false} $isSelected={isSelected}>
-      <TrackName title={trackName}>{trackName}</TrackName>
+      <HeaderName title={name}>{name}</HeaderName>
     </HeaderContainer>
   );
 };
@@ -73,7 +74,8 @@ export interface DragHandleProps {
 
 export interface ClipHeaderProps {
   clipId: string;
-  trackName: string;
+  /** The name shown, also as its tooltip. */
+  name: string;
   isSelected?: boolean; // Whether the track is selected
   disableDrag?: boolean; // Disable drag behavior (for presentation-only rendering in overlays)
   dragHandleProps?: DragHandleProps; // Props for drag handle functionality
@@ -84,7 +86,8 @@ export interface ClipHeaderProps {
  *
  * Renders at the top of each clip (above all channels).
  * Drag the header to move the clip along the timeline.
- * Shows the track name (not clip-specific info).
+ * Shows the name it is given (the browser package passes the clip's name,
+ * else its track's, else the untitled word).
  *
  * Theme colors (from useTheme):
  * - clipHeaderBackgroundColor / selectedClipHeaderBackgroundColor
@@ -93,14 +96,14 @@ export interface ClipHeaderProps {
  */
 export const ClipHeader: FunctionComponent<ClipHeaderProps> = ({
   clipId,
-  trackName,
+  name,
   isSelected = false,
   disableDrag = false,
   dragHandleProps,
 }) => {
   // Use purely presentational version when drag is disabled or no drag handle props
   if (disableDrag || !dragHandleProps) {
-    return <ClipHeaderPresentational trackName={trackName} isSelected={isSelected} />;
+    return <ClipHeaderPresentational name={name} isSelected={isSelected} />;
   }
 
   const { handleRef } = dragHandleProps;
@@ -112,7 +115,7 @@ export const ClipHeader: FunctionComponent<ClipHeaderProps> = ({
       $interactive={true}
       $isSelected={isSelected}
     >
-      <TrackName title={trackName}>{trackName}</TrackName>
+      <HeaderName title={name}>{name}</HeaderName>
     </HeaderContainer>
   );
 };

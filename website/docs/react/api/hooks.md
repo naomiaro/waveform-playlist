@@ -1114,7 +1114,7 @@ interface TrackContextValue {
   index: number;
 
   /**
-   * The track's name, or the untitled word (`<WaveformTrackControls untitledTrack>`,
+   * The track's name, or the untitled word (`<WaveformViewOptions untitledTrack>`,
    * default `Untitled`) when its name is empty or only whitespace. Shown and spoken by the
    * built-in pieces.
    */

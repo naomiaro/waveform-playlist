@@ -279,7 +279,7 @@ export interface PlaybackControlsContextValue {
  * never during an interaction.
  *
  * The options that only affect how a view draws (row height, bar style,
- * playhead width, the filled layout) are not here: they are
+ * playhead width) are not here: they are
  * `<WaveformViewOptions>`, and what is drawn reads them from ui-components'
  * `useWaveformViewInfo()` inside a root.
  */

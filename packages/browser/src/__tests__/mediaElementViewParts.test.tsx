@@ -81,6 +81,8 @@ import {
 } from '../MediaElementProvider';
 import { WaveformViewOptions } from '../components/WaveformViewOptions';
 import { ComposedMediaElementWaveform } from './testCompositions';
+import { MediaElementWaveformRoot } from '../components/MediaElementWaveformRoot';
+import { WaveformClipHeaders, WaveformTracks } from '../components/TrackRows';
 import { usePlaybackControls, useMediaElementTrack } from '../contexts/providerContexts';
 import {
   AnnotationIntegrationContext,
@@ -680,5 +682,39 @@ describe('the selected row is the nearest provider\u2019s', () => {
     await waitFor(() => expect(fake.addTrack).toHaveBeenCalled());
     const row = document.querySelector('[data-track-row]') as HTMLElement;
     expect(row.getAttribute('data-selected')).toBe('true');
+  });
+});
+
+describe('the clip header (#1168)', () => {
+  const HEADERS = (
+    <MediaElementWaveformRoot>
+      <WaveformTracks>
+        <WaveformClipHeaders />
+      </WaveformTracks>
+    </MediaElementWaveformRoot>
+  );
+  const header = () => document.querySelector('span[title]')?.textContent;
+
+  it("shows the track's name", async () => {
+    await mount({ playlist: HEADERS });
+    expect(header()).toBe('Test');
+  });
+
+  it('shows Untitled for a track with no name, or an empty or blank one', async () => {
+    for (const name of [undefined, '', '   ']) {
+      await mount({ playlist: HEADERS, provider: { track: { ...TRACK, name } } });
+      expect(header()).toBe('Untitled');
+      await act(async () => {
+        cleanup();
+      });
+    }
+  });
+
+  it('shows the word of <WaveformViewOptions untitledTrack>', async () => {
+    await mount({
+      playlist: <WaveformViewOptions untitledTrack="Sans titre">{HEADERS}</WaveformViewOptions>,
+      provider: { track: { ...TRACK, name: undefined } },
+    });
+    expect(header()).toBe('Sans titre');
   });
 });

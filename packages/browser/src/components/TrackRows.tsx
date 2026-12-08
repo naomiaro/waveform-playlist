@@ -20,6 +20,7 @@ import {
 } from '@waveform-playlist/ui-components';
 import {
   resolveRecordingOffsetSamples,
+  shownClipName,
   type Peaks,
   type RenderMode,
   type TrackKind,
@@ -38,6 +39,7 @@ import {
 } from '../SpectrogramIntegrationContext';
 import {
   RootSeesRecordingPreviewContext,
+  UntitledTrackContext,
   WaveformViewIdentityContext,
   useWaveformExtent,
   useWaveformRows,
@@ -120,6 +122,9 @@ const ClipView = React.memo(function ClipView({
   } = use(ClipDisplayContext) as ClipDisplayValue;
   // Never changes after the view mounts (#803): its canvases register with it.
   const viewIdentity = use(WaveformViewIdentityContext);
+  // The header's name, as `<daw-editor>` draws it: the clip's, else its
+  // track's, else this word (`<WaveformViewOptions untitledTrack>`).
+  const untitledTrack = use(UntitledTrackContext);
   // The one source of both options (#690): set by `ClipInteractionProvider`
   // or `ClipInteractionOptions` above, never passed down as props.
   const { enabled: interactiveClips, touchOptimized } = useClipInteraction();
@@ -148,7 +153,7 @@ const ClipView = React.memo(function ClipView({
       clipId={clip.clipId}
       trackIndex={trackIndex}
       clipIndex={clipIndex}
-      trackName={clip.trackName}
+      name={shownClipName(clip.clipName, clip.trackName, untitledTrack)}
       startSample={clip.startSample}
       durationSamples={clip.durationSamples}
       samplesPerPixel={samplesPerPixel}
@@ -270,7 +275,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
       clipId={previewClipId}
       trackIndex={trackIndex}
       clipIndex={clipIndex}
-      trackName="Recording..."
+      name="Recording..."
       startSample={recordingState.startSample}
       durationSamples={previewDuration}
       samplesPerPixel={samplesPerPixel}

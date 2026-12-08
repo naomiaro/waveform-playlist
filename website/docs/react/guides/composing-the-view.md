@@ -386,7 +386,7 @@ The root recognises a part by the type of the element, and so does `<WaveformTra
 - `<WaveformRoot>` needs `WebAudioProvider`; `<MediaElementWaveformRoot>` needs `MediaElementProvider`. Each throws under the other.
 - `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformRecordingPreview>` need `WebAudioProvider`. Under `MediaElementProvider` the loop region throws ("useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it"); the track controls draw nothing as a child of the root, and throw the same kind of message when wrapped in a component; the recording preview throws once a take runs into the player's track.
 - `<WaveformAnnotationBoxes>` and `<AnnotationList>` work under both providers.
-- `<WaveformClipHeaders>` under `MediaElementProvider` shows the track's `name` in the header ("Track" without one). Nothing under that provider supports dragging the clip: leave clip interaction off above it.
+- `<WaveformClipHeaders>` under `MediaElementProvider` shows the track's `name` in the header (`Untitled` without one). Nothing under that provider supports dragging the clip: leave clip interaction off above it.
 
 ### Development Warnings
 

@@ -38,6 +38,7 @@ import {
 import {
   WaveformExtentContext,
   RootSeesRecordingPreviewContext,
+  UntitledTrackContext,
   WaveformPartPlaceContext,
   WaveformRowsContext,
   WaveformViewIdentityContext,
@@ -249,31 +250,33 @@ export function useWaveformFrame({
         <WaveformViewInfoContext value={viewInfo}>
           <WaveformExtentContext value={extent}>
             <WaveformRowsContext value={rows}>
-              <RootSeesRecordingPreviewContext
-                value={parts.tracksOptions.recordingState !== undefined}
-              >
-                <SelectionPreviewContext value={selectionPreview}>
-                  <WaveformFrame
-                    className={className}
-                    backgroundColor={
-                      theme.tracksBackgroundColor || waveformColorToCss(theme.waveOutlineColor)
-                    }
-                    timescaleBackgroundColor={theme.timescaleBackgroundColor}
-                    timescaleWidth={tracksFullWidth}
-                    tracksWidth={tracksFullWidth}
-                    controlsWidth={controlsWidth}
-                    onTracksMouseDown={handleMouseDown}
-                    scrollContainerRef={handleScrollContainerRef}
-                    isSelecting={isSelecting}
-                    data-waveform-state={waveformState}
-                    trackControlsSlots={parts.controls}
-                    timescaleGapHeight={timeScaleHeight > 0 ? timeScaleHeight + 1 : 0}
-                    timescale={parts.timescale ?? undefined}
-                  >
-                    {parts.content}
-                  </WaveformFrame>
-                </SelectionPreviewContext>
-              </RootSeesRecordingPreviewContext>
+              <UntitledTrackContext value={viewOptions.untitledTrack}>
+                <RootSeesRecordingPreviewContext
+                  value={parts.tracksOptions.recordingState !== undefined}
+                >
+                  <SelectionPreviewContext value={selectionPreview}>
+                    <WaveformFrame
+                      className={className}
+                      backgroundColor={
+                        theme.tracksBackgroundColor || waveformColorToCss(theme.waveOutlineColor)
+                      }
+                      timescaleBackgroundColor={theme.timescaleBackgroundColor}
+                      timescaleWidth={tracksFullWidth}
+                      tracksWidth={tracksFullWidth}
+                      controlsWidth={controlsWidth}
+                      onTracksMouseDown={handleMouseDown}
+                      scrollContainerRef={handleScrollContainerRef}
+                      isSelecting={isSelecting}
+                      data-waveform-state={waveformState}
+                      trackControlsSlots={parts.controls}
+                      timescaleGapHeight={timeScaleHeight > 0 ? timeScaleHeight + 1 : 0}
+                      timescale={parts.timescale ?? undefined}
+                    >
+                      {parts.content}
+                    </WaveformFrame>
+                  </SelectionPreviewContext>
+                </RootSeesRecordingPreviewContext>
+              </UntitledTrackContext>
             </WaveformRowsContext>
           </WaveformExtentContext>
         </WaveformViewInfoContext>
