@@ -1,0 +1,32 @@
+name: Markdown
+
+on:
+  pull_request:
+    branches: [dev, main]
+    # ci.yml skips a pull request that changes only docs; pnpm lint also
+    # checks the Markdown files, so this job checks them on those pull
+    # requests too.
+    paths:
+      - '**/*.md'
+      - '.prettierrc.json'
+      - '.prettierignore'
+
+permissions:
+  contents: read
+
+jobs:
+  prettier:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # The prettier version of the root package.json, without installing the
+      # workspace.
+      - name: Check Markdown formatting
+        run: npx --yes "prettier@$(node -p "require('./package.json').devDependencies.prettier")" --check "**/*.md"
