@@ -598,6 +598,18 @@ export const TrimPreviewPeaksContext = slot<TrimPreviewPeaksValue>();
  * `ClipInteractionProvider`'s track reorder write it.
  */
 export const DragGuardContext = slot<DragGuard>();
+/**
+ * INTERNAL (#723; not exported from the package): where the annotation
+ * widgets' Tab stop goes when nothing is selected: the annotation selected
+ * last, or the one focus moved to when the focused annotation was removed.
+ * Both providers own it, so the lane and the list (and one mounted later)
+ * agree, as dawcore's track does.
+ */
+export interface AnnotationTabStopContextValue {
+  lastId: string | null;
+  setLastId: (id: string) => void;
+}
+export const AnnotationTabStopContext = slot<AnnotationTabStopContextValue>();
 /** INTERNAL (#726): see {@link PlaybackPhaseContextValue}. Both providers serve it. */
 export const PlaybackPhaseContext = slot<PlaybackPhaseContextValue>();
 /** INTERNAL (#812): see {@link RecordingTrackContextValue}. */
@@ -846,3 +858,5 @@ export const useDragGuardOptional = () => orNull(use(DragGuardContext));
  * whose splitting and undo keys need the multitrack editor.
  */
 export const useEditorControlsOptional = () => orNull(use(EditorControlsContext));
+/** INTERNAL: the Tab stop memory of the provider, or `null` outside one. */
+export const useAnnotationTabStopOptional = () => orNull(use(AnnotationTabStopContext));

@@ -1400,9 +1400,9 @@ interface AnnotationTextProps {
 //     accessibleName?: string (the box's aria-label: label and time range), on the element
 //     that takes focus, with role="option", aria-selected={isActive} and
 //     data-annotation-id={annotationId}.
-//   AnnotationBoxesWrapperIntegrationProps: widgetProps?: AnnotationLaneWidgetProps
-//     ({ role: 'listbox'; 'aria-orientation': 'horizontal'; 'aria-label': string;
-//     onKeyDown }), spread onto the element that holds the boxes.
+//   AnnotationBoxesWrapperIntegrationProps: widgetProps?: { role: 'listbox';
+//     'aria-orientation': 'horizontal'; 'aria-label': string; onKeyDown }, spread onto the
+//     element that holds the boxes.
 //   AnnotationTextIntegrationProps: gridProps and tabStopId, as AnnotationTextProps above.
 // AnnotationBox (annotations package) takes the same tabIndex (default -1) and
 // accessibleName; its edge handles are out of the Tab order and the accessibility tree
@@ -3218,7 +3218,8 @@ function annotationBoxName(label: string, start: number, end: number): string;
 // fields and buttons), Escape inside an entered row → 'leave'. Any modifier held: null.
 function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'leave' | null;
 // Who takes a key press before the annotation keys: a mounted <KeyboardShortcuts> (its
-// additionalShortcuts, and Stop while playing) and <daw-keyboard-shortcuts> register a check.
+// additionalShortcuts, and with playback Stop while playing), usePlaybackShortcuts while
+// enabled, and <daw-keyboard-shortcuts> register a check.
 // The registry is on globalThis under a versioned key, so two copies of core share it.
 type TakesKeyFirst = (event: KeyboardEvent) => boolean;
 function registerShortcutsFirst(takes: TakesKeyFirst): () => void; // returns the unregister function

@@ -18,6 +18,7 @@ import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers
 import type {
   ActiveAnnotationContextValue,
   AnnotationOptionsContextValue,
+  AnnotationTabStopContextValue,
   AnnotationsContextValue,
 } from '../contexts/providerContexts';
 
@@ -91,6 +92,8 @@ export interface AnnotationState {
   annotationPlaybackStopped: () => void;
   /** `{ activeAnnotationId, playingAnnotationId }`, memoized: the public value. */
   activeAnnotationValue: ActiveAnnotationContextValue;
+  /** The widgets' Tab stop memory (internal context), memoized. */
+  annotationTabStopValue: AnnotationTabStopContextValue;
   continuousPlay: boolean;
   continuousPlayRef: React.RefObject<boolean>;
   setContinuousPlay: (enabled: boolean) => void;
@@ -288,6 +291,18 @@ export function useAnnotationState({
     [activeAnnotationId, playingAnnotationId]
   );
 
+  // The annotation selected last: the widgets' Tab stop when none is
+  // selected (the roving-tabindex rule). Follows the selection during render;
+  // a widget sets it where focus went after the focused annotation was removed.
+  const [lastTabStopId, setLastTabStopId] = useState<string | null>(activeAnnotationId);
+  if (activeAnnotationId !== null && activeAnnotationId !== lastTabStopId) {
+    setLastTabStopId(activeAnnotationId);
+  }
+  const annotationTabStopValue = useMemo(
+    () => ({ lastId: lastTabStopId, setLastId: setLastTabStopId }),
+    [lastTabStopId]
+  );
+
   const [continuousPlay, setContinuousPlayState] = useFollowedOption(
     annotationList?.isContinuousPlay
   );
@@ -336,6 +351,7 @@ export function useAnnotationState({
     annotationPlayPausedRef,
     annotationPlaybackStopped,
     activeAnnotationValue,
+    annotationTabStopValue,
     continuousPlay,
     continuousPlayRef,
     setContinuousPlay,

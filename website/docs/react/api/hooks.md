@@ -2381,7 +2381,7 @@ function ExportButton() {
 
 ### usePlaybackShortcuts
 
-Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. Unlike `<KeyboardShortcuts playback />`, the hook does not go before the keys of a focused annotation box or list row: there, Escape with an annotation selected deselects it, also while playing.
+Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. While `enabled`, the hook's keys go before the keys of a focused annotation box or list row, as `<KeyboardShortcuts playback />`'s do: its `additionalShortcuts` (or the whole `shortcuts` list it is given), and Stop while playing. The first Escape of a playing editor there stops it and keeps the selection; the next one deselects.
 
 #### Default Shortcuts
 

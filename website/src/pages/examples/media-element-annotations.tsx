@@ -44,9 +44,11 @@ export default function MediaElementAnnotationsExamplePage(): React.ReactElement
           <h2>Keyboard Shortcuts</h2>
           <p>
             <code>Space</code>, <code>Escape</code> and <code>0</code> work anywhere on the page. The
-            annotation keys work while focus is in the annotation boxes or in the list:{' '}
-            <code>Tab</code> moves focus to the selected annotation (else the first), and the arrow
-            keys move it from annotation to annotation.
+            annotation keys work while focus is in the annotation boxes or in the list. Each of the two
+            is one <code>Tab</code> stop, as the ARIA listbox and grid patterns ask: <code>Tab</code>{' '}
+            moves focus to the selected annotation (else the one selected last, else the first), and the
+            arrow keys move it from annotation to annotation. In the list, <code>F2</code> moves focus
+            into a row's fields and buttons, and <code>Escape</code> brings it back to the row.
           </p>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>

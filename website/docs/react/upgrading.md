@@ -961,10 +961,11 @@ await page.keyboard.press('ArrowRight');
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "annotationList=|setAnnotationsEditable|EditableCheckbox" src
+grep -rnE --exclude-dir=node_modules -A10 "<KeyboardShortcuts" src | grep -E "[[:space:]]annotations([[:space:]=/>]|$)"
+grep -rnwE --exclude-dir=node_modules "useAnnotationKeyboardControls|annotationList|setAnnotationsEditable|EditableCheckbox" src
 ```
 
-Check that `editable` is on where your users move edges with the keys.
+The first command finds the apps whose users moved edges with the keys of `<KeyboardShortcuts annotations>`, the second a hook of your own and where `editable` is set. Check that `editable` is on where your users move edges with the keys.
 
 **Replace with:**
 
@@ -1025,6 +1026,7 @@ return <div>{/* your boxes */}</div>;
 
 // After
 const { annotationStore, setActiveAnnotationId, playAnnotation } = usePlaybackControls();
+const { annotations } = useAnnotations();
 const { editable, linkEndpoints, shortcuts } = useAnnotationOptions();
 const { activeAnnotationId } = useActiveAnnotation();
 const { onKeyDown, tabStopId } = useAnnotationKeyboardControls({
@@ -1081,6 +1083,7 @@ A custom annotation integration (an object given to `AnnotationIntegrationContex
 
 ```bash
 grep -rnE --exclude-dir=node_modules "aria-current|RenderAnnotationItemProps|AnnotationOptionsContextValue|AnnotationIntegrationContext|renderAnnotationItem" .
+grep -rnE --exclude-dir=node_modules -A2 "<AnnotationList" src | grep -E "\{\s*\(|=>"
 ```
 
 It finds styles and tests that read `aria-current` on a list row, custom rows, and the types that gained a field. Look also at CSS of yours that selects a row as a direct child of the list (`> div`), and at tests that count the buttons of the lane or find the handles by `[aria-roledescription="draggable"]` (the handles are no longer buttons; select them by `[data-edge]`).

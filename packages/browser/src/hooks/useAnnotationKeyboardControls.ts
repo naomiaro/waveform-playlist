@@ -27,11 +27,32 @@ import type {
   KeyBinding,
   KeyboardShortcut,
 } from '@waveform-playlist/core';
-import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
+import {
+  useAnnotationTabStopOptional,
+  useAudioSettingsOptional,
+  useZoomOptional,
+} from '../contexts/providerContexts';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
 import { warnTickBased } from '../utils/annotationTickBased';
 
 const TIME_DELTA = 0.01; // 10ms adjustment per keypress
+
+/** The annotation id of the widget item that holds `target`, or null. */
+function itemIdOf(target: EventTarget | null, widget: HTMLElement): string | null {
+  if (!(target instanceof Element)) return null;
+  const item = target.closest<HTMLElement>('[data-annotation-id]');
+  return item && widget.contains(item) ? (item.dataset.annotationId ?? null) : null;
+}
+
+/** Focuses the widget's item for `id`; the hook scrolls the views itself. */
+function focusItem(widget: HTMLElement, id: string): void {
+  for (const item of widget.querySelectorAll<HTMLElement>('[data-annotation-id]')) {
+    if (item.dataset.annotationId === id) {
+      item.focus({ preventScroll: true });
+      return;
+    }
+  }
+}
 
 interface UseAnnotationKeyboardControlsOptions {
   /**
@@ -406,10 +427,14 @@ export function useAnnotationKeyboardControls({
   // The Tab stop: the selected annotation, else the one selected last (still
   // in the list: Escape keeps focus where it was), else the first. Derived
   // during render; the last selected id follows the prop during render.
-  const [lastSelectedId, setLastSelectedId] = useState<string | null>(activeAnnotationId);
-  if (activeAnnotationId !== null && activeAnnotationId !== lastSelectedId) {
-    setLastSelectedId(activeAnnotationId);
+  // Under a provider the provider owns it (one place for every widget, as
+  // dawcore's track); outside one, this hook keeps its own.
+  const tabStopOwner = useAnnotationTabStopOptional();
+  const [ownLastSelectedId, setOwnLastSelectedId] = useState<string | null>(activeAnnotationId);
+  if (activeAnnotationId !== null && activeAnnotationId !== ownLastSelectedId) {
+    setOwnLastSelectedId(activeAnnotationId);
   }
+  const lastSelectedId = tabStopOwner ? tabStopOwner.lastId : ownLastSelectedId;
   const tabStopIndex = useMemo(() => {
     if (activeIndex >= 0) return activeIndex;
     const last =
@@ -418,32 +443,38 @@ export function useAnnotationKeyboardControls({
     return annotations.length > 0 ? 0 : -1;
   }, [annotations, activeIndex, lastSelectedId]);
   const tabStopId = tabStopIndex >= 0 ? annotations[tabStopIndex].id : null;
-  const tabStopSelected = tabStopIndex >= 0 && tabStopIndex === activeIndex;
 
   // A navigation key asks for focus on the item it selects, in the widget it
   // was pressed in; the focus is given after the commit that draws the item
-  // as the Tab stop. Nothing else moves focus (a click focuses by itself).
+  // as the Tab stop, or at once when the item already is the Tab stop (no
+  // commit changes `tabStopId` then, and a request left waiting would pull
+  // focus back here when a later selection lands on that id). Nothing else
+  // moves focus (a click focuses by itself).
   const focusRequestRef = useRef<{ widget: HTMLElement; id: string } | null>(null);
   useLayoutEffect(() => {
     const request = focusRequestRef.current;
     if (!request || request.id !== tabStopId) return;
     focusRequestRef.current = null;
-    for (const item of request.widget.querySelectorAll<HTMLElement>('[data-annotation-id]')) {
-      if (item.dataset.annotationId === request.id) {
-        // The hook scrolls the views itself (smoothly, to the centre).
-        item.focus({ preventScroll: true });
-        return;
-      }
-    }
+    focusItem(request.widget, request.id);
   }, [tabStopId]);
 
   const runWidgetAction = useCallback(
-    (action: AnnotationShortcutAction, widget: HTMLElement | null) => {
-      const next = annotationIndexAfter(action, annotations.length, tabStopIndex, tabStopSelected);
+    (
+      action: AnnotationShortcutAction,
+      widget: HTMLElement | null,
+      index: number,
+      selected: boolean
+    ) => {
+      const next = annotationIndexAfter(action, annotations.length, index, selected);
       if (next !== null) {
         if (!onActiveAnnotationChange) return;
         const id = annotations[next].id;
-        focusRequestRef.current = widget ? { widget, id } : null;
+        if (widget && id === tabStopId) {
+          focusRequestRef.current = null;
+          focusItem(widget, id);
+        } else {
+          focusRequestRef.current = widget ? { widget, id } : null;
+        }
         select(id);
         return;
       }
@@ -466,7 +497,7 @@ export function useAnnotationKeyboardControls({
         case 'playActive': {
           // `onPlay` selects it (the provider's `playAnnotation` does);
           // without one, Enter only selects it.
-          const annotation = annotations[tabStopIndex];
+          const annotation = annotations[index];
           if (onPlay) onPlay(annotation);
           else onActiveAnnotationChange?.(annotation.id);
           return;
@@ -475,8 +506,7 @@ export function useAnnotationKeyboardControls({
     },
     [
       annotations,
-      tabStopIndex,
-      tabStopSelected,
+      tabStopId,
       onActiveAnnotationChange,
       onPlay,
       select,
@@ -495,33 +525,35 @@ export function useAnnotationKeyboardControls({
       if (native.key === 'Escape' && native.defaultPrevented) return;
       if (takenBeforeAnnotationKeys(native)) return;
       if (reservedBindings.some((binding) => matchesKeyBinding(native, binding))) return;
+      // The key acts from the item it was pressed on, as in dawcore: that is
+      // the Tab stop, except for a box focused by a press on its edge handle.
+      const widget = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+      const pressedId = widget ? itemIdOf(native.target, widget) : null;
+      const pressedIndex =
+        pressedId === null ? -1 : annotations.findIndex((a) => a.id === pressedId);
+      const index = pressedIndex >= 0 ? pressedIndex : tabStopIndex;
+      const selected = index >= 0 && index === activeIndex;
       const action = annotationWidgetAction(native, bindings, {
         count: annotations.length,
-        index: tabStopIndex,
-        selected: tabStopSelected,
+        index,
+        selected,
         editable,
       });
       if (action === null) return;
       if (action !== 'playActive' && action !== 'clearSelection' && !onActiveAnnotationChange) {
         // Nothing to select with: leave the key alone.
-        if (
-          annotationIndexAfter(action, annotations.length, tabStopIndex, tabStopSelected) !== null
-        )
-          return;
+        if (annotationIndexAfter(action, annotations.length, index, selected) !== null) return;
       }
       event.preventDefault();
       event.stopPropagation();
-      runWidgetAction(
-        action,
-        event.currentTarget instanceof HTMLElement ? event.currentTarget : null
-      );
+      runWidgetAction(action, widget, index, selected);
     },
     [
       reservedBindings,
       bindings,
       annotations,
       tabStopIndex,
-      tabStopSelected,
+      activeIndex,
       editable,
       onActiveAnnotationChange,
       runWidgetAction,

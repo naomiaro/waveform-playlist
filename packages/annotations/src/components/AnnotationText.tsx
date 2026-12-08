@@ -7,6 +7,7 @@ import {
   annotationRowKey,
   changedTickBasedAnnotation,
   formatAnnotationTime,
+  takenBeforeAnnotationKeys,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import styled from 'styled-components';
@@ -249,8 +250,9 @@ const cellOf = (element: Element | null): HTMLElement | null =>
   (element?.closest?.('[role="gridcell"]') as HTMLElement | null) ?? null;
 
 /**
- * Enter in a field commits it, and Escape leaves it: both give focus back to
- * the row, whose blur of the field commits the edit.
+ * Enter in a text field keeps its edit: focus goes back to the row, and the
+ * field's blur stores the edit. Escape (the list's `handleKeyDown`) puts the
+ * stored text back first, so its blur stores nothing.
  */
 const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
   if (e.key === 'Enter') {
@@ -571,11 +573,18 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   // buttons are in the Tab order while it is.
   const [enteredId, setEnteredId] = useState<string | null>(null);
 
+  // The text an editable field showed when focus entered it: Escape puts it back.
+  const fieldTextRef = useRef<{ field: HTMLElement; text: string } | null>(null);
+
   const handleFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     const cell = cellOf(target);
     if (!cell) return;
     setEnteredId(cell === target ? null : (cell.dataset.annotationId ?? null));
+    fieldTextRef.current =
+      target.getAttribute('contenteditable') === 'true'
+        ? { field: target, text: target.textContent ?? '' }
+        : null;
   }, []);
 
   const handleBlur = useCallback((event: React.FocusEvent<HTMLElement>) => {
@@ -593,9 +602,13 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       const inside = cell !== target;
       const rowKey = annotationRowKey(event.nativeEvent, inside);
       if (rowKey === 'enter') {
+        // A shortcut the page registered ahead of the annotation keys keeps
+        // F2, as in <daw-annotation-list>.
+        if (takenBeforeAnnotationKeys(event.nativeEvent)) return;
         const first = cell.querySelector<HTMLElement>('[contenteditable="true"], button');
         if (!first) return;
         event.preventDefault();
+        event.stopPropagation();
         setEnteredId(cell.dataset.annotationId ?? null);
         first.focus();
         return;
@@ -603,6 +616,9 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       if (rowKey === 'leave') {
         event.preventDefault();
         event.stopPropagation();
+        // Escape cancels the field's edit, as in <daw-annotation-list>.
+        const edited = fieldTextRef.current;
+        if (edited && edited.field === target) target.textContent = edited.text;
         cell.focus();
         return;
       }

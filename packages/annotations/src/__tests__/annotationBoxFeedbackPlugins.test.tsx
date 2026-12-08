@@ -5,7 +5,7 @@
 // reads the config back from the real registered entities.
 import './jsdom-polyfills'; // must be first
 import React from 'react';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, fireEvent } from '@testing-library/react';
 import { describe, it, expect, afterEach } from 'vitest';
 import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager, Feedback } from '@dnd-kit/dom';
@@ -78,5 +78,26 @@ describe('AnnotationBox: the playing box (#1080)', () => {
     expect(playing).not.toBe(resting);
     expect(playing).not.toBe(selected);
     expect(both).toBe(selected);
+  });
+});
+
+describe('AnnotationBox: a press on an edge handle (#723)', () => {
+  it('focuses the box, as in <daw-editor>, and not the handle', () => {
+    const { container } = render(
+      <DragDropProvider>
+        <AnnotationBox
+          annotationId="a1"
+          annotationIndex={0}
+          startPosition={10}
+          endPosition={50}
+          label="one"
+          editable
+        />
+      </DragDropProvider>
+    );
+    const handle = container.querySelector<HTMLElement>('[data-edge="end"]')!;
+    const notPrevented = fireEvent.mouseDown(handle);
+    expect(notPrevented).toBe(false);
+    expect(document.activeElement).toBe(container.querySelector('[role="option"]'));
   });
 });

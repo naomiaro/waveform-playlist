@@ -1354,3 +1354,19 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
     });
   }
 );
+
+// One owner for the Tab stop's memory (#723): the provider keeps the
+// annotation selected last, so a widget mounted after a deselect puts its Tab
+// stop where the others have it, as in dawcore (the track keeps it).
+describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
+  '%s: the Tab stop after a deselect',
+  (kind) => {
+    it('a list mounted after a deselect has its Tab stop on the annotation selected last', async () => {
+      const { rerender } = await mount(kind, null);
+      act(() => probe.controls.setActiveAnnotationId('n2'));
+      act(() => probe.controls.setActiveAnnotationId(null));
+      rerender(<AnnotationList />);
+      expect(lastList().tabStopId).toBe('n2');
+    });
+  }
+);

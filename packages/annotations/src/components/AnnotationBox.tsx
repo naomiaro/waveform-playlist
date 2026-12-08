@@ -236,6 +236,17 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
     e.stopPropagation();
   };
 
+  // A press on a handle focuses the box, as in <daw-editor>: the handle is
+  // out of the accessibility tree, and the keys act from the focused box.
+  // Preventing the mousedown keeps the browser from focusing the handle;
+  // dnd-kit starts its drag from pointerdown, which this does not touch.
+  const focusBoxOnPress = (e: React.MouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.currentTarget.parentElement
+      ?.querySelector<HTMLElement>('[role="option"]')
+      ?.focus({ preventScroll: true });
+  };
+
   return (
     <Wrapper $left={startPosition} $width={width}>
       <Box
@@ -257,6 +268,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           ref={leftRef}
           {...HANDLE_OUT_OF_THE_WIDGET}
           data-edge="start"
+          onMouseDown={focusBoxOnPress}
           $position="left"
           $isDragging={isLeftDragging}
           onClick={handleHandleClick}
@@ -267,6 +279,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           ref={rightRef}
           {...HANDLE_OUT_OF_THE_WIDGET}
           data-edge="end"
+          onMouseDown={focusBoxOnPress}
           $position="right"
           $isDragging={isRightDragging}
           onClick={handleHandleClick}

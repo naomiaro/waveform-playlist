@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+//
+// The list's row keys (the grid pattern, #723): F2 moves focus into a row's
+// fields and buttons, Escape in a field cancels its edit and gives focus back
+// to the row, Enter in a text field keeps the edit and gives focus back. A key
+// pressed in a field is the field's. A shortcut the page registered ahead of
+// the annotation keys keeps F2.
+import './jsdom-polyfills'; // must be first
+import { render, cleanup, fireEvent, act } from '@testing-library/react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { createAnnotationStore, registerShortcutsFirst } from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
+import { AnnotationText } from '../components/AnnotationText';
+
+const list = (): AnnotationData[] => [
+  { id: 'a', start: 0, end: 1, lines: ['first'] },
+  { id: 'b', start: 1, end: 2, lines: ['second'] },
+];
+
+afterEach(() => cleanup());
+
+function mount(store: AnnotationStore, onGridKey = vi.fn()) {
+  const view = render(
+    <AnnotationText
+      annotations={store.getAnnotations()}
+      editable
+      store={store}
+      tabStopId="a"
+      gridProps={{ role: 'grid', 'aria-label': 'Annotations', onKeyDown: onGridKey }}
+    />
+  );
+  const cells = () => Array.from(view.container.querySelectorAll<HTMLElement>('[role="gridcell"]'));
+  return { ...view, cells, onGridKey };
+}
+
+describe('AnnotationText row keys', () => {
+  it('F2 on a row moves focus to its first field', () => {
+    const { cells, getByText } = mount(createAnnotationStore(list()));
+    const cell = cells()[0];
+    act(() => cell.focus());
+    const event = fireEvent.keyDown(cell, { key: 'F2' });
+    expect(event).toBe(false); // prevented
+    expect(document.activeElement).toBe(getByText('a'));
+  });
+
+  it('F2 is left to a shortcut the page registered ahead of the annotation keys', () => {
+    const off = registerShortcutsFirst((e) => e.key === 'F2');
+    try {
+      const { cells } = mount(createAnnotationStore(list()));
+      const cell = cells()[0];
+      act(() => cell.focus());
+      const event = fireEvent.keyDown(cell, { key: 'F2' });
+      expect(event).toBe(true); // not prevented
+      expect(document.activeElement).toBe(cell);
+    } finally {
+      off();
+    }
+  });
+
+  it('Escape in a text field puts its stored text back and gives focus to the row', () => {
+    const store = createAnnotationStore(list());
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const { cells, getByText } = mount(store);
+    const field = getByText('first');
+    act(() => field.focus());
+    field.textContent = 'EDITED';
+    act(() => {
+      fireEvent.keyDown(field, { key: 'Escape' });
+    });
+    expect(document.activeElement).toBe(cells()[0]);
+    expect(field.textContent).toBe('first');
+    expect(store.getAnnotations()[0].lines).toEqual(['first']);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('Escape in the id field puts the stored id back', () => {
+    const store = createAnnotationStore(list());
+    const { getByText } = mount(store);
+    const label = getByText('b');
+    act(() => label.focus());
+    label.textContent = 'renamed';
+    act(() => {
+      fireEvent.keyDown(label, { key: 'Escape' });
+    });
+    expect(label.textContent).toBe('b');
+    expect(store.getAnnotations().map((a) => a.id)).toEqual(['a', 'b']);
+  });
+
+  it('Enter in a text field keeps the edit and gives focus to the row', () => {
+    const store = createAnnotationStore(list());
+    const { cells, getByText } = mount(store);
+    const field = getByText('second');
+    act(() => field.focus());
+    field.textContent = 'kept';
+    act(() => {
+      fireEvent.keyDown(field, { key: 'Enter' });
+    });
+    expect(document.activeElement).toBe(cells()[1]);
+    expect(store.getAnnotations()[1].lines).toEqual(['kept']);
+  });
+
+  it('a key pressed in a field does not reach the grid, one pressed on the row does', () => {
+    const { cells, getByText, onGridKey } = mount(createAnnotationStore(list()));
+    const field = getByText('first');
+    act(() => field.focus());
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(onGridKey).not.toHaveBeenCalled();
+    const cell = cells()[0];
+    act(() => cell.focus());
+    fireEvent.keyDown(cell, { key: 'ArrowDown' });
+    expect(onGridKey).toHaveBeenCalledTimes(1);
+  });
+});

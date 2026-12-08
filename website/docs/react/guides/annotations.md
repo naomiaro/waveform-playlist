@@ -628,6 +628,7 @@ const {
 ```
 
 ```tsx
+// annotations: useAnnotations().annotations
 <div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown}>
   {annotations.map((a) => (
     <div
@@ -643,7 +644,7 @@ const {
 </div>
 ```
 
-The hook reads the annotations from `store`. Enter calls `onPlay(annotation)` with the annotation at the Tab stop; pass `playAnnotation` from `usePlaybackControls()` (either provider), which selects and plays it as a click does, with the provider's continuous play. Without `onPlay`, Enter only selects it. A boundary key finds the selected annotation by its id in the store's list when the key is pressed and changes it there. Without a store there is nothing to select or move. The shortcuts of a mounted `<KeyboardShortcuts>` go first without being listed in `reservedBindings`.
+The hook reads the annotations from `store`. Enter calls `onPlay(annotation)` with the annotation it is pressed on (the Tab stop, or a box focused by a press on its edge handle); a navigation key also moves from that annotation; pass `playAnnotation` from `usePlaybackControls()` (either provider), which selects and plays it as a click does, with the provider's continuous play. Without `onPlay`, Enter only selects it. A boundary key finds the selected annotation by its id in the store's list when the key is pressed and changes it there. Without a store there is nothing to select or move. The shortcuts of a mounted `<KeyboardShortcuts>`, and those of `usePlaybackShortcuts` while `enabled`, go first without being listed in `reservedBindings`.
 
 With `getScrollContainers` (pass the provider's, `usePlaybackControls().getScrollContainers`, as the box row and the list do), a navigation key (an arrow key, Home, End) centres the annotation it selects, as far as the scroll range allows, in each view where that annotation is not fully in view. `null` entries are skipped. The function is called when the hook scrolls, and the latest one you passed is the one called, so an inline function rebuilds nothing. The returned `selectPrevious`, `selectNext`, `selectFirst` and `selectLast` do the same when your code calls them. Nothing else scrolls: not playback moving on to the next annotation, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
 
