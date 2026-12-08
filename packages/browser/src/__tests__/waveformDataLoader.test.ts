@@ -377,11 +377,16 @@ describe('loadWaveformData and its siblings take a signal (#848, D7) and a stall
     vi.useFakeTimers();
     stubHangingFetch();
     const errors: unknown[] = [];
-    loadWaveformData('/a.dat', { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
-    loadPeaksFromWaveformData('/a.dat', 0, { stallTimeout: 100 }).catch((e: unknown) =>
+    const limited = signalToEnd();
+    loadWaveformData('/a.dat', { stallTimeout: 100, signal: limited.signal }).catch((e: unknown) =>
       errors.push(e)
     );
-    getWaveformDataMetadata('/a.dat', { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
+    loadPeaksFromWaveformData('/a.dat', 0, { stallTimeout: 100, signal: limited.signal }).catch(
+      (e: unknown) => errors.push(e)
+    );
+    getWaveformDataMetadata('/a.dat', { stallTimeout: 100, signal: limited.signal }).catch(
+      (e: unknown) => errors.push(e)
+    );
     const c = signalToEnd();
     const unlimited = loadWaveformData('/b.dat', { stallTimeout: Infinity, signal: c.signal });
     unlimited.catch(() => {});
@@ -393,7 +398,7 @@ describe('loadWaveformData and its siblings take a signal (#848, D7) and a stall
     expect(errors.every((e) => (e as Error).name === 'TimeoutError')).toBe(true);
     await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
     expect(errors).toHaveLength(3);
-    // Frees its place for the tests after this one.
+    // A call with no stall limit holds no place in the queue (#1151); end it anyway.
     c.abort();
     await expect(unlimited).rejects.toMatchObject({ name: 'AbortError' });
   });

@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
+import { isLoadingClip } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
 
 beforeAll(async () => {
@@ -115,66 +116,196 @@ describe('<daw-editor> peaks-src fetches (#1151)', () => {
     await tick(3);
   });
 
-  it('a reattached editor fetches the preview again for a clip still loading, once', async () => {
+  /** An adapter whose decodes stay pending (`hold`), so the clips stay loading. */
+  function adapterFor(hold: boolean) {
     const fake = makeFakeAdapter();
-    const decoding = fake.holdDecode(''); // the audio stays loading
-    const peaks = holdPeaks();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const decoding = hold ? fake.holdDecode('') : null;
+    return { adapter: fake.adapter, end: () => decoding?.resolve() };
+  }
+  const PEAKS_JSON = JSON.stringify({
+    version: 2,
+    channels: 1,
+    sample_rate: 48000,
+    samples_per_pixel: 256,
+    bits: 8,
+    length: 2,
+    data: [-1, 1, -1, 1],
+  });
+  /**
+   * Peaks files answer a JSON body, except those named in `hang`, whose first
+   * request hangs until its signal aborts; audio answers 8 bytes.
+   */
+  function stubPeaks(hang: string[] = []) {
+    const requested: Array<{ url: string; signal: AbortSignal }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const s = String(url);
+        const signal = init?.signal as AbortSignal;
+        if (s.endsWith('.wav')) {
+          return Promise.resolve(new Response(new ArrayBuffer(8), { status: 200 }));
+        }
+        const first = !requested.some((r) => r.url === s);
+        requested.push({ url: s, signal });
+        if (!(first && hang.includes(s))) {
+          return Promise.resolve(new Response(PEAKS_JSON, { status: 200 }));
+        }
+        return new Promise<Response>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason));
+        });
+      })
+    );
+    return requested;
+  }
+  const previewsOf = (editor: HTMLElement) =>
+    (editor as unknown as { _previewPeaks: Map<string, unknown> })._previewPeaks;
+  const track = (name: string, peaksSrc?: string) =>
+    `<daw-track name="${name}"><daw-clip src="/${name}.wav"` +
+    (peaksSrc ? ` peaks-src="${peaksSrc}"` : '') +
+    ` duration="2"></daw-clip></daw-track>`;
+  const peaksWarned = (warn: { mock: { calls: unknown[][] } }) =>
+    warn.mock.calls.some(([m]) => /peaks/i.test(String(m)));
+  /** Remove the editor, append it again, and set a new adapter, as a page does. */
+  async function reattach(editor: HTMLElement & { adapter: unknown }, adapter: unknown) {
+    editor.remove();
+    await tick(3);
+    document.body.appendChild(editor);
+    await tick(3);
+    editor.adapter = adapter;
+    await tick(6);
+  }
+
+  it('a reattached editor fetches and draws a missing preview once a new adapter is set', async () => {
+    const first = adapterFor(true);
+    const second = adapterFor(true);
+    const requested = stubPeaks(['/r.json']);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const editor = await mountEditor({
-      adapter: fake.adapter,
-      html: clips('c', 1),
+      adapter: first.adapter,
+      html: track('r', '/r.json'),
       before: (e) => stubPeakPipeline(e),
     });
     await tick(6);
-    expect(peaks.map((p) => p.url)).toEqual(['/c-0.dat']);
+    expect(requested.map((r) => r.url)).toEqual(['/r.json']);
     editor.remove();
     await tick(3);
-    expect(peaks[0].signal.aborted).toBe(true);
+    expect(requested[0].signal.aborted).toBe(true);
     document.body.appendChild(editor);
     await tick(6);
-    expect(peaks.map((p) => p.url)).toEqual(['/c-0.dat', '/c-0.dat']);
-    expect(peaks[1].signal.aborted).toBe(false);
-    editor.arrangement = createArrangement({ tracks: [] });
+    // No adapter yet: the disconnect disposed the engine and let go of it.
+    expect(requested).toHaveLength(1);
+    editor.adapter = second.adapter as never;
+    await tick(6);
+    expect(requested.map((r) => r.url)).toEqual(['/r.json', '/r.json']);
+    expect(previewsOf(editor).size).toBe(1);
+    expect(peaksWarned(warn)).toBe(false);
+    first.end();
+    second.end();
+  });
+
+  it('an adapter set while detached: the editor fetches the missing preview when it is appended', async () => {
+    const first = adapterFor(true);
+    const second = adapterFor(true);
+    const requested = stubPeaks(['/w.json']);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({
+      adapter: first.adapter,
+      html: track('w', '/w.json'),
+      before: (e) => stubPeakPipeline(e),
+    });
+    await tick(6);
+    editor.remove();
     await tick(3);
-    decoding.resolve();
+    (editor as unknown as { adapter: unknown }).adapter = second.adapter;
+    await tick(3);
+    expect(requested).toHaveLength(1);
+    document.body.appendChild(editor);
+    await tick(6);
+    expect(requested).toHaveLength(2);
+    expect(previewsOf(editor).size).toBe(1);
+    first.end();
+    second.end();
   });
 
   it('a reattached editor does not fetch again a preview it has drawn', async () => {
-    const fake = makeFakeAdapter();
-    const decoding = fake.holdDecode(''); // the audio stays loading
-    const peaksJson = {
-      version: 2,
-      channels: 1,
-      sample_rate: 48000,
-      samples_per_pixel: 256,
-      bits: 8,
-      length: 2,
-      data: [-1, 1, -1, 1],
-    };
-    const requested: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        requested.push(String(url));
-        const body = String(url).endsWith('.json') ? JSON.stringify(peaksJson) : new ArrayBuffer(8);
-        return new Response(body, { status: 200 });
-      })
-    );
+    const first = adapterFor(true);
+    const second = adapterFor(true);
+    const requested = stubPeaks();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const editor = await mountEditor({
-      adapter: fake.adapter,
-      html:
-        '<daw-track name="D"><daw-clip src="/d.wav" peaks-src="/d.json" duration="2">' +
-        '</daw-clip></daw-track>',
+      adapter: first.adapter,
+      html: track('d', '/d.json'),
       before: (e) => stubPeakPipeline(e),
     });
     await tick(6);
-    const drawn = (editor as unknown as { _previewPeaks: Map<string, unknown> })._previewPeaks;
-    expect(drawn.size).toBe(1);
-    editor.remove();
-    await tick(3);
-    document.body.appendChild(editor);
+    expect(previewsOf(editor).size).toBe(1);
+    await reattach(editor as never, second.adapter);
+    expect(requested).toHaveLength(1);
+    first.end();
+    second.end();
+  });
+
+  it('a reattached editor fetches no peaks for a clip that has loaded', async () => {
+    const first = adapterFor(false);
+    const second = adapterFor(false);
+    const requested = stubPeaks();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({
+      adapter: first.adapter,
+      html: track('l', '/l.json'),
+      before: (e) => stubPeakPipeline(e),
+    });
+    await tick(10);
+    const arrangement = (
+      editor as unknown as { _arrangement: { getTracks(): Array<{ clips: unknown[] }> } }
+    )._arrangement;
+    expect(arrangement.getTracks()[0].clips.some((c) => !isLoadingClip(c as never))).toBe(true);
+    // The real peaks drop the preview: the clip has none now.
+    previewsOf(editor).clear();
+    await reattach(editor as never, second.adapter);
+    expect(requested).toHaveLength(1);
+  });
+
+  it('a reattached editor fetches nothing for a clip still loading that has no peaks-src', async () => {
+    const first = adapterFor(true);
+    const second = adapterFor(true);
+    const requested = stubPeaks();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({
+      adapter: first.adapter,
+      html: track('n'),
+      before: (e) => stubPeakPipeline(e),
+    });
     await tick(6);
-    expect(requested.filter((u) => u.endsWith('.json'))).toHaveLength(1);
-    decoding.resolve();
+    await reattach(editor as never, second.adapter);
+    expect(requested).toHaveLength(0);
+    expect(peaksWarned(warn)).toBe(false);
+    first.end();
+    second.end();
+  });
+
+  it('a move in one step keeps the new fetch in the cache, so a file is fetched once', async () => {
+    const first = adapterFor(true);
+    const second = adapterFor(true);
+    const requested = stubPeaks(['/s.json']);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({
+      adapter: first.adapter,
+      html: track('s1', '/s.json') + track('s2', '/s.json'),
+      before: (e) => stubPeakPipeline(e),
+    });
+    await tick(6);
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    // Disconnect and connect in one task, and the new adapter in the same task:
+    // the aborted fetch rejects after the new one is in the cache.
+    other.appendChild(editor);
+    (editor as unknown as { adapter: unknown }).adapter = second.adapter;
+    await tick(6);
+    const cache = (editor as unknown as { _peaksCache: Map<string, unknown> })._peaksCache;
+    expect(requested.map((r) => r.url)).toEqual(['/s.json', '/s.json']);
+    expect(cache.has('/s.json')).toBe(true);
+    first.end();
+    second.end();
   });
 });

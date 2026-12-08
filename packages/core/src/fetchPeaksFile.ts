@@ -28,8 +28,9 @@ function isBinaryPeaksFile(src: string): boolean {
  * never arrives holds one until its stall limit: with no limit, peaks files
  * that hang take every connection and the audio waits behind them. Two leave
  * the rest to the audio. A peaks file is small, so the queue is short. A
- * fetch with no stall limit (`stallTimeout: Infinity`) is not counted: it
- * could hold a place for good and stop every later peaks file on the page.
+ * fetch with no stall limit (`Infinity`, or more than a timer holds) is not
+ * counted: it could hold a place for good and stop every later peaks file
+ * on the page.
  */
 const MAX_CONCURRENT_PEAKS_FETCHES = 2;
 const peaksFetches = createFetchQueue(MAX_CONCURRENT_PEAKS_FETCHES);
@@ -44,7 +45,8 @@ const peaksFetches = createFetchQueue(MAX_CONCURRENT_PEAKS_FETCHES);
  * At most two peaks files are fetched at once on the page; a call beyond
  * that waits for one to end, and its stall limit starts when its fetch does.
  * A `signal` that aborts while the call waits rejects it at once. A call with
- * no stall limit (`Infinity`) does not wait and is not counted.
+ * no stall limit (`Infinity`, or more than a timer holds: about 24.8 days)
+ * does not wait and is not counted.
  */
 export async function fetchPeaksFile(
   src: string,

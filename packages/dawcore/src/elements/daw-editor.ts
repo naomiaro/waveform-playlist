@@ -1105,6 +1105,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._externalAdapter = value;
     // The engine is built as soon as the editor is connected with an adapter (#848).
     if (value && this.isConnected && !this._engine) this._buildEngineReporting();
+    // A disconnect let go of the adapter and aborted the previews (#1151).
+    if (value && this.isConnected) this._requestMissingPreviews();
   }
   get adapter(): PlayoutAdapter | null {
     return this._externalAdapter;
@@ -3876,14 +3878,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Ask again for the preview of every clip still loading that has a
-   * `peaks-src` and no preview: a disconnect aborted its fetch (#1151).
+   * `peaks-src` and no preview: a disconnect aborted its fetch (#1151). Only
+   * with an adapter, whose rate the peaks are checked against: a disconnect
+   * that disposed the engine let go of it, and setting a new one asks.
    */
   private _requestMissingPreviews(): void {
+    if (!this._externalAdapter) return;
     for (const track of this._arrangement.getTracks()) {
-      const extras = this._extras.get(track.id);
       for (const clip of track.clips) {
         if (!isLoadingClip(clip) || this._previewPeaks.has(clip.id)) continue;
-        const peaksSrc = extras?.peaksSrc.get(clip.id) ?? this._takenPeaksSrc(clip.id);
+        const peaksSrc = this._takenPeaksSrc(clip.id);
         if (peaksSrc) this._requestPreview(clip.id, peaksSrc);
       }
     }
@@ -4085,11 +4089,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // The fetch belongs to the arrangement played now and to this connection:
     // a swap (D2) or a disconnect aborts it, so it gives back its place among
     // the page's two peaks fetches (#1151); a reconnect asks again
-    // (`_requestMissingPreviews`). An aborted one is dropped from the cache so
-    // a later request fetches again.
+    // (`_requestMissingPreviews`). A rejected one is dropped from the cache so
+    // a later request fetches again; only its own entry: a move in one step
+    // (disconnect, then connect) may have put a new fetch there already.
     const signal = AbortSignal.any([this._playSignal, this._connection.signal]);
-    const promise = loadWaveformDataFromUrl(src, signal).catch((err) => {
-      this._peaksCache.delete(src);
+    const promise: Promise<import('waveform-data').default> = loadWaveformDataFromUrl(
+      src,
+      signal
+    ).catch((err) => {
+      if (this._peaksCache.get(src) === promise) this._peaksCache.delete(src);
       throw err;
     });
     this._peaksCache.set(src, promise);

@@ -5016,7 +5016,7 @@ type PeaksFileData = ArrayBuffer | { readonly [key: string]: unknown };
 fetchPeaksFile(src: string, options?: FetchArrayBufferOptions): Promise<PeaksFileData>; // .dat bytes, or the JSON object
 // At most two peaks files are fetched at once on the page (fetchPeaksFile, so loadWaveformData, <daw-clip peaks-src>
 // and <daw-player peaks-src> too): a call beyond that waits for one to end; its stall limit starts when its fetch does, and an abort while it waits rejects it.
-// A call with stallTimeout: Infinity does not wait and is not counted (it could hold a place for good).
+// A call with no stall limit (Infinity, or more than a timer holds: about 24.8 days) does not wait and is not counted.
 sourceLabel(src: string | Blob): string;                  // what a message calls a source (see above)
 isTimeLimit(milliseconds: number): boolean;               // false for Infinity and for more than a timer holds (2^31 - 1 ms)
 assertTimeLimit(value: number, label: string): void;      // throws unless a number above 0
