@@ -3355,11 +3355,13 @@ interface WaveformTimescaleProps {
   /**
    * Height in pixels of the timescale strip. The root reads it from the
    * element, as it reads the width of the controls part: the strip is the
-   * root's own, above the scrolling area. Default: 30
+   * root's own, above the scrolling area. Cut to whole pixels; one that is
+   * then not from 1 to core's `MAX_PIXELS` draws the default, with a
+   * development warning. Default: 30 (core's `DEFAULT_TIMESCALE_HEIGHT`)
    */
   height?: number;
 }
-// A height that is not a positive number: 30 is drawn, one development warning. The first
+// A height cut to whole pixels that is not from 1 to MAX_PIXELS (0.5, Infinity): 30 is drawn, one development warning. The first
 // WaveformTimescale among the root's children decides; a strip with only a WaveformLoopRegion is 30.
 // WaveformLoopRegion: no props. WebAudioProvider only.
 
@@ -3792,7 +3794,7 @@ type WaveformViewInfo = {
   samplesPerPixel: number;
   /** Height in pixels of one channel. Default: 80 */
   waveHeight: number;
-  /** Height in pixels of the timescale strip; 0 when there is none. */
+  /** Height in pixels of the timescale strip; 0 when there is none. Default: 30 */
   timeScaleHeight: number;
   /** Width in pixels of waveform bars. Default: 1 */
   barWidth: number;
@@ -3804,9 +3806,9 @@ type WaveformViewInfo = {
   progressBarWidth: number;
 };
 const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContext)
-// DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH and DEFAULT_BAR_GAP are core's (drawnSizes.ts).
+// DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH, DEFAULT_BAR_GAP and DEFAULT_TIMESCALE_HEIGHT are core's (drawnSizes.ts).
 // Without a root above, WaveformViewInfoContext's default applies: sampleRate 48000,
-// samplesPerPixel 1000, waveHeight 80, timeScaleHeight 15, barWidth 1, barGap 0,
+// samplesPerPixel 1000, waveHeight 80, timeScaleHeight 30, barWidth 1, barGap 0,
 // roundedBars false, progressBarWidth 1.
 // Removed (#689): controls, zoomLevels. A <WaveformViewInfoContext value={…}> of your own must give this shape.
 // Theme key spectrogramBackgroundColor (optional, '#000' without it): the background of the area a
@@ -4557,6 +4559,7 @@ const DEFAULT_WAVE_HEIGHT = 80; // one channel of a track's waveform
 const DEFAULT_BAR_WIDTH = 1;
 const DEFAULT_BAR_GAP = 0;
 const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
+const DEFAULT_TIMESCALE_HEIGHT = 30; // the timescale strip (dawcore's ruler)
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 
@@ -4828,6 +4831,11 @@ const SNAP_TO_VALUES: readonly SnapTo[]; // 'off', 'smart', 'bar', 'beat', '1/2'
 
 /** True when `value` is one of the `SnapTo` strings. */
 function isSnapTo(value: unknown): value is SnapTo;
+
+/** How a message names a value it refuses, in every package: a number as itself (`0`, `NaN`),
+ *  a string as a string (`the string "0"`), null and undefined as themselves, anything else
+ *  by its type (`a value of type object`). Never throws. */
+function shownValue(value: unknown): string;
 
 /** True for a tempo that can be played: a finite number of beats per minute above 0. */
 function isValidTempo(bpm: unknown): boolean;

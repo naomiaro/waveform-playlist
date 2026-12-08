@@ -5,7 +5,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render as rtlRender, cleanup, screen } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
-import type { MidiNoteData } from '@waveform-playlist/core';
+import { DEFAULT_TIMESCALE_HEIGHT, type MidiNoteData } from '@waveform-playlist/core';
 
 // The tests control the visible set directly to simulate scrolling.
 let visibleChunks: number[] = [];
@@ -236,10 +236,11 @@ const chunkLabels =
   (prefix = 'chunk') =>
   (i: number): React.ReactNode => <span>{`${prefix} ${i}`}</span>;
 
-// The default view's timescale is 15 px high: a major tick is 15, a minor a
-// quarter (3.75), a minorMinor an eighth (1.875), all from the bottom; the
-// middle line is the row at 7.
-const H = 15;
+// The default view's timescale is core's DEFAULT_TIMESCALE_HEIGHT (30 px): a
+// major tick is that high, a minor a quarter, a minorMinor an eighth, all from
+// the bottom; the middle line is the row at half the height, floored.
+const H = DEFAULT_TIMESCALE_HEIGHT;
+const MIDDLE = Math.floor(H / 2);
 
 describe('TimeScale', () => {
   beforeEach(() => {
@@ -259,7 +260,7 @@ describe('TimeScale', () => {
 
   /** The tick marks of a chunk: every fill but the middle line. */
   const tickRects = (i: number) =>
-    log.get(i)!.fillRects.filter(([, y, w, h]) => !(y === 7 && h === 1 && w > 1));
+    log.get(i)!.fillRects.filter(([, y, w, h]) => !(y === MIDDLE && h === 1 && w > 1));
 
   it('draws each tick in its own chunk, at the chunk-local x, at the height of its tier', () => {
     visibleChunks = [0, 1, 2];
@@ -283,9 +284,9 @@ describe('TimeScale', () => {
     render(
       <StyledTimeScale widthX={2500} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
     );
-    expect(log.get(0)!.fillRects).toContainEqual([0, 7, 1000, 1]);
+    expect(log.get(0)!.fillRects).toContainEqual([0, MIDDLE, 1000, 1]);
     // The last chunk is 500 px wide.
-    expect(log.get(2)!.fillRects).toContainEqual([0, 7, 500, 1]);
+    expect(log.get(2)!.fillRects).toContainEqual([0, MIDDLE, 500, 1]);
   });
 
   it('asks for the ticks and the labels of the visible chunks only', () => {

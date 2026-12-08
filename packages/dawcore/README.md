@@ -703,6 +703,24 @@ grep -n '"@waveform-playlist/core"' package.json
 npm install @dawcore/components@next @waveform-playlist/core@next
 ```
 
+### The "is invalid" warnings name a refused string as a string
+
+A warning for a number attribute or property the editor refuses names the value with `@waveform-playlist/core`'s `shownValue`, as the engine's and React's messages do: a string as a string, anything that is not a number, a string, `null` or `undefined` by its type. Which values are refused is unchanged.
+
+| Value                                           | Before                                                        | After                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `bar-gap="abc"`                                 | `[dawcore] <daw-editor> bar-gap "abc" is invalid — 0 is used` | `[dawcore] <daw-editor> bar-gap the string "abc" is invalid — 0 is used` |
+| `editor.updateTrack(id, { volume: {} })`        | `… volume [object Object] is invalid — ignored`               | `… volume a value of type object is invalid — ignored`                   |
+| `<daw-spectrogram>`'s `samplesPerPixel = '512'` | `… samplesPerPixel 512 is invalid — ignored`                  | `… samplesPerPixel the string "512" is invalid — ignored`                |
+
+**Find:** tests or log filters that match these warnings:
+
+```bash
+grep -rn 'is invalid' src
+```
+
+**Replace with:** the new text, or a match on the subject and `is invalid`, which are unchanged.
+
 ### `timeSignature`, `meterEntries` and `ppqn` refuse a meter that does not work, and the adapter's `ppqn` drops one
 
 The editor checks its meter with `@waveform-playlist/core`'s rule (`meterProblem`, `meterEntriesProblem`), the same rule `@dawcore/transport` and React's `BeatsAndBarsProvider` use. Before, any value was taken and passed on to the ruler, the grid and the snap.
@@ -1074,7 +1092,7 @@ An annotation's `start` and `end` must be less than 2^22 seconds (4,194,304 s, a
 [dawcore] daw-annotation "c": annotation "c" has an end of 4194304; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days). The change is refused.
 ```
 
-Before, the track took such a time. A negative `start` or `end` was refused already, by the attribute (`<daw-annotation> start "-1" is invalid — ignored`). Core's annotation store (`createAnnotationStore`, which a React editor takes) refuses both now, so a list given to it with a negative time throws. A drag of a seconds-based end, the boundary keys and `moveEndBoundary` now stop it at the last time below the limit; a tick-based end whose seconds would reach the limit is refused, as its seconds depend on the tempo, with the warning `[dawcore] annotation "<id>" has an end of <seconds>; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days). The change is refused.` Before, such an edit took the time and the track held it. In an editor, a tick-based annotation whose ticks give a time at the limit or past it at the editor's tempo keeps the seconds it had, with the warning `[dawcore] daw-annotation "<id>": tick-to-seconds gave <value> — seconds left as they are`, as a result that is not a finite number or is negative did before; the other annotations of the track still get theirs. Before, such a time was written to the list.
+Before, the track took such a time. A negative `start` or `end` was refused already, by the attribute (`<daw-annotation> start the string "-1" is invalid — ignored`). Core's annotation store (`createAnnotationStore`, which a React editor takes) refuses both now, so a list given to it with a negative time throws. A drag of a seconds-based end, the boundary keys and `moveEndBoundary` now stop it at the last time below the limit; a tick-based end whose seconds would reach the limit is refused, as its seconds depend on the tempo, with the warning `[dawcore] annotation "<id>" has an end of <seconds>; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days). The change is refused.` Before, such an edit took the time and the track held it. In an editor, a tick-based annotation whose ticks give a time at the limit or past it at the editor's tempo keeps the seconds it had, with the warning `[dawcore] daw-annotation "<id>": tick-to-seconds gave <value> — seconds left as they are`, as a result that is not a finite number or is negative did before; the other annotations of the track still get theirs. Before, such a time was written to the list.
 
 **Find:**
 
