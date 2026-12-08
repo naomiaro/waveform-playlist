@@ -124,4 +124,32 @@ describe('AnnotationText row keys', () => {
     act(() => getByText('first').focus());
     expect(onGridFocus).toHaveBeenCalledTimes(2);
   });
+
+  // As <daw-annotation-list>: a cancelled field writes nothing, so a change
+  // the store got while the field had focus stays.
+  it('Escape keeps a change the store got while the field had focus', () => {
+    const store = createAnnotationStore(list());
+    const { getByText } = mount(store);
+    const field = getByText('first');
+    act(() => field.focus());
+    act(() => store.update((current) => [{ ...current[0], lines: ['remote'] }, current[1]]));
+    act(() => {
+      fireEvent.keyDown(field, { key: 'Escape' });
+    });
+    expect(store.getAnnotations()[0].lines).toEqual(['remote']);
+  });
+
+  it('F2 entering a row does not reach the page', () => {
+    const { cells } = mount(createAnnotationStore(list()));
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    try {
+      const cell = cells()[0];
+      act(() => cell.focus());
+      fireEvent.keyDown(cell, { key: 'F2' });
+      expect(onWindowKey).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', onWindowKey);
+    }
+  });
 });

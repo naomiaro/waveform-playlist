@@ -444,7 +444,7 @@ The list is a `grid`: each annotation is a `row` holding one `gridcell`, and the
 
 A click on a row selects the annotation and plays it from its start, as a click on its box does. The cell of the playing annotation's row has `aria-current="true"`. In the default row, a click in a field that is being edited places the caret, and a click on an action button runs the action; neither plays the annotation.
 
-While `editable` is on, the text and the id of a default row can be edited in place. The edit is written to the store when the field loses focus; Enter leaves the field and gives focus back to the row. A field that loses focus with its text unchanged writes nothing, and no subscriber is told. The row's annotation is found by its id in the store's list as it is then, so an annotation added or removed elsewhere in the meantime does not send the edit to another row. An empty id, and an id another annotation already has, are not accepted: nothing is written and the field shows the stored id again. A field whose edit the store did not keep (refused by [`beforeChange`](#your-rules-for-every-change-beforechange)) shows the stored value again.
+While `editable` is on, the text and the id of a default row can be edited in place. The edit is written to the store when the field loses focus; Enter leaves the field and gives focus back to the row, and Escape cancels the edit (the field shows what the store holds, nothing is written) and gives focus back to the row. A field that loses focus with its text unchanged writes nothing, and no subscriber is told. The row's annotation is found by its id in the store's list as it is then, so an annotation added or removed elsewhere in the meantime does not send the edit to another row. An empty id, and an id another annotation already has, are not accepted: nothing is written and the field shows the stored id again. A field whose edit the store did not keep (refused by [`beforeChange`](#your-rules-for-every-change-beforechange)) shows the stored value again.
 
 #### Action Buttons
 
@@ -706,7 +706,7 @@ The handlers act on a draggable whose data is `{ annotationId, annotationIndex, 
 
 For the click on one of your boxes, call `playAnnotation(annotation)` from `usePlaybackControls()`. It is what the built-in boxes and list rows call: the annotation becomes the selected one and plays from its start, and with continuous play off playback ends where the annotation ends (a play started with `play()` does not end there). The function never changes under `WebAudioProvider`; under `MediaElementProvider` it changes with the sample rate of the track's waveform data. So it can be a prop of memoized boxes.
 
-For the keys of the built-in row, add [`useAnnotationKeyboardControls`](#useannotationkeyboardcontrols) with `editable`, `shortcuts` from `useAnnotationOptions()` and `onPlay: playAnnotation`, and give its `onKeyDown` and `tabStopId` to your row and boxes.
+For the keys of the built-in row, add [`useAnnotationKeyboardControls`](#useannotationkeyboardcontrols) with `editable`, `shortcuts` from `useAnnotationOptions()` and `onPlay: playAnnotation`, and give its `onKeyDown`, `onFocus` and `tabStopId` to your row and boxes.
 
 ## Annotation Package Components
 
@@ -752,7 +752,7 @@ function Transcript({
 
 `annotations` is what the list draws; `store` is where its edits are written. A text edit, an id edit and an action button call `store.update` and find their annotation by id in the store's list as it is then, as under the provider. Without `store` the list is read-only: no field can be edited and no action button is drawn, whatever `editable` says. Without React state of your own, `createAnnotationStore` from `@waveform-playlist/core` makes the store.
 
-`activeAnnotationId` is the selected annotation and `playingAnnotationId` the one the playhead is in while playing; the cell of the playing row has `aria-current="true"`. With `shouldScrollToActive`, the list scrolls the selected row into view when `activeAnnotationId` changes and the playing row when `playingAnnotationId` changes. `onAnnotationClick` is called for a click on a row. Its other props are `controls` (the action buttons; drawn whenever given, with a `store`), `annotationListConfig` (the fourth argument of an action), `scrollActivePosition`, `scrollActiveContainer` and `renderAnnotationItem` (the function that draws a row), `gridProps` and `tabStopId`. The list is always a `grid` of rows, each with one focusable `gridcell`, and F2 / Escape move focus into a row and back. `gridProps` (`{ role: 'grid', 'aria-label', onKeyDown }`) names the grid and gets the keys pressed on a row (not in a row's field): pass the `onKeyDown` of `useAnnotationKeyboardControls` for the selection keys. `tabStopId` is the annotation whose row is the Tab stop (default: the first).
+`activeAnnotationId` is the selected annotation and `playingAnnotationId` the one the playhead is in while playing; the cell of the playing row has `aria-current="true"`. With `shouldScrollToActive`, the list scrolls the selected row into view when `activeAnnotationId` changes and the playing row when `playingAnnotationId` changes. `onAnnotationClick` is called for a click on a row. Its other props are `controls` (the action buttons; drawn whenever given, with a `store`), `annotationListConfig` (the fourth argument of an action), `scrollActivePosition`, `scrollActiveContainer` and `renderAnnotationItem` (the function that draws a row), `gridProps` and `tabStopId`. The list is always a `grid` of rows, each with one focusable `gridcell`, and F2 / Escape move focus into a row and back. `gridProps` (`{ role: 'grid', 'aria-label', onKeyDown, onFocus }`) names the grid and gets the keys pressed on a row (not in a row's field) and every focus inside it: pass the `onKeyDown` and `onFocus` of `useAnnotationKeyboardControls` for the selection keys and for focus moving on when the focused annotation is removed. `tabStopId` is the annotation whose row is the Tab stop (default: the first).
 
 ### AnnotationBox
 
@@ -779,7 +779,7 @@ import { AnnotationBox } from '@waveform-playlist/annotations';
 
 ### AnnotationBoxesWrapper
 
-The positioned container for a row of boxes. Props: `height` (default 32, core's `DEFAULT_ANNOTATION_LANE_HEIGHT`), `width`, `className`, and `widgetProps`, spread onto the element that holds the boxes: the row's `role="listbox"`, `aria-orientation`, `aria-label` and `onKeyDown`.
+The positioned container for a row of boxes. Props: `height` (default 32, core's `DEFAULT_ANNOTATION_LANE_HEIGHT`), `width`, `className`, and `widgetProps`, spread onto the element that holds the boxes: the row's `role="listbox"`, `aria-orientation`, `aria-label`, `onKeyDown` and `onFocus`.
 
 ```tsx
 import { AnnotationBoxesWrapper, AnnotationBox } from '@waveform-playlist/annotations';

@@ -607,7 +607,7 @@ export const DragGuardContext = slot<DragGuard>();
  */
 export interface AnnotationTabStopContextValue {
   lastId: string | null;
-  setLastId: (id: string) => void;
+  setLastId: (id: string | null) => void;
 }
 export const AnnotationTabStopContext = slot<AnnotationTabStopContextValue>();
 /** INTERNAL (#726): see {@link PlaybackPhaseContextValue}. Both providers serve it. */

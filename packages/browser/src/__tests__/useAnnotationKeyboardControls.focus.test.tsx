@@ -124,11 +124,14 @@ describe('useAnnotationKeyboardControls: the focused item', () => {
 // Focus after the focused annotation is removed (#723, maintainer): the next
 // annotation still there, else the previous, which becomes the Tab stop; a
 // rename keeps focus; focus elsewhere on the page is not taken.
-const StoreWidget: React.FC<{ store: AnnotationStore }> = ({ store }) => {
+const StoreWidget: React.FC<{ store: AnnotationStore; activeAnnotationId?: string | null }> = ({
+  store,
+  activeAnnotationId = null,
+}) => {
   const annotations = React.useSyncExternalStore(store.subscribe, store.getAnnotations);
   const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
     store,
-    activeAnnotationId: null,
+    activeAnnotationId,
     onActiveAnnotationChange: () => {},
     duration: 10,
     linkEndpoints: false,
@@ -205,5 +208,91 @@ describe('useAnnotationKeyboardControls: focus after a removal', () => {
     act(() => getByTestId('item-b').focus());
     without('a', 'b', 'c', 'd');
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+// Several store changes before React draws (one batch): the item focused
+// when the batch began, with every rename of the batch, decides.
+describe('useAnnotationKeyboardControls: focus after several changes in one batch', () => {
+  const add = (store: AnnotationStore, id: string) =>
+    store.set([...store.getAnnotations(), { id, start: 8, end: 9, lines: [id] }]);
+  const remove = (store: AnnotationStore, id: string) =>
+    store.set(store.getAnnotations().filter((a) => a.id !== id));
+
+  it('rename, then an add: focus stays on the renamed annotation', () => {
+    const { getByTestId, store } = mountStore();
+    act(() => getByTestId('item-a').focus());
+    act(() => {
+      store.rename!('a', 'a2');
+      add(store, 'e');
+    });
+    expect(document.activeElement).toBe(getByTestId('item-a2'));
+  });
+
+  it('a neighbour renamed, then the focused one removed: focus goes to the renamed neighbour', () => {
+    const { getByTestId, store } = mountStore();
+    act(() => getByTestId('item-a').focus());
+    act(() => {
+      store.rename!('b', 'b2');
+      remove(store, 'a');
+    });
+    expect(document.activeElement).toBe(getByTestId('item-b2'));
+    expect(getByTestId('item-b2').tabIndex).toBe(0);
+  });
+
+  it('two renames of the focused annotation: focus follows both', () => {
+    const { getByTestId, store } = mountStore();
+    act(() => getByTestId('item-b').focus());
+    act(() => {
+      store.rename!('b', 'b2');
+      store.rename!('b2', 'b3');
+    });
+    expect(document.activeElement).toBe(getByTestId('item-b3'));
+  });
+
+  it('removed and put back: focus stays on it', () => {
+    const { getByTestId, store } = mountStore();
+    act(() => getByTestId('item-b').focus());
+    const all = store.getAnnotations();
+    act(() => {
+      remove(store, 'b');
+      store.set(all);
+    });
+    expect(document.activeElement).toBe(getByTestId('item-b'));
+    expect(getByTestId('item-a').tabIndex).toBe(0);
+  });
+});
+
+describe('useAnnotationKeyboardControls: the Tab stop memory after a rename', () => {
+  it('a rename of the focused annotation leaves the memory on the annotation selected last', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} activeAnnotationId="a" />);
+    view.rerender(<StoreWidget store={store} activeAnnotationId={null} />);
+    expect(view.getByTestId('item-a').tabIndex).toBe(0);
+    act(() => view.getByTestId('item-c').focus());
+    act(() => store.rename!('c', 'c2'));
+    expect(document.activeElement).toBe(view.getByTestId('item-c2'));
+    expect(view.getByTestId('item-a').tabIndex).toBe(0);
+  });
+
+  it('a rename of the annotation the memory is on keeps the memory on it', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} activeAnnotationId="c" />);
+    view.rerender(<StoreWidget store={store} activeAnnotationId={null} />);
+    act(() => view.getByTestId('item-c').focus());
+    act(() => store.rename!('c', 'c2'));
+    expect(view.getByTestId('item-c2').tabIndex).toBe(0);
+  });
+});
+
+describe('useAnnotationKeyboardControls: one batch per commit', () => {
+  it('a change after a drawn batch starts from where focus is now', () => {
+    const { getByTestId, store, without } = mountStore();
+    act(() => getByTestId('item-b').focus());
+    without('b');
+    expect(document.activeElement).toBe(getByTestId('item-c'));
+    act(() => getByTestId('item-d').focus());
+    act(() => store.rename!('a', 'a2'));
+    expect(document.activeElement).toBe(getByTestId('item-d'));
   });
 });

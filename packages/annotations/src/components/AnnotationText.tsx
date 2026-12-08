@@ -475,10 +475,30 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
     if (stored !== undefined && field.textContent !== stored) field.textContent = stored;
   };
 
+  // The field Escape cancelled (#723): its blur stores nothing and shows
+  // what the store holds now, a change made while it had focus included, as
+  // <daw-annotation-list> does.
+  const cancelledFieldRef = useRef<HTMLElement | null>(null);
+  const wasCancelled = (field: HTMLElement) => {
+    if (cancelledFieldRef.current !== field) return false;
+    cancelledFieldRef.current = null;
+    return true;
+  };
+
   const handleTextEdit = useCallback(
     (index: number, newText: string, field: HTMLElement) => {
-      if (!editable) return;
       const id = annotationsRef.current[index]?.id;
+      if (wasCancelled(field)) {
+        showStored(
+          field,
+          store
+            ?.getAnnotations()
+            .find((a) => a.id === id)
+            ?.lines.join('\n')
+        );
+        return;
+      }
+      if (!editable) return;
       if (store) {
         if (id === undefined) return;
         const lines = newText.split('\n');
@@ -503,9 +523,13 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
 
   const handleIdEdit = useCallback(
     (index: number, newId: string, field: HTMLElement) => {
+      const id = annotationsRef.current[index]?.id;
+      if (wasCancelled(field)) {
+        showStored(field, id);
+        return;
+      }
       if (!editable) return;
       const trimmedId = newId.trim();
-      const id = annotationsRef.current[index]?.id;
       if (store) {
         if (id === undefined) return;
         // An empty id and one another annotation has are refused (#867).
@@ -575,9 +599,6 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   // buttons are in the Tab order while it is.
   const [enteredId, setEnteredId] = useState<string | null>(null);
 
-  // The text an editable field showed when focus entered it: Escape puts it back.
-  const fieldTextRef = useRef<{ field: HTMLElement; text: string } | null>(null);
-
   const gridFocus = gridProps?.onFocus;
   const handleFocus = useCallback(
     (event: React.FocusEvent<HTMLElement>) => {
@@ -586,10 +607,6 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       const cell = cellOf(target);
       if (!cell) return;
       setEnteredId(cell === target ? null : (cell.dataset.annotationId ?? null));
-      fieldTextRef.current =
-        target.getAttribute('contenteditable') === 'true'
-          ? { field: target, text: target.textContent ?? '' }
-          : null;
     },
     [gridFocus]
   );
@@ -623,9 +640,9 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       if (rowKey === 'leave') {
         event.preventDefault();
         event.stopPropagation();
-        // Escape cancels the field's edit, as in <daw-annotation-list>.
-        const edited = fieldTextRef.current;
-        if (edited && edited.field === target) target.textContent = edited.text;
+        // Escape cancels the field's edit, as in <daw-annotation-list>: the
+        // blur that follows stores nothing.
+        if (target.getAttribute('contenteditable') === 'true') cancelledFieldRef.current = target;
         cell.focus();
         return;
       }

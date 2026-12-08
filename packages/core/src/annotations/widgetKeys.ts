@@ -128,7 +128,10 @@ export function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter
 export interface AnnotationFocusTarget {
   /** The annotation that takes focus. */
   id: string;
-  /** The focused annotation was removed: the target becomes the widget's Tab stop. */
+  /**
+   * The focused annotation was removed: the target becomes the widget's Tab
+   * stop memory, the Tab stop while nothing is selected.
+   */
   removed: boolean;
 }
 

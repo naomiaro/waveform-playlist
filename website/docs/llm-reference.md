@@ -1376,6 +1376,7 @@ interface AnnotationTextProps {
     role: 'grid';
     'aria-label': string;
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+    onFocus?: (event: React.FocusEvent<HTMLElement>) => void; // every focus inside the list
   };
   /** The annotation whose row is the list's Tab stop. Default: the first. */
   tabStopId?: string | null;
@@ -1957,7 +1958,7 @@ function useAnnotationKeyboardControls(options: {
   /** The widget's key handler; one identity for the hook's life. */
   onKeyDown: (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => void;
   /** For the same element: tells the hook it is the widget, so that when the focused annotation
-   *  is removed focus moves to the next one (else the previous), which becomes the Tab stop, and
+   *  is removed focus moves to the next one (else the previous), the Tab stop while nothing is selected, and
    *  a renamed one keeps focus. Without it focus is not moved. One identity. */
   onFocus: (event: React.FocusEvent<HTMLElement>) => void;
   /** The Tab stop: the selected annotation, else the one selected last (while it is in the
@@ -3228,7 +3229,7 @@ function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'le
 interface AnnotationFocusTarget {
   id: string;
   removed: boolean;
-} // removed: becomes the Tab stop
+} // removed: the target is the Tab stop while nothing is selected
 function annotationFocusAfterChange(
   focusedId: string,
   before: readonly string[],

@@ -359,7 +359,7 @@ interface AudioClip {
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers
   │   ├── useAnnotationDragHandlers.ts  # Annotation drag logic
-  │   ├── useAnnotationKeyboardControls.ts # The keys of an annotation widget (lane, list): onKeyDown + tabStopId, no listener
+  │   ├── useAnnotationKeyboardControls.ts # The keys of an annotation widget (lane, list): onKeyDown + onFocus + tabStopId, no listener
   │   ├── useAnnotationsWithPreview.ts  # The annotations to draw while an edge drag is in progress
   │   ├── useArrangementSources.ts      # Where each audio source of an Arrangement is (pending, loaded, failed)
   │   ├── useArrangementTracks.ts       # The tracks of an Arrangement, loading clips included

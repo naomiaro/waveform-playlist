@@ -569,7 +569,8 @@ export function useAnnotationKeyboardControls({
   // Focus after a change of the annotations (#723, maintainer): a renamed
   // annotation keeps focus under its new id; when the focused one is removed,
   // focus moves to the next still there, else the previous (core's
-  // `annotationFocusAfterChange`), and that one becomes the Tab stop. The
+  // `annotationFocusAfterChange`), and that one becomes the Tab stop memory
+  // (the Tab stop while nothing is selected). The
   // store tells its listeners before React draws the change, while focus is
   // still on the old item: only focus inside this widget counts, so focus
   // elsewhere on the page is never taken. The focus itself is given after the
@@ -580,12 +581,25 @@ export function useAnnotationKeyboardControls({
     widgetRef.current = event.currentTarget;
   }, []);
   const drawnIdsRef = useRef<readonly string[]>([]);
+  const lastSelectedIdRef = useRef(lastSelectedId);
   const setTabStopMemory = tabStopOwner ? tabStopOwner.setLastId : setOwnLastSelectedId;
   const setTabStopMemoryRef = useRef(setTabStopMemory);
   const changeFocusRef = useRef<{ widget: HTMLElement; id: string } | null>(null);
+  // The store changes since the last commit (one batch, before React draws):
+  // the item focused when the batch began, the order drawn then with every
+  // rename of the batch applied, and the Tab stop memory then. Each change
+  // decides again from this; the commit ends the batch.
+  const batchRef = useRef<{
+    widget: HTMLElement;
+    focusedIndex: number;
+    order: readonly string[];
+    memory: string | null;
+  } | null>(null);
   useLayoutEffect(() => {
     drawnIdsRef.current = annotations.map((a) => a.id);
+    lastSelectedIdRef.current = lastSelectedId;
     setTabStopMemoryRef.current = setTabStopMemory;
+    batchRef.current = null;
     const request = changeFocusRef.current;
     if (!request) return;
     changeFocusRef.current = null;
@@ -594,20 +608,45 @@ export function useAnnotationKeyboardControls({
   useLayoutEffect(() => {
     if (!store) return;
     return store.subscribe((change) => {
-      const widget = widgetRef.current;
-      const active = widget?.ownerDocument.activeElement ?? null;
-      const focusedId = widget && active ? itemIdOf(active, widget) : null;
-      if (!widget || focusedId === null) return;
+      let batch = batchRef.current;
+      if (!batch) {
+        const widget = widgetRef.current;
+        const active = widget?.ownerDocument.activeElement ?? null;
+        const focusedId = widget && active ? itemIdOf(active, widget) : null;
+        const focusedIndex = focusedId === null ? -1 : drawnIdsRef.current.indexOf(focusedId);
+        if (!widget || focusedIndex < 0) return;
+        batch = {
+          widget,
+          focusedIndex,
+          order: drawnIdsRef.current,
+          memory: lastSelectedIdRef.current,
+        };
+      }
+      const renamed = change?.renamed;
+      if (renamed && renamed.size > 0) {
+        const rename = (id: string) => renamed.get(id) ?? id;
+        batch = {
+          ...batch,
+          order: batch.order.map(rename),
+          memory: batch.memory === null ? null : rename(batch.memory),
+        };
+      }
+      batchRef.current = batch;
+      const focusedNow = batch.order[batch.focusedIndex];
       const after = store.getAnnotations().map((a) => a.id);
-      const target = annotationFocusAfterChange(
-        focusedId,
-        drawnIdsRef.current,
-        after,
-        change?.renamed
-      );
-      if (!target) return;
-      if (target.removed) setTabStopMemoryRef.current(target.id);
-      changeFocusRef.current = { widget, id: target.id };
+      const moved = annotationFocusAfterChange(focusedNow, batch.order, after);
+      // Removed: its neighbour takes focus and the Tab stop. Renamed (and
+      // still there): it keeps focus under the new id. Otherwise nothing
+      // moves, and the memory is what it was when the batch began.
+      const renamedTo =
+        !moved &&
+        after.includes(focusedNow) &&
+        focusedNow !== drawnIdsRef.current[batch.focusedIndex]
+          ? focusedNow
+          : null;
+      const targetId = moved ? moved.id : renamedTo;
+      setTabStopMemoryRef.current(moved ? moved.id : batch.memory);
+      changeFocusRef.current = targetId === null ? null : { widget: batch.widget, id: targetId };
     });
   }, [store]);
 

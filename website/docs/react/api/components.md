@@ -344,7 +344,7 @@ The annotation text list, under either provider. It is not a part of a root: ren
 - It draws nothing while there are no annotations.
 - It needs the `AnnotationProvider` of `@waveform-playlist/annotations`. Without it the list draws nothing, and a development build warns once in the console.
 - A click on a row selects the annotation and plays it from its start, as a click on its box does. In the default row a click in a field that is being edited, or on an action button, does not.
-- The list is a `grid`, one Tab stop: each annotation is a `row` holding one `gridcell`, the element that takes focus. While a row has focus the keys of the box row work there too; F2 moves focus into the row's fields and buttons, and Escape (or Enter in a text field) back to the row. See [Keyboard](/docs/react/guides/annotations#keyboard).
+- The list is a `grid`, one Tab stop: each annotation is a `row` holding one `gridcell`, the element that takes focus. While a row has focus the keys of the box row work there too; F2 moves focus into the row's fields and buttons, and Escape (or Enter in a text field) back to the row; Escape cancels a field's edit, Enter keeps it. See [Keyboard](/docs/react/guides/annotations#keyboard).
 - The cell of the playing annotation's row has `aria-current="true"` (with a custom row, the cell around it has) and, when it is not the selected row, a lighter look (theme key `annotationTextItemPlayingBackground`, optional).
 - While `editable` is on, the text and the id of a default row can be edited in place. An empty id and an id another annotation has are not accepted: the field shows the stored id again.
 
