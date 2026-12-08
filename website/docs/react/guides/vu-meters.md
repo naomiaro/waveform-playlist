@@ -12,12 +12,12 @@ Waveform-playlist provides VU metering for both recording input and playback out
 
 Both metering hooks provide **true peak** and **RMS** (root mean square) levels. They measure different things and are useful in different contexts:
 
-| Meter | Measures | Use for |
-|-------|----------|---------|
-| **Peak** (`levels`) | Highest sample value per frame | Clipping detection, setting compressor thresholds, recording levels |
+| Meter                 | Measures                       | Use for                                                                  |
+| --------------------- | ------------------------------ | ------------------------------------------------------------------------ |
+| **Peak** (`levels`)   | Highest sample value per frame | Clipping detection, setting compressor thresholds, recording levels      |
 | **RMS** (`rmsLevels`) | Average signal power over time | Perceived loudness, mix balance, identifying instruments eating headroom |
 
-Peak responds instantly to transients — if a drum hit clips, you'll see it. RMS is smoother and closer to how loud something *sounds*. A large gap between peak and RMS indicates dynamic audio; a small gap indicates heavy compression.
+Peak responds instantly to transients — if a drum hit clips, you'll see it. RMS is smoother and closer to how loud something _sounds_. A large gap between peak and RMS indicates dynamic audio; a small gap indicates heavy compression.
 
 Both hooks use an AudioWorklet processor that measures every audio sample — no transient is missed, even between animation frames. This guarantees accurate clipping detection for recording.
 
@@ -30,9 +30,9 @@ Levels change about 60 times a second. If the hooks returned them as React state
 ```typescript
 // From @waveform-playlist/core
 interface MeterLevels {
-  levels: number[];     // Per-channel peak levels (0–1)
+  levels: number[]; // Per-channel peak levels (0–1)
   peakLevels: number[]; // Per-channel held peak levels (0–1)
-  rmsLevels: number[];  // Per-channel RMS levels (0–1)
+  rmsLevels: number[]; // Per-channel RMS levels (0–1)
 }
 
 interface MeterSource {
@@ -43,12 +43,12 @@ interface MeterSource {
 
 There are four ways to read a meter:
 
-| How | Re-renders | Use for |
-|-----|-----------|---------|
-| `<SegmentedVUMeter meter={meter} />` | None | The built-in meter. It writes each reading straight to the DOM |
-| `useMeterLevels(meter, { updateRate })` | At most `updateRate` a second (default 10) | Values you need in render: text readouts, clipping indicators, simple custom bars |
-| `useSyncExternalStore(meter.subscribe, meter.getSnapshot)` | Every reading (~60 a second) | Full-rate state, when a small component really needs it |
-| `meter.subscribe(callback)` in an effect | None | Drawing to the DOM or a canvas yourself |
+| How                                                        | Re-renders                                 | Use for                                                                           |
+| ---------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------- |
+| `<SegmentedVUMeter meter={meter} />`                       | None                                       | The built-in meter. It writes each reading straight to the DOM                    |
+| `useMeterLevels(meter, { updateRate })`                    | At most `updateRate` a second (default 10) | Values you need in render: text readouts, clipping indicators, simple custom bars |
+| `useSyncExternalStore(meter.subscribe, meter.getSnapshot)` | Every reading (~60 a second)               | Full-rate state, when a small component really needs it                           |
+| `meter.subscribe(callback)` in an effect                   | None                                       | Drawing to the DOM or a canvas yourself                                           |
 
 `useMeterLevels` is exported from `@waveform-playlist/ui-components`. `useSyncExternalStore` is React's own hook.
 
@@ -68,32 +68,29 @@ import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
 <SegmentedVUMeter levels={[leftLevel, rightLevel]} peakLevels={[leftPeak, rightPeak]} />
 ```
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `meter` | `MeterSource` | — | A live meter from `useMicrophoneLevel`, `useOutputMeter` or `useIntegratedRecording`. Takes precedence over `levels` / `peakLevels` |
-| `levels` | `number[]` | — | Per-channel levels (0–1), for a meter driven by props |
-| `peakLevels` | `number[]` | — | Per-channel peak levels (0–1), used with `levels` |
-| `channelLabels` | `string[]` | Auto | Labels per channel (auto: M, L/R, 1/2/3...) |
-| `orientation` | `'vertical' \| 'horizontal'` | `'vertical'` | Meter orientation |
-| `segmentCount` | `number` | `24` | Number of LED segments |
-| `dBRange` | `[number, number]` | `[-50, 5]` | dB scale range (supports above 0 dB for output meters) |
-| `hideScale` | `boolean` | `false` | Hide the dB scale labels |
-| `colorStops` | `ColorStop[]` | Built-in | Custom color scheme |
-| `segmentWidth` | `number` | `20` | Segment width in pixels |
-| `segmentHeight` | `number` | `8` | Segment height in pixels |
-| `segmentGap` | `number` | `2` | Gap between segments in pixels |
-| `coloredInactive` | `boolean` | `false` | Show inactive segments in dimmed color instead of flat dark |
-| `labelColor` | `string` | `'#888'` | Color for scale labels and channel labels |
+| Prop              | Type                         | Default      | Description                                                                                                                         |
+| ----------------- | ---------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `meter`           | `MeterSource`                | —            | A live meter from `useMicrophoneLevel`, `useOutputMeter` or `useIntegratedRecording`. Takes precedence over `levels` / `peakLevels` |
+| `levels`          | `number[]`                   | —            | Per-channel levels (0–1), for a meter driven by props                                                                               |
+| `peakLevels`      | `number[]`                   | —            | Per-channel peak levels (0–1), used with `levels`                                                                                   |
+| `channelLabels`   | `string[]`                   | Auto         | Labels per channel (auto: M, L/R, 1/2/3...)                                                                                         |
+| `orientation`     | `'vertical' \| 'horizontal'` | `'vertical'` | Meter orientation                                                                                                                   |
+| `segmentCount`    | `number`                     | `24`         | Number of LED segments                                                                                                              |
+| `dBRange`         | `[number, number]`           | `[-50, 5]`   | dB scale range (supports above 0 dB for output meters)                                                                              |
+| `hideScale`       | `boolean`                    | `false`      | Hide the dB scale labels                                                                                                            |
+| `colorStops`      | `ColorStop[]`                | Built-in     | Custom color scheme                                                                                                                 |
+| `segmentWidth`    | `number`                     | `20`         | Segment width in pixels                                                                                                             |
+| `segmentHeight`   | `number`                     | `8`          | Segment height in pixels                                                                                                            |
+| `segmentGap`      | `number`                     | `2`          | Gap between segments in pixels                                                                                                      |
+| `coloredInactive` | `boolean`                    | `false`      | Show inactive segments in dimmed color instead of flat dark                                                                         |
+| `labelColor`      | `string`                     | `'#888'`     | Color for scale labels and channel labels                                                                                           |
 
 ## Input Metering
 
 The `useMicrophoneLevel` hook meters a microphone stream. Set `channelCount: 2` to get per-channel stereo data:
 
 ```tsx
-import {
-  useMicrophoneAccess,
-  useMicrophoneLevel,
-} from '@waveform-playlist/recording';
+import { useMicrophoneAccess, useMicrophoneLevel } from '@waveform-playlist/recording';
 import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
 
 function InputMeter() {
@@ -110,26 +107,26 @@ function InputMeter() {
 
 ### useMicrophoneLevel Options
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `channelCount` | `number` | `1` | Number of channels to meter |
-| `updateRate` | `number` | `60` | Update frequency in Hz |
+| Option         | Type     | Default | Description                 |
+| -------------- | -------- | ------- | --------------------------- |
+| `channelCount` | `number` | `1`     | Number of channels to meter |
+| `updateRate`   | `number` | `60`    | Update frequency in Hz      |
 
 ### Return Values
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `meter` | `MeterSource` | The live levels; see [Levels Are a Source, Not State](#levels-are-a-source-not-state) |
-| `resetPeak` | `() => void` | Reset all held peak levels to 0 |
-| `error` | `Error \| null` | Meter setup error (worklet failed to load, for example) |
+| Property    | Type            | Description                                                                           |
+| ----------- | --------------- | ------------------------------------------------------------------------------------- |
+| `meter`     | `MeterSource`   | The live levels; see [Levels Are a Source, Not State](#levels-are-a-source-not-state) |
+| `resetPeak` | `() => void`    | Reset all held peak levels to 0                                                       |
+| `error`     | `Error \| null` | Meter setup error (worklet failed to load, for example)                               |
 
 Each reading from `meter` holds:
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `levels` | `number[]` | Per-channel true peak levels (0–1) |
+| Field        | Type       | Description                                                              |
+| ------------ | ---------- | ------------------------------------------------------------------------ |
+| `levels`     | `number[]` | Per-channel true peak levels (0–1)                                       |
 | `peakLevels` | `number[]` | Per-channel held peak levels (0–1) — highest value seen since last reset |
-| `rmsLevels` | `number[]` | Per-channel RMS levels (0–1) — average signal power |
+| `rmsLevels`  | `number[]` | Per-channel RMS levels (0–1) — average signal power                      |
 
 ## Output Metering
 
@@ -147,11 +144,11 @@ function OutputMeter() {
 
 ### useOutputMeter Options
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `channelCount` | `number` | `2` | Number of channels to meter |
-| `updateRate` | `number` | `60` | Update frequency in Hz |
-| `isPlaying` | `boolean` | `false` | Pass the playlist's `isPlaying`. When it turns false, all levels reset to zero |
+| Option         | Type      | Default | Description                                                                    |
+| -------------- | --------- | ------- | ------------------------------------------------------------------------------ |
+| `channelCount` | `number`  | `2`     | Number of channels to meter                                                    |
+| `updateRate`   | `number`  | `60`    | Update frequency in Hz                                                         |
+| `isPlaying`    | `boolean` | `false` | Pass the playlist's `isPlaying`. When it turns false, all levels reset to zero |
 
 The hook returns `meter`, `resetPeak` and `error`, with the same shapes as `useMicrophoneLevel`.
 
@@ -163,7 +160,7 @@ Every reading holds both peak and RMS — choose based on your use case. `<Segme
 import { SegmentedVUMeter, useMeterLevels } from '@waveform-playlist/ui-components';
 
 // Peak meter (default) — best for recording and clipping detection
-<SegmentedVUMeter meter={meter} />
+<SegmentedVUMeter meter={meter} />;
 
 // RMS meter — best for showing perceived loudness
 function RmsMeter({ meter }) {
@@ -175,7 +172,7 @@ function RmsMeter({ meter }) {
 <div style={{ display: 'flex', gap: '1rem' }}>
   <SegmentedVUMeter meter={meter} />
   <RmsMeter meter={meter} />
-</div>
+</div>;
 ```
 
 Keep `useMeterLevels` in a small component of its own, as `RmsMeter` does, so only that component re-renders.
@@ -203,20 +200,24 @@ function CustomMeter() {
         return (
           <div key={channelLabels[i]}>
             <div>{channelLabels[i]}</div>
-            <div style={{
-              width: '20px',
-              height: '200px',
-              background: '#333',
-              position: 'relative',
-            }}>
-              <div style={{
-                position: 'absolute',
-                bottom: 0,
-                width: '100%',
-                height: `${level * 100}%`,
-                background: color,
-                transition: 'height 50ms',
-              }} />
+            <div
+              style={{
+                width: '20px',
+                height: '200px',
+                background: '#333',
+                position: 'relative',
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: 0,
+                  width: '100%',
+                  height: `${level * 100}%`,
+                  background: color,
+                  transition: 'height 50ms',
+                }}
+              />
             </div>
             <div style={{ fontSize: '10px' }}>{dB.toFixed(0)} dB</div>
           </div>
@@ -249,7 +250,12 @@ function BarMeter({ meter }: { meter: MeterSource }) {
     <div style={{ width: 20, height: 200, background: '#333' }}>
       <div
         ref={barRef}
-        style={{ height: '100%', background: 'green', transformOrigin: 'bottom', transform: 'scaleY(0)' }}
+        style={{
+          height: '100%',
+          background: 'green',
+          transformOrigin: 'bottom',
+          transform: 'scaleY(0)',
+        }}
       />
     </div>
   );
@@ -320,10 +326,7 @@ For multi-channel audio interfaces, set `channelCount` higher:
 const { meter } = useMicrophoneLevel(stream, { channelCount: 4 });
 
 // SegmentedVUMeter auto-labels channels as 1, 2, 3, 4
-<SegmentedVUMeter
-  meter={meter}
-  channelLabels={['Front L', 'Front R', 'Rear L', 'Rear R']}
-/>
+<SegmentedVUMeter meter={meter} channelLabels={['Front L', 'Front R', 'Rear L', 'Rear R']} />;
 ```
 
 There is no single scalar level any more (the `level` and `peakLevel` return values were removed). For one number across all channels, take the maximum: `Math.max(...levels)` and `Math.max(...peakLevels)`.

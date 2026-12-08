@@ -45,7 +45,7 @@
 - Engine uses `seek()` while browser package uses `seekTo()` — naming divergence, noted in root CLAUDE.md "Common Doc Drift"
 - **Engine owns selection, loop, selectedTrackId, zoom, and masterVolume (the arrangement owns tracks, mix and history)** — That is for a host that uses the engine by itself and for dawcore. `WebAudioProvider` owns these five itself: it gives each engine its values and reads none back (`packages/browser/CLAUDE.md`, "The Provider Plays an Arrangement"). Consumers poll `engine.getCurrentTime()` per-frame in their own animation loops.
 - `setSelection()` and `setLoopRegion()` normalize `start <= end` via `Math.min/Math.max` — consumers can trust `EngineState` invariants without defensive normalization
-- **`getAudibleTime()` for visual consumers** — Latency-compensated position (raw − `outputLatency` − `lookAhead`, held at `_playStartPosition` during the pre-roll window) while playing; raw `_currentTime` when resting. Compensation is a property of *playing*, not of position — a seeked/paused/stopped cursor displays exactly. Storage stays raw (`getCurrentTime()`); never feed `getAudibleTime()` back into `play()`/`seek()`.
+- **`getAudibleTime()` for visual consumers** — Latency-compensated position (raw − `outputLatency` − `lookAhead`, held at `_playStartPosition` during the pre-roll window) while playing; raw `_currentTime` when resting. Compensation is a property of _playing_, not of position — a seeked/paused/stopped cursor displays exactly. Storage stays raw (`getCurrentTime()`); never feed `getAudibleTime()` back into `play()`/`seek()`.
 - **Loop activation uses `< loopEnd` check** — `play()` activates Transport loop when starting before `loopEnd`. Starting before the loop region still activates looping — Transport plays through to `loopEnd`, then wraps to `loopStart`. Starting at or past `loopEnd` plays to the end without looping (click-past-loop behavior). `setLoopEnabled()`/`setLoopRegion()` during playback use `_isBeforeLoopEnd()` — same `< loopEnd` check against live adapter position. Selection/annotation playback (with `endTime`) always disables loop.
 - **`play()` state rollback on adapter throw** — `play()` saves `prevCurrentTime` and `prevPlayStartPosition` before mutations. If `adapter.play()` throws, state is restored so the engine isn't left with a moved playhead but no audio.
 - `engine.dispose()` attempts every step of its teardown and throws the first error at the end: a `stop()` or an `onPlaybackEnded(null)` that throws does not leave the adapter undisposed (or not emptied, with `keepAdapter`), the arrangement followed or the listeners in place. A failure of `adapter.dispose()` / `setTracks([])` itself is caught and warned, never thrown (`_releaseAdapter`), so `_listeners.clear()` always runs. Explicit `engine.off()` is unnecessary when the engine itself is being disposed.
@@ -54,16 +54,16 @@
 
 One owner per piece of state:
 
-| State | Owner |
-| --- | --- |
-| tracks and clips, `tracksVersion` | the arrangement |
-| the mix (volume, mute, solo, pan by track id), `mixerVersion` | the arrangement |
-| undo/redo history (each state the tracks AND the mix), the open transaction | the arrangement |
-| which tracks a take is recording onto (`recordingTrackIds`) | the arrangement, outside the history (see "The take's mute") |
-| which sources are wanted, each source's status and its decoded `AudioBuffer` | the arrangement (`ArrangementSources`, over one `createSourceLoader` of core); `arrangement.sources` is derived from it and never written back |
-| the audio context sources are decoded with | whoever attached it (`attachDecodeContext`): an engine with an adapter, or the host. The arrangement holds the getter while it is attached |
-| transport (`_currentTime`, `_isPlaying`, `_playStartPosition`), selection, loop, zoom, selected track id, master volume, tempo (`_bpm`, `_ppqn`) | the engine |
-| the audio graph | the adapter, a one-way cache the engine keeps in step by subscription |
+| State                                                                                                                                            | Owner                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| tracks and clips, `tracksVersion`                                                                                                                | the arrangement                                                                                                                                |
+| the mix (volume, mute, solo, pan by track id), `mixerVersion`                                                                                    | the arrangement                                                                                                                                |
+| undo/redo history (each state the tracks AND the mix), the open transaction                                                                      | the arrangement                                                                                                                                |
+| which tracks a take is recording onto (`recordingTrackIds`)                                                                                      | the arrangement, outside the history (see "The take's mute")                                                                                   |
+| which sources are wanted, each source's status and its decoded `AudioBuffer`                                                                     | the arrangement (`ArrangementSources`, over one `createSourceLoader` of core); `arrangement.sources` is derived from it and never written back |
+| the audio context sources are decoded with                                                                                                       | whoever attached it (`attachDecodeContext`): an engine with an adapter, or the host. The arrangement holds the getter while it is attached     |
+| transport (`_currentTime`, `_isPlaying`, `_playStartPosition`), selection, loop, zoom, selected track id, master volume, tempo (`_bpm`, `_ppqn`) | the engine                                                                                                                                     |
+| the audio graph                                                                                                                                  | the adapter, a one-way cache the engine keeps in step by subscription                                                                          |
 
 **Files (`src/arrangement/`):**
 

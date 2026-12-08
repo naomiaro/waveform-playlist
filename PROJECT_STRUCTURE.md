@@ -138,11 +138,11 @@ A clip holds **seconds** and no sample rate, so it means the same on every machi
 interface AudioClip {
   id: string;
   audioBuffer?: AudioBuffer;
-  start: number;           // Position on the timeline (seconds)
-  startTick?: number;      // Position in ticks (authoritative when present)
-  duration: number;        // How much of the audio plays (seconds)
-  offset: number;          // Where in the audio playing starts (seconds)
-  sourceDuration: number;  // Length of the whole source (seconds)
+  start: number; // Position on the timeline (seconds)
+  startTick?: number; // Position in ticks (authoritative when present)
+  duration: number; // How much of the audio plays (seconds)
+  offset: number; // Where in the audio playing starts (seconds)
+  sourceDuration: number; // Length of the whole source (seconds)
   // ...
 }
 ```
@@ -282,8 +282,8 @@ interface AudioClip {
   - **Pattern:** Components access theme via `props.theme.propertyName` in styled components
     ```typescript
     const Header = styled.div`
-      background: ${props => props.theme.clipHeaderBackgroundColor};
-      color: ${props => props.theme.clipHeaderTextColor};
+      background: ${(props) => props.theme.clipHeaderBackgroundColor};
+      color: ${(props) => props.theme.clipHeaderTextColor};
     `;
     ```
   - **Benefits:**
@@ -504,12 +504,14 @@ The browser package includes utilities for loading pre-computed waveform data in
 **Location:** `packages/browser/src/waveformDataLoader.ts`
 
 **Functions:**
+
 - `loadWaveformData(src, options?)` - Load .dat or .json waveform file through core's `fetchPeaksFile`, returns WaveformData instance (`options.signal` aborts the fetch; a file that receives no data for `options.stallTimeout`, 30 s by default, rejects with a `TimeoutError`)
 - `waveformDataToPeaks(waveformData, channelIndex)` - Convert to our Peaks format (Int8Array/Int16Array)
 - `loadPeaksFromWaveformData(src, channelIndex, options?)` - Combined load + convert
 - `getWaveformDataMetadata(src, options?)` - Get metadata without full conversion
 
 **Generating BBC Peaks:**
+
 ```bash
 # Install audiowaveform (macOS)
 brew install audiowaveform
@@ -570,6 +572,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Tech:** React, AudioWorklet (via `@waveform-playlist/worklets`)
 - **Install:** `npm install @waveform-playlist/recording` (auto-installs `@waveform-playlist/worklets`)
 - **Structure:**
+
   ```
   src/
   ├── hooks/             # Custom hooks
@@ -671,6 +674,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - Browser package defines `SpectrogramIntegrationContext` (nullable)
   - Spectrogram package provides `SpectrogramProvider` that fills this context
   - When no provider present, all spectrogram features are skipped (zero runtime cost)
+
   ```typescript
   // With spectrogram:
   <WebAudioProvider arrangement={arrangement}>
@@ -684,6 +688,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
     <Waveform />
   </WebAudioProvider>
   ```
+
 - **Peer Dependencies:** React ^19.0.0, styled-components ^6.0.0, `@waveform-playlist/browser`
 - **Example:** `website/src/components/examples/MirSpectrogramExample.tsx`
 
@@ -860,6 +865,7 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
 ```
 
 **Arrangement State Flow:**
+
 ```
 Hook or app calls an arrangement method (e.g., arrangement.moveClip(), addTrack(), undo())
     ↓
@@ -910,8 +916,9 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
    - Changes on a prop change, not on a settings click
 
 10. **DisplaySettingsContext** (`useDisplaySettings()`) - The two settings a user toggles
-   - `timeFormat`, `isAutomaticScroll`
-   - Apart from the audio settings value because every clip's progress overlay and the visualization read that one
+
+- `timeFormat`, `isAutomaticScroll`
+- Apart from the audio settings value because every clip's progress overlay and the visualization read that one
 
 11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
 
@@ -990,9 +997,9 @@ export interface PlaybackRefsContextValue {
 
 // 1c. Refs and functions of the multitrack engine - the value never changes (WebAudioProvider only)
 export interface EngineRefsContextValue {
-  playbackStartTimeRef: React.RefObject<number>;   // context.currentTime when playback started
-  audioStartPositionRef: React.RefObject<number>;   // Audio position when playback started
-  getPlaybackTime: () => number;                     // Current time from engine (auto-wraps at loops)
+  playbackStartTimeRef: React.RefObject<number>; // context.currentTime when playback started
+  audioStartPositionRef: React.RefObject<number>; // Audio position when playback started
+  getPlaybackTime: () => number; // Current time from engine (auto-wraps at loops)
   getAudioContextTime: () => number;
   getLookAhead: () => number;
   getOutputLatency: () => number;
@@ -1000,15 +1007,17 @@ export interface EngineRefsContextValue {
 }
 
 // 2. User interaction state, one context per group that changes together
-export interface AnnotationsContextValue {            // both providers
-  annotations: readonly AnnotationData[];             // the annotation store's list
+export interface AnnotationsContextValue {
+  // both providers
+  annotations: readonly AnnotationData[]; // the annotation store's list
 }
 
-export interface AnnotationOptionsContextValue {      // both providers
+export interface AnnotationOptionsContextValue {
+  // both providers
   editable: boolean;
   linkEndpoints: boolean;
   continuousPlay: boolean;
-  shortcuts: AnnotationShortcutMap | null;            // annotationList.shortcuts, the key remap
+  shortcuts: AnnotationShortcutMap | null; // annotationList.shortcuts, the key remap
 }
 
 export interface LoopContextValue {
@@ -1055,14 +1064,14 @@ export interface PlaybackControlsContextValue {
   setSelection: (start: number, end: number) => void;
   setTimeFormat: (format: TimeFormat) => void;
   setAutomaticScroll: (enabled: boolean) => void;
-  getScrollContainers: () => readonly HTMLElement[];  // every view's scrolling element, in registration order
+  getScrollContainers: () => readonly HTMLElement[]; // every view's scrolling element, in registration order
   registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined; // a ref callback; returns the removal
   getViewNumber: (element: HTMLElement | null) => number | undefined; // the provider's number for a view
   setContinuousPlay: (enabled: boolean) => void;
   setAnnotationsEditable: (enabled: boolean) => void;
   setLinkEndpoints: (enabled: boolean) => void;
   annotationPreview: AnnotationPreviewHandle;
-  annotationStore: AnnotationStore | undefined;       // the provider's prop; changes only with it
+  annotationStore: AnnotationStore | undefined; // the provider's prop; changes only with it
   setActiveAnnotationId: (id: string | null) => void;
   playAnnotation: (annotation: AnnotationData) => void; // a click on a box or a list row
 }
@@ -1467,8 +1476,9 @@ const trackConfigs = [
 **Two-Phase Loading:**
 
 1. **Step 1:** Load all audio files once, store in Map by ID
+
    ```typescript
-   const fileBuffers = new Map(loadedFiles.map(f => [f.id, f.buffer]));
+   const fileBuffers = new Map(loadedFiles.map((f) => [f.id, f.buffer]));
    ```
 
 2. **Step 2:** Create tracks by referencing loaded buffers via `fileId`
@@ -1477,6 +1487,7 @@ const trackConfigs = [
    ```
 
 **Benefits:**
+
 - ✅ Each audio file loaded only once
 - ✅ Multiple clips can reference the same file without reloading
 - ✅ Easy to copy/paste clip configurations
@@ -1608,9 +1619,7 @@ function MyEditor() {
 **Option 2: Individual Hooks (Advanced)**
 
 ```typescript
-import {
-  useTimeFormat,
-} from "@waveform-playlist/browser";
+import { useTimeFormat } from '@waveform-playlist/browser';
 
 const { formatTime } = useTimeFormat();
 ```
@@ -1637,12 +1646,12 @@ See `website/src/components/examples/` for 20 complete examples covering minimal
 
 ### Data Attributes
 
-| Attribute | Purpose |
-|-----------|---------|
-| `data-clip-id` | Draggable clip headers |
-| `data-boundary-edge` | Trim handles (left/right) |
-| `data-clip-container` | Clip wrapper |
-| `data-scroll-container` | Playhead click target |
+| Attribute               | Purpose                   |
+| ----------------------- | ------------------------- |
+| `data-clip-id`          | Draggable clip headers    |
+| `data-boundary-edge`    | Trim handles (left/right) |
+| `data-clip-container`   | Clip wrapper              |
+| `data-scroll-container` | Playhead click target     |
 
 ### pointer-events Architecture
 

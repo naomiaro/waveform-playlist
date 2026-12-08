@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-description: "WebAudioProvider API — the root React context provider for multitrack Web Audio editing"
+description: 'WebAudioProvider API — the root React context provider for multitrack Web Audio editing'
 ---
 
 # WebAudioProvider
@@ -46,7 +46,7 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
   <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
     <Waveform />
   </WebAudioProvider>
-</WaveformViewOptions>
+</WaveformViewOptions>;
 ```
 
 ## Props
@@ -69,7 +69,7 @@ const addFile = (file: File) => arrangement.addTrack(audioTrack({ src: file }), 
 <WebAudioProvider arrangement={arrangement}>
 ```
 
-The prop is required: without it (or with a value that is not an object) the provider throws an `Error` while it renders, in every build, whose message starts `` [waveform-playlist] WebAudioProvider needs an `arrangement` prop `` and links to the [upgrade guide](/docs/react/upgrading).
+The prop is required: without it (or with a value that is not an object) the provider throws an `Error` while it renders, in every build, whose message starts ``[waveform-playlist] WebAudioProvider needs an `arrangement` prop`` and links to the [upgrade guide](/docs/react/upgrading).
 
 Keep one arrangement for the life of the playlist. A new `arrangement` object is a new playlist: everything below the provider mounts again, with a new engine. Playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning.
 
@@ -86,13 +86,13 @@ Audio starts loading when the provider has its first adapter: nothing is fetched
 
 The zoom level the provider starts at. Higher values show more audio, lower values show more detail. This is the initial value: afterwards the provider owns the level, which `useEditorControls().zoomIn()` and `zoomOut()` change (through `zoomLevels`), and a later change of the prop is not followed. A value that is not a finite number above 0 (`0`, a negative number, `NaN`, `Infinity`, text) starts at the default, `1024`, with one console warning, exactly as when the prop is left out: the fallback is not fitted to `zoomLevels`, so with levels that do not include `1024` the build fails as it does for an omitted prop (`samplesPerPixel 1024 is not in zoomLevels […]`). A positive number that is not one of `zoomLevels` is drawn at, but no engine can be built for it (`onError` gets the reason and the playlist stays in its loading state). On a zoom the view keeps one point in place, as far as the scroll range allows: the time under a mouse or pen hovering over the timeline (the tracks or the ruler); without one, a selected range that is on screen and does not fill the view (its centre, or the centre of its visible part); else the cursor, when it is on screen; else the centre of the view. A click on Zoom In or Zoom Out puts the pointer on the button, so the buttons use the range, the cursor or the centre; pressed from the keyboard while the mouse rests over the timeline, they keep the time under the mouse.
 
-| Value | Use Case |
-|-------|----------|
-| 256 | Detailed editing |
-| 512 | Close view |
-| 1024 | Default view |
-| 2048 | Overview |
-| 4096+ | Long files |
+| Value | Use Case         |
+| ----- | ---------------- |
+| 256   | Detailed editing |
+| 512   | Close view       |
+| 1024  | Default view     |
+| 2048  | Overview         |
+| 4096+ | Long files       |
 
 `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), not of the provider. A leftover one on the provider is a compile error in TypeScript and is ignored in plain JavaScript (the defaults are drawn). See the [upgrade guide](/docs/react/upgrading#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
 
@@ -456,7 +456,11 @@ interface EditorControlsContextValue {
   setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
   setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
-  setTrackPanLaw: (trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions) => void;
+  setTrackPanLaw: (
+    trackId: string,
+    panLaw: 'mono' | 'stereo',
+    options?: MixerChangeOptions
+  ) => void;
   /** An undo step of the arrangement. `toIndex` is an integer; anything else throws a `TypeError`. */
   reorderTrack: (trackId: string, toIndex: number) => void;
   /** Internal wiring for ClipInteractionProvider. */

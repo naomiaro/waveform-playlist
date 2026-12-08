@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-description: "Load audio files, AudioBuffers, dropped files and pre-computed waveform data into a Waveform Playlist arrangement"
+description: 'Load audio files, AudioBuffers, dropped files and pre-computed waveform data into a Waveform Playlist arrangement'
 ---
 
 # Loading Audio
@@ -38,25 +38,25 @@ The initializer and the options of `useCreateArrangement` are read once. A later
 
 ```tsx
 interface AudioTrackOptions {
-  id?: string;               // Track id (default: generated). Must be unique in the arrangement
-  clipId?: string;           // Id of the clip (default: generated)
-  name?: string;             // Track name (default: the file name of src without its extension, else 'Untitled')
-  src?: ClipSource;          // The audio to load: a URL string, a Blob or a File
+  id?: string; // Track id (default: generated). Must be unique in the arrangement
+  clipId?: string; // Id of the clip (default: generated)
+  name?: string; // Track name (default: the file name of src without its extension, else 'Untitled')
+  src?: ClipSource; // The audio to load: a URL string, a Blob or a File
   audioBuffer?: AudioBuffer; // Audio already in memory: nothing is fetched
   waveformData?: WaveformDataObject; // Pre-computed peaks (BBC audiowaveform)
-  start?: number;            // Position on the timeline, in seconds (default 0)
-  duration?: number;         // Clip duration in seconds (default: the rest of the source after offset)
-  offset?: number;           // Start within the source, in seconds (default 0)
+  start?: number; // Position on the timeline, in seconds (default 0)
+  duration?: number; // Clip duration in seconds (default: the rest of the source after offset)
+  offset?: number; // Start within the source, in seconds (default 0)
   fadeIn?: Fade;
   fadeOut?: Fade;
-  gain?: number;             // Clip gain (default 1)
-  color?: string;            // Waveform color (track and clip)
-  volume?: number;           // Initial volume 0-1 (default 1)
-  muted?: boolean;           // Start muted (default false)
-  soloed?: boolean;          // Start soloed (default false)
-  pan?: number;              // Pan -1 to 1 (default 0)
-  panLaw?: PanLaw;           // 'mono' | 'stereo' (default 'auto': the track's first audio decides)
-  renderMode?: RenderMode;   // 'waveform' | 'spectrogram' | 'both'
+  gain?: number; // Clip gain (default 1)
+  color?: string; // Waveform color (track and clip)
+  volume?: number; // Initial volume 0-1 (default 1)
+  muted?: boolean; // Start muted (default false)
+  soloed?: boolean; // Start soloed (default false)
+  pan?: number; // Pan -1 to 1 (default 0)
+  panLaw?: PanLaw; // 'mono' | 'stereo' (default 'auto': the track's first audio decides)
+  renderMode?: RenderMode; // 'waveform' | 'spectrogram' | 'both'
   spectrogramConfig?: SpectrogramConfig;
   spectrogramColorMap?: ColorMapValue;
 }
@@ -184,11 +184,11 @@ Common errors are `Failed to fetch <url>` (a network error or a refused cross-or
 
 A clip whose audio is still loading is not in `useTimeline().tracks` and is not played. What the view draws for it depends on what the clip says about itself:
 
-| The loading clip has | What is drawn |
-|---|---|
-| `waveformData` | A placeholder drawn from those peaks, at its place and length |
+| The loading clip has             | What is drawn                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `waveformData`                   | A placeholder drawn from those peaks, at its place and length                                                                                                                                                                                                                                                                                                      |
 | a `duration` (no `waveformData`) | A placeholder box with no waveform in it, at its place and length, filled with the colour the waveform's bars are drawn in (`waveFillColor`, or `selectedWaveFillColor` on the selected track; `grey` when the theme gives no usable colour); it carries `data-clip-placeholder-body="true"` and is drawn with or without clip headers, on a spectrogram track too |
-| only a `src` | Nothing, until its audio has loaded (the track's row and controls are there) |
+| only a `src`                     | Nothing, until its audio has loaded (the track's row and controls are there)                                                                                                                                                                                                                                                                                       |
 
 A placeholder is dimmed (theme key `placeholderClipOpacity`, 0.5 by default), has no drag handle and no trim handles, and its container carries `data-clip-placeholder="true"`. The box of a placeholder without peaks is `<ClipPlaceholderBody />` from `@waveform-playlist/ui-components`, the clip's first child: the played-portion tint (`waveProgressColor`) and the fade curves of `<WaveformFades />` are drawn over it. Its record is in `useTimeline().peaksDataArray` with `isPlaceholder: true`; there is no clip for it in `tracks`, so look a record up by `clipId`, not by its position in the row.
 
@@ -208,10 +208,10 @@ For large audio files, computing waveforms in the browser can be slow. [BBC audi
 
 ### Why Use Pre-computed Waveforms?
 
-| Approach | 10 min file | 1 hour file | 8 hour file |
-|----------|-------------|-------------|-------------|
-| Browser decode | ~5s | ~30s | ~4min |
-| BBC Peaks | ~50ms | ~50ms | ~100ms |
+| Approach       | 10 min file | 1 hour file | 8 hour file |
+| -------------- | ----------- | ----------- | ----------- |
+| Browser decode | ~5s         | ~30s        | ~4min       |
+| BBC Peaks      | ~50ms       | ~50ms       | ~100ms      |
 
 ### Generating Waveform Data
 
@@ -252,6 +252,7 @@ Pre-computed peaks embed the source audio's sample rate (e.g., 48000 Hz). The br
 **If the rates don't match**, the two editors differ. `WebAudioProvider` keeps the pre-computed peaks: it reads each clip's part of them at the peaks' own rate and scales the zoom by the ratio of the rates, so they fill the clip's box (a clip whose peaks' rate differs from its audio's gets a console warning from `createClipFromSeconds` once its audio is there, given or loaded). `<daw-editor>` does not use peaks whose rate differs from its `AudioContext`'s: it warns, ignores the file and draws the waveform from the decoded audio, which waits for the audio to load.
 
 **Recommendations:**
+
 - **Serve audio at 48000 Hz** to match most browser AudioContext hardware rates:
   - **Opus** — best compressed option. Always encodes at 48000 Hz (per spec), excellent quality at low bitrates, broad browser support. `ffmpeg -i audio.wav -c:a libopus audio.opus`
   - **WAV at 48000 Hz** — uncompressed, lossless. `ffmpeg -i audio.wav -ar 48000 audio-48k.wav`
@@ -261,7 +262,7 @@ Pre-computed peaks embed the source audio's sample rate (e.g., 48000 Hz). The br
 
 ```tsx
 // React
-<WebAudioProvider sampleRate={48000} arrangement={arrangement} />
+<WebAudioProvider sampleRate={48000} arrangement={arrangement} />;
 
 // Web Components: the editor's rate is its adapter's AudioContext rate
 import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -302,7 +303,9 @@ function MyEditor() {
         if (arrangement.getTracks().length === 0) {
           // 2. The clip names its audio and carries its peaks: drawn at once, playable once decoded
           // Not an undo step: no Undo takes the loaded track out
-          arrangement.addTrack(audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast Episode', waveformData }));
+          arrangement.addTrack(
+            audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast Episode', waveformData })
+          );
         }
         setPeaksSettled(true);
       });
@@ -326,6 +329,7 @@ The provider is rendered after the track is in because the playlist's [ready](#r
 `loadWaveformData` rejects when the file cannot be read, and the `catch` above then adds the track without peaks. That includes a request that stops arriving: no response, or no new bytes, for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`. A download that keeps arriving is never cut off. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time, and `signal` to abort the fetch: `loadWaveformData(url, { signal, stallTimeout: 10_000 })`. A response that is not ok rejects with `Failed to fetch <url>: <status>`.
 
 When `waveformData` is provided:
+
 1. The library uses BBC peaks instead of computing from audio
 2. Zoom is supported via `resample()` at different samples-per-pixel
 3. Clip trimming (offset/duration) is handled via `slice()`
@@ -373,7 +377,11 @@ arrangement.addTrack(audioTrack({ src: file }), { undoable: true });
 Audio you have decoded yourself is an `audioBuffer`: the clip is loaded at once and nothing is fetched.
 
 ```tsx
-async function addDecoded(arrangement: Arrangement, arrayBuffer: ArrayBuffer, audioContext: BaseAudioContext) {
+async function addDecoded(
+  arrangement: Arrangement,
+  arrayBuffer: ArrayBuffer,
+  audioContext: BaseAudioContext
+) {
   const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
   arrangement.addTrack(audioTrack({ audioBuffer, name: 'Decoded' }));
 }
@@ -426,14 +434,14 @@ The library sets no limit and gives no warning for long sources. For long materi
 
 Waveform Playlist supports all formats supported by the Web Audio API:
 
-| Format | Extension | Support |
-|--------|-----------|---------|
-| MP3 | .mp3 | All browsers |
-| WAV | .wav | All browsers |
-| OGG Vorbis | .ogg | Chrome, Firefox, Edge |
-| AAC | .m4a, .aac | Safari, Chrome, Edge |
-| FLAC | .flac | Chrome, Firefox, Edge |
-| WebM | .webm | Chrome, Firefox |
+| Format     | Extension  | Support               |
+| ---------- | ---------- | --------------------- |
+| MP3        | .mp3       | All browsers          |
+| WAV        | .wav       | All browsers          |
+| OGG Vorbis | .ogg       | Chrome, Firefox, Edge |
+| AAC        | .m4a, .aac | Safari, Chrome, Edge  |
+| FLAC       | .flac      | Chrome, Firefox, Edge |
+| WebM       | .webm      | Chrome, Firefox       |
 
 ## Ready
 
@@ -451,6 +459,7 @@ function LoadingStatus() {
   return isLoading ? <p>Loading {pendingCount} file(s)…</p> : null;
 }
 ```
+
 - **Play does nothing before the first ready**, and nothing is queued: a Play press, Space or an annotation click during the first load does nothing (the annotation is not highlighted either), and in a development build one console warning per mount says so. Edits, the mixer, `seekTo` and the selection work before ready.
 - `play()` called from `onReady`, or from an effect or layout effect that runs when `isReady` turns true, works.
 
@@ -465,7 +474,9 @@ The provider dispatches `webaudio-provider:ready` on the window at the first rea
 ```tsx
 useEffect(() => {
   const handleReady = (event: Event) => {
-    const { trackCount, duration } = (event as CustomEvent<{ trackCount: number; duration: number }>).detail;
+    const { trackCount, duration } = (
+      event as CustomEvent<{ trackCount: number; duration: number }>
+    ).detail;
     console.log('Playlist ready:', trackCount, 'tracks,', duration, 'seconds of loaded audio');
   };
 
@@ -500,12 +511,12 @@ The playlist container has a `data-waveform-state` attribute, `"loading"` or `"r
 
 ```css
 /* Dim the playlist while loading */
-[data-waveform-state="loading"] {
+[data-waveform-state='loading'] {
   opacity: 0.5;
   pointer-events: none;
 }
 
-[data-waveform-state="ready"] {
+[data-waveform-state='ready'] {
   opacity: 1;
 }
 ```
@@ -523,10 +534,7 @@ cy.get('[data-waveform-state="ready"]', { timeout: 30000 });
 ### Provider Callback
 
 ```tsx
-<WebAudioProvider
-  arrangement={arrangement}
-  onReady={() => console.log('Ready to play')}
->
+<WebAudioProvider arrangement={arrangement} onReady={() => console.log('Ready to play')}>
   <Waveform />
 </WebAudioProvider>
 ```
@@ -537,14 +545,14 @@ cy.get('[data-waveform-state="ready"]', { timeout: 30000 });
 
 Each kind of failure reaches a different place:
 
-| What fails | Where it lands |
-|---|---|
+| What fails                                                                                                                  | Where it lands                                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A file that cannot be fetched or decoded, or whose download stops arriving, or whose load takes longer than `sourceTimeout` | `useArrangementSources(arrangement)`: the source is `failed` with its `error` (for a limit, an `Error` whose `name` is `'TimeoutError'`). Not `onError`. Start it again with `arrangement.retry(src)` |
-| A track the arrangement refuses, in the `useCreateArrangement` initializer | A render error, thrown by the component that calls `useCreateArrangement`: the nearest error boundary **above that component** catches it |
-| A track the arrangement refuses, from `arrangement.addTrack()`, `setTracks()` or `updateTrack()` | That call throws: the caller (your handler or effect) catches it. Nothing changed |
-| The engine or its adapter cannot be built | The provider's `onError`, and a console error; the playlist stays in its loading state |
-| `onReady` throws | A console error and `onError`; the playlist is ready all the same |
-| The engine refuses to start a play (the audio context cannot start, or the adapter throws) | A console warning and the provider's `onPlayRefused`, after the play has ended; not `onError`. `play()` resolves |
+| A track the arrangement refuses, in the `useCreateArrangement` initializer                                                  | A render error, thrown by the component that calls `useCreateArrangement`: the nearest error boundary **above that component** catches it                                                             |
+| A track the arrangement refuses, from `arrangement.addTrack()`, `setTracks()` or `updateTrack()`                            | That call throws: the caller (your handler or effect) catches it. Nothing changed                                                                                                                     |
+| The engine or its adapter cannot be built                                                                                   | The provider's `onError`, and a console error; the playlist stays in its loading state                                                                                                                |
+| `onReady` throws                                                                                                            | A console error and `onError`; the playlist is ready all the same                                                                                                                                     |
+| The engine refuses to start a play (the audio context cannot start, or the adapter throws)                                  | A console warning and the provider's `onPlayRefused`, after the play has ended; not `onError`. `play()` resolves                                                                                      |
 
 The arrangement refuses a track whose clips do not match its `kind` (a clip still loading on a MIDI track included), a duplicate track id, two clips with one id on a track, and a track whose clips overlap (clips that touch are accepted). It checks before changing anything.
 
@@ -563,7 +571,7 @@ function MyEditor() {
 
 <WaveformErrorBoundary fallback={<div>The playlist could not be created.</div>}>
   <MyEditor />
-</WaveformErrorBoundary>
+</WaveformErrorBoundary>;
 ```
 
 ```tsx

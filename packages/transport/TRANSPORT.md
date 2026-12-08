@@ -6,13 +6,13 @@ This document explains the architecture and scheduling model of `@dawcore/transp
 
 Tone.js is excellent for synthesizers and musical applications, but its Transport layer causes issues for multi-track audio editors:
 
-| Problem | Root Cause |
-|---------|-----------|
-| Can't set sample rate | Tone.js 15.1.22 doesn't pass `sampleRate` to `standardized-audio-context` |
-| Firefox AudioParam errors | `standardized-audio-context` wrapping breaks native `AudioParam` identity |
-| Ghost tick bugs | Stale `Clock._lastUpdate` fires callbacks at wrong positions after stop/start cycles |
-| No metronome | Must be built from scratch outside Tone.js |
-| No latency hint control | Can't pass `latencyHint: 0` through Tone.js Context |
+| Problem                   | Root Cause                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| Can't set sample rate     | Tone.js 15.1.22 doesn't pass `sampleRate` to `standardized-audio-context`            |
+| Firefox AudioParam errors | `standardized-audio-context` wrapping breaks native `AudioParam` identity            |
+| Ghost tick bugs           | Stale `Clock._lastUpdate` fires callbacks at wrong positions after stop/start cycles |
+| No metronome              | Must be built from scratch outside Tone.js                                           |
+| No latency hint control   | Can't pass `latencyHint: 0` through Tone.js Context                                  |
 
 This transport uses native Web Audio exclusively, receiving the `AudioContext` from the consumer. No wrapping, no intermediary libraries.
 
@@ -71,7 +71,7 @@ Every timer tick (25 ms, from a Web Worker):
 Timer (Worker setTimeout, 25 ms) → reads Clock.getTime() (seconds derived from the clock's frame position; context readings are snapped to the 128-frame render lattice) → Scheduler.advance(currentTime)
 ```
 
-The scheduler maintains a **sliding window** that expands forward as time advances. It only generates events for the *new* portion of the window (tracked by `rightEdge`), preventing duplicate work.
+The scheduler maintains a **sliding window** that expands forward as time advances. It only generates events for the _new_ portion of the window (tracked by `rightEdge`), preventing duplicate work.
 
 ### Lookahead Window
 
@@ -86,11 +86,11 @@ The scheduler runs 200ms ahead of real-time audio. This means:
 `ClipPlayer`, `MetronomePlayer`, and `CountInPlayer` all implement the same interface:
 
 ```typescript
-type Tick = number & { readonly [__tick]: never };   // branded — zero runtime cost
+type Tick = number & { readonly [__tick]: never }; // branded — zero runtime cost
 type Sample = number & { readonly [__sample]: never };
 
 interface SchedulerEvent {
-  tick: Tick;  // integer tick position on the timeline
+  tick: Tick; // integer tick position on the timeline
 }
 
 interface SchedulerListener<T extends SchedulerEvent> {
@@ -120,10 +120,10 @@ This prevents the stacking bug where duplicate sources accumulate and volume ram
 
 The transport operates in two time coordinate systems:
 
-| Space | Example | Used For |
-|-------|---------|----------|
-| **Transport time** | 0.0, 0.5, 1.0... | Timeline position (seconds from start) |
-| **AudioContext time** | 100.5, 101.0... | Hardware scheduling (`source.start(when)`) |
+| Space                 | Example          | Used For                                   |
+| --------------------- | ---------------- | ------------------------------------------ |
+| **Transport time**    | 0.0, 0.5, 1.0... | Timeline position (seconds from start)     |
+| **AudioContext time** | 100.5, 101.0...  | Hardware scheduling (`source.start(when)`) |
 
 `Clock.toAudioTime(transportTime)` converts between them. It is anchor-based: the clock captured the snapped context frame when the current run started, and never re-reads `currentTime` while running (see the Clock section of CLAUDE.md):
 
@@ -168,7 +168,12 @@ These are intentionally separate. A tempo change does not affect bar numbering; 
 ### MeterMap Entry
 
 ```typescript
-{ tick: number; numerator: number; denominator: number; barAtTick: number }
+{
+  tick: number;
+  numerator: number;
+  denominator: number;
+  barAtTick: number;
+}
 ```
 
 `barAtTick` is cached at insertion time by accumulating bar counts from all preceding entries. This makes `barToTick(n)` and `tickToBar(t)` both O(entries) with no per-query accumulation.
@@ -221,6 +226,7 @@ clip AudioBufferSourceNode
 ```
 
 Key design choices:
+
 - **Separate mute GainNode** — Volume and mute are independent. Unmuting restores the original volume.
 - **Gain-matrix pan stage, not a `StereoPannerNode`** — A `StereoPannerNode` picks its pan law from the layout it receives, which behind a pre-fader insert is the effects chain's output: a stereo effect on a mono track would be ~3 dB louder at centre. The stage (explicit-stereo input gain → splitter → four gains → merger) implements the same two laws but takes the law from the track (`trackPanLaw(track)` from core: the track's own `panLaw`, else the law of its clips), and always passes stereo through. `setTrackPanLaw` switches it without touching the clips (#684).
 - **Pre-fader effects insert** — `connectEffects(input, output)` routes the track input through any `AudioNode` chain and returns it ahead of the volume stage, without the transport knowing what's in it. The fader, pan and mute act on the processed signal, so the fader never changes how hard a level-dependent effect works.
@@ -302,6 +308,7 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
 **Cancel:** `stop()`, `pause()`, and `seek()` during count-in call `_cancelCountIn()` which silences clicks, removes the listener, and resets state. No `countInEnd` event.
 
 **Events:**
+
 - `countIn` — fires per beat with `{ beat: number, totalBeats: number }` for UI countdown
 - `countInEnd` — fires when count-in completes and playback begins
 - `ended` — a bounded `play(start, end)` reached `end`; the transport stops itself (`stop` then `ended`, so an `ended` handler may restart playback). Consumer stops emit only `stop`. `NativePlayoutAdapter` forwards `ended` to the engine's `onPlaybackEnded` hook.
@@ -309,7 +316,7 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
 
 **Error surfacing (#636):** both schedulers are constructed with an `onError` handler that forwards `SchedulerListenerError` (a union on `phase`: `generate` with `fromTick`/`toTick`, `consume` with `event`, `positionJump` with `tick`; all with `listener` and `error`) to the transport `error` event, delivered on a microtask after the window completes (the subscriber check happens at delivery, so an unsubscribe or dispose in between falls back to the console). A failing `generate()` skips that listener for the window; a failing `consume()` skips that one event; a failing `onPositionJump()` skips that listener's jump without aborting the loop wrap. Nothing is retried. With no `error` subscriber the transport falls back to `console.warn`, once per listener and phase, so the failure is never silent. Invalid loop points (`setLoop`/`setLoopSeconds`/`setLoopSamples` with `enabled` and a non-finite, empty or inverted range) throw instead of warning — `NativePlayoutAdapter.setLoop` translates the engine's empty default region (`loopStart = loopEnd = 0`) to a disabled loop before it gets there.
 
-**Why timer-driven, not callback-driven:** `onComplete` from `consume()` fires when the last beat is *scheduled* in the lookahead window (~200ms before it plays). Transitioning then would start the metronome before the last count-in click is heard. The timer tick checks elapsed time against the full bar duration, placing the transition exactly at the bar boundary.
+**Why timer-driven, not callback-driven:** `onComplete` from `consume()` fires when the last beat is _scheduled_ in the lookahead window (~200ms before it plays). Transitioning then would start the metronome before the last count-in click is heard. The timer tick checks elapsed time against the full bar duration, placing the transition exactly at the bar boundary.
 
 ## Solo Logic
 

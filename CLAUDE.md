@@ -47,8 +47,6 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 - ✅ **CLAUDE.md** - Architectural decisions, conventions, patterns (minimal, timeless)
 - ✅ **PROJECT_STRUCTURE.md** - Architecture, file organization, data flow (NO progress/todos)
 
-**PROJECT_STRUCTURE.md is not prettier-formatted** (outside lint scope): `prettier --write` on it rewrites about 60 unrelated lines. Edit it by hand.
-
 **PROJECT_STRUCTURE.md is audited after structural changes:** after adding packages, directories, or architectural subsystems, audit PROJECT_STRUCTURE.md and update it in the same PR. Structure/data-flow only — never progress notes or a changelog.
 
 **When completing work:** update CLAUDE.md only if an architectural decision or pattern was established, and PROJECT_STRUCTURE.md only if structure/architecture changed.
@@ -270,8 +268,8 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 - **`pnpm lint` is `prettier --check && eslint` (prettier FIRST)** — a formatting issue exits 1 with NO `✖ N problems` ESLint summary (eslint never runs after prettier fails). Exit 1 + missing summary = a prettier failure, not lint errors → `pnpm format` (or `prettier --write <file>`).
 - **Format the files you changed, not the package.** `npx prettier --write src` in a package rewrites files that are not prettier-clean on `dev` (`packages/dawcore/src/styles/theme.ts` is one). Pass the changed paths.
 - **`prettier --check` a file at its own path before `--write`.** A copy elsewhere (an ignored folder such as `.superpowers/`) prints "All matched files use Prettier code style!" for a file that is not clean; `website/src` example components are not prettier-formatted, so a `--write` rewrites hundreds of their lines. Match their style by hand. To undo a `--write` that reflowed a not-clean file and keep your edits: `git show HEAD:<f> > head`, `prettier --stdin-filepath <f> < head > phead`, `diff -u phead <f> > p`, `patch head < p`, copy `head` back; re-do by hand any hunk that fails.
-- **Edit a table in a not-prettier-clean Markdown file by re-padding only that table:** pipe the table's text through `npx prettier --parser markdown` and splice it back (assert the line count is unchanged). Check with `prettier --stdin-filepath <file> < <file> | diff <file> -` that the remaining hunks are outside your lines.
-- **Example HTML pages are outside lint scope** — `pnpm lint` only covers TS/TSX under each package's `src/`; prettier flags every HTML file in `examples/` if run on them directly. Match the existing file style by hand, don't reformat them. (Do not bold-wrap glob patterns containing `**` in this file — prettier's markdown parser corrupts them.)
+- **Every Markdown file is prettier-clean and `pnpm lint` checks it** (`"**/*.md"`; `CHANGELOG.md` is in `.prettierignore`, as `changeset version` writes it). Run `npx prettier --write <file>.md` on a Markdown file you change. Read what it did to a paragraph in `*…*` that holds a code span with a `*` in it (`native-*`): prettier's markdown parser turns the delimiters into `_`, cuts the span and drops the spaces around the next ones. Write such a paragraph with `_…_` from the start. Fenced code blocks are formatted too (the project's `singleQuote` and trailing commas).
+- **Example HTML pages are outside lint scope** — `pnpm lint` covers TS/TSX under each package's `src/` and the Markdown files; prettier flags every HTML file in `examples/` if run on them directly. Match the existing file style by hand, don't reformat them.
 
 #### Checks before a commit, a push or a PR
 

@@ -5,3 +5,5 @@ img
 lib
 node_modules
 styles
+# written by changeset version
+CHANGELOG.md

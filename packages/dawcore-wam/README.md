@@ -10,7 +10,7 @@ This package is framework-agnostic (no Lit, no React). `@dawcore/components` con
 npm install @dawcore/wam
 ```
 
-`@dawcore/components` declares this package as an *optional* peer dependency, so package managers won't install it for you — add it to your own dependencies (as above) to enable the WAM methods on `<daw-editor>` and `<daw-track>`. Standalone use (any Web Audio app) needs no other packages.
+`@dawcore/components` declares this package as an _optional_ peer dependency, so package managers won't install it for you — add it to your own dependencies (as above) to enable the WAM methods on `<daw-editor>` and `<daw-track>`. Standalone use (any Web Audio app) needs no other packages.
 
 ## Using with `@dawcore/components`
 
@@ -196,7 +196,7 @@ const info = await fetchWamDescriptor(
 // info: { apiVersion?, hasAudioInput?, hasAudioOutput?, hasMidiInput?, hasMidiOutput?, isInstrument? } | null
 ```
 
-Best-effort and read-only — returns `null` when the plugin ships no readable descriptor (unreachable, non-OK response, invalid JSON, wrong shape, or no data for `stallTimeout`, 30 seconds by default); an abort of `signal` rejects with its reason instead. Absence is expected for many registries, not an error. A descriptor with no boolean flags resolves to `{}` (distinct from `null`): the SDK defaults `hasAudioInput`/`hasAudioOutput` to `true` at runtime, so treat a **missing** flag as capable and gate only on an explicit `false` — never require `=== true`. `apiVersion` is asymmetric the same way: the SDK only stamps it reliably on the *runtime* instance descriptor, so a static probe can positively identify WAM 1.0 (a declared value starting with `"1"`) but an absent field usually just means a WAM 2.0 build that omitted it. `createWamInstance` remains authoritative at load time regardless of what this probe reports.
+Best-effort and read-only — returns `null` when the plugin ships no readable descriptor (unreachable, non-OK response, invalid JSON, wrong shape, or no data for `stallTimeout`, 30 seconds by default); an abort of `signal` rejects with its reason instead. Absence is expected for many registries, not an error. A descriptor with no boolean flags resolves to `{}` (distinct from `null`): the SDK defaults `hasAudioInput`/`hasAudioOutput` to `true` at runtime, so treat a **missing** flag as capable and gate only on an explicit `false` — never require `=== true`. `apiVersion` is asymmetric the same way: the SDK only stamps it reliably on the _runtime_ instance descriptor, so a static probe can positively identify WAM 1.0 (a declared value starting with `"1"`) but an absent field usually just means a WAM 2.0 build that omitted it. `createWamInstance` remains authoritative at load time regardless of what this probe reports.
 
 ### Plugin GUIs
 

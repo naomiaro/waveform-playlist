@@ -27,6 +27,7 @@ A configurable listening test application built on `@waveform-playlist/browser`.
 ## Test Types
 
 ### MUSHRA (ITU-R BS.1534)
+
 Multiple stimuli rated on a 0-100 scale with hidden reference and anchor. The standard for audio quality evaluation.
 
 ```yaml
@@ -34,13 +35,14 @@ type: mushra
 reference: audio/ref.wav
 anchor: audio/anchor.wav
 conditions:
-  - label: "Model A"
+  - label: 'Model A'
     file: audio/model_a.wav
-  - label: "Model B"
+  - label: 'Model B'
     file: audio/model_b.wav
 ```
 
 ### MOS (Mean Opinion Score)
+
 Single stimulus rated on a 1-5 scale. Common for TTS and speech enhancement.
 
 ```yaml
@@ -48,13 +50,14 @@ type: mos
 scale:
   min: 1
   max: 5
-  labels: ["Bad", "Poor", "Fair", "Good", "Excellent"]
+  labels: ['Bad', 'Poor', 'Fair', 'Good', 'Excellent']
 stimuli:
   - file: audio/sample_01.wav
   - file: audio/sample_02.wav
 ```
 
 ### AB / ABX
+
 Pairwise preference or discrimination tests.
 
 ```yaml
@@ -62,10 +65,11 @@ type: abx
 pairs:
   - a: audio/original.wav
     b: audio/processed.wav
-question: "Which sample has higher quality?"
+question: 'Which sample has higher quality?'
 ```
 
 ### Likert Scale
+
 Custom questionnaire pages between test sections for collecting qualitative feedback.
 
 ## Config Format
@@ -74,9 +78,9 @@ Single YAML file defines the entire experiment:
 
 ```yaml
 experiment:
-  name: "Stem Separation Evaluation 2025"
-  description: "Evaluate vocal separation quality across models"
-  investigator: "researcher@university.edu"
+  name: 'Stem Separation Evaluation 2025'
+  description: 'Evaluate vocal separation quality across models'
+  investigator: 'researcher@university.edu'
 
 settings:
   randomize_conditions: true
@@ -84,51 +88,51 @@ settings:
   require_full_playback: true
   show_waveform: true
   allow_looping: true
-  min_listening_time: 5  # seconds before rating enabled
+  min_listening_time: 5 # seconds before rating enabled
 
 pages:
   - type: introduction
-    content: "welcome.md"
+    content: 'welcome.md'
 
   - type: training
-    description: "Familiarize yourself with the interface"
+    description: 'Familiarize yourself with the interface'
     reference: audio/training/ref.wav
     conditions:
       - file: audio/training/good.wav
-        label: "High quality example"
+        label: 'High quality example'
       - file: audio/training/bad.wav
-        label: "Low quality example"
+        label: 'Low quality example'
 
   - type: mushra
     trials:
-      - name: "Song 1"
+      - name: 'Song 1'
         reference: audio/song1/ref.wav
         anchor: audio/song1/anchor.wav
         conditions:
-          - { label: "Demucs", file: "audio/song1/demucs.wav" }
-          - { label: "Open-Unmix", file: "audio/song1/openunmix.wav" }
-          - { label: "HTDemucs", file: "audio/song1/htdemucs.wav" }
+          - { label: 'Demucs', file: 'audio/song1/demucs.wav' }
+          - { label: 'Open-Unmix', file: 'audio/song1/openunmix.wav' }
+          - { label: 'HTDemucs', file: 'audio/song1/htdemucs.wav' }
 
-      - name: "Song 2"
+      - name: 'Song 2'
         reference: audio/song2/ref.wav
         anchor: audio/song2/anchor.wav
         conditions:
-          - { label: "Demucs", file: "audio/song2/demucs.wav" }
-          - { label: "Open-Unmix", file: "audio/song2/openunmix.wav" }
-          - { label: "HTDemucs", file: "audio/song2/htdemucs.wav" }
+          - { label: 'Demucs', file: 'audio/song2/demucs.wav' }
+          - { label: 'Open-Unmix', file: 'audio/song2/openunmix.wav' }
+          - { label: 'HTDemucs', file: 'audio/song2/htdemucs.wav' }
 
   - type: questionnaire
     questions:
-      - text: "How familiar are you with source separation?"
+      - text: 'How familiar are you with source separation?'
         type: likert
-        scale: ["Not at all", "Slightly", "Moderately", "Very", "Expert"]
+        scale: ['Not at all', 'Slightly', 'Moderately', 'Very', 'Expert']
 
   - type: finish
-    content: "thank_you.md"
+    content: 'thank_you.md'
 
 results:
-  format: csv          # csv | json
-  storage: local       # local | cloudflare | custom
+  format: csv # csv | json
+  storage: local # local | cloudflare | custom
 ```
 
 ## Architecture
@@ -177,6 +181,7 @@ The key feature competitors lack. Each test condition renders its waveform via `
 ## Implementation Phases
 
 ### Phase 1 — Core framework
+
 - YAML config parser
 - Page flow engine (introduction → training → tests → questionnaire → finish)
 - MUSHRA test type with waveform visualization
@@ -185,6 +190,7 @@ The key feature competitors lack. Each test condition renders its waveform via `
 - CLI: `npx create-listening-test` scaffolds a new experiment
 
 ### Phase 2 — Additional test types
+
 - MOS test type
 - AB/ABX test type
 - Likert questionnaire pages
@@ -192,12 +198,14 @@ The key feature competitors lack. Each test condition renders its waveform via `
 - Progress bar and session persistence (resume interrupted tests)
 
 ### Phase 3 — Deployment options
+
 - Static export: `npx listening-test build` → deploy anywhere
 - Cloudflare Worker for result collection
 - Prolific/MTurk integration (redirect URLs, completion codes)
 - Participant ID management
 
 ### Phase 4 — Analysis & advanced features
+
 - Results dashboard (built-in basic statistics, confidence intervals)
 - Multi-annotator agreement metrics
 - Batch audio loading with progress indication
@@ -206,17 +214,17 @@ The key feature competitors lack. Each test condition renders its waveform via `
 
 ## Existing Tools Comparison
 
-| Feature | webMUSHRA | ReSEval | This tool |
-|---------|-----------|---------|-----------|
-| Last updated | 2020 | 2023 | New |
-| Waveform visualization | No | No | Yes |
-| Browser support | Chrome only | Modern browsers | Modern browsers |
-| Backend required | PHP | AWS + MySQL | None (optional CF Worker) |
-| Test types | MUSHRA, AB | MUSHRA, MOS, ABX | MUSHRA, MOS, AB, ABX |
-| Config format | YAML | Python API | YAML |
-| Crowdsource integration | No | MTurk | Prolific, MTurk |
-| Media types | Audio | Audio, image, text, video | Audio |
-| Mobile support | No | No | Yes |
+| Feature                 | webMUSHRA   | ReSEval                   | This tool                 |
+| ----------------------- | ----------- | ------------------------- | ------------------------- |
+| Last updated            | 2020        | 2023                      | New                       |
+| Waveform visualization  | No          | No                        | Yes                       |
+| Browser support         | Chrome only | Modern browsers           | Modern browsers           |
+| Backend required        | PHP         | AWS + MySQL               | None (optional CF Worker) |
+| Test types              | MUSHRA, AB  | MUSHRA, MOS, ABX          | MUSHRA, MOS, AB, ABX      |
+| Config format           | YAML        | Python API                | YAML                      |
+| Crowdsource integration | No          | MTurk                     | Prolific, MTurk           |
+| Media types             | Audio       | Audio, image, text, video | Audio                     |
+| Mobile support          | No          | No                        | Yes                       |
 
 ## Package Structure
 

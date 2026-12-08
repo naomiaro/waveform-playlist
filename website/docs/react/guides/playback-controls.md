@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-description: "Add play, pause, stop, seek, volume, and zoom controls to your Waveform Playlist"
+description: 'Add play, pause, stop, seek, volume, and zoom controls to your Waveform Playlist'
 ---
 
 # Playback Controls
@@ -37,11 +37,11 @@ These buttons automatically connect to the playlist context and update their sta
 
 The controls read the nearest playlist provider. They are exports of `@waveform-playlist/browser`, except where the table names another package.
 
-| Works under | Components |
-| --- | --- |
-| Either provider | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `KeyboardShortcuts` (its `clipSplitting` and `undo` act under `WebAudioProvider` only), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
-| `MediaElementProvider` only | `PlaybackRateSelect` |
-| `WebAudioProvider` only | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `ExportWavButton` (from `@waveform-playlist/browser/tone`) |
+| Works under                 | Components                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Either provider             | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `KeyboardShortcuts` (its `clipSplitting` and `undo` act under `WebAudioProvider` only), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
+| `MediaElementProvider` only | `PlaybackRateSelect`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `WebAudioProvider` only     | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `ExportWavButton` (from `@waveform-playlist/browser/tone`)                                                                                                                                                                                                                                                                                                             |
 
 A control used under a provider that does not serve it throws, for example "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
 
@@ -58,12 +58,8 @@ function CustomControls() {
 
   return (
     <div>
-      <button onClick={() => (isPlaying ? pause() : play())}>
-        {isPlaying ? 'Pause' : 'Play'}
-      </button>
-      <button onClick={stop}>
-        Stop
-      </button>
+      <button onClick={() => (isPlaying ? pause() : play())}>{isPlaying ? 'Pause' : 'Play'}</button>
+      <button onClick={stop}>Stop</button>
       <span>Status: {isPlaying ? 'Playing' : 'Stopped'}</span>
     </div>
   );
@@ -154,6 +150,7 @@ function FormatSelector() {
 ```
 
 Available formats:
+
 - `seconds` - whole seconds: `3726`
 - `thousandths` - seconds with three decimals: `3725.500`
 - `hh:mm:ss` - `01:02:06`
@@ -276,6 +273,7 @@ Creates a loop region from the current selection.
 ```
 
 **Behavior:**
+
 - Unavailable (`aria-disabled="true"`) when no selection exists and no loop region is set
 - Shows "Set Loop" when no loop region exists
 - Shows "Clear Loop" when a loop region is set
@@ -290,6 +288,7 @@ Toggles the looping behavior.
 ```
 
 **Behavior:**
+
 - Shows "Loop Off" when disabled, "Loop On" when enabled
 - If no loop region exists when enabling, creates a default loop region (first 10s or 25% of duration)
 - When enabled, playback loops when the cursor enters and reaches the end of the loop region
@@ -315,10 +314,7 @@ function CustomLoopControls() {
       >
         {hasLoopRegion ? 'Clear Loop' : 'Set Loop'}
       </button>
-      <button
-        onClick={() => setLoopEnabled(!isLoopEnabled)}
-        disabled={!hasLoopRegion}
-      >
+      <button onClick={() => setLoopEnabled(!isLoopEnabled)} disabled={!hasLoopRegion}>
         {isLoopEnabled ? 'Loop On' : 'Loop Off'}
       </button>
     </div>
@@ -362,12 +358,14 @@ function LoopExample() {
 ```
 
 **Workflow:**
+
 1. Click and drag on the waveform to create a selection
 2. Click "Set Loop" to create a loop region from the selection (or drag in the timescale)
 3. Click "Loop On" to enable looping
 4. Press Play - when the cursor reaches the loop region, it will loop
 
 **Selection + Loop Interaction:**
+
 - With a selection and **no loop**: Play starts at selection start and stops at selection end
 - With a selection and **loop enabled**: Play starts at selection start and continues, looping when it reaches the loop region
 
@@ -436,14 +434,14 @@ function CustomVolumeSlider() {
 
 Waveform Playlist supports common keyboard shortcuts:
 
-| Key | Action |
-|-----|--------|
-| Space | Play/Pause toggle. Starts playback exactly as the Play button does: the highlighted selection if there is one (and looping is off), otherwise from the cursor. If the cursor is inside the selection (playback was paused there, for example), both resume from the cursor and stop at the selection's end; Stop, or the selection finishing, returns the cursor to the selection's start |
-| Escape | Stop. During a drag it only cancels the drag (see below). With focus in the annotation boxes or the annotation list: while playing it stops and the selected annotation stays selected; not playing, with an annotation selected, it deselects the annotation instead. |
-| 0 | Rewind to start |
-| S | Split the clip at the playhead on the selected track (`clipSplitting`) |
-| Cmd/Ctrl+Z | Undo (`undo`). Does nothing while a clip or track drag is in progress. |
-| Cmd/Ctrl+Shift+Z | Redo (`undo`). Does nothing while a clip or track drag is in progress. |
+| Key              | Action                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Space            | Play/Pause toggle. Starts playback exactly as the Play button does: the highlighted selection if there is one (and looping is off), otherwise from the cursor. If the cursor is inside the selection (playback was paused there, for example), both resume from the cursor and stop at the selection's end; Stop, or the selection finishing, returns the cursor to the selection's start |
+| Escape           | Stop. During a drag it only cancels the drag (see below). With focus in the annotation boxes or the annotation list: while playing it stops and the selected annotation stays selected; not playing, with an annotation selected, it deselects the annotation instead.                                                                                                                    |
+| 0                | Rewind to start                                                                                                                                                                                                                                                                                                                                                                           |
+| S                | Split the clip at the playhead on the selected track (`clipSplitting`)                                                                                                                                                                                                                                                                                                                    |
+| Cmd/Ctrl+Z       | Undo (`undo`). Does nothing while a clip or track drag is in progress.                                                                                                                                                                                                                                                                                                                    |
+| Cmd/Ctrl+Shift+Z | Redo (`undo`). Does nothing while a clip or track drag is in progress.                                                                                                                                                                                                                                                                                                                    |
 
 Space, Escape and 0 come with `playback`; S and the undo keys with the props named in the table. Space, Escape, 0 and S do not run with Ctrl, Cmd or Alt held: Cmd+S, Ctrl+0 or Alt+Space stay the browser's. Space and S also do nothing with Shift; Escape still stops with Shift held. Undo and redo are exactly Ctrl+Z / Cmd+Z (redo with Shift).
 

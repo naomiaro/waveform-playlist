@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-description: "MediaElementProvider API — single-track HTMLAudioElement provider with pitch-preserving playback rate"
+description: 'MediaElementProvider API — single-track HTMLAudioElement provider with pitch-preserving playback rate'
 ---
 
 # MediaElementProvider
@@ -9,15 +9,15 @@ A simplified playlist provider for single-track playback using `HTMLAudioElement
 
 ## Key Differences from WebAudioProvider
 
-| Feature | MediaElementProvider | WebAudioProvider |
-|---------|------------------------------|--------------------------|
-| Instances | Multiple per page | **Single instance only** (shared Tone.js Transport) |
-| Tracks | Single track (`track` prop) | Multiple tracks (an `arrangement`, the `arrangement` prop) |
-| Audio engine | HTMLAudioElement | Tone.js / Web Audio API |
-| Waveform data | Pre-computed (`WaveformDataObject`) | Decoded from AudioBuffer |
-| Playback rate | Pitch-preserving (0.5x - 2.0x) | Not built-in |
-| Editing | View only | Drag, trim, split |
-| Effects | Via Tone.js bridge (see [guide](/docs/react/guides/media-element-playout#tonejs-effects)) | 20 built-in Tone.js effects |
+| Feature       | MediaElementProvider                                                                      | WebAudioProvider                                           |
+| ------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Instances     | Multiple per page                                                                         | **Single instance only** (shared Tone.js Transport)        |
+| Tracks        | Single track (`track` prop)                                                               | Multiple tracks (an `arrangement`, the `arrangement` prop) |
+| Audio engine  | HTMLAudioElement                                                                          | Tone.js / Web Audio API                                    |
+| Waveform data | Pre-computed (`WaveformDataObject`)                                                       | Decoded from AudioBuffer                                   |
+| Playback rate | Pitch-preserving (0.5x - 2.0x)                                                            | Not built-in                                               |
+| Editing       | View only                                                                                 | Drag, trim, split                                          |
+| Effects       | Via Tone.js bridge (see [guide](/docs/react/guides/media-element-playout#tonejs-effects)) | 20 built-in Tone.js effects                                |
 
 ## Import
 
@@ -39,7 +39,7 @@ import { MediaElementProvider, MediaElementWaveform } from '@waveform-playlist/b
   samplesPerPixel={1024}
 >
   <MediaElementWaveform />
-</MediaElementProvider>
+</MediaElementProvider>;
 ```
 
 The options that only affect how the view draws (row height, bar style, playhead width) are not provider props. Set them with [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), which may sit above several providers:
@@ -58,7 +58,7 @@ import {
   <MediaElementProvider track={episodeTwo}>
     <MediaElementWaveform />
   </MediaElementProvider>
-</WaveformViewOptions>
+</WaveformViewOptions>;
 ```
 
 ## Props
@@ -207,19 +207,19 @@ Called when the browser refuses to start a play, most often a play without a use
 
 `MediaElementProvider` publishes what it shares with `WebAudioProvider` through the same hooks, so a component written against them works under either provider. The interfaces are in the [hooks reference](/docs/react/api/hooks#core-context-hooks).
 
-| Hook | Returns under this provider |
-|------|-----------|
-| `useIsPlaying()` | `isPlaying` |
-| `useCurrentTime()` | `currentTime`: where the cursor rests. It does not advance during playback |
-| `useSelection()` | `selectionStart`, `selectionEnd` |
-| `useActiveAnnotation()` | `activeAnnotationId` (the selection; playback and Stop do not change it), `playingAnnotationId` (the annotation the playhead is in while playing; read-only). New audio sets both to `null`; the selection is also `null` once its annotation leaves the store |
-| `useAnnotations()` | `annotations` |
-| `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts` |
-| `usePlaybackControls()` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `getScrollContainers`, `registerScrollContainer`, `getViewNumber`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
-| `usePlaybackRefs()` | `currentTimeRef`, `visualTimeRef` (the same ref as `currentTimeRef` here: a media element reports the audible position), `registerFrameCallback`, `unregisterFrameCallback` |
-| `useAudioSettings()` | `sampleRate`; `mono` is always `false`. The view options are not here: inside a root, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` |
-| `useDisplaySettings()` | `timeFormat` (default `'hh:mm:ss.uuu'`), `isAutomaticScroll` |
-| `useZoom()` | `samplesPerPixel`; `canZoomIn` and `canZoomOut` are always `false` |
+| Hook                     | Returns under this provider                                                                                                                                                                                                                                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useIsPlaying()`         | `isPlaying`                                                                                                                                                                                                                                                                                                       |
+| `useCurrentTime()`       | `currentTime`: where the cursor rests. It does not advance during playback                                                                                                                                                                                                                                        |
+| `useSelection()`         | `selectionStart`, `selectionEnd`                                                                                                                                                                                                                                                                                  |
+| `useActiveAnnotation()`  | `activeAnnotationId` (the selection; playback and Stop do not change it), `playingAnnotationId` (the annotation the playhead is in while playing; read-only). New audio sets both to `null`; the selection is also `null` once its annotation leaves the store                                                    |
+| `useAnnotations()`       | `annotations`                                                                                                                                                                                                                                                                                                     |
+| `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`                                                                                                                                                                                                                                                        |
+| `usePlaybackControls()`  | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `getScrollContainers`, `registerScrollContainer`, `getViewNumber`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
+| `usePlaybackRefs()`      | `currentTimeRef`, `visualTimeRef` (the same ref as `currentTimeRef` here: a media element reports the audible position), `registerFrameCallback`, `unregisterFrameCallback`                                                                                                                                       |
+| `useAudioSettings()`     | `sampleRate`; `mono` is always `false`. The view options are not here: inside a root, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth`                                                                   |
+| `useDisplaySettings()`   | `timeFormat` (default `'hh:mm:ss.uuu'`), `isAutomaticScroll`                                                                                                                                                                                                                                                      |
+| `useZoom()`              | `samplesPerPixel`; `canZoomIn` and `canZoomOut` are always `false`                                                                                                                                                                                                                                                |
 
 Two hooks exist under this provider only:
 

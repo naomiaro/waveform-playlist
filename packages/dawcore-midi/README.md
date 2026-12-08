@@ -10,7 +10,7 @@ Used by `@dawcore/components` (the Lit web component layer, via `editor.loadMidi
 npm install @dawcore/midi
 ```
 
-No peer dependencies; `@tonejs/midi` and `@waveform-playlist/core` are regular dependencies. `@dawcore/components` declares this package as an *optional* peer dependency — add it to your own dependencies to enable `editor.loadMidi()` (it's dynamic-imported on first call, so non-MIDI users ship zero parser bytes).
+No peer dependencies; `@tonejs/midi` and `@waveform-playlist/core` are regular dependencies. `@dawcore/components` declares this package as an _optional_ peer dependency — add it to your own dependencies to enable `editor.loadMidi()` (it's dynamic-imported on first call, so non-MIDI users ship zero parser bytes).
 
 ## Quick Start
 
@@ -69,11 +69,7 @@ function MidiPlaylist() {
   if (!loaded) return <p>Loading MIDI…</p>;
 
   // Rendered once the tracks are in: the playlist's ready happens once per mount
-  return (
-    <WebAudioProvider arrangement={arrangement}>
-      {/* your UI */}
-    </WebAudioProvider>
-  );
+  return <WebAudioProvider arrangement={arrangement}>{/* your UI */}</WebAudioProvider>;
 }
 ```
 

@@ -218,6 +218,7 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 **Architecture:** `TimeScale` is a tick renderer per chunk: `widthX`, `chunkTicks(chunkIndex)` (the `RulerTick`s, `{ pixel, type }`, of one 1000 px chunk) and `renderChunkLabels(chunkIndex)`. It draws a middle line and each tick from the bottom at the height of its tier (major full, minor a quarter, minorMinor an eighth): major ticks and the line in `timeColor`, the others in `timeMinorTickColor`, else `timeColor` at 60 % opacity; in forced colours (`useForcedColors`, followed while it changes) every tier and the line in `CanvasText`, solid, since the browser forces the colours of elements but not what a canvas draws. The whole timescale, labels included, is `aria-hidden`. `SmartScale` is the presentation layer: it builds `chunkTicks` from core's rulers and the labels (`RulerLabel`, or the app's `renderTick`).
 
 **Two modes in SmartScale, both from core:**
+
 - **Temporal:** `computeTimeTicks` (steps from `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, labels from `formatRulerTime`).
 - **Beats & bars:** `computeMusicalTicks` with PPQN 192 (the transport's) and one meter entry, and a `pixelOf` that puts a tick at the pixel a clip starting at it is drawn at (`Math.floor(ticksToSamples(tick) / samplesPerPixel)`).
 

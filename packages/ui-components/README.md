@@ -36,13 +36,7 @@ Most components expect the context providers from `@waveform-playlist/browser`, 
 import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
 
 function TrackMeter({ levels }: { levels: number[] }) {
-  return (
-    <SegmentedVUMeter
-      levels={levels}
-      channelLabels={['L', 'R']}
-      orientation="vertical"
-    />
-  );
+  return <SegmentedVUMeter levels={levels} channelLabels={['L', 'R']} orientation="vertical" />;
 }
 ```
 

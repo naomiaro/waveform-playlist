@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-description: "Quick-start guide for @dawcore/components — install, set up, render your first multitrack editor."
+description: 'Quick-start guide for @dawcore/components — install, set up, render your first multitrack editor.'
 ---
 
 # Getting Started with Web Components

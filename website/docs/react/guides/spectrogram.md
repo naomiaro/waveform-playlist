@@ -1,6 +1,6 @@
 ---
 sidebar_position: 11
-description: "FFT spectrogram visualization for tracks — color maps, frequency scales, and both React and Web Components paths"
+description: 'FFT spectrogram visualization for tracks — color maps, frequency scales, and both React and Web Components paths'
 ---
 
 # Spectrogram Visualization
@@ -54,11 +54,11 @@ The track menu, `useTrack().setRenderMode` and the settings dialog change the tr
 
 Each track has a `renderMode` field:
 
-| Mode | Renders |
-|---|---|
-| `'waveform'` (default) | Time-domain waveform |
-| `'spectrogram'` | FFT spectrogram only |
-| `'both'` | Waveform on top, spectrogram below |
+| Mode                   | Renders                            |
+| ---------------------- | ---------------------------------- |
+| `'waveform'` (default) | Time-domain waveform               |
+| `'spectrogram'`        | FFT spectrogram only               |
+| `'both'`               | Waveform on top, spectrogram below |
 
 ### Optional UI
 
@@ -134,7 +134,7 @@ track.spectrogramConfig = { colorMap: 'magma', minFrequency: 80, maxFrequency: 8
 Reset by assigning `null`:
 
 ```javascript
-track.spectrogramConfig = null;  // falls back to editor defaults
+track.spectrogramConfig = null; // falls back to editor defaults
 ```
 
 ### Runtime Mode Switching
@@ -163,17 +163,17 @@ Both paths accept the same config shape (from `@waveform-playlist/core`):
 
 ```typescript
 interface SpectrogramConfig {
-  fftSize?: 256 | 512 | 1024 | 2048 | 4096 | 8192;  // Default: 2048
-  hopSize?: number;                                   // Default: fftSize / 4
-  windowFunction?: 'hann' | 'hamming' | 'blackman' | 'rectangular' | 'bartlett' | 'blackman-harris';  // Default: 'hann'
-  alpha?: number;                                     // Window-function parameter (0-1)
-  frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb';  // Default: 'mel'
-  minFrequency?: number;                              // Default: 0
-  maxFrequency?: number;                              // Default: sampleRate / 2
-  gainDb?: number;                                    // Display brightness boost. Default: 20
-  rangeDb?: number;                                   // Signal range. Default: 80
-  zeroPaddingFactor?: number;                         // FFT length multiplier. Default: 2
-  labels?: boolean;                                   // Frequency axis labels
+  fftSize?: 256 | 512 | 1024 | 2048 | 4096 | 8192; // Default: 2048
+  hopSize?: number; // Default: fftSize / 4
+  windowFunction?: 'hann' | 'hamming' | 'blackman' | 'rectangular' | 'bartlett' | 'blackman-harris'; // Default: 'hann'
+  alpha?: number; // Window-function parameter (0-1)
+  frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
+  minFrequency?: number; // Default: 0
+  maxFrequency?: number; // Default: sampleRate / 2
+  gainDb?: number; // Display brightness boost. Default: 20
+  rangeDb?: number; // Signal range. Default: 80
+  zeroPaddingFactor?: number; // FFT length multiplier. Default: 2
+  labels?: boolean; // Frequency axis labels
   labelsColor?: string;
   labelsBackground?: string;
 }
@@ -215,13 +215,13 @@ The orchestrator builds a lookup table from the array once and caches it; runtim
 
 Five scales available — `'mel'` is the default and best-suited for most audio:
 
-| Scale | Use case |
-|---|---|
-| `'linear'` | Equal Hz spacing — best for inspecting harmonic structure |
-| `'logarithmic'` | Pitch-perceptual spacing (octaves get equal screen height) |
-| `'mel'` | Mel scale — perceptual scale for vocals and music |
-| `'bark'` | Bark scale — psychoacoustic, similar to mel |
-| `'erb'` | Equivalent Rectangular Bandwidth — cochlear-perception based |
+| Scale           | Use case                                                     |
+| --------------- | ------------------------------------------------------------ |
+| `'linear'`      | Equal Hz spacing — best for inspecting harmonic structure    |
+| `'logarithmic'` | Pitch-perceptual spacing (octaves get equal screen height)   |
+| `'mel'`         | Mel scale — perceptual scale for vocals and music            |
+| `'bark'`        | Bark scale — psychoacoustic, similar to mel                  |
+| `'erb'`         | Equivalent Rectangular Bandwidth — cochlear-perception based |
 
 The scale only affects rendering; the underlying FFT is the same. Switching scales reuses the cached FFT data — no recompute.
 

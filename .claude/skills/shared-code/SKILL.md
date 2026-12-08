@@ -64,6 +64,7 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
      30; #977's "keep both" is superseded), that is 32.
 
   Write the rule once, in core (below), and have both editors call it.
+
 - **Only two things go to the maintainer:** a choice steps 1 to 4 do not
   decide (two rulings that answer the same question differently, or a new
   behaviour neither editor has), made for both editors at once; and the report
@@ -157,16 +158,16 @@ Before writing, and again in review of the final diff:
 
 ## How to find the twin
 
-| React | dawcore |
-| --- | --- |
-| `packages/browser/src/components/KeyboardShortcuts.tsx`, `hooks/usePlaybackShortcuts.ts` | `packages/dawcore/src/elements/daw-keyboard-shortcuts.ts` |
+| React                                                                                                                                                                                                                                             | dawcore                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `packages/browser/src/components/KeyboardShortcuts.tsx`, `hooks/usePlaybackShortcuts.ts`                                                                                                                                                          | `packages/dawcore/src/elements/daw-keyboard-shortcuts.ts`                                                            |
 | `packages/browser/src/hooks/useAnnotationKeyboardControls.ts` (the keys of `WaveformAnnotationBoxes` and `AnnotationList`), `useAnnotationDragHandlers`; both editors' widget keys are core's `annotations/widgetKeys.ts` and `shortcutsFirst.ts` | `packages/dawcore/src/elements/daw-annotation-track.ts`, `daw-annotation-list.ts`, `interactions/annotation-drag.ts` |
-| `packages/browser/src/hooks/useClipSplitting.ts` | `packages/dawcore/src/interactions/split-handler.ts` |
-| `packages/browser/src/hooks/useClipDragHandlers.ts` | `packages/dawcore/src/interactions/clip-pointer-handler.ts` |
-| `packages/browser/src/hooks/useExportWav.ts` | `packages/dawcore/src/interactions/export-audio.ts` |
-| `packages/browser/src/components/TrackControlPieces.tsx` | `packages/dawcore/src/elements/daw-track-controls.ts` and the track control elements |
-| `packages/recording/src/hooks/` | `packages/dawcore/src/controllers/recording-controller.ts`, `interactions/recording-clip.ts` |
-| `packages/spectrogram/src/` (React) | `packages/dawcore/src/controllers/spectrogram-controller.ts`; both over `@dawcore/spectrogram` |
+| `packages/browser/src/hooks/useClipSplitting.ts`                                                                                                                                                                                                  | `packages/dawcore/src/interactions/split-handler.ts`                                                                 |
+| `packages/browser/src/hooks/useClipDragHandlers.ts`                                                                                                                                                                                               | `packages/dawcore/src/interactions/clip-pointer-handler.ts`                                                          |
+| `packages/browser/src/hooks/useExportWav.ts`                                                                                                                                                                                                      | `packages/dawcore/src/interactions/export-audio.ts`                                                                  |
+| `packages/browser/src/components/TrackControlPieces.tsx`                                                                                                                                                                                          | `packages/dawcore/src/elements/daw-track-controls.ts` and the track control elements                                 |
+| `packages/recording/src/hooks/`                                                                                                                                                                                                                   | `packages/dawcore/src/controllers/recording-controller.ts`, `interactions/recording-clip.ts`                         |
+| `packages/spectrogram/src/` (React)                                                                                                                                                                                                               | `packages/dawcore/src/controllers/spectrogram-controller.ts`; both over `@dawcore/spectrogram`                       |
 
 The table is a start, not the search. Search by what the code DOES, because
 the two sides name things differently:
@@ -176,7 +177,7 @@ the two sides name things differently:
 - the user-facing word, in both spellings: `clipSplitting` / `splitting`,
   `additionalShortcuts` / `customShortcuts`, `linkEndpoints` / `link-endpoints`;
 - the core helper one side already calls, and its wrapper: `git grep -n -w -e
-  matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
+matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
   and a side that calls neither has its own copy;
 - for a rule, its condition and its message, across every package, not only
   the editors:
@@ -195,11 +196,11 @@ wrong, not that the twin is missing.
 
 ## Where the one implementation goes
 
-| The logic is | It goes in | Examples there now |
-| --- | --- | --- |
-| framework-free and needs no audio engine | `@waveform-playlist/core` | `keyboard.ts`, `shortcuts.ts` (the built-in keys and `bindShortcuts`), `annotations/boundaries.ts`, `mixerGesture.ts`, `clipFades.ts`, `panStage.ts`, `utils/meterLevels.ts`, `effects/registry.ts` |
-| about tracks, clips, undo or loading | `@waveform-playlist/engine` (the arrangement) | move, trim, split, the mixer setters |
-| a framework-free half of a feature package | `@dawcore/<feature>` with the React wrapper depending on it | `@dawcore/spectrogram` (`@dawcore/midi` is framework-free with no wrapper) |
+| The logic is                               | It goes in                                                  | Examples there now                                                                                                                                                                                  |
+| ------------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| framework-free and needs no audio engine   | `@waveform-playlist/core`                                   | `keyboard.ts`, `shortcuts.ts` (the built-in keys and `bindShortcuts`), `annotations/boundaries.ts`, `mixerGesture.ts`, `clipFades.ts`, `panStage.ts`, `utils/meterLevels.ts`, `effects/registry.ts` |
+| about tracks, clips, undo or loading       | `@waveform-playlist/engine` (the arrangement)               | move, trim, split, the mixer setters                                                                                                                                                                |
+| a framework-free half of a feature package | `@dawcore/<feature>` with the React wrapper depending on it | `@dawcore/spectrogram` (`@dawcore/midi` is framework-free with no wrapper)                                                                                                                          |
 
 - **A shared formula takes the unit each editor keeps its state in.** Write it
   unit-free and let each side pass its own: core's `endlessTimelineEnd` gets

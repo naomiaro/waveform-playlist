@@ -1,6 +1,6 @@
 ---
 sidebar_position: 6
-description: "Create time-synced audio annotations with drag editing, keyboard navigation, and JSON export"
+description: 'Create time-synced audio annotations with drag editing, keyboard navigation, and JSON export'
 ---
 
 # Annotations
@@ -70,11 +70,11 @@ The store keeps the list in time order: `getAnnotations()` returns it sorted by 
 
 ```typescript
 interface AnnotationData {
-  id: string;         // Unique identifier
-  start: number;      // Start time in seconds
-  end: number;        // End time in seconds
-  lines: string[];    // Text content as array of lines
-  language?: string;  // Optional language code (e.g., 'en', 'es')
+  id: string; // Unique identifier
+  start: number; // Start time in seconds
+  end: number; // End time in seconds
+  lines: string[]; // Text content as array of lines
+  language?: string; // Optional language code (e.g., 'en', 'es')
   startTick?: number; // Optional musical position (ticks)
   endTick?: number;
 }
@@ -82,14 +82,14 @@ interface AnnotationData {
 
 ### What a List Must Be
 
-| Rule | Checked by the store |
-|------|----------------------|
-| Every `start` and `end` is a finite number (seconds); a `startTick` or `endTick` that is given is a finite number. | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
-| Every `start` and `end` is from 0 to less than 2^22 seconds (4,194,304 s, about 48 days; core's `CLIP_TIME_LIMIT_SECONDS`, the limit of a clip's times), judged on the clip-time grid as a clip's times are (a time a hair below the limit that rounds to it is refused); a `startTick` or `endTick` that is given is 0 or more. | Yes: a `TypeError` |
-| No two annotations have the same `id`. | Yes: a `TypeError` |
-| The annotations are all tick-based (both `startTick` and `endTick` set) or all seconds-based. One tick alone is seconds-based. | Yes: a `TypeError` |
-| No annotation ends before it starts (a start equal to its end is allowed). | Yes: a `TypeError` |
-| No two annotations overlap. They may touch: one's `end` equal to the next one's `start`. | Yes: a `TypeError` |
+| Rule                                                                                                                                                                                                                                                                                                                             | Checked by the store                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Every `start` and `end` is a finite number (seconds); a `startTick` or `endTick` that is given is a finite number.                                                                                                                                                                                                               | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
+| Every `start` and `end` is from 0 to less than 2^22 seconds (4,194,304 s, about 48 days; core's `CLIP_TIME_LIMIT_SECONDS`, the limit of a clip's times), judged on the clip-time grid as a clip's times are (a time a hair below the limit that rounds to it is refused); a `startTick` or `endTick` that is given is 0 or more. | Yes: a `TypeError`                                                         |
+| No two annotations have the same `id`.                                                                                                                                                                                                                                                                                           | Yes: a `TypeError`                                                         |
+| The annotations are all tick-based (both `startTick` and `endTick` set) or all seconds-based. One tick alone is seconds-based.                                                                                                                                                                                                   | Yes: a `TypeError`                                                         |
+| No annotation ends before it starts (a start equal to its end is allowed).                                                                                                                                                                                                                                                       | Yes: a `TypeError`                                                         |
+| No two annotations overlap. They may touch: one's `end` equal to the next one's `start`.                                                                                                                                                                                                                                         | Yes: a `TypeError`                                                         |
 
 A tick-based list is judged on its ticks (its seconds are a cache an editor derives from them); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startTick` in a tick-based list), and annotations that start together by their end, so a zero-length annotation comes before the one that starts where it is (the boundary math takes an annotation's neighbours from its place in the list); annotations equal in both keep the given order. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
 
@@ -310,8 +310,8 @@ Both providers take the same prop (type `AnnotationListProp`), which holds the t
 
 ```typescript
 interface AnnotationListProp {
-  editable?: boolean;         // Annotations can be edited (text, ids, edges). Default: false
-  linkEndpoints?: boolean;    // A dragged edge takes the edge it touches along. Default: false
+  editable?: boolean; // Annotations can be edited (text, ids, edges). Default: false
+  linkEndpoints?: boolean; // A dragged edge takes the edge it touches along. Default: false
   isContinuousPlay?: boolean; // Playback runs on past the end of an annotation. Default: false
   shortcuts?: AnnotationShortcutMap | null; // Other keys for the annotation actions (see Keyboard)
 }
@@ -337,11 +337,11 @@ Both hooks work under both providers. `useAnnotations()` returns `{ annotations 
 
 What each option does:
 
-| Option | On |
-|--------|----|
-| `editable` | The boxes show a handle on each edge, and an edge can be dragged; the boundary keys (`[` `]` `{` `}`) move the selected annotation's edges. In the list, the text and the id of a row can be edited in place, and the `actions` buttons are shown. |
-| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary keys read it too, and follow the same rules as a drag (the multitrack timeline has no end, so they stop an end only at the last time below 2^22 seconds, the limit of an annotation's times; under `MediaElementProvider` an end stops at the end of the audio): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
-| `continuousPlay` | A clicked annotation plays from its start and playback runs on. Off: playback ends where the annotation ends. The option is about a play of an annotation only (a click on its box or row, Enter, `playAnnotation`): a play started any other way is never cut at an annotation's end. |
+| Option           | On                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `editable`       | The boxes show a handle on each edge, and an edge can be dragged; the boundary keys (`[` `]` `{` `}`) move the selected annotation's edges. In the list, the text and the id of a row can be edited in place, and the `actions` buttons are shown.                                                                                                                                                                                                                                                    |
+| `linkEndpoints`  | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary keys read it too, and follow the same rules as a drag (the multitrack timeline has no end, so they stop an end only at the last time below 2^22 seconds, the limit of an annotation's times; under `MediaElementProvider` an end stops at the end of the audio): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
+| `continuousPlay` | A clicked annotation plays from its start and playback runs on. Off: playback ends where the annotation ends. The option is about a play of an annotation only (a click on its box or row, Enter, `playAnnotation`): a play started any other way is never cut at an annotation's end.                                                                                                                                                                                                                |
 
 ### The Selected Annotation and the Playing One
 
@@ -401,11 +401,11 @@ Under `MediaElementProvider` the root is `<MediaElementWaveformRoot>` and its pa
 
 The row of annotation boxes. It is a part of the view: a child of `WaveformRoot` or `MediaElementWaveformRoot`.
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `getLabel` | `(annotation: AnnotationData, index: number) => string` | the annotation's id | The label of a box. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box. |
-| `height` | `number` | `32` | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`). |
-| `aria-label` | `string` | `'Annotations'` | The name of the row, a listbox (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`). Pass your own text for another language, or to tell two rows apart. |
+| Prop         | Type                                                    | Default             | Description                                                                                                                                    |
+| ------------ | ------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getLabel`   | `(annotation: AnnotationData, index: number) => string` | the annotation's id | The label of a box. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box.         |
+| `height`     | `number`                                                | `32`                | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`).                                                                   |
+| `aria-label` | `string`                                                | `'Annotations'`     | The name of the row, a listbox (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`). Pass your own text for another language, or to tell two rows apart. |
 
 A click on a box selects its annotation and plays it from its start. The box of the selected annotation has the active look; the box the playhead is in while playing has `aria-current="true"` and, when it is not the selected one, a lighter look.
 
@@ -420,7 +420,7 @@ import { ClipInteractionOptions } from '@waveform-playlist/browser';
 
 <ClipInteractionOptions touchOptimized>
   <Waveform />
-</ClipInteractionOptions>
+</ClipInteractionOptions>;
 ```
 
 The keyboard does not move an edge handle: while `editable` is on, the [boundary keys](#keyboard) of a focused box or row move the edges of the selected annotation.
@@ -429,14 +429,14 @@ The keyboard does not move an edge handle: while `editable` is on, the [boundary
 
 The annotation text list. Render it anywhere under the provider: below the view, in a sidebar, more than once. It is not a part of the root.
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `height` | `number` | - | Height of the list in pixels. Without it the list is at most 200 px high. |
-| `actions` | `AnnotationAction[]` | - | Buttons shown on each row while the `editable` option is on. Pass an array that keeps its identity: a new one renders every row. |
-| `scrollActivePosition` | `'center' \| 'start' \| 'end' \| 'nearest' \| 'none'` | `'center'` | Where a row is put when the list scrolls to it: the selected row when the selection changes, the playing row when playback moves to it. `'none'`: the list follows neither. |
-| `scrollActiveContainer` | `'nearest' \| 'all'` | `'nearest'` | Which containers scroll: only the list, or the page too. |
-| `children` | `(item: RenderAnnotationItemProps) => ReactNode` | - | Draws a row, in place of the default one. |
-| `aria-label` | `string` | `'Annotations'` | The name of the list, a grid (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`). |
+| Prop                    | Type                                                  | Default         | Description                                                                                                                                                                 |
+| ----------------------- | ----------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `height`                | `number`                                              | -               | Height of the list in pixels. Without it the list is at most 200 px high.                                                                                                   |
+| `actions`               | `AnnotationAction[]`                                  | -               | Buttons shown on each row while the `editable` option is on. Pass an array that keeps its identity: a new one renders every row.                                            |
+| `scrollActivePosition`  | `'center' \| 'start' \| 'end' \| 'nearest' \| 'none'` | `'center'`      | Where a row is put when the list scrolls to it: the selected row when the selection changes, the playing row when playback moves to it. `'none'`: the list follows neither. |
+| `scrollActiveContainer` | `'nearest' \| 'all'`                                  | `'nearest'`     | Which containers scroll: only the list, or the page too.                                                                                                                    |
+| `children`              | `(item: RenderAnnotationItemProps) => ReactNode`      | -               | Draws a row, in place of the default one.                                                                                                                                   |
+| `aria-label`            | `string`                                              | `'Annotations'` | The name of the list, a grid (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`).                                                                                                    |
 
 The list draws nothing while there are no annotations.
 
@@ -481,7 +481,7 @@ const annotationActions: AnnotationAction[] = [
   },
 ];
 
-<AnnotationList actions={annotationActions} />
+<AnnotationList actions={annotationActions} />;
 ```
 
 An action has a `title` and either a `text` or a `class` (the class names of an icon, written with dots: `'fas.fa-trash'`). The types `AnnotationAction` and `RenderAnnotationItemProps` are exported by `@waveform-playlist/core`, which the browser package depends on.
@@ -511,7 +511,7 @@ const renderRow = ({
   </div>
 );
 
-<AnnotationList height={200}>{renderRow}</AnnotationList>
+<AnnotationList height={200}>{renderRow}</AnnotationList>;
 ```
 
 A custom row has no editable fields and no action buttons of the library's: those belong to the default row. F2 moves focus to the first `button` or `[contenteditable="true"]` element in a custom row (it does nothing in a row without one); give your own buttons `tabIndex={fieldTabIndex}`.
@@ -563,15 +563,15 @@ In both cases an annotation cannot be made shorter than 0.1 s by dragging one of
 
 The row of boxes (`<WaveformAnnotationBoxes />`) and the list (`<AnnotationList />`) each take focus and handle their own keys, under either provider; nothing needs to be turned on. The keys act only while focus is in one of them: a box, or a row of the list. Each is one Tab stop: the selected annotation, else the one selected last, else the first. The arrow keys, Home and End move the selection and focus together, and the views scroll the annotation into view.
 
-| Key | Action |
-|-----|--------|
-| `↑` / `←` | Select the previous annotation |
-| `↓` / `→` | Select the next annotation |
-| `Home` / `End` | Select the first / last annotation |
-| `Enter` | Play the focused annotation, as a click on it does (`playAnnotation`, which selects it): with continuous play off, playback ends where the annotation ends |
-| `Escape` | Deselect the annotation (focus stays where it is) |
-| `[` / `]` | Move the start of the selected annotation 10 ms earlier / later, while `editable` is on |
-| `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later, while `editable` is on |
+| Key                   | Action                                                                                                                                                     |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `↑` / `←`             | Select the previous annotation                                                                                                                             |
+| `↓` / `→`             | Select the next annotation                                                                                                                                 |
+| `Home` / `End`        | Select the first / last annotation                                                                                                                         |
+| `Enter`               | Play the focused annotation, as a click on it does (`playAnnotation`, which selects it): with continuous play off, playback ends where the annotation ends |
+| `Escape`              | Deselect the annotation (focus stays where it is)                                                                                                          |
+| `[` / `]`             | Move the start of the selected annotation 10 ms earlier / later, while `editable` is on                                                                    |
+| `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later, while `editable` is on                                                                      |
 
 In the list, two more keys follow the grid pattern and cannot be remapped: `F2` on a row moves focus to the first field or button in it (its fields and buttons are out of the Tab order until then), and `Escape` inside the row (or `Enter` in one of its text fields) moves focus back to the row.
 
@@ -599,31 +599,31 @@ The hook the box row and the list use, for a widget of your own. It installs no 
 import { useAnnotationKeyboardControls } from '@waveform-playlist/browser';
 
 const {
-  onKeyDown,            // (event) => void: the widget's key handler; keeps its identity
-  tabStopId,            // string | null: the annotation whose item takes tabIndex 0
-  moveStartBoundary,    // (delta: number) => void
-  moveEndBoundary,      // (delta: number) => void
-  selectPrevious,       // () => void
-  selectNext,           // () => void
-  selectFirst,          // () => void
-  selectLast,           // () => void
-  clearSelection,       // () => void
-  scrollToAnnotation,   // (annotationId: string) => void
+  onKeyDown, // (event) => void: the widget's key handler; keeps its identity
+  tabStopId, // string | null: the annotation whose item takes tabIndex 0
+  moveStartBoundary, // (delta: number) => void
+  moveEndBoundary, // (delta: number) => void
+  selectPrevious, // () => void
+  selectNext, // () => void
+  selectFirst, // () => void
+  selectLast, // () => void
+  clearSelection, // () => void
+  scrollToAnnotation, // (annotationId: string) => void
   playActiveAnnotation, // () => void: onPlay with the selected annotation
-  shortcuts,            // KeyboardShortcut[]: the annotation actions for the selection, for a shortcut list of your own
+  shortcuts, // KeyboardShortcut[]: the annotation actions for the selection, for a shortcut list of your own
 } = useAnnotationKeyboardControls({
-  store,                      // AnnotationStore | undefined (usePlaybackControls().annotationStore)
-  activeAnnotationId,         // string | null
-  onActiveAnnotationChange,   // (id: string | null) => void (optional; without it the selection keys are off)
-  duration,                   // number: the latest an end may be, in seconds; Infinity for none but the 2^22 s limit
-  linkEndpoints,              // boolean
-  editable,                   // boolean (optional, default false): the boundary keys need it
-  reservedBindings,           // readonly KeyBinding[] (optional): combinations of your own shortcuts; an annotation key leaves a matching key press alone
-  shortcuts,                  // AnnotationShortcutMap | null (optional): another key per action
-  getScrollContainers,        // () => readonly (HTMLElement | null)[] (optional; usePlaybackControls().getScrollContainers)
-  onPlay,                     // (annotation: AnnotationData) => void (optional)
-  samplesPerPixel,            // number (optional; default: the provider's)
-  sampleRate,                 // number (optional; default: the provider's)
+  store, // AnnotationStore | undefined (usePlaybackControls().annotationStore)
+  activeAnnotationId, // string | null
+  onActiveAnnotationChange, // (id: string | null) => void (optional; without it the selection keys are off)
+  duration, // number: the latest an end may be, in seconds; Infinity for none but the 2^22 s limit
+  linkEndpoints, // boolean
+  editable, // boolean (optional, default false): the boundary keys need it
+  reservedBindings, // readonly KeyBinding[] (optional): combinations of your own shortcuts; an annotation key leaves a matching key press alone
+  shortcuts, // AnnotationShortcutMap | null (optional): another key per action
+  getScrollContainers, // () => readonly (HTMLElement | null)[] (optional; usePlaybackControls().getScrollContainers)
+  onPlay, // (annotation: AnnotationData) => void (optional)
+  samplesPerPixel, // number (optional; default: the provider's)
+  sampleRate, // number (optional; default: the provider's)
 });
 ```
 
@@ -674,11 +674,11 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
   const { samplesPerPixel } = useZoom();
 
   const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
-    store: annotationStore,              // written once, on release, when `preview` is passed
-    preview: annotationPreview,          // shows the drag without writing to the store per move
+    store: annotationStore, // written once, on release, when `preview` is passed
+    preview: annotationPreview, // shows the drag without writing to the store per move
     samplesPerPixel,
-    sampleRate,                          // default 48000; pass the provider's
-    duration,                            // seconds; an edge does not go past it (Infinity: only the 2^22 s limit)
+    sampleRate, // default 48000; pass the provider's
+    duration, // seconds; an edge does not go past it (Infinity: only the 2^22 s limit)
     linkEndpoints,
   });
 
@@ -770,7 +770,7 @@ import { AnnotationBox } from '@waveform-playlist/annotations';
   isPlaying={annotation.id === playingId}
   editable
   onClick={() => selectAnnotation(annotation)}
-/>
+/>;
 ```
 
 `color` is the border of a box that is not active. `isActive` gives the box the selected look. `isPlaying` sets `aria-current="true"` on it and, when the box is not active, gives it the playing background. `editable` defaults to `false` and decides whether the two handles are drawn. The box is an `option` (`role="option"`, `aria-selected={isActive}`, `data-annotation-id`); `tabIndex` (`0` or `-1`, default `-1`) and `accessibleName` (its `aria-label`; core's `annotationBoxName(label, start, end)` gives the built-in one) make it a stop of a listbox of yours. The handles are out of the Tab order and hidden from assistive technology. The handles are dnd-kit draggables: to move an edge, render the boxes inside a `DragDropProvider` with the handlers of `useAnnotationDragHandlers` (above).
@@ -793,7 +793,7 @@ import { AnnotationBoxesWrapper, AnnotationBox } from '@waveform-playlist/annota
       label={annotation.id}
     />
   ))}
-</AnnotationBoxesWrapper>
+</AnnotationBoxesWrapper>;
 ```
 
 ### Checkboxes and Download Button
@@ -810,8 +810,8 @@ const theme = {
   annotationBoxBackground: 'rgba(255, 255, 255, 0.85)',
   annotationBoxActiveBackground: 'rgba(255, 255, 255, 0.95)', // the selected box
   annotationBoxHoverBackground: 'rgba(255, 255, 255, 0.98)',
-  annotationBoxBorder: '#ff9800',        // border of a box that is not active, glow of the active one
-  annotationBoxActiveBorder: '#d67600',  // border of the active box, and of a hovered one
+  annotationBoxBorder: '#ff9800', // border of a box that is not active, glow of the active one
+  annotationBoxActiveBorder: '#d67600', // border of the active box, and of a hovered one
   annotationLabelColor: '#2a2a2a',
 
   // Edge handles
@@ -827,7 +827,7 @@ const theme = {
   <AnnotationProvider>
     <Waveform />
   </AnnotationProvider>
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 The values shown are the defaults of the light theme. See [Theming](/docs/react/guides/theming).

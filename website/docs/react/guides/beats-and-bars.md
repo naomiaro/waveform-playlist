@@ -1,6 +1,6 @@
 ---
 sidebar_position: 12
-description: "Display bar and beat markers, configure BPM and time signatures, and snap clips to a musical grid"
+description: 'Display bar and beat markers, configure BPM and time signatures, and snap clips to a musical grid'
 ---
 
 # Beats & Bars
@@ -19,7 +19,7 @@ import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
   <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
     <WaveformEditor />
   </BeatsAndBarsProvider>
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 `<WaveformEditor />` is `<Waveform />` with clip headers and fade curves; both draw the timescale. When `BeatsAndBarsProvider` is present, the timescale automatically switches from temporal (minutes:seconds) to bar and beat markers.
@@ -28,11 +28,11 @@ The beats timescale adapts its ticks to the zoom: subdivisions down to 1/32 of a
 
 ## Provider Props
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `bpm` | `number` | — | Beats per minute: a finite number above 0 |
-| `timeSignature` | `[number, number]` | — | Time signature as `[beats, noteValue]`, e.g., `[4, 4]`: see [Time Signatures](#time-signatures) for the values it takes |
-| `scaleMode` | `'beats' \| 'temporal'` | `'beats'` | Which timescale is drawn. In `'temporal'` mode the tempo stays available, so a musical snap value still snaps to beats |
+| Prop            | Type                    | Default   | Description                                                                                                             |
+| --------------- | ----------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `bpm`           | `number`                | —         | Beats per minute: a finite number above 0                                                                               |
+| `timeSignature` | `[number, number]`      | —         | Time signature as `[beats, noteValue]`, e.g., `[4, 4]`: see [Time Signatures](#time-signatures) for the values it takes |
+| `scaleMode`     | `'beats' \| 'temporal'` | `'beats'` | Which timescale is drawn. In `'temporal'` mode the tempo stays available, so a musical snap value still snaps to beats  |
 
 The provider holds the tempo and the meter, not the snap: the snap value is `ClipInteractionProvider`'s `snap` (below).
 
@@ -45,7 +45,11 @@ A `bpm` or `timeSignature` the rules refuse (`0`, `NaN`, `[4, 0]`, `[1.5, 4]`) i
 Wrap the view with `ClipInteractionProvider` to enable drag/move/trim, and give it a `snap` value to snap clip moves and trims:
 
 ```tsx
-import { WebAudioProvider, WaveformEditor, ClipInteractionProvider } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  WaveformEditor,
+  ClipInteractionProvider,
+} from '@waveform-playlist/browser';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
 <WebAudioProvider arrangement={arrangement}>
@@ -54,7 +58,7 @@ import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
       <WaveformEditor />
     </ClipInteractionProvider>
   </BeatsAndBarsProvider>
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 `ClipInteractionProvider` handles all the drag sensors, collision detection, snap modifiers, and drag handlers internally. Clips inside a `ClipInteractionProvider` can be dragged and trimmed; `Waveform` needs no prop for it.
@@ -81,13 +85,13 @@ const snap = useCallback(
 
 <ClipInteractionProvider snap={snap}>
   <WaveformEditor />
-</ClipInteractionProvider>
+</ClipInteractionProvider>;
 ```
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `snap` | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | A `SnapTo` value (above), or a function: your own snap |
-| `touchOptimized` | `boolean` | inherited, `false` at the top | 250ms delay activation for touch input, and wider (24px) clip trim handles |
+| Prop             | Type                     | Default                       | Description                                                                |
+| ---------------- | ------------------------ | ----------------------------- | -------------------------------------------------------------------------- |
+| `snap`           | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | A `SnapTo` value (above), or a function: your own snap                     |
+| `touchOptimized` | `boolean`                | inherited, `false` at the top | 250ms delay activation for touch input, and wider (24px) clip trim handles |
 
 :::info Advanced: Manual DragDropProvider Setup
 
@@ -105,15 +109,15 @@ The core math utilities are available from `@waveform-playlist/core`:
 
 ```tsx
 import {
-  ticksPerBeat,      // (timeSignature, ppqn = PPQN) => ticks per beat
-  ticksPerBar,       // (timeSignature, ppqn = PPQN) => ticks per bar
-  samplesToTicks,    // (samples, bpm, sampleRate, ppqn = PPQN) => ticks
-  ticksToSamples,    // (ticks, bpm, sampleRate, ppqn = PPQN) => samples
-  snapToGrid,        // (ticks, gridTicks) => nearest grid tick
+  ticksPerBeat, // (timeSignature, ppqn = PPQN) => ticks per beat
+  ticksPerBar, // (timeSignature, ppqn = PPQN) => ticks per bar
+  samplesToTicks, // (samples, bpm, sampleRate, ppqn = PPQN) => ticks
+  ticksToSamples, // (ticks, bpm, sampleRate, ppqn = PPQN) => samples
+  snapToGrid, // (ticks, gridTicks) => nearest grid tick
   snapSampleToBeats, // (samplePos, { snapTo, bpm, sampleRate, meterEntries, ppqn? }) => the snapped sample
-  snapSample,        // (sample, snapTo, grid) => the snapped sample, for any SnapTo value
-  constantTempo,     // (bpm, timeSignature, ppqn = PPQN) => the tempo snapSample converts through
-  PPQN,              // 192
+  snapSample, // (sample, snapTo, grid) => the snapped sample, for any SnapTo value
+  constantTempo, // (bpm, timeSignature, ppqn = PPQN) => the tempo snapSample converts through
+  PPQN, // 192
 } from '@waveform-playlist/core';
 ```
 
@@ -126,13 +130,13 @@ Millisecond-based modular arithmetic breaks with non-integer beat durations. For
 A time signature takes a whole number of beats from 1 to 32 over a note value that is a power of 2 up to 32 (`1`, `2`, `4`, `8`, `16`, `32`), the rule of `@waveform-playlist/core`'s `meterProblem`, which `<daw-editor>` and `@dawcore/transport` use too. Some examples:
 
 | Signature | Beats per bar | Note value | Ticks per bar |
-|-----------|---------------|------------|---------------|
-| 4/4 | 4 | Quarter | 768 |
-| 3/4 | 3 | Quarter | 576 |
-| 6/8 | 6 | Eighth | 576 |
-| 2/2 | 2 | Half | 768 |
-| 5/4 | 5 | Quarter | 960 |
-| 7/8 | 7 | Eighth | 672 |
+| --------- | ------------- | ---------- | ------------- |
+| 4/4       | 4             | Quarter    | 768           |
+| 3/4       | 3             | Quarter    | 576           |
+| 6/8       | 6             | Eighth     | 576           |
+| 2/2       | 2             | Half       | 768           |
+| 5/4       | 5             | Quarter    | 960           |
+| 7/8       | 7             | Eighth     | 672           |
 
 ## Dynamic BPM and Time Signature
 
@@ -143,14 +147,10 @@ const [bpm, setBpm] = useState(120);
 const [timeSig, setTimeSig] = useState<[number, number]>([4, 4]);
 
 <BeatsAndBarsProvider bpm={bpm} timeSignature={timeSig}>
-  <input
-    type="number"
-    value={bpm}
-    onChange={(e) => setBpm(Number(e.target.value))}
-  />
+  <input type="number" value={bpm} onChange={(e) => setBpm(Number(e.target.value))} />
   {/* The bar and beat lines move as the BPM changes; the waveforms stay where they are.
       An empty input gives 0, which is no tempo until a valid BPM is typed. */}
-</BeatsAndBarsProvider>
+</BeatsAndBarsProvider>;
 ```
 
 ## Temporal Mode Fallback

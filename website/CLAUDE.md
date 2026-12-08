@@ -11,6 +11,7 @@ Industrial / electronic-music-culture aesthetic. When adding examples or UI:
 - **Minimal, utilitarian** — form follows function
 
 **Dark-mode palette ("Ampelmännchen Traffic Light"** — DDR pedestrian-signal homage):
+
 - 🟢 Green `#63C75F` — buttons / links
 - 🟡 Amber `#c49a6c` — the clip background around the waveform (the bars are dark `#1a1612`: `darkTheme` is inverted), body text
 - 🔴 Red `#d08070` — headings, accents
@@ -69,6 +70,7 @@ One GitHub Pages deployment holds two builds (`.github/workflows/deploy-website.
 ## Social Preview Images
 
 Each example page should have OG/Twitter meta tags with a social image. Pattern:
+
 - Screenshot at 1200x630 viewport, save to `website/static/img/social/example-{name}.png`
 - Use `Head` from `@docusaurus/Head` for `og:title`, `og:description`, `og:image`, `twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`
 - See `website/src/pages/examples/flexible-api.tsx` for reference
@@ -119,6 +121,7 @@ const LazyExample = createLazyExample(() =>
 `BrowserOnly` alone is insufficient — it prevents rendering, not importing. Some libraries (Radix UI, Tone.js, AudioWorklets) access `window` at import time. `React.lazy()` defers the import until render time in the browser.
 
 **Theme/styling pattern:**
+
 - Use `useDocusaurusTheme()` hook for automatic light/dark theme.
 - Export components as functions (no `createRoot()`).
 - Styled components use CSS variables: `var(--ifm-background-surface-color, #fallback)`.

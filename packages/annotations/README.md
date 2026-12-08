@@ -36,7 +36,9 @@ import { audioTrack } from '@waveform-playlist/core';
 import { AnnotationProvider } from '@waveform-playlist/annotations';
 
 function AnnotatedPlaylist() {
-  const arrangement = useCreateArrangement(() => [audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast' })]);
+  const arrangement = useCreateArrangement(() => [
+    audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast' }),
+  ]);
 
   // The owner of the annotations: the boxes, the list and your code change them through it.
   const annotationStore = useCreateAnnotationStore(() => [

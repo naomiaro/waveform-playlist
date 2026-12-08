@@ -1,7 +1,7 @@
 ---
 sidebar_position: 1
 slug: /
-description: "Multitrack Web Audio editor — choose React components or framework-agnostic Web Components."
+description: 'Multitrack Web Audio editor — choose React components or framework-agnostic Web Components.'
 ---
 
 # Waveform Playlist

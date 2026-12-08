@@ -22,11 +22,11 @@ an app one place for all strings, the prop overrides a single control.
 
 ## The prop for each kind of string
 
-| String | Prop |
-| --- | --- |
-| Visible label or button text | `children` |
-| Tooltip | `title` |
-| Accessible name with no visible text | `aria-label` |
+| String                                                                            | Prop                                                                                       |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Visible label or button text                                                      | `children`                                                                                 |
+| Tooltip                                                                           | `title`                                                                                    |
+| Accessible name with no visible text                                              | `aria-label`                                                                               |
 | Text built from a value ("120 BPM", "Track 3"), option texts of a select included | a format function prop that takes the value, e.g. `formatTempo(tempo)`, `formatRate(rate)` |
 
 A symbol or a number format is a string too (`×`, the decimal point in `0.5`):

@@ -1,6 +1,6 @@
 ---
 sidebar_position: 10
-description: "Load MIDI files for piano roll visualization with SoundFont or synthesized playback"
+description: 'Load MIDI files for piano roll visualization with SoundFont or synthesized playback'
 ---
 
 # MIDI Playback
@@ -156,12 +156,9 @@ import { SoundFontCache } from '@waveform-playlist/playout';
 const cache = await SoundFontCache.fromUrl('/soundfonts/piano.sf2');
 
 // Pass to provider — MIDI tracks automatically use the SoundFont samples
-<WebAudioProvider
-  arrangement={arrangement}
-  soundFontCache={cache}
->
+<WebAudioProvider arrangement={arrangement} soundFontCache={cache}>
   <Waveform />
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 Without a `soundFontCache`, MIDI tracks fall back to Tone.js PolySynth synthesis. SoundFont playback uses the `midiProgram` field on each clip to select the correct instrument samples.
@@ -171,7 +168,7 @@ Without a `soundFontCache`, MIDI tracks fall back to Tone.js PolySynth synthesis
 #### Loading the SoundFont late
 
 The SoundFont decision is made per-track when tracks are set up. If the `.sf2`
-file finishes downloading *after* the playlist mounted, just pass the cache to
+file finishes downloading _after_ the playlist mounted, just pass the cache to
 the provider when it's ready — the provider forwards it to the live adapter,
 which upgrades MIDI tracks from PolySynth to samples in place:
 
@@ -186,7 +183,7 @@ useEffect(() => {
     });
 }, []);
 
-<WebAudioProvider soundFontCache={cache} arrangement={arrangement} />
+<WebAudioProvider soundFontCache={cache} arrangement={arrangement} />;
 ```
 
 With `fromUrl` an unloaded cache never reaches your state. The provider reacts to the
@@ -221,7 +218,8 @@ function useMixedArrangement() {
       .then((tracks) => tracks.forEach((track) => arrangement.addTrack(track)))
       .catch((err: unknown) => {
         // An abort (unmount, StrictMode's first run) is not an error
-        if (!controller.signal.aborted) setMidiError(err instanceof Error ? err.message : String(err));
+        if (!controller.signal.aborted)
+          setMidiError(err instanceof Error ? err.message : String(err));
       });
     return () => controller.abort();
   }, [arrangement]);
@@ -335,9 +333,9 @@ const response = await fetch('/music/song.mid');
 const buffer = await response.arrayBuffer();
 const parsed = parseMidiFile(buffer);
 
-console.log(parsed.name);           // Song name
-console.log(parsed.bpm);            // Tempo (first tempo only for multi-tempo files)
-console.log(parsed.tracks.length);  // Number of tracks
+console.log(parsed.name); // Song name
+console.log(parsed.bpm); // Tempo (first tempo only for multi-tempo files)
+console.log(parsed.tracks.length); // Number of tracks
 
 for (const track of parsed.tracks) {
   console.log(track.name, track.notes.length, 'notes');
