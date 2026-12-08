@@ -150,7 +150,12 @@ import { EffectsManager } from '../effects/effects-manager';
 import { exportAudioImpl } from '../interactions/export-audio';
 import type { ExportOptions } from '../interactions/export-audio';
 import type { EffectState, SerializedEffectEntry } from '../effects/types';
-import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
+import {
+  createFetchQueue,
+  loadWaveformDataFromUrl,
+  MAX_CONCURRENT_PEAKS_FETCHES,
+  yieldToNextTask,
+} from '../interactions/peaks-loader';
 import { extractPeaks } from '../workers/waveformDataUtils';
 import { ScrollSyncController } from '../controllers/scroll-sync-controller';
 import { PlaybackAnimationController } from '../controllers/playback-animation-controller';
@@ -1321,6 +1326,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _warnedMissingTicksToSeconds = false;
   private _warnedMissingSecondsToTicks = false;
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
+  private _peaksFetchQueue = createFetchQueue(MAX_CONCURRENT_PEAKS_FETCHES);
   _clipBuffers = new Map<string, AudioBuffer>();
   _clipOffsets = new Map<string, { offsetSamples: number; durationSamples: number }>();
   _peakPipeline = new PeakPipeline();
@@ -4047,10 +4053,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (cached) return cached;
     // The fetch belongs to the arrangement played now: a swap aborts it (D2),
     // and an aborted one is dropped from the cache so a later request fetches again.
-    const promise = loadWaveformDataFromUrl(src, this._playSignal).catch((err) => {
-      this._peaksCache.delete(src);
-      throw err;
-    });
+    // Yield a macrotask so audio fetches queued via microtasks start first, and
+    // cap concurrent peaks fetches so stalled .dat requests cannot exhaust HTTP/1.1 slots (#1151).
+    const signal = this._playSignal;
+    const promise = yieldToNextTask(signal)
+      .then(() => this._peaksFetchQueue.run(() => loadWaveformDataFromUrl(src, signal), signal))
+      .catch((err) => {
+        this._peaksCache.delete(src);
+        throw err;
+      });
     this._peaksCache.set(src, promise);
     return promise;
   }
