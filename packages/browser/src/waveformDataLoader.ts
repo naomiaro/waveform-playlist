@@ -21,7 +21,8 @@ export type WaveformDataLoadOptions = FetchArrayBufferOptions;
  * Load waveform data from a .dat or .json file (core's `fetchPeaksFile`: a
  * path ending in `.dat` is binary, anything else JSON). At most two peaks
  * files are fetched at once on the page: a call beyond that waits for one to
- * end, and its stall limit starts when its fetch does.
+ * end, and its stall limit starts when its fetch does. A call with
+ * `stallTimeout: Infinity` does not wait and is not counted.
  *
  * @param src - URL to waveform data file (.dat or .json)
  * @param options - `signal` to abort the fetch, `stallTimeout` for the stall limit

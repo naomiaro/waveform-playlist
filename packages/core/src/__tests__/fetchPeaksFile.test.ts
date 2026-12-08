@@ -166,6 +166,25 @@ describe('fetchPeaksFile: at most two at once on the page (#1151)', () => {
     await waiting;
   });
 
+  it('does not count a fetch with no stall limit: two that hang stop no later file', async () => {
+    const { urls, end } = holdFetches();
+    const unlimited = [
+      fetchPeaksFile('/p/1.dat', { stallTimeout: Infinity }),
+      // Longer than a timer holds: no limit either.
+      fetchPeaksFile('/p/2.dat', { stallTimeout: 2 ** 31 }),
+    ];
+    const limited = [fetchPeaksFile('/p/3.dat'), fetchPeaksFile('/p/4.dat')];
+    const waiting = fetchPeaksFile('/p/5.dat');
+    await flush();
+    expect(urls).toEqual(['/p/1.dat', '/p/2.dat', '/p/3.dat', '/p/4.dat']);
+    end();
+    await Promise.all([...unlimited, ...limited]);
+    await flush();
+    expect(urls).toContain('/p/5.dat');
+    end();
+    await waiting;
+  });
+
   it('rejects a waiting call whose signal aborts, without fetching it', async () => {
     const { urls, end } = holdFetches();
     const held = [fetchPeaksFile('/p/1.dat'), fetchPeaksFile('/p/2.dat')];

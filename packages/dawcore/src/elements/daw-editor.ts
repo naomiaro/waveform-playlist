@@ -2318,6 +2318,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Follow the arrangement played again (a disconnect let it go, #848),
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
+    this._requestMissingPreviews();
     this._refreshLinkStates();
     this._recomputeDuration();
     // A control that reads the connection (the grip) redraws (#484).
@@ -3874,6 +3875,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
   }
   /**
+   * Ask again for the preview of every clip still loading that has a
+   * `peaks-src` and no preview: a disconnect aborted its fetch (#1151).
+   */
+  private _requestMissingPreviews(): void {
+    for (const track of this._arrangement.getTracks()) {
+      const extras = this._extras.get(track.id);
+      for (const clip of track.clips) {
+        if (!isLoadingClip(clip) || this._previewPeaks.has(clip.id)) continue;
+        const peaksSrc = extras?.peaksSrc.get(clip.id) ?? this._takenPeaksSrc(clip.id);
+        if (peaksSrc) this._requestPreview(clip.id, peaksSrc);
+      }
+    }
+  }
+  /**
    * Fetch a loading clip's `.dat` peaks and draw them until its audio
    * arrives (an editor-only cache, not the arrangement: writing the clip
    * after it entered would be an undo step).
@@ -4067,9 +4082,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _fetchPeaks(src: string): Promise<import('waveform-data').default> {
     const cached = this._peaksCache.get(src);
     if (cached) return cached;
-    // The fetch belongs to the arrangement played now: a swap aborts it (D2),
-    // and an aborted one is dropped from the cache so a later request fetches again.
-    const promise = loadWaveformDataFromUrl(src, this._playSignal).catch((err) => {
+    // The fetch belongs to the arrangement played now and to this connection:
+    // a swap (D2) or a disconnect aborts it, so it gives back its place among
+    // the page's two peaks fetches (#1151); a reconnect asks again
+    // (`_requestMissingPreviews`). An aborted one is dropped from the cache so
+    // a later request fetches again.
+    const signal = AbortSignal.any([this._playSignal, this._connection.signal]);
+    const promise = loadWaveformDataFromUrl(src, signal).catch((err) => {
       this._peaksCache.delete(src);
       throw err;
     });
