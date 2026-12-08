@@ -242,6 +242,12 @@ export function useAnnotationState({
   useLayoutEffect(() => {
     if (!annotationStore) return;
     return annotationStore.subscribe((change) => {
+      // A widget's write counts for one notification only: the record is read
+      // once, here, and cleared, so an older array a store hands back later
+      // (an undo stack) does not match it. A write made after this listener
+      // (a widget that subscribed later) is read at the next notification.
+      const writtenForThis = memoryWrittenForRef.current === annotationStore.getAnnotations();
+      memoryWrittenForRef.current = null;
       const renamed = change?.renamed;
       if (!renamed || renamed.size === 0) return;
       setRequest((r) => renameRequest(r, renamed));
@@ -250,7 +256,7 @@ export function useAnnotationState({
       // from after the change). Listener order depends on when each
       // subscribed: written first, it is kept here; written after, the
       // plain write lands after this update and wins.
-      if (memoryWrittenForRef.current === annotationStore.getAnnotations()) return;
+      if (writtenForThis) return;
       setLastTabStopId((last) => (last === null ? null : (renamed.get(last) ?? last)));
     });
   }, [annotationStore]);

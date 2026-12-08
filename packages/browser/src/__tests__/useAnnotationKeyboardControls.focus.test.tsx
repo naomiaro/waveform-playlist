@@ -574,4 +574,40 @@ describe('useAnnotationKeyboardControls: a widget mounted after the provider', (
     });
     expect(view.getByTestId('item-a').tabIndex).toBe(0);
   });
+
+  it('a later rename with focus outside is applied after the widget wrote the memory', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<LateHost store={store} shown={false} />);
+    view.rerender(<LateHost store={store} shown />);
+    act(() => view.getByTestId('item-b').focus());
+    const rename = (list: AnnotationData[], from: string, to: string) =>
+      list.map((x) => (x.id === from ? { ...x, id: to } : x));
+    const first = rename(
+      ANNOTATIONS.filter((x) => x.id !== 'b'),
+      'c',
+      'c2'
+    );
+    act(() => emit(first, [['c', 'c2']]));
+    act(() => view.getByText('elsewhere').focus());
+    act(() => emit(rename(first, 'c2', 'c3'), [['c2', 'c3']]));
+    expect(view.getByTestId('item-c3').tabIndex).toBe(0);
+  });
+
+  it('an older array handed back with a rename is renamed (an undo stack)', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<LateHost store={store} shown={false} />);
+    view.rerender(<LateHost store={store} shown />);
+    act(() => view.getByTestId('item-b').focus());
+    const withoutB = ANNOTATIONS.filter((x) => x.id !== 'b');
+    act(() => emit(withoutB));
+    act(() => view.getByText('elsewhere').focus());
+    act(() =>
+      emit(
+        withoutB.map((x) => (x.id === 'c' ? { ...x, id: 'c2' } : x)),
+        [['c', 'c2']]
+      )
+    );
+    act(() => emit(withoutB, [['c2', 'c']]));
+    expect(view.getByTestId('item-c').tabIndex).toBe(0);
+  });
 });
