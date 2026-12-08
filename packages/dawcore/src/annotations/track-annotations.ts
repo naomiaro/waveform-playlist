@@ -189,8 +189,13 @@ export class TrackAnnotations extends TrackFlush {
     return this.selection.lastSelected;
   }
 
-  /** The widgets' Tab stop moves to `id`, the selection unchanged (`TrackSelection.rememberTabStop`). */
-  rememberTabStop(id: string): void {
+  /** The widgets' Tab stop memory (`TrackSelection.remembered`), read without a flush. */
+  get tabStopMemory(): string | null {
+    return this.selection.remembered;
+  }
+
+  /** The widgets' Tab stop memory is set, the selection unchanged (`TrackSelection.rememberTabStop`). */
+  rememberTabStop(id: string | null): void {
     this.selection.rememberTabStop(id);
   }
 

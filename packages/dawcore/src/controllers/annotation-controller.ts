@@ -15,7 +15,8 @@ import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
 import { trackOwner } from '../annotations/track-annotations';
 import type { IdsChange } from '../annotations/track-flush';
-import { focusTargetAfter } from '../annotations/focus-after-removal';
+import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
+import type { FocusBatch } from '../annotations/focus-after-removal';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
@@ -69,6 +70,13 @@ export class AnnotationController implements ReactiveController {
   private _lookups = new WeakMap<DawAnnotationTrackElement, AnnotationLookup<AnnotationData>>();
   /** The track of each lane that has had focus (lanes are keyed by track). */
   private _laneTracks = new WeakMap<Element, DawAnnotationTrackElement>();
+  /** Per track, the id changes since the lanes were last drawn while focus was
+   *  on one of its boxes, and the box to focus once they are drawn. Ended by
+   *  the editor's next update (`hostUpdated`). */
+  private _focusBatches: ReadonlyMap<
+    DawAnnotationTrackElement,
+    { lane: HTMLElement; batch: FocusBatch; focus: string | null }
+  > = new Map();
 
   constructor(host: AnnotationControllerHost) {
     this._host = host;
@@ -196,6 +204,8 @@ export class AnnotationController implements ReactiveController {
     el._isDrawnByEditor = true;
     const owner = trackOwner(el);
     const stopStore = owner.subscribe(() => {
+      // A change with no id change (an annotation put back) decides again too.
+      if (this._focusBatches.has(el)) this._onIdsChanged(el, NO_ID_CHANGE);
       this._sweep(el);
       this._host.requestUpdate();
     });
@@ -284,31 +294,63 @@ export class AnnotationController implements ReactiveController {
   }
 
   /**
-   * The track's ids changed while focus may be on one of its boxes (#723): a
-   * removed annotation passes focus on (`focusTargetAfter`), and the
-   * annotation that takes it becomes the Tab stop; a renamed one keeps it.
-   * Runs before the lane is redrawn, so the boxes in the lane are the order
-   * before the change. Only focus on a box of this track's lane moves.
+   * The track's ids changed while focus may be on one of its boxes (#723).
+   * The changes until the lanes are drawn again are one batch, begun with the
+   * box focused and the order drawn (a page that reads the annotations
+   * between two changes makes two of them): each decides again from it
+   * (`decideFocus`). A removed annotation passes focus and the Tab stop
+   * memory to its neighbour (core's `annotationFocusAfterChange`); a renamed
+   * one keeps focus; otherwise nothing moves and the memory is the batch's.
+   * Only focus on a box of this track's lane counts.
    */
   private _onIdsChanged(track: DawAnnotationTrackElement, change: IdsChange): void {
+    const owner = trackOwner(track);
+    const held = this._focusBatches.get(track);
+    const lane = held?.lane ?? this._focusedLaneOf(track);
+    const batch = held?.batch ?? (lane ? this._beginBatch(lane, owner.tabStopMemory) : null);
+    if (!lane || !batch) return;
+    const decided = decideFocus(
+      batch,
+      change,
+      owner.list().map((a) => a.id)
+    );
+    owner.rememberTabStop(decided.memory);
+    this._focusBatches = new Map(this._focusBatches).set(track, {
+      lane,
+      batch: decided.batch,
+      focus: decided.focus,
+    });
+  }
+
+  /** The lane of `track`, when focus is on one of its boxes. */
+  private _focusedLaneOf(track: DawAnnotationTrackElement): HTMLElement | null {
     const focused = this._host.shadowRoot?.activeElement;
     const box =
       focused instanceof HTMLElement ? focused.closest<HTMLElement>('.annotation-box') : null;
-    const lane = box?.closest<HTMLElement>('.annotation-lane');
-    const id = box?.dataset.annotationId;
-    if (!lane || id === undefined || this._laneTracks.get(lane) !== track) return;
+    const lane = box?.closest<HTMLElement>('.annotation-lane') ?? null;
+    return lane && this._laneTracks.get(lane) === track ? lane : null;
+  }
+
+  /** A batch from the lane as drawn, with focus on its focused box. */
+  private _beginBatch(lane: HTMLElement, memory: string | null): FocusBatch | null {
+    const focused = this._host.shadowRoot?.activeElement as HTMLElement | null;
+    const id = focused?.closest<HTMLElement>('.annotation-box')?.dataset.annotationId;
+    if (id === undefined) return null;
     const drawn = Array.from(
       lane.querySelectorAll<HTMLElement>('.annotation-box'),
       (el) => el.dataset.annotationId ?? ''
     );
-    const owner = trackOwner(track);
-    const after = owner.list().map((a) => a.id);
-    const target = focusTargetAfter(change, id, drawn, after);
-    if (target === null) return;
-    if (target.removed) owner.rememberTabStop(target.id);
-    void this._host.updateComplete.then(() => {
-      if (lane.isConnected) this._boxIn(lane, target.id)?.focus();
-    });
+    return beginFocusBatch(drawn, id, memory);
+  }
+
+  /** The lanes are drawn: each batch gives its focus, and ends. */
+  hostUpdated(): void {
+    if (this._focusBatches.size === 0) return;
+    const batches = this._focusBatches;
+    this._focusBatches = new Map();
+    for (const { lane, focus } of batches.values()) {
+      if (focus !== null) this._boxIn(lane, focus)?.focus();
+    }
   }
 
   /** The box of the annotation `id` in `lane`, if it is drawn. */

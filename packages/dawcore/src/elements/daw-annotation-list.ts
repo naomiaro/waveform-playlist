@@ -16,7 +16,8 @@ import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import type { IdsChange } from '../annotations/track-flush';
 import { ownerForHost } from '../annotations/track-annotations';
-import { focusTargetAfter } from '../annotations/focus-after-removal';
+import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
+import type { FocusBatch } from '../annotations/focus-after-removal';
 import { textToLines } from '../annotations/track-patch';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
@@ -203,6 +204,10 @@ export class DawAnnotationListElement extends LitElement {
   protected updated(): void {
     this._ensureWatching();
     this._syncRowText();
+    // The rows are drawn: the focus batch gives its focus, and ends.
+    const focusBatch = this._focusBatch;
+    this._focusBatch = null;
+    if (focusBatch?.focus) this._cellOf(focusBatch.focus)?.focus();
   }
 
   /**
@@ -241,7 +246,11 @@ export class DawAnnotationListElement extends LitElement {
     if (!track || !owner) return;
     this._watchedTrack = track;
     const redraw = () => this.requestUpdate();
-    const stopStore = owner.subscribe(redraw);
+    const stopStore = owner.subscribe(() => {
+      // A change with no id change (an annotation put back) decides again too.
+      if (this._focusBatch) this._moveFocusAfter(NO_ID_CHANGE);
+      redraw();
+    });
     const stopIds = owner.onIdsChanged((change) => this._moveFocusAfter(change));
     track.addEventListener('daw-annotation-track-drawn-change', redraw);
     this._unwatch = () => {
@@ -252,32 +261,47 @@ export class DawAnnotationListElement extends LitElement {
   }
 
   /**
-   * The watched track's ids changed while focus may be in one of its rows
-   * (#723): a removed annotation passes focus to `focusTargetAfter`'s, in
-   * this list, and that annotation becomes the Tab stop; a renamed one keeps
-   * it. Runs before the rows are redrawn, so the rows are the order before
-   * the change.
+   * The id changes of the watched track since the rows were last drawn, while
+   * focus was in one of them, and the row to focus once they are drawn (#723).
+   * Ended by the next update (`updated()`); an update an edit holds back
+   * (`shouldUpdate`) leaves the rows, and the batch, as they were.
+   */
+  private _focusBatch: { batch: FocusBatch; focus: string | null } | null = null;
+
+  /**
+   * The watched track's ids changed while focus may be in one of its rows:
+   * the changes until the rows are drawn again are one batch, begun with the
+   * row focused and the order drawn, and each decides again from it
+   * (`decideFocus`): a removed annotation passes focus and the Tab stop
+   * memory to its neighbour (core's `annotationFocusAfterChange`), a renamed
+   * one keeps focus, otherwise nothing moves and the memory is the batch's.
    */
   private _moveFocusAfter(change: IdsChange): void {
+    const track = this._watchedTrack;
+    const owner = track ? ownerForHost(track) : undefined;
+    if (!owner) return;
+    const batch = this._focusBatch?.batch ?? this._beginBatch(owner.tabStopMemory);
+    if (!batch) return;
+    const decided = decideFocus(
+      batch,
+      change,
+      owner.list().map((a) => a.id)
+    );
+    owner.rememberTabStop(decided.memory);
+    this._focusBatch = { batch: decided.batch, focus: decided.focus };
+  }
+
+  /** A batch from the rows as drawn, with focus in one of them; null otherwise. */
+  private _beginBatch(memory: string | null): FocusBatch | null {
     const focused = this.shadowRoot?.activeElement;
     const row = focused instanceof HTMLElement ? focused.closest('.annotation-row') : null;
     const id = row?.querySelector<HTMLElement>('.annotation-row-text')?.dataset.id;
-    const track = this._watchedTrack;
-    const owner = track ? ownerForHost(track) : undefined;
-    if (id === undefined || !owner) return;
+    if (id === undefined) return null;
     const drawn = Array.from(
       this.shadowRoot?.querySelectorAll<HTMLElement>('.annotation-row-text') ?? [],
       (el) => el.dataset.id ?? ''
     );
-    const target = focusTargetAfter(
-      change,
-      id,
-      drawn,
-      owner.list().map((a) => a.id)
-    );
-    if (target === null) return;
-    if (target.removed) owner.rememberTabStop(target.id);
-    void this.updateComplete.then(() => this._cellOf(target.id)?.focus());
+    return beginFocusBatch(drawn, id, memory);
   }
 
   /** The track's annotations; empty for no track or one not upgraded yet. */

@@ -31,12 +31,18 @@ export class TrackSelection {
     return this.selectedId ?? this.lastId;
   }
 
+  /** The last id that was selected, or the one `rememberTabStop` set (the Tab stop memory). */
+  get remembered(): string | null {
+    return this.lastId;
+  }
+
   /**
-   * The widgets' Tab stop moves to `id` with no change of selection: the
-   * annotation focus moved to after the focused one was removed (#723). It is
-   * the Tab stop while nothing is selected.
+   * The widgets' Tab stop memory, with no change of selection: the annotation
+   * focus moved to after the focused one was removed, or the memory put back
+   * when a later change of the same batch undid that (#723). It is the Tab
+   * stop while nothing is selected.
    */
-  rememberTabStop(id: string): void {
+  rememberTabStop(id: string | null): void {
     this.lastId = id;
   }
 

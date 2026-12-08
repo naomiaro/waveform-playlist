@@ -356,6 +356,111 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
       expect(focusedBox()).toBe(b);
     });
 
+    describe('several changes before the lane is drawn again', () => {
+      const el = (id: string) => track.querySelector<HTMLElement>(`daw-annotation[id="${id}"]`)!;
+      const read = () => track.annotations;
+
+      it('a rename, then an annotation added: focus stays on the renamed one', async () => {
+        box(1).focus();
+        el('b').id = 'b2';
+        read();
+        const added = document.createElement('daw-annotation');
+        added.id = 'e';
+        added.setAttribute('start', '8');
+        added.setAttribute('end', '9');
+        track.appendChild(added);
+        read();
+        await settle();
+        expect(focusedBox()?.dataset.annotationId).toBe('b2');
+      });
+
+      it('the next one renamed, then the focused one removed: focus and the Tab stop on the renamed one', async () => {
+        box(1).focus();
+        el('c').id = 'c2';
+        read();
+        remove('b');
+        await settle();
+        expect(focusedBox()?.dataset.annotationId).toBe('c2');
+        expect(focusedBox()?.getAttribute('tabindex')).toBe('0');
+      });
+
+      it('two renames of the focused one: focus follows both', async () => {
+        box(1).focus();
+        el('b').id = 'b2';
+        read();
+        el('b2').id = 'b3';
+        read();
+        await settle();
+        expect(focusedBox()?.dataset.annotationId).toBe('b3');
+      });
+
+      it('the remembered annotation renamed: the Tab stop memory follows it', async () => {
+        track.activeAnnotationId = 'b';
+        track.clearSelection();
+        await settle();
+        box(2).focus();
+        el('b').id = 'b2';
+        read();
+        el('c').id = 'c2';
+        await settle();
+        expect(focusedBox()?.dataset.annotationId).toBe('c2');
+        expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+      });
+
+      it('focus the page moved out of the lane in the same task is not taken back', async () => {
+        const outside = document.createElement('button');
+        document.body.appendChild(outside);
+        try {
+          box(1).focus();
+          // A change the track reports (a rename of another annotation).
+          el('c').id = 'c2';
+          read();
+          outside.focus();
+          await settle();
+          expect(document.activeElement).toBe(outside);
+        } finally {
+          outside.remove();
+        }
+      });
+
+      it('a batch ends when the lane is drawn: a later rename is decided from the new focus', async () => {
+        box(1).focus();
+        remove('b');
+        await settle();
+        expect(focusedBox()?.dataset.annotationId).toBe('c');
+        box(0).focus();
+        el('a').id = 'a2';
+        await settle();
+        expect(focusedBox()?.dataset.annotationId).toBe('a2');
+      });
+
+      it('removed and put back: focus stays, the Tab stop memory as it was', async () => {
+        track.activeAnnotationId = 'a';
+        track.clearSelection();
+        await settle();
+        box(1).focus();
+        const b = el('b');
+        b.remove();
+        read();
+        track.insertBefore(b, el('c'));
+        read();
+        await settle();
+        expect(focusedBox()?.dataset.annotationId).toBe('b');
+        expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+      });
+    });
+
+    it('a rename of the focused annotation leaves the Tab stop where it was', async () => {
+      track.activeAnnotationId = 'a';
+      track.clearSelection();
+      await settle();
+      box(2).focus();
+      track.querySelector('daw-annotation[id="c"]')!.id = 'c2';
+      await settle();
+      expect(focusedBox()?.dataset.annotationId).toBe('c2');
+      expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    });
+
     it('a rename of the focused annotation keeps focus on it', async () => {
       track.activeAnnotationId = 'b';
       await settle();
