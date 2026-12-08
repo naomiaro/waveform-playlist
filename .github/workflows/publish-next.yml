@@ -242,7 +242,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      missing: ${{ steps.registry.outputs.missing }}
+      packed: ${{ steps.pack.outputs.packed }}
     steps:
       # dev itself, then a check that it is still the commit the commit job
       # named: what is built here is dev's own code, checked rather than
@@ -295,14 +295,28 @@ jobs:
         if: steps.registry.outputs.missing == 'true'
         run: pnpm build
 
+      # The registry is asked again here, and its answer can differ from the
+      # one above: npm takes a little while to list a version it has just
+      # been sent, so a run queued behind one that published can see that
+      # run's versions as missing above and as present here. The script then
+      # packs nothing, and this run has nothing to publish. The answer that
+      # counts is what was packed: the script throws when a package it packs
+      # leaves no tarball, so an empty folder means nothing was missing.
       - name: Pack what the registry does not have
+        id: pack
         if: steps.registry.outputs.missing == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/tarballs"
           node scripts/release/publish-next.mjs --pack "$RUNNER_TEMP/tarballs"
+          if compgen -G "$RUNNER_TEMP/tarballs/*.tgz" > /dev/null; then
+            echo "packed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "packed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::the registry has every version now (it was still listing the last publish): nothing to publish"
+          fi
 
       - name: Hand the tarballs to the publish job
-        if: steps.registry.outputs.missing == 'true'
+        if: steps.pack.outputs.packed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: next-tarballs
@@ -313,7 +327,7 @@ jobs:
   publish:
     name: Publish to npm
     needs: [commit, pack]
-    if: needs.pack.outputs.missing == 'true'
+    if: needs.pack.outputs.packed == 'true'
     runs-on: ubuntu-latest
     # Accepts the branch dev only (repository settings, Environments), and is
     # named in every package's trusted publisher entry on npmjs.com.
