@@ -102,6 +102,8 @@ waveform-playlist/
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what an edge drag's release writes)
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
   - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
+  - `annotations/widgetKeys.ts` — the keys of the two annotation widgets of both editors, the lane (a `listbox`) and the list (a `grid`), which act only while focus is in one of them: `annotationWidgetAction` (the action a key press means, or `null`), `annotationIndexAfter` (where a navigation key moves the Tab stop), `annotationRowKey` (F2 / Escape in a list row), `annotationBoxName` (a box's accessible name), `DEFAULT_ANNOTATION_WIDGET_LABEL`, `AnnotationWidgetState`
+  - `shortcutsFirst.ts` — `registerShortcutsFirst` / `takenBeforeAnnotationKeys` (`TakesKeyFirst`): the checks that take a key press before the annotation widgets' keys (the app's own shortcuts, Stop while playing); React's `<KeyboardShortcuts>` and dawcore's `<daw-keyboard-shortcuts>` register one while mounted; on `globalThis`, so two copies of core share it
   - `utils/meterLevels.ts` — `readMeterMessage()` (one meter-worklet message → `MeterLevels`; shared by `useOutputMeter` and `useMicrophoneLevel`)
   - `beatsAndBars.ts` — `PPQN` (192), `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid`
   - `viewport.ts` — the viewport arithmetic of virtual scrolling, shared by both editors and the spectrogram: `calculateViewportBounds`, `shouldUpdateViewport`, `initialViewportWidth` (the container width before the first measurement), `initialVisibleRange` (the range before the first scroll measurement: 2.5 window widths from 0), `visibleChunkRange` (the first and last chunk in a range, with floor and ceil, no loop), `getVisibleChunkIndices`, `VIEWPORT_OVERSCAN` (1.5), `VIEWPORT_SCROLL_THRESHOLD` (100 px). Each function's work is bounded by the visible range, never by the total width
@@ -357,7 +359,7 @@ interface AudioClip {
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers
   │   ├── useAnnotationDragHandlers.ts  # Annotation drag logic
-  │   ├── useAnnotationKeyboardControls.ts # Annotation navigation & editing
+  │   ├── useAnnotationKeyboardControls.ts # The keys of an annotation widget (lane, list): onKeyDown + tabStopId, no listener
   │   ├── useAnnotationsWithPreview.ts  # The annotations to draw while an edge drag is in progress
   │   ├── useArrangementSources.ts      # Where each audio source of an Arrangement is (pending, loaded, failed)
   │   ├── useArrangementTracks.ts       # The tracks of an Arrangement, loading clips included
@@ -401,7 +403,7 @@ interface AudioClip {
   │   ├── visualizationLayout.tsx       # Shared row/slot styled components and channel-count helper
   │   ├── Waveform.tsx                  # Ready-made compositions: Waveform, WaveformEditor (clip headers + fades)
   │   ├── ClipInteractionProvider.tsx   # Declarative clip drag/trim/snap/collision
-  │   ├── KeyboardShortcuts.tsx         # Declarative keyboard shortcut component (playback, splitting, annotations, undo props; remap maps)
+  │   ├── KeyboardShortcuts.tsx         # Declarative keyboard shortcut component, either provider (playback, splitting, undo props; remap maps); registers in core's registerShortcutsFirst
   │   ├── PlaybackControls.tsx          # Play/Pause/Stop/Rewind/FastForward buttons
   │   ├── ZoomControls.tsx              # Zoom in/out buttons
   │   ├── ExportControls.tsx            # WAV export controls
@@ -712,7 +714,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
   - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `snapTickAt` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
-  - `takenBeforeAnnotationKeys` (`interactions/shortcuts-first.ts`) — the connected `<daw-keyboard-shortcuts>` elements, asked by `<daw-annotation-track>` before it takes a key (a custom shortcut, or Stop while playing)
+  - `takenBeforeAnnotationKeys` (core's `shortcutsFirst.ts`) — each connected `<daw-keyboard-shortcuts>` registers a check there (a custom shortcut, or Stop while playing), asked by `<daw-annotation-track>` and `<daw-annotation-list>` before they take a key
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`
   - `abort.ts` — cancellation: `AbortError`s that name their cause, one `AbortController` per arrangement while it is played (`PlaySignals`; a swap aborts the waits of the one leaving), `untilAborted` (#848)
   - `clip-rehome.ts` — A `<daw-clip>` the page moved into another `<daw-track>`: its clip moves there in one undo step (joining an app's open transaction, #995); a track of the other kind (#848) or a clip it would overlap (#859) refuses it
@@ -809,8 +811,8 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
     │   └─→ currentTimeRef, visualTimeRef, registerFrameCallback(), unregisterFrameCallback()
     ├─→ AnnotationsContext (annotation edits)
     │   └─→ annotations
-    ├─→ AnnotationOptionsContext (the three annotation options)
-    │   └─→ editable, linkEndpoints, continuousPlay
+    ├─→ AnnotationOptionsContext (the three annotation options, the key remap)
+    │   └─→ editable, linkEndpoints, continuousPlay, shortcuts
     ├─→ LoopContext (loop changes)
     │   └─→ isLoopEnabled, loopStart, loopEnd
     ├─→ SelectedTrackIdContext (track selection)
@@ -897,8 +899,8 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
 
 6. **AnnotationsContext** (`useAnnotations()`) - The annotations
 
-7. **AnnotationOptionsContext** (`useAnnotationOptions()`) - `editable`, `linkEndpoints`, `continuousPlay`
-   - State that follows the provider's `annotationList` prop; set through `usePlaybackControls()`
+7. **AnnotationOptionsContext** (`useAnnotationOptions()`) - `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`
+   - State that follows the provider's `annotationList` prop; set through `usePlaybackControls()`. `shortcuts` is the prop's `annotationList.shortcuts`, read on every render (memoized on its JSON), with no setter
 
 8. **PlaybackControlsContext** (`usePlaybackControls()`) - The actions both providers have
    - The value never changes
@@ -1006,6 +1008,7 @@ export interface AnnotationOptionsContextValue {      // both providers
   editable: boolean;
   linkEndpoints: boolean;
   continuousPlay: boolean;
+  shortcuts: AnnotationShortcutMap | null;            // annotationList.shortcuts, the key remap
 }
 
 export interface LoopContextValue {
@@ -1192,7 +1195,7 @@ Business logic is extracted into reusable custom hooks that can be used by any c
 - `useClipSplitting` - Split clips at playhead; `splitClipAt(trackId, clipId, splitTime)` takes ids (arrangement.splitClip)
 - `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function), from the zoom, the rate and the `BeatsAndBarsProvider`; what `ClipInteractionProvider` gives its move modifier and trims
 - `useAnnotationDragHandlers` - Annotation edge drag logic (called by `WaveformAnnotationBoxes`; exported for a custom row of boxes)
-- `useAnnotationKeyboardControls` - Annotation navigation & editing
+- `useAnnotationKeyboardControls` - The keys of an annotation widget (the lane and the list call it)
 - `useKeyboardShortcuts` - Flexible keyboard shortcut system
 - `usePlaybackShortcuts` - Default playback shortcuts (0 = rewind)
 - `useDynamicEffects` - Master effects chain with runtime parameter updates

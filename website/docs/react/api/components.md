@@ -24,9 +24,9 @@ The controls on this page read the nearest playlist provider. They are exports o
 
 | Works under | Components |
 | --- | --- |
-| Either provider | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (it draws nothing without `<AnnotationProvider>`), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
+| Either provider | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (it draws nothing without `<AnnotationProvider>`), `KeyboardShortcuts` (its `clipSplitting` and `undo` act under `WebAudioProvider` only), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
 | `MediaElementProvider` only | `PlaybackRateSelect` |
-| `WebAudioProvider` only | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `KeyboardShortcuts`, `ExportWavButton`, and, among the children of `<WaveformTrackControls>`, `DefaultTrackControls` and the [track control pieces](#track-controls) |
+| `WebAudioProvider` only | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `ExportWavButton`, and, among the children of `<WaveformTrackControls>`, `DefaultTrackControls` and the [track control pieces](#track-controls) |
 
 A control under a provider that does not serve it throws when it renders, also when a provider of the right kind is further out. The message names the hook and both providers, for example: "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
 
@@ -166,7 +166,7 @@ A press on the tracks area starts the selection drag; under `WaveformRoot` it al
 | `WaveformClipHeaders` | a header on every clip | none | either |
 | `WaveformFades` | each clip's fade-in and fade-out curves | none | either |
 | `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WebAudioProvider` |
-| `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` | either |
+| `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges and their keys | `getLabel`, `height`, `aria-label` | either |
 | `WaveformSelection` | the highlighted selection; nothing for a collapsed selection | none | either |
 | `WaveformPlayhead` | the playhead | `renderPlayhead` | either |
 
@@ -235,8 +235,11 @@ The row of annotation boxes, under either root. It needs the `AnnotationProvider
 |------|------|---------|-------------|
 | `getLabel` | `GetAnnotationBoxLabelFn` | the annotation's id | Label of a box, from the annotation and its index. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box |
 | `height` | `number` | `32` | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`, as `<daw-annotation-track height>`) |
+| `aria-label` | `string` | `'Annotations'` | The name of the row, a listbox (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`) |
 
 A click on a box selects its annotation (`activeAnnotationId`) and plays it from its start; with continuous play off, playback ends where the annotation ends. The selected box has the active look. The box the playhead is in while playing (`playingAnnotationId`) has `aria-current="true"` and, when it is not the selected one, a lighter background (theme key `annotationBoxPlayingBackground`, optional).
+
+The row is a `listbox` and each box an `option` (`aria-selected`, named by its label and time range), one Tab stop. While a box has focus, the arrow keys, Home and End move the selection and focus, Enter plays the focused annotation, Escape deselects, and while `editable` is on `[` `]` `Shift+[` `Shift+]` move the selected annotation's edges. The keys are remapped with the provider's `annotationList.shortcuts`. A focused box has an outline (`Highlight` in forced-colours mode); the edge handles are not focusable. See [Keyboard](/docs/react/guides/annotations#keyboard).
 
 The part has its own `DragDropProvider` around the row and wires the drag of the edges itself. An edge can be dragged while the provider's `editable` option is on; whether it takes the edge it touches along is the provider's `linkEndpoints` option. The moves are shown as they happen and the provider's annotation store is written once, on release: the `start` and `end` of the annotations the drag touched, found by id in the store's list as it is then. A drag whose annotation is removed from the store meanwhile ends and writes nothing. Under the multitrack view an edge has no end but the limit of an annotation's times (it stops at the last time below 2^22 s): it can be dragged past the end of the audio, and the view widens to it. Under `<MediaElementWaveform />` it ends with the audio. A `DragDropProvider` of your own above the view, `ClipInteractionProvider` included, does not receive the drag of an annotation edge.
 
@@ -335,12 +338,14 @@ The annotation text list, under either provider. It is not a part of a root: ren
 | `actions` | `AnnotationAction[]` | - | Buttons shown on each row while the provider's `editable` option is on. An action is called with the annotation, its index, the annotations and `{ linkEndpoints, continuousPlay }` as the provider has them. Pass an array that keeps its identity: a new one renders every row |
 | `scrollActivePosition` | `ScrollLogicalPosition \| 'none'` | `'center'` | Where a row is put when the list scrolls to it: the selected row when the selection changes, the playing row when playback moves to it. `'none'`: the list follows neither |
 | `scrollActiveContainer` | `'nearest' \| 'all'` | `'nearest'` | Which containers scroll: only the list, or the page too |
-| `children` | `(item: RenderAnnotationItemProps) => ReactNode` | - | Draws a row in place of the default one. Called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }` (`isActive`: selected; `isPlaying`: the playhead is in it while playing). Define it outside the component or memoize it: a new function renders every row |
+| `children` | `(item: RenderAnnotationItemProps) => ReactNode` | - | Draws a row in place of the default one. Called with `{ annotation, index, isActive, isPlaying, onClick, formatTime, fieldTabIndex }` (`isActive`: selected; `isPlaying`: the playhead is in it while playing; `fieldTabIndex`: the `tabIndex` for each button or field of the row). Define it outside the component or memoize it: a new function renders every row |
+| `aria-label` | `string` | `'Annotations'` | The name of the list, a grid (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`) |
 
 - It draws nothing while there are no annotations.
 - It needs the `AnnotationProvider` of `@waveform-playlist/annotations`. Without it the list draws nothing, and a development build warns once in the console.
 - A click on a row selects the annotation and plays it from its start, as a click on its box does. In the default row a click in a field that is being edited, or on an action button, does not.
-- The row of the playing annotation has `aria-current="true"` (with a custom row, the `<div>` around it has) and, when it is not the selected row, a lighter look (theme key `annotationTextItemPlayingBackground`, optional).
+- The list is a `grid`, one Tab stop: each annotation is a `row` holding one `gridcell`, the element that takes focus. While a row has focus the keys of the box row work there too; F2 moves focus into the row's fields and buttons, and Escape (or Enter in a text field) back to the row. See [Keyboard](/docs/react/guides/annotations#keyboard).
+- The cell of the playing annotation's row has `aria-current="true"` (with a custom row, the cell around it has) and, when it is not the selected row, a lighter look (theme key `annotationTextItemPlayingBackground`, optional).
 - While `editable` is on, the text and the id of a default row can be edited in place. An empty id and an id another annotation has are not accepted: the field shows the stored id again.
 
 See the [Annotations guide](/docs/react/guides/annotations#annotationlist).

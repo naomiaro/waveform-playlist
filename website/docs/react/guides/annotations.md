@@ -306,15 +306,18 @@ Both providers take the same prop, an `AnnotationStore`. The provider publishes 
 
 ### `annotationList` Prop
 
-Both providers take the same prop (type `AnnotationListProp`), which holds the three annotation options. The annotations are not here: they are the store's.
+Both providers take the same prop (type `AnnotationListProp`), which holds the three annotation options and the keys of the annotation actions. The annotations are not here: they are the store's.
 
 ```typescript
 interface AnnotationListProp {
   editable?: boolean;         // Annotations can be edited (text, ids, edges). Default: false
   linkEndpoints?: boolean;    // A dragged edge takes the edge it touches along. Default: false
   isContinuousPlay?: boolean; // Playback runs on past the end of an annotation. Default: false
+  shortcuts?: AnnotationShortcutMap | null; // Other keys for the annotation actions (see Keyboard)
 }
 ```
+
+`shortcuts` is not an option with a setter: it is read from the prop on every render (compared by its content, so an object written inline changes nothing), and published as `useAnnotationOptions().shortcuts` (`null` when left out). See [Keyboard](#keyboard).
 
 The three options are provider state that follows the prop. Each starts from its field (a field left out is `false`). When the value of a field changes, the option takes the new value. Between two changes of the prop, a setter or one of the checkboxes changes the option; the prop is not told, and its next change wins for the field that changed. So you can do either of these:
 
@@ -326,7 +329,7 @@ The three options are provider state that follows the prop. Each starts from its
 ```tsx
 import { useAnnotationOptions, usePlaybackControls } from '@waveform-playlist/browser';
 
-const { editable, linkEndpoints, continuousPlay } = useAnnotationOptions();
+const { editable, linkEndpoints, continuousPlay, shortcuts } = useAnnotationOptions();
 const { setAnnotationsEditable, setLinkEndpoints, setContinuousPlay } = usePlaybackControls();
 ```
 
@@ -336,8 +339,8 @@ What each option does:
 
 | Option | On |
 |--------|----|
-| `editable` | The boxes show a handle on each edge, and an edge can be dragged. In the list, the text and the id of a row can be edited in place, and the `actions` buttons are shown. |
-| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too, and follow the same rules as a drag (the multitrack timeline has no end, so they stop an end only at the last time below 2^22 seconds, the limit of an annotation's times): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
+| `editable` | The boxes show a handle on each edge, and an edge can be dragged; the boundary keys (`[` `]` `{` `}`) move the selected annotation's edges. In the list, the text and the id of a row can be edited in place, and the `actions` buttons are shown. |
+| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary keys read it too, and follow the same rules as a drag (the multitrack timeline has no end, so they stop an end only at the last time below 2^22 seconds, the limit of an annotation's times; under `MediaElementProvider` an end stops at the end of the audio): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
 | `continuousPlay` | A clicked annotation plays from its start and playback runs on. Off: playback ends where the annotation ends. The option is about a play of an annotation only (a click on its box or row, Enter, `playAnnotation`): a play started any other way is never cut at an annotation's end. |
 
 ### The Selected Annotation and the Playing One
@@ -350,12 +353,12 @@ import { useActiveAnnotation } from '@waveform-playlist/browser';
 const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
 ```
 
-- **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the selection keys) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, playback ending by itself (the end of a range; under `MediaElementProvider` the end of the audio), `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`. It always names an annotation the store holds: it becomes `null` when that annotation leaves the store, follows it through the store's `rename`, and an id given to `setActiveAnnotationId` that the store does not hold (judged when the provider renders, so the same batch as the `set` that adds it is fine) is ignored, as if the call had not been made.
+- **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the keys of the boxes and the list) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, playback ending by itself (the end of a range; under `MediaElementProvider` the end of the audio), `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`. It always names an annotation the store holds: it becomes `null` when that annotation leaves the store, follows it through the store's `rename`, and an id given to `setActiveAnnotationId` that the store does not hold (judged when the provider renders, so the same batch as the `set` that adds it is fine) is ignored, as if the call had not been made.
 - **`playingAnnotationId` is the annotation the playhead is in while playing** (`start <= time < end`). It is `null` in a gap between annotations, it is kept on pause, and it is `null` once playback stops (Stop, playback ending by itself, and under `WebAudioProvider` a start that throws or an engine that cannot be rebuilt during playback). Only playback writes it: there is no setter. The frames of a running play work it out, so a seek while paused does not move it until playback runs again. Under `MediaElementProvider`, a player replaced for the same audio (the track renamed, for example) stops playback and leaves it as a pause does.
 
-The boxes and the list draw both. The selected box and row have the active look. The playing box and row have `aria-current="true"` and, when they are not also the selected ones, a lighter look of their own; a box or row that is both shows the selected look. The colours are theme keys, see [Styling Annotations](#styling-annotations).
+The boxes and the list draw both. The selected box and row have the active look. The playing box and the cell of the playing row have `aria-current="true"` and, when they are not also the selected ones, a lighter look of their own; a box or row that is both shows the selected look. The colours are theme keys, see [Styling Annotations](#styling-annotations).
 
-With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: a click on its box or row, Enter with `<KeyboardShortcuts annotations />`, or `playAnnotation(annotation)`. The Play button, Space, `play()`, `play(start)` and `play(start, duration)` are not cut at an annotation's end, whether or not an annotation is selected. A play of an annotation that is paused and resumed from the cursor (the Play button, Space, `play()`) is still that play: with continuous play off it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position (`play(start)`) or with a length of its own (`play(start, duration)`) is a plain play, and so is a resume made with continuous play on. With a range highlighted (and looping off) the Play button and Space play the range instead, which is a plain play.
+With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: a click on its box or row, Enter on its box or row, or `playAnnotation(annotation)`. The Play button, Space, `play()`, `play(start)` and `play(start, duration)` are not cut at an annotation's end, whether or not an annotation is selected. A play of an annotation that is paused and resumed from the cursor (the Play button, Space, `play()`) is still that play: with continuous play off it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position (`play(start)`) or with a length of its own (`play(start, duration)`) is a plain play, and so is a resume made with continuous play on. With a range highlighted (and looping off) the Play button and Space play the range instead, which is a plain play.
 
 A Stop, a `seekTo` or a `setSelection` (and `setCurrentTime` from `useEditorControls()`, which moves the cursor) ends the play of the annotation, also while it is paused: what plays after it is a plain play. Continuous play switched on while the play is running takes the annotation's end away for the rest of that play, also when the annotation was moved or removed meanwhile, and switching it off again does not bring the end back. Under `WebAudioProvider` there are two cases where the end stays: an annotation that starts inside the highlighted selection and ends where the selection ends is played as the selection, which continuous play does not affect, and a switch made while the engine is being rebuilt reschedules nothing.
 
@@ -402,8 +405,11 @@ The row of annotation boxes. It is a part of the view: a child of `WaveformRoot`
 |------|------|---------|-------------|
 | `getLabel` | `(annotation: AnnotationData, index: number) => string` | the annotation's id | The label of a box. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box. |
 | `height` | `number` | `32` | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`). |
+| `aria-label` | `string` | `'Annotations'` | The name of the row, a listbox (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`). Pass your own text for another language, or to tell two rows apart. |
 
 A click on a box selects its annotation and plays it from its start. The box of the selected annotation has the active look; the box the playhead is in while playing has `aria-current="true"` and, when it is not the selected one, a lighter look.
+
+The row is a `listbox` (`aria-orientation="horizontal"`) and each box an `option` with `aria-selected`, named by its label and its time range (`Intro 0:01.000–0:03.500`, the range alone for a blank label; core's `annotationBoxName`). The row is one Tab stop; the [keys](#keyboard) act while a box has focus. A focused box shows an outline (`Highlight` in forced-colours mode). The edge handles are for the pointer only: they are not focusable and are hidden from assistive technology.
 
 The part wires the drag of the edges itself: it has its own `DragDropProvider` around the row. While the `editable` option is on, an edge can be dragged. The boxes and the list follow the drag as it moves, and the store is written once, on release (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Escape cancels the drag and puts back every annotation it moved. Under the multitrack view an edge has no end but the limit of an annotation's times (it stops at the last time below 2^22 s): it can be dragged past the end of the audio, on an empty timeline too, and the view widens to the furthest annotation, so annotations can mark what is not recorded yet. Under `<MediaElementWaveform />` an edge ends with the audio, as that timeline does. You do not call `useAnnotationDragHandlers` for it, and a `DragDropProvider` of your own around the view does not receive the drag of an annotation edge.
 
@@ -417,7 +423,7 @@ import { ClipInteractionOptions } from '@waveform-playlist/browser';
 </ClipInteractionOptions>
 ```
 
-The keyboard does not move an edge handle. Under `WebAudioProvider`, the [keyboard shortcuts](#keyboard-shortcuts) move the edges of the selected annotation.
+The keyboard does not move an edge handle: while `editable` is on, the [boundary keys](#keyboard) of a focused box or row move the edges of the selected annotation.
 
 ### AnnotationList
 
@@ -430,12 +436,15 @@ The annotation text list. Render it anywhere under the provider: below the view,
 | `scrollActivePosition` | `'center' \| 'start' \| 'end' \| 'nearest' \| 'none'` | `'center'` | Where a row is put when the list scrolls to it: the selected row when the selection changes, the playing row when playback moves to it. `'none'`: the list follows neither. |
 | `scrollActiveContainer` | `'nearest' \| 'all'` | `'nearest'` | Which containers scroll: only the list, or the page too. |
 | `children` | `(item: RenderAnnotationItemProps) => ReactNode` | - | Draws a row, in place of the default one. |
+| `aria-label` | `string` | `'Annotations'` | The name of the list, a grid (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`). |
 
 The list draws nothing while there are no annotations.
 
-A click on a row selects the annotation and plays it from its start, as a click on its box does. The row of the playing annotation has `aria-current="true"`. In the default row, a click in a field that is being edited places the caret, and a click on an action button runs the action; neither plays the annotation.
+The list is a `grid`: each annotation is a `row` holding one `gridcell`, and the cell is what takes focus, with `aria-selected` and `data-annotation-id`. The list is one Tab stop; the [keys](#keyboard) act while a row has focus, and a focused row shows an outline inside its edges (`Highlight` in forced-colours mode). The fields and buttons of a row are out of the Tab order until F2 moves focus into the row; Escape (or Enter in a text field) brings it back to the row.
 
-While `editable` is on, the text and the id of a default row can be edited in place. The edit is written to the store when the field loses focus; Enter leaves the field. A field that loses focus with its text unchanged writes nothing, and no subscriber is told. The row's annotation is found by its id in the store's list as it is then, so an annotation added or removed elsewhere in the meantime does not send the edit to another row. An empty id, and an id another annotation already has, are not accepted: nothing is written and the field shows the stored id again. A field whose edit the store did not keep (refused by [`beforeChange`](#your-rules-for-every-change-beforechange)) shows the stored value again.
+A click on a row selects the annotation and plays it from its start, as a click on its box does. The cell of the playing annotation's row has `aria-current="true"`. In the default row, a click in a field that is being edited places the caret, and a click on an action button runs the action; neither plays the annotation.
+
+While `editable` is on, the text and the id of a default row can be edited in place. The edit is written to the store when the field loses focus; Enter leaves the field and gives focus back to the row. A field that loses focus with its text unchanged writes nothing, and no subscriber is told. The row's annotation is found by its id in the store's list as it is then, so an annotation added or removed elsewhere in the meantime does not send the edit to another row. An empty id, and an id another annotation already has, are not accepted: nothing is written and the field shows the stored id again. A field whose edit the store did not keep (refused by [`beforeChange`](#your-rules-for-every-change-beforechange)) shows the stored value again.
 
 #### Action Buttons
 
@@ -479,7 +488,7 @@ An action has a `title` and either a `text` or a `class` (the class names of an 
 
 #### Custom Rows
 
-Pass a function as the child to draw the rows yourself. It is called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. `isActive`: the annotation is the selected one. `isPlaying`: the playhead is in it while playing (kept on pause). `onClick` plays the annotation. `formatTime` is the list's own formatter, core's `formatAnnotationTime`: `m:ss.mmm`, and `h:mm:ss.mmm` from an hour, with hours that keep counting (`1:02:05.250`). The list wraps what the function returns in a `<div>` that has `aria-current="true"` for the playing annotation. Define the function outside the component (or memoize it): one written inline is a new function on every render of your component and renders every row.
+Pass a function as the child to draw the rows yourself. It is called with `{ annotation, index, isActive, isPlaying, onClick, formatTime, fieldTabIndex }`. `isActive`: the annotation is the selected one. `isPlaying`: the playhead is in it while playing (kept on pause). `onClick` plays the annotation. `formatTime` is the list's own formatter, core's `formatAnnotationTime`: `m:ss.mmm`, and `h:mm:ss.mmm` from an hour, with hours that keep counting (`1:02:05.250`). `fieldTabIndex` is the `tabIndex` to give each button or field of the row: `-1` while the row is one stop of the list, `0` once F2 has moved focus into it. The list wraps what the function returns in a `row` element holding a `gridcell`; the cell takes focus and has `aria-selected`, `data-annotation-id`, and `aria-current="true"` for the playing annotation. Define the function outside the component (or memoize it): one written inline is a new function on every render of your component and renders every row.
 
 ```tsx
 import type { RenderAnnotationItemProps } from '@waveform-playlist/core';
@@ -505,7 +514,7 @@ const renderRow = ({
 <AnnotationList height={200}>{renderRow}</AnnotationList>
 ```
 
-A custom row has no editable fields and no action buttons: those belong to the default row.
+A custom row has no editable fields and no action buttons of the library's: those belong to the default row. F2 moves focus to the first `button` or `[contenteditable="true"]` element in a custom row (it does nothing in a row without one); give your own buttons `tabIndex={fieldTabIndex}`.
 
 ### Option Checkboxes
 
@@ -550,36 +559,48 @@ With `linkEndpoints` off:
 
 In both cases an annotation cannot be made shorter than 0.1 s by dragging one of its own edges.
 
-## Keyboard Shortcuts
+## Keyboard
 
-`WebAudioProvider` only. `<KeyboardShortcuts annotations />` turns on the annotation shortcuts; it reads the annotations and the options from the provider.
-
-```tsx
-import { KeyboardShortcuts } from '@waveform-playlist/browser';
-
-<KeyboardShortcuts playback annotations />
-```
+The row of boxes (`<WaveformAnnotationBoxes />`) and the list (`<AnnotationList />`) each take focus and handle their own keys, under either provider; nothing needs to be turned on. The keys act only while focus is in one of them: a box, or a row of the list. Each is one Tab stop: the selected annotation, else the one selected last, else the first. The arrow keys, Home and End move the selection and focus together, and the views scroll the annotation into view.
 
 | Key | Action |
 |-----|--------|
 | `↑` / `←` | Select the previous annotation |
 | `↓` / `→` | Select the next annotation |
 | `Home` / `End` | Select the first / last annotation |
-| `Escape` | Deselect the annotation. With `playback` on, Escape stops instead while playing (the annotation stays selected; the next Escape deselects it), and with nothing selected |
-| `Enter` | Play the selected annotation, as a click on it does (`playAnnotation`): with continuous play off, playback ends where the annotation ends |
-| `[` / `]` | Move the start of the selected annotation 10 ms earlier / later |
-| `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later |
+| `Enter` | Play the focused annotation, as a click on it does (`playAnnotation`, which selects it): with continuous play off, playback ends where the annotation ends |
+| `Escape` | Deselect the annotation (focus stays where it is) |
+| `[` / `]` | Move the start of the selected annotation 10 ms earlier / later, while `editable` is on |
+| `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later, while `editable` is on |
 
-A shortcut of your own in `additionalShortcuts` on one of these keys runs in place of the annotation key. To give an action another key, pass `annotationShortcuts`, one binding per action: `<KeyboardShortcuts annotations annotationShortcuts={{ moveStartEarlier: { key: ',' } }} />` (the actions are `selectPrevious`, `selectNext`, `selectFirst`, `selectLast`, `clearSelection`, `moveStartEarlier`, `moveStartLater`, `moveEndEarlier`, `moveEndLater`, `playActive`). A layout that types `[` with Option or AltGr may need that: a key press that reports Alt as held does not match a binding without it (not run on a real layout). The selection wraps around at both ends of the list. The last three rows need a selected annotation. The boundary keys work whether or not `editable` is on. A boundary key that cannot move the edge (a start at 0, an end at the end of the audio, an annotation already at its shortest) changes nothing and tells no subscriber.
+In the list, two more keys follow the grid pattern and cannot be remapped: `F2` on a row moves focus to the first field or button in it (its fields and buttons are out of the Tab order until then), and `Escape` inside the row (or `Enter` in one of its text fields) moves focus back to the row.
+
+With nothing selected, the first arrow key selects the focused annotation, as the first arrow key in a native list box selects the focused option; from a selected annotation the selection moves one, and wraps around at both ends. Escape needs a selected annotation; with nothing selected it reaches the page's shortcuts (Stop, with `<KeyboardShortcuts playback />`). A held key does not repeat an action. A boundary key that cannot move the edge (a start at 0, an end at the end of the audio under `MediaElementProvider`, an annotation already at its shortest) changes nothing and tells no subscriber.
+
+`<KeyboardShortcuts>` takes no annotation props. While it is mounted (under either provider), two of its keys go before the keys of a focused box or row: the shortcuts in its `additionalShortcuts` (one of yours on an annotation key runs in its place), and, with `playback` on, Stop while playing: the first Escape of a playing editor stops it and keeps the selection, the next one deselects. A key that a focused text field or a button in a row owns is left to it.
+
+To give an action another key, pass `shortcuts` in the provider's `annotationList` prop, one binding per action. The boxes and the list both read it:
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  annotationStore={annotationStore}
+  annotationList={{ editable: true, shortcuts: { moveStartEarlier: { key: ',' } } }}
+>
+```
+
+The actions are `selectPrevious`, `selectNext`, `selectFirst`, `selectLast`, `clearSelection`, `moveStartEarlier`, `moveStartLater`, `moveEndEarlier`, `moveEndLater` and `playActive` (core's `AnnotationShortcutMap`, the same map as `<daw-annotation-track>`'s). A remapped action has that binding in place of its default keys; the others keep theirs. A layout that types `[` with Option or AltGr may need it: a key press that reports Alt as held does not match a binding without it (not run on a real layout).
 
 ### useAnnotationKeyboardControls
 
-The hook behind `<KeyboardShortcuts annotations />`, for a component of your own. Calling it installs the shortcuts above.
+The hook the box row and the list use, for a widget of your own. It installs no listener: give the returned `onKeyDown` to the widget's element, and `tabIndex={0}` to the item whose annotation id is the returned `tabStopId` (`-1` to the others), with the id in the item's `data-annotation-id` attribute. A key moves the selection, and focus moves to the item it selects.
 
 ```typescript
 import { useAnnotationKeyboardControls } from '@waveform-playlist/browser';
 
 const {
+  onKeyDown,            // (event) => void: the widget's key handler; keeps its identity
+  tabStopId,            // string | null: the annotation whose item takes tabIndex 0
   moveStartBoundary,    // (delta: number) => void
   moveEndBoundary,      // (delta: number) => void
   selectPrevious,       // () => void
@@ -588,28 +609,43 @@ const {
   selectLast,           // () => void
   clearSelection,       // () => void
   scrollToAnnotation,   // (annotationId: string) => void
-  playActiveAnnotation, // () => void
-  shortcuts,            // KeyboardShortcut[]: the annotation keys that apply now, for a list of your own (with `enabled: false`)
+  playActiveAnnotation, // () => void: onPlay with the selected annotation
+  shortcuts,            // KeyboardShortcut[]: the annotation actions for the selection, for a shortcut list of your own
 } = useAnnotationKeyboardControls({
   store,                      // AnnotationStore | undefined (usePlaybackControls().annotationStore)
   activeAnnotationId,         // string | null
   onActiveAnnotationChange,   // (id: string | null) => void (optional; without it the selection keys are off)
   duration,                   // number: the latest an end may be, in seconds; Infinity for none but the 2^22 s limit
   linkEndpoints,              // boolean
-  continuousPlay,             // boolean (optional, default false)
-  enabled,                    // boolean (optional, default true)
+  editable,                   // boolean (optional, default false): the boundary keys need it
   reservedBindings,           // readonly KeyBinding[] (optional): combinations of your own shortcuts; an annotation key leaves a matching key press alone
   shortcuts,                  // AnnotationShortcutMap | null (optional): another key per action
   getScrollContainers,        // () => readonly (HTMLElement | null)[] (optional; usePlaybackControls().getScrollContainers)
-  onPlay,                     // (startTime, duration?) => void (optional)
+  onPlay,                     // (annotation: AnnotationData) => void (optional)
   samplesPerPixel,            // number (optional; default: the provider's)
   sampleRate,                 // number (optional; default: the provider's)
 });
 ```
 
-The hook reads the annotations from `store`. Enter calls `onPlay(start, duration)` with the selected annotation's start, and its length when `continuousPlay` is off; `<KeyboardShortcuts annotations />` passes an `onPlay` that calls `playAnnotation` for the selected annotation instead. A boundary key finds the selected annotation by its id in the store's list when the key is pressed and changes it there. Without a store there is nothing to select or move.
+```tsx
+<div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown}>
+  {annotations.map((a) => (
+    <div
+      key={a.id}
+      role="option"
+      data-annotation-id={a.id}
+      aria-selected={a.id === activeAnnotationId}
+      tabIndex={a.id === tabStopId ? 0 : -1}
+    >
+      {a.lines.join(' ')}
+    </div>
+  ))}
+</div>
+```
 
-With `getScrollContainers` (pass the provider's, `usePlaybackControls().getScrollContainers`, as `<KeyboardShortcuts annotations />` does), a navigation key (an arrow key, Home, End) centres the annotation it selects, as far as the scroll range allows, in each view where that annotation is not fully in view. `null` entries are skipped. The function is called when the hook scrolls, and the latest one you passed is the one called, so an inline function rebuilds nothing. The returned `selectPrevious`, `selectNext`, `selectFirst` and `selectLast` do the same when your code calls them, also with `enabled` off. Nothing else scrolls: not playback moving on to the next annotation, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
+The hook reads the annotations from `store`. Enter calls `onPlay(annotation)` with the annotation at the Tab stop; pass `playAnnotation` from `usePlaybackControls()` (either provider), which selects and plays it as a click does, with the provider's continuous play. Without `onPlay`, Enter only selects it. A boundary key finds the selected annotation by its id in the store's list when the key is pressed and changes it there. Without a store there is nothing to select or move. The shortcuts of a mounted `<KeyboardShortcuts>` go first without being listed in `reservedBindings`.
+
+With `getScrollContainers` (pass the provider's, `usePlaybackControls().getScrollContainers`, as the box row and the list do), a navigation key (an arrow key, Home, End) centres the annotation it selects, as far as the scroll range allows, in each view where that annotation is not fully in view. `null` entries are skipped. The function is called when the hook scrolls, and the latest one you passed is the one called, so an inline function rebuilds nothing. The returned `selectPrevious`, `selectNext`, `selectFirst` and `selectLast` do the same when your code calls them. Nothing else scrolls: not playback moving on to the next annotation, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
 
 ## A Row of Boxes of Your Own
 
@@ -668,6 +704,8 @@ The handlers act on a draggable whose data is `{ annotationId, annotationIndex, 
 
 For the click on one of your boxes, call `playAnnotation(annotation)` from `usePlaybackControls()`. It is what the built-in boxes and list rows call: the annotation becomes the selected one and plays from its start, and with continuous play off playback ends where the annotation ends (a play started with `play()` does not end there). The function never changes under `WebAudioProvider`; under `MediaElementProvider` it changes with the sample rate of the track's waveform data. So it can be a prop of memoized boxes.
 
+For the keys of the built-in row, add [`useAnnotationKeyboardControls`](#useannotationkeyboardcontrols) with `editable`, `shortcuts` from `useAnnotationOptions()` and `onPlay: playAnnotation`, and give its `onKeyDown` and `tabStopId` to your row and boxes.
+
 ## Annotation Package Components
 
 `@waveform-playlist/annotations` exports the components the two browser components are built from. Use them for an annotation UI that does not go through the provider. They take everything as props and read no playlist context (the checkboxes and the download button, below, are the exception).
@@ -712,7 +750,7 @@ function Transcript({
 
 `annotations` is what the list draws; `store` is where its edits are written. A text edit, an id edit and an action button call `store.update` and find their annotation by id in the store's list as it is then, as under the provider. Without `store` the list is read-only: no field can be edited and no action button is drawn, whatever `editable` says. Without React state of your own, `createAnnotationStore` from `@waveform-playlist/core` makes the store.
 
-`activeAnnotationId` is the selected annotation and `playingAnnotationId` the one the playhead is in while playing; the playing row has `aria-current="true"`. With `shouldScrollToActive`, the list scrolls the selected row into view when `activeAnnotationId` changes and the playing row when `playingAnnotationId` changes. `onAnnotationClick` is called for a click on a row. Its other props are `controls` (the action buttons; drawn whenever given, with a `store`), `annotationListConfig` (the fourth argument of an action), `scrollActivePosition`, `scrollActiveContainer` and `renderAnnotationItem` (the function that draws a row).
+`activeAnnotationId` is the selected annotation and `playingAnnotationId` the one the playhead is in while playing; the cell of the playing row has `aria-current="true"`. With `shouldScrollToActive`, the list scrolls the selected row into view when `activeAnnotationId` changes and the playing row when `playingAnnotationId` changes. `onAnnotationClick` is called for a click on a row. Its other props are `controls` (the action buttons; drawn whenever given, with a `store`), `annotationListConfig` (the fourth argument of an action), `scrollActivePosition`, `scrollActiveContainer` and `renderAnnotationItem` (the function that draws a row), `gridProps` and `tabStopId`. The list is always a `grid` of rows, each with one focusable `gridcell`, and F2 / Escape move focus into a row and back. `gridProps` (`{ role: 'grid', 'aria-label', onKeyDown }`) names the grid and gets the keys pressed on a row (not in a row's field): pass the `onKeyDown` of `useAnnotationKeyboardControls` for the selection keys. `tabStopId` is the annotation whose row is the Tab stop (default: the first).
 
 ### AnnotationBox
 
@@ -735,11 +773,11 @@ import { AnnotationBox } from '@waveform-playlist/annotations';
 />
 ```
 
-`color` is the border of a box that is not active. `isActive` gives the box the selected look. `isPlaying` sets `aria-current="true"` on it and, when the box is not active, gives it the playing background. `editable` defaults to `false` and decides whether the two handles are drawn. The handles are dnd-kit draggables: to move an edge, render the boxes inside a `DragDropProvider` with the handlers of `useAnnotationDragHandlers` (above).
+`color` is the border of a box that is not active. `isActive` gives the box the selected look. `isPlaying` sets `aria-current="true"` on it and, when the box is not active, gives it the playing background. `editable` defaults to `false` and decides whether the two handles are drawn. The box is an `option` (`role="option"`, `aria-selected={isActive}`, `data-annotation-id`); `tabIndex` (`0` or `-1`, default `-1`) and `accessibleName` (its `aria-label`; core's `annotationBoxName(label, start, end)` gives the built-in one) make it a stop of a listbox of yours. The handles are out of the Tab order and hidden from assistive technology. The handles are dnd-kit draggables: to move an edge, render the boxes inside a `DragDropProvider` with the handlers of `useAnnotationDragHandlers` (above).
 
 ### AnnotationBoxesWrapper
 
-The positioned container for a row of boxes. Props: `height` (default 32, core's `DEFAULT_ANNOTATION_LANE_HEIGHT`), `width`, `className`.
+The positioned container for a row of boxes. Props: `height` (default 32, core's `DEFAULT_ANNOTATION_LANE_HEIGHT`), `width`, `className`, and `widgetProps`, spread onto the element that holds the boxes: the row's `role="listbox"`, `aria-orientation`, `aria-label` and `onKeyDown`.
 
 ```tsx
 import { AnnotationBoxesWrapper, AnnotationBox } from '@waveform-playlist/annotations';
@@ -939,7 +977,8 @@ function AnnotationsExample() {
       annotationList={{ editable: true, linkEndpoints: true }}
     >
       <AnnotationProvider>
-        <KeyboardShortcuts playback annotations />
+        {/* Space, Escape, 0; the annotation keys belong to the boxes and the list */}
+        <KeyboardShortcuts playback />
 
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
           <PlayPauseButton />

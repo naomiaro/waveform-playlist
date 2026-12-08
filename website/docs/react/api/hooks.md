@@ -106,7 +106,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useSelection()`](#useselection) | `selectionStart`, `selectionEnd` | every pointer move of a selection drag |
 | [`useActiveAnnotation()`](#useactiveannotation) | `activeAnnotationId`, `playingAnnotationId` | every annotation boundary during playback; a change of the selected annotation |
 | [`useAnnotations()`](#useannotations) | `annotations` | an annotation edit |
-| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) |
+| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts` | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have), or `annotationList.shortcuts` changing its content |
 | [`usePlaybackControls()`](#useplaybackcontrols) | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate |
 | [`usePlaybackRefs()`](#useplaybackrefs) | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` | never |
 | [`useAudioSettings()`](#useaudiosettings) | `sampleRate`, `mono` | a provider prop change |
@@ -300,7 +300,7 @@ interface AnnotationsContextValue {
 
 ### useAnnotationOptions
 
-Either provider. The three annotation options: whether annotations can be edited, whether a dragged edge takes the edge it touches along, and whether playback runs on past the end of an annotation. The value changes when one of them is toggled.
+Either provider. The three annotation options: whether annotations can be edited, whether a dragged edge takes the edge it touches along, and whether playback runs on past the end of an annotation; and the keys of the annotation actions. The value changes when one of the options is toggled, or when the content of `annotationList.shortcuts` changes.
 
 ```typescript
 function useAnnotationOptions(): AnnotationOptionsContextValue;
@@ -309,8 +309,12 @@ interface AnnotationOptionsContextValue {
   editable: boolean;
   linkEndpoints: boolean;
   continuousPlay: boolean;
+  /** The `annotationList.shortcuts` remap of the lane's and the list's keys; `null` for the defaults. */
+  shortcuts: AnnotationShortcutMap | null;
 }
 ```
+
+`shortcuts` is read from the provider's `annotationList` prop on every render, compared by its content (an object written inline changes nothing); it has no setter. `<WaveformAnnotationBoxes />` and `<AnnotationList />` read it (see [Keyboard](/docs/react/guides/annotations#keyboard) in the annotations guide).
 
 The options are provider state. Each starts from its field of the provider's `annotationList` prop (`editable`, `linkEndpoints`, `isContinuousPlay`; a field left out is `false`) and takes the field's new value when that value changes. Set them with `setAnnotationsEditable`, `setLinkEndpoints` and `setContinuousPlay` from [`usePlaybackControls()`](#useplaybackcontrols), or render `<EditableCheckbox />`, `<LinkEndpointsCheckbox />` and `<ContinuousPlayCheckbox />` from `@waveform-playlist/annotations`. A setter does not change the prop; the prop's next change wins for the field that changed.
 
@@ -824,7 +828,7 @@ interface ActiveAnnotationContextValue {
 
 | | `activeAnnotationId` (the selection) | `playingAnnotationId` |
 | --- | --- | --- |
-| Written by | a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>`, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter |
+| Written by | a click on a box or a list row (`playAnnotation`), the keys of a focused annotation box or list row, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter |
 | During playback | does not change | follows the playhead: the annotation it is in, `null` in a gap |
 | Pause | kept | kept |
 | Stop, a play that reaches its own end (a play with a length, a play of an annotation), the end of the audio under `MediaElementProvider` | kept | `null` |
@@ -2370,7 +2374,7 @@ function ExportButton() {
 
 ### usePlaybackShortcuts
 
-Enable common playback keyboard shortcuts. `WebAudioProvider` only: the hook throws when the nearest playlist provider is `MediaElementProvider`.
+Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. Unlike `<KeyboardShortcuts playback />`, the hook does not go before the keys of a focused annotation box or list row: there, Escape with an annotation selected deselects it, also while playing.
 
 #### Default Shortcuts
 

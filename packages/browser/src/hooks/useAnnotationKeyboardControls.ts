@@ -45,9 +45,10 @@ interface UseAnnotationKeyboardControlsOptions {
   /** Callback to set the active annotation ID for selection */
   onActiveAnnotationChange?: (id: string | null) => void;
   /** How far an end may be moved, in seconds; `Infinity` for no end but the
-   *  last time below 2^22 s, the limit of an annotation's times
-   *  (`<KeyboardShortcuts annotations>` passes it: the multitrack timeline has
-   *  no end, #851). */
+   *  last time below 2^22 s, the limit of an annotation's times. The
+   *  library's lane and list pass the edge drag's limit: the end of the audio
+   *  under `MediaElementProvider`, `Infinity` under `WebAudioProvider` (the
+   *  multitrack timeline has no end, #851). */
   duration: number;
   linkEndpoints: boolean;
   /** Whether the boundary keys (`[ ] { }`) move the selected annotation's edges. Default false. */
@@ -335,19 +336,19 @@ export function useAnnotationKeyboardControls({
   }, [annotations, activeIndex, onPlay]);
 
   // The keys are core's `DEFAULT_ANNOTATION_SHORTCUTS`, the same as
-  // <daw-annotation-track keyboard-controls>, with the app's remap applied.
+  // <daw-annotation-track>, with the app's remap applied.
 
   const bindings = useMemo(
     () => remapBindings(DEFAULT_ANNOTATION_SHORTCUTS, shortcutMap),
     [shortcutMap]
   );
 
-  // One list, in the order of core's actions, holding only the keys that
-  // apply now: the selection keys with annotations to select, Escape, Enter
-  // and the boundary keys with one selected. (Close to <daw-annotation-track>,
-  // which also takes the selection keys of an empty track and needs
-  // `editable` for the boundary keys.) A key that does not apply is not in the list, so it reaches
-  // whatever is matched next (Escape with nothing selected: Stop).
+  // The actions for the selection, in the order of core's actions, holding
+  // only those that apply now: the selection keys with annotations to select,
+  // Escape and Enter with one selected, and the boundary keys with one
+  // selected when `editable` (the widgets' rule). The list describes the
+  // keys; the widgets handle them through `onKeyDown`, where Enter plays the
+  // focused annotation rather than the selected one.
   const canSelect = annotations.length > 0 && !!onActiveAnnotationChange;
   const hasSelection = activeIndex >= 0;
   const shortcuts = useMemo(
@@ -363,23 +364,26 @@ export function useAnnotationKeyboardControls({
           hasSelection && {
             clearSelection: { action: clearSelection, description: 'Deselect annotation' },
           }),
+        ...(hasSelection &&
+          editable && {
+            moveStartEarlier: {
+              action: () => moveStartBoundary(-TIME_DELTA),
+              description: 'Move annotation start earlier',
+            },
+            moveStartLater: {
+              action: () => moveStartBoundary(TIME_DELTA),
+              description: 'Move annotation start later',
+            },
+            moveEndEarlier: {
+              action: () => moveEndBoundary(-TIME_DELTA),
+              description: 'Move annotation end earlier',
+            },
+            moveEndLater: {
+              action: () => moveEndBoundary(TIME_DELTA),
+              description: 'Move annotation end later',
+            },
+          }),
         ...(hasSelection && {
-          moveStartEarlier: {
-            action: () => moveStartBoundary(-TIME_DELTA),
-            description: 'Move annotation start earlier',
-          },
-          moveStartLater: {
-            action: () => moveStartBoundary(TIME_DELTA),
-            description: 'Move annotation start later',
-          },
-          moveEndEarlier: {
-            action: () => moveEndBoundary(-TIME_DELTA),
-            description: 'Move annotation end earlier',
-          },
-          moveEndLater: {
-            action: () => moveEndBoundary(TIME_DELTA),
-            description: 'Move annotation end later',
-          },
           playActive: { action: playActiveAnnotation, description: 'Play selected annotation' },
         }),
       }),
@@ -387,6 +391,7 @@ export function useAnnotationKeyboardControls({
       bindings,
       canSelect,
       hasSelection,
+      editable,
       selectPrevious,
       selectNext,
       selectFirst,

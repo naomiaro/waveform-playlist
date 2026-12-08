@@ -168,13 +168,14 @@ To save the annotations, subscribe to the store (`annotationStore.subscribe(…)
 
 #### `annotationList`
 
-**Type:** `AnnotationListProp`: `{ editable?: boolean; linkEndpoints?: boolean; isContinuousPlay?: boolean }`
+**Type:** `AnnotationListProp`: `{ editable?: boolean; linkEndpoints?: boolean; isContinuousPlay?: boolean; shortcuts?: AnnotationShortcutMap | null }`
 
-The starting values of the three annotation options. The same prop on both providers. The annotations are not here: they are `annotationStore`'s.
+The starting values of the three annotation options, and the keys of the annotation actions. The same prop on both providers. The annotations are not here: they are `annotationStore`'s.
 
 - `editable`: annotations can be edited (text, ids, edges). Default `false`.
 - `linkEndpoints`: a dragged edge takes the edge it touches along. Default `false`.
 - `isContinuousPlay`: a play of an annotation (a click on its box or row, `playAnnotation`) runs on past the annotation's end. Default `false`. A play started any other way is never cut at an annotation's end.
+- `shortcuts`: another key for an annotation action of `<WaveformAnnotationBoxes />` and `<AnnotationList />`, one binding per action (`{ moveStartEarlier: { key: ',' } }`, core's `AnnotationShortcutMap`). A remapped action has that binding in place of its default keys; the others keep theirs. Not an option with a setter: it is read from the prop on every render, compared by its content, and published as `useAnnotationOptions().shortcuts`. See [Keyboard](/docs/react/guides/annotations#keyboard).
 
 The three options are provider state that follows the prop: each starts from its field, and when the value of a field changes, the option takes the new value. A field left out is `false`. Between two changes of the prop, a setter of `usePlaybackControls()` (`setAnnotationsEditable`, `setLinkEndpoints`, `setContinuousPlay`) or one of the checkboxes changes the option; the prop is not told. Read the options with `useAnnotationOptions()`.
 
@@ -213,7 +214,7 @@ Called when the browser refuses to start a play, most often a play without a use
 | `useSelection()` | `selectionStart`, `selectionEnd` |
 | `useActiveAnnotation()` | `activeAnnotationId` (the selection; playback and Stop do not change it), `playingAnnotationId` (the annotation the playhead is in while playing; read-only). New audio sets both to `null`; the selection is also `null` once its annotation leaves the store |
 | `useAnnotations()` | `annotations` |
-| `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay` |
+| `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts` |
 | `usePlaybackControls()` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `getScrollContainers`, `registerScrollContainer`, `getViewNumber`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
 | `usePlaybackRefs()` | `currentTimeRef`, `visualTimeRef` (the same ref as `currentTimeRef` here: a media element reports the audible position), `registerFrameCallback`, `unregisterFrameCallback` |
 | `useAudioSettings()` | `sampleRate`; `mono` is always `false`. The view options are not here: inside a root, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` |
@@ -263,7 +264,7 @@ interface MediaElementTrackContextValue {
 
 ### Controls
 
-The library's `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox` and `AnnotationList` (which draws nothing without `<AnnotationProvider>`) work under this provider, and so do `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` of `@waveform-playlist/annotations`. `PlaybackRateSelect` works under this provider only. `KeyboardShortcuts`, the loop and zoom buttons, `MasterVolumeControl` and `ExportWavButton` do not: there is no loop and no zoom here, and the library installs no keyboard shortcuts (`usePlaybackShortcuts()` throws here too; `useKeyboardShortcuts()` and `useAnnotationKeyboardControls()` can be called by your own component). See [Components](/docs/react/api/components#which-provider-each-control-needs).
+The library's `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (which draws nothing without `<AnnotationProvider>`) and `KeyboardShortcuts` work under this provider, and so do `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` of `@waveform-playlist/annotations`. `PlaybackRateSelect` works under this provider only. `<KeyboardShortcuts playback />` gives Space, Escape and 0 here, and its `additionalShortcuts` work; its `clipSplitting` and `undo` do nothing, as there are no clips to split and no edit history (`usePlaybackShortcuts()` works here too). The annotation keys belong to `<WaveformAnnotationBoxes />` and `<AnnotationList />` and act while one of them has focus, as under `WebAudioProvider`. The loop and zoom buttons, `MasterVolumeControl` and `ExportWavButton` do not work here: there is no loop and no zoom. See [Components](/docs/react/api/components#which-provider-each-control-needs).
 
 `playoutRef.current.outputNode` returns the native `GainNode` output — use it to bridge into Tone.js effect chains (see [guide](/docs/react/guides/media-element-playout#tonejs-effects)).
 
@@ -293,7 +294,7 @@ interface MediaElementProviderProps {
 
   // Annotations
   annotationStore?: AnnotationStore;
-  annotationList?: AnnotationListProp; // { editable?, linkEndpoints?, isContinuousPlay? }
+  annotationList?: AnnotationListProp; // { editable?, linkEndpoints?, isContinuousPlay?, shortcuts? }
 
   // Callbacks
   onReady?: () => void;

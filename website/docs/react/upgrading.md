@@ -881,6 +881,262 @@ expect(useTrack().name).toBe('Track 2');
 expect(useTrack().name).toBe('Untitled');
 ```
 
+## The annotation keys belong to the boxes and the list: `<KeyboardShortcuts>` loses `annotations` and `annotationShortcuts`
+
+**Packages:** `@waveform-playlist/browser` (`KeyboardShortcuts`, `WaveformAnnotationBoxes`, `AnnotationList`, the providers' `annotationList` prop).
+
+The annotation keys acted on the whole page once `<KeyboardShortcuts annotations />` was mounted: an arrow key moved the selection wherever focus was, and Escape deselected the annotation. Now the row of boxes (`<WaveformAnnotationBoxes />`, a `listbox`) and the list (`<AnnotationList />`, a `grid`) each take focus and handle the keys themselves, always, under either provider, and only while focus is in one of them. The keys are the same: the arrow keys, Home and End move the selection, and focus with it; Enter plays the focused annotation; Escape deselects; `[` `]` `Shift+[` `Shift+]` move the selected annotation's edges (while `editable` is on, see [the entry below](#the-boundary-keys-move-an-edge-only-while-editable-is-on)). Each widget is one Tab stop, on the selected annotation, else the one selected last, else the first. In the list, F2 moves focus into a row's fields and buttons, and Escape (or Enter in a text field) brings it back to the row. `<WaveformAnnotationBoxes>` and `<AnnotationList>` take an `aria-label` (default `'Annotations'`), as in `<daw-editor>`.
+
+| Before | After |
+| --- | --- |
+| `<KeyboardShortcuts annotations />` | nothing: the keys are on in the boxes and the list |
+| `<KeyboardShortcuts annotationShortcuts={map} />` | `annotationList={{ shortcuts: map }}` on the provider (read back as `useAnnotationOptions().shortcuts`) |
+| Escape with focus anywhere, stopped, an annotation selected: deselect | Escape on the page is Stop only; it deselects while focus is in the boxes or the list |
+| an arrow key with focus anywhere: select the next annotation | the arrow keys act in the boxes and the list only; `Tab` to them first |
+
+While `<KeyboardShortcuts>` is mounted, its `additionalShortcuts` and (with `playback`) Stop while playing still go before the annotation keys: in the boxes or the list, the first Escape of a playing editor stops it and keeps the selection, the next one deselects. `<KeyboardShortcuts>` and `usePlaybackShortcuts()` now work under `MediaElementProvider` too (they threw there): the playback keys and `additionalShortcuts` act, `clipSplitting` and `undo` do nothing.
+
+What a leftover does: `annotations` or `annotationShortcuts` on `<KeyboardShortcuts>` is a TypeScript error; from JavaScript the prop is ignored, so a remap given there no longer applies and the default keys act in the widgets.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules -A10 "<KeyboardShortcuts" src | grep -E "[[:space:]]annotations([[:space:]=/>]|$)|annotationShortcuts"
+grep -rnw --exclude-dir=node_modules annotationShortcuts src
+```
+
+The first command prints the `annotations` prop of a `<KeyboardShortcuts>` written over several lines too (it reads the ten lines after the tag, so it can also print a line of yours there that holds the word); the second finds a remap held in a variable.
+
+**Replace with:**
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} annotationStore={annotationStore}>
+  <AnnotationProvider>
+    <KeyboardShortcuts
+      playback
+      annotations
+      annotationShortcuts={{ moveStartEarlier: { key: ',' } }}
+    />
+    <Waveform />
+  </AnnotationProvider>
+</WebAudioProvider>
+
+// After
+<WebAudioProvider
+  arrangement={arrangement}
+  annotationStore={annotationStore}
+  annotationList={{ editable: true, shortcuts: { moveStartEarlier: { key: ',' } } }}
+>
+  <AnnotationProvider>
+    <KeyboardShortcuts playback />
+    <Waveform />
+  </AnnotationProvider>
+</WebAudioProvider>
+```
+
+The "After" adds `editable: true`, because the old keys moved the edges without it (the next entry). A row of boxes of your own that relied on `<KeyboardShortcuts annotations>` for its keys now calls [`useAnnotationKeyboardControls`](/docs/react/guides/annotations#useannotationkeyboardcontrols) itself (the entry after next). Tests that pressed an annotation key on `document.body` or the window focus a box or a row first:
+
+```ts
+// Before
+await page.keyboard.press('ArrowRight');
+
+// After
+await page.getByRole('option').first().focus(); // a box; a list row is getByRole('gridcell')
+await page.keyboard.press('ArrowRight');
+```
+
+## The boundary keys move an edge only while `editable` is on
+
+**Packages:** `@waveform-playlist/browser`.
+
+`[` `]` `Shift+[` `Shift+]` moved the selected annotation's edges whether or not the provider's `editable` option was on, while the edge drag needed it. Now the keys need it too, as `<daw-annotation-track>`'s do: with `editable` off they do nothing (and are not prevented, so they reach the page). `useAnnotationKeyboardControls` takes the option as `editable`, default `false`.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "annotationList=|setAnnotationsEditable|EditableCheckbox" src
+```
+
+Check that `editable` is on where your users move edges with the keys.
+
+**Replace with:**
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} annotationStore={annotationStore}>
+
+// After
+<WebAudioProvider
+  arrangement={arrangement}
+  annotationStore={annotationStore}
+  annotationList={{ editable: true }}
+>
+```
+
+`editable` also shows the edge handles and makes the list's text and ids editable; with `<EditableCheckbox />` the user turns it on.
+
+## `useAnnotationKeyboardControls` installs no listener; `onPlay` gets the annotation; `enabled` and `continuousPlay` are removed
+
+**Packages:** `@waveform-playlist/browser`.
+
+The hook listened on the window. Now it is the key handler of a widget: it returns `onKeyDown` (one identity for the hook's life), to give to the element that holds the items, and `tabStopId`, the annotation whose item takes `tabIndex={0}` (`-1` for the others); each item carries its id in `data-annotation-id`, and a navigation key moves focus to the item it selects. The options change:
+
+| Before | After |
+| --- | --- |
+| `enabled` (default `true`: listen on the window) | removed: nothing listens until you attach `onKeyDown` |
+| `continuousPlay` | removed: `onPlay` gets the annotation, and the provider's `playAnnotation` applies continuous play |
+| `onPlay(startTime, duration?)`, the duration left out with `continuousPlay` on | `onPlay(annotation)` |
+| (none: the boundary keys always moved the edges) | `editable` (default `false`): the boundary keys need it |
+
+The returned `moveStartBoundary`, `moveEndBoundary`, `select…`, `clearSelection`, `scrollToAnnotation`, `playActiveAnnotation` and `shortcuts` stay. Enter calls `onPlay` with the focused annotation (the Tab stop), not only the selected one; without `onPlay` it selects it.
+
+What a leftover does: `enabled` and `continuousPlay` are TypeScript errors (ignored from JavaScript), and an old two-argument `onPlay` receives the annotation object as its first argument. Without `onKeyDown` attached no key does anything.
+
+**Find:**
+
+```bash
+grep -rnwE --exclude-dir=node_modules "useAnnotationKeyboardControls" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { annotationStore, setActiveAnnotationId, play } = usePlaybackControls();
+const { linkEndpoints, continuousPlay } = useAnnotationOptions();
+const { activeAnnotationId } = useActiveAnnotation();
+useAnnotationKeyboardControls({
+  store: annotationStore,
+  activeAnnotationId,
+  onActiveAnnotationChange: setActiveAnnotationId,
+  duration: Infinity,
+  linkEndpoints,
+  continuousPlay,
+  onPlay: (start, duration) => play(start, duration),
+});
+return <div>{/* your boxes */}</div>;
+
+// After
+const { annotationStore, setActiveAnnotationId, playAnnotation } = usePlaybackControls();
+const { editable, linkEndpoints, shortcuts } = useAnnotationOptions();
+const { activeAnnotationId } = useActiveAnnotation();
+const { onKeyDown, tabStopId } = useAnnotationKeyboardControls({
+  store: annotationStore,
+  activeAnnotationId,
+  onActiveAnnotationChange: setActiveAnnotationId,
+  duration: Infinity,
+  linkEndpoints,
+  editable,
+  shortcuts,
+  onPlay: playAnnotation,
+});
+return (
+  <div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown}>
+    {annotations.map((a) => (
+      <div
+        key={a.id}
+        role="option"
+        data-annotation-id={a.id}
+        aria-selected={a.id === activeAnnotationId}
+        tabIndex={a.id === tabStopId ? 0 : -1}
+      >
+        {a.lines.join(' ')}
+      </div>
+    ))}
+  </div>
+);
+```
+
+The two halves differ in what Enter plays: `play(start, duration)` was a plain play of a range, which leaves the selection alone; `playAnnotation(annotation)` selects the annotation and plays it as a click on it does (with continuous play off it ends at the annotation's end, and the cursor returns to its start). For the old behaviour, pass `onPlay: (annotation) => play(annotation.start, continuousPlay ? undefined : annotation.end - annotation.start)`. A component that called the hook with `enabled: false` only to read the returned `shortcuts` drops `enabled`.
+
+## The annotation list is a grid and the boxes are a listbox: selectors, tests and custom rows
+
+**Packages:** `@waveform-playlist/annotations` (`AnnotationText`, `AnnotationBox`, `AnnotationBoxesWrapper`), `@waveform-playlist/browser` (`AnnotationList`, `WaveformAnnotationBoxes`, the annotation integration), `@waveform-playlist/core` (`RenderAnnotationItemProps`).
+
+The markup changes so a screen reader announces the two widgets and their items:
+
+| Element | Before | After |
+| --- | --- | --- |
+| The list (`AnnotationText`) | a `<div>` whose children are the rows | `role="grid"`, named by `aria-label` (default `Annotations`); each child is a `<div role="row">` |
+| A default row | the row's element, a child of the list, with `aria-current="true"` while it plays | the same element inside the `row`, now `role="gridcell"` with `aria-selected`, `data-annotation-id`, a roving `tabIndex` and the `aria-current` |
+| A custom row (`children` / `renderAnnotationItem`) | your element inside a `<div aria-current>` | your element inside a `<div role="gridcell" aria-selected data-annotation-id tabIndex aria-current>`, inside a `<div role="row">` |
+| A row's fields and action buttons | in the Tab order | `tabIndex={-1}` until F2 moves focus into the row |
+| The focus ring of a row | the active colour, 2 px outside the row | the theme's `textColor`, 2 px inside the row (the list scrolls and clipped a ring outside it); `Highlight` in forced colours |
+| A box (`AnnotationBox`) | a `<div>` with `aria-current` while it plays | `role="option"` with `aria-selected`, `aria-label` (its label and its time range, `Intro 0:01.000–0:03.500`), `data-annotation-id`, a roving `tabIndex` and an outline when focused |
+| A box's edge handles | dnd-kit made each one a `button` and a Tab stop | not focusable, `role="none"`, `aria-hidden="true"` |
+| The row of boxes (`AnnotationBoxesWrapper`) | a `<div>` | the element holding the boxes is `role="listbox"`, `aria-orientation="horizontal"`, named by `aria-label` |
+
+A custom row gets `fieldTabIndex` (`-1`, or `0` once F2 has moved focus into the row): give it to each of its buttons and fields, or they stay Tab stops of their own. `RenderAnnotationItemProps.fieldTabIndex` is a required field, so code that builds the object (a test that calls your row function) adds it.
+
+A custom annotation integration (an object given to `AnnotationIntegrationContext`) receives new props and must apply them for the keys to work: `tabIndex` and `accessibleName` on a box (with `role="option"`, `aria-selected={isActive}` and `data-annotation-id={annotationId}` on the element that takes focus), `widgetProps` on the boxes' wrapper (spread onto the element that holds the boxes), `gridProps` and `tabStopId` on the list. `AnnotationBox`, `AnnotationBoxesWrapper` and `AnnotationText` of `@waveform-playlist/annotations` take the same props. `useAnnotationOptions()`'s `AnnotationOptionsContextValue` has the required `shortcuts` (`AnnotationShortcutMap | null`): a mock value of it adds `shortcuts: null`.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "aria-current|RenderAnnotationItemProps|AnnotationOptionsContextValue|AnnotationIntegrationContext|renderAnnotationItem" .
+```
+
+It finds styles and tests that read `aria-current` on a list row, custom rows, and the types that gained a field. Look also at CSS of yours that selects a row as a direct child of the list (`> div`), and at tests that count the buttons of the lane (the handles are no longer buttons).
+
+**Replace with:**
+
+```css
+/* Before */
+.transcript > div[aria-current='true'] {
+  font-weight: bold;
+}
+
+/* After */
+.transcript [role='gridcell'][aria-current='true'] {
+  font-weight: bold;
+}
+```
+
+```tsx
+// Before
+const renderRow = ({ annotation, onClick }: RenderAnnotationItemProps) => (
+  <div>
+    {annotation.lines.join(' ')}
+    <button onClick={onClick}>Play</button>
+  </div>
+);
+
+// After
+const renderRow = ({ annotation, onClick, fieldTabIndex }: RenderAnnotationItemProps) => (
+  <div>
+    {annotation.lines.join(' ')}
+    <button tabIndex={fieldTabIndex} onClick={onClick}>
+      Play
+    </button>
+  </div>
+);
+```
+
+## `AnnotationListOptions` and `AnnotationEventMap` are removed from `@waveform-playlist/core`
+
+**Packages:** `@waveform-playlist/core`.
+
+Nothing in the library read the two types. The providers' `annotationList` prop has its own type, `AnnotationListProp` of `@waveform-playlist/browser` (`isContinuousPlay` where `AnnotationListOptions` had it, and `shortcuts`). There is no event map: the annotations change through the store (`subscribe`), and the selection through `useActiveAnnotation()` and `setActiveAnnotationId`.
+
+**Find:**
+
+```bash
+grep -rnwE --exclude-dir=node_modules "AnnotationListOptions|AnnotationEventMap" .
+```
+
+**Replace with:**
+
+```ts
+// Before
+import type { AnnotationListOptions } from '@waveform-playlist/core';
+const options: AnnotationListOptions = { editable: true, isContinuousPlay: false };
+
+// After
+import type { AnnotationListProp } from '@waveform-playlist/browser';
+const options: AnnotationListProp = { editable: true, isContinuousPlay: false };
+```
+
 ## From v16 to v17
 
 The changes between v16 and v17. Each package is versioned independently: v16 and v17 are the release numbers, and each package has its own version in them. Upgrade all `@waveform-playlist/*` packages together, to these versions:

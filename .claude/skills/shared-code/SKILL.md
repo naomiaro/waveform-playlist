@@ -160,7 +160,7 @@ Before writing, and again in review of the final diff:
 | React | dawcore |
 | --- | --- |
 | `packages/browser/src/components/KeyboardShortcuts.tsx`, `hooks/usePlaybackShortcuts.ts` | `packages/dawcore/src/elements/daw-keyboard-shortcuts.ts` |
-| `packages/browser/src/hooks/useAnnotationKeyboardControls.ts`, `useAnnotationDragHandlers` | `packages/dawcore/src/elements/daw-annotation-track.ts`, `interactions/annotation-drag.ts` |
+| `packages/browser/src/hooks/useAnnotationKeyboardControls.ts` (the keys of `WaveformAnnotationBoxes` and `AnnotationList`), `useAnnotationDragHandlers`; both editors' widget keys are core's `annotations/widgetKeys.ts` and `shortcutsFirst.ts` | `packages/dawcore/src/elements/daw-annotation-track.ts`, `daw-annotation-list.ts`, `interactions/annotation-drag.ts` |
 | `packages/browser/src/hooks/useClipSplitting.ts` | `packages/dawcore/src/interactions/split-handler.ts` |
 | `packages/browser/src/hooks/useClipDragHandlers.ts` | `packages/dawcore/src/interactions/clip-pointer-handler.ts` |
 | `packages/browser/src/hooks/useExportWav.ts` | `packages/dawcore/src/interactions/export-audio.ts` |

@@ -162,13 +162,14 @@ To save the annotations, subscribe to the store (`annotationStore.subscribe(…)
 
 #### `annotationList`
 
-**Type:** `AnnotationListProp`: `{ editable?: boolean; linkEndpoints?: boolean; isContinuousPlay?: boolean }`
+**Type:** `AnnotationListProp`: `{ editable?: boolean; linkEndpoints?: boolean; isContinuousPlay?: boolean; shortcuts?: AnnotationShortcutMap | null }`
 
-The starting values of the three annotation options. The same prop on both providers. The annotations are not here: they are `annotationStore`'s.
+The starting values of the three annotation options, and the keys of the annotation actions. The same prop on both providers. The annotations are not here: they are `annotationStore`'s.
 
 - `editable`: annotations can be edited (text, ids, edges). Default `false`.
 - `linkEndpoints`: a dragged edge takes the edge it touches along. Default `false`.
 - `isContinuousPlay`: a play of an annotation (a click on its box or row, `playAnnotation`) runs on past the annotation's end. Default `false`. A play started any other way is never cut at an annotation's end.
+- `shortcuts`: another key for an annotation action of `<WaveformAnnotationBoxes />` and `<AnnotationList />`, one binding per action (`{ moveStartEarlier: { key: ',' } }`, core's `AnnotationShortcutMap`). A remapped action has that binding in place of its default keys; the others keep theirs. Not an option with a setter: it is read from the prop on every render, compared by its content, and published as `useAnnotationOptions().shortcuts`. See [Keyboard](/docs/react/guides/annotations#keyboard).
 
 The three options are provider state that follows the prop: each starts from its field, and when the value of a field changes, the option takes the new value. A field left out is `false`. Between two changes of the prop, a setter of `usePlaybackControls()` (`setAnnotationsEditable`, `setLinkEndpoints`, `setContinuousPlay`) or one of the checkboxes changes the option; the prop is not told. Read the options with `useAnnotationOptions()`.
 
@@ -363,6 +364,7 @@ interface AnnotationOptionsContextValue {
   editable: boolean;
   linkEndpoints: boolean;
   continuousPlay: boolean;
+  shortcuts: AnnotationShortcutMap | null; // the annotationList.shortcuts remap; null for the defaults
 }
 ```
 
@@ -621,7 +623,7 @@ interface WebAudioProviderProps {
 
   // Annotations
   annotationStore?: AnnotationStore;
-  annotationList?: AnnotationListProp; // { editable?, linkEndpoints?, isContinuousPlay? }
+  annotationList?: AnnotationListProp; // { editable?, linkEndpoints?, isContinuousPlay?, shortcuts? }
 
   // Callbacks (read when called: a new identity builds nothing)
   /** Once per mount: the first time an engine is attached and no source is pending. */

@@ -82,10 +82,11 @@ describe('useAnnotationKeyboardControls: the keys that apply now', () => {
     expect(onActiveAnnotationChange).toHaveBeenCalledWith('a');
   });
 
-  it('the boundary keys need editable', () => {
+  it('the boundary keys need editable, in the widget and in the returned list', () => {
     const store = createAnnotationStore(ANNOTATIONS);
     const before = store.getAnnotations();
-    setup({ store, editable: false });
+    const { keys } = setup({ store, editable: false });
+    expect(keys()).toEqual([...SELECTION, 'Escape', 'Enter']);
     expect(press('[').defaultPrevented).toBe(false);
     expect(store.getAnnotations()).toBe(before);
   });
