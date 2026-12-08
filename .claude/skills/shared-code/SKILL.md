@@ -195,9 +195,11 @@ matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
   with none: a copy is often weaker than the rule, not a rewording of it
   (`positive(ppqn)`, `ppqn <= 0`, `isPositiveFinite(ppqn)` beside
   `isValidPpqn`), and a function that only computes with the value has no
-  check at all (`snapToTicks` made a grid size from a fractional ppqn). Grep the value's
-  name next to the generic checks (`positive(`, `isFinite(`, `<= 0`, `> 0`),
-  then RUN every public function that takes the value with an input only the
+  check at all (`snapToTicks` made a grid size from a fractional ppqn). Grep
+  the value's name next to the generic checks, case-insensitive so that
+  `isPositiveFinite(` matches too:
+  `git grep -niE '(positive|finite)[a-z]*\(ppqn|ppqn *(<=|<|>) *0' -- packages`.
+  Then RUN every public function that takes the value with an input only the
   rule refuses (ppqn 1.5): one that still gives a result (a grid, a line, a
   size) has a copy of its own, written or missing.
 
