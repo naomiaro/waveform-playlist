@@ -308,4 +308,32 @@ describe('<daw-editor> peaks-src fetches (#1151)', () => {
     first.end();
     second.end();
   });
+
+  it('an adapter set over a built engine does not fetch a failed peaks file again', async () => {
+    const first = adapterFor(true);
+    const requested: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        requested.push(String(url));
+        return String(url).endsWith('.json')
+          ? new Response('missing', { status: 404 })
+          : new Response(new ArrayBuffer(8), { status: 200 });
+      })
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({
+      adapter: first.adapter,
+      html: track('f', '/f.json'),
+      before: (e) => stubPeakPipeline(e),
+    });
+    await tick(6);
+    const peaksRequests = () => requested.filter((u) => u.endsWith('.json'));
+    expect(peaksRequests()).toHaveLength(1);
+    expect(peaksWarned(warn)).toBe(true);
+    (editor as unknown as { adapter: unknown }).adapter = first.adapter;
+    await tick(6);
+    expect(peaksRequests()).toHaveLength(1);
+    first.end();
+  });
 });

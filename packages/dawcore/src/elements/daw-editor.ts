@@ -1103,10 +1103,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._effectsManager = null;
     }
     this._externalAdapter = value;
-    // The engine is built as soon as the editor is connected with an adapter (#848).
-    if (value && this.isConnected && !this._engine) this._buildEngineReporting();
-    // A disconnect let go of the adapter and aborted the previews (#1151).
-    if (value && this.isConnected) this._requestMissingPreviews();
+    // The engine is built as soon as the editor is connected with an adapter
+    // (#848). A disconnect disposed the engine, let go of the adapter and
+    // aborted the previews: asked again here (#1151), and not on an adapter set
+    // over a built engine, which would fetch failed peaks files again.
+    if (value && this.isConnected && !this._engine) {
+      this._buildEngineReporting();
+      this._requestMissingPreviews();
+    }
   }
   get adapter(): PlayoutAdapter | null {
     return this._externalAdapter;
