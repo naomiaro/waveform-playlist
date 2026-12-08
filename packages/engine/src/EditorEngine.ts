@@ -38,7 +38,7 @@ const DEFAULT_PPQN = 960;
 
 /** The ppqn when it is one (core's rule: a whole number from 1 to 2^53 - 1), else `undefined`. */
 function validPpqn(value: number | undefined): number | undefined {
-  return isValidPpqn(value) ? value : undefined;
+  return typeof value === 'number' && isValidPpqn(value) ? value : undefined;
 }
 
 type EventName = keyof EngineEvents;

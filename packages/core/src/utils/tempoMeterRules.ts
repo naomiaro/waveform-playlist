@@ -24,13 +24,21 @@ function shown(value: unknown): string {
   return `a value of type ${typeof value}`;
 }
 
-/** True for a tempo that can be played: a finite number of beats per minute above 0. */
-export function isValidTempo(bpm: unknown): bpm is number {
+/**
+ * True for a tempo that can be played: a finite number of beats per minute above 0.
+ * A `boolean`, not a type guard: it is false for numbers too (a tempo of 0 is a
+ * number), and a guard would narrow a `number` to `never` where it is false.
+ */
+export function isValidTempo(bpm: unknown): boolean {
   return typeof bpm === 'number' && Number.isFinite(bpm) && bpm > 0;
 }
 
-/** True for a ppqn (ticks per quarter note): a whole number from 1 to 2^53 - 1. */
-export function isValidPpqn(ppqn: unknown): ppqn is number {
+/**
+ * True for a ppqn (ticks per quarter note): a whole number from 1 to 2^53 - 1.
+ * A `boolean`, not a type guard: it is false for numbers too (a ppqn of 1.5 is a
+ * number), and a guard would narrow a `number` to `never` where it is false.
+ */
+export function isValidPpqn(ppqn: unknown): boolean {
   return typeof ppqn === 'number' && Number.isSafeInteger(ppqn) && ppqn >= 1;
 }
 
