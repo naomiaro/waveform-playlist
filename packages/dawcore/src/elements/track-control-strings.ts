@@ -144,18 +144,20 @@ export function resolveTrackControlStrings(
   for (const key of WORD_KEYS) {
     const word = given[key];
     if (word === undefined) continue;
-    // An empty word is no word: the default stays, and nothing is supplied.
-    if (typeof word === 'string' && readableText(word) === undefined) continue;
     if (typeof word === 'string') {
-      resolved[key] = word;
+      // Trimmed; an empty word is no word: the default stays, and nothing is supplied.
+      const readable = readableText(word);
+      if (readable === undefined) continue;
+      resolved[key] = readable;
       supplied.add(key);
     } else warnOnce(warnTarget, problem(key, 'is not a string'));
   }
   const untitled = given.untitledTrack;
   if (untitled !== undefined) {
     if (typeof untitled === 'string') {
-      // An empty word is no word: the default stays.
-      if (readableText(untitled) !== undefined) resolved.untitledTrack = untitled;
+      // Trimmed; an empty word is no word: the default stays.
+      const readable = readableText(untitled);
+      if (readable !== undefined) resolved.untitledTrack = readable;
     } else warnOnce(warnTarget, problem('untitledTrack', 'is not a string'));
   }
   const fnOf = (key: string): Fn | undefined => {

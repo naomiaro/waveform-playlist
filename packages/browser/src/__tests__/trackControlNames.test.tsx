@@ -228,6 +228,20 @@ describe("the app's texts", () => {
     expect(messages.some((m) => m.includes('<TrackSoloButton>'))).toBe(false);
   });
 
+  it('an element in an array makes the visible word not text', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mountControls(
+      <WaveformTrackControls>
+        <TrackMuteButton>{[<svg key="i" />, 'x']}</TrackMuteButton>
+      </WaveformTrackControls>
+    );
+    expect(await screen.findByRole('button', { name: 'Mute, Vocals' })).toBeTruthy();
+    const messages = warn.mock.calls.map((call) => String(call[0]));
+    expect(
+      messages.filter((m) => m.includes('children of <TrackMuteButton> is not text'))
+    ).toHaveLength(1);
+  });
+
   it('a blank label beside a visible word that is not text warns too', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mountControls(

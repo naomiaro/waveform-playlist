@@ -83,6 +83,14 @@ describe('untitledTrack', () => {
     );
   });
 
+  it('trims the words and untitledTrack, as the React editor does (#1109)', () => {
+    const el = document.createElement('div');
+    const r = resolveTrackControlStrings({ mute: ' Stumm ', untitledTrack: ' Sans titre ' }, el);
+    expect(r.mute).toBe('Stumm');
+    expect(r.supplied.has('mute')).toBe(true);
+    expect(r.untitledTrack).toBe('Sans titre');
+  });
+
   it('untitledTrack is not recorded in supplied', () => {
     const el = document.createElement('div');
     expect(resolveTrackControlStrings({ untitledTrack: 'X' }, el).supplied.size).toBe(0);
