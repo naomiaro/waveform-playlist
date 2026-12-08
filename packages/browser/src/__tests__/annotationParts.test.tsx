@@ -1113,6 +1113,19 @@ describe('a key press in the lane runs one action: an annotation key that applie
     </>
   );
 
+  // An Escape that already cancelled something (a drag; dnd-kit prevents
+  // its default) does nothing else in the lane.
+  it('an Escape whose default was prevented leaves the selection alone', async () => {
+    const { container } = await mount('WebAudioProvider', withPlayback());
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    event.preventDefault();
+    act(() => {
+      lane(container).dispatchEvent(event);
+    });
+    expect(probe.active.activeAnnotationId).toBe('n1');
+  });
+
   it('stopped: Escape deselects, and the next Escape goes to Stop', async () => {
     const { container } = await mount('WebAudioProvider', withPlayback());
     act(() => probe.controls.setActiveAnnotationId('n1'));
@@ -1180,6 +1193,15 @@ describe('a key press in the lane runs one action: an annotation key that applie
     await waitFor(() => expect(probe.playing.isPlaying).toBe(true));
     adapterStop.mockClear();
   };
+
+  // Without `playback`, <KeyboardShortcuts> has no Stop key: Escape while
+  // playing is the lane's, and deselects.
+  it('with <KeyboardShortcuts> but not playback, Escape while playing deselects', async () => {
+    const { container } = await mount('WebAudioProvider', withPlayback(<KeyboardShortcuts />));
+    await startPlaying();
+    expect(pressOn(lane(container), { key: 'Escape' }).defaultPrevented).toBe(true);
+    expect(probe.active.activeAnnotationId).toBeNull();
+  });
 
   it('playing without the playback keys: Escape in the lane deselects and does not stop', async () => {
     const { container } = await mount('WebAudioProvider', LANE);
