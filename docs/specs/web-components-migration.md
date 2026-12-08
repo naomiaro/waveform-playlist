@@ -144,6 +144,8 @@ Only the chunks in the visible range are drawn, and the ticks are computed for t
 --daw-grid-minor-line: rgba(255, 255, 255, 0.06); /* the other ticks */
 ```
 
+In forced colours none of them is read: the lines are `GrayText`, the major lines solid and the others dashed, and no stripe is drawn.
+
 **Data source:** the editor renders the grid in its shadow root while `scale-mode="beats"` and hands it `ticksPerPixel`, `meterEntries` (the editor's `meterEntries`, else one entry from `timeSignature`), `ppqn`, the visible range, the timeline width and the height of the track rows (with no tracks: what is left of the scroll area below the annotation lanes) as properties. The grid listens to no editor or transport event: it redraws when the editor's render gives it new values (zoom, scroll, a meter or `ppqn` change), and when the device pixel ratio changes (#998). The tempo does not enter: the grid is drawn in ticks.
 
 **Usage:**
@@ -295,11 +297,11 @@ editor.armedTrackIds.forEach((id) => {
 
 > Annotation elements shipped under epic #455. `parseAeneas`/`serializeAeneas` remain React-only in `@waveform-playlist/annotations` — the dawcore elements consume `<daw-annotation>` light-DOM children directly, not those parsers. Hosting `<daw-annotation-track>`/`<daw-annotation>` children inside `<daw-player>` is still open (#477); today they're documented under `<daw-editor>`.
 
-| Element                  | Package    | Responsibilities                                                                                                                                                                                                     |
-| ------------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<daw-annotation-track>` | components | Timeline row containing draggable annotation boxes. Owns its annotations in a store (#983). Children are `<daw-annotation>` elements that declare them. Attributes: `editable`, `link-endpoints`, `continuous-play`, `keyboard-controls`, `box-label`, `name`, `height`.       |
-| `<daw-annotation>`       | components | Declares one annotation: `start`, `end` (seconds) attributes, optional `start-tick`, `end-tick` (musical position) attributes, `id`, and text content, none of which the library writes. Drawn as a box in the track from the track's store. The track keeps its annotations in time order (by start tick in a tick-based track); they are all of one kind, and none may overlap or end before it starts: a child or a set that would break a rule is refused with a warning.                                        |
-| `<daw-annotation-list>`  | components | Scrollable text panel. Links to a `<daw-annotation-track>` via `for` attribute and reads its store — no duplicate data. `time-display` (`'time'` default \| `'bars'`) switches the times column between clock times and bar.beat ranges. |
+| Element                  | Package    | Responsibilities                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<daw-annotation-track>` | components | Timeline row containing draggable annotation boxes. Owns its annotations in a store (#983). Children are `<daw-annotation>` elements that declare them. Attributes: `editable`, `link-endpoints`, `continuous-play`, `box-label`, `name`, `height`. Its lane is a `listbox` of `option`s.                                                                                                                                                                                                                         |
+| `<daw-annotation>`       | components | Declares one annotation: `start`, `end` (seconds) attributes, optional `start-tick`, `end-tick` (musical position) attributes, `id`, and text content, none of which the library writes. Drawn as a box in the track from the track's store. The track keeps its annotations in time order (by start tick in a tick-based track); their times are below 2^22 seconds, they are all of one kind, and none may overlap or end before it starts: a child or a set that would break a rule is refused with a warning. |
+| `<daw-annotation-list>`  | components | Scrollable text panel. Links to a `<daw-annotation-track>` via `for` attribute and reads its store — no duplicate data. `time-display` (`'time'` default \| `'bars'`) switches the times column between clock times and bar.beat ranges. A `grid`: one `row` and one `gridcell` per annotation.                                                                                                                                                                                                                   |
 
 ```html
 <!-- Annotations: declared once, one store in the track, dual view -->
@@ -336,7 +338,7 @@ Spectrogram is a render mode on `<daw-track>` (the `render-mode` attribute) and 
 
 ```
 samples-per-pixel    Number    1024     Zoom level
-wave-height          Number    128      Height of each channel in px (a track's row: this x channels + clip header)
+wave-height          Number    80       Height of each channel in px (a track's row: this x channels + clip header)
 timescale            Boolean   false    Show time ruler
 mono                 Boolean   false    Mono waveform rendering
 automatic-scroll     Boolean   false    Follow playhead — not implemented (#468)
@@ -584,7 +586,7 @@ When `arm()` is called without a `deviceId`, it uses the default input device. T
 
 ```
 src              String    —        Audio file URL
-peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json)
+peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json) — a file that cannot be read or receives no data for 30 s: warned, drawn from the audio
 start            Number    0        Position on timeline (seconds)
 duration         Number    —        Clip duration (seconds). Defaults to the rest of the source after offset.
 offset           Number    0        Start offset within source audio (seconds) — trim start
@@ -654,13 +656,12 @@ Fetch and decode are done once per source, by two owners:
 editable           Boolean   false    Allow drag/resize of annotation boxes
 link-endpoints     Boolean   false    Snap adjacent annotation boundaries together
 continuous-play    Boolean   false    Auto-advance playback through annotations
-keyboard-controls  Boolean   false    Enable keyboard navigation and boundary editing
 box-label          String    'text'   Lane box label mode: 'text' | 'id' | 'none'
 name               String    ''       Display label for the editor's controls-column lane row
 height             Number    32       Lane height in whole pixels, read as <canvas height> (the default is not written until a set)
 ```
 
-`editable`, `link-endpoints`, and `continuous-play` map directly to `AnnotationListOptions` from `@waveform-playlist/core`. `keyboard-controls` enables keyboard shortcuts for annotation navigation and boundary editing (see [Keyboard Shortcuts](#keyboard-shortcuts)). `box-label` only affects the timeline lane's box text — `'text'` shows the annotation's text lines joined with spaces (default), `'id'` shows the annotation's id, or a 1-based position when the id is a generated one, `'none'` renders bare region bars; `<daw-annotation-list>` always shows full text regardless of this setting. `name` mirrors `<daw-track name>` — an empty string (default) renders a blank spacer so setting it is opt-in and doesn't shift layout. `height` is the lane's height in pixels, also the height of its controls-column row; each lane has its own, and the beats grid starts below their sum. It follows `<canvas height>`: the text is read by HTML's integer rules (`"40px"` is 40, `"12.5"` is 12), a number set from JavaScript is cut to whole pixels, a value that gives no whole pixels from 1 to 2147483647 draws 32 (and warns once per element), the property reports the height drawn and the attribute keeps the page's text; every property set writes the drawn value to the attribute. Removing the attribute goes back to 32, and the default is not written onto the markup until a set (Lit's `useDefault`). A change to `height`, `name`, `box-label` or `editable` after the track connected redraws the lane and its controls-column row (#975).
+The annotation keys always work, while focus is in the track's lane or in a `<daw-annotation-list>` of it (see [Annotation Keyboard Controls](#annotation-keyboard-controls)). `box-label` only affects the timeline lane's box text — `'text'` shows the annotation's text lines joined with spaces (default), `'id'` shows the annotation's id, or a 1-based position when the id is a generated one, `'none'` renders bare region bars; `<daw-annotation-list>` always shows full text regardless of this setting. `name` mirrors `<daw-track name>` — an empty string (default) renders a blank spacer so setting it is opt-in and doesn't shift layout. `height` is the lane's height in pixels, also the height of its controls-column row; each lane has its own, and the beats grid starts below their sum. It follows `<canvas height>`: the text is read by HTML's integer rules (`"40px"` is 40, `"12.5"` is 12), a number set from JavaScript is cut to whole pixels, a value that gives no whole pixels from 1 to 2147483647 draws 32 (and warns once per element), the property reports the height drawn and the attribute keeps the page's text; every property set writes the drawn value to the attribute. Removing the attribute goes back to 32, and the default is not written onto the markup until a set (Lit's `useDefault`). A change to `height`, `name`, `box-label` or `editable` after the track connected redraws the lane and its controls-column row (#975).
 
 **Properties (JS only):**
 
@@ -685,9 +686,9 @@ annotationTrack.moveStartBoundary(deltaMs: number): void
 annotationTrack.moveEndBoundary(deltaMs: number): void
 ```
 
-**Navigation with no active selection:** `selectNext()` with no `activeAnnotationId` selects the FIRST annotation (not the second); `selectPrevious()` with no selection selects the LAST annotation. Both wrap normally (last→first, first→last) once a selection exists. This lets `ArrowDown`/`ArrowRight` and `ArrowUp`/`ArrowLeft` behave symmetrically as "enter the list from either end" on first press.
+**Navigation with no active selection:** `selectNext()` with no `activeAnnotationId` selects the FIRST annotation (not the second); `selectPrevious()` with no selection selects the LAST annotation. Both wrap normally (last→first, first→last) once a selection exists. The keys of the widgets move from the focused annotation instead (core's `annotationIndexAfter`): with nothing selected, `ArrowDown` or `ArrowUp` selects the focused annotation itself (the first box or row unless focus was moved), as the first arrow key does in a native listbox with nothing selected.
 
-**Capture-phase keyboard priority:** each `<daw-annotation-track keyboard-controls>` registers its keydown listener on `document` in the **capture** phase (`addEventListener('keydown', handler, true)`), which runs before `<daw-keyboard-shortcuts>`' bubble-phase listener regardless of DOM position. A consumed key calls `e.stopImmediatePropagation()` (not `stopPropagation()`) — this is required because multiple annotation tracks each register their own capture listener on the same `document` node, and `stopPropagation()` does not stop sibling listeners on that node, only `stopImmediatePropagation()` does. The practical effect: when two or more `<daw-annotation-track keyboard-controls>` elements are present, a consumed key acts on exactly the **first-registered track (DOM connection order)** — not every track, and not the "closest" or "focused" one. Before consuming a key the track asks the connected `<daw-keyboard-shortcuts>` elements whether one takes it first: a custom shortcut on the combination, or the Stop key of the `playback` preset while its editor is playing (so the first Escape of a playing editor stops it). Keys the track doesn't consume (those, `Escape` with no selection, boundary-edit keys when not `editable` or nothing selected) fall through both to sibling annotation tracks and to `<daw-keyboard-shortcuts>`.
+**The keys belong to the widgets (#723):** the track listens for no key. Its lane in the editor and each `<daw-annotation-list>` of it handle a key pressed on one of their boxes or cells and hand it to the track, which runs core's `annotationWidgetAction` for the annotation that has focus. A key pressed elsewhere is not an annotation key. Before taking a key the track asks core's page-wide registry of `<daw-keyboard-shortcuts>` checks (`takenBeforeAnnotationKeys`) whether one takes it first: a custom shortcut on the combination, or the Stop key of the `playback` preset while its editor is playing (so the first Escape of a playing editor stops it). A key it takes is prevented and stopped (the widget is in the shadow tree, below `<daw-keyboard-shortcuts>`' `document` listener). Keys it does not take (those, `Escape` with no selection, boundary keys when not `editable` or nothing selected) go on to `<daw-keyboard-shortcuts>`.
 
 **Beats-mode variable-tempo limitation (seconds-based annotations only):** a **seconds-based** annotation (no `start-tick`/`end-tick`) positions its lane box with `left = floor(start_seconds * sampleRate / spp)` — using the same `spp` (`_renderSpp`) the beats grid uses. Clip positions in beats mode instead derive pixels from `startTick / ticksPerPixel` directly. Under a **fixed** tempo the two mappings agree, but under **variable tempo** (consumer-supplied `secondsToTicks`/`ticksToSeconds` callbacks with tempo changes), a seconds-based annotation's box drifts out of alignment with the tick-positioned clips and grid. A **tick-based** annotation (both `start-tick` and `end-tick` set) does not have this limitation: its lane box uses the same clip-identical tick math as clips (`round(tick / ticksPerPixel)`), so it stays pixel-exact under variable tempo. Give drifting annotations first-class tick positions (`start-tick`/`end-tick`) to eliminate the limitation.
 
@@ -715,8 +716,8 @@ A lightweight single-track audio player that uses `HTMLMediaElement` (`<audio>`)
 
 ```
 src              String    —        Audio source URL
-peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json)
-wave-height      Number    128      Waveform height in px
+peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json) — a file that cannot be read or receives no data for 30 s: scrubber only, daw-ready fires
+wave-height      Number    80       Waveform height in px
 timescale        Boolean   false    Show time ruler
 mono             Boolean   false    Mono waveform rendering
 bar-width        Number    1        Waveform bar width
@@ -759,7 +760,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 **Events:**
 
 ```typescript
-'daw-ready'; // Audio metadata loaded, waveform rendered
+'daw-ready'; // Audio metadata loaded and the peaks settled: drawn, or failed or stalled (scrubber only)
 'daw-play'; // Playback started
 'daw-pause'; // Playback paused
 'daw-stop'; // Playback stopped (reset to 0)
@@ -790,7 +791,8 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
   <daw-stop-button></daw-stop-button>
   <daw-time-display></daw-time-display>
   <daw-playback-rate></daw-playback-rate>
-  <daw-volume-slider></daw-volume-slider> <!-- master volume: not implemented (#467) -->
+  <daw-volume-slider></daw-volume-slider>
+  <!-- master volume: not implemented (#467) -->
 </daw-transport>
 
 <!-- Player with effects (AudioContext created lazily) -->
@@ -805,28 +807,28 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 
 `<daw-transport>` resolves the element with the ID given by its `for` attribute, including a `<daw-editor>` or `<daw-player>`. The table covers both shipped and planned controls. The [Element Registry](#element-registry) tracks implementation status.
 
-| Element                     | `<daw-editor>` | `<daw-player>` | Notes                              |
-| --------------------------- | :------------: | :------------: | ---------------------------------- |
-| `<daw-play-pause-button>`   |      Yes       |      Yes       |                                    |
-| `<daw-stop-button>`         |      Yes       |      Yes       |                                    |
-| `<daw-rewind-button>`       |      Yes       |      Yes       |                                    |
-| `<daw-fast-forward-button>` |      Yes       |      Yes       |                                    |
-| `<daw-time-display>`        |      Yes       |      Yes       |                                    |
+| Element                     | `<daw-editor>` | `<daw-player>` | Notes                                                      |
+| --------------------------- | :------------: | :------------: | ---------------------------------------------------------- |
+| `<daw-play-pause-button>`   |      Yes       |      Yes       |                                                            |
+| `<daw-stop-button>`         |      Yes       |      Yes       |                                                            |
+| `<daw-rewind-button>`       |      Yes       |      Yes       |                                                            |
+| `<daw-fast-forward-button>` |      Yes       |      Yes       |                                                            |
+| `<daw-time-display>`        |      Yes       |      Yes       |                                                            |
 | `<daw-volume-slider>`       |      Yes       |      Yes       | Master volume in transport context: not implemented (#467) |
-| `<daw-playback-rate>`       |      Yes       |      Yes       |                                    |
-| `<daw-undo-button>`         |      Yes       |       No       | Player has no undo stack           |
-| `<daw-redo-button>`         |      Yes       |       No       | Player has no undo stack           |
-| `<daw-loop-button>`         |      Yes       |       No       | Player has no selection-based loop |
-| `<daw-record-button>`       |      Yes       |       No       | Player doesn't support recording   |
-| `<daw-selection-start>`     |      Yes       |       No       |                                    |
-| `<daw-selection-end>`       |      Yes       |       No       |                                    |
-| `<daw-time-format>`         |      Yes       |       No       | Player has no `setTimeFormat()`    |
-| `<daw-tempo>`               |      Yes       |       No       |                                    |
-| `<daw-time-signature>`      |      Yes       |       No       |                                    |
-| `<daw-snap-to>`             |      Yes       |       No       |                                    |
-| `<daw-scale-mode>`          |      Yes       |       No       |                                    |
-| `<daw-zoom-in>`             |      Yes       |       No       | Player has fixed zoom              |
-| `<daw-zoom-out>`            |      Yes       |       No       |                                    |
+| `<daw-playback-rate>`       |      Yes       |      Yes       |                                                            |
+| `<daw-undo-button>`         |      Yes       |       No       | Player has no undo stack                                   |
+| `<daw-redo-button>`         |      Yes       |       No       | Player has no undo stack                                   |
+| `<daw-loop-button>`         |      Yes       |       No       | Player has no selection-based loop                         |
+| `<daw-record-button>`       |      Yes       |       No       | Player doesn't support recording                           |
+| `<daw-selection-start>`     |      Yes       |       No       |                                                            |
+| `<daw-selection-end>`       |      Yes       |       No       |                                                            |
+| `<daw-time-format>`         |      Yes       |       No       | Player has no `setTimeFormat()`                            |
+| `<daw-tempo>`               |      Yes       |       No       |                                                            |
+| `<daw-time-signature>`      |      Yes       |       No       |                                                            |
+| `<daw-snap-to>`             |      Yes       |       No       |                                                            |
+| `<daw-scale-mode>`          |      Yes       |       No       |                                                            |
+| `<daw-zoom-in>`             |      Yes       |       No       | Player has fixed zoom                                      |
+| `<daw-zoom-out>`            |      Yes       |       No       |                                                            |
 
 The record button is unavailable (`aria-disabled="true"`, `:state(unavailable)`) and the time-format control disables its select when the resolved target lacks a required method; both with a `<daw-player>` target. A `pointerdown` on the unsupported control host logs a console warning once per control for that message. #474 tracks tests and an example with a real player, and whether to add time-format support to the player.
 
@@ -876,6 +878,8 @@ daw-annotation-list {
 ```
 
 The grid's and the piano roll's properties are under [Beat & Bar Grid](#beat--bar-grid) and [Piano-Roll Theming](#piano-roll-theming). Where to set them: the twelve properties `<daw-editor>` gives a value in its own `:host` rule (`--daw-wave-color`, `--daw-progress-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`) are set on `<daw-editor>` itself, not on an ancestor: the `:host` value wins over an inherited one. The others in the block (`--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-controls-width`, `--daw-min-height`, `--daw-placeholder-clip-opacity`, `--daw-clip-failed-color`, `--daw-spectrogram-background`, the `--daw-annotation-*` properties) are read with a fallback and may be set on the editor or any ancestor. `<daw-transport>` has no shadow root and sets none: its buttons read `--daw-controls-background` / `--daw-controls-text` from whatever they inherit. `<daw-annotation-list>` also reads `--daw-annotation-text-color`, `--daw-annotation-box-border`, `--daw-annotation-playing-background` and `--daw-annotation-active-background`; a list outside the editor does not inherit the editor's values.
+
+**Forced colours** (`forced-colors: active`): the canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>`, `<daw-grid>`) draw in `FORCED_SYSTEM_COLORS` from `@waveform-playlist/core` and redraw when forced colours turn on or off (`ForcedColorsController`); `<daw-playhead>` and `<daw-selection>` take `forced-color-adjust: none` and a system colour from the same object (`Highlight`; the selection a see-through fill with solid edges). The properties of those parts (`--daw-wave-color`, `--daw-piano-roll-note-color`, `--daw-piano-roll-selected-note-color`, `--daw-ruler-color`, `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight`, `--daw-playhead-color`, `--daw-selection-color`) are not read there; the ruler's labels are elements, whose colours the browser forces. React's editor uses the same colours.
 
 ### CSS Parts (External Styling)
 
@@ -1334,6 +1338,8 @@ interface MidiLoadOptions {
   startTime?: number;
   /** Cancels the fetch, the parse and the addTrack waits; the tracks added are taken out (no undo step) */
   signal?: AbortSignal;
+  /** A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with a TimeoutError */
+  stallTimeout?: number;
   /** Left out: the call is one undo step for all its tracks. false: no step, for content the page loads itself (#994) */
   undoable?: boolean;
 }
@@ -1401,13 +1407,13 @@ daw-editor {
 }
 ```
 
-Velocity maps to opacity (0.3 → 1.0). Pitch range auto-fits to actual note data. No JS configuration needed.
+Velocity maps to opacity (0.3 → 1.0); in forced colours every note is `CanvasText`, solid. Pitch range auto-fits to actual note data. No JS configuration needed.
 
 ---
 
 ## Keyboard Shortcuts
 
-Keyboard shortcuts are opt-in via two mechanisms: `<daw-keyboard-shortcuts>` for editor-level shortcuts, and `keyboard-controls` attribute on `<daw-annotation-track>` for annotation shortcuts.
+Editor-level shortcuts are opt-in with `<daw-keyboard-shortcuts>`. The annotation keys need no opt-in: they act while focus is in an annotation lane or list.
 
 ### `<daw-keyboard-shortcuts>` Element
 
@@ -1517,14 +1523,14 @@ shortcuts.playbackShortcuts = null;
 - First match wins
 - An action that throws is caught and reported with `daw-error` (`{ operation: 'keyboard-shortcut', key, error }`)
 
-**Priority rule:** When both `<daw-keyboard-shortcuts>` and `<daw-annotation-track keyboard-controls>` are active, annotation shortcuts run first — the annotation track's `keydown` listener registers on `document` in the **capture** phase, ahead of `<daw-keyboard-shortcuts>`' bubble-phase listener. If an annotation is selected and the key matches an annotation action, the event is consumed via `stopImmediatePropagation()` (also blocks sibling annotation-track capture listeners — see [multi-track arbitration](#daw-annotation-track-api)). Otherwise it falls through to editor-level shortcuts. This means `Escape` clears the annotation selection first; pressing `Escape` again (with no selection) stops playback.
+**Priority rule:** `<daw-keyboard-shortcuts>`' custom shortcuts, and its Stop while the editor plays, come before the annotation keys. Otherwise, with focus in an annotation lane or list, a key that is an annotation action there is taken by the widget and does not reach `<daw-keyboard-shortcuts>`; any other key does. So `Escape` in a widget stops a playing editor, then (stopped) clears the selection, then (nothing selected) is Stop's; `Escape` anywhere else is Stop only.
 
 ### Annotation Keyboard Controls
 
-Enabled via `keyboard-controls` attribute on `<daw-annotation-track>`. Shortcuts are scoped to the annotation track that owns them — multiple annotation tracks can each have independent keyboard controls.
+Always on, and only while focus is in one of the track's two widgets (#723): its lane in the editor (`role="listbox"`, `aria-orientation="horizontal"`, each box `role="option"` with `aria-selected` and a name of its shown label and time range) or a `<daw-annotation-list>` of it (`role="grid"`, one `role="row"` per annotation holding one `role="gridcell"` with `aria-selected`). Both are named by the track's `name`, else `Annotations`. Each widget is one Tab stop (roving tabindex: the selected annotation, else the one last selected, else the first); a navigation key moves the selection and focus with it, in that widget only, and the other widget's Tab stop follows without focus. A press on a box or a click on a row focuses it. When the annotation that has focus in a widget is removed, focus moves in that widget to the next annotation that is still there (else the nearest one before it), and is remembered as the Tab stop, which it is while nothing is selected (a selection keeps the Tab stop); the selection does not move to it (a removed selected annotation leaves nothing selected). A renamed annotation keeps focus. With none left, focus is not moved. Enter on an annotation while another plays starts the play again at it (`EditorEngine.play()` while playing restarts). The edge handles are not focusable. In the list the text of an `editable` row is out of the Tab order: F2 on the cell moves focus into it (an edit), Enter commits and Escape cancels, both returning focus to the cell. Each track's widgets act on that track only.
 
 ```html
-<daw-annotation-track id="lyrics" editable link-endpoints keyboard-controls>
+<daw-annotation-track id="lyrics" editable link-endpoints>
   <daw-annotation start="0.0" end="2.5">First line</daw-annotation>
   <daw-annotation start="2.5" end="5.1">Second line</daw-annotation>
 </daw-annotation-track>
@@ -1539,18 +1545,18 @@ annotationTrack.annotationShortcuts: AnnotationShortcutMap | null  // Key remapp
 
 **Default key bindings:**
 
-| Action             | Default Key                | Description              |
-| ------------------ | -------------------------- | ------------------------ |
-| `selectPrevious`   | `ArrowUp` / `ArrowLeft`    | Select previous (wraps)  |
-| `selectNext`       | `ArrowDown` / `ArrowRight` | Select next (wraps)      |
-| `selectFirst`      | `Home`                     | Select first             |
-| `selectLast`       | `End`                      | Select last              |
+| Action             | Default Key                | Description                                                                            |
+| ------------------ | -------------------------- | -------------------------------------------------------------------------------------- |
+| `selectPrevious`   | `ArrowUp` / `ArrowLeft`    | Select previous (wraps)                                                                |
+| `selectNext`       | `ArrowDown` / `ArrowRight` | Select next (wraps)                                                                    |
+| `selectFirst`      | `Home`                     | Select first                                                                           |
+| `selectLast`       | `End`                      | Select last                                                                            |
 | `clearSelection`   | `Escape`                   | Deselect (while playing, with `<daw-keyboard-shortcuts playback>`: Stop takes the key) |
-| `moveStartEarlier` | `[`                        | Start −10ms              |
-| `moveStartLater`   | `]`                        | Start +10ms              |
-| `moveEndEarlier`   | `{` (Shift+[)              | End −10ms                |
-| `moveEndLater`     | `}` (Shift+])              | End +10ms                |
-| `playActive`       | `Enter`                    | Play selected annotation |
+| `moveStartEarlier` | `[`                        | Start −10ms                                                                            |
+| `moveStartLater`   | `]`                        | Start +10ms                                                                            |
+| `moveEndEarlier`   | `{` (Shift+[)              | End −10ms                                                                              |
+| `moveEndLater`     | `}` (Shift+])              | End +10ms                                                                              |
+| `playActive`       | `Enter`                    | Select the focused annotation and play it                                              |
 
 **Remapping:**
 
@@ -1594,11 +1600,11 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 
 - Auto-scrolls to center the active annotation on keyboard selection change
 - Respects `link-endpoints` — a moved edge moves the touching edge of its neighbour, and stops where that neighbour reaches its minimum duration; without it (and for a neighbour that does not touch), a neighbour's edge is a hard stop. Annotations further along never move (#748)
-- Boundary constraints: minimum 0.1s duration for seconds-based annotations, no end bound (the timeline has none, #851), so annotations may extend past the audio. In temporal mode (not beats mode) the timeline width also extends to cover the furthest annotation end, keeping such annotations reachable/scrollable. Tick-based annotations use a tick-space minimum duration instead: `max(1, round(ppqn / 32))` ticks (a 128th note, floored at 1 tick so it's never zero even at very low PPQN) — boundary math runs entirely in tick space (`ANNOTATION_LINK_THRESHOLD_TICKS` link threshold) so edits stay tempo-independent.
+- Boundary constraints: minimum 0.1s duration for seconds-based annotations, no end bound but the limit of an annotation's times (the timeline has none, #851; a seconds-based end stops at the last time below 2^22 s, #1141), so annotations may extend past the audio. In temporal mode (not beats mode) the timeline width also extends to cover the furthest annotation end, keeping such annotations reachable/scrollable. Tick-based annotations use a tick-space minimum duration instead: `max(1, round(ppqn / 32))` ticks (a 128th note, floored at 1 tick so it's never zero even at very low PPQN) — boundary math runs entirely in tick space (`ANNOTATION_LINK_THRESHOLD_TICKS` link threshold) so edits stay tempo-independent.
 - With `snapTo` set to a snap value other than `'off'`, in either scale mode, dragging an annotation's boundary snaps the target position before applying boundary/link math — same snap behavior as clip drag: a seconds-based annotation's edge in seconds, a tick-based annotation's edge in ticks (a time value snaps the edge's time and converts it back; the boundary merge then rounds to a whole tick). Non-drag boundary edits (`moveStartBoundary`/`moveEndBoundary`) never snap.
-- Navigation shortcuts always active; boundary editing requires `editable` attribute
+- Navigation keys always work in a widget; boundary keys require the `editable` attribute and a selection
 - `selectNext`/`selectPrevious` with no active selection jump to the first/last annotation respectively rather than a no-op (see [Navigation with no active selection](#daw-annotation-track-api))
-- Multiple `keyboard-controls` tracks: a consumed key acts on the first-registered track only (capture-phase `stopImmediatePropagation` — see [Capture-phase keyboard priority](#daw-annotation-track-api))
+- Several tracks: a key acts on the track whose lane or list has focus
 - In `scale-mode="beats"` with variable tempo, annotation-box positions can drift from tick-positioned clips/grid (see [Beats-mode variable-tempo limitation](#daw-annotation-track-api))
 
 ---
@@ -1609,24 +1615,24 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 
 ### Native precedents
 
-| Native | What it shows | Here |
-|---|---|---|
-| `<input value>` / `input.value` | The attribute is the default; the property is live, and setting it never writes the attribute | `<daw-track volume>` / `trackEl.volume`, `<daw-clip start>` / `clipEl.start` |
-| `<option selected>` / `option.index` | A property that reports position in the parent's list | `trackEl.index`: the position in the arrangement, -1 when not there |
+| Native                                             | What it shows                                                                                   | Here                                                                                                       |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `<input value>` / `input.value`                    | The attribute is the default; the property is live, and setting it never writes the attribute   | `<daw-track volume>` / `trackEl.volume`, `<daw-clip start>` / `clipEl.start`                               |
+| `<option selected>` / `option.index`               | A property that reports position in the parent's list                                           | `trackEl.index`: the position in the arrangement, -1 when not there                                        |
 | `<video>` with `<source>` children and `srcObject` | The children declare the content; `srcObject` replaces it while set, and the children are inert | `editor.arrangement = other` plays `other` alone; `null` goes back to the arrangement the children declare |
-| `<track>` in `<video>` | Removing the element removes its text track; moving it moves it | Removing a `<daw-clip>` removes its clip; moving it into another `<daw-track>` moves the clip |
-| Custom states (`ElementInternals.states`) | Runtime state for CSS, never written to the DOM | `:state(detached)` |
-| `<details open>` (counter-example) | Writes its own attribute back on user action | Not followed: a state change shows in a property or a custom state, never in the page's attribute |
+| `<track>` in `<video>`                             | Removing the element removes its text track; moving it moves it                                 | Removing a `<daw-clip>` removes its clip; moving it into another `<daw-track>` moves the clip              |
+| Custom states (`ElementInternals.states`)          | Runtime state for CSS, never written to the DOM                                                 | `:state(detached)`                                                                                         |
+| `<details open>` (counter-example)                 | Writes its own attribute back on user action                                                    | Not followed: a state change shows in a property or a custom state, never in the page's attribute          |
 
 ### The three states of an element
 
 An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId`).
 
-| State | When | Properties read | A property set / attribute change |
-|---|---|---|---|
-| **pending** | Outside an editor, or registered and not entered yet (waiting for `editor.adapter`) | The declaration | Changes the declaration: it is the value the track enters with |
-| **live** | The arrangement played holds the id | The arrangement (`name`, `volume`, `pan`, `muted`, `soloed`, `kind`; `start`, `duration`, `offset`, `gain`, `name`, the MIDI fields) | A request to the arrangement, synchronous, one undo step (mix changes in one synchronous run are one step); the attribute keeps what the page wrote |
-| **detached** | The editor took it and the arrangement no longer holds its id (a removal made through the arrangement, or a Redo of one; a refusal; for a `<daw-clip>`, an Undo back to a state where its clip would overlap another clip of the track, which a Redo undoes: #994, D5), or a handed-in arrangement is set. An Undo never takes out a page element's arrival: what the page adds is not an undo step (#994) | The declaration | Changes nothing in the arrangement and logs a warning; an attribute change still updates the declaration. The element carries `:state(detached)`; an Undo of the removal makes it live again (for a handed-in arrangement: `editor.arrangement = null`) |
+| State        | When                                                                                                                                                                                                                                                                                                                                                                                                       | Properties read                                                                                                                      | A property set / attribute change                                                                                                                                                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **pending**  | Outside an editor, or registered and not entered yet (waiting for `editor.adapter`)                                                                                                                                                                                                                                                                                                                        | The declaration                                                                                                                      | Changes the declaration: it is the value the track enters with                                                                                                                                                                                          |
+| **live**     | The arrangement played holds the id                                                                                                                                                                                                                                                                                                                                                                        | The arrangement (`name`, `volume`, `pan`, `muted`, `soloed`, `kind`; `start`, `duration`, `offset`, `gain`, `name`, the MIDI fields) | A request to the arrangement, synchronous, one undo step (mix changes in one synchronous run are one step); the attribute keeps what the page wrote                                                                                                     |
+| **detached** | The editor took it and the arrangement no longer holds its id (a removal made through the arrangement, or a Redo of one; a refusal; for a `<daw-clip>`, an Undo back to a state where its clip would overlap another clip of the track, which a Redo undoes: #994, D5), or a handed-in arrangement is set. An Undo never takes out a page element's arrival: what the page adds is not an undo step (#994) | The declaration                                                                                                                      | Changes nothing in the arrangement and logs a warning; an attribute change still updates the declaration. The element carries `:state(detached)`; an Undo of the removal makes it live again (for a handed-in arrangement: `editor.arrangement = null`) |
 
 `src`, `render-mode`, `spectrogramConfig`, fades and `color` are declaration-only: the arrangement has no field for them, or, for fades and a clip's `color`, the element's value is not carried into the clip (#489 for fades) (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A `<daw-clip>` is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
 
@@ -1636,26 +1642,26 @@ Number attributes (#980): the attribute keeps the page's text whatever it holds.
 
 ### What the page does, and what follows
 
-| The page… | Result | Undo / Redo |
-|---|---|---|
-| appends a `<daw-track>` | It enters the arrangement at the next flush, in DOM position, its `<daw-clip>` children read then | None, at page load or later (#994): no Undo takes it out, and the Redo steps are kept |
-| defines `<daw-editor>` in a later task than its children connected (#981) | The editor registers the `<daw-track>` and `<daw-annotation-track>` elements already inside it when it connects, as if each had just been appended | None, as for an appended `<daw-track>` |
-| defines `<daw-clip>` after its track entered (#981) | The track's entry skipped the plain element; the clip enters when it is defined | None, as for an appended `<daw-clip>` (#994) |
-| appends a `<daw-clip>` to a live track | A loading clip (a loaded one for MIDI) enters the track; one that would overlap a clip of the track is refused (`daw-clip-error`, #859) | None (#994): the clip is written into every undo and redo state that holds the track, except one where it would overlap a clip of the track (an Undo of the edit that made room takes it out, a Redo brings it back) |
-| appends a `<daw-clip>` to a pending track | Read when the track enters | None: part of the track's entry |
-| appends a `<daw-clip>` to a detached track | Never enters, also when an Undo or a Redo brings the track back; warns; `:state(detached)` | None |
-| moves a `<daw-track>` (`insertBefore`, `moveBefore()`) | A reorder request: placed after the track of the `<daw-track>` before it | One step per observer batch; an Undo moves no element |
-| moves a `<daw-clip>` into another live track | Its clip moves there as it is (times, audio) | One step; an Undo moves no element: the element stays, linked by id |
-| moves a `<daw-clip>` into a track of the other kind, or where it would overlap a clip of that track (#859) | Refused: nothing changes, `daw-clip-error`, a warning; the element stays where the page put it | None |
-| moves a `<daw-clip>` into a pending track | The clip moves when the track enters, as it is (times, audio); one of the other kind, or one that would overlap a clip of the track (#859), stays where it is, with `daw-clip-error` | The track arrives with no step; the move (out of the other track, into this one) is one step, so no Undo shows the clip in both tracks |
-| moves a `<daw-clip>` into a detached track | Refused: the clip stays in its track, `daw-clip-error`, a warning; the element shows `:state(detached)` and, once an Undo or a Redo brings the track back, is live, linked to its clip by id | None |
-| removes a `<daw-clip>` | Its clip leaves the track that holds it, for good | None (#994): taken out of the undo and redo states too, so no Undo or Redo brings it back. `editor.removeClip()` removes the element as one step |
-| removes a `<daw-track>` | The track leaves, for good, with every clip its children declared (also a clip another track holds, whose element sat inside it) | None (#994): taken out of the undo and redo states too. `editor.removeTrack()` and `<daw-remove-track-button>` remove the element as one step |
-| removes an element whose clip or track the arrangement does not hold (a removal made through the arrangement, a refusal) | Gone for good: taken out of the undo and redo states too, so no Redo brings it back (and no Redo is lost) | None |
-| removes an element while a handed-in arrangement is set | Gone for good from the editor's own arrangement, also when the handed-in one holds the same id (it keeps its track; #966). The editor's `removeTrack()` / `removeClip()` meanwhile act on the handed-in arrangement alone and refuse, with a warning, an id `editor.tracks` does not list (`removeTrack()` still removes for good a track with no element, from a drop, `loadFiles()`, `loadMidi()` or `addTrack(…, { undoable: true })`, that this arrangement's Undo took out, and refuses one of another arrangement) | None there (#994) |
-| moves the elements with `moveBefore()` | As the moves above; `connectedMoveCallback` keeps the elements' state and announces their new place | As above |
-| calls `editor.addTrack()` / `editor.addClip()` | The track or clip enters the arrangement played; no element is created | None, as for an appended element (#994); with `{ undoable: true }` (a user's "Add track" button) one step (for `addClip()`, on a track that has entered) |
-| calls `loadFiles()` / `loadMidi()`, or the user drops files on the editor | The call's tracks (no element) are queued together and enter together; the files load side by side | One step for all the call's tracks, or none with `{ undoable: false }` (content the page loads itself); a file that cannot be loaded, and an aborted call's tracks, are removed for good with no step |
+| The page…                                                                                                                | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Undo / Redo                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| appends a `<daw-track>`                                                                                                  | It enters the arrangement at the next flush, in DOM position, its `<daw-clip>` children read then                                                                                                                                                                                                                                                                                                                                                                                                                        | None, at page load or later (#994): no Undo takes it out, and the Redo steps are kept                                                                                                                                |
+| defines `<daw-editor>` in a later task than its children connected (#981)                                                | The editor registers the `<daw-track>` and `<daw-annotation-track>` elements already inside it when it connects, as if each had just been appended                                                                                                                                                                                                                                                                                                                                                                       | None, as for an appended `<daw-track>`                                                                                                                                                                               |
+| defines `<daw-clip>` after its track entered (#981)                                                                      | The track's entry skipped the plain element; the clip enters when it is defined                                                                                                                                                                                                                                                                                                                                                                                                                                          | None, as for an appended `<daw-clip>` (#994)                                                                                                                                                                         |
+| appends a `<daw-clip>` to a live track                                                                                   | A loading clip (a loaded one for MIDI) enters the track; one that would overlap a clip of the track is refused (`daw-clip-error`, #859)                                                                                                                                                                                                                                                                                                                                                                                  | None (#994): the clip is written into every undo and redo state that holds the track, except one where it would overlap a clip of the track (an Undo of the edit that made room takes it out, a Redo brings it back) |
+| appends a `<daw-clip>` to a pending track                                                                                | Read when the track enters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | None: part of the track's entry                                                                                                                                                                                      |
+| appends a `<daw-clip>` to a detached track                                                                               | Never enters, also when an Undo or a Redo brings the track back; warns; `:state(detached)`                                                                                                                                                                                                                                                                                                                                                                                                                               | None                                                                                                                                                                                                                 |
+| moves a `<daw-track>` (`insertBefore`, `moveBefore()`)                                                                   | A reorder request: placed after the track of the `<daw-track>` before it                                                                                                                                                                                                                                                                                                                                                                                                                                                 | One step per observer batch; an Undo moves no element                                                                                                                                                                |
+| moves a `<daw-clip>` into another live track                                                                             | Its clip moves there as it is (times, audio)                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | One step; an Undo moves no element: the element stays, linked by id                                                                                                                                                  |
+| moves a `<daw-clip>` into a track of the other kind, or where it would overlap a clip of that track (#859)               | Refused: nothing changes, `daw-clip-error`, a warning; the element stays where the page put it                                                                                                                                                                                                                                                                                                                                                                                                                           | None                                                                                                                                                                                                                 |
+| moves a `<daw-clip>` into a pending track                                                                                | The clip moves when the track enters, as it is (times, audio); one of the other kind, or one that would overlap a clip of the track (#859), stays where it is, with `daw-clip-error`                                                                                                                                                                                                                                                                                                                                     | The track arrives with no step; the move (out of the other track, into this one) is one step, so no Undo shows the clip in both tracks                                                                               |
+| moves a `<daw-clip>` into a detached track                                                                               | Refused: the clip stays in its track, `daw-clip-error`, a warning; the element shows `:state(detached)` and, once an Undo or a Redo brings the track back, is live, linked to its clip by id                                                                                                                                                                                                                                                                                                                             | None                                                                                                                                                                                                                 |
+| removes a `<daw-clip>`                                                                                                   | Its clip leaves the track that holds it, for good                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None (#994): taken out of the undo and redo states too, so no Undo or Redo brings it back. `editor.removeClip()` removes the element as one step                                                                     |
+| removes a `<daw-track>`                                                                                                  | The track leaves, for good, with every clip its children declared (also a clip another track holds, whose element sat inside it)                                                                                                                                                                                                                                                                                                                                                                                         | None (#994): taken out of the undo and redo states too. `editor.removeTrack()` and `<daw-remove-track-button>` remove the element as one step                                                                        |
+| removes an element whose clip or track the arrangement does not hold (a removal made through the arrangement, a refusal) | Gone for good: taken out of the undo and redo states too, so no Redo brings it back (and no Redo is lost)                                                                                                                                                                                                                                                                                                                                                                                                                | None                                                                                                                                                                                                                 |
+| removes an element while a handed-in arrangement is set                                                                  | Gone for good from the editor's own arrangement, also when the handed-in one holds the same id (it keeps its track; #966). The editor's `removeTrack()` / `removeClip()` meanwhile act on the handed-in arrangement alone and refuse, with a warning, an id `editor.tracks` does not list (`removeTrack()` still removes for good a track with no element, from a drop, `loadFiles()`, `loadMidi()` or `addTrack(…, { undoable: true })`, that this arrangement's Undo took out, and refuses one of another arrangement) | None there (#994)                                                                                                                                                                                                    |
+| moves the elements with `moveBefore()`                                                                                   | As the moves above; `connectedMoveCallback` keeps the elements' state and announces their new place                                                                                                                                                                                                                                                                                                                                                                                                                      | As above                                                                                                                                                                                                             |
+| calls `editor.addTrack()` / `editor.addClip()`                                                                           | The track or clip enters the arrangement played; no element is created                                                                                                                                                                                                                                                                                                                                                                                                                                                   | None, as for an appended element (#994); with `{ undoable: true }` (a user's "Add track" button) one step (for `addClip()`, on a track that has entered)                                                             |
+| calls `loadFiles()` / `loadMidi()`, or the user drops files on the editor                                                | The call's tracks (no element) are queued together and enter together; the files load side by side                                                                                                                                                                                                                                                                                                                                                                                                                       | One step for all the call's tracks, or none with `{ undoable: false }` (content the page loads itself); a file that cannot be loaded, and an aborted call's tracks, are removed for good with no step                |
 
 The editor reads its children again when it is put back in the page (a `<daw-track>` or `<daw-clip>` removed meanwhile goes as the observer would have done) and shows the link states then.
 
@@ -1663,27 +1669,27 @@ The editor reads its children again when it is put back in the page (a `<daw-tra
 
 `<daw-annotation-track>` owns its annotations in a store; a `<daw-annotation>` child declares one. The elements are linked to an annotation by its id, and no attribute or text is ever written by the library.
 
-| State | When | Properties read (`annotationId`, `start`, `end`, `startTick`, `endTick`, `toAnnotationData()`) | A property set / attribute change / text change |
-|---|---|---|---|
-| **pending** | Not a direct child of a defined `<daw-annotation-track>`, or waiting to enter | The declaration | Changes the declaration: what it enters with |
-| **live** | It entered its track's store | The store | A request to the store: synchronous for the number attributes and properties, at the next flush for text and `id`; the attribute and text keep what the page wrote, and a refused value changes nothing |
-| **detached** | A direct child of a track that refused it (another element holds its id, or it would break a rule of the list; at entry or on a move) | The declaration | Changes the declaration only; one warning; `:state(detached)` |
+| State        | When                                                                                                                                  | Properties read (`annotationId`, `start`, `end`, `startTick`, `endTick`, `toAnnotationData()`) | A property set / attribute change / text change                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **pending**  | Not a direct child of a defined `<daw-annotation-track>`, or waiting to enter                                                         | The declaration                                                                                | Changes the declaration: what it enters with                                                                                                                                                            |
+| **live**     | It entered its track's store                                                                                                          | The store                                                                                      | A request to the store: synchronous for the number attributes and properties, at the next flush for text and `id`; the attribute and text keep what the page wrote, and a refused value changes nothing |
+| **detached** | A direct child of a track that refused it (another element holds its id, or it would break a rule of the list; at entry or on a move) | The declaration                                                                                | Changes the declaration only; one warning; `:state(detached)`                                                                                                                                           |
 
 A detached element does not enter by itself when the id becomes free: remove it and add it again. An element's reads flush the track first, so the page sees its own changes in the same task; a refusal (of an entry, an id or a number set) is final at the end of the task, not before.
 
-| The page… | Result |
-|---|---|
-| parses or appends a `<daw-annotation>` inside a track | It enters the store from its declaration, in time order; refused (detached, one warning) when another element of the track holds its id, or when it would break a rule of the list (another kind, an overlap, an end before its start) |
-| sets `start` / `end` / `startTick` / `endTick` on a live element, as an attribute or a property | A request, judged with the task's other sets: a read lands those that fit, the rest wait until the end of the task; a property set writes no attribute. When the sets together break a rule, each element's are judged in document order (again after a pass that let one land), and those that still break it at the end of the task change nothing, with a warning. In an editor the seconds of a tick-based annotation are derived from its ticks, so a set of them is refused with a warning (judged with the element's tick sets) |
-| changes a live element's text or `id` | A request: the text becomes the annotation's `lines`; an `id` change re-keys the annotation, and several re-keys of one task are judged together |
-| removes a live element | Its annotation leaves the store (a pending or detached element changes no store) |
-| moves a live element within its track | Nothing |
-| moves a live element into another `<daw-annotation-track>` | The annotation moves with the values its track holds; its waiting sets go along as sets, judged there (refused alone, or, when its times do not fit there and the sets make them fit at the end of the task, it enters with them); refused when the id is held there or the annotation, with its sets, would break a rule of that list: the annotation is dropped from the old track and the element is detached in the new one (a refused `<daw-clip>` move leaves the clip live) |
-| removes an element and puts it back in a later task | It enters from its declaration (a move inside one task keeps the edits) |
-| removes or reparents the `<daw-annotation-track>` | The track keeps its store and still sees its children change; its lane leaves and returns with it |
-| serialises the markup (`cloneNode`, `outerHTML`, `innerHTML`) | The declaration, not the edits: save from `track.annotations` |
-| drags an annotation edge, presses a boundary key, edits text in `<daw-annotation-list>` | The store changes, one write each; no element is written |
-| changes the `id` of an annotation of the track, removes or moves one out, or changes the tempo (`bpm` unless both tempo callbacks are set, `ppqn`, the callbacks) during an edge drag | The drag is cancelled, every touched edge put back (a rename applies first and the edges go back right after it; the end state is the same) |
+| The page…                                                                                                                                                                             | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| parses or appends a `<daw-annotation>` inside a track                                                                                                                                 | It enters the store from its declaration, in time order; refused (detached, one warning) when another element of the track holds its id, or when it would break a rule of the list (another kind, an overlap, an end before its start)                                                                                                                                                                                                                                                                                                 |
+| sets `start` / `end` / `startTick` / `endTick` on a live element, as an attribute or a property                                                                                       | A request, judged with the task's other sets: a read lands those that fit, the rest wait until the end of the task; a property set writes no attribute. When the sets together break a rule, each element's are judged in document order (again after a pass that let one land), and those that still break it at the end of the task change nothing, with a warning. In an editor the seconds of a tick-based annotation are derived from its ticks, so a set of them is refused with a warning (judged with the element's tick sets) |
+| changes a live element's text or `id`                                                                                                                                                 | A request: the text becomes the annotation's `lines`; an `id` change re-keys the annotation, and several re-keys of one task are judged together                                                                                                                                                                                                                                                                                                                                                                                       |
+| removes a live element                                                                                                                                                                | Its annotation leaves the store (a pending or detached element changes no store)                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| moves a live element within its track                                                                                                                                                 | Nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| moves a live element into another `<daw-annotation-track>`                                                                                                                            | The annotation moves with the values its track holds; its waiting sets go along as sets, judged there (refused alone, or, when its times do not fit there and the sets make them fit at the end of the task, it enters with them); refused when the id is held there or the annotation, with its sets, would break a rule of that list: the annotation is dropped from the old track and the element is detached in the new one (a refused `<daw-clip>` move leaves the clip live)                                                     |
+| removes an element and puts it back in a later task                                                                                                                                   | It enters from its declaration (a move inside one task keeps the edits)                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| removes or reparents the `<daw-annotation-track>`                                                                                                                                     | The track keeps its store and still sees its children change; its lane leaves and returns with it                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| serialises the markup (`cloneNode`, `outerHTML`, `innerHTML`)                                                                                                                         | The declaration, not the edits: save from `track.annotations`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| drags an annotation edge, presses a boundary key, edits text in `<daw-annotation-list>`                                                                                               | The store changes, one write each; no element is written                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| changes the `id` of an annotation of the track, removes or moves one out, or changes the tempo (`bpm` unless both tempo callbacks are set, `ppqn`, the callbacks) during an edge drag | The drag is cancelled, every touched edge put back (a rename applies first and the edges go back right after it; the end state is the same)                                                                                                                                                                                                                                                                                                                                                                                            |
 
 A page that rendered the attributes from its own copy of the store has two owners: render the attributes once and read the live values from the track. `daw-annotation-update` fires for any change of an annotation's live values, once per synchronous run of the page's changes (a microtask dispatches it, so sets across an `await` give two events) and not on entry.
 
@@ -1691,51 +1697,51 @@ A page that rendered the attributes from its own copy of the store has two owner
 
 `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and `<daw-pan-slider>` are linked to a track by id (`for`, or `trackId` + `editor`), not by their place, and keep no state of the track. Run in Chromium on 2026-11-29 (with these four; the four elements of #484, `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>` and `<daw-track-grip>`, share the same linking code, `TrackLinkedElement`, and were not run through every row):
 
-| Situation | Behaviour |
-|---|---|
+| Situation                                                                                                               | Behaviour                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The element is connected before its `<daw-track>` exists, or upgraded before `<daw-editor>` / `<daw-track>` are defined | Unlinked (`:state(unlinked)`), no warning; links when the track appears or the elements are defined (with `<daw-track>` defined and `<daw-editor>` not yet: draws the track's declaration, unavailable, until then) |
-| `for` names a defined element that is not a `<daw-track>` | Unlinked, one warning |
-| `for` names a `<daw-track>` in no `<daw-editor>` | Draws its declaration, unavailable; links when the track is put into an editor |
-| The `<daw-track>` is replaced by a new one with the same id, or moved to another editor | Follows it |
-| The `id` of the linked `<daw-track>` changes | Unlinked, or linked to the element that now has the id |
-| The track waits for the adapter | Draws the declaration; a change goes to it (what the track enters with) |
-| The track is removed, taken away by an Undo, or missing from a swapped-in arrangement | Unavailable, unlinked; available again with the restored mix when it is back. A `for` control follows the track it remembered when Undo brings it back with no element |
-| The `<daw-track>` moves within its editor, or the element moves (`moveBefore()`) | Still linked; a slider keeps its gesture |
-| The editor is disconnected | Draws the kept arrangement's mix; a change through one element is drawn by another (a `for` control through the track it remembered) |
-| A take records onto the track | Mute unavailable and drawn pressed |
-| A focused control becomes unavailable | It keeps focus (`aria-disabled`); a control in the editor's strip goes with the strip when its track is removed, and focus goes to `<body>` |
+| `for` names a defined element that is not a `<daw-track>`                                                               | Unlinked, one warning                                                                                                                                                                                               |
+| `for` names a `<daw-track>` in no `<daw-editor>`                                                                        | Draws its declaration, unavailable; links when the track is put into an editor                                                                                                                                      |
+| The `<daw-track>` is replaced by a new one with the same id, or moved to another editor                                 | Follows it                                                                                                                                                                                                          |
+| The `id` of the linked `<daw-track>` changes                                                                            | Unlinked, or linked to the element that now has the id                                                                                                                                                              |
+| The track waits for the adapter                                                                                         | Draws the declaration; a change goes to it (what the track enters with)                                                                                                                                             |
+| The track is removed, taken away by an Undo, or missing from a swapped-in arrangement                                   | Unavailable, unlinked; available again with the restored mix when it is back. A `for` control follows the track it remembered when Undo brings it back with no element                                              |
+| The `<daw-track>` moves within its editor, or the element moves (`moveBefore()`)                                        | Still linked; a slider keeps its gesture                                                                                                                                                                            |
+| The editor is disconnected                                                                                              | Draws the kept arrangement's mix; a change through one element is drawn by another (a `for` control through the track it remembered)                                                                                |
+| A take records onto the track                                                                                           | Mute unavailable and drawn pressed                                                                                                                                                                                  |
+| A focused control becomes unavailable                                                                                   | It keeps focus (`aria-disabled`); a control in the editor's strip goes with the strip when its track is removed, and focus goes to `<body>`                                                                         |
 
 ### `slot="controls"` content and nested controls (#484)
 
 A `<daw-track>`'s `slot="controls"` content is its row in the controls column while the track is live; the elements of #485 and #484 also link to the `<daw-track>` they are nested in. Run in Chromium by `e2e/dawcore-controls-slot.spec.ts` and `e2e/dawcore-controls-slot-moves.spec.ts` (the container query also in Firefox and WebKit, in a one-off run with a temporary config, 2026-11-30; the suite runs Chromium only); the warnings and the linking order by the unit tests `daw-track-nesting.test.ts` and `daw-editor-controls-rows.test.ts`.
 
-| Situation | Behaviour |
-|---|---|
-| The page adds a `slot="controls"` child to a live `<daw-track>` that is a direct child of the editor | The row switches from the strip to the content; two or more such children are drawn in DOM order |
-| The page removes the last one, or its `slot` attribute | The row goes back to the strip |
-| The track waits to enter (no adapter yet) | No row; the `<daw-track>` is in the editor's hidden slot and its content is not drawn until the track enters, then it is the row |
-| A `<daw-track>` whose content is drawn on the page, moved with `moveBefore()` into an editor where it waits | Not drawn and not hit at its old place (e2e: dawcore-controls-slot-moves.spec.ts) |
-| The `<daw-track>` is detached (a removal made through the arrangement) | No row; the `<daw-track>` is in the editor's hidden slot, its content not drawn |
-| A handed-in arrangement holds the track's id | The row is the strip; the `<daw-track>` is in the editor's hidden slot, its content not drawn |
-| The `<daw-track>` with content is not a direct child of the editor (inside a page element in it) | The strip; the wrapper, and so the content, is drawn below the rows; the editor warns once |
-| The `<daw-track>` is in no editor | The content is drawn where the element sits; the controls in it draw the declaration, unavailable |
-| The `<daw-track>` moves to another editor (`append`, `moveBefore()`), or the editor is reparented | The row moves with it (comes back with the editor); nested controls act on it there |
-| The page removes the `<daw-track>`, then Undo | The track comes back with no element: a strip row |
-| `editor.removeTrack(id)` or a remove button in the content | The element and the row go |
-| The content is removed during a drag of its own grip | The drag is cancelled: rows go back, nothing reorders |
-| Content other than `slot="controls"` inside the `<daw-track>` | Not drawn; a control there is linked by nesting and acts on the track |
-| A `slot` attribute on a direct child of the editor | Ignored: the child is drawn below the rows (e2e: dawcore-controls-slot.spec.ts) |
-| A comment among the editor's children | Skipped by the assignment; nothing thrown |
-| A focused element in a custom row when the row goes | Focus goes to `<body>` (e2e: dawcore-controls-slot.spec.ts) |
-| A nested control with `for`, or `trackId` + `editor` | Those win; nesting is not tried |
-| A nested control with `trackId` `''` or `undefined` | Linked by nesting |
-| A nested control with `trackId` and no `editor` | Unlinked; one warning |
-| A nested control with `editor` and no `trackId` | Linked when `editor` is the track's editor; else unlinked, one warning naming both editors |
-| `trackId` set and then `editor`, in one task | Linked by `trackId` + `editor`; no warning |
-| A nested control inside an app element's shadow root in the content | Linked (the search crosses shadow roots; it stops at a `<daw-editor>`) |
-| A `<daw-track-controls>` in the content, with no `trackId` and no `editor` | Its eight elements link by nesting; the page gives it `height: 100%` and sets `reorderable` |
-| A nested control while a handed-in arrangement holds the track's id | Acts on the handed-in track, as a `for` control (e2e: dawcore-controls-slot.spec.ts; the content is not drawn then, so only script reaches it) |
-| A control moved out of its `<daw-track>` | Unlinked (no `for`) |
+| Situation                                                                                                   | Behaviour                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| The page adds a `slot="controls"` child to a live `<daw-track>` that is a direct child of the editor        | The row switches from the strip to the content; two or more such children are drawn in DOM order                                               |
+| The page removes the last one, or its `slot` attribute                                                      | The row goes back to the strip                                                                                                                 |
+| The track waits to enter (no adapter yet)                                                                   | No row; the `<daw-track>` is in the editor's hidden slot and its content is not drawn until the track enters, then it is the row               |
+| A `<daw-track>` whose content is drawn on the page, moved with `moveBefore()` into an editor where it waits | Not drawn and not hit at its old place (e2e: dawcore-controls-slot-moves.spec.ts)                                                              |
+| The `<daw-track>` is detached (a removal made through the arrangement)                                      | No row; the `<daw-track>` is in the editor's hidden slot, its content not drawn                                                                |
+| A handed-in arrangement holds the track's id                                                                | The row is the strip; the `<daw-track>` is in the editor's hidden slot, its content not drawn                                                  |
+| The `<daw-track>` with content is not a direct child of the editor (inside a page element in it)            | The strip; the wrapper, and so the content, is drawn below the rows; the editor warns once                                                     |
+| The `<daw-track>` is in no editor                                                                           | The content is drawn where the element sits; the controls in it draw the declaration, unavailable                                              |
+| The `<daw-track>` moves to another editor (`append`, `moveBefore()`), or the editor is reparented           | The row moves with it (comes back with the editor); nested controls act on it there                                                            |
+| The page removes the `<daw-track>`, then Undo                                                               | The track comes back with no element: a strip row                                                                                              |
+| `editor.removeTrack(id)` or a remove button in the content                                                  | The element and the row go                                                                                                                     |
+| The content is removed during a drag of its own grip                                                        | The drag is cancelled: rows go back, nothing reorders                                                                                          |
+| Content other than `slot="controls"` inside the `<daw-track>`                                               | Not drawn; a control there is linked by nesting and acts on the track                                                                          |
+| A `slot` attribute on a direct child of the editor                                                          | Ignored: the child is drawn below the rows (e2e: dawcore-controls-slot.spec.ts)                                                                |
+| A comment among the editor's children                                                                       | Skipped by the assignment; nothing thrown                                                                                                      |
+| A focused element in a custom row when the row goes                                                         | Focus goes to `<body>` (e2e: dawcore-controls-slot.spec.ts)                                                                                    |
+| A nested control with `for`, or `trackId` + `editor`                                                        | Those win; nesting is not tried                                                                                                                |
+| A nested control with `trackId` `''` or `undefined`                                                         | Linked by nesting                                                                                                                              |
+| A nested control with `trackId` and no `editor`                                                             | Unlinked; one warning                                                                                                                          |
+| A nested control with `editor` and no `trackId`                                                             | Linked when `editor` is the track's editor; else unlinked, one warning naming both editors                                                     |
+| `trackId` set and then `editor`, in one task                                                                | Linked by `trackId` + `editor`; no warning                                                                                                     |
+| A nested control inside an app element's shadow root in the content                                         | Linked (the search crosses shadow roots; it stops at a `<daw-editor>`)                                                                         |
+| A `<daw-track-controls>` in the content, with no `trackId` and no `editor`                                  | Its eight elements link by nesting; the page gives it `height: 100%` and sets `reorderable`                                                    |
+| A nested control while a handed-in arrangement holds the track's id                                         | Acts on the handed-in track, as a `for` control (e2e: dawcore-controls-slot.spec.ts; the content is not drawn then, so only script reaches it) |
+| A control moved out of its `<daw-track>`                                                                    | Unlinked (no `for`)                                                                                                                            |
 
 ## Programmatic Track Mutation
 
@@ -1927,7 +1933,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 ## Accessibility
 
-> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a status role, and `<daw-time-format>` has an accessible label. Epic #456 tracks the remaining work, including editor and track semantics, live announcements, and keyboard track navigation.
+> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a timer role, and `<daw-time-format>` has an accessible label. Epic #456 tracks the remaining work, including editor and track semantics, live announcements, and keyboard track navigation.
 
 ### ARIA Roles & Semantics
 
@@ -1976,9 +1982,8 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 **`<daw-time-display>`:**
 
-- `role="status"`
+- `role="timer"` — not live: not announced every frame; screen reader users query on demand (the React editor's `AudioPosition` is the same)
 - `aria-label="Playback time"`
-- `aria-live="off"` — not announced every frame; screen reader users query on demand
 
 **`<daw-vu-meter>`:**
 
@@ -2002,9 +2007,11 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 **`<daw-annotation-track>` / `<daw-annotation>`:**
 
-- Track: `role="list"`, annotations: `role="listitem"`
-- `aria-label` from text content and time range (e.g., "First line, 0.0 to 2.5 seconds")
-- Selection state: not `aria-selected`, which WAI-ARIA does not allow on `role="listitem"`; #723 decided the selectable annotation widget, and its roles are left to that widget's design
+- Lane: `role="listbox"` with `aria-orientation="horizontal"`, named by the track's `name` (else `Annotations`); boxes: `role="option"` with `aria-selected`, roving tabindex
+- A box's `aria-label` is the label it shows (`box-label`) and its time range (core's `annotationBoxName`: `First line 0:00.000–0:02.500`; the range alone for an empty label)
+- `<daw-annotation-list>`: `role="grid"`, one `role="row"` per annotation holding one `role="gridcell"` (the Tab stop, `aria-selected`); the text field leaves the Tab order until F2
+- The edge handles have no role and no Tab stop: the boundary keys are their keyboard way
+- A focused box or cell has an outline ring (forced colours: core's `FORCED_SYSTEM_COLORS.focusRing`)
 - `aria-current="true"` on the lane box and on the `<daw-annotation-list>` row of the annotation the playhead is in while playing (the elements that carry the `playing` class); kept on pause, removed on stop. The selection and the playing annotation are separate: playback never changes `activeAnnotationId`
 
 ### Keyboard Navigation
@@ -2019,7 +2026,7 @@ Arrow keys navigate between tracks when the editor has focus. Standard Tab order
 | `Shift+Tab` | Move focus backwards                                             |
 | `Enter`     | Select focused track                                             |
 
-**Note:** `Space` is reserved for play/pause (via `<daw-keyboard-shortcuts playback>`), not track selection. ArrowUp/Down for track navigation only applies when no `<daw-annotation-track keyboard-controls>` has an active selection — annotation shortcuts take priority per the [Keyboard Shortcuts](#keyboard-shortcuts) priority rule.
+**Note:** `Space` is reserved for play/pause (via `<daw-keyboard-shortcuts playback>`), not track selection. ArrowUp/Down for track navigation would not apply while focus is in an annotation lane or list: there the arrows are annotation keys (#723).
 
 **Focus order within a track:**
 
@@ -2392,13 +2399,13 @@ export class AppModule {}
 
 ### Framework Compatibility
 
-| Framework  | Properties       | Custom Events        | Config Needed            | Extra Types                       |
-| ---------- | ---------------- | -------------------- | ------------------------ | --------------------------------- |
-| Vanilla JS | `.property =`    | `addEventListener()` | None                     | None                              |
-| React 19+  | Native           | `ondaw-ready`        | None                     | JSX `IntrinsicElements` (#486)    |
-| Vue 3      | `:prop` binding  | `@event`             | `isCustomElement`        | Optional Volar types              |
-| Svelte     | `prop={value}`   | `on:event`           | None                     | None                              |
-| Angular    | `[prop]` binding | `(event)`            | `CUSTOM_ELEMENTS_SCHEMA` | None                              |
+| Framework  | Properties       | Custom Events        | Config Needed            | Extra Types                    |
+| ---------- | ---------------- | -------------------- | ------------------------ | ------------------------------ |
+| Vanilla JS | `.property =`    | `addEventListener()` | None                     | None                           |
+| React 19+  | Native           | `ondaw-ready`        | None                     | JSX `IntrinsicElements` (#486) |
+| Vue 3      | `:prop` binding  | `@event`             | `isCustomElement`        | Optional Volar types           |
+| Svelte     | `prop={value}`   | `on:event`           | None                     | None                           |
+| Angular    | `[prop]` binding | `(event)`            | `CUSTOM_ELEMENTS_SCHEMA` | None                           |
 
 ---
 
@@ -2504,29 +2511,29 @@ Storybook was dropped from the plan (decision 2026-06-11).
 
 The React packages are **not** being replaced — both surfaces coexist (see Package Landscape). This table maps React APIs to their Web Components equivalents for consumers moving between them:
 
-| React (`@waveform-playlist/*`)                     | Web Components (`@dawcore/*`)                                                 |
-| -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `@waveform-playlist/browser` (React)               | `@dawcore/components` (Web Components)                                        |
-| `@waveform-playlist/ui-components` (React)         | Merged into `@dawcore/components`                                             |
-| `WebAudioProvider` (React context)         | `<daw-editor>` element                                                        |
-| `usePlaybackControls()`, `useEditorControls()`     | `element.play()`, `element.stop()`, etc.                                      |
-| `useIsPlaying()`                                   | `element.isPlaying`                                                           |
-| `useSelection()`                                   | `element.selection`                                                           |
-| `useCurrentTime()`                                 | `element.currentTime`                                                         |
-| `useTimeline()`                            | `element.tracks`, `element.duration`, etc.                                    |
-| `usePlaybackRefs()` (frame callbacks)              | `daw-timeupdate` event                                                        |
-| `arrangement.subscribe()` / `useArrangementTracks()` | `editor.arrangement.subscribe()`                                              |
-| styled-components theme                            | CSS custom properties                                                         |
-| `@dnd-kit/react`                                   | native pointer events (no `@dnd-kit/dom`, see Drag & Drop)                    |
-| `useDynamicEffects()` / `useTrackDynamicEffects()` | `editor.addEffect()` / `track.addEffect()` (imperative)                       |
-| `SpectrogramProvider` (React context)              | `render-mode="spectrogram"` attribute + `spectrogramConfig` property          |
-| `loadMidiTracks()` function                        | `editor.loadMidi()` method                                                    |
-| `<KeyboardShortcuts>` (React component)            | `<daw-keyboard-shortcuts>` element                                            |
-| `useAnnotationKeyboardControls()` hook             | `<daw-annotation-track keyboard-controls>` attribute                          |
-| `arrangement.addTrack(audioTrack({ src: file }), { undoable: true })`  | `editor.loadFiles()` method + `file-drop` attribute                           |
-| `useUndoRedo()` hook                               | `editor.undo()` / `editor.redo()`, `editor.canUndo` / `canRedo` + `<daw-undo-button>` / `<daw-redo-button>` (not implemented, #466) |
-| `MediaElementProvider` (React context)     | `<daw-player>` element                                                        |
-| `usePlaybackControls()` under that provider        | `player.play()`, `player.pause()`, etc.                                       |
+| React (`@waveform-playlist/*`)                                        | Web Components (`@dawcore/*`)                                                                                                       |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `@waveform-playlist/browser` (React)                                  | `@dawcore/components` (Web Components)                                                                                              |
+| `@waveform-playlist/ui-components` (React)                            | Merged into `@dawcore/components`                                                                                                   |
+| `WebAudioProvider` (React context)                                    | `<daw-editor>` element                                                                                                              |
+| `usePlaybackControls()`, `useEditorControls()`                        | `element.play()`, `element.stop()`, etc.                                                                                            |
+| `useIsPlaying()`                                                      | `element.isPlaying`                                                                                                                 |
+| `useSelection()`                                                      | `element.selection`                                                                                                                 |
+| `useCurrentTime()`                                                    | `element.currentTime`                                                                                                               |
+| `useTimeline()`                                                       | `element.tracks`, `element.duration`, etc.                                                                                          |
+| `usePlaybackRefs()` (frame callbacks)                                 | `daw-timeupdate` event                                                                                                              |
+| `arrangement.subscribe()` / `useArrangementTracks()`                  | `editor.arrangement.subscribe()`                                                                                                    |
+| styled-components theme                                               | CSS custom properties                                                                                                               |
+| `@dnd-kit/react`                                                      | native pointer events (no `@dnd-kit/dom`, see Drag & Drop)                                                                          |
+| `useDynamicEffects()` / `useTrackDynamicEffects()`                    | `editor.addEffect()` / `track.addEffect()` (imperative)                                                                             |
+| `SpectrogramProvider` (React context)                                 | `render-mode="spectrogram"` attribute + `spectrogramConfig` property                                                                |
+| `loadMidiTracks()` function                                           | `editor.loadMidi()` method                                                                                                          |
+| `<KeyboardShortcuts>` (React component)                               | `<daw-keyboard-shortcuts>` element                                                                                                  |
+| `useAnnotationKeyboardControls()` hook                                | the lane and `<daw-annotation-list>` handle their own keys                                                                          |
+| `arrangement.addTrack(audioTrack({ src: file }), { undoable: true })` | `editor.loadFiles()` method + `file-drop` attribute                                                                                 |
+| `useUndoRedo()` hook                                                  | `editor.undo()` / `editor.redo()`, `editor.canUndo` / `canRedo` + `<daw-undo-button>` / `<daw-redo-button>` (not implemented, #466) |
+| `MediaElementProvider` (React context)                                | `<daw-player>` element                                                                                                              |
+| `usePlaybackControls()` under that provider                           | `player.play()`, `player.pause()`, etc.                                                                                             |
 
 React 19+ users consume `@dawcore/components` directly in JSX — no wrapper package needed. React 18 is not supported.
 

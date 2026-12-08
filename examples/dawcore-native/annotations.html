@@ -27,12 +27,12 @@
   </style>
 </head>
 <body>
-  <h1>dawcore — annotations (dual view, keyboard controls)</h1>
+  <h1>dawcore — annotations (dual view, keyboard widgets)</h1>
 
   <script type="module">import '@dawcore/components';</script>
 
   <daw-editor id="editor" samples-per-pixel="1024" wave-height="100" timescale>
-    <daw-annotation-track id="sections" editable link-endpoints keyboard-controls>
+    <daw-annotation-track id="sections" editable link-endpoints>
       <daw-annotation start="0" end="4">Intro</daw-annotation>
       <daw-annotation start="4" end="12">Verse 1</daw-annotation>
       <daw-annotation start="12" end="20">Chorus</daw-annotation>
@@ -52,9 +52,10 @@
   <daw-annotation-list for="sections"></daw-annotation-list>
 
   <p class="hint">
-    Click a box or list row to select + seek. Arrows navigate, Enter plays the
-    selection, [ ] / { } nudge boundaries ±10ms, Escape stops playback, and deselects
-    when stopped. Drag box edges to resize; text in the list is editable.
+    Click a box or list row to select + seek, or Tab to the lane or the list.
+    There, arrows navigate, Enter plays, [ ] / { } nudge boundaries ±10ms, and
+    Escape stops playback, then deselects when stopped. F2 on a list row edits its
+    text (Enter or Escape returns to the row). Drag box edges to resize.
   </p>
 
   <script type="module">

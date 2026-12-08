@@ -12,11 +12,13 @@ A lightweight, HTMLMediaElement-based playout engine for waveform-playlist with 
 ## When to Use
 
 Use `MediaElementPlayout` when you need:
+
 - Playback speed control for language learning, podcasts, etc.
 - Single-track playback with minimal overhead
 - Quick load times with pre-computed peaks
 
 Use `TonePlayout` from `@waveform-playlist/playout` when you need:
+
 - Multi-track mixing and editing
 - Clip-level effects and fades
 - Precise sample-accurate timing
@@ -46,17 +48,17 @@ const playout = new MediaElementPlayout({
 
 // Add a track
 playout.addTrack({
-  source: '/audio/podcast.mp3',  // URL or Blob URL
+  source: '/audio/podcast.mp3', // URL or Blob URL
   peaks: peaks,
   name: 'Podcast Episode 1',
 });
 
 // Control playback
-playout.play(0);           // Play from beginning
-playout.setPlaybackRate(0.75);  // Slow down to 75% speed (pitch preserved)
+playout.play(0); // Play from beginning
+playout.setPlaybackRate(0.75); // Slow down to 75% speed (pitch preserved)
 playout.pause();
-playout.seekTo(30);        // Seek to 30 seconds
-playout.resume();          // Resume from the current position (does NOT reset to 0)
+playout.seekTo(30); // Seek to 30 seconds
+playout.resume(); // Resume from the current position (does NOT reset to 0)
 
 // Clean up
 playout.dispose();
@@ -68,24 +70,24 @@ playout.dispose();
 
 ```typescript
 interface MediaElementPlayoutOptions {
-  masterVolume?: number;  // 0.0 to 1.0 (default: 1.0)
-  playbackRate?: number;  // 0.25 to 4.0 (default: 1.0)
+  masterVolume?: number; // 0.0 to 1.0 (default: 1.0)
+  playbackRate?: number; // 0.25 to 4.0 (default: 1.0)
 }
 
 class MediaElementPlayout {
   // Lifecycle
-  init(): Promise<void>;  // No-op for media element
+  init(): Promise<void>; // No-op for media element
   dispose(): void;
 
   // Track management
   addTrack(options: MediaElementTrackOptions): MediaElementTrack;
-  setSource(options: MediaElementTrackOptions): MediaElementTrack;  // silent in-place replace
+  setSource(options: MediaElementTrackOptions): MediaElementTrack; // silent in-place replace
   removeTrack(trackId: string): void;
   getTrack(trackId: string): MediaElementTrack | undefined;
 
   // Playback
   play(when?: number, offset?: number, duration?: number): void;
-  resume(): void;            // resume from current position (no reset to 0)
+  resume(): void; // resume from current position (no reset to 0)
   pause(): void;
   stop(): void;
   seekTo(time: number): void;
@@ -93,11 +95,14 @@ class MediaElementPlayout {
 
   // Lifecycle events (typed via MediaElementTrackEvents)
   on<K extends keyof MediaElementTrackEvents>(event: K, listener: MediaElementTrackEvents[K]): void;
-  off<K extends keyof MediaElementTrackEvents>(event: K, listener: MediaElementTrackEvents[K]): void;
+  off<K extends keyof MediaElementTrackEvents>(
+    event: K,
+    listener: MediaElementTrackEvents[K]
+  ): void;
 
   // Volume & Rate
   setMasterVolume(volume: number): void;
-  setPlaybackRate(rate: number): void;  // 0.25 to 4.0, pitch preserved
+  setPlaybackRate(rate: number): void; // 0.25 to 4.0, pitch preserved
 
   // State
   readonly isPlaying: boolean;
@@ -110,8 +115,8 @@ class MediaElementPlayout {
 
 ```typescript
 interface MediaElementTrackOptions {
-  source: string | HTMLAudioElement;  // URL or audio element
-  peaks?: WaveformDataObject;         // Pre-computed peaks (optional — omit for scrubber-only / headless players)
+  source: string | HTMLAudioElement; // URL or audio element
+  peaks?: WaveformDataObject; // Pre-computed peaks (optional — omit for scrubber-only / headless players)
   id?: string;
   name?: string;
   volume?: number;
@@ -158,6 +163,7 @@ audiowaveform -i audio.mp3 -o peaks.dat -b 16
 ## Browser Support
 
 Pitch-preserving playback rate is supported in:
+
 - Chrome 77+
 - Firefox 20+
 - Safari 14.1+

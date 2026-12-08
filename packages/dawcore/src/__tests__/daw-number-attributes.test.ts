@@ -60,13 +60,13 @@ const invalidWarnings = (warn: ReturnType<typeof silence>): string[] =>
 
 /** [tag, attribute, property, default, a valid text, what it means] */
 const DRAWN: Array<[string, string, string, number, string, number]> = [
-  ['daw-editor', 'wave-height', 'waveHeight', 128, '64px', 64],
+  ['daw-editor', 'wave-height', 'waveHeight', 80, '64px', 64],
   ['daw-editor', 'bar-width', 'barWidth', 1, '2.5', 2.5],
   ['daw-editor', 'bar-gap', 'barGap', 0, '1e0', 1],
   ['daw-editor', 'clip-header-height', 'clipHeaderHeight', 20, '24.9', 24],
   ['daw-editor', 'samples-per-pixel', 'samplesPerPixel', 1024, '512 spp', 512],
   ['daw-editor', 'ticks-per-pixel', 'ticksPerPixel', 24, '48', 48],
-  ['daw-player', 'wave-height', 'waveHeight', 128, '64', 64],
+  ['daw-player', 'wave-height', 'waveHeight', 80, '64', 64],
   ['daw-player', 'bar-width', 'barWidth', 1, '3px', 3],
   ['daw-player', 'bar-gap', 'barGap', 0, '.5', 0.5],
   ['daw-piano-roll', 'samples-per-pixel', 'samplesPerPixel', 1024, '512', 512],
@@ -117,6 +117,25 @@ describe.each(DRAWN)(
       await el.updateComplete;
       expect(el[property]).toBe(fallback);
       expect(el.hasAttribute(attribute)).toBe(false);
+    });
+  }
+);
+
+// Core's rules (#1161): 0 and Infinity cannot be drawn, as React's <WaveformViewOptions> refuses them.
+describe.each([
+  ['daw-editor', 'bar-width', 'barWidth', 1, ['0', 'Infinity', '1e400']],
+  ['daw-player', 'bar-width', 'barWidth', 1, ['0', 'Infinity', '1e400']],
+  ['daw-editor', 'bar-gap', 'barGap', 0, ['-0.5', 'Infinity', '1e400']],
+  ['daw-editor', 'wave-height', 'waveHeight', 80, ['0', '2147483648']],
+] as const)(
+  '<%s %s> refuses what core cannot draw',
+  (tag, attribute, property, fallback, texts) => {
+    it.each(texts)('%s draws the default', async (text) => {
+      silence();
+      const el = make(tag);
+      el.setAttribute(attribute, text);
+      await el.updateComplete;
+      expect(el[property]).toBe(fallback);
     });
   }
 );

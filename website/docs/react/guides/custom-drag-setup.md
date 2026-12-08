@@ -1,6 +1,6 @@
 ---
 sidebar_position: 13
-description: "Advanced: manually configure DragDropProvider with custom sensors, modifiers, and drag handlers for clip interactions"
+description: 'Advanced: manually configure DragDropProvider with custom sensors, modifiers, and drag handlers for clip interactions'
 ---
 
 # Custom Drag Setup
@@ -26,16 +26,16 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import type { Modifiers } from '@dnd-kit/abstract'; // The type of a modifier list
 import {
-  useAudioSettings,      // sampleRate: what a pixel is in seconds
+  useAudioSettings, // sampleRate: what a pixel is in seconds
   useZoom,
-  useTimeline,  // The loaded tracks, to select the dragged clip's track
+  useTimeline, // The loaded tracks, to select the dragged clip's track
   useArrangement, // The arrangement's tracks, for the collision modifier
   useEditorControls,
   useClipDragHandlers,
   useDragSensors,
   ClipCollisionModifier,
-  SnapToGridModifier,     // Only if using snap-to-grid
-  useSnapFunction,        // The built-in snap of a SnapTo value
+  SnapToGridModifier, // Only if using snap-to-grid
+  useSnapFunction, // The built-in snap of a SnapTo value
   ClipInteractionOptions, // Tells the clips they can be dragged and trimmed
   WaveformEditor,
 } from '@waveform-playlist/browser';
@@ -57,11 +57,7 @@ function PlaylistWithDrag() {
   const sensors = useDragSensors();
 
   // Get drag event handlers for clip move and boundary trim
-  const {
-    onDragStart: handleDragStart,
-    onDragMove,
-    onDragEnd,
-  } = useClipDragHandlers();
+  const { onDragStart: handleDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
 
   // Auto-select track when dragging starts
   const onDragStart = (event) => {
@@ -214,10 +210,10 @@ The order of modifiers matters:
 
 There are two separate snap mechanisms:
 
-| Mechanism | What it snaps | Where configured |
-|-----------|--------------|-----------------|
-| **`SnapToGridModifier`** | Clip **moves** (whole clip dragging) | `modifiers` array on `DragDropProvider` |
-| **`snapSamplePosition`** | Boundary **trims** (adjusting clip edges) | `useClipDragHandlers()` option |
+| Mechanism                | What it snaps                             | Where configured                        |
+| ------------------------ | ----------------------------------------- | --------------------------------------- |
+| **`SnapToGridModifier`** | Clip **moves** (whole clip dragging)      | `modifiers` array on `DragDropProvider` |
+| **`snapSamplePosition`** | Boundary **trims** (adjusting clip edges) | `useClipDragHandlers()` option          |
 
 Both snap the **absolute position** to the grid, not the drag delta. This means an off-grid clip will snap to the nearest grid line when moved. Give both the same function, and moves and trims land on the same grid.
 
@@ -270,11 +266,11 @@ The [Custom Drag Setup example](/examples/custom-drag-setup) runs this setup, wi
 
 Clips read two options from context: whether they can be dragged and trimmed, and whether their trim handles are widened for touch (24px instead of 8px). `Waveform` takes neither as a prop. `ClipInteractionProvider` sets both for you; with your own `DragDropProvider`, `ClipInteractionOptions` is how you set them. A third, `snap`, is read by a `ClipInteractionProvider` below it, not by the clips: with your own `DragDropProvider` you wire the snap yourself (above).
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `enabled` | `boolean` | inherited, `false` at the top | Clips below can be dragged and trimmed. Without it they show no trim handles and their headers do not drag |
-| `touchOptimized` | `boolean` | inherited, `false` at the top | Clips below get 24px trim handles |
-| `snap` | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own |
+| Prop             | Type                     | Default                       | Description                                                                                                |
+| ---------------- | ------------------------ | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `enabled`        | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed. Without it they show no trim handles and their headers do not drag |
+| `touchOptimized` | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles                                                                          |
+| `snap`           | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own                           |
 
 A prop you leave out keeps the value from the nearest `ClipInteractionOptions` or `ClipInteractionProvider` above, so it can also be nested to change one option for part of the tree. `ClipInteractionProvider` follows the same rule for its own `touchOptimized` (left out, it takes the value from above for its sensors and for the handles) and for its own `snap`.
 
@@ -291,42 +287,42 @@ A prop you leave out keeps the value from the nearest `ClipInteractionOptions` o
 
 ### `useDragSensors(options?)`
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `touchOptimized` | `boolean` | `false` | Enable 250ms touch delay |
-| `touchDelay` | `number` | `250` | Delay in ms for touch activation |
-| `touchTolerance` | `number` | `5` | Pixel tolerance during touch delay |
+| Option           | Type      | Default | Description                        |
+| ---------------- | --------- | ------- | ---------------------------------- |
+| `touchOptimized` | `boolean` | `false` | Enable 250ms touch delay           |
+| `touchDelay`     | `number`  | `250`   | Delay in ms for touch activation   |
+| `touchTolerance` | `number`  | `5`     | Pixel tolerance during touch delay |
 
 ### `useSnapFunction(snap)`
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `snap` | `SnapTo \| SnapFunction \| null \| undefined` | A snap value, or a function (returned as it is). `null` and `undefined` give no snap, without a warning |
+| Parameter | Type                                          | Description                                                                                             |
+| --------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `snap`    | `SnapTo \| SnapFunction \| null \| undefined` | A snap value, or a function (returned as it is). `null` and `undefined` give no snap, without a warning |
 
 Returns `SnapFunction | undefined`. It works under `WebAudioProvider` and `MediaElementProvider`, and throws outside a provider.
 
 ### `useClipDragHandlers(options?)`
 
-| Option | Type | Required | Description |
-|--------|------|----------|-------------|
-| `snapSamplePosition` | `(sample: number) => number` | No | Snap function for boundary trims |
+| Option               | Type                         | Required | Description                      |
+| -------------------- | ---------------------------- | -------- | -------------------------------- |
+| `snapSamplePosition` | `(sample: number) => number` | No       | Snap function for boundary trims |
 
 The tracks, the engine and the zoom level are not options: the hook works on the arrangement of the nearest `WebAudioProvider` (`useArrangement()`) at its zoom level (`useZoom()`) and throws outside one and under `MediaElementProvider`. It commits the clip and track picked up at drag start, by their ids (so a reorder or a clip arriving earlier in the row during the drag does not move another clip); a move whose clip is no longer in that track at the drop is dropped with a console warning. The draggable ids are `clip/<trackId>/<clipId>` for the move and `clip-boundary-left/<trackId>/<clipId>`, `clip-boundary-right/<trackId>/<clipId>` for the trim handles; the drag data keeps `clipId`, `trackIndex` and `clipIndex`, and carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws. The hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by `trackId`, and by `trackIndex` only for data that has none. Each move of a trim handle is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only; the release makes one `arrangement.trimClip()`. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. See [`useClipDragHandlers` and `useClipSplitting` read the arrangement from the provider](/docs/react/upgrading#useclipdraghandlers-and-useclipsplitting-read-the-arrangement-from-the-provider).
 
 ### `ClipCollisionModifier.configure(options)`
 
-| Option | Type | Description |
-|--------|------|-------------|
-| `tracks` | `readonly ArrangementTrack[] \| (() => readonly ArrangementTrack[])` | The tracks to collide with, or a function returning them (keeps the configured modifier stable while tracks change). Pass the arrangement's, `() => arrangement.getTracks()`: clips still loading are neighbours as they are for `moveClip`. `useTimeline().tracks` (loaded clips only) is accepted too |
-| `samplesPerPixel` | `number` | Current zoom level |
-| `sampleRate` | `number` | The provider's sample rate (`useAudioSettings().sampleRate`). Required: clip times are seconds, and a pixel is `samplesPerPixel / sampleRate` seconds. Without it the modifier leaves the drag unconstrained and warns once |
+| Option            | Type                                                                 | Description                                                                                                                                                                                                                                                                                             |
+| ----------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tracks`          | `readonly ArrangementTrack[] \| (() => readonly ArrangementTrack[])` | The tracks to collide with, or a function returning them (keeps the configured modifier stable while tracks change). Pass the arrangement's, `() => arrangement.getTracks()`: clips still loading are neighbours as they are for `moveClip`. `useTimeline().tracks` (loaded clips only) is accepted too |
+| `samplesPerPixel` | `number`                                                             | Current zoom level                                                                                                                                                                                                                                                                                      |
+| `sampleRate`      | `number`                                                             | The provider's sample rate (`useAudioSettings().sampleRate`). Required: clip times are seconds, and a pixel is `samplesPerPixel / sampleRate` seconds. Without it the modifier leaves the drag unconstrained and warns once                                                                             |
 
 ### `SnapToGridModifier.configure(options)`
 
-| Option | Type | Description |
-|--------|------|-------------|
-| `snap` | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. Keep its identity stable |
-| `samplesPerPixel` | `number` | Current zoom level |
+| Option            | Type                                 | Description                                                                                                                                                        |
+| ----------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `snap`            | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. Keep its identity stable |
+| `samplesPerPixel` | `number`                             | Current zoom level                                                                                                                                                 |
 
 ## See Also
 

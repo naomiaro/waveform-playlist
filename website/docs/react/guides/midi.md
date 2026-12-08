@@ -1,6 +1,6 @@
 ---
 sidebar_position: 10
-description: "Load MIDI files for piano roll visualization with SoundFont or synthesized playback"
+description: 'Load MIDI files for piano roll visualization with SoundFont or synthesized playback'
 ---
 
 # MIDI Playback
@@ -91,7 +91,7 @@ const tracks = await loadMidiTracks(file, { signal: controller.signal });
 tracks.forEach((track) => arrangement.addTrack(track));
 ```
 
-The other options are `flatten` (merge all MIDI tracks of the file into one), `start` (seconds, 0 or more) and `duration` (seconds, above 0), and `name`, which names the track and its clip only when the file yields exactly one track (several tracks keep their own MIDI names). A `start` or `duration` outside its range rejects before anything is fetched or read: a `TypeError` for a value that is not a finite number (a numeric string such as `'2'` included), a `RangeError` for a number out of range; `undefined` and `null` are a `start` or `duration` that was not given. An aborted `signal` rejects with the signal's reason. A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`), and data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+The other options are `flatten` (merge all MIDI tracks of the file into one), `start` (seconds, 0 or more) and `duration` (seconds, above 0), and `name`, which names the track and its clip only when the file yields exactly one track (several tracks keep their own MIDI names). A `start` or `duration` outside its range rejects before anything is fetched or read: a `TypeError` for a value that is not a finite number (a numeric string such as `'2'` included), a `RangeError` for a number out of range; `undefined` and `null` are a `start` or `duration` that was not given. An aborted `signal` rejects with the signal's reason. A URL that receives no data for 30 seconds (no response yet, or no new bytes) rejects with an `Error` whose `name` is `'TimeoutError'`; `stallTimeout` sets that time in milliseconds (`Infinity` for no limit), and a download that keeps arriving is never cut off. A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string or credentials, and data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
 
 ### MIDI Tracks
 
@@ -156,20 +156,19 @@ import { SoundFontCache } from '@waveform-playlist/playout';
 const cache = await SoundFontCache.fromUrl('/soundfonts/piano.sf2');
 
 // Pass to provider — MIDI tracks automatically use the SoundFont samples
-<WebAudioProvider
-  arrangement={arrangement}
-  soundFontCache={cache}
->
+<WebAudioProvider arrangement={arrangement} soundFontCache={cache}>
   <Waveform />
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 Without a `soundFontCache`, MIDI tracks fall back to Tone.js PolySynth synthesis. SoundFont playback uses the `midiProgram` field on each clip to select the correct instrument samples.
 
+`fromUrl(url, { context, signal, stallTimeout })` and `cache.load(url, { signal, stallTimeout })` reject when the file cannot be read: an `Error` whose `name` is `'TimeoutError'` when it receives no data for 30 seconds (`stallTimeout` changes the time, `Infinity` for no limit), `Failed to fetch <url>: <status>` for a response that is not ok, an `Error` whose message is `Failed to fetch <url>` for a network failure or a refused cross-origin request (not `fetch`'s bare `TypeError`), `Failed to parse SoundFont <url>: …` for a file that is not a SoundFont, and the signal's reason on an abort. A signal passed as `load`'s second argument, `load(url, signal)`, rejects with a `TypeError`: it goes in the options. A `load` that fails keeps the font the cache had.
+
 #### Loading the SoundFont late
 
 The SoundFont decision is made per-track when tracks are set up. If the `.sf2`
-file finishes downloading *after* the playlist mounted, just pass the cache to
+file finishes downloading _after_ the playlist mounted, just pass the cache to
 the provider when it's ready — the provider forwards it to the live adapter,
 which upgrades MIDI tracks from PolySynth to samples in place:
 
@@ -184,7 +183,7 @@ useEffect(() => {
     });
 }, []);
 
-<WebAudioProvider soundFontCache={cache} arrangement={arrangement} />
+<WebAudioProvider soundFontCache={cache} arrangement={arrangement} />;
 ```
 
 With `fromUrl` an unloaded cache never reaches your state. The provider reacts to the
@@ -219,7 +218,8 @@ function useMixedArrangement() {
       .then((tracks) => tracks.forEach((track) => arrangement.addTrack(track)))
       .catch((err: unknown) => {
         // An abort (unmount, StrictMode's first run) is not an error
-        if (!controller.signal.aborted) setMidiError(err instanceof Error ? err.message : String(err));
+        if (!controller.signal.aborted)
+          setMidiError(err instanceof Error ? err.message : String(err));
       });
     return () => controller.abort();
   }, [arrangement]);
@@ -272,6 +272,7 @@ editor.loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiL
 interface MidiLoadOptions {
   startTime?: number;       // Timeline position in seconds (default 0)
   signal?: AbortSignal;     // Cancels the fetch, the parse and the tracks waiting to enter — see "AbortSignal Scope" below
+  stallTimeout?: number;    // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit). A File is not timed
   undoable?: boolean;       // Left out: the call is one undo step for all its tracks (a user's load). false: no step, for content the page loads itself
 }
 
@@ -315,6 +316,8 @@ try {
 }
 ```
 
+A URL source that receives no data for 30 seconds (no response yet, or no new bytes) fails the call with an `Error` whose `name` is `'TimeoutError'`, and the call adds no tracks. `options.stallTimeout` sets the time in milliseconds (`Infinity` for no limit).
+
 ### Install Hint
 
 If `@dawcore/midi` isn't installed, `loadMidi` rejects with a friendly install hint (and `console.warn`s the original module-resolution error so debugging isn't blocked when the failure is something other than "not installed" — broken exports map, 404 chunk, CSP block, etc.).
@@ -330,9 +333,9 @@ const response = await fetch('/music/song.mid');
 const buffer = await response.arrayBuffer();
 const parsed = parseMidiFile(buffer);
 
-console.log(parsed.name);           // Song name
-console.log(parsed.bpm);            // Tempo (first tempo only for multi-tempo files)
-console.log(parsed.tracks.length);  // Number of tracks
+console.log(parsed.name); // Song name
+console.log(parsed.bpm); // Tempo (first tempo only for multi-tempo files)
+console.log(parsed.tracks.length); // Number of tracks
 
 for (const track of parsed.tracks) {
   console.log(track.name, track.notes.length, 'notes');
@@ -345,7 +348,11 @@ There's also `parseMidiUrl` for a fetch+parse convenience:
 import { parseMidiUrl } from '@dawcore/midi';
 
 const parsed = await parseMidiUrl('/music/song.mid');
+// Its options: the parse's flatten, the fetch's signal and stallTimeout
+const merged = await parseMidiUrl('/music/song.mid', { flatten: true, signal: controller.signal });
 ```
+
+The fetch fails as `loadMidiTracks`' does: no data for 30 seconds (or `stallTimeout`) rejects with an `Error` whose `name` is `'TimeoutError'`, a response that is not ok with `Failed to fetch <url>: <status>`, and a network failure or a refused cross-origin request with an `Error` whose message is `Failed to fetch <url>` (not `fetch`'s bare `TypeError`). The signal goes in the options: `parseMidiUrl(url, signal)` rejects with a `TypeError`, and a third argument is ignored.
 
 ## Track Naming
 

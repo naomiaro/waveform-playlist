@@ -5,6 +5,7 @@ Paid cloud service that generates pre-computed waveform peak data from audio fil
 ## Problem
 
 Decoding audio and computing peaks client-side is:
+
 - Slow on mobile devices and low-end hardware
 - Blocking — ties up the main thread or requires Web Workers
 - Wasteful — every user decodes the same file independently
@@ -47,6 +48,7 @@ format: "json"               # json | binary (default: json)
 ```
 
 Response:
+
 ```json
 {
   "id": "abc123",
@@ -98,6 +100,7 @@ Revenue scales with usage. R2 has no egress so margins stay healthy as CDN traff
 ## Implementation Phases
 
 ### Phase 1 — Proof of concept
+
 - Cloudflare Worker with basic upload endpoint
 - FFmpeg WASM for audio decoding
 - Peak computation matching the library's existing algorithm
@@ -105,11 +108,13 @@ Revenue scales with usage. R2 has no egress so margins stay healthy as CDN traff
 - JSON output format compatible with `webaudio-peaks`
 
 ### Phase 2 — Client integration
+
 - Add `peaksUrl` support to `@waveform-playlist/browser`
 - Fallback: if peaks URL fails, decode client-side as before
 - CLI tool: `npx waveform-peaks upload track.mp3` → returns URL
 
 ### Phase 3 — Production readiness
+
 - Auth (API keys via Cloudflare KV)
 - Rate limiting per tier
 - Usage dashboard
@@ -117,6 +122,7 @@ Revenue scales with usage. R2 has no egress so margins stay healthy as CDN traff
 - Binary peak format for smaller payloads
 
 ### Phase 4 — Advanced features
+
 - Batch processing endpoint
 - Webhook notifications for async jobs
 - Multiple resolutions in one request (for zoom levels)
@@ -128,6 +134,7 @@ Revenue scales with usage. R2 has no egress so margins stay healthy as CDN traff
 Uses BBC's [audiowaveform](https://github.com/bbc/audiowaveform) format — the existing standard for pre-computed waveform data. Supports both JSON and binary (.dat) output.
 
 Benefits:
+
 - Well-documented spec with wide adoption
 - Binary format is compact and fast to parse
 - Existing ecosystem of tools can generate/consume the data
@@ -145,7 +152,7 @@ The subscription model works for human users but creates friction for AI agents 
 
 - **Per-request pricing** — charge $0.001–$0.01 per file processed. Agents pay exactly for what they use.
 - **No minimum transaction overhead** — Stripe's fee floor (~$0.30) makes sub-dollar transactions uneconomical. x402 removes that constraint.
-- **Zero onboarding** — no API key provisioning, no OAuth, no billing portal. The payment *is* the authentication.
+- **Zero onboarding** — no API key provisioning, no OAuth, no billing portal. The payment _is_ the authentication.
 - **Agent-native** — AI coding assistants and automation pipelines can consume the API without human signup flows.
 
 ### Practical approach

@@ -1,4 +1,5 @@
 import React, { use, useMemo } from 'react';
+import { DEFAULT_ANNOTATION_WIDGET_LABEL } from '@waveform-playlist/core';
 import type { AnnotationAction, RenderAnnotationItemProps } from '@waveform-playlist/core';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
 import {
@@ -6,8 +7,10 @@ import {
   useAnnotationOptions,
   useAnnotations,
   usePlaybackControls,
+  useAnnotationEdgeEnd,
 } from '../contexts/providerContexts';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
+import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { warnOnce } from './partWarnings';
 import { installCommand } from '../utils/installCommand';
 
@@ -32,11 +35,18 @@ export interface AnnotationListProps {
   scrollActiveContainer?: 'nearest' | 'all';
   /**
    * Draws a row, in place of the default one: called with
-   * `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. Define the
+   * `{ annotation, index, isActive, isPlaying, onClick, formatTime, fieldTabIndex }`.
+   * Give `fieldTabIndex` to each button or field of the row: the row is one
+   * stop of the list, and F2 moves focus into it. Define the
    * function outside the component (or memoize it): one written inline is a
    * new function on every render of your component and renders every row.
    */
   children?: (item: RenderAnnotationItemProps) => React.ReactNode;
+  /**
+   * The name of the list, a grid of the annotations (#723). Default:
+   * `'Annotations'` (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`).
+   */
+  'aria-label'?: string;
 }
 
 /**
@@ -61,12 +71,19 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
   scrollActivePosition = 'center',
   scrollActiveContainer = 'nearest',
   children,
+  'aria-label': ariaLabel = DEFAULT_ANNOTATION_WIDGET_LABEL,
 }) => {
   const integration = use(AnnotationIntegrationContext);
   const { annotations } = useAnnotations();
-  const { editable, linkEndpoints, continuousPlay } = useAnnotationOptions();
+  const { editable, linkEndpoints, continuousPlay, shortcuts } = useAnnotationOptions();
   const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
-  const { annotationStore, annotationPreview, playAnnotation } = usePlaybackControls();
+  const {
+    annotationStore,
+    annotationPreview,
+    playAnnotation,
+    setActiveAnnotationId,
+    getScrollContainers,
+  } = usePlaybackControls();
   // While an edge is dragged, the times in the list follow it.
   const shownAnnotations = useAnnotationsWithPreview(annotations, annotationPreview);
 
@@ -75,6 +92,25 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
   const actionOptions = useMemo(
     () => ({ linkEndpoints, continuousPlay }),
     [linkEndpoints, continuousPlay]
+  );
+
+  // The list is a grid (#723): its keys act while one of its rows has focus.
+  // An end stops where the lane's edge drag stops it.
+  const edgeEnd = useAnnotationEdgeEnd();
+  const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
+    store: annotationStore,
+    activeAnnotationId,
+    onActiveAnnotationChange: setActiveAnnotationId,
+    duration: edgeEnd,
+    linkEndpoints,
+    editable,
+    shortcuts,
+    getScrollContainers,
+    onPlay: playAnnotation,
+  });
+  const gridProps = useMemo(
+    () => ({ role: 'grid' as const, 'aria-label': ariaLabel, onKeyDown, onFocus }),
+    [ariaLabel, onKeyDown, onFocus]
   );
 
   if (annotations.length === 0) return null;
@@ -114,6 +150,8 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
       onAnnotationClick={playAnnotation}
       store={annotationStore}
       renderAnnotationItem={children}
+      gridProps={gridProps}
+      tabStopId={tabStopId}
     />
   );
 };

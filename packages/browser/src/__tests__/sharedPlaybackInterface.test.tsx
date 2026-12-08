@@ -210,7 +210,7 @@ const SHARED_FIELDS: Record<keyof typeof SHARED, string[]> = {
   selection: ['selectionEnd', 'selectionStart'],
   activeAnnotation: ['activeAnnotationId', 'playingAnnotationId'],
   annotations: ['annotations'],
-  annotationOptions: ['continuousPlay', 'editable', 'linkEndpoints'],
+  annotationOptions: ['continuousPlay', 'editable', 'linkEndpoints', 'shortcuts'],
   controls: [
     'annotationPreview',
     'annotationStore',
@@ -501,6 +501,7 @@ describe('the shared hooks under MediaElementProvider', () => {
       expect(readers.rendered()).toEqual(['annotationOptions']);
       expect(readers.values.annotationOptions).toEqual({
         editable: true,
+        shortcuts: null,
         linkEndpoints: true,
         continuousPlay: true,
       });
@@ -1318,9 +1319,10 @@ describe('review fixes', () => {
     'playoutRef',
   ] as const;
 
-  it('usePlaybackShortcuts throws under MediaElementProvider, naming itself', () => {
-    const message = thrownBy(() => usePlaybackShortcuts(), mediaElement);
-    expect(message).toMatch(/^usePlaybackShortcuts needs WebAudioProvider/);
+  // The playback keys work under either provider (#723): they call only the
+  // controls both providers have.
+  it('usePlaybackShortcuts works under MediaElementProvider', () => {
+    expect(thrownBy(() => usePlaybackShortcuts(), mediaElement)).toBeNull();
   });
 
   it('usePlaybackShortcuts outside any provider, and in each nesting', () => {
@@ -1329,15 +1331,14 @@ describe('review fixes', () => {
         () => usePlaybackShortcuts(),
         (child) => <>{child}</>
       )
-    ).toBe('usePlaybackShortcuts must be used within WebAudioProvider');
+    ).toMatch(/must be used within WebAudioProvider or MediaElementProvider/);
     cleanup();
-    // The nearest provider decides.
     expect(
       thrownBy(
         () => usePlaybackShortcuts(),
         (child) => webAudio(mediaElement(child))
       )
-    ).toMatch(/^usePlaybackShortcuts needs WebAudioProvider/);
+    ).toBeNull();
     cleanup();
     expect(
       thrownBy(

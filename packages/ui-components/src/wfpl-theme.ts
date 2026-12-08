@@ -4,6 +4,8 @@
  * This file defines the theme interface and default values for the waveform playlist components.
  */
 
+import type { WaveformDrawMode } from '@waveform-playlist/core';
+
 /**
  * Gradient color stop for waveform gradients
  */
@@ -48,17 +50,15 @@ export function waveformColorToCss(color: WaveformColor): string {
   return `linear-gradient(${direction}, ${stops})`;
 }
 
-/**
- * Waveform drawing mode determines how colors are applied:
- * - 'inverted': Canvas draws waveOutlineColor in areas WITHOUT audio (current default).
- *               waveFillColor shows through where audio peaks are. Good for gradient bars.
- * - 'normal': Canvas draws waveFillColor bars where audio peaks ARE.
- *             waveOutlineColor is used as background. Good for gradient backgrounds.
- */
-export type WaveformDrawMode = 'inverted' | 'normal';
-
 export interface WaveformTheme {
-  // Waveform drawing mode - controls how colors are applied
+  /**
+   * Waveform drawing mode (`WaveformDrawMode`, from `@waveform-playlist/core`)
+   * determines how colors are applied:
+   * - 'inverted': Canvas draws waveOutlineColor in areas WITHOUT audio (current default).
+   *               waveFillColor shows through where audio peaks are. Good for gradient bars.
+   * - 'normal': Canvas draws waveFillColor bars where audio peaks ARE.
+   *             waveOutlineColor is used as background. Good for gradient backgrounds.
+   */
   waveformDrawMode?: WaveformDrawMode;
 
   // Waveform colors - can be solid colors or gradients

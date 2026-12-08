@@ -1,6 +1,6 @@
 ---
 name: shared-code
-description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition, not a literal that only styles one view - before writing it, to put it in core (or engine, or the @dawcore/<feature> package of a feature that has one) from the first line and to find every existing copy; when adding or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
+description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition, not a literal that only styles one view - before writing it, to put it in core (or engine, or the @dawcore/<feature> package of a feature that has one) from the first line and to find every existing copy; when adding or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; before asking the maintainer anything about how one editor should behave (the two always match, and the skill says which behaviour both get without asking); when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
 ---
 
 # Shared code: one implementation, in core by default
@@ -15,8 +15,67 @@ disagree.
 2026-12-07: "the app no longer gets duplicated code everywhere and shared code
 in core happens by default"). See "Core by default" below.
 
+**React and dawcore always behave the same** (maintainer, 2026-12-07: "React
+and daw-core should always match behaviour"). Whether they should match is
+never a question for the maintainer, and "keep the difference" is never an
+option. See "The two editors always match" below.
+
 This is the code-level sibling of the skill `state-ownership` (one owner per
 piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
+
+## The two editors always match
+
+- **A difference between the editors is a bug in one of them.** For every
+  input a user or an app can give both (an attribute and its prop, a key, a
+  pointer gesture, a value out of range, a missing theme or option), both
+  editors take it or both refuse it, with the same result. Found in a design,
+  a build, a review or an issue, the difference is fixed in the PR that found
+  it; when it is outside that PR's subject, it is reported in the same message
+  and filed as an issue of its own (root `CLAUDE.md`, "A bug found on the
+  way"). It is never put to the maintainer as "should React do what dawcore
+  does?". This is about React against dawcore; the two React providers follow
+  the skill `design-proposals` ("One part for both providers").
+- **Which behaviour both get is decided without asking, in this order:**
+  1. a ruling of the maintainer on that question, on either side (grep the
+     notes, skills and issue bodies for "(maintainer" and the input's name in
+     both spellings, `barGap` and `bar-gap`, and search PR bodies for "The
+     maintainer's choices"): the other side follows it. A ruling made before
+     2026-12-07 that kept the two editors different is superseded by this
+     rule (#977's "keep 30 (React) and 32 (dawcore)" is one): skip it, go on
+     to step 2, and say in the report which ruling the change replaces. A
+     ruling about how one editor corrects or reports a bad value (React's
+     "clamp and warn" in `useResolvedViewOptions`; dawcore's "an invalid
+     number draws its default", after the native elements) is not a ruling
+     on which values are valid: where the two editors' correction rulings
+     differ, steps 2 to 4 decide the valid range, and the correction of the
+     editor whose range is chosen goes to both;
+  2. the project's rules (root `CLAUDE.md`, the skills): refusing an input at
+     the door rather than keeping a state that needs its own exceptions, the
+     platform's guidance, WCAG and the ARIA patterns;
+  3. the side that refuses an input it cannot draw or play correctly: dawcore
+     refuses a negative `bar-gap` (it warns and draws the default, 0), so a
+     negative `barGap` in React warns and draws 0 too, rather than drawing
+     overlapping bars;
+  4. otherwise (a default, a key, a gesture where neither side refuses): the
+     behaviour already in core, else the one that follows a native element or
+     the platform's guidance, else dawcore's, whose inputs follow the native
+     elements (the maintainer's rule from #975, applied to every number
+     attribute in #980). For the annotation lane height (dawcore 32, React
+     30; #977's "keep both" is superseded), that is 32.
+
+  Write the rule once, in core (below), and have both editors call it.
+
+- **Only two things go to the maintainer:** a choice steps 1 to 4 do not
+  decide (two rulings that answer the same question differently, or a new
+  behaviour neither editor has), made for both editors at once; and the report
+  afterwards of what changed in which editor ("Before telling the maintainer
+  the two sides now share", below). Root `CLAUDE.md`'s rules for asking
+  ("What goes to the maintainer, and how") do not make an alignment a
+  question; a new shape of a public value that an alignment needs still goes
+  to the maintainer before it is built, as that section says.
+- **A question about one editor's behaviour is asked about both.** When a
+  behaviour choice does go to the maintainer, the question states what each
+  editor does now and offers only options that apply to both.
 
 ## Core by default
 
@@ -49,8 +108,8 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
   the search finds other copies of it, all of them move onto the core one in
   that PR; the rule's own tests move to core, and each package keeps a test
   through its own surface ("Moving code down changes its tests' home" below). A
-  behaviour that differed between copies goes to the maintainer first ("Before
-  telling the maintainer" below). Not a follow-up issue, unless the move is too
+  behaviour that differed between copies is made the same by "The two editors
+  always match" above, and reported ("Before telling the maintainer" below). Not a follow-up issue, unless the move is too
   large for the PR (root `CLAUDE.md`, "Lows are fixed, not left"): then it goes
   to the maintainer with the reason, and into an issue of its own.
 - **What stays out of core:** code that needs a framework, a component's own
@@ -83,6 +142,12 @@ Before writing, and again in review of the final diff:
 - **A literal that states a rule:** a key name, a default (`30`, `0.1`,
   `1024`), a threshold, a list of accepted values, an error message's
   condition. Rules are shared; a literal that only styles one view is not.
+- **A default restated in a destructuring or a property initializer**
+  (`waveHeight = 80` in a component's props, `waveHeight = 128` on a Lit
+  element's property): a public low-level part (ui-components' `Channel`, a
+  dawcore inner element such as `<daw-waveform>`) keeps its own copy of a
+  default the editors resolve elsewhere. Grep the value next to the prop
+  name in every package, and import core's constant there too.
 - **A function with no framework in its body** inside a React hook or a Lit
   element: no hook call, no `this`, no DOM of the component. It goes to core,
   or to its feature's `@dawcore/<feature>` package ("Core by default"),
@@ -93,16 +158,16 @@ Before writing, and again in review of the final diff:
 
 ## How to find the twin
 
-| React | dawcore |
-| --- | --- |
-| `packages/browser/src/components/KeyboardShortcuts.tsx`, `hooks/usePlaybackShortcuts.ts` | `packages/dawcore/src/elements/daw-keyboard-shortcuts.ts` |
-| `packages/browser/src/hooks/useAnnotationKeyboardControls.ts`, `useAnnotationDragHandlers` | `packages/dawcore/src/elements/daw-annotation-track.ts`, `interactions/annotation-drag.ts` |
-| `packages/browser/src/hooks/useClipSplitting.ts` | `packages/dawcore/src/interactions/split-handler.ts` |
-| `packages/browser/src/hooks/useClipDragHandlers.ts` | `packages/dawcore/src/interactions/clip-pointer-handler.ts` |
-| `packages/browser/src/hooks/useExportWav.ts` | `packages/dawcore/src/interactions/export-audio.ts` |
-| `packages/browser/src/components/TrackControlPieces.tsx` | `packages/dawcore/src/elements/daw-track-controls.ts` and the track control elements |
-| `packages/recording/src/hooks/` | `packages/dawcore/src/controllers/recording-controller.ts`, `interactions/recording-clip.ts` |
-| `packages/spectrogram/src/` (React) | `packages/dawcore/src/controllers/spectrogram-controller.ts`; both over `@dawcore/spectrogram` |
+| React                                                                                                                                                                                                                                             | dawcore                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `packages/browser/src/components/KeyboardShortcuts.tsx`, `hooks/usePlaybackShortcuts.ts`                                                                                                                                                          | `packages/dawcore/src/elements/daw-keyboard-shortcuts.ts`                                                            |
+| `packages/browser/src/hooks/useAnnotationKeyboardControls.ts` (the keys of `WaveformAnnotationBoxes` and `AnnotationList`), `useAnnotationDragHandlers`; both editors' widget keys are core's `annotations/widgetKeys.ts` and `shortcutsFirst.ts` | `packages/dawcore/src/elements/daw-annotation-track.ts`, `daw-annotation-list.ts`, `interactions/annotation-drag.ts` |
+| `packages/browser/src/hooks/useClipSplitting.ts`                                                                                                                                                                                                  | `packages/dawcore/src/interactions/split-handler.ts`                                                                 |
+| `packages/browser/src/hooks/useClipDragHandlers.ts`                                                                                                                                                                                               | `packages/dawcore/src/interactions/clip-pointer-handler.ts`                                                          |
+| `packages/browser/src/hooks/useExportWav.ts`                                                                                                                                                                                                      | `packages/dawcore/src/interactions/export-audio.ts`                                                                  |
+| `packages/browser/src/components/TrackControlPieces.tsx`                                                                                                                                                                                          | `packages/dawcore/src/elements/daw-track-controls.ts` and the track control elements                                 |
+| `packages/recording/src/hooks/`                                                                                                                                                                                                                   | `packages/dawcore/src/controllers/recording-controller.ts`, `interactions/recording-clip.ts`                         |
+| `packages/spectrogram/src/` (React)                                                                                                                                                                                                               | `packages/dawcore/src/controllers/spectrogram-controller.ts`; both over `@dawcore/spectrogram`                       |
 
 The table is a start, not the search. Search by what the code DOES, because
 the two sides name things differently:
@@ -112,7 +177,7 @@ the two sides name things differently:
 - the user-facing word, in both spellings: `clipSplitting` / `splitting`,
   `additionalShortcuts` / `customShortcuts`, `linkEndpoints` / `link-endpoints`;
 - the core helper one side already calls, and its wrapper: `git grep -n -w -e
-  matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
+matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
   and a side that calls neither has its own copy;
 - for a rule, its condition and its message, across every package, not only
   the editors:
@@ -131,11 +196,11 @@ wrong, not that the twin is missing.
 
 ## Where the one implementation goes
 
-| The logic is | It goes in | Examples there now |
-| --- | --- | --- |
-| framework-free and needs no audio engine | `@waveform-playlist/core` | `keyboard.ts`, `shortcuts.ts` (the built-in keys and `bindShortcuts`), `annotations/boundaries.ts`, `mixerGesture.ts`, `clipFades.ts`, `panStage.ts`, `utils/meterLevels.ts`, `effects/registry.ts` |
-| about tracks, clips, undo or loading | `@waveform-playlist/engine` (the arrangement) | move, trim, split, the mixer setters |
-| a framework-free half of a feature package | `@dawcore/<feature>` with the React wrapper depending on it | `@dawcore/spectrogram` (`@dawcore/midi` is framework-free with no wrapper) |
+| The logic is                               | It goes in                                                  | Examples there now                                                                                                                                                                                  |
+| ------------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| framework-free and needs no audio engine   | `@waveform-playlist/core`                                   | `keyboard.ts`, `shortcuts.ts` (the built-in keys and `bindShortcuts`), `annotations/boundaries.ts`, `mixerGesture.ts`, `clipFades.ts`, `panStage.ts`, `utils/meterLevels.ts`, `effects/registry.ts` |
+| about tracks, clips, undo or loading       | `@waveform-playlist/engine` (the arrangement)               | move, trim, split, the mixer setters                                                                                                                                                                |
+| a framework-free half of a feature package | `@dawcore/<feature>` with the React wrapper depending on it | `@dawcore/spectrogram` (`@dawcore/midi` is framework-free with no wrapper)                                                                                                                          |
 
 - **A shared formula takes the unit each editor keeps its state in.** Write it
   unit-free and let each side pass its own: core's `endlessTimelineEnd` gets
@@ -162,16 +227,19 @@ wrong, not that the twin is missing.
 - Rendering and lifecycle: a React component and a Lit element that draw the
   same thing are two implementations by design. Share what they compute, not
   what they render.
-- Two values that differ (dawcore's `<daw-annotation-track height>` default is
-  32, React's 30): a difference can be a ruling. Grep the notes for
-  "(maintainer" before merging them, say what differs and ask.
+- Nothing a user or an app can observe stays separate: two defaults that
+  differ are made one by "The two editors always match" above (the
+  annotation lane height, dawcore's 32 and React's 30, became core's
+  `DEFAULT_ANNOTATION_LANE_HEIGHT`).
 - Descriptions and other drawn text: each editor passes its own (skill
   `translatable-strings`).
 
 ## Before telling the maintainer the two sides now share
 
-Merging two copies picks one behaviour for both. List where the copies
-differed (each input, what each side did) and put the differences to the
-maintainer with the result: every one is a behaviour change for one editor,
-and it needs a line in that editor's upgrade notes (`website/docs/react/upgrading.md`,
-or "Upgrading" in `packages/dawcore/README.md`) and in the changeset.
+Merging two copies picks one behaviour for both, by "The two editors always
+match" above. List where the copies differed (each input, what each side did,
+and which step of that list chose the result) in the report to the
+maintainer: it is a report, not a question. Every difference is a behaviour
+change for one editor, and it needs a line in that editor's upgrade notes
+(`website/docs/react/upgrading.md`, or "Upgrading" in
+`packages/dawcore/README.md`) and in the changeset.

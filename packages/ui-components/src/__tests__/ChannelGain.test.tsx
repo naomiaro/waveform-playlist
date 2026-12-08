@@ -86,3 +86,33 @@ describe('Channel gain', () => {
     ]);
   });
 });
+
+// #1161: a Channel given no waveHeight, barWidth or barGap draws with core's
+// defaults (80, 1, 0), the ones both editors use.
+describe('Channel defaults', () => {
+  let mockCtx: ReturnType<typeof createMockCtx>;
+
+  beforeEach(() => {
+    mockCtx = createMockCtx();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx as unknown as CanvasRenderingContext2D
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('is 80 px high and steps one pixel from bar to bar', () => {
+    const { container } = render(
+      <Channel index={0} data={PEAKS} bits={8} length={2} drawMode="normal" />
+    );
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    expect(canvas.height).toBe(80);
+    expect(mockCtx.fillRect.mock.calls).toEqual([
+      [0, 30, 1, 20],
+      [1, 30, 1, 20],
+    ]);
+  });
+});

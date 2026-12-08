@@ -162,7 +162,10 @@ describe('AnnotationText items (#740)', () => {
     it('is drawn apart from a resting row and from the selected row', () => {
       const { container } = render(ui('a', 'c'));
       const playing = container.querySelector('[aria-current="true"]')!;
-      const [selected, resting] = Array.from(playing.parentElement!.children);
+      // Each cell is in a row of its own (#723).
+      const [selected, resting] = Array.from(
+        playing.closest('[role="grid"]')!.querySelectorAll('[role="gridcell"]')
+      );
       expect(selected.textContent).toContain('first');
       expect(playing.className).not.toBe(resting.className);
       expect(playing.className).not.toBe(selected.className);

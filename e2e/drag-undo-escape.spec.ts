@@ -131,7 +131,7 @@ test.describe('React: undo during a track drag (#906)', { tag: '@react' }, () =>
   }) => {
     await page.goto(`${baseURL}/examples/stem-tracks`);
     await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
-    const grips = page.locator('button[aria-label="Drag to reorder track"]');
+    const grips = page.locator('button[aria-label^="Drag to reorder track "]');
     await expect(async () => {
       expect(await grips.count()).toBeGreaterThanOrEqual(3);
     }).toPass({ timeout: 30000 });

@@ -21,12 +21,12 @@ npm install @waveform-playlist/recording
 
 `@waveform-playlist/recording` requires these peer dependencies:
 
-| Package | Purpose |
-|---------|---------|
-| `react` | ^19.0.0 |
-| `react-dom` | ^19.0.0 — required transitively by `@waveform-playlist/ui-components` |
-| `styled-components` | ^6.0.0 — required transitively by `@waveform-playlist/ui-components` |
-| `tone` | ^15.0.0 — recording shares the global AudioContext with `@waveform-playlist/playout` |
+| Package             | Purpose                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `react`             | ^19.0.0                                                                              |
+| `react-dom`         | ^19.0.0 — required transitively by `@waveform-playlist/ui-components`                |
+| `styled-components` | ^6.0.0 — required transitively by `@waveform-playlist/ui-components`                 |
+| `tone`              | ^15.0.0 — recording shares the global AudioContext with `@waveform-playlist/playout` |
 
 Pairs with `@waveform-playlist/browser` — see the [Recording guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/recording) for a full `WebAudioProvider` integration.
 
@@ -164,6 +164,7 @@ Stopping adds a new `AudioClip` to the track that was selected when the take STA
 Manages microphone permission, device enumeration, and hot-plug detection.
 
 **Returns (`UseMicrophoneAccessReturn`):**
+
 - `stream: MediaStream | null` — the open microphone, `null` while none is open (before a grant, while a request opens one, after `stopStream()`, a failed request, an unplug or a hide); `stream !== null` says a microphone is open
 - `devices: MicrophoneDevice[]` — `{ deviceId, label, groupId }`
 - `hasLabels: boolean` — `devices` names the real microphones. Browsers hide them until microphone permission is granted (usually one entry with an empty `deviceId`). In our runs (headless, fake devices) Chromium holding the permission named them before any stream was open, so a picker can offer them and `requestAccess(deviceId)` opens only the one chosen; Firefox and WebKit named them only once a stream was open
@@ -179,6 +180,7 @@ Requested audio constraints default to `echoCancellation: false`, `noiseSuppress
 The core AudioWorklet-based recording hook.
 
 **Parameters:**
+
 - `stream: MediaStream | null`
 - `options?: RecordingOptions`
   - `channelCount?: number` — fallback used only if the stream doesn't report its own channel count (default: `1`)
@@ -186,6 +188,7 @@ The core AudioWorklet-based recording hook.
   - `bits?: 8 | 16` — peak value bit depth (default: `16`)
 
 **Returns (`UseRecordingReturn`):**
+
 - `isRecording: boolean`, `isPaused: boolean`
 - `progress: RecordingProgressSource` — a source of `{ duration: number; peaks: (Int8Array | Int16Array)[] }` (seconds elapsed; one peaks entry per channel, growing live). Published once per animation frame while recording; the hook does not re-render for it. After a stop, `duration` is the recorded buffer's length
 - `audioBuffer: AudioBuffer | null` — set after `stopRecording()` resolves, and when a take ends by itself (microphone unplugged, component hidden mid-take)
@@ -203,12 +206,14 @@ A recording's `{ duration, peaks }` as React state, at most `options.updateRate`
 Sample-accurate VU metering via a separate meter AudioWorklet — independent of `useRecording`, so it works before recording starts.
 
 **Parameters:**
+
 - `stream: MediaStream | null`
 - `options?: UseMicrophoneLevelOptions`
   - `updateRate?: number` — Hz (default: `60`)
   - `channelCount?: number` (default: `1`)
 
 **Returns (`UseMicrophoneLevelReturn`):**
+
 - `meter: MeterSource` — a source of `{ levels: number[]; peakLevels: number[]; rmsLevels: number[] }`, per channel, normalized 0–1. Stable identity; the hook does not re-render as levels change. Read it with `<SegmentedVUMeter meter={meter} />`, `useMeterLevels(meter)`, or `meter.subscribe(callback)` / `meter.getSnapshot()`
 - `resetPeak: () => void` — clears held peak indicators, e.g. on device switch
 - `error: Error | null`
@@ -218,9 +223,10 @@ Sample-accurate VU metering via a separate meter AudioWorklet — independent of
 Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `useRecording` together and adds the finalized recording to the arrangement's track as a new `AudioClip`, with one `arrangement.updateTrack()` (one undo step). It keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends.
 
 **Parameters:**
+
 - `arrangement: Arrangement` (from `@waveform-playlist/engine`; `useCreateArrangement` of `@waveform-playlist/browser`), `selectedTrackId: string | null` (the track the next take is recorded onto)
 - `options?: IntegratedRecordingOptions`
-  - `currentTime?: number` — playback/cursor position; the clip is captured at this position at record *start* (not stop), so overdubbing while transport is running lands the clip correctly
+  - `currentTime?: number` — playback/cursor position; the clip is captured at this position at record _start_ (not stop), so overdubbing while transport is running lands the clip correctly
   - `audioConstraints?: MediaTrackConstraints`
   - `channelCount?: number` (default: `1`)
   - `samplesPerPixel?: number` (default: `1024`)
@@ -228,7 +234,7 @@ Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `u
 
 **Returns (`UseIntegratedRecordingReturn`):** recording state (`isRecording`, `isPaused`, `recordingTrackId`: the track the running take was started on, `null` when none is running), the two live sources (`meter`: microphone levels; `progress`: the take's elapsed time and per-channel preview peaks), microphone state (`stream`, `null` while no microphone is open, `devices`, `hasLabels`, and `selectedDevice`: the id the open stream reports, `null` while no microphone is open; `'default'` in Chromium for the default microphone), controls (`startRecording` — resolves `true` when capture actually started, `false` with `error` set when the take is refused, `stopRecording`, `pauseRecording`, `resumeRecording`, `requestMicAccess`, `changeDevice`), and a combined `error`.
 
-**Recording into a `@waveform-playlist/browser` playlist:** call `useRecordingSession({ isRecording, trackId: recordingTrackId })` (from `@waveform-playlist/browser`) in the component that calls `useIntegratedRecording`; the view's `<WaveformRecordingPreview>` only draws the take. For an overdub, also call `useEditorControls().setRecordingActive(true, trackId)` *before* `play()` — while the session is active the recorded-over track plays muted for the take (punch-in replaces what it holds; `arrangement.setTrackRecording`, which leaves the track's own mute in the arrangement's mix alone): the mixer and the track's Mute button show it, the built-in `<TrackMuteButton />` is unavailable (`aria-disabled="true"`), and `useTrack().isRecording` is true for it. A mute set on the track during the take stays after it. The take's mute is cleared automatically when the recording ends; check `startRecording()`'s boolean and release the session on `false`. `play()` does nothing before the playlist's first ready, so a take started during the first load records without playback.
+**Recording into a `@waveform-playlist/browser` playlist:** call `useRecordingSession({ isRecording, trackId: recordingTrackId })` (from `@waveform-playlist/browser`) in the component that calls `useIntegratedRecording`; the view's `<WaveformRecordingPreview>` only draws the take. For an overdub, also call `useEditorControls().setRecordingActive(true, trackId)` _before_ `play()` — while the session is active the recorded-over track plays muted for the take (punch-in replaces what it holds; `arrangement.setTrackRecording`, which leaves the track's own mute in the arrangement's mix alone): the mixer and the track's Mute button show it, the built-in `<TrackMuteButton />` is unavailable (`aria-disabled="true"`), and `useTrack().isRecording` is true for it. A mute set on the track during the take stays after it. The take's mute is cleared automatically when the recording ends; check `startRecording()`'s boolean and release the session on `false`. `play()` does nothing before the playlist's first ready, so a take started during the first load records without playback.
 
 ### Types
 

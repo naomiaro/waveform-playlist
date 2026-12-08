@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
   MAX_CANVAS_WIDTH,
+  FORCED_SYSTEM_COLORS,
   computeTimeTicks,
   getVisibleChunkIndices,
   initialVisibleRange,
@@ -25,11 +26,11 @@ const DEFAULT_RULER_COLOR = '#c49a6c';
 /** Opacity of minor and minorMinor ticks when `--daw-ruler-minor-tick-color` is not set. */
 const MINOR_TICK_ALPHA = 0.6;
 /**
- * Every tier's colour in forced colours: the system text colour, which a
- * canvas resolves to the forced palette (the browser does not force what a
- * canvas draws, and does force the background behind it).
+ * Every tier's colour in forced colours: a system colour, which a canvas
+ * resolves to the forced palette (the browser does not force what a canvas
+ * draws, and does force the background behind it).
  */
-const FORCED_TICK_COLOR = 'CanvasText';
+const FORCED_TICK_COLOR = FORCED_SYSTEM_COLORS.rulerTick;
 @customElement('daw-ruler')
 export class DawRulerElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */

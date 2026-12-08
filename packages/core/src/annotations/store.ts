@@ -114,7 +114,8 @@ function inTimeOrder(list: readonly AnnotationData[]): readonly AnnotationData[]
 
 /**
  * One `update` of `store`, unless the list `fn` returns breaks a rule of a
- * list (#960: one kind, no annotation ending before it starts, no overlap):
+ * list (a time out of range, #1141; #960: one kind, no annotation ending
+ * before it starts, no overlap):
  * then nothing changes and the rule broken is returned, for the caller to
  * warn with; else null. The editors' own edits write through it, so an edit
  * the store would refuse (an Escape that would put an edge back over an
@@ -151,8 +152,10 @@ function prepare(list: readonly AnnotationData[]): readonly AnnotationData[] {
  * Make an annotation store holding `initial` (empty when absent), in time
  * order. Throws a `TypeError` for an invalid list, here and from `set` and
  * `update`: an annotation without numeric `start` and `end`, a `startTick` or
- * `endTick` that is given and not a finite number, two with one id, a list
- * that mixes tick-based annotations (both ticks set) with seconds-based ones,
+ * `endTick` that is given and not a finite number, a time out of range (a
+ * `start` or `end` below 0 or at `CLIP_TIME_LIMIT_SECONDS` and past on the
+ * clip-time grid, a given tick below 0; #1141), two with one id, a list that
+ * mixes tick-based annotations (both ticks set) with seconds-based ones,
  * an annotation that ends before it starts, or two that overlap (touching is
  * allowed). A tick-based list is judged on its ticks, a seconds-based one on
  * the clip-time grid (#960).

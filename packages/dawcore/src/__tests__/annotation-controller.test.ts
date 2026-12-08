@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import { AnnotationController } from '../controllers/annotation-controller';
-import { ANNOTATION_LANE_HEIGHT } from '../utils/annotation-lane-height';
+import { DEFAULT_ANNOTATION_LANE_HEIGHT } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { probeListeners } from './helpers/listener-probe';
 
@@ -89,7 +89,7 @@ describe('AnnotationController', () => {
 
   it('registers connected tracks and reports lane height', () => {
     expect(controller.tracks).toEqual([track]);
-    expect(controller.totalLaneHeight).toBe(ANNOTATION_LANE_HEIGHT);
+    expect(controller.totalLaneHeight).toBe(DEFAULT_ANNOTATION_LANE_HEIGHT);
   });
 
   it('deduplicates repeat registration of the same track', () => {
@@ -195,6 +195,35 @@ describe('AnnotationController', () => {
     expect(messages).toEqual([
       '[dawcore] daw-annotation "t": tick-to-seconds gave NaN — seconds left as they are',
       '[dawcore] daw-annotation "u": tick-to-seconds gave -1 — seconds left as they are',
+    ]);
+  });
+
+  it('the sweep leaves out a result at or past the clip-time limit; the others still get theirs (#1141)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // 9600 ticks give the limit itself; anything else is 960 ticks per second.
+    host._ticksToSeconds = vi.fn((t: number) => (t === 9600 ? 2 ** 22 : t / 960));
+    const tickEl = (id: string, startTick: number, endTick: number) => {
+      const el = document.createElement('daw-annotation') as HTMLElement & {
+        start: number;
+        end: number;
+      };
+      el.id = id;
+      el.setAttribute('start-tick', String(startTick));
+      el.setAttribute('end-tick', String(endTick));
+      return el;
+    };
+    const ok = tickEl('ok', 960, 1920);
+    const over = tickEl('over', 4800, 9600);
+    track.replaceChildren(ok, over);
+    await flush();
+    const overBefore = [over.start, over.end];
+    controller.deriveSecondsCaches();
+    expect([ok.start, ok.end]).toEqual([1, 2]);
+    // Both of its seconds are left as they were, the start too.
+    expect([over.start, over.end]).toEqual(overBefore);
+    const messages = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('tick'));
+    expect(messages).toEqual([
+      `[dawcore] daw-annotation "over": tick-to-seconds gave ${2 ** 22} — seconds left as they are`,
     ]);
   });
 

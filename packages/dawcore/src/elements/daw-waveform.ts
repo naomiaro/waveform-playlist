@@ -1,20 +1,23 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { Peaks, Bits } from '@waveform-playlist/core';
+import type { Peaks, Bits, BarRect } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
+  FORCED_SYSTEM_COLORS,
   getVisibleChunkIndices,
   initialVisibleRange,
-} from '@waveform-playlist/core';
-import {
   addBarToPath,
   aggregatePeaks,
+  barStep,
   scalePeakByGain,
   calculateBarRects,
-  type BarRect,
-} from '../utils/peak-rendering';
+  DEFAULT_WAVE_HEIGHT,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_BAR_GAP,
+} from '@waveform-playlist/core';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
+import { ForcedColorsController } from '../controllers/forced-colors-controller';
 
 /** A segment mapping a peak-index range to a pixel range within the waveform. */
 export interface WaveformSegment {
@@ -40,6 +43,9 @@ const LAYOUT_PROPS = new Set([
   // Not a declared property: DevicePixelRatioController reports a change of
   // the ratio under this name. The canvases are resized, which clears them.
   'devicePixelRatio',
+  // Not a declared property either: ForcedColorsController reports a change
+  // of forced colours under this name. Every bar is drawn in another colour.
+  'forcedColors',
 ]);
 
 /**
@@ -74,7 +80,9 @@ function groupDirtyByChunk(
     // dirty for the same bar, or its clipped remainder is a permanent 1-2px
     // gap at every boundary. _drawChunk's loop is global-indexed, so the
     // next chunk draws the bar at a negative local x.
-    const endChunkIdx = Math.floor((barPixel + barWidth - 1) / MAX_CANVAS_WIDTH);
+    // The bar's last pixel, also for a fractional barWidth that reaches a
+    // fraction of a pixel into the next chunk.
+    const endChunkIdx = Math.floor((Math.ceil(barPixel + barWidth) - 1) / MAX_CANVAS_WIDTH);
     if (endChunkIdx !== chunkIdx) {
       mark(endChunkIdx, barPixel);
     }
@@ -86,6 +94,8 @@ function groupDirtyByChunk(
 export class DawWaveformElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
   private _dpr = new DevicePixelRatioController(this);
+  /** Forced colours, followed: a change redraws the bars in the system text colour (#1140). */
+  private _forcedColors = new ForcedColorsController(this);
   private _peaks: Peaks = new Int16Array(0);
   private _dirtyPixels: Set<number> = new Set();
   private _drawScheduled = false;
@@ -117,9 +127,9 @@ export class DawWaveformElement extends LitElement {
   }
 
   @property({ type: Number, attribute: false }) length = 0;
-  @property({ type: Number, attribute: false }) waveHeight = 128;
-  @property({ type: Number, attribute: false }) barWidth = 1;
-  @property({ type: Number, attribute: false }) barGap = 0;
+  @property({ type: Number, attribute: false }) waveHeight = DEFAULT_WAVE_HEIGHT;
+  @property({ type: Number, attribute: false }) barWidth = DEFAULT_BAR_WIDTH;
+  @property({ type: Number, attribute: false }) barGap = DEFAULT_BAR_GAP;
   /** Draw bars with pill-shaped rounded caps (radius barWidth/2). */
   @property({ type: Boolean, attribute: false }) roundedBars = false;
   /** Linear gain applied to the DRAWN bars (clamped to the channel height).
@@ -205,11 +215,14 @@ export class DawWaveformElement extends LitElement {
       return;
     }
 
-    const step = this.barWidth + this.barGap;
+    const step = barStep(this.barWidth, this.barGap);
     const halfHeight = this.waveHeight / 2;
     const bits = this.bits;
-    const waveColor =
-      getComputedStyle(this).getPropertyValue('--daw-wave-color').trim() || '#c49a6c';
+    // In forced colours a canvas keeps its own colours: the bars are drawn in
+    // a system colour, which resolves to the forced palette (#1140).
+    const waveColor = this._forcedColors.active
+      ? FORCED_SYSTEM_COLORS.waveform
+      : getComputedStyle(this).getPropertyValue('--daw-wave-color').trim() || '#c49a6c';
 
     this._drawnChunks.clear();
 
@@ -334,7 +347,7 @@ export class DawWaveformElement extends LitElement {
     scaleToCanvas(ctx, canvas, canvasWidth, this.waveHeight);
     ctx.fillStyle = waveColor;
 
-    const step = Math.max(1, Math.round(this.barWidth + this.barGap));
+    const step = barStep(this.barWidth, this.barGap);
     const barRadius = this.roundedBars ? this.barWidth / 2 : null;
     if (barRadius !== null) ctx.beginPath();
 

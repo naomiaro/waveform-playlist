@@ -199,6 +199,20 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
     expect(input(el).getAttribute('aria-valuetext')).toBe('spoken');
   });
 
+  it('a formatter that returns an empty or blank text gives the default, with no warning (#1109)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await kickEditor();
+    const el = await slider(tag, { for: 'kick' });
+    const readout = part(el, 'value').textContent;
+    const spoken = input(el).getAttribute('aria-valuetext');
+    el.formatValue = () => '';
+    el.formatValueText = () => '   ';
+    await el.updateComplete;
+    expect(part(el, 'value').textContent).toBe(readout);
+    expect(input(el).getAttribute('aria-valuetext')).toBe(spoken);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('a throwing formatValue falls back and warns once', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const editor = await kickEditor();

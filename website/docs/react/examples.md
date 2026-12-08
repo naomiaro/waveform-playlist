@@ -1,6 +1,6 @@
 ---
 sidebar_position: 3
-description: "Interactive demos of multitrack editing, effects, recording, annotations, and waveform visualization"
+description: 'Interactive demos of multitrack editing, effects, recording, annotations, and waveform visualization'
 ---
 
 # Examples
@@ -49,6 +49,7 @@ Stereo waveform rendering with separate left and right channels.
 [View Stereo Example](/examples/stereo)
 
 Features:
+
 - Separate left (L) and right (R) channel waveforms
 - Each stereo track displays two waveform rows
 - Use `mono` prop to collapse to single channel
@@ -62,6 +63,7 @@ Multi-track audio with mute/solo controls for mixing stems.
 [View Stem Tracks Example](/examples/stem-tracks)
 
 Features:
+
 - Multiple tracks loaded simultaneously
 - Track controls (mute, solo, volume, pan)
 - Master volume control
@@ -78,6 +80,7 @@ Demonstrates the clip-based editing model with multiple clips per track.
 [View Multi-Clip Example](/examples/multi-clip)
 
 Features:
+
 - Multiple clips on a single track
 - Drag clips to reposition
 - Trim clips from edges
@@ -93,6 +96,7 @@ Time-synchronized text annotations for podcasts, interviews, and transcription.
 [View Annotations Example](/examples/annotations)
 
 Features:
+
 - Add an annotation at the playhead
 - Click a box or a row of the list to play an annotation
 - Move annotation boundaries by dragging the edges of a box
@@ -108,6 +112,7 @@ Record audio directly from the microphone.
 [View Recording Example](/examples/recording)
 
 Features:
+
 - Microphone level monitoring
 - Real-time waveform preview
 - Add recordings to playlist
@@ -122,6 +127,7 @@ Apply audio effects to tracks using Tone.js.
 [View Effects Example](/examples/effects)
 
 Features:
+
 - Reverb, delay, distortion
 - EQ and compression
 - Real-time effect control
@@ -145,8 +151,7 @@ import {
   type UseDynamicEffectsReturn,
 } from '@waveform-playlist/browser/tone';
 
-const DELAY_URL =
-  'https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js';
+const DELAY_URL = 'https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js';
 
 function App({ arrangement }: { arrangement: Arrangement }) {
   // One useDynamicEffects() call owns the master chain; pass its result down.
@@ -180,6 +185,7 @@ function MasterRack({ masterFx }: { masterFx: UseDynamicEffectsReturn }) {
 See the [WAM Plugins guide](/docs/wam-plugins) for native-context setup, bypass semantics, and plugin discovery.
 
 Features:
+
 - WAM 2.0 plugin hosting on a native AudioContext
 - Community plugin browser (`fetchWamLibrary`)
 - Mixed chains — Tone.js effects alongside hosted WAM plugins
@@ -196,6 +202,7 @@ Load pre-computed waveform data for instant display of large files.
 [View Waveform Data Example](/examples/waveform-data)
 
 Features:
+
 - Instant waveform display
 - Background audio loading
 - Support for JSON and binary formats
@@ -209,6 +216,7 @@ Customize waveform appearance with bar width, gap controls, theming, and playbac
 [View Styling Example](/examples/styling)
 
 Features:
+
 - Light/dark mode support with Docusaurus theme integration
 - `barWidth` - Control the width of waveform bars (a prop of `<WaveformViewOptions>`, like the next two)
 - `barGap` - Add spacing between bars
@@ -228,6 +236,7 @@ Advanced usage showing programmatic control.
 [View Flexible API Example](/examples/flexible-api)
 
 Features:
+
 - Custom controls
 - Programmatic playback
 - State management integration

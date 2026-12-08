@@ -1,30 +1,33 @@
 import React, { FunctionComponent, useLayoutEffect } from 'react';
 import styled from 'styled-components';
-import type { Peaks, Bits } from '@waveform-playlist/core';
 import {
-  WaveformColor,
-  WaveformDrawMode,
-  isWaveformGradient,
-  waveformColorToCss,
-} from '../wfpl-theme';
+  DEFAULT_BAR_GAP,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_WAVE_HEIGHT,
+  type Peaks,
+  type Bits,
+  type WaveformDrawMode,
+} from '@waveform-playlist/core';
+import { WaveformColor, isWaveformGradient, waveformColorToCss } from '../wfpl-theme';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
-import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 import {
+  MAX_CANVAS_WIDTH,
+  FORCED_SYSTEM_COLORS,
   addBarToPath,
   aggregatePeaks,
   scalePeakByGain,
   calculateBarRects,
   calculateFirstBarPosition,
   barStep,
-} from '../utils/peakRendering';
+} from '@waveform-playlist/core';
+import { useForcedColors } from '../hooks/useForcedColors';
 
 // Re-export WaveformColor for consumers
 export type { WaveformColor } from '../wfpl-theme';
-export type { WaveformDrawMode } from '../wfpl-theme';
 
 /**
  * Creates a Canvas gradient from a WaveformColor configuration
@@ -142,11 +145,11 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
     index,
     className,
     devicePixelRatio = 1,
-    waveHeight = 80,
+    waveHeight = DEFAULT_WAVE_HEIGHT,
     waveOutlineColor = '#E0EFF1',
     waveFillColor = 'grey',
-    barWidth = 1,
-    barGap = 0,
+    barWidth = DEFAULT_BAR_WIDTH,
+    barGap = DEFAULT_BAR_GAP,
     roundedBars = false,
     gain = 1,
     transparentBackground = false,
@@ -154,6 +157,13 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
   } = props;
   const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
   const clipOriginX = useClipViewportOrigin();
+  // Forced colours (#1140): the browser forces the colours of elements, not
+  // what a canvas draws. The inverted mode's bars are holes showing a DOM
+  // background the browser forces to the page colour, so the canvas draws the
+  // bars themselves, solid, in the system text colour, whatever the draw
+  // mode, gradient or selection says; the rest stays transparent.
+  const forcedColors = useForcedColors();
+  const effectiveDrawMode: WaveformDrawMode = forcedColors ? 'normal' : drawMode;
 
   const visibleChunkIndices = useVisibleChunkIndices(length, MAX_CANVAS_WIDTH, clipOriginX);
 
@@ -171,7 +181,7 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
   // existing chunks can be skipped (only new mounts need drawing).
   const drawVersion =
     `${dataVersion}-${bits}-${waveHeight}-${devicePixelRatio}-${length}-${barWidth}-${barGap}-${drawMode}-${roundedBars}-${gain}` +
-    `-${waveformColorToCss(waveOutlineColor)}-${waveformColorToCss(waveFillColor)}`;
+    `-${waveformColorToCss(waveOutlineColor)}-${waveformColorToCss(waveFillColor)}-${forcedColors}`;
 
   useLayoutEffect(() => {
     const step = barStep(barWidth, barGap);
@@ -197,14 +207,13 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
         scaleToCanvas(ctx, canvas, canvasWidth, waveHeight);
 
         // Choose canvas fill color based on draw mode:
-        let fillColor: WaveformColor;
-        if (drawMode === 'normal') {
-          // Normal: canvas draws the bars directly
-          fillColor = waveFillColor;
-        } else {
-          // Inverted: canvas masks non-audio areas, background shows as bars
-          fillColor = waveOutlineColor;
-        }
+        // Normal: canvas draws the bars directly
+        // Inverted: canvas masks non-audio areas, background shows as bars
+        const fillColor: WaveformColor = forcedColors
+          ? FORCED_SYSTEM_COLORS.waveform
+          : effectiveDrawMode === 'normal'
+            ? waveFillColor
+            : waveOutlineColor;
         ctx.fillStyle = createCanvasFillStyle(ctx, fillColor, canvasWidth, waveHeight);
 
         const canvasStartGlobal = globalPixelOffset;
@@ -220,9 +229,9 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
         // behind the canvas keeps working unchanged. Note: unlike square
         // inverted mode, gap columns and no-peak regions are covered by
         // the complement fill.
-        const rectMode = roundedBars ? 'normal' : drawMode;
+        const rectMode = roundedBars ? 'normal' : effectiveDrawMode;
         const barRadius = barWidth / 2;
-        const complementFill = roundedBars && drawMode === 'inverted';
+        const complementFill = roundedBars && effectiveDrawMode === 'inverted';
         if (roundedBars) {
           ctx.beginPath();
         }
@@ -280,6 +289,8 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
     gain,
     drawVersion,
     drawMode,
+    effectiveDrawMode,
+    forcedColors,
     visibleChunkIndices,
     index,
   ]);

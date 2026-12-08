@@ -8,11 +8,17 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { createAnnotationLookup, createValueSource } from '@waveform-playlist/core';
-import type { AnnotationData, AnnotationLookup, AnnotationStore } from '@waveform-playlist/core';
+import type {
+  AnnotationData,
+  AnnotationLookup,
+  AnnotationShortcutMap,
+  AnnotationStore,
+} from '@waveform-playlist/core';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
 import type {
   ActiveAnnotationContextValue,
   AnnotationOptionsContextValue,
+  AnnotationTabStopContextValue,
   AnnotationsContextValue,
 } from '../contexts/providerContexts';
 
@@ -31,6 +37,13 @@ export interface AnnotationListProp {
   linkEndpoints?: boolean;
   /** Whether playback runs on past the end of an annotation. Default: false. */
   isContinuousPlay?: boolean;
+  /**
+   * Other keys for the annotation actions of the lane and the list, one
+   * binding per action (`{ moveStartEarlier: { key: ',' } }`). A remapped
+   * action has that binding in place of its default keys; the others keep
+   * theirs. Read by both widgets (`useAnnotationOptions().shortcuts`).
+   */
+  shortcuts?: AnnotationShortcutMap | null;
 }
 
 export interface UseAnnotationStateOptions {
@@ -79,6 +92,8 @@ export interface AnnotationState {
   annotationPlaybackStopped: () => void;
   /** `{ activeAnnotationId, playingAnnotationId }`, memoized: the public value. */
   activeAnnotationValue: ActiveAnnotationContextValue;
+  /** The widgets' Tab stop memory (internal context), memoized. */
+  annotationTabStopValue: AnnotationTabStopContextValue;
   continuousPlay: boolean;
   continuousPlayRef: React.RefObject<boolean>;
   setContinuousPlay: (enabled: boolean) => void;
@@ -215,6 +230,9 @@ export function useAnnotationState({
     );
   }
 
+  // The store state the Tab stop memory was last written for (a widget's
+  // write is an id from after that change).
+  const memoryWrittenForRef = useRef<readonly AnnotationData[] | null>(null);
   // A rename the store reports moves the selection with the annotation. A
   // layout effect, so the subscription to a new store is made before any
   // passive effect of the tree runs (a child's effect that renames in it).
@@ -224,9 +242,22 @@ export function useAnnotationState({
   useLayoutEffect(() => {
     if (!annotationStore) return;
     return annotationStore.subscribe((change) => {
+      // A widget's write counts for one notification only: the record is read
+      // once, here, and cleared, so an older array a store hands back later
+      // (an undo stack) does not match it. A write made after this listener
+      // (a widget that subscribed later) is read at the next notification.
+      const writtenForThis = memoryWrittenForRef.current === annotationStore.getAnnotations();
+      memoryWrittenForRef.current = null;
       const renamed = change?.renamed;
       if (!renamed || renamed.size === 0) return;
       setRequest((r) => renameRequest(r, renamed));
+      // The widgets' Tab stop memory follows its annotation too, unless a
+      // widget's listener has already written it for this change (an id
+      // from after the change). Listener order depends on when each
+      // subscribed: written first, it is kept here; written after, the
+      // plain write lands after this update and wins.
+      if (writtenForThis) return;
+      setLastTabStopId((last) => (last === null ? null : (renamed.get(last) ?? last)));
     });
   }, [annotationStore]);
 
@@ -276,6 +307,25 @@ export function useAnnotationState({
     [activeAnnotationId, playingAnnotationId]
   );
 
+  // The annotation selected last: the widgets' Tab stop when none is
+  // selected (the roving-tabindex rule). Follows the selection during render;
+  // a widget sets it where focus went after the focused annotation was removed.
+  const [lastTabStopId, setLastTabStopId] = useState<string | null>(activeAnnotationId);
+  if (activeAnnotationId !== null && activeAnnotationId !== lastTabStopId) {
+    setLastTabStopId(activeAnnotationId);
+  }
+  const setLastId = useCallback(
+    (id: string | null) => {
+      memoryWrittenForRef.current = annotationStore?.getAnnotations() ?? null;
+      setLastTabStopId(id);
+    },
+    [annotationStore]
+  );
+  const annotationTabStopValue = useMemo(
+    () => ({ lastId: lastTabStopId, setLastId }),
+    [lastTabStopId, setLastId]
+  );
+
   const [continuousPlay, setContinuousPlayState] = useFollowedOption(
     annotationList?.isContinuousPlay
   );
@@ -296,10 +346,16 @@ export function useAnnotationState({
   const [editable, setAnnotationsEditable] = useFollowedOption(annotationList?.editable);
   const [linkEndpoints, setLinkEndpoints] = useFollowedOption(annotationList?.linkEndpoints);
 
+  // The remap is the prop's, compared by its content: an app writes it inline,
+  // and a new object with the same bindings changes nothing.
+  const shortcutsKey = JSON.stringify(annotationList?.shortcuts ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the content
+  const shortcuts = useMemo(() => annotationList?.shortcuts ?? null, [shortcutsKey]);
+
   const annotationsValue = useMemo(() => ({ annotations }), [annotations]);
   const annotationOptionsValue = useMemo(
-    () => ({ editable, linkEndpoints, continuousPlay }),
-    [editable, linkEndpoints, continuousPlay]
+    () => ({ editable, linkEndpoints, continuousPlay, shortcuts }),
+    [editable, linkEndpoints, continuousPlay, shortcuts]
   );
 
   const [annotationPreview] = useState<AnnotationPreviewHandle>(() =>
@@ -318,6 +374,7 @@ export function useAnnotationState({
     annotationPlayPausedRef,
     annotationPlaybackStopped,
     activeAnnotationValue,
+    annotationTabStopValue,
     continuousPlay,
     continuousPlayRef,
     setContinuousPlay,

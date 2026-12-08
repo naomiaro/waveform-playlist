@@ -5,11 +5,17 @@
  * the `input` events of one drag or one key press, a held key included,
  * are one undo step.
  */
-import { html, css, nothing } from 'lit';
+import { html, css, nothing, unsafeCSS } from 'lit';
 import type { PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
-import { createMixerGesture } from '@waveform-playlist/core';
+import {
+  createMixerGesture,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  callTextFunction,
+  readableText,
+} from '@waveform-playlist/core';
 import type { MixerGesture } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
 import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
@@ -116,6 +122,39 @@ export abstract class TrackSliderElement extends TrackControlElement {
       border: none;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
     }
+    /* Forced colours would paint the track and the thumb, both backgrounds,
+       in the page colour (#1149): core's system colours instead. */
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+      input[type='range'] {
+        forced-color-adjust: none;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)};
+      }
+      input[type='range']::-moz-range-track {
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)};
+      }
+      input[type='range']::-webkit-slider-thumb {
+        box-sizing: content-box;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)};
+        border: 2px solid Canvas;
+        margin-top: -6.5px;
+        box-shadow: none;
+      }
+      input[type='range']::-moz-range-thumb {
+        box-sizing: content-box;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)};
+        border: 2px solid Canvas;
+        box-shadow: none;
+      }
+      /* The focused thumb's ring is Highlight, as in the React editor. */
+      input[type='range']:focus::-webkit-slider-thumb {
+        border-color: Highlight;
+      }
+      input[type='range']:focus::-moz-range-thumb {
+        border-color: Highlight;
+      }
+    }
   `;
 
   connectedCallback(): void {
@@ -172,7 +211,8 @@ export abstract class TrackSliderElement extends TrackControlElement {
   /**
    * An app formatter, guarded: not a function, a throw or a non-string
    * gives the English default, warned once per value set (a render never
-   * breaks).
+   * breaks); an empty or blank text gives it too, with no warning (core's
+   * `callTextFunction` and `readableText`, as the React editor's sliders).
    */
   private _format(name: string, fn: unknown, value: number, fallback: Formatter): string {
     const warn = (detail: string) => {
@@ -184,14 +224,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
       warn('is not a function');
       return fallback(value);
     }
-    try {
-      const out = fn(value);
-      if (typeof out === 'string') return out;
-      warn('returned ' + typeof out + ', not a string');
-    } catch (err) {
-      warn('threw (' + String(err) + ')');
-    }
-    return fallback(value);
+    return readableText(callTextFunction(fn as Formatter, value, warn)) ?? fallback(value);
   }
 
   private _problem(name: string, detail: string): string {

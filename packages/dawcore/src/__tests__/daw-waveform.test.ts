@@ -35,7 +35,7 @@ describe('DawWaveformElement', () => {
 
   it('has default property values', () => {
     const el = document.createElement('daw-waveform') as any;
-    expect(el.waveHeight).toBe(128);
+    expect(el.waveHeight).toBe(80);
     expect(el.barWidth).toBe(1);
     expect(el.barGap).toBe(0);
     expect(el.length).toBe(0);

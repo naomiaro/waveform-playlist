@@ -2,6 +2,7 @@ import React, { FunctionComponent } from 'react';
 import styled, { type DefaultTheme } from 'styled-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 
 // Per-entity Feedback plugin config (@dnd-kit 0.5+), hoisted for a stable
 // reference. 'none' disables the Feedback plugin for the edge handles — resize
@@ -78,6 +79,18 @@ const Box = styled.div<BoxProps>`
     border-color: ${(props) => props.theme?.annotationBoxActiveBorder || '#ff9800'};
     border-width: 3px;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  }
+
+  /* The lane's focused option (#723): an outline, which forced colours keep. */
+  &:focus-visible {
+    outline: 2px solid ${(props) => props.theme?.annotationLabelColor || '#2a2a2a'};
+    outline-offset: 1px;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &:focus-visible {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 `;
 
@@ -160,7 +173,25 @@ export interface AnnotationBoxComponentProps {
   onClick?: () => void;
   /** Whether the two edge handles are drawn. Default false. */
   editable?: boolean;
+  /** `0` on the box that is the lane's Tab stop, `-1` on the others (#723). Default -1. */
+  tabIndex?: 0 | -1;
+  /** The accessible name of the box (its label and time range). */
+  accessibleName?: string;
 }
+
+/**
+ * An edge handle is for the pointer only: it is out of the Tab order and out
+ * of the accessibility tree, so the lane's listbox holds only its options
+ * (#723). Written before dnd-kit reads the element: dnd-kit adds its button
+ * role, Tab stop and description only where the attribute is missing.
+ */
+const HANDLE_OUT_OF_THE_WIDGET = {
+  tabIndex: -1,
+  role: 'none',
+  'aria-hidden': true,
+  'aria-roledescription': '',
+  'aria-describedby': '',
+} as const;
 
 export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   annotationId,
@@ -173,6 +204,8 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   isPlaying = false,
   onClick,
   editable = false,
+  tabIndex = -1,
+  accessibleName,
 }) => {
   const width = Math.max(0, endPosition - startPosition);
 
@@ -203,13 +236,29 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
     e.stopPropagation();
   };
 
+  // A press on a handle focuses the box, as in <daw-editor>: the handle is
+  // out of the accessibility tree, and the keys act from the focused box.
+  // Preventing the mousedown keeps the browser from focusing the handle;
+  // dnd-kit starts its drag from pointerdown, which this does not touch.
+  const focusBoxOnPress = (e: React.MouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.currentTarget.parentElement
+      ?.querySelector<HTMLElement>('[role="option"]')
+      ?.focus({ preventScroll: true });
+  };
+
   return (
     <Wrapper $left={startPosition} $width={width}>
       <Box
         $color={color}
         $isActive={isActive}
         $isPlaying={isPlaying}
+        role="option"
+        aria-selected={isActive}
+        aria-label={accessibleName}
         aria-current={isPlaying ? 'true' : undefined}
+        data-annotation-id={annotationId}
+        tabIndex={tabIndex}
         onClick={onClick}
       >
         {label && <Label>{label}</Label>}
@@ -217,6 +266,9 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
       {editable && (
         <ResizeHandle
           ref={leftRef}
+          {...HANDLE_OUT_OF_THE_WIDGET}
+          data-edge="start"
+          onMouseDown={focusBoxOnPress}
           $position="left"
           $isDragging={isLeftDragging}
           onClick={handleHandleClick}
@@ -225,6 +277,9 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
       {editable && (
         <ResizeHandle
           ref={rightRef}
+          {...HANDLE_OUT_OF_THE_WIDGET}
+          data-edge="end"
+          onMouseDown={focusBoxOnPress}
           $position="right"
           $isDragging={isRightDragging}
           onClick={handleHandleClick}

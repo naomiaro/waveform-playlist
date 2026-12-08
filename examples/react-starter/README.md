@@ -16,7 +16,7 @@ pnpm example:react-starter   # from the repo root → http://localhost:5177
 
 **Seeing this warning in the console is normal and harmless — including in
 this starter and in the online demos** (issue #620). Browsers log it whenever
-an `AudioContext` is *created* outside a user gesture, even though the context
+an `AudioContext` is _created_ outside a user gesture, even though the context
 is only sitting there **suspended**. The provider deliberately creates its
 audio engine eagerly on mount (so the first play/record never races an async
 setup), which means the warning can appear at page load.
@@ -30,7 +30,7 @@ What matters is what happens on the first **Play** click:
   each row is empty until its audio has loaded, since a placeholder is
   drawn only for a clip with a `duration` or peaks) —
   that never needs a gesture.
-- The first `play()` call *resumes* the suspended context (`Tone.start()`
+- The first `play()` call _resumes_ the suspended context (`Tone.start()`
   internally) — inside the click handler, i.e. a real user gesture. From that
   point audio runs normally.
 
@@ -40,7 +40,7 @@ problem — the usual causes are:
 
 1. **Creating your own AudioContext (or importing a library that does) at
    module load and playing through it programmatically.** `import * as Tone
-   from 'tone'` eagerly creates a context — if you need Tone directly,
+from 'tone'` eagerly creates a context — if you need Tone directly,
    dynamically `import('tone')` after a gesture. This starter never imports
    `tone` itself; the provider loads it lazily.
 2. **Auto-playing on mount** (`useEffect(() => play(), [])`). A mount effect

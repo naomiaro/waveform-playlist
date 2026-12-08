@@ -26,6 +26,28 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
     await expect(page.getByText('f000015').first()).toBeAttached();
   });
 
+  // #723: the playback keys work under MediaElementProvider (the page mounts
+  // <KeyboardShortcuts playback />).
+  test('Space plays and pauses with focus on the page', async ({ page }) => {
+    const pause = page.getByRole('button', { name: 'Pause', exact: true });
+    await page.getByRole('heading', { name: 'Media Element Annotations', level: 1 }).click();
+    await page.keyboard.press('Space');
+    await expect(pause).toBeEnabled({ timeout: 10000 });
+    await page.keyboard.press('Space');
+    await expect(pause).toHaveCount(0);
+  });
+
+  test('the lane keys act while a box has focus', async ({ page }) => {
+    const options = page
+      .getByRole('listbox', { name: 'Annotations', exact: true })
+      .getByRole('option');
+    await options.first().focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(options.nth(1)).toBeFocused();
+  });
+
   test('plays and stops', async ({ page }) => {
     const play = page.getByRole('button', { name: 'Play', exact: true });
     const pause = page.getByRole('button', { name: 'Pause', exact: true });
@@ -112,13 +134,13 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
   });
 
   test('Editable adds drag handles to both edges of every box', async ({ page }) => {
-    const handles = page.locator('[data-scroll-container] [aria-roledescription="draggable"]');
-    // The clip itself is a draggable too.
-    await expect(handles).toHaveCount(1);
+    const handles = page.locator('[data-scroll-container] [data-edge]');
+    await expect(page.locator('[data-scroll-container] canvas').first()).toBeVisible();
+    await expect(handles).toHaveCount(0);
 
     await page.getByRole('checkbox', { name: 'Editable Annotations', exact: true }).check();
 
-    await expect(handles).toHaveCount(31);
+    await expect(handles).toHaveCount(30);
   });
 
   // The file is 44100 Hz. The drag once converted pixels to seconds with
@@ -126,8 +148,8 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
   test('a dragged box edge follows the pointer', async ({ page }) => {
     await page.getByRole('checkbox', { name: 'Editable Annotations', exact: true }).check();
     const container = page.locator('[data-scroll-container]');
-    const handles = container.locator('[aria-roledescription="draggable"]');
-    await expect(handles).toHaveCount(31);
+    const handles = container.locator('[data-edge]');
+    await expect(handles).toHaveCount(30);
     const label = container.getByText('4', { exact: true });
     await expect(label).toBeVisible();
 
@@ -142,7 +164,6 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
           return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, height: rect.height };
         })
       );
-      // The clip is a draggable too, and much taller than a handle.
       const edges = boxes.filter((b) => b.height < 60 && b.x > centre).sort((a, b) => a.x - b.x);
       expect(edges.length).toBeGreaterThan(0);
       return edges[0];
@@ -171,8 +192,8 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
   }) => {
     await page.getByRole('checkbox', { name: 'Editable Annotations', exact: true }).check();
     const container = page.locator('[data-scroll-container]');
-    const handles = container.locator('[aria-roledescription="draggable"]');
-    await expect(handles).toHaveCount(31);
+    const handles = container.locator('[data-edge]');
+    await expect(handles).toHaveCount(30);
     const label = container.getByText('4', { exact: true });
     await expect(label).toBeVisible();
 

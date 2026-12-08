@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 //
-// #815: the list's m:ss.mmm times round the seconds as before, and a
-// rounding that reaches 60 carries into the minutes instead of printing 60
-// seconds.
-// The same formatter is handed to a custom row as `formatTime`.
+// #815, #1141: the list's times are core's formatAnnotationTime (m:ss.mmm,
+// h:mm:ss.mmm from an hour); a rounding that reaches 60 carries instead of
+// printing 60 seconds. The same formatter is handed to a custom row as
+// `formatTime`.
 import './jsdom-polyfills'; // must be first
 import React from 'react';
 import { render, cleanup } from '@testing-library/react';
@@ -29,6 +29,11 @@ describe('AnnotationText times (#815)', () => {
     expect(container.textContent).toContain('0:59.999 - 1:01.250');
   });
 
+  it('prints h:mm:ss.mmm from an hour, with hours that keep counting (#1141)', () => {
+    const { container } = render(<AnnotationText annotations={one(3725.25, 4194303.5)} />);
+    expect(container.textContent).toContain('1:02:05.250 - 1165:05:03.500');
+  });
+
   it('prints a negative time as zero', () => {
     const { container } = render(<AnnotationText annotations={one(-0.5, 1)} />);
     expect(container.textContent).toContain('0:00.000 - 0:01.000');
@@ -36,7 +41,9 @@ describe('AnnotationText times (#815)', () => {
 
   it('prints digits, never exponent notation, for a time of 1e21 s or more', () => {
     const { container } = render(<AnnotationText annotations={one(1.08e21, 1.08e21)} />);
-    expect(container.textContent).toMatch(/\d+:\d{2}\.\d{3} - \d+:\d{2}\.\d{3}/);
+    expect(container.textContent).toContain(
+      '300000000000000000:00:00.000 - 300000000000000000:00:00.000'
+    );
     expect(container.textContent).not.toContain('e+');
   });
 

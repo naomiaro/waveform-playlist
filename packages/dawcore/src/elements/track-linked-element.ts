@@ -26,6 +26,7 @@
 import { LitElement } from 'lit';
 import { property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
+import { shownTrackName } from '@waveform-playlist/core';
 import {
   trackControlHostOf,
   type TrackControlHost,
@@ -465,10 +466,13 @@ export abstract class TrackLinkedElement extends LitElement {
     return this._link?.trackId ?? null;
   }
 
-  /** The track's name to draw or speak: `''` with no state, else its name or `untitledTrack`. */
+  /**
+   * The track's name to draw or speak: `''` with no state, else its name, or
+   * `untitledTrack` for an empty or blank one (core's `shownTrackName`).
+   */
   protected get _trackName(): string {
     const state = this._state;
-    return state ? state.name || this._strings.untitledTrack : '';
+    return state ? shownTrackName(state.name, this._strings.untitledTrack) : '';
   }
 
   /** @internal Set a custom state of this element (`:state(name)`). */

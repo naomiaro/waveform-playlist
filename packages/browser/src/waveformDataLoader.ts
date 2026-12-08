@@ -6,42 +6,33 @@
  */
 
 import WaveformData from 'waveform-data';
-import type { PeakData, Peaks } from '@waveform-playlist/core';
+import {
+  fetchPeaksFile,
+  refuseSignalAsOptions,
+  type FetchArrayBufferOptions,
+  type PeakData,
+  type Peaks,
+} from '@waveform-playlist/core';
 
-/** Options of the loaders below. */
-export interface WaveformDataLoadOptions {
-  /** Aborts the fetch; the call rejects with the signal's `reason`, as `fetch()` does. */
-  signal?: AbortSignal;
-}
+/** Options of the loaders below: `signal` and `stallTimeout`, as core's `FetchArrayBufferOptions`. */
+export type WaveformDataLoadOptions = FetchArrayBufferOptions;
 
 /**
- * Load waveform data from a .dat or .json file
+ * Load waveform data from a .dat or .json file (core's `fetchPeaksFile`: a
+ * path ending in `.dat` is binary, anything else JSON).
  *
  * @param src - URL to waveform data file (.dat or .json)
- * @param options - `signal` to abort the fetch
+ * @param options - `signal` to abort the fetch, `stallTimeout` for the stall limit
  * @returns WaveformData instance
  */
 export async function loadWaveformData(
   src: string,
   options: WaveformDataLoadOptions = {}
 ): Promise<WaveformData> {
-  const response = await fetch(src, options.signal ? { signal: options.signal } : undefined);
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch waveform data: ${response.statusText}`);
-  }
-
-  // Detect binary format from pathname (ignores query string and fragment)
-  const { pathname } = new URL(src, globalThis.location?.href ?? 'http://localhost');
-  const isBinary = pathname.toLowerCase().endsWith('.dat');
-
-  if (isBinary) {
-    const arrayBuffer = await response.arrayBuffer();
-    return WaveformData.create(arrayBuffer);
-  } else {
-    const json = await response.json();
-    return WaveformData.create(json);
-  }
+  refuseSignalAsOptions(options, 'loadWaveformData', 'loadWaveformData(src, { signal })');
+  const data = await fetchPeaksFile(src, options);
+  // waveform-data's own type for the JSON format; the shape is checked by create().
+  return WaveformData.create(data as Parameters<typeof WaveformData.create>[0]);
 }
 
 /**
@@ -87,7 +78,7 @@ export function waveformDataToPeaks(
  *
  * @param src - URL to waveform data file (.dat or .json)
  * @param channelIndex - Channel index (default: 0)
- * @param options - `signal` to abort the fetch
+ * @param options - `signal` to abort the fetch, `stallTimeout` for the stall limit
  * @returns Peaks data ready for rendering
  */
 export async function loadPeaksFromWaveformData(
@@ -95,6 +86,11 @@ export async function loadPeaksFromWaveformData(
   channelIndex: number = 0,
   options: WaveformDataLoadOptions = {}
 ): Promise<{ data: Int8Array | Int16Array; bits: 8 | 16; length: number; sampleRate: number }> {
+  refuseSignalAsOptions(
+    options,
+    'loadPeaksFromWaveformData',
+    'loadPeaksFromWaveformData(src, channelIndex, { signal })'
+  );
   const waveformData = await loadWaveformData(src, options);
   return waveformDataToPeaks(waveformData, channelIndex);
 }
@@ -103,7 +99,7 @@ export async function loadPeaksFromWaveformData(
  * Get metadata from waveform data file without converting to peaks
  *
  * @param src - URL to waveform data file
- * @param options - `signal` to abort the fetch
+ * @param options - `signal` to abort the fetch, `stallTimeout` for the stall limit
  * @returns Metadata (sample rate, channels, duration, bits, etc.)
  */
 export async function getWaveformDataMetadata(
@@ -117,6 +113,11 @@ export async function getWaveformDataMetadata(
   length: number;
   bits: 8 | 16;
 }> {
+  refuseSignalAsOptions(
+    options,
+    'getWaveformDataMetadata',
+    'getWaveformDataMetadata(src, { signal })'
+  );
   const waveformData = await loadWaveformData(src, options);
 
   return {

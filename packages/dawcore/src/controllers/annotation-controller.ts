@@ -1,6 +1,12 @@
 import { html, nothing } from 'lit';
-import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
-import { createAnnotationLookup } from '@waveform-playlist/core';
+import type { ReactiveController, ReactiveControllerHost } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
+import {
+  annotationBoxName,
+  createAnnotationLookup,
+  readableText,
+  DEFAULT_ANNOTATION_WIDGET_LABEL,
+} from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawTimeUpdateDetail } from '../events';
@@ -8,6 +14,9 @@ import { annotationLaneHeight } from '../utils/annotation-lane-height';
 import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
 import { trackOwner } from '../annotations/track-annotations';
+import type { IdsChange } from '../annotations/track-flush';
+import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
+import type { FocusBatch } from '../annotations/focus-after-removal';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
@@ -59,6 +68,15 @@ export class AnnotationController implements ReactiveController {
   private _playingIds: Map<DawAnnotationTrackElement, string | null> = new Map();
   /** Core's per-frame lookup, one per track: each caches against its track's list. */
   private _lookups = new WeakMap<DawAnnotationTrackElement, AnnotationLookup<AnnotationData>>();
+  /** The track of each lane that has had focus (lanes are keyed by track). */
+  private _laneTracks = new WeakMap<Element, DawAnnotationTrackElement>();
+  /** Per track, the id changes since the lanes were last drawn while focus was
+   *  on one of its boxes, and the box to focus once they are drawn. Ended by
+   *  the editor's next update (`hostUpdated`). */
+  private _focusBatches: ReadonlyMap<
+    DawAnnotationTrackElement,
+    { lane: HTMLElement; batch: FocusBatch; focus: string | null }
+  > = new Map();
 
   constructor(host: AnnotationControllerHost) {
     this._host = host;
@@ -184,10 +202,18 @@ export class AnnotationController implements ReactiveController {
     if (this._tracks.includes(el)) return;
     this._tracks = [...this._tracks, el];
     el._isDrawnByEditor = true;
-    const unsubscribe = trackOwner(el).subscribe(() => {
+    const owner = trackOwner(el);
+    const stopStore = owner.subscribe(() => {
+      // A change with no id change (an annotation put back) decides again too.
+      if (this._focusBatches.has(el)) this._onIdsChanged(el, NO_ID_CHANGE);
       this._sweep(el);
       this._host.requestUpdate();
     });
+    const stopIds = owner.onIdsChanged((change) => this._onIdsChanged(el, change));
+    const unsubscribe = () => {
+      stopStore();
+      stopIds();
+    };
     this._unsubscribers = new Map([...this._unsubscribers, [el, unsubscribe]]);
     this._sweep(el);
     this._host.requestUpdate();
@@ -233,7 +259,7 @@ export class AnnotationController implements ReactiveController {
       });
   }
 
-  /** One warning per annotation: a non-finite or negative result leaves its seconds as they are. */
+  /** One warning per annotation: a result the store refuses leaves its seconds as they are. */
   private _warnUnusable(track: DawAnnotationTrackElement, id: string, value: number): void {
     const warned = this._warnedUnusable.get(track) ?? new Set<string>();
     if (warned.has(id)) return;
@@ -268,49 +294,169 @@ export class AnnotationController implements ReactiveController {
   }
 
   /**
+   * The track's ids changed while focus may be on one of its boxes (#723).
+   * The changes until the lanes are drawn again are one batch, begun with the
+   * box focused and the order drawn (a page that reads the annotations
+   * between two changes makes two of them): each decides again from it
+   * (`decideFocus`). A removed annotation passes focus and the Tab stop
+   * memory to its neighbour (core's `annotationFocusAfterChange`); a renamed
+   * one keeps focus; otherwise nothing moves and the memory is the batch's.
+   * Only focus on a box of this track's lane counts.
+   */
+  private _onIdsChanged(track: DawAnnotationTrackElement, change: IdsChange): void {
+    const owner = trackOwner(track);
+    const held = this._focusBatches.get(track);
+    const lane = held?.lane ?? this._focusedLaneOf(track);
+    const batch =
+      held?.batch ??
+      (lane ? this._beginBatch(lane, owner.tabStopMemory, owner.tabStopMemoryBeforeChange) : null);
+    if (!lane || !batch) return;
+    const decided = decideFocus(
+      batch,
+      change,
+      owner.list().map((a) => a.id)
+    );
+    owner.rememberTabStop(decided.memory);
+    this._focusBatches = new Map(this._focusBatches).set(track, {
+      lane,
+      batch: decided.batch,
+      focus: decided.focus,
+    });
+  }
+
+  /** The lane of `track`, when focus is on one of its boxes. */
+  private _focusedLaneOf(track: DawAnnotationTrackElement): HTMLElement | null {
+    const focused = this._host.shadowRoot?.activeElement;
+    const box =
+      focused instanceof HTMLElement ? focused.closest<HTMLElement>('.annotation-box') : null;
+    const lane = box?.closest<HTMLElement>('.annotation-lane') ?? null;
+    return lane && this._laneTracks.get(lane) === track ? lane : null;
+  }
+
+  /** A batch from the lane as drawn, with focus on its focused box. */
+  private _beginBatch(
+    lane: HTMLElement,
+    memory: string | null,
+    startMemory: string | null
+  ): FocusBatch | null {
+    const focused = this._host.shadowRoot?.activeElement as HTMLElement | null;
+    const id = focused?.closest<HTMLElement>('.annotation-box')?.dataset.annotationId;
+    if (id === undefined) return null;
+    const drawn = Array.from(
+      lane.querySelectorAll<HTMLElement>('.annotation-box'),
+      (el) => el.dataset.annotationId ?? ''
+    );
+    return beginFocusBatch(drawn, id, memory, startMemory);
+  }
+
+  /**
+   * The lanes are drawn: each batch gives its focus, and ends. A batch that
+   * changed nothing has no focus to give (`decideFocus`): the focused box
+   * stays, as its key is the same id.
+   */
+  hostUpdated(): void {
+    if (this._focusBatches.size === 0) return;
+    const batches = this._focusBatches;
+    this._focusBatches = new Map();
+    for (const { lane, focus } of batches.values()) {
+      if (focus !== null) this._boxIn(lane, focus)?.focus();
+    }
+  }
+
+  /** The box of the annotation `id` in `lane`, if it is drawn. */
+  private _boxIn(lane: HTMLElement, id: string): HTMLElement | undefined {
+    return Array.from(lane.querySelectorAll<HTMLElement>('.annotation-box')).find(
+      (el) => el.dataset.annotationId === id
+    );
+  }
+
+  /**
+   * A key press in a lane (the listbox): the track runs it. After a
+   * navigation the newly selected box takes focus, once the editor has drawn
+   * it; only a key pressed in this lane moves focus, so a selection made in
+   * the list moves the lane's Tab stop and leaves focus where it is.
+   */
+  private _onLaneKeyDown(e: KeyboardEvent, track: DawAnnotationTrackElement): void {
+    const lane = e.currentTarget as HTMLElement;
+    const origin = e.composedPath()[0];
+    const box = origin instanceof Element ? origin.closest<HTMLElement>('.annotation-box') : null;
+    const id = box?.dataset.annotationId;
+    if (id === undefined) return;
+    const action = track._handleWidgetKey(e, id);
+    if (action === null || action === 'clearSelection') return;
+    // Focus follows the selection: a navigation key, or Enter on an
+    // unselected Tab stop (it selects that annotation, which has focus).
+    void this._host.updateComplete.then(() => {
+      const id = track.activeAnnotationId;
+      if (id === null || !lane.isConnected) return;
+      this._boxIn(lane, id)?.focus();
+    });
+  }
+
+  /**
    * Lane templates for the editor's .timeline. onPointerDown is supplied by
-   * the editor and dispatches into the drag interaction.
+   * the editor and dispatches into the drag interaction. Lanes are keyed by
+   * track and boxes by annotation id, so a focused box stays with its
+   * annotation when others are added or removed.
    */
   renderLanes(
     spp: number,
     sampleRate: number,
     onPointerDown: (e: PointerEvent, track: DawAnnotationTrackElement) => void = () => {},
     ticksPerPixel: number | null = null
-  ): TemplateResult[] {
-    return this._tracks.map((track) => {
-      const activeId = track.activeAnnotationId;
-      const playingId = this._playingIds.get(track) ?? null;
-      const annotations = trackOwner(track).list();
-      return html`
-        <div
-          class="annotation-lane"
-          style="height: ${this.laneHeight(track)}px;"
-          @pointerdown=${(e: PointerEvent) => onPointerDown(e, track)}
-        >
-          ${annotations.map((a, i) => {
-            const geo = this.boxGeometry(a, spp, sampleRate, ticksPerPixel);
-            const label = boxLabelText(track.boxLabel, a, i);
-            return html`
-              <div
-                class="annotation-box ${a.id === activeId ? 'active' : ''} ${a.id === playingId
-                  ? 'playing'
-                  : ''}"
-                data-annotation-id=${a.id}
-                aria-current=${a.id === playingId ? 'true' : nothing}
-                style="left: ${geo.left}px; width: ${geo.width}px;"
-              >
-                ${track.editable
-                  ? html`<div class="annotation-boundary" data-edge="start"></div>`
-                  : ''}
-                <span class="annotation-box-text">${label}</span>
-                ${track.editable
-                  ? html`<div class="annotation-boundary" data-edge="end"></div>`
-                  : ''}
-              </div>
-            `;
-          })}
-        </div>
-      `;
-    });
+  ): ReturnType<typeof repeat> {
+    return repeat(
+      this._tracks,
+      (track) => track,
+      (track) => {
+        const activeId = track.activeAnnotationId;
+        const playingId = this._playingIds.get(track) ?? null;
+        const annotations = trackOwner(track).list();
+        const tabStop = track._tabStopIndex();
+        return html`
+          <div
+            class="annotation-lane"
+            role="listbox"
+            aria-orientation="horizontal"
+            aria-label=${readableText(track.name) ?? DEFAULT_ANNOTATION_WIDGET_LABEL}
+            style="height: ${this.laneHeight(track)}px;"
+            @pointerdown=${(e: PointerEvent) => onPointerDown(e, track)}
+            @keydown=${(e: KeyboardEvent) => this._onLaneKeyDown(e, track)}
+            @focusin=${(e: FocusEvent) => this._laneTracks.set(e.currentTarget as Element, track)}
+          >
+            ${repeat(
+              annotations,
+              (a) => a.id,
+              (a, i) => {
+                const geo = this.boxGeometry(a, spp, sampleRate, ticksPerPixel);
+                const label = boxLabelText(track.boxLabel, a, i);
+                return html`
+                  <div
+                    class="annotation-box ${a.id === activeId ? 'active' : ''} ${a.id === playingId
+                      ? 'playing'
+                      : ''}"
+                    role="option"
+                    aria-selected=${a.id === activeId ? 'true' : 'false'}
+                    tabindex=${i === tabStop ? '0' : '-1'}
+                    aria-label=${annotationBoxName(label, a.start, a.end)}
+                    data-annotation-id=${a.id}
+                    aria-current=${a.id === playingId ? 'true' : nothing}
+                    style="left: ${geo.left}px; width: ${geo.width}px;"
+                  >
+                    ${track.editable
+                      ? html`<div class="annotation-boundary" data-edge="start"></div>`
+                      : ''}
+                    <span class="annotation-box-text">${label}</span>
+                    ${track.editable
+                      ? html`<div class="annotation-boundary" data-edge="end"></div>`
+                      : ''}
+                  </div>
+                `;
+              }
+            )}
+          </div>
+        `;
+      }
+    );
   }
 }

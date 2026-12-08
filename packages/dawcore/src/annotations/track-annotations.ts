@@ -183,6 +183,27 @@ export class TrackAnnotations extends TrackFlush {
     this.selection.select(value, this.list());
   }
 
+  /** The selected id, else the last one selected (the widgets' Tab stop, #723). */
+  get lastSelectedId(): string | null {
+    this.flush();
+    return this.selection.lastSelected;
+  }
+
+  /** The widgets' Tab stop memory (`TrackSelection.remembered`), read without a flush. */
+  get tabStopMemory(): string | null {
+    return this.selection.remembered;
+  }
+
+  /** The Tab stop memory before the change the track is reporting now, read from its `onIdsChanged`. */
+  get tabStopMemoryBeforeChange(): string | null {
+    return this.selection.rememberedBeforeChange;
+  }
+
+  /** The widgets' Tab stop memory is set, the selection unchanged (`TrackSelection.rememberTabStop`). */
+  rememberTabStop(id: string | null): void {
+    this.selection.rememberTabStop(id);
+  }
+
   /**
    * The values a request on `el` would change here, read WITHOUT a flush (a number set
    * does not flush): the linked annotation, or the stash it waits with.

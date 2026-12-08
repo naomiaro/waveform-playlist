@@ -1,11 +1,13 @@
 ---
 name: web-component-design
-description: Use when designing or changing a custom element in packages/ (dawcore's <daw-editor>, <daw-track>, <daw-clip> and the others) - an attribute, a property, what its children mean, connect/disconnect/move behaviour, what an undo or a swap does to the page, cancellation with AbortSignal, or a test of any of these.
+description: Use when designing or changing a custom element in packages/ (dawcore's <daw-editor>, <daw-track>, <daw-clip> and the others) - an attribute, a property, what its children mean, connect/disconnect/move behaviour, what an undo or a swap does to the page, cancellation with AbortSignal, or a test of any of these - and when writing Lit code there: an updated() or willUpdate(), a @property option or converter, a reactive controller or frame loop, a link to another element by id, a readiness event, a callback a page can render through, or a test that drives frames.
 ---
 
 # Web component design
 
 The rule for this codebase's data elements is in `packages/dawcore/CLAUDE.md` ("As close to the native DOM as possible"); the full lifecycle table is `docs/specs/web-components-migration.md`, "Element Lifecycle: Declaration and Live State". This skill is how to design the next one. Read the modern-web-guidance `custom-elements` guide too.
+
+Lit mechanics outside the attribute rules below (updates, moves and readiness, controllers, render callbacks, frame-driven tests) are in `lit.md` in this folder: read it before writing Lit code.
 
 ## Declaration and live state
 
@@ -97,6 +99,8 @@ So: the attribute is never refused, the element draws the default, and the prope
 For each state an element can be in (pending, live, detached, the container swapped out), what happens when the page: adds a child; removes it; moves it to another parent, to a parent that is not live yet, to one of the wrong kind; moves the parent out and back; and what an Undo and a Redo of each do to the page. Put the whole matrix to the maintainer at once; a ruling on one operation is a question about its siblings (the same situation for every other call).
 
 ## Moves
+
+- **A framework's node reuse and an app's id swap reach a track as the same change: renames between live elements.** In a node reuse the id is the annotation (it moved to another node with its times and text); in a swap the element is (the ids moved, the times stayed). A rule for what follows a rename (the selection, the Tab stop memory) gets one of the two wrong; whatever it is, every value that follows renames on that track uses the same rule, so they never disagree (#1172 holds the choice between the editors).
 
 - **`connectedMoveCallback` must announce the new place.** With it defined, `Node.moveBefore()` runs it instead of disconnect + connect. If the container learns of children from their connected events (and of removals from a MutationObserver, which still sees the move), an empty hook makes a move into another parent, or back into the container, invisible. Share one `_announceConnected()` between both callbacks:
 

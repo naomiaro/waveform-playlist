@@ -47,8 +47,6 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 - ✅ **CLAUDE.md** - Architectural decisions, conventions, patterns (minimal, timeless)
 - ✅ **PROJECT_STRUCTURE.md** - Architecture, file organization, data flow (NO progress/todos)
 
-**PROJECT_STRUCTURE.md is not prettier-formatted** (outside lint scope): `prettier --write` on it rewrites about 60 unrelated lines. Edit it by hand.
-
 **PROJECT_STRUCTURE.md is audited after structural changes:** after adding packages, directories, or architectural subsystems, audit PROJECT_STRUCTURE.md and update it in the same PR. Structure/data-flow only — never progress notes or a changelog.
 
 **When completing work:** update CLAUDE.md only if an architectural decision or pattern was established, and PROJECT_STRUCTURE.md only if structure/architecture changed.
@@ -118,7 +116,7 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 | Skill                  | Load it when                                                                                                         |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `state-ownership`      | designing, planning or reviewing a change that adds, moves or shares state                                           |
-| `shared-code`          | a rule in any package (it goes in core by default); behaviour one editor shares with the other                       |
+| `shared-code`          | a rule in any package (it goes in core by default); the two editors always behave the same, which needs no question  |
 | `translatable-strings` | a React component draws or announces text                                                                            |
 | `accessibility`        | building, changing or reviewing anything a user operates or perceives; WCAG questions; accessibility tests or issues |
 | `design-proposals`     | proposing a design, a fix or an option; removing or moving anything public                                           |
@@ -128,7 +126,7 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 | `mutation-testing`     | checking that new tests can fail                                                                                     |
 | `e2e-playwright`       | writing, running or debugging a Playwright spec                                                                      |
 | `browser-probes`       | measuring a page from a script or an MCP browser                                                                     |
-| `web-component-design` | designing or changing a dawcore element: attributes, properties, children, lifecycle, cancellation                   |
+| `web-component-design` | designing or changing a dawcore element: attributes, properties, children, lifecycle, cancellation; writing Lit code |
 | `review-rounds`        | briefing a review, audit or documentation agent                                                                      |
 | `dependency-updates`   | Dependabot alerts, `pnpm update`, overrides, adding or removing a peer                                               |
 | `release`              | versioning, publishing, the GitHub release                                                                           |
@@ -173,7 +171,7 @@ The project skill `state-ownership` (`.claude/skills/state-ownership/SKILL.md`) 
 
 **Rule:** Consumer code should read as a declaration of what they want, not how to set it up. When multiple hooks/providers must be wired together, create a higher-level component that reads from context internally and exposes simple boolean props.
 
-**Examples:** `ClipInteractionProvider` (replaces DragDropProvider + sensors + modifiers + handlers), `KeyboardShortcuts` (replaces usePlaybackShortcuts + useClipSplitting + useAnnotationKeyboardControls wiring), `ClearAllButton` (wraps stop + clear). Keep the low-level hooks exported for power users who need custom behavior.
+**Examples:** `ClipInteractionProvider` (replaces DragDropProvider + sensors + modifiers + handlers), `KeyboardShortcuts` (replaces usePlaybackShortcuts + useClipSplitting wiring), `ClearAllButton` (wraps stop + clear). Keep the low-level hooks exported for power users who need custom behavior.
 
 **Which low-level parts are exported (maintainer, 2026-11-30): those a consumer can use by passing only public values.** A React hook passes: it reads the provider's wiring itself, internal contexts included (`useClipDragHandlers` reads the trim preview and drag guard and takes only `{ snapSamplePosition }`; `useClipSplitting` takes nothing). A part whose caller must supply the component's private wiring stays internal: dawcore's `splitAtPlayhead`, `ClipPointerHandler` and the editor's controllers take a host object of the editor's private fields and closures, and are not exported (`packages/dawcore/CLAUDE.md`, "What the Package Exports"). `AnnotationIntegrationContext` and `SpectrogramIntegrationContext` pass too: `AnnotationProvider` (annotations) and `SpectrogramProvider` (spectrogram) supply them, and an app may supply its own with a documented public value (`AnnotationIntegration`, `SpectrogramIntegration`; `llm-reference.md`, the React upgrade guide).
 
@@ -269,9 +267,9 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 - **`pnpm lint` is `prettier --check && eslint` (prettier FIRST)** — a formatting issue exits 1 with NO `✖ N problems` ESLint summary (eslint never runs after prettier fails). Exit 1 + missing summary = a prettier failure, not lint errors → `pnpm format` (or `prettier --write <file>`).
 - **Format the files you changed, not the package.** `npx prettier --write src` in a package rewrites files that are not prettier-clean on `dev` (`packages/dawcore/src/styles/theme.ts` is one). Pass the changed paths.
-- **`prettier --check` a file at its own path before `--write`.** A copy elsewhere (an ignored folder such as `.superpowers/`) prints "All matched files use Prettier code style!" for a file that is not clean; `website/src` example components are not prettier-formatted, so a `--write` rewrites hundreds of their lines. Match their style by hand.
-- **Edit a table in a not-prettier-clean Markdown file by re-padding only that table:** pipe the table's text through `npx prettier --parser markdown` and splice it back (assert the line count is unchanged). Check with `prettier --stdin-filepath <file> < <file> | diff <file> -` that the remaining hunks are outside your lines.
-- **Example HTML pages are outside lint scope** — `pnpm lint` only covers TS/TSX under each package's `src/`; prettier flags every HTML file in `examples/` if run on them directly. Match the existing file style by hand, don't reformat them. (Do not bold-wrap glob patterns containing `**` in this file — prettier's markdown parser corrupts them.)
+- **`prettier --check` a file at its own path before `--write`.** A copy elsewhere (an ignored folder such as `.superpowers/`) prints "All matched files use Prettier code style!" for a file that is not clean; `website/src` example components are not prettier-formatted, so a `--write` rewrites hundreds of their lines. Match their style by hand. To undo a `--write` that reflowed a not-clean file and keep your edits: `git show HEAD:<f> > head`, `prettier --stdin-filepath <f> < head > phead`, `diff -u phead <f> > p`, `patch head < p`, copy `head` back; re-do by hand any hunk that fails.
+- **Every Markdown file is prettier-clean and `pnpm lint` checks it** (`"**/*.md"`; `CHANGELOG.md` is in `.prettierignore`, as `changeset version` writes it), and `.github/workflows/markdown.yml` runs the same check on a pull request that changes only docs, which `ci.yml` skips. Run `npx prettier --write <file>.md` on a Markdown file you change. Read what it did to a paragraph in `*…*` that holds a code span with a `*` in it (`native-*`): prettier's markdown parser turns the delimiters into `_`, cuts the span and drops the spaces around the next ones. Write such a paragraph with `_…_` from the start. Fenced code blocks are formatted too (the project's `singleQuote` and trailing commas).
+- **Example HTML pages are outside lint scope** — `pnpm lint` covers TS/TSX under each package's `src/` and the Markdown files; prettier flags every HTML file in `examples/` if run on them directly. Match the existing file style by hand, don't reformat them.
 
 #### Checks before a commit, a push or a PR
 
@@ -334,13 +332,14 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 - **"Behavior unchanged for X" claims in changesets: diff old vs new numerically** — `git show dev:<file> > <scratch>/old.ts`, run both versions over the common inputs with node, and compare; reasoning alone misses cases. Say the tolerance with the result: two formulas for one value computed in a different order agree at 1e-9 and differ, below 1e-12, when compared exactly. `x.toFixed(3)` and `Math.round((x - Math.floor(x)) * 1000)` disagree on some decimal half-thousandths, where the double lies just below the half (1.5565: `.556` against `.557`), so a formatter rewrite keeps its own rounding and adds only the fix.
 - **Never read a number from a cut line.** `cut -c1-N` or a truncated tool event can end mid-number (1388 reads as 138). Print the fields being reported (`jq -c '{peak, after}'`, or a python summary of the results file) and quote from that.
+- **A count per package is read with its file name.** `grep -h 'Tests ' logs/*.log` prints the totals in glob order with no names, and matching them to packages by memory puts them under the wrong ones. Use `grep -H`, or print each log's name with its line.
 - **A fact quoted from an issue is checked against the source before it goes into a changeset, comment or PR text.** An issue filed from a review carries the reviewer's premises, "this part works" included: grep the default it names, then re-run its numbers at it (`DEFAULT_SAMPLES_PER_PIXEL` is 1024; 1000 is only `WaveformViewInfoContext`'s no-provider fallback). A browser behaviour an issue supposes is checked by a run before a changeset gives it as a reason. Write what ran as what ran: "WebKit, in our runs (headless, fake devices)", not "Safari".
 - **"Measured" in a doc means a test in the repository.** A number from a throwaway test is written as that, and a number "by arithmetic" is run too.
 - **"Read, not run" plus the word "now" needs the same run on `dev`:** the behaviour may be on `dev` too. To compare a browser behaviour across branches without a build: the dawcore Vite examples alias engine, core, transport and dawcore to source, so `git checkout dev -- packages/<pkg>/src` under the running example server, measure, `git restore --source=HEAD --staged --worktree -- packages`. For the Docusaurus site stop the server first.
 
 #### CI
 
-**CI Validation:** `.github/workflows/ci.yml` runs on PRs to `dev` (and to `main`, for a fix to the stable line): build, lint (includes prettier check) and the e2e tag check (`pnpm test:areas`, which runs the unit tests of `scripts/e2e` and lists the suite; no Playwright test runs). A PR that changes only Markdown, `docs/`, `plans/`, `website/docs/` or `llms.txt` starts no run (`paths-ignore`): `gh pr checks` then says "no checks reported" and stays that way, which for such a PR is the expected final state and not a queued run (confirm with `gh pr view <n> --json files`). CI does not build the website, so for docs changes `pnpm --filter website build` locally is the check. CI runs only on PRs whose base is `dev` or `main` — stacked child PRs show no checks until retargeted after their parent merges. Fix formatting with `pnpm format` before pushing. `gh pr checks --watch` can exit 0 while checks are still pending/queued — always re-run `gh pr checks` and read the actual states before merging or diagnosing.
+**CI Validation:** `.github/workflows/ci.yml` runs on PRs to `dev` (and to `main`, for a fix to the stable line): build, lint (includes prettier check) and the e2e tag check (`pnpm test:areas`, which runs the unit tests of `scripts/e2e` and lists the suite; no Playwright test runs). A PR that changes only Markdown, `docs/`, `plans/`, `website/docs/` or `llms.txt` starts no `ci.yml` run (`paths-ignore`). One with a `.md` file gets only `markdown.yml`'s prettier check; one without (`llms.txt` alone, say) gets no check, and `gh pr checks` then says "no checks reported" and stays that way, which for such a PR is the expected final state and not a queued run (confirm with `gh pr view <n> --json files`). CI does not build the website, so for docs changes `pnpm --filter website build` locally is the check. CI runs only on PRs whose base is `dev` or `main` — stacked child PRs show no checks until retargeted after their parent merges. Fix formatting with `pnpm format` before pushing. `gh pr checks --watch` can exit 0 while checks are still pending/queued — always re-run `gh pr checks` and read the actual states before merging or diagnosing.
 
 #### Reviews and lows
 
@@ -355,6 +354,8 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 **Before the merge is asked for, the session's learnings go where they belong, in the PR that produced them (maintainer, 2026-12-01):** `revise-claude-md` for the CLAUDE.md files, and the project skills (`.claude/skills/<name>/SKILL.md`) and the package notes for the rest; the PR text lists which file took which learning.
 
 #### What goes to the maintainer, and how
+
+**A difference between React and dawcore is not a question under any rule of this file (maintainer, 2026-12-07: "React and daw-core should always match behaviour").** The skill `shared-code`, "The two editors always match", says which behaviour both get; the result is reported. A new shape of a public value that the alignment needs still goes to the maintainer before it is built.
 
 **Before fixing an interaction bug, state the behaviour choice and ask;** do not build the narrow fix first. For UI behaviour the maintainer is trying by hand (keys, focus, playback), open the PR and leave it for them; describe behaviour by stating where focus is and what the native control would do with the key.
 

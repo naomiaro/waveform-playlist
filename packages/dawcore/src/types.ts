@@ -154,7 +154,9 @@ export function isDomClip(desc: ClipDescriptor): desc is DomClipDescriptor {
  * the call: it rejects with the signal's `reason`, and what it added is
  * taken out for good (see each method), with no undo step left. A Redo list
  * an undoable call cleared stays cleared, as after any edit. A signal
- * already aborted rejects at once and adds nothing.
+ * already aborted rejects at once and adds nothing. A signal passed where the
+ * options go (`addTrack(config, signal)`) rejects with a `TypeError` and adds
+ * nothing (#1074).
  */
 export interface EditorCallOptions {
   signal?: AbortSignal;

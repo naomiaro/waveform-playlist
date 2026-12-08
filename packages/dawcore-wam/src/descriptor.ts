@@ -1,7 +1,8 @@
 // WamManifestFetch is the package's shared structural fetch boundary
 // (a (url) => Promise of a structural Response view) — same injectable shape
 // as fetchWamLibrary, deliberately reused rather than redefined.
-import { defaultFetch, type WamManifestFetch } from './library';
+import { refuseSignalAsOptions } from '@waveform-playlist/core';
+import { assertStallTimeout, callFetch, defaultFetch, type WamManifestFetch } from './library';
 
 /**
  * Capability flags from a plugin's static `descriptor.json`. Fields present
@@ -29,7 +30,18 @@ export interface WamDescriptorInfo {
 }
 
 export interface FetchWamDescriptorOptions {
+  /** A fetch of the app's own; the default is the global `fetch` with a stall limit. */
   fetchFn?: WamManifestFetch;
+  /** Aborts the fetch; the call rejects with the signal's `reason` (not `null`). */
+  signal?: AbortSignal;
+  /**
+   * How long the default fetch may go without receiving data, in
+   * milliseconds (default 30000; `Infinity` for no limit). A descriptor that
+   * stalls gives `null`, as any descriptor that cannot be read. Not applied
+   * to a `fetchFn` of your own. A value that is not a number above 0 throws
+   * (`TypeError`, or `RangeError` for 0 or less).
+   */
+  stallTimeout?: number;
 }
 
 /**
@@ -44,12 +56,22 @@ export interface FetchWamDescriptorOptions {
  * declares no boolean flags resolves to `{}`, distinct from `null`: the
  * descriptor exists but defers entirely to the SDK's runtime defaults.
  * Authoritative validation still happens at load time in `createWamInstance`.
+ *
+ * A descriptor whose fetch receives no data for `stallTimeout` (30 seconds
+ * by default) gives `null` too. An abort of `signal` rejects with its reason,
+ * also when it lands while the response's `json()` reads the body.
  */
 export async function fetchWamDescriptor(
   pluginUrl: string,
   options: FetchWamDescriptorOptions = {}
 ): Promise<WamDescriptorInfo | null> {
-  const fetchFn = options.fetchFn ?? defaultFetch;
+  refuseSignalAsOptions(options, 'fetchWamDescriptor', 'fetchWamDescriptor(pluginUrl, { signal })');
+  // `null` from plain JavaScript is options not given, as `undefined` is.
+  const given = options ?? {};
+  const { signal } = given;
+  assertStallTimeout(given.stallTimeout);
+  signal?.throwIfAborted();
+  const fetchFn = given.fetchFn ?? defaultFetch(given.stallTimeout);
 
   // Resolve descriptor URL; unresolvable pluginUrl returns null without calling fetchFn
   let descriptorUrl: string;
@@ -62,10 +84,12 @@ export async function fetchWamDescriptor(
   // Fetch the descriptor; network error or non-OK response returns null
   let response: Awaited<ReturnType<WamManifestFetch>>;
   try {
-    response = await fetchFn(descriptorUrl);
+    response = await callFetch(fetchFn, descriptorUrl, signal);
   } catch {
+    signal?.throwIfAborted();
     return null;
   }
+  signal?.throwIfAborted();
 
   if (!response.ok) {
     return null;
@@ -76,6 +100,8 @@ export async function fetchWamDescriptor(
   try {
     payload = await response.json();
   } catch {
+    // An abort while the app's fetch reads the body is the abort, not bad JSON.
+    signal?.throwIfAborted();
     return null;
   }
 

@@ -10,6 +10,7 @@
 import type { MidiLoadOptions, MidiLoadResult } from '@dawcore/midi';
 import type { EditorCallOptions, TrackConfig } from '../types';
 import type { Arrangement } from '@waveform-playlist/engine';
+import { assertTimeLimit, refuseSignalAsOptions } from '@waveform-playlist/core';
 import { installCommand } from '../utils/install-command';
 import { reasonOf } from './abort';
 
@@ -47,12 +48,17 @@ const installHint = (): string =>
  *
  * `options.signal` reaches the fetch and the parse and, combined with the
  * arrangement played (a swap aborts it too), the `addTrack` waits (#848, D6).
+ * `options.stallTimeout` reaches the fetch of a URL (#1074): no data for that
+ * long (30 seconds by default) rejects with a `TimeoutError`.
  */
 export async function loadMidiImpl(
   host: MidiLoaderHost,
   source: string | File,
-  options: MidiLoadOptions = {}
+  passed: MidiLoadOptions = {}
 ): Promise<MidiLoadResult> {
+  refuseSignalAsOptions(passed, 'loadMidi', 'loadMidi(source, { signal })');
+  // null options are options not given (#1074), as in every loader.
+  const options = passed ?? {};
   // Reject NaN / Infinity / negative startTime up front. Without this, every
   // clip silently inherits the bogus value and the timeline corrupts.
   const startTime = options.startTime ?? 0;
@@ -63,6 +69,8 @@ export async function loadMidiImpl(
         ')'
     );
   }
+  // Checked for a File too, as for a URL (whose fetch would check it).
+  if (options.stallTimeout != null) assertTimeLimit(options.stallTimeout, 'stallTimeout');
 
   // (1) Dynamic-import the optional peer dep. Log the original error so
   // debugging isn't blocked when the failure is something other than
@@ -86,7 +94,7 @@ export async function loadMidiImpl(
   // surfaces with file context instead of a bare DOMException.
   let parsed;
   if (typeof source === 'string') {
-    parsed = await parseMidiUrl(source, undefined, signal);
+    parsed = await parseMidiUrl(source, { signal, stallTimeout: options.stallTimeout });
   } else {
     let buffer: ArrayBuffer;
     try {

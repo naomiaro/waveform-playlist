@@ -17,6 +17,13 @@ export interface MidiLoadOptions {
    */
   signal?: AbortSignal;
   /**
+   * For a URL source: how long the fetch may go without receiving data, in
+   * milliseconds (no response yet, or no new bytes). Default 30000;
+   * `Infinity` for no limit. A fetch that stalls rejects the call with an
+   * `Error` named `'TimeoutError'`, and no tracks are added.
+   */
+  stallTimeout?: number;
+  /**
    * Whether the call is one undo step for all the tracks it adds (#994).
    * Left out: one step (a user's load). `false`: no step, for content the
    * page loads itself.

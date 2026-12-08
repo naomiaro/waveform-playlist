@@ -16,10 +16,10 @@ Every DAW has a transport, though the implementation varies. This document descr
 
 A transport operates in two time spaces simultaneously:
 
-| Clock | Unit | Example | Source |
-|-------|------|---------|--------|
+| Clock              | Unit                        | Example          | Source                          |
+| ------------------ | --------------------------- | ---------------- | ------------------------------- |
 | **Transport time** | Seconds from timeline start | 0.0, 0.5, 1.0... | Software counter (elapsed time) |
-| **Hardware time** | `AudioContext.currentTime` | 100.5, 101.0... | Audio hardware clock |
+| **Hardware time**  | `AudioContext.currentTime`  | 100.5, 101.0...  | Audio hardware clock            |
 
 Transport time starts at 0 when you press play. Hardware time is a monotonically increasing counter driven by the audio device — it never resets and is independent of playback state.
 
@@ -49,6 +49,7 @@ The solution: **schedule audio before it's needed.** A typical lookahead is 100�
 ```
 
 On every timer tick (25 ms, from a Web Worker), the transport:
+
 1. Reads the current clock time
 2. Computes the target: `clockTime + lookahead`
 3. Generates audio events for any new portion of the window
@@ -142,7 +143,7 @@ Both directions are closed-form and exact — no iterative approximation needed.
 
 > **Degenerate case:** When `bpm₀ = bpm₁`, the logarithmic formula produces `ln(1) / 0 = 0/0`. The implementation detects `|bpm₁ - bpm₀| < ε` and falls back to the constant-tempo formula.
 
-> **Reference:** This is a standard result from calculus — the antiderivative of `1/(a + bx)` is `ln(a + bx) / b`. See any introductory calculus text, e.g., Stewart, J., *Calculus: Early Transcendentals*, Section 7.2 (integration by substitution).
+> **Reference:** This is a standard result from calculus — the antiderivative of `1/(a + bx)` is `ln(a + bx) / b`. See any introductory calculus text, e.g., Stewart, J., _Calculus: Early Transcendentals_, Section 7.2 (integration by substitution).
 
 ### Variable Tempo (Curves)
 
@@ -186,7 +187,7 @@ x = −log1p(z) / c
 
 with `(1 − e^(−K))/K → 1` as `K → 0` making `A → 0` exact, and `c → 0` exact because `z ∝ c` and `log1p(z)/c` keeps the ratio. When `e^(−c·x)` is small and `|B| < |A|/2`, forming it as `1 + z` loses digits and the equal product form `e^(−c·x) = (c·bpm₀·e^(−K) − c·B) / (c·A)` is used instead. Both directions are O(1); the previous implementation bisected the forward integral.
 
-> **Reference:** `∫ dx / (A + B × e^(cx)) = x/A − ln(A + B × e^(cx)) / (c × A)` — differentiate to verify, or see [Wikipedia — List of integrals of exponential functions](https://en.wikipedia.org/wiki/List_of_integrals_of_exponential_functions). Evaluating `ln(bpm(x)/bpm₀)` as `log1p((B/bpm₀) × expm1(c·x))` avoids cancellation when `c·x` is small; see Goldberg, D., *"What Every Computer Scientist Should Know About Floating-Point Arithmetic"*, ACM Computing Surveys 23(1), 1991.
+> **Reference:** `∫ dx / (A + B × e^(cx)) = x/A − ln(A + B × e^(cx)) / (c × A)` — differentiate to verify, or see [Wikipedia — List of integrals of exponential functions](https://en.wikipedia.org/wiki/List_of_integrals_of_exponential_functions). Evaluating `ln(bpm(x)/bpm₀)` as `log1p((B/bpm₀) × expm1(c·x))` avoids cancellation when `c·x` is small; see Goldberg, D., _"What Every Computer Scientist Should Know About Floating-Point Arithmetic"_, ACM Computing Surveys 23(1), 1991.
 
 #### The Möbius-Ease Curve
 
@@ -201,12 +202,13 @@ f(x, slope) = (p² / (1 - 2p)) × ((1-p)/p)^(2x) - 1)    where p = slope
 - `slope > 0.5` → convex (fast start, slow end — like ease-out)
 
 Properties that make it suitable for tempo automation:
+
 - **Monotonic** — output always increases with input (no overshoot)
 - **Bounded** — output stays in [0, 1] for input in [0, 1]
 - **Single parameter** — one `slope` value controls the entire curve shape
 - **Has an efficient iterative form** — can be evaluated per-sample as `v[i+1] = m × v[i] + q` (two operations per sample, no `pow()`)
 
-> **Reference:** Werner Van Belle, *""; Proc. of the Linux Audio Conference, 2012.* [Paper](http://werner.yellowcouch.org/Papers/fastenv12/index.html)
+> **Reference:** Werner Van Belle, _""; Proc. of the Linux Audio Conference, 2012._ [Paper](http://werner.yellowcouch.org/Papers/fastenv12/index.html)
 
 ## Time Signatures and the Beat Grid
 
@@ -286,13 +288,16 @@ These have zero runtime cost (the brand exists only in the type system). Convers
 ## Further Reading
 
 ### Web Audio and Scheduling
+
 - W3C Web Audio API specification — [AudioContext.currentTime](https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-currenttime), [AudioBufferSourceNode.start()](https://webaudio.github.io/web-audio-api/#dom-audioscheduledsourcenode-start)
-- Chris Wilson, *"A Tale of Two Clocks"* — [Article](https://web.dev/articles/audio-scheduling) (Web Audio scheduling with lookahead)
+- Chris Wilson, _"A Tale of Two Clocks"_ — [Article](https://web.dev/articles/audio-scheduling) (Web Audio scheduling with lookahead)
 - MIDI 1.0 Specification — [midi.org](https://www.midi.org/specifications) (integer tick timing, PPQN)
 
 ### Numerical Methods
+
 - [Wikipedia — List of integrals of exponential functions](https://en.wikipedia.org/wiki/List_of_integrals_of_exponential_functions) (`∫ dx / (a + b × e^(cx))`, the curved tempo segment's antiderivative)
-- Goldberg, D., *"What Every Computer Scientist Should Know About Floating-Point Arithmetic"*, ACM Computing Surveys 23(1), 1991 (cancellation, why `log1p`/`expm1` exist)
+- Goldberg, D., _"What Every Computer Scientist Should Know About Floating-Point Arithmetic"_, ACM Computing Surveys 23(1), 1991 (cancellation, why `log1p`/`expm1` exist)
 
 ### Tempo Curves
-- Werner Van Belle, *"Fast Envelope Generation"*, Proc. of the Linux Audio Conference, 2012 — [Paper](http://werner.yellowcouch.org/Papers/fastenv12/index.html) (Möbius-Ease curve formula, efficient iterative `v[i+1] = m×v[i] + q` form)
+
+- Werner Van Belle, _"Fast Envelope Generation"_, Proc. of the Linux Audio Conference, 2012 — [Paper](http://werner.yellowcouch.org/Papers/fastenv12/index.html) (Möbius-Ease curve formula, efficient iterative `v[i+1] = m×v[i] + q` form)

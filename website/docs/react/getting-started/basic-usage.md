@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-description: "Basic usage guide for creating a multitrack audio player with WebAudioProvider and React"
+description: 'Basic usage guide for creating a multitrack audio player with WebAudioProvider and React'
 ---
 
 # Basic Usage
@@ -48,6 +48,7 @@ function App() {
 ### WebAudioProvider
 
 The provider is the heart of the application. It manages:
+
 - Audio playback state
 - Zoom level and scroll position
 - Selection and cursor position
@@ -57,7 +58,7 @@ The tracks, their mix (mute, solo, volume, pan) and the undo history belong to t
 ```tsx
 <WebAudioProvider
   arrangement={arrangement} // Required: from useCreateArrangement
-  samplesPerPixel={1024}    // Zoom level (higher = more zoomed out)
+  samplesPerPixel={1024} // Zoom level (higher = more zoomed out)
 >
   {/* Children have access to playlist context */}
 </WebAudioProvider>
@@ -71,9 +72,9 @@ The options that only affect how the view draws are set with `<WaveformViewOptio
 
 ```tsx
 <WaveformViewOptions
-  waveHeight={128}   // Height of one channel of a track in pixels (default 80)
-  barWidth={2}       // Width of a waveform bar in pixels (default 1)
-  barGap={1}         // Space between two bars in pixels (default 0)
+  waveHeight={128} // Height of one channel of a track in pixels (default 80)
+  barWidth={2} // Width of a waveform bar in pixels (default 1)
+  barGap={1} // Space between two bars in pixels (default 0)
 >
   <Waveform />
 </WaveformViewOptions>
@@ -84,6 +85,7 @@ See [WaveformViewOptions](/docs/react/api/components#waveformviewoptions) for ev
 ### Waveform Component
 
 The `<Waveform />` component renders:
+
 - Canvas waveform visualization for each track
 - Track controls (mute, solo, volume, pan), in a 200 px column
 - Time ruler
@@ -133,10 +135,7 @@ See [Loading Audio](/docs/react/guides/loading-audio) for pre-computed peaks, dr
 ## Adding Volume and Position Display
 
 ```tsx
-import {
-  MasterVolumeControl,
-  AudioPosition,
-} from '@waveform-playlist/browser';
+import { MasterVolumeControl, AudioPosition } from '@waveform-playlist/browser';
 
 function Controls() {
   return (

@@ -1,156 +1,64 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  createFetchQueue,
-  MAX_CONCURRENT_PEAKS_FETCHES,
-  yieldToNextTask,
-} from '../interactions/peaks-loader';
-import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
-
-beforeAll(async () => {
-  await import('../index');
-});
+/**
+ * `<daw-clip peaks-src>` and `<daw-player peaks-src>` fetch through core's
+ * `fetchPeaksFile` (#1074): a fixed stall limit of 30 seconds without data,
+ * with no attribute to change it.
+ */
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
 
 afterEach(() => {
-  document.body.innerHTML = '';
-  vi.restoreAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-describe('createFetchQueue', () => {
-  it('caps concurrent tasks and drains waiters in FIFO order', async () => {
-    const queue = createFetchQueue(2);
-    const started: number[] = [];
-    const resolvers: Array<() => void> = [];
-    let inFlight = 0;
-    let maxInFlight = 0;
+/** A fetch that never answers; it rejects with its signal's reason when aborted, as fetch does. */
+function stubHangingFetch() {
+  const seen: AbortSignal[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((_url: string, init: RequestInit) => {
+      const signal = init.signal as AbortSignal;
+      seen.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason));
+      });
+    })
+  );
+  return seen;
+}
 
-    const run = (id: number) =>
-      queue.run(
-        () =>
-          new Promise<number>((resolve) => {
-            started.push(id);
-            inFlight++;
-            maxInFlight = Math.max(maxInFlight, inFlight);
-            resolvers.push(() => {
-              inFlight--;
-              resolve(id);
-            });
-          })
-      );
-
-    const p1 = run(1);
-    const p2 = run(2);
-    const p3 = run(3);
-    const p4 = run(4);
-
-    expect(started).toEqual([1, 2]);
-    expect(maxInFlight).toBe(2);
-
-    resolvers[0]();
-    await expect(p1).resolves.toBe(1);
-    expect(started).toEqual([1, 2, 3]);
-    expect(maxInFlight).toBe(2);
-
-    resolvers[1]();
-    await expect(p2).resolves.toBe(2);
-    expect(started).toEqual([1, 2, 3, 4]);
-
-    resolvers[2]();
-    resolvers[3]();
-    await expect(Promise.all([p3, p4])).resolves.toEqual([3, 4]);
+describe('loadWaveformDataFromUrl', () => {
+  it('fails with a TimeoutError after 30 seconds without data, and cancels the fetch', async () => {
+    vi.useFakeTimers();
+    const seen = stubHangingFetch();
+    let error: unknown;
+    loadWaveformDataFromUrl('/peaks/a.dat?token=SECRET').catch((e: unknown) => (error = e));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(error).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(error).toMatchObject({
+      name: 'TimeoutError',
+      message: 'No data arrived from /peaks/a.dat for 30 s',
+    });
+    expect(seen[0].aborted).toBe(true);
   });
 
-  it('rejects queued waiters immediately when aborted without consuming a slot', async () => {
-    const queue = createFetchQueue(1);
-    let releaseFirst!: () => void;
-    const first = queue.run(
-      () =>
-        new Promise<void>((resolve) => {
-          releaseFirst = resolve;
-        })
-    );
-
+  it('an abort of its signal rejects with the reason, not as a stall', async () => {
+    stubHangingFetch();
     const controller = new AbortController();
-    const reason = new DOMException('aborted', 'AbortError');
-    const secondFn = vi.fn(async () => 'second');
-    const second = queue.run(secondFn, controller.signal);
-
-    const third = queue.run(async () => 'third');
-
+    const reason = new DOMException('swap', 'AbortError');
+    const promise = loadWaveformDataFromUrl('/a.dat', controller.signal);
     controller.abort(reason);
-    await expect(second).rejects.toBe(reason);
-    expect(secondFn).not.toHaveBeenCalled();
-
-    releaseFirst();
-    await first;
-    await expect(third).resolves.toBe('third');
+    await expect(promise).rejects.toBe(reason);
   });
-});
 
-describe('yieldToNextTask', () => {
-  it('rejects if aborted before the macrotask runs', async () => {
-    const controller = new AbortController();
-    const reason = new DOMException('aborted', 'AbortError');
-    const yielded = yieldToNextTask(controller.signal);
-    controller.abort(reason);
-    await expect(yielded).rejects.toBe(reason);
-  });
-});
-
-describe('daw-editor peaks fetch scheduling (#1151)', () => {
-  it('starts audio fetches before peaks fetches and caps concurrent peaks fetches', async () => {
-    const fake = makeFakeAdapter();
-    const requestedOrder: string[] = [];
-    let activePeaks = 0;
-    let maxActivePeaks = 0;
-    const peakResolvers: Array<() => void> = [];
-
+  it('names the status of a response that is not ok', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn((url: string, init?: RequestInit) => {
-        const s = String(url);
-        requestedOrder.push(s);
-        if (s.endsWith('.dat')) {
-          activePeaks++;
-          maxActivePeaks = Math.max(maxActivePeaks, activePeaks);
-          return new Promise<Response>((resolve, reject) => {
-            init?.signal?.addEventListener('abort', () => {
-              activePeaks--;
-              reject(init.signal!.reason);
-            });
-            peakResolvers.push(() => {
-              activePeaks--;
-              resolve(new Response(new Uint8Array(8), { status: 404, statusText: 'Not Found' }));
-            });
-          });
-        }
-        return Promise.resolve(new Response(new ArrayBuffer(8), { status: 200 }));
-      })
+      vi.fn(async () => new Response('', { status: 404, statusText: 'Not Found' }))
     );
-
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const tracks = Array.from({ length: 6 }, (_, i) => {
-      const n = i + 1;
-      return `<daw-track name="T${n}"><daw-clip src="/audio-${n}.wav" peaks-src="/peaks-${n}.dat" duration="2"></daw-clip></daw-track>`;
-    }).join('');
-
-    const editor = await mountEditor({
-      adapter: fake.adapter,
-      html: tracks,
-      before: (e) => stubPeakPipeline(e),
-    });
-    await tick(6);
-
-    const audioCount = requestedOrder.filter((u) => u.endsWith('.wav')).length;
-    const firstPeakIndex = requestedOrder.findIndex((u) => u.endsWith('.dat'));
-    expect(audioCount).toBe(6);
-    expect(firstPeakIndex).toBeGreaterThanOrEqual(6);
-    expect(maxActivePeaks).toBe(MAX_CONCURRENT_PEAKS_FETCHES);
-
-    // Swap arrangement to abort queued and in-flight peaks cleanly.
-    (editor as unknown as { arrangement: null }).arrangement = null;
-    await tick(3);
-    expect(warn.mock.calls.some(([m]) => /peaks/i.test(String(m)))).toBe(false);
-    while (peakResolvers.length > 0) peakResolvers.shift()!();
+    await expect(loadWaveformDataFromUrl('/a.dat')).rejects.toThrow(
+      'Failed to fetch /a.dat: 404 Not Found'
+    );
   });
 });

@@ -16,6 +16,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import type { CSSResultGroup, PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
+import { readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 
 /**
@@ -99,7 +100,8 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
 
   render() {
     const name =
-      this.label || this._spokenWord(this._strings, this._trackName || this._strings.untitledTrack);
+      readableText(this.label) ??
+      this._spokenWord(this._strings, this._trackName || this._strings.untitledTrack);
     return html`<button
       part="control"
       aria-label=${name}

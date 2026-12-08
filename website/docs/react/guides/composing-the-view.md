@@ -1,6 +1,6 @@
 ---
 sidebar_position: 16
-description: "Compose the waveform view from its parts: timescale, track controls, tracks, clip headers, fades, annotation boxes, selection and playhead"
+description: 'Compose the waveform view from its parts: timescale, track controls, tracks, clip headers, fades, annotation boxes, selection and playhead'
 ---
 
 # Composing the View
@@ -11,11 +11,11 @@ Three compositions are ready-made. Use one when it fits, and write your own when
 
 ## Ready-Made Compositions
 
-| Component | Provider | Is |
-| --- | --- | --- |
-| `<Waveform />` | `WebAudioProvider` | timescale, loop region, track controls (a 200 px column), tracks, annotation boxes, selection, playhead; the annotation text list below when there are annotations |
-| `<WaveformEditor />` | `WebAudioProvider` | `<Waveform />` with clip headers and fade curves |
-| `<MediaElementWaveform />` | `MediaElementProvider` | timescale, the one track, annotation boxes, selection, playhead; the annotation text list below when there are annotations |
+| Component                  | Provider               | Is                                                                                                                                                                 |
+| -------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<Waveform />`             | `WebAudioProvider`     | timescale, loop region, track controls (a 200 px column), tracks, annotation boxes, selection, playhead; the annotation text list below when there are annotations |
+| `<WaveformEditor />`       | `WebAudioProvider`     | `<Waveform />` with clip headers and fade curves                                                                                                                   |
+| `<MediaElementWaveform />` | `MediaElementProvider` | timescale, the one track, annotation boxes, selection, playhead; the annotation text list below when there are annotations                                         |
 
 They take `className` only: nothing about what is drawn, no option of a part, and no row height or bar style (those are [view options](#view-options)). See the [Components reference](/docs/react/api/components#the-view-roots-parts-and-ready-made-compositions) for the props.
 
@@ -24,25 +24,25 @@ import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 
 <WebAudioProvider arrangement={arrangement}>
   <Waveform />
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 ## The Parts
 
-| Part | Draws | Options | Provider |
-| --- | --- | --- | --- |
-| `WaveformRoot` | the frame: the scrolling area and the places the parts go to | `className` | `WebAudioProvider` |
-| `MediaElementWaveformRoot` | the same for the MediaElement player | `className` | `MediaElementProvider` |
-| `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `labelCharWidth` (pixels per label character, for labels `renderTick` draws in another size), `height` (pixels, default 30) | either |
-| `WaveformLoopRegion` | the draggable loop region, in the same strip | none | `WebAudioProvider` |
-| `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width` (pixels, default 200); children: the control panel of one track | `WebAudioProvider` |
-| `WaveformTracks` | the track rows with their clips | `gainScaled`; children: the three below | either |
-| `WaveformClipHeaders` | a header on every clip | none | either |
-| `WaveformFades` | each clip's fade-in and fade-out curves | none | either |
-| `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WebAudioProvider` |
-| `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` (pixels, default 30) | either |
-| `WaveformSelection` | the highlighted selection | none | either |
-| `WaveformPlayhead` | the playhead | `renderPlayhead` | either |
+| Part                       | Draws                                                        | Options                                                                                                                                   | Provider               |
+| -------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `WaveformRoot`             | the frame: the scrolling area and the places the parts go to | `className`                                                                                                                               | `WebAudioProvider`     |
+| `MediaElementWaveformRoot` | the same for the MediaElement player                         | `className`                                                                                                                               | `MediaElementProvider` |
+| `WaveformTimescale`        | the time ruler, in a strip above the tracks                  | `renderTick`, `labelCharWidth` (pixels per label character, for labels `renderTick` draws in another size), `height` (pixels, default 30) | either                 |
+| `WaveformLoopRegion`       | the draggable loop region, in the same strip                 | none                                                                                                                                      | `WebAudioProvider`     |
+| `WaveformTrackControls`    | the column of track controls, left of the scrolling area     | `width` (pixels, default 200); children: the control panel of one track                                                                   | `WebAudioProvider`     |
+| `WaveformTracks`           | the track rows with their clips                              | `gainScaled`; children: the three below                                                                                                   | either                 |
+| `WaveformClipHeaders`      | a header on every clip                                       | none                                                                                                                                      | either                 |
+| `WaveformFades`            | each clip's fade-in and fade-out curves                      | none                                                                                                                                      | either                 |
+| `WaveformRecordingPreview` | the take being recorded, in its track                        | `recordingState`                                                                                                                          | `WebAudioProvider`     |
+| `WaveformAnnotationBoxes`  | the row of annotation boxes, with the drag of their edges    | `getLabel`, `height` (whole pixels, default 32)                                                                                           | either                 |
+| `WaveformSelection`        | the highlighted selection                                    | none                                                                                                                                      | either                 |
+| `WaveformPlayhead`         | the playhead                                                 | `renderPlayhead`                                                                                                                          | either                 |
 
 All are exported from `@waveform-playlist/browser`.
 
@@ -113,7 +113,7 @@ import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
     <WaveformSelection />
     <WaveformPlayhead renderPlayhead={PlayheadWithMarker} />
   </WaveformRoot>
-</ClipInteractionProvider>
+</ClipInteractionProvider>;
 ```
 
 A bare waveform, with no ruler and no controls:
@@ -198,21 +198,21 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
   <WaveformViewOptions waveHeight={100} barWidth={3} barGap={1} roundedBars>
     <Waveform />
   </WaveformViewOptions>
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
-| Prop | Default | Is |
-| --- | --- | --- |
-| `waveHeight` | `80` | height in pixels of one channel of a track |
-| `barWidth` | `1` | width in pixels of a waveform bar |
-| `barGap` | `0` | space in pixels between two bars |
-| `roundedBars` | `false` | bars with rounded caps (radius `barWidth / 2`) |
-| `progressBarWidth` | `barWidth + barGap` | width in pixels of the playhead line |
+| Prop               | Default                         | Is                                             |
+| ------------------ | ------------------------------- | ---------------------------------------------- |
+| `waveHeight`       | `80`                            | height in pixels of one channel of a track     |
+| `barWidth`         | `1`                             | width in pixels of a waveform bar              |
+| `barGap`           | `0`                             | space in pixels between two bars               |
+| `roundedBars`      | `false`                         | bars with rounded caps (radius `barWidth / 2`) |
+| `progressBarWidth` | `barWidth + barGap`, at least 1 | width in pixels of the playhead line           |
 
 - It works under either provider, and it may sit **above** the provider, also above several: one element styles every player on a page.
 - It goes above a root, not inside one: a root reads the options above itself. Written among a root's children it does nothing for that root (and the parts inside it are not recognised), with one warning in development.
 - A prop that is left out is taken from the `<WaveformViewOptions>` above, then from the defaults. `0` and `false` count as values. Nest one to change a single option for part of the tree. A nested one cannot return an option to its default: write the value.
-- Values that cannot be drawn are corrected, each with one warning in development: a `waveHeight` or `barWidth` that is not above 0 is replaced by the default; a `barGap` that is `NaN` is replaced by 0; a `barGap` that would put the next bar less than one pixel on is raised until the step is one pixel; a `progressBarWidth` that is not above 0 is replaced by `barWidth + barGap`.
+- Values that cannot be drawn are corrected, each with one warning in development, by the rules `<daw-editor>` draws with (core's): a `waveHeight` is cut to whole pixels, and one that is then not from 1 to 2147483647 is replaced by the default; a `barWidth` that is not a finite number above 0 is replaced by the default; a `barGap` that is not a finite number of 0 or more is replaced by 0; a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (at least 1).
 - `mono` and `theme` are provider props. The provider computes the peaks with `mono`; the theme is also read by controls outside a view.
 - The length of the timeline is not an option. `WaveformRoot` always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, and at least to the end of the furthest annotation. `MediaElementWaveformRoot` is as long as its audio.
 
@@ -366,7 +366,7 @@ function Marker({ time }: { time: number }) {
   <Marker time={12.5} />
   <WaveformSelection />
   <WaveformPlayhead />
-</WaveformRoot>
+</WaveformRoot>;
 ```
 
 Your own component may wrap anything of its own. It must not wrap a part: see the next section.

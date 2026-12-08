@@ -100,11 +100,69 @@ describe('<daw-editor>.loadMidi', () => {
     await editor.loadMidi('/midi/test.mid', { signal: ctrl.signal });
     // The caller's signal combined with the arrangement played (#848, D6):
     // another object, aborted when the caller's is.
-    const passed = mockParseMidiUrl.mock.lastCall?.[2] as AbortSignal;
+    const passed = (mockParseMidiUrl.mock.lastCall?.[1] as { signal: AbortSignal }).signal;
     expect(mockParseMidiUrl.mock.lastCall?.[0]).toBe('/midi/test.mid');
+    expect(mockParseMidiUrl.mock.lastCall).toHaveLength(2);
     expect(passed.aborted).toBe(false);
     ctrl.abort();
     expect(passed.aborted).toBe(true);
+  });
+
+  it('passes stallTimeout on to parseMidiUrl, and leaves it unset by default (#1074)', async () => {
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    await editor.loadMidi('/midi/a.mid', { stallTimeout: 5000 });
+    expect(mockParseMidiUrl.mock.lastCall?.[1]).toMatchObject({ stallTimeout: 5000 });
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    await editor.loadMidi('/midi/b.mid');
+    expect(
+      (mockParseMidiUrl.mock.lastCall?.[1] as { stallTimeout?: number }).stallTimeout
+    ).toBeUndefined();
+  });
+
+  it('rejects with the TimeoutError of a fetch that stalls, unwrapped (#1074)', async () => {
+    const stall = Object.assign(new Error('No data arrived from /midi/s.mid for 30 s'), {
+      name: 'TimeoutError',
+    });
+    mockParseMidiUrl.mockRejectedValueOnce(stall);
+    await expect(editor.loadMidi('/midi/s.mid')).rejects.toBe(stall);
+  });
+
+  it.each([
+    ['-1', -1, RangeError],
+    ['NaN', NaN, TypeError],
+  ] as Array<[string, number, ErrorConstructor]>)(
+    'a stallTimeout of %s rejects for a File as for a URL, before reading or fetching',
+    async (_name, stallTimeout, errorClass) => {
+      const file = { arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) } as unknown as File;
+      for (const source of ['/midi/a.mid', file]) {
+        const error = await editor.loadMidi(source, { stallTimeout }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(errorClass);
+        expect((error as Error).message).toMatch(/stallTimeout/);
+      }
+      expect(file.arrayBuffer).not.toHaveBeenCalled();
+      expect(mockParseMidiUrl).not.toHaveBeenCalled();
+    }
+  );
+
+  it("a signal in the options' place rejects with a TypeError, before parsing", async () => {
+    const error = await editor
+      .loadMidi('/midi/a.mid', new AbortController().signal as never)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toContain(
+      'loadMidi(source, { signal }), not loadMidi(source, signal)'
+    );
+    expect(mockParseMidiUrl).not.toHaveBeenCalled();
+  });
+
+  it('null options are options not given: it loads as with none (#1074)', async () => {
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    const loading = editor.loadMidi('/midi/a.mid', null as never);
+    expect(loading).toBeInstanceOf(Promise);
+    const result = await loading;
+    expect(result.trackIds).toHaveLength(1);
+    expect(mockParseMidiUrl.mock.lastCall?.[1]).toMatchObject({ stallTimeout: undefined });
+    expect(editor.arrangement!.canUndo).toBe(true); // one undo step, the default
   });
 
   it('parses a File source via parseMidiFile', async () => {
@@ -169,7 +227,7 @@ describe('<daw-editor>.loadMidi', () => {
     // synchronously (standard fetch pattern) and also listens for the abort
     // event. Without the synchronous check, an abort called between the
     // editor.loadMidi() invocation and the mock's promise creation gets lost.
-    mockParseMidiUrl.mockImplementationOnce((_url: string, _opts: unknown, signal: AbortSignal) => {
+    mockParseMidiUrl.mockImplementationOnce((_url: string, { signal }: { signal: AbortSignal }) => {
       return new Promise((_resolve, reject) => {
         if (signal.aborted) {
           reject(new DOMException('The operation was aborted.', 'AbortError'));

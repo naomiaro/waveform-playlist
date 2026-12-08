@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useId } from 'react';
 import styled from 'styled-components';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 import {
   useCurrentTime,
@@ -9,19 +10,28 @@ import {
   useIsPlaying,
 } from '../contexts/providerContexts';
 
+// The colour is in the rule, not the inline style, so the forced-colours rule
+// below can replace it; it changes only with the theme.
 const PlayheadLine = styled.div.attrs<{ $color: string; $width: number }>((props) => ({
   style: {
     width: `${props.$width}px`,
-    background: props.$color,
   },
 }))<{ $color: string; $width: number }>`
   position: absolute;
   top: 0;
   left: 0;
   height: 100%;
+  background: ${(props) => props.$color};
   z-index: 100; /* Above clips (10), fades (50) and the selection (60); the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
+
+  /* Forced colours force a background to the page colour, which hid the
+     line: there it takes a system colour (#1140). */
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    background: ${FORCED_SYSTEM_COLORS.playhead};
+  }
 `;
 
 interface AnimatedPlayheadProps {

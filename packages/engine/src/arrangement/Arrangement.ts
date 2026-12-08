@@ -42,6 +42,8 @@ import {
   clipTimeOverLimit,
   clipTimeSeconds,
   clipTimeUnits,
+  DEFAULT_STALL_TIMEOUT,
+  assertTimeLimit,
   isDecidedPanLaw,
   isLoadingClip,
   trackKind,
@@ -52,7 +54,6 @@ import { clipBounds, constrainTrim, moveClip, splitClip, trimClip } from './clip
 import type { ClipEditTime } from './clipEdits';
 import { freezeTracksInDevelopment } from './devFreeze';
 import { defaultLoadSource } from './loadSource';
-import { DEFAULT_SOURCE_STALL_TIMEOUT, assertLimit } from './loadLimits';
 import type { LoadSource } from './loadSource';
 import { ArrangementSources } from './sources';
 import type { ArrangementSourcesValue } from './sources';
@@ -282,12 +283,14 @@ export class ArrangementImpl implements Arrangement {
   private readonly _sources: ArrangementSources;
   readonly undoLimit: number;
 
-  constructor(options: ArrangementOptions = {}) {
+  constructor(passed: ArrangementOptions = {}) {
+    // null options are options not given (#1074), as in every loader.
+    const options = passed ?? {};
     // null is "not given", as for every optional number.
     const timeout = options.sourceTimeout ?? Infinity;
-    const stallTimeout = options.sourceStallTimeout ?? DEFAULT_SOURCE_STALL_TIMEOUT;
-    assertLimit(timeout, 'sourceTimeout');
-    assertLimit(stallTimeout, 'sourceStallTimeout');
+    const stallTimeout = options.sourceStallTimeout ?? DEFAULT_STALL_TIMEOUT;
+    assertTimeLimit(timeout, 'sourceTimeout');
+    assertTimeLimit(stallTimeout, 'sourceStallTimeout');
     this.undoLimit = options.undoLimit ?? DEFAULT_UNDO_LIMIT;
     this._timeBase = options.timeBase ?? null;
     this._tickPpqn = options.timeBase?.ppqn ?? null;

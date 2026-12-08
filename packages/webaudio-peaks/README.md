@@ -83,7 +83,13 @@ type Bits = 8 | 16;
 The min/max extraction and quantization primitives that `extractPeaksFromBuffer` is built from are also exported directly, for callers assembling their own pipeline (e.g. inside an `AudioWorklet` or a Web Worker where you already have raw channel data):
 
 ```typescript
-import { extractPeaks, makeMono, findMinMax, convert, makeTypedArray } from '@waveform-playlist/webaudio-peaks';
+import {
+  extractPeaks,
+  makeMono,
+  findMinMax,
+  convert,
+  makeTypedArray,
+} from '@waveform-playlist/webaudio-peaks';
 
 // Extract peaks for a single channel you already have as a Float32Array
 const channelPeaks = extractPeaks(channelData, 1000, 16);

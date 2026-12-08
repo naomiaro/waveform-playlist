@@ -301,6 +301,14 @@ describe('sourceTimeout: a total time per load', () => {
   });
 });
 
+describe('createArrangement(null) (#1074)', () => {
+  it('takes null options as options not given: the defaults', () => {
+    const made = createArrangement(null as unknown as CreateArrangementOptions);
+    expect(made.getTracks()).toEqual([]);
+    expect(made.undoLimit).toBe(100);
+  });
+});
+
 describe('sourceStallTimeout: handed to loadSource', () => {
   it('is 30 seconds by default', async () => {
     const { loads } = await setup();

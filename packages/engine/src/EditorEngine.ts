@@ -16,7 +16,12 @@ import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
 import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
-import { assertNonNegative, assertPositiveFinite, assertValidVolume } from './arrangement/validate';
+import {
+  assertNonNegative,
+  assertPositiveFinite,
+  assertValidTempo,
+  assertValidVolume,
+} from './arrangement/validate';
 import { calculateDuration, findClosestZoomIndex } from './operations/timelineOperations';
 import type {
   PlayoutAdapter,
@@ -47,6 +52,8 @@ export class EditorEngine {
   private _currentTime = 0;
   private _playStartPosition = 0;
   private _isPlaying = false;
+  /** Counts play() calls: an adapter's end belongs to the play it was counted in. */
+  private _playCount = 0;
   private _selectedTrackId: string | null = null;
   private _sampleRate: number;
   private _zoomLevels: number[];
@@ -72,7 +79,7 @@ export class EditorEngine {
       assertPositiveFinite(options.sampleRate, 'EditorEngine: sampleRate');
     }
     if (options.bpm != null) {
-      assertPositiveFinite(options.bpm, 'EditorEngine: bpm');
+      assertValidTempo(options.bpm, 'EditorEngine: bpm');
     }
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this._zoomLevels = [...(options.zoomLevels ?? DEFAULT_ZOOM_LEVELS)];
@@ -84,9 +91,12 @@ export class EditorEngine {
     // stopping the Transport re-entrantly from a tick callback is the hazard
     // the microtask sidesteps. Re-check _isPlaying inside: a consumer stop()
     // can land between the callback and the microtask.
+    // The play that ended is named by its number: a play() that starts in
+    // between (a restart) is not ended by the earlier play's end.
     this._adapter?.onPlaybackEnded?.(() => {
+      const endedPlay = this._playCount;
       queueMicrotask(() => {
-        if (this._isPlaying && !this._disposed) {
+        if (this._isPlaying && !this._disposed && this._playCount === endedPlay) {
           this.stop();
         }
       });
@@ -353,6 +363,11 @@ export class EditorEngine {
   play(startTime?: number, endTime?: number): void {
     const prevCurrentTime = this._currentTime;
     const prevPlayStartPosition = this._playStartPosition;
+    // A play while playing starts again at its own position. The adapter is
+    // stopped first (the native transport ignores play() while it plays);
+    // that stop belongs to the restart and sends no 'stop' event.
+    const restarting = this._isPlaying;
+    this._playCount++;
 
     if (startTime !== undefined) {
       this._currentTime = Math.max(0, startTime);
@@ -362,26 +377,30 @@ export class EditorEngine {
     this._playStartPosition = this._currentTime;
 
     if (this._adapter) {
-      // Configure loop state BEFORE play(). The adapter caches loopStart/
-      // loopEnd/enabled from setLoop(), then TonePlayout.play() applies
-      // them to the Transport before transport.start() and advances
-      // Clock._lastUpdate to skip stale ghost ticks.
-      if (endTime !== undefined) {
-        // Disable Transport loop for duration-limited playback (selection/annotation)
-        this._adapter.setLoop(false, this._loopStart, this._loopEnd);
-      } else if (this._isLoopEnabled) {
-        // Activate Transport loop if starting before loopEnd. Starting at or
-        // past loopEnd plays to the end without looping (click-past-loop behavior).
-        const beforeLoopEnd = this._currentTime < this._loopEnd;
-        this._adapter.setLoop(beforeLoopEnd, this._loopStart, this._loopEnd);
-      }
       try {
+        if (restarting) this._adapter.stop();
+        // Configure loop state BEFORE play(). The adapter caches loopStart/
+        // loopEnd/enabled from setLoop(), then TonePlayout.play() applies
+        // them to the Transport before transport.start() and advances
+        // Clock._lastUpdate to skip stale ghost ticks.
+        if (endTime !== undefined) {
+          // Disable Transport loop for duration-limited playback (selection/annotation)
+          this._adapter.setLoop(false, this._loopStart, this._loopEnd);
+        } else if (this._isLoopEnabled) {
+          // Activate Transport loop if starting before loopEnd. Starting at or
+          // past loopEnd plays to the end without looping (click-past-loop behavior).
+          const beforeLoopEnd = this._currentTime < this._loopEnd;
+          this._adapter.setLoop(beforeLoopEnd, this._loopStart, this._loopEnd);
+        }
         this._adapter.play(this._currentTime, endTime);
       } catch (err) {
         // Restore state so the engine isn't left with a moved playhead
         // but no audio. The throw propagates to the caller.
         this._currentTime = prevCurrentTime;
         this._playStartPosition = prevPlayStartPosition;
+        // A refused restart has already stopped the earlier play: the engine
+        // is stopped as after any stop, 'stop' event included.
+        if (restarting) this.stop();
         throw err;
       }
     }
@@ -431,16 +450,18 @@ export class EditorEngine {
   }
 
   /**
-   * Set the tempo. `atTick` is where the tempo starts (an adapter with a
-   * tempo map): `undefined` or `null` was not given; a value that is given
-   * must be a finite number of 0 or more, as a clip's `startTick`, or the
-   * call throws before the adapter is told.
+   * Set the tempo. `bpm` must be a finite number above 0 (core's
+   * `isValidTempo`): anything else throws before anything changes, a
+   * `TypeError` for a value that is not a finite number and a `RangeError`
+   * for one at or below 0. `atTick` is where the tempo starts (an adapter
+   * with a tempo map): `undefined` or `null` was not given; a value that is
+   * given must be a finite number of 0 or more, as a clip's `startTick`, or
+   * the call throws before the adapter is told.
    */
   setTempo(bpm: number, atTick?: number): void {
-    if (!Number.isFinite(bpm) || bpm <= 0) {
-      console.warn('[waveform-playlist/engine] setTempo: bpm must be a positive finite number');
-      return;
-    }
+    // A bpm that cannot be played throws before anything changes, as the
+    // tick below does, also on a disposed engine (#1027).
+    assertValidTempo(bpm, 'setTempo: bpm');
     // A tick that was not given is undefined or null (#985); one that is given
     // passes the rule of a clip's `startTick`, before anything changes.
     const tick = atTick ?? undefined;

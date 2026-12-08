@@ -29,13 +29,12 @@ const WARNINGS = [
   // VisualizationOverlays
   '<WaveformLoopRegion> is drawn among the tracks',
   // WaveformAnnotationBoxes
-  'must be a finite number of pixels above 0',
+  'height> must be whole pixels from 1 to',
   // WaveformViewOptions
-  'waveHeight> must be a positive number of pixels',
-  'barWidth> must be a positive number of pixels',
-  'barGap> must be a number of pixels',
-  'px wide puts the',
-  'progressBarWidth> must be a positive number of pixels',
+  'waveHeight> must be whole pixels from 1 to',
+  'barWidth> must be a finite number of pixels above 0',
+  'barGap> must be a finite number of pixels, 0 or more',
+  'progressBarWidth> must be a finite number of pixels above 0',
   // waveformParts
   '<WaveformTimescale> is drawn among the tracks',
   '<WaveformTimescale height> must be a positive number of pixels',
@@ -43,6 +42,8 @@ const WARNINGS = [
   'inside a waveform root does nothing for that root',
   'A waveform root has more than one <WaveformTrackControls>',
   'A waveform root has more than one <WaveformTracks>',
+  // TrackControlPieces: an app's text function that throws or gives no string
+  'The track control prop',
   // useTrackReorderHandle
   'has more than one reorder handle',
   // useArrangementEditing

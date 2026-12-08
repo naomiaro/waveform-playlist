@@ -12,6 +12,7 @@ import {
   AnnotationList,
   PlayPauseButton,
   StopButton,
+  KeyboardShortcuts,
   loadWaveformData,
   WaveformViewOptions,
   useCreateAnnotationStore,
@@ -122,6 +123,7 @@ export function MediaElementAnnotationsExample() {
           annotationStore={annotationStore}
           annotationList={annotationList}
         >
+          <KeyboardShortcuts playback />
           <Transport />
           <WaveformViewOptions waveHeight={128} barWidth={2} barGap={1}>
             <MediaElementWaveformRoot>

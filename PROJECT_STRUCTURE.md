@@ -97,14 +97,21 @@ waveform-playlist/
   - `dBUtils.ts` — `dBToNormalized`, `normalizedToDb`, `gainToNormalized` (dB ↔ 0-1 conversions for VU meters)
   - `valueSource.ts` — `ValueSource<T>` (`subscribe` + `getSnapshot`), `createValueSource()`, `MeterLevels`/`MeterSource`, `RecordingProgress`/`RecordingProgressSource`, `silentMeterLevels()` (values that change ~60 times a second and are kept out of UI state)
   - `annotations/store.ts` — `createAnnotationStore(initial?, { beforeChange? })`, `AnnotationStore`, `AnnotationStoreOptions`: the one owner of the annotations, which both React providers take as `annotationStore` (#867). `set` / `update` apply before they return; every list is put in time order and validated (finite numeric `start`/`end` and ticks, unique ids, and the rules of `listRules.ts`; a `TypeError` otherwise); `beforeChange(next, current)` accepts, refuses or adjusts each change; `updateAnnotationsIfValid(store, fn)` is one `update` that returns the rule broken instead of throwing (the editors' own edits use it and warn). `annotations/devFreeze.ts` (not exported) freezes what it holds outside production builds
-  - `annotations/listRules.ts` — the rules a list of annotations follows (#960): one kind (`isTickBasedAnnotation`: both ticks), none ending before it starts, no overlap; a tick list judged on its ticks, a seconds list on the clip-time grid. `compareAnnotationOrder` (the store's order: start, then end, judged on ticks or the grid), `annotationEntryProblem`, `annotationListProblem` (internal: the store's), `annotationProblemMessage`, `changedTickBasedAnnotation` (the React editor's seconds-only check), `AnnotationProblem`. dawcore's `<daw-annotation-track>` judges its entries and requests with them.
+  - `annotations/listRules.ts` — the rules a list of annotations follows (#960): every time in range (`isAnnotationTime`: from 0 to under the clip-time limit on the grid; a given tick 0 or more), one kind (`isTickBasedAnnotation`: both ticks), none ending before it starts, no overlap; a tick list judged on its ticks, a seconds list on the clip-time grid. `compareAnnotationOrder` (the store's order: start, then end, judged on ticks or the grid), `annotationEntryProblem`, `annotationListProblem` (internal: the store's), `annotationProblemMessage`, `changedTickBasedAnnotation` (the React editor's seconds-only check), `AnnotationProblem`, `AnnotationTimeField`. dawcore's `<daw-annotation-track>` judges its entries and requests with them.
   - `mixerGesture.ts` — `createMixerGesture()`, `MixerGesture`: the gesture id of one mixer control, so that a fader drag is one undo step of the engine's mixer setters (#843). In core, not the engine, so dawcore's `<daw-editor>` can use it and keep its engine import lazy
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what an edge drag's release writes)
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
+  - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
+  - `annotations/widgetKeys.ts` — the keys of the two annotation widgets of both editors, the lane (a `listbox`) and the list (a `grid`), which act only while focus is in one of them: `annotationWidgetAction` (the action a key press means, or `null`), `annotationIndexAfter` (where a navigation key moves the Tab stop), `annotationRowKey` (F2 / Escape in a list row), `annotationFocusAfterChange` (focus after a rename or a removal), `annotationBoxName` (a box's accessible name), `DEFAULT_ANNOTATION_WIDGET_LABEL`, `AnnotationWidgetState`
+  - `shortcutsFirst.ts` — `registerShortcutsFirst` / `takenBeforeAnnotationKeys` (`TakesKeyFirst`): the checks that take a key press before the annotation widgets' keys (the app's own shortcuts, Stop while playing); React's `<KeyboardShortcuts>` and `usePlaybackShortcuts` and dawcore's `<daw-keyboard-shortcuts>` register one while mounted; on `globalThis`, so two copies of core share it
   - `utils/meterLevels.ts` — `readMeterMessage()` (one meter-worklet message → `MeterLevels`; shared by `useOutputMeter` and `useMicrophoneLevel`)
   - `beatsAndBars.ts` — `PPQN` (192), `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid`
   - `viewport.ts` — the viewport arithmetic of virtual scrolling, shared by both editors and the spectrogram: `calculateViewportBounds`, `shouldUpdateViewport`, `initialViewportWidth` (the container width before the first measurement), `initialVisibleRange` (the range before the first scroll measurement: 2.5 window widths from 0), `visibleChunkRange` (the first and last chunk in a range, with floor and ceil, no loop), `getVisibleChunkIndices`, `VIEWPORT_OVERSCAN` (1.5), `VIEWPORT_SCROLL_THRESHOLD` (100 px). Each function's work is bounded by the visible range, never by the total width
   - `rootFontSize.ts` — `rootFontSizePx()` and `observeRootFontSize(callback)`: the root font size the rulers of both editors space their labels by, and one page-wide observation of its changes (a hidden 1rem element under a `ResizeObserver`); dawcore's `RootFontSizeController` and ui-components' `useRootFontSize` call it
+  - `peakBars.ts` — the waveform bar drawing of both editors (ui-components' `Channel`, dawcore's `<daw-waveform>`; both piano rolls draw their notes through `addBarToPath`): `barStep` (the step from bar to bar: `barWidth + barGap` rounded up, at least 1), `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects` (a bar over its peaks' real range), `addBarToPath` (a rounded rectangle, square without `ctx.roundRect`), `calculateFirstBarPosition`, `WaveformDrawMode`
+  - `drawnSizes.ts` — the sizes both editors draw with and their defaults (`DEFAULT_WAVE_HEIGHT` 80, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0, `DEFAULT_ANNOTATION_LANE_HEIGHT` 32, `MAX_PIXELS`) and the rules for what can be drawn (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`): React's `useResolvedViewOptions` and `<WaveformAnnotationBoxes>`, dawcore's waveform number specs and lane height
+  - `forcedColors.ts` — `FORCED_COLORS_QUERY` and `FORCED_SYSTEM_COLORS`: the system colour each part of both editors takes in forced colours (the canvases draw in it; the playhead, selection and loop region elements opt out of forcing and use it; React's SVG fades take it from a stylesheet rule). Each editor keeps its own subscription: ui-components' `useForcedColors`, dawcore's `ForcedColorsController`
+  - `trackControlText.ts` — `DEFAULT_TRACK_CONTROL_TEXT` (the English texts of a track's controls, both editors), `trackControlName` (`Mute, Vocals`), `callTextFunction` (an app's text function, with a fallback on a throw or a non-string), `readableText` (the text trimmed; a blank one is no text) and `shownTrackName` (the untitled word for an empty or blank track name)
   - `utils/timeRuler.ts` — the time ruler of both editors: `timeRulerSteps(pixelsPerSecond, sampleRate)` (the major, minor and minorMinor steps of a zoom as fractions of seconds, from a table keyed by pixels per second, never under one sample), `formatRulerTime` (`m:ss`, `h:mm:ss`), `computeTimeTicks` (the ticks and drawn labels in a pixel range), types `RulerStep`, `TimeRulerSteps`, `TimeTick`, `TimeTickParams`
   - `utils/beatRuler.ts` — the beats ruler's tiers: `beatRulerSteps(pixelsPerBeat, numerator)` (`BeatRulerSteps`), and the ticks and labels of one meter segment in a range (internal, `segmentTicks`)
   - `utils/musicalTicks.ts` — `computeMusicalTicks` (the beats ruler's ticks in a pixel range, segment by segment over the meter entries), `meterSegmentsInRange` (those segments in a tick range; dawcore's grid stripes read them too), `snapTickToGrid`, `snapToTicks`, `ticksToBarBeat`, `SnapTo` (the one snap value of both editors: musical values, time values, `'smart'`, `'off'`), `TickType`, `MusicalTick`
@@ -112,6 +119,12 @@ waveform-playlist/
   - `utils/snap.ts` — the snaps of both editors, for every `SnapTo` value: `snapTick` (a position in ticks: a musical value through `snapTickToGrid`, `'smart'` on the beats ruler's drawn step), `snapTickLine` (the same line, or `null` where there is no grid) and `snapSample` (a position in samples: time values through `snapSampleToStep`, musical values through ticks with a `SnapTempo`), `constantTempo`; and `snapSampleToStep` (a ruler step, through the tick's index, so it lands on the ruler's ticks) and `snapSampleToBeats` (the musical grid at one bpm), to compose a snap of one's own
   - `utils/snapValues.ts` — the list of snap values for both editors: `SNAP_TO_VALUES`, `isSnapTo`, `isTimeSnap`, `isMusicalSnap`, `snapsInTicks`
   - `utils/tempoMeterRules.ts` — the tempo and meter rules of both editors and `@dawcore/transport`: `isValidTempo`, `meterProblem` (a whole numerator 1-32 over a power of 2 up to 32, a beat of whole ticks at the ppqn), `meterEntriesProblem` (whole ticks from 0, increasing, each change on a bar line of the meter before it)
+  - `fetchArrayBuffer.ts` — `fetchArrayBuffer(url, { signal, stallTimeout })`: the fetch every fetch of the library goes through, except `probeRangeSupport` (a timer of its own): audio, peaks, MIDI, SoundFonts, WAM manifests and descriptors (a WAM plugin's module `import()`, an AudioWorklet module's `audioWorklet.addModule(url)` and an `<audio>` element's source are not fetches of the library); a request that receives no data for `stallTimeout` (30 s by default) fails with an `Error` named `TimeoutError`
+  - `fetchPeaksFile.ts` — `fetchPeaksFile(src, options)`: a peaks file through `fetchArrayBuffer`, a `.dat` path as bytes, anything else as a JSON object (core does not depend on `waveform-data`)
+  - `timeLimits.ts` — `DEFAULT_STALL_TIMEOUT`, `isTimeLimit`, `assertTimeLimit`, `timeoutError`, `followSignal`: the time limits on a load, shared by the stall limit and the engine's `sourceTimeout`
+  - `utils/abort.ts` — `isAbortSignal` (a duck test) and `refuseSignalAsOptions`: the `TypeError` every call that takes its signal in an options object (the loaders, `<daw-editor>`'s `addTrack`, `addClip` and `loadFiles`) gives for a signal passed where its options go
+  - `sourceLabel.ts` — `sourceLabel(src)`: what an error message calls a source (a URL without its query, fragment and credentials)
+  - `probeRangeSupport.ts` — `probeRangeSupport(url, fetchImpl?, { stallTimeout })`: whether a server answers range requests, `'unknown'` when no response starts in time
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
   - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, browser's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
@@ -125,11 +138,11 @@ A clip holds **seconds** and no sample rate, so it means the same on every machi
 interface AudioClip {
   id: string;
   audioBuffer?: AudioBuffer;
-  start: number;           // Position on the timeline (seconds)
-  startTick?: number;      // Position in ticks (authoritative when present)
-  duration: number;        // How much of the audio plays (seconds)
-  offset: number;          // Where in the audio playing starts (seconds)
-  sourceDuration: number;  // Length of the whole source (seconds)
+  start: number; // Position on the timeline (seconds)
+  startTick?: number; // Position in ticks (authoritative when present)
+  duration: number; // How much of the audio plays (seconds)
+  offset: number; // Where in the audio playing starts (seconds)
+  sourceDuration: number; // Length of the whole source (seconds)
   // ...
 }
 ```
@@ -157,8 +170,7 @@ interface AudioClip {
   - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the take's mute (`recordingTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `sourceTimeout`, `sourceStallTimeout`)
   - `arrangement/Arrangement.ts` — `ArrangementImpl` (internal): tracks (loaded and loading clips), mix, history, transactions, ordered delivery of changes
   - `arrangement/sources.ts` — `ArrangementSources`: which sources the states name, the one source loader, the switch of a loading clip to a loaded one, `ArrangementSourcesValue`
-  - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (fetch or read, then decode; a fetch that receives no data for the stall limit fails)
-  - `arrangement/loadLimits.ts` — What the two limits on a load share: the checks of `sourceTimeout` and `sourceStallTimeout`, the `TimeoutError`, a controller that follows a signal
+  - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (core's `fetchArrayBuffer` or a read, then decode; a fetch that receives no data for the stall limit fails)
   - `arrangement/resolveLoadingClip.ts` — A `LoadingClip` and its `AudioBuffer` become an `AudioClip`, or the reason they cannot
   - `arrangement/attach.ts` — The two attach points under `Symbol.for` keys: `attachDecodeContext()` and the engine's time base
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id
@@ -270,8 +282,8 @@ interface AudioClip {
   - **Pattern:** Components access theme via `props.theme.propertyName` in styled components
     ```typescript
     const Header = styled.div`
-      background: ${props => props.theme.clipHeaderBackgroundColor};
-      color: ${props => props.theme.clipHeaderTextColor};
+      background: ${(props) => props.theme.clipHeaderBackgroundColor};
+      color: ${(props) => props.theme.clipHeaderTextColor};
     `;
     ```
   - **Benefits:**
@@ -347,7 +359,7 @@ interface AudioClip {
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers
   │   ├── useAnnotationDragHandlers.ts  # Annotation drag logic
-  │   ├── useAnnotationKeyboardControls.ts # Annotation navigation & editing
+  │   ├── useAnnotationKeyboardControls.ts # The keys of an annotation widget (lane, list): onKeyDown + onFocus + tabStopId, no listener
   │   ├── useAnnotationsWithPreview.ts  # The annotations to draw while an edge drag is in progress
   │   ├── useArrangementSources.ts      # Where each audio source of an Arrangement is (pending, loaded, failed)
   │   ├── useArrangementTracks.ts       # The tracks of an Arrangement, loading clips included
@@ -391,7 +403,7 @@ interface AudioClip {
   │   ├── visualizationLayout.tsx       # Shared row/slot styled components and channel-count helper
   │   ├── Waveform.tsx                  # Ready-made compositions: Waveform, WaveformEditor (clip headers + fades)
   │   ├── ClipInteractionProvider.tsx   # Declarative clip drag/trim/snap/collision
-  │   ├── KeyboardShortcuts.tsx         # Declarative keyboard shortcut component (playback, splitting, annotations, undo props; remap maps)
+  │   ├── KeyboardShortcuts.tsx         # Declarative keyboard shortcut component, either provider (playback, splitting, undo props; remap maps); registers in core's registerShortcutsFirst
   │   ├── PlaybackControls.tsx          # Play/Pause/Stop/Rewind/FastForward buttons
   │   ├── ZoomControls.tsx              # Zoom in/out buttons
   │   ├── ExportControls.tsx            # WAV export controls
@@ -492,12 +504,14 @@ The browser package includes utilities for loading pre-computed waveform data in
 **Location:** `packages/browser/src/waveformDataLoader.ts`
 
 **Functions:**
-- `loadWaveformData(src, options?)` - Load .dat or .json waveform file, returns WaveformData instance (`options.signal` aborts the fetch)
+
+- `loadWaveformData(src, options?)` - Load .dat or .json waveform file through core's `fetchPeaksFile`, returns WaveformData instance (`options.signal` aborts the fetch; a file that receives no data for `options.stallTimeout`, 30 s by default, rejects with a `TimeoutError`)
 - `waveformDataToPeaks(waveformData, channelIndex)` - Convert to our Peaks format (Int8Array/Int16Array)
 - `loadPeaksFromWaveformData(src, channelIndex, options?)` - Combined load + convert
 - `getWaveformDataMetadata(src, options?)` - Get metadata without full conversion
 
 **Generating BBC Peaks:**
+
 ```bash
 # Install audiowaveform (macOS)
 brew install audiowaveform
@@ -558,6 +572,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Tech:** React, AudioWorklet (via `@waveform-playlist/worklets`)
 - **Install:** `npm install @waveform-playlist/recording` (auto-installs `@waveform-playlist/worklets`)
 - **Structure:**
+
   ```
   src/
   ├── hooks/             # Custom hooks
@@ -659,6 +674,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - Browser package defines `SpectrogramIntegrationContext` (nullable)
   - Spectrogram package provides `SpectrogramProvider` that fills this context
   - When no provider present, all spectrogram features are skipped (zero runtime cost)
+
   ```typescript
   // With spectrogram:
   <WebAudioProvider arrangement={arrangement}>
@@ -672,6 +688,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
     <Waveform />
   </WebAudioProvider>
   ```
+
 - **Peer Dependencies:** React ^19.0.0, styled-components ^6.0.0, `@waveform-playlist/browser`
 - **Example:** `website/src/components/examples/MirSpectrogramExample.tsx`
 
@@ -702,7 +719,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
   - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `snapTickAt` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
-  - `takenBeforeAnnotationKeys` (`interactions/shortcuts-first.ts`) — the connected `<daw-keyboard-shortcuts>` elements, asked by `<daw-annotation-track>` before it takes a key (a custom shortcut, or Stop while playing)
+  - `takenBeforeAnnotationKeys` (core's `shortcutsFirst.ts`) — each connected `<daw-keyboard-shortcuts>` registers a check there (a custom shortcut, or Stop while playing), asked by `<daw-annotation-track>` and `<daw-annotation-list>` before they take a key
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`
   - `abort.ts` — cancellation: `AbortError`s that name their cause, one `AbortController` per arrangement while it is played (`PlaySignals`; a swap aborts the waits of the one leaving), `untilAborted` (#848)
   - `clip-rehome.ts` — A `<daw-clip>` the page moved into another `<daw-track>`: its clip moves there in one undo step (joining an app's open transaction, #995); a track of the other kind (#848) or a clip it would overlap (#859) refuses it
@@ -750,10 +767,10 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 #### `@dawcore/midi`
 
 - **Purpose:** Framework-agnostic MIDI file loading and parsing — no React, no DOM, no Lit. Houses `parseMidiFile()`/`parseMidiUrl()`, `loadMidiTracks()` (with `LoadMidiTracksOptions`) and the `MidiLoadOptions`/`MidiLoadResult` types. Separates `@tonejs/midi` into an opt-in package so audio-only users don't pay the bundle cost.
-- **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `ClipTrack[]` (`kind: 'midi'`, notes in `clip.midiNotes`), whose tracks a React app adds to the arrangement `WebAudioProvider` plays. One file gives one `ClipTrack` per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. `sampleRate` is required (MIDI has no sample rate of its own). Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
+- **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `ClipTrack[]` (`kind: 'midi'`, notes in `clip.midiNotes`), whose tracks a React app adds to the arrangement `WebAudioProvider` plays. One file gives one `ClipTrack` per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. Clip times are seconds, so no sample rate is needed. Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
 - **Data pipeline only:** MIDI synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` via `MidiToneTrack`.
 - **Consumers:** `@dawcore/components` (optional peer — `editor.loadMidi()` dynamic-imports this package on first call and builds its tracks from the parser) and React apps (`loadMidiTracks()`).
-- **Dependencies:** `@waveform-playlist/core` (`MidiNoteData`, `ClipTrack`, `createClipFromSeconds`, `createTrack`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
+- **Dependencies:** `@waveform-playlist/core` (`MidiNoteData`, `ClipTrack`, `createClipFromSeconds`, `createTrack`, `fetchArrayBuffer`, `assertTimeLimit`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
 - **Location:** `packages/dawcore-midi/`
 
 #### `@dawcore/wam`
@@ -763,11 +780,12 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `host.ts` — `ensureWamHost(audioContext)`: idempotent per-context host initialization (accepts suspended `OfflineAudioContext` for offline export)
   - `loader.ts` — `loadWamFactory(url)` (URL-cached dynamic import), `createWamInstance(url, ctx, hostGroupId)` and `createWamInstanceFromFactory(factory, …)` with effect-only descriptor validation (audio input + output required); wrapper `WamPluginInstance` splits GUI and audio lifecycles
   - `gui.ts` — plain-DOM GUI helpers: `createParameterPanel` / `createWamParameterPanel` (generic slider panel fallback for headless plugins, themable via `--daw-*` CSS vars)
-  - `library.ts` — `fetchWamLibrary(manifestUrl)`: schema-validated `library.json` plugin discovery (webaudiomodules.com community format and variants)
+  - `library.ts` — `fetchWamLibrary(manifestUrl, { signal, stallTimeout })`: schema-validated `library.json` plugin discovery (webaudiomodules.com community format and variants), fetched through core's `fetchArrayBuffer` (a manifest that stalls rejects with its `TimeoutError`)
+  - `descriptor.ts` — `fetchWamDescriptor(pluginUrl, { signal, stallTimeout })`: a plugin's `descriptor.json` flags, `null` when it cannot be read or stalls
   - `transport-bridge.ts` — `createWamTransportBridge(transport, getPluginNodes)`: broadcasts `wam-transport` events (tempo, time signature, bar position) to live plugin nodes on play/pause/stop/seek/tempo/meter changes
   - `cloneInstanceInto(instance, targetContext, hostGroupId)` — re-instantiates a plugin on another context (e.g. `OfflineAudioContext`) and transfers state, for offline export
 - **No DOM frameworks:** No Lit/React — UI-flavored pieces are plain-DOM factories so a future React layer can reuse them
-- **Dependencies:** `@webaudiomodules/api`, `@webaudiomodules/sdk` (exact-pinned alpha SDKs)
+- **Dependencies:** `@waveform-playlist/core` (the fetch with a stall limit), `@webaudiomodules/api`, `@webaudiomodules/sdk` (exact-pinned alpha SDKs)
 - **Location:** `packages/dawcore-wam/`
 
 #### `@dawcore/faust`
@@ -798,8 +816,8 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
     │   └─→ currentTimeRef, visualTimeRef, registerFrameCallback(), unregisterFrameCallback()
     ├─→ AnnotationsContext (annotation edits)
     │   └─→ annotations
-    ├─→ AnnotationOptionsContext (the three annotation options)
-    │   └─→ editable, linkEndpoints, continuousPlay
+    ├─→ AnnotationOptionsContext (the three annotation options, the key remap)
+    │   └─→ editable, linkEndpoints, continuousPlay, shortcuts
     ├─→ LoopContext (loop changes)
     │   └─→ isLoopEnabled, loopStart, loopEnd
     ├─→ SelectedTrackIdContext (track selection)
@@ -847,6 +865,7 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
 ```
 
 **Arrangement State Flow:**
+
 ```
 Hook or app calls an arrangement method (e.g., arrangement.moveClip(), addTrack(), undo())
     ↓
@@ -886,8 +905,8 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
 
 6. **AnnotationsContext** (`useAnnotations()`) - The annotations
 
-7. **AnnotationOptionsContext** (`useAnnotationOptions()`) - `editable`, `linkEndpoints`, `continuousPlay`
-   - State that follows the provider's `annotationList` prop; set through `usePlaybackControls()`
+7. **AnnotationOptionsContext** (`useAnnotationOptions()`) - `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`
+   - State that follows the provider's `annotationList` prop; set through `usePlaybackControls()`. `shortcuts` is the prop's `annotationList.shortcuts`, read on every render (memoized on its JSON), with no setter
 
 8. **PlaybackControlsContext** (`usePlaybackControls()`) - The actions both providers have
    - The value never changes
@@ -897,8 +916,9 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
    - Changes on a prop change, not on a settings click
 
 10. **DisplaySettingsContext** (`useDisplaySettings()`) - The two settings a user toggles
-   - `timeFormat`, `isAutomaticScroll`
-   - Apart from the audio settings value because every clip's progress overlay and the visualization read that one
+
+- `timeFormat`, `isAutomaticScroll`
+- Apart from the audio settings value because every clip's progress overlay and the visualization read that one
 
 11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
 
@@ -977,9 +997,9 @@ export interface PlaybackRefsContextValue {
 
 // 1c. Refs and functions of the multitrack engine - the value never changes (WebAudioProvider only)
 export interface EngineRefsContextValue {
-  playbackStartTimeRef: React.RefObject<number>;   // context.currentTime when playback started
-  audioStartPositionRef: React.RefObject<number>;   // Audio position when playback started
-  getPlaybackTime: () => number;                     // Current time from engine (auto-wraps at loops)
+  playbackStartTimeRef: React.RefObject<number>; // context.currentTime when playback started
+  audioStartPositionRef: React.RefObject<number>; // Audio position when playback started
+  getPlaybackTime: () => number; // Current time from engine (auto-wraps at loops)
   getAudioContextTime: () => number;
   getLookAhead: () => number;
   getOutputLatency: () => number;
@@ -987,14 +1007,17 @@ export interface EngineRefsContextValue {
 }
 
 // 2. User interaction state, one context per group that changes together
-export interface AnnotationsContextValue {            // both providers
-  annotations: readonly AnnotationData[];             // the annotation store's list
+export interface AnnotationsContextValue {
+  // both providers
+  annotations: readonly AnnotationData[]; // the annotation store's list
 }
 
-export interface AnnotationOptionsContextValue {      // both providers
+export interface AnnotationOptionsContextValue {
+  // both providers
   editable: boolean;
   linkEndpoints: boolean;
   continuousPlay: boolean;
+  shortcuts: AnnotationShortcutMap | null; // annotationList.shortcuts, the key remap
 }
 
 export interface LoopContextValue {
@@ -1041,14 +1064,14 @@ export interface PlaybackControlsContextValue {
   setSelection: (start: number, end: number) => void;
   setTimeFormat: (format: TimeFormat) => void;
   setAutomaticScroll: (enabled: boolean) => void;
-  getScrollContainers: () => readonly HTMLElement[];  // every view's scrolling element, in registration order
+  getScrollContainers: () => readonly HTMLElement[]; // every view's scrolling element, in registration order
   registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined; // a ref callback; returns the removal
   getViewNumber: (element: HTMLElement | null) => number | undefined; // the provider's number for a view
   setContinuousPlay: (enabled: boolean) => void;
   setAnnotationsEditable: (enabled: boolean) => void;
   setLinkEndpoints: (enabled: boolean) => void;
   annotationPreview: AnnotationPreviewHandle;
-  annotationStore: AnnotationStore | undefined;       // the provider's prop; changes only with it
+  annotationStore: AnnotationStore | undefined; // the provider's prop; changes only with it
   setActiveAnnotationId: (id: string | null) => void;
   playAnnotation: (annotation: AnnotationData) => void; // a click on a box or a list row
 }
@@ -1181,7 +1204,7 @@ Business logic is extracted into reusable custom hooks that can be used by any c
 - `useClipSplitting` - Split clips at playhead; `splitClipAt(trackId, clipId, splitTime)` takes ids (arrangement.splitClip)
 - `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function), from the zoom, the rate and the `BeatsAndBarsProvider`; what `ClipInteractionProvider` gives its move modifier and trims
 - `useAnnotationDragHandlers` - Annotation edge drag logic (called by `WaveformAnnotationBoxes`; exported for a custom row of boxes)
-- `useAnnotationKeyboardControls` - Annotation navigation & editing
+- `useAnnotationKeyboardControls` - The keys of an annotation widget (the lane and the list call it)
 - `useKeyboardShortcuts` - Flexible keyboard shortcut system
 - `usePlaybackShortcuts` - Default playback shortcuts (0 = rewind)
 - `useDynamicEffects` - Master effects chain with runtime parameter updates
@@ -1453,8 +1476,9 @@ const trackConfigs = [
 **Two-Phase Loading:**
 
 1. **Step 1:** Load all audio files once, store in Map by ID
+
    ```typescript
-   const fileBuffers = new Map(loadedFiles.map(f => [f.id, f.buffer]));
+   const fileBuffers = new Map(loadedFiles.map((f) => [f.id, f.buffer]));
    ```
 
 2. **Step 2:** Create tracks by referencing loaded buffers via `fileId`
@@ -1463,6 +1487,7 @@ const trackConfigs = [
    ```
 
 **Benefits:**
+
 - ✅ Each audio file loaded only once
 - ✅ Multiple clips can reference the same file without reloading
 - ✅ Easy to copy/paste clip configurations
@@ -1594,9 +1619,7 @@ function MyEditor() {
 **Option 2: Individual Hooks (Advanced)**
 
 ```typescript
-import {
-  useTimeFormat,
-} from "@waveform-playlist/browser";
+import { useTimeFormat } from '@waveform-playlist/browser';
 
 const { formatTime } = useTimeFormat();
 ```
@@ -1623,12 +1646,12 @@ See `website/src/components/examples/` for 20 complete examples covering minimal
 
 ### Data Attributes
 
-| Attribute | Purpose |
-|-----------|---------|
-| `data-clip-id` | Draggable clip headers |
-| `data-boundary-edge` | Trim handles (left/right) |
-| `data-clip-container` | Clip wrapper |
-| `data-scroll-container` | Playhead click target |
+| Attribute               | Purpose                   |
+| ----------------------- | ------------------------- |
+| `data-clip-id`          | Draggable clip headers    |
+| `data-boundary-edge`    | Trim handles (left/right) |
+| `data-clip-container`   | Clip wrapper              |
+| `data-scroll-container` | Playhead click target     |
 
 ### pointer-events Architecture
 

@@ -37,6 +37,7 @@ import { useShallowStable } from './hooks/useShallowStable';
 import {
   BLOCKED,
   ActiveAnnotationContext,
+  AnnotationTabStopContext,
   ArrangementContext,
   AnnotationOptionsContext,
   AnnotationsContext,
@@ -299,6 +300,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     annotationPlayPausedRef,
     annotationPlaybackStopped,
     activeAnnotationValue,
+    annotationTabStopValue,
     continuousPlayRef,
     setContinuousPlay,
     setAnnotationsEditable,
@@ -1183,19 +1185,27 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
                                                     <ActiveAnnotationContext
                                                       value={activeAnnotationValue}
                                                     >
-                                                      <CurrentTimeContext value={currentTimeValue}>
-                                                        <SelectionContext value={selection}>
-                                                          <SelectedRowContext
-                                                            value={ONLY_ROW_SELECTED}
-                                                          >
-                                                            <RecordingTrackContext value={BLOCKED}>
-                                                              <DragGuardContext value={BLOCKED}>
-                                                                {children}
-                                                              </DragGuardContext>
-                                                            </RecordingTrackContext>
-                                                          </SelectedRowContext>
-                                                        </SelectionContext>
-                                                      </CurrentTimeContext>
+                                                      <AnnotationTabStopContext
+                                                        value={annotationTabStopValue}
+                                                      >
+                                                        <CurrentTimeContext
+                                                          value={currentTimeValue}
+                                                        >
+                                                          <SelectionContext value={selection}>
+                                                            <SelectedRowContext
+                                                              value={ONLY_ROW_SELECTED}
+                                                            >
+                                                              <RecordingTrackContext
+                                                                value={BLOCKED}
+                                                              >
+                                                                <DragGuardContext value={BLOCKED}>
+                                                                  {children}
+                                                                </DragGuardContext>
+                                                              </RecordingTrackContext>
+                                                            </SelectedRowContext>
+                                                          </SelectionContext>
+                                                        </CurrentTimeContext>
+                                                      </AnnotationTabStopContext>
                                                     </ActiveAnnotationContext>
                                                   </PlaybackPhaseContext>
                                                 </IsPlayingContext>

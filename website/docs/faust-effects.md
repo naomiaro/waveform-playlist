@@ -1,6 +1,6 @@
 ---
 sidebar_position: 6
-description: "Compile a Faust effect ahead of time and load it into <daw-editor> or the React provider — as an AudioWorklet effect or a WAM plugin, with no compiler in the browser"
+description: 'Compile a Faust effect ahead of time and load it into <daw-editor> or the React provider — as an AudioWorklet effect or a WAM plugin, with no compiler in the browser'
 ---
 
 # Precompiled Faust Effects
@@ -13,13 +13,13 @@ description: "Compile a Faust effect ahead of time and load it into <daw-editor>
 
 `@dawcore/faust` (and `addFaustEffect()`) is only for **live compilation**: the DSP source is written or supplied while the app is running — a live-coding tool, a DSP playground, user-authored effects. It downloads and runs the Faust compiler in the browser.
 
-| | Precompiled (this guide) | Live (`@dawcore/faust`) |
-| --- | --- | --- |
-| When the DSP is compiled | At build time, on your machine | In the user's browser |
-| What the browser downloads | The effect (a few kB of WebAssembly) and a ~190 kB runtime | The Faust compiler: about 8 MB, 2.5 MB gzipped |
+|                                      | Precompiled (this guide)                                                                                            | Live (`@dawcore/faust`)                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| When the DSP is compiled             | At build time, on your machine                                                                                      | In the user's browser                                         |
+| What the browser downloads           | The effect (a few kB of WebAssembly) and a ~190 kB runtime                                                          | The Faust compiler: about 8 MB, 2.5 MB gzipped                |
 | Works in a minified production build | Yes, when the compiled folder is served as static files (see [Serve it as static files](#serve-it-as-static-files)) | Needs bundler configuration — see the `@dawcore/faust` README |
-| GPL code shipped to the browser | None with the routes below | Yes (`faust-ui`, GPL-3.0-or-later) |
-| LGPL code shipped to the browser | Yes (the faustwasm runtime) | Yes |
+| GPL code shipped to the browser      | None with the routes below                                                                                          | Yes (`faust-ui`, GPL-3.0-or-later)                            |
+| LGPL code shipped to the browser     | Yes (the faustwasm runtime)                                                                                         | Yes                                                           |
 
 See [Licences](#licences) before you ship either one.
 
@@ -45,15 +45,15 @@ Track chains are stereo, so give the effect two inputs and two outputs. Every `h
 
 There are two ways to compile and load it. Both produce the same sound.
 
-| | Route A: AudioWorklet effect | Route B: WAM plugin |
-| --- | --- | --- |
-| Compiler | `faust2wasm` from `@grame/faustwasm` | `faust2wam` from `@shren/faust2wam` |
-| Loads with | `registerEffect()` + about 30 lines of glue | `addWamPlugin(url)` — no glue |
-| Web components | Yes | Yes |
-| React | Yes (`addEffect(id)`) | Yes (`addWamEffect(url)`) |
-| Output size | about 200 kB | about 310 kB (after removing what you don't need) |
-| Needs `@dawcore/wam` | No | Yes |
-| GPL code in the output | No | Yes unless you remove `faust-ui` (shown below) |
+|                        | Route A: AudioWorklet effect                | Route B: WAM plugin                               |
+| ---------------------- | ------------------------------------------- | ------------------------------------------------- |
+| Compiler               | `faust2wasm` from `@grame/faustwasm`        | `faust2wam` from `@shren/faust2wam`               |
+| Loads with             | `registerEffect()` + about 30 lines of glue | `addWamPlugin(url)` — no glue                     |
+| Web components         | Yes                                         | Yes                                               |
+| React                  | Yes (`addEffect(id)`)                       | Yes (`addWamEffect(url)`)                         |
+| Output size            | about 200 kB                                | about 310 kB (after removing what you don't need) |
+| Needs `@dawcore/wam`   | No                                          | Yes                                               |
+| GPL code in the output | No                                          | Yes unless you remove `faust-ui` (shown below)    |
 
 ## Route A — an AudioWorklet effect (web components and React)
 
@@ -67,13 +67,13 @@ npx faust2wasm-ts tremolo.dsp public/faust/tremolo
 
 No Faust toolchain is needed; the compiler runs as WebAssembly inside Node. The folder it writes:
 
-| File | What it is | Needed at runtime |
-| --- | --- | --- |
-| `dsp-module.wasm` | Your effect | Yes |
-| `dsp-meta.json` | Its description: inputs, outputs, parameters | Yes |
-| `faustwasm/index.js` | The faustwasm runtime (~190 kB) that turns the two files above into an audio node | Yes |
-| `index.html`, `index.js`, `create-node.js` | A standalone test page | No — delete them |
-| `*.map`, `*.d.ts` | Source maps and types | No |
+| File                                       | What it is                                                                        | Needed at runtime |
+| ------------------------------------------ | --------------------------------------------------------------------------------- | ----------------- |
+| `dsp-module.wasm`                          | Your effect                                                                       | Yes               |
+| `dsp-meta.json`                            | Its description: inputs, outputs, parameters                                      | Yes               |
+| `faustwasm/index.js`                       | The faustwasm runtime (~190 kB) that turns the two files above into an audio node | Yes               |
+| `index.html`, `index.js`, `create-node.js` | A standalone test page                                                            | No — delete them  |
+| `*.map`, `*.d.ts`                          | Source maps and types                                                             | No                |
 
 ### Register it
 
@@ -112,7 +112,14 @@ export async function registerFaustTremolo(baseUrl) {
     // Once per AudioContext — the live one, and the offline one of every export.
     // createNode() registers the processor on that context.
     prepare: async (ctx) => {
-      const node = await generator.createNode(ctx, processorName, factory, false, 512, processorName);
+      const node = await generator.createNode(
+        ctx,
+        processorName,
+        factory,
+        false,
+        512,
+        processorName
+      );
       node.destroy();
     },
 
@@ -213,15 +220,15 @@ npx faust2wam tremolo.dsp public/faust/tremolo-wam
 
 The folder is a complete [WAM 2.0](https://www.webaudiomodules.com/) plugin:
 
-| File or folder | What it is | Licence | Needed at runtime |
-| --- | --- | --- | --- |
-| `dsp-module.wasm`, `dsp-meta.json` | Your effect | Yours | Yes |
-| `index.js`, `descriptor.json` | The plugin entry point, from faust2wam's templates | LGPL-3.0 | Yes |
-| `faustwasm/` | The faustwasm runtime | LGPL | Yes |
-| `sdk/`, `sdk-parammgr/` | The WAM SDK | MIT | Yes |
-| `gui.js`, `faust-ui/` | The plugin's own GUI, drawn with faust-ui | **GPL-3.0-or-later** | Only for that GUI |
-| `fftw/` | For `-fft` plugins only | — | No |
-| `host/`, `*.map`, `*.d.ts` | Test page, source maps, types | — | No |
+| File or folder                     | What it is                                         | Licence              | Needed at runtime |
+| ---------------------------------- | -------------------------------------------------- | -------------------- | ----------------- |
+| `dsp-module.wasm`, `dsp-meta.json` | Your effect                                        | Yours                | Yes               |
+| `index.js`, `descriptor.json`      | The plugin entry point, from faust2wam's templates | LGPL-3.0             | Yes               |
+| `faustwasm/`                       | The faustwasm runtime                              | LGPL                 | Yes               |
+| `sdk/`, `sdk-parammgr/`            | The WAM SDK                                        | MIT                  | Yes               |
+| `gui.js`, `faust-ui/`              | The plugin's own GUI, drawn with faust-ui          | **GPL-3.0-or-later** | Only for that GUI |
+| `fftw/`                            | For `-fft` plugins only                            | —                    | No                |
+| `host/`, `*.map`, `*.d.ts`         | Test page, source maps, types                      | —                    | No                |
 
 ### Decide about faust-ui
 

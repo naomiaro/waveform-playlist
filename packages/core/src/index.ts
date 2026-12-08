@@ -18,9 +18,15 @@ export * from './clipFades';
 export * from './keyboard';
 export * from './shortcuts';
 export * from './probeRangeSupport';
+export * from './timeLimits';
+export * from './sourceLabel';
+export * from './fetchArrayBuffer';
+export * from './fetchPeaksFile';
 export * from './enumerateMicrophones';
 export * from './annotations/boundaries';
 export * from './annotations/shortcuts';
+export * from './annotations/widgetKeys';
+export * from './shortcutsFirst';
 export * from './annotations/store';
 // Named, without `annotationListProblem`: the store's own, not exported.
 export {
@@ -29,9 +35,11 @@ export {
   annotationEntryProblem,
   annotationProblemMessage,
   changedTickBasedAnnotation,
+  isAnnotationTime,
 } from './annotations/listRules';
-export type { AnnotationProblem } from './annotations/listRules';
+export type { AnnotationProblem, AnnotationTimeField } from './annotations/listRules';
 export * from './annotations/bounds';
+export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './panStage';
 export * from './panLaw';
@@ -46,3 +54,7 @@ export type { MixerGesture } from './mixerGesture';
 export * from './effects/registry';
 export * from './viewport';
 export * from './rootFontSize';
+export * from './forcedColors';
+export * from './peakBars';
+export * from './drawnSizes';
+export * from './trackControlText';

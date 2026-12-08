@@ -4,7 +4,7 @@ import '../elements/daw-annotation-track';
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
 import { trackOwner } from '../annotations/track-annotations';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
-import type { SnapTo } from '@waveform-playlist/core';
+import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds, type SnapTo } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -237,6 +237,18 @@ describe('AnnotationDragHandler', () => {
     expect(host.seekTo).toHaveBeenCalledWith(1); // annotation start
   });
 
+  it('a press on a box focuses it, also on its edge (the default it prevents would not, #723)', () => {
+    const box = lane.querySelector('.annotation-box') as HTMLElement;
+    box.tabIndex = -1; // as the lane draws it: an option off the Tab stop
+    handler.onPointerDown(fakePointer(box, 150), track);
+    expect(document.activeElement).toBe(box);
+    handler._onPointerUp(fakePointer(box, 150));
+    box.blur();
+    const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
+    handler.onPointerDown(fakePointer(boundary, 300), track);
+    expect(document.activeElement).toBe(box);
+  });
+
   it('boundary drag on a non-editable track is ignored', () => {
     track.editable = false;
     const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
@@ -335,6 +347,33 @@ describe('AnnotationDragHandler', () => {
     // Written back from the store's values at drag start, not through ticks.
     expect(t.data('b')).toMatchObject({ start: 3.0004, end: 5, startTick: 2880, endTick: 4800 });
     handler._onPointerUp(fakePointer(t.boundary('a'), 288));
+  });
+
+  it('a seconds drag stops an end at the last time below the clip-time limit (#1141)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await trackWithLane(
+      '<daw-annotation id="z" start="4194300" end="4194301">Z</daw-annotation>',
+      [['z', 'end']]
+    );
+    handler.onPointerDown(fakePointer(t.boundary('z'), 300), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('z'), 300 + 100000)); // far past the limit
+    expect(t.data('z')?.end).toBe(clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1));
+    handler._onPointerUp(fakePointer(t.boundary('z'), 300 + 100000));
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a tick drag has no limit in ticks: only the seconds are judged (#1141)', async () => {
+    host.scaleMode = 'beats'; // 10 ticks per px; 960 ticks per second
+    // Ticks above 2^22, at seconds far below the limit (5000 s).
+    const t = await trackWithLane(
+      '<daw-annotation id="a" start="5000" end="5001" start-tick="4800000" end-tick="4800960">A</daw-annotation>',
+      [['a', 'end']]
+    );
+    handler.onPointerDown(fakePointer(t.boundary('a'), 288), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 336)); // +480 ticks
+    expect(t.data('a')?.endTick).toBe(4801440);
+    handler._onPointerUp(fakePointer(t.boundary('a'), 336));
   });
 
   it('an annotation the page added in the path during a drag stops the edge, as in React (#960)', async () => {

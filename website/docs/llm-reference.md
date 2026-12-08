@@ -35,10 +35,10 @@ interface WebAudioProviderProps {
   children: ReactNode;
   /** Draw and analyse every track as one channel. A provider option, not a
    *  view option: the provider computes the peaks with it. */
-  mono?: boolean;                         // Default: false
-  samplesPerPixel?: number;               // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Not a finite number above 0: 1024 with one warning
+  mono?: boolean; // Default: false
+  samplesPerPixel?: number; // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Not a finite number above 0: 1024 with one warning
   zoomLevels?: number[];
-  automaticScroll?: boolean;              // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
+  automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
   theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }
   /** The owner of the annotations (#867): make it with `useCreateAnnotationStore`
    *  (see "Annotation Store") and change the annotations with its methods. The
@@ -119,32 +119,32 @@ The props type is exported: `import type { MediaElementProviderProps } from '@wa
 ```typescript
 // FadeConfig is from @waveform-playlist/core
 interface FadeConfig {
-  duration: number;                      // Duration of the fade in seconds
-  type?: FadeType;                       // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'
+  duration: number; // Duration of the fade in seconds
+  type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'
 }
 
 interface MediaElementTrackConfig {
-  source: string;                        // Audio source URL or Blob URL
-  waveformData: WaveformDataObject;      // Pre-computed waveform data (required)
-  name?: string;                         // Track name for display
-  fadeIn?: FadeConfig;                   // Fade in (requires audioContext)
-  fadeOut?: FadeConfig;                  // Fade out (requires audioContext)
+  source: string; // Audio source URL or Blob URL
+  waveformData: WaveformDataObject; // Pre-computed waveform data (required)
+  name?: string; // Track name for display
+  fadeIn?: FadeConfig; // Fade in (requires audioContext)
+  fadeOut?: FadeConfig; // Fade out (requires audioContext)
 }
 
 interface MediaElementProviderProps {
   track: MediaElementTrackConfig;
   children: ReactNode;
-  audioContext?: AudioContext;            // Enables Web Audio routing (fades, effects)
-  samplesPerPixel?: number;              // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Not a finite number above 0: drawn as 1024 with one warning
+  audioContext?: AudioContext; // Enables Web Audio routing (fades, effects)
+  samplesPerPixel?: number; // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Not a finite number above 0: drawn as 1024 with one warning
   playbackRate?: number; // Default: 1 (also for undefined/null). Not clamped by the provider (setPlaybackRate clamps to 0.5–2.0). Not a finite number above 0: plays at 1 with one console warning
-  preservesPitch?: boolean;              // Default: true (set false for external pitch processor)
-  automaticScroll?: boolean;             // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
+  preservesPitch?: boolean; // Default: true (set false for external pitch processor)
+  automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
   theme?: Partial<WaveformTheme>;
-  annotationStore?: AnnotationStore;        // the same prop as on WebAudioProvider
-  annotationList?: AnnotationListProp;      // the same prop as on WebAudioProvider
-  onReady?: () => void;                  // the media element has loaded its metadata; once per player. Pass a stable function
+  annotationStore?: AnnotationStore; // the same prop as on WebAudioProvider
+  annotationList?: AnnotationListProp; // the same prop as on WebAudioProvider
+  onReady?: () => void; // the media element has loaded its metadata; once per player. Pass a stable function
   onPlayRefused?: (error: Error) => void; // the browser refused a play (most often no user gesture), after the provider ended it (a play() from it starts anew); not onError. Read when called
-  onError?: (error: Error) => void;      // player could not be created, the media failed (also mid-playback, which ends playback), or onReady threw (still ready); the provider adds no URL to the message. Pass a stable function
+  onError?: (error: Error) => void; // player could not be created, the media failed (also mid-playback, which ends playback), or onReady threw (still ready); the provider adds no URL to the message. Pass a stable function
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).
    *  The provider also listens for 'timeupdate', 'error' and 'playrejected'. */
@@ -231,10 +231,10 @@ interface ActiveAnnotationContextValue {
 }
 ```
 
-- `activeAnnotationId` is written by a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>` and `setActiveAnnotationId`. Stop, the end of the audio (`MediaElementProvider`; the multitrack timeline has no end), a bounded play reaching its end, `seekTo` and `setSelection` leave it. Under `MediaElementProvider` new audio (another `source` or `waveformData`) sets both values to `null`. When the selected annotation leaves the store (removed, its id changed by `set` or `update`, another store), it becomes `null`; after the store's `rename(from, to)` (what the editable list's id edit calls) it is the new id. `setActiveAnnotationId(id)` is judged at the provider's next render: a call in the same batch as the change that adds the id is taken, and an id the store does not hold then is ignored, as if the call had not been made (a warning in development), as `<daw-annotation-track>` ignores one.
+- `activeAnnotationId` is written by a click on a box or a list row (`playAnnotation`), the keys of a focused box or list row (`<WaveformAnnotationBoxes>`, `<AnnotationList>`) and `setActiveAnnotationId`. Stop, the end of the audio (`MediaElementProvider`; the multitrack timeline has no end), a bounded play reaching its end, `seekTo` and `setSelection` leave it. Under `MediaElementProvider` new audio (another `source` or `waveformData`) sets both values to `null`. When the selected annotation leaves the store (removed, its id changed by `set` or `update`, another store), it becomes `null`; after the store's `rename(from, to)` (what the editable list's id edit calls) it is the new id. `setActiveAnnotationId(id)` is judged at the provider's next render: a call in the same batch as the change that adds the id is taken, and an id the store does not hold then is ignored, as if the call had not been made (a warning in development), as `<daw-annotation-track>` ignores one.
 - `playingAnnotationId`: the annotation that holds the playhead (`start <= time < end`). There is no setter.
-- With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: `playAnnotation(annotation)`, or Enter in `<KeyboardShortcuts annotations>`. A plain play (`play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, with or without a selected annotation. A play of an annotation that is paused and resumed from the cursor (`play()`, or `play(cursor)`, which the Play button and Space call when no range is highlighted) is still that play: it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position or with a duration is plain. A Stop, a `seekTo` or a `setSelection`, during it or while it is paused, ends the play of the annotation, and continuous play switched on while it is running takes its end away for the rest of the play.
-- The box and the row of the playing annotation carry `aria-current="true"`. The selected look is the active colours; a playing box or row that is not selected has a lighter look (theme keys `annotationBoxPlayingBackground`, `annotationTextItemPlayingBackground`, both optional); one that is both shows the selected look.
+- With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: `playAnnotation(annotation)`, or Enter on a focused box or list row. A plain play (`play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, with or without a selected annotation. A play of an annotation that is paused and resumed from the cursor (`play()`, or `play(cursor)`, which the Play button and Space call when no range is highlighted) is still that play: it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position or with a duration is plain. A Stop, a `seekTo` or a `setSelection`, during it or while it is paused, ends the play of the annotation, and continuous play switched on while it is running takes its end away for the rest of the play.
+- The box and the list row's `gridcell` of the playing annotation carry `aria-current="true"`. The selected look is the active colours; a playing box or row that is not selected has a lighter look (theme keys `annotationBoxPlayingBackground`, `annotationTextItemPlayingBackground`, both optional); one that is both shows the selected look.
 - Coming from one value for both: [upgrade guide](./react/upgrading.md#the-annotation-selection-and-the-playing-annotation-are-two-values).
 
 ### useAnnotations()
@@ -266,10 +266,14 @@ interface AnnotationOptionsContextValue {
   editable: boolean;
   linkEndpoints: boolean;
   continuousPlay: boolean;
+  /** The `annotationList.shortcuts` remap of the lane's and the list's keys; `null` for the defaults. */
+  shortcuts: AnnotationShortcutMap | null;
 }
 
 /**
- * The `annotationList` prop of both providers: the three annotation options.
+ * The `annotationList` prop of both providers: the three annotation options,
+ * and the keys of the annotation actions (`shortcuts`, read from the prop on
+ * every render, compared by its content; it has no setter).
  * The annotations themselves are the `annotationStore` prop's (#867). The
  * provider holds the three options as state (`useAnnotationOptions()`, and
  * the three setters of `usePlaybackControls()`), and that state follows the
@@ -284,6 +288,13 @@ interface AnnotationListProp {
   linkEndpoints?: boolean;
   /** Whether playback runs on past the end of an annotation. Default: false. */
   isContinuousPlay?: boolean;
+  /**
+   * Other keys for the annotation actions of the lane and the list, one
+   * binding per action (`{ moveStartEarlier: { key: ',' } }`). A remapped
+   * action has that binding in place of its default keys; the others keep
+   * theirs. Read by both widgets (`useAnnotationOptions().shortcuts`).
+   */
+  shortcuts?: AnnotationShortcutMap | null;
 }
 ```
 
@@ -999,10 +1010,16 @@ interface TrackDragPreview {
 
 ### Time formats
 
-*`TimeFormat`, `formatTime` and `parseTime` from `@waveform-playlist/ui-components`; `useTimeFormat` from `@waveform-playlist/browser`*
+_`TimeFormat`, `formatTime` and `parseTime` from `@waveform-playlist/ui-components`; `useTimeFormat` from `@waveform-playlist/browser`_
 
 ```typescript
-type TimeFormat = 'seconds' | 'thousandths' | 'hh:mm:ss' | 'hh:mm:ss.u' | 'hh:mm:ss.uu' | 'hh:mm:ss.uuu';
+type TimeFormat =
+  | 'seconds'
+  | 'thousandths'
+  | 'hh:mm:ss'
+  | 'hh:mm:ss.u'
+  | 'hh:mm:ss.uu'
+  | 'hh:mm:ss.uuu';
 
 /** Negative, NaN or infinite → zero in the format. A rounding of the seconds that reaches 60 carries:
  *  59.9996 'hh:mm:ss.uuu' → '00:01:00.000'.
@@ -1030,7 +1047,7 @@ function useTimeFormat(): {
 
 ## Arrangement Hooks
 
-*From `@waveform-playlist/browser` (core entry, not `/tone`)*
+_From `@waveform-playlist/browser` (core entry, not `/tone`)_
 
 `WebAudioProvider` takes the arrangement as its `arrangement` prop. `Arrangement`, `LoadSource`, `ArrangementSourcesValue` and `ArrangementSourceState` are from `@waveform-playlist/engine`; `ArrangementTrack`, `LoadingClip`, `ClipSource`, `audioTrack` and `isLoadingClip` are from `@waveform-playlist/core`. The arrangement's methods: see `Arrangement` under the engine below.
 
@@ -1065,13 +1082,15 @@ import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-play
 import { audioTrack } from '@waveform-playlist/core';
 
 const arrangement = useCreateArrangement(() => [
-  audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }),          // a LoadingClip: drawn once loaded
+  audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }), // a LoadingClip: drawn once loaded
   audioTrack({ src: '/audio/drums.mp3', name: 'Drums', duration: 30 }), // with a duration: a placeholder at once
 ]);
 // A dropped file: arrangement.addTrack(audioTrack({ src: file }), { undoable: true }) (a user's edit: one undo step;
 //   the files of one drop inside beginTransaction()/commitTransaction()). Without the option an add is no undo step
 // A failed source: useArrangementSources(arrangement).sources.get(src)?.error; arrangement.retry(src)
-<WebAudioProvider arrangement={arrangement}><Waveform /></WebAudioProvider>
+<WebAudioProvider arrangement={arrangement}>
+  <Waveform />
+</WebAudioProvider>;
 ```
 
 Placeholders: a clip still loading that has a `duration` or `waveformData` is drawn as a placeholder record in `peaksDataArray` (`isPlaceholder: true`; from its peaks, else a box of the clip's extent in the colour the waveform's bars are drawn in (`waveFillColor`, `selectedWaveFillColor` on the selected track, `grey` when the theme gives no usable colour), `<ClipPlaceholderBody />` from ui-components, `data-clip-placeholder-body="true"`, with or without clip headers and on spectrogram tracks too; the played-portion tint and fade curves draw over it), dimmed, without handles; a clip that names only its `src` is drawn once loaded. No placeholder is drawn before the provider has a sample rate (from mount the `sampleRate` prop's, which is a request; the first adapter's context rate replaces it). A placeholder's geometry is at the provider's sample rate, also when its peaks file has another.
@@ -1082,7 +1101,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-*`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `applyAnnotationBounds`, `createAnnotationLookup` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)*
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1153,12 +1172,16 @@ function applyAnnotationBounds(
 
 /** The first rule an annotation breaks, with the annotation it breaks it against. */
 type AnnotationProblem =
+  | { rule: 'outOfRange'; annotation: AnnotationData; field: AnnotationTimeField }
   | { rule: 'endsBeforeStart'; annotation: AnnotationData }
   | { rule: 'mixed'; annotation: AnnotationData; other: AnnotationData }
   | { rule: 'overlap'; annotation: AnnotationData; other: AnnotationData };
 
+/** Which time of an annotation is out of range. */
+type AnnotationTimeField = 'start' | 'end' | 'startTick' | 'endTick';
+
 /** One `update` of `store`, unless the list `fn` returns breaks a rule of a
- *  list (one kind, none ending before it starts, no overlap): then nothing
+ *  list (times in range, one kind, none ending before it starts, no overlap): then nothing
  *  changes and the rule broken is returned; else null. A list of the wrong
  *  shape (not an array, a time that is not a number, two annotations with one
  *  id) still throws, checked before the rules, as a throw from `beforeChange` does. The editors' own
@@ -1178,7 +1201,9 @@ function compareAnnotationOrder(
   b: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>
 ): number;
 /** The rule `candidate` would break if added to `held` (a list that follows
- *  the rules), or null. Mixed is reported before an overlap. */
+ *  the rules), or null. A time out of range is reported first (a value that
+ *  is not a finite number is left to the store's shape check), and mixed
+ *  before an overlap. */
 function annotationEntryProblem(
   held: readonly AnnotationData[],
   candidate: AnnotationData
@@ -1186,6 +1211,49 @@ function annotationEntryProblem(
 /** The sentence for a problem: which annotations, their times, and the rule
  *  (`annotations "a" (0–1.5) and "b" (1–2) overlap; annotations may touch but not overlap.`). */
 function annotationProblemMessage(problem: AnnotationProblem): string;
+/** True for a time an annotation may have: a finite number of seconds from 0
+ *  to less than CLIP_TIME_LIMIT_SECONDS (2^22), judged on the clip-time grid
+ *  as a clip's times are. */
+function isAnnotationTime(seconds: unknown): boolean; // not a type guard: false for numbers out of range too
+/** The time both annotation lists print, and the `formatTime` a custom row
+ *  gets: `m:ss.mmm`, `h:mm:ss.mmm` from an hour with hours that keep counting
+ *  (`formatRulerTime(seconds, 3)`). A negative, NaN or infinite time is
+ *  `0:00.000`. */
+function formatAnnotationTime(seconds: number): string;
+/** The boundary math of an edge drag and of the boundary keys, in both
+ *  editors, for a custom annotation UI. Returns a new array. A neighbour is
+ *  a hard stop; with `linkEndpoints` a touching one (within `linkThreshold`)
+ *  is carried and stops at its minimum duration. A start stops at the
+ *  minimum before its end, then at 0; an end
+ *  at `duration`, then at the minimum after the start, then at `endLimit`,
+ *  and never below its start. */
+function updateAnnotationBoundaries(
+  params: AnnotationBoundaryUpdate,
+  options?: AnnotationBoundaryOptions
+): AnnotationData[];
+interface AnnotationBoundaryUpdate {
+  annotationIndex: number;
+  newTime: number;
+  isDraggingStart: boolean;
+  annotations: readonly AnnotationData[];
+  duration: number; // the latest an end may be; Infinity for none but endLimit
+  linkEndpoints: boolean;
+}
+const LINK_THRESHOLD: number; // 0.01 s: edges this close are linked
+const MIN_ANNOTATION_DURATION: number; // 0.1 s: the length a boundary edit keeps, where 0 and endLimit allow
+const ANNOTATION_LINK_THRESHOLD_TICKS: number; // 0.5: half a tick is "equal"
+function annotationMinDurationTicks(ppqn: number): number; // a 128th note, max(1, round(ppqn / 32))
+/** Unit constants of a run; the defaults are seconds. In ticks pass
+ *  { linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
+ *    minDuration: annotationMinDurationTicks(ppqn), endLimit: Infinity }. */
+interface AnnotationBoundaryOptions {
+  linkThreshold?: number; // default LINK_THRESHOLD, 0.01 s
+  minDuration?: number; // default MIN_ANNOTATION_DURATION, 0.1 s
+  /** The latest an end may be in this unit. Default: the last time below
+   *  2^22 s on the clip-time grid, the limit of an annotation's times
+   *  (#1141). Infinity in ticks (the store judges their seconds). */
+  endLimit?: number;
+}
 /** The id of an annotation whose times (start, end, startTick, endTick)
  *  differ between the lists while it is tick-based in either, matched by id
  *  (an addition or removal is not a change), or null. The React editor
@@ -1236,7 +1304,7 @@ function useCreateAnnotationStore(
 function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[];
 ```
 
-- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given); ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
+- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given), each time from 0 to less than 2^22 s on the clip-time grid (`isAnnotationTime`) and each given tick 0 or more; ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
 - The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a drag move after the app moved the dragged annotation, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. The React editor edits seconds only: on a tick-based annotation the drag, the boundary keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based: the React editor edits seconds-based annotations only. The change is refused.` (text and id edits are not).
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
@@ -1257,9 +1325,15 @@ import { AnnotationProvider, parseAeneas } from '@waveform-playlist/annotations'
 const annotationStore = useCreateAnnotationStore(() => fragments.map(parseAeneas), {
   beforeChange: (next, current) => (locked ? current : next), // `locked`: the app's state, read when called
 });
-<WebAudioProvider arrangement={arrangement} annotationStore={annotationStore} annotationList={{ editable: true }}>
-  <AnnotationProvider><Waveform /></AnnotationProvider>
-</WebAudioProvider>
+<WebAudioProvider
+  arrangement={arrangement}
+  annotationStore={annotationStore}
+  annotationList={{ editable: true }}
+>
+  <AnnotationProvider>
+    <Waveform />
+  </AnnotationProvider>
+</WebAudioProvider>;
 // Below the provider: const { annotationStore } = usePlaybackControls();
 // annotationStore?.update((current) => [...current, { id, start, end, lines: [''] }]);
 ```
@@ -1280,7 +1354,7 @@ interface AnnotationTextProps {
    */
   shouldScrollToActive?: boolean;
   scrollActivePosition?: ScrollLogicalPosition; // default 'center'
-  scrollActiveContainer?: 'nearest' | 'all';    // default 'nearest'
+  scrollActiveContainer?: 'nearest' | 'all'; // default 'nearest'
   editable?: boolean;
   controls?: AnnotationAction[];
   annotationListConfig?: AnnotationActionOptions;
@@ -1293,23 +1367,54 @@ interface AnnotationTextProps {
    *  control is drawn, whatever `editable` says. */
   store?: AnnotationStore;
   renderAnnotationItem?: (props: RenderAnnotationItemProps) => React.ReactNode;
+  /**
+   * The list's grid attributes and key handler (#723): `role`, `aria-label`
+   * and `onKeyDown`, which gets the keys pressed on a row (not in a row's
+   * field). Without them the rows still take focus, and only F2 and Escape work.
+   */
+  gridProps?: {
+    role: 'grid';
+    'aria-label': string;
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+    onFocus?: (event: React.FocusEvent<HTMLElement>) => void; // every focus inside the list
+  };
+  /** The annotation whose row is the list's Tab stop. Default: the first. */
+  tabStopId?: string | null;
 }
 // Removed (#867): onAnnotationUpdate. The id field refuses an empty id and an id another
 // annotation has (nothing written; the stored id is shown again).
-// The row of the playing annotation has aria-current="true": the default row itself, and
-// the <div> around what renderAnnotationItem returns.
+// The list is a grid (#723): each annotation is a <div role="row"> holding one
+// role="gridcell" element, the one that takes focus (tabIndex 0 on the Tab stop's, -1 on
+// the others), with aria-selected, data-annotation-id, and aria-current="true" for the
+// playing annotation: the default row's item itself, or the cell around what
+// renderAnnotationItem returns. The fields and buttons of a row have tabIndex -1 until F2
+// moves focus into the row (core's annotationRowKey); Escape inside it, or Enter in a text
+// field, gives focus back to the cell (Escape cancels the field's edit: nothing is written). A focused cell has an outline (forced colours:
+// FORCED_SYSTEM_COLORS.focusRing).
 // The browser package types what it passes as AnnotationTextIntegrationProps (in
 // AnnotationIntegration): the same fields, `store` and `playingAnnotationId` included; the
 // box it passes is typed AnnotationBoxIntegrationProps, which has `isActive?: boolean` (the
 // box is the selected annotation's) and `isPlaying?: boolean` (the playhead is in the box's
-// annotation while playing), as AnnotationBox's own props do. <AnnotationProvider> provides
+// annotation while playing), as AnnotationBox's own props do.
+// What makes the two widgets work (#723), which a custom integration must apply:
+//   AnnotationBoxIntegrationProps: tabIndex?: 0 | -1 (0 on the lane's Tab stop) and
+//     accessibleName?: string (the box's aria-label: label and time range), on the element
+//     that takes focus, with role="option", aria-selected={isActive} and
+//     data-annotation-id={annotationId}.
+//   AnnotationBoxesWrapperIntegrationProps: widgetProps?: { role: 'listbox';
+//     'aria-orientation': 'horizontal'; 'aria-label': string; onKeyDown; onFocus }, spread onto
+//     the element that holds the boxes.
+//   AnnotationTextIntegrationProps: gridProps and tabStopId, as AnnotationTextProps above.
+// AnnotationBox (annotations package) takes the same tabIndex (default -1) and
+// accessibleName; its edge handles are out of the Tab order and the accessibility tree
+// (tabIndex -1, role="none", aria-hidden). AnnotationBoxesWrapper takes widgetProps. <AnnotationProvider> provides
 // it; code of your own provides one with <AnnotationIntegrationContext value={…}>
 // (`AnnotationIntegrationContext` and `useAnnotationIntegration` from @waveform-playlist/browser).
 ```
 
 ## Effects Hooks
 
-*All effects hooks and factory/definition exports are from `@waveform-playlist/browser/tone`*
+_All effects hooks and factory/definition exports are from `@waveform-playlist/browser/tone`_
 
 ### useDynamicEffects
 
@@ -1572,7 +1677,7 @@ function createCustomEffectInstance(
 
 ### Effect registry (`@waveform-playlist/core`)
 
-*Shared by `<daw-editor>` and the React effects hooks: one `registerEffect()` call serves both. The registry state lives on `globalThis`, so two installed copies of core share it. `@dawcore/components` no longer exports `registerEffect`, `getEffectDefinitions`, `createEffectInstance` or the definition types (the other functions here are new); importing it still registers its `native-*` built-ins, each only if that name is not already registered. In React a registered type is added with `addEffect(id)` / `addEffectToTrack(trackId, id)` and requires native-context mode (`configureGlobalContext({ nativeAudioContext: true })`); `prepare` is awaited by `addEffect` on the live context and by WAV export on the offline context. With `<daw-editor>`, call `await editor.prepareEffect(type)` before the synchronous `addEffect()`.*
+_Shared by `<daw-editor>` and the React effects hooks: one `registerEffect()` call serves both. The registry state lives on `globalThis`, so two installed copies of core share it. `@dawcore/components` no longer exports `registerEffect`, `getEffectDefinitions`, `createEffectInstance` or the definition types (the other functions here are new); importing it still registers its `native-*` built-ins, each only if that name is not already registered. In React a registered type is added with `addEffect(id)` / `addEffectToTrack(trackId, id)` and requires native-context mode (`configureGlobalContext({ nativeAudioContext: true })`); `prepare` is awaited by `addEffect` on the live context and by WAV export on the offline context. With `<daw-editor>`, call `await editor.prepareEffect(type)` before the synchronous `addEffect()`._
 
 ```typescript
 function registerEffect(type: string, definition: NativeEffectDefinition): void;
@@ -1671,7 +1776,7 @@ interface CreatedNativeEffect {
 
 ## WAM Plugins (`@dawcore/wam` + native AudioContext mode)
 
-*Native-context management is from `@waveform-playlist/playout`. `WamEffectGui`/`WamEffectInstance` are from `@waveform-playlist/browser/tone`. See the [WAM Plugins guide](/docs/wam-plugins).*
+_Native-context management is from `@waveform-playlist/playout`. `WamEffectGui`/`WamEffectInstance` are from `@waveform-playlist/browser/tone`. See the [WAM Plugins guide](/docs/wam-plugins)._
 
 ```typescript
 interface AudioContextOptions {
@@ -1706,9 +1811,9 @@ interface ToneEffectsTransport {
 //   readonly transport: ToneEffectsTransport;
 
 interface ToneAdapterOptions {
-  effects?: EffectsFunction;                                           // master chain
+  effects?: EffectsFunction; // master chain
   trackEffects?: (trackId: string) => TrackEffectsFunction | undefined; // asked per track build
-  soundFontCache?: SoundFontCache;                                     // MIDI through SoundFont samples
+  soundFontCache?: SoundFontCache; // MIDI through SoundFont samples
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1 (default 192,
    *  Tone.js native; null is read as not given). Any other value throws, with
    *  the rule and the error text of the native Transport constructor (core's ppqnProblem). */
@@ -1722,7 +1827,7 @@ function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter;
 
 interface WamEffectInstance extends EffectInstance {
   kind: 'wam';
-  plugin: WamPluginInstance;   // from @dawcore/wam
+  plugin: WamPluginInstance; // from @dawcore/wam
   url?: string;
 }
 
@@ -1733,6 +1838,45 @@ interface WamEffectGuiProps {
 }
 
 function loadWamModule(): Promise<typeof import('@dawcore/wam')>;
+```
+
+```typescript
+// From @dawcore/wam: a plugin library manifest and a plugin's descriptor.json
+function fetchWamLibrary(
+  manifestUrl: string,
+  options?: FetchWamLibraryOptions
+): Promise<WamLibraryResult>;
+function fetchWamDescriptor(
+  pluginUrl: string,
+  options?: FetchWamDescriptorOptions
+): Promise<WamDescriptorInfo | null>;
+
+interface FetchWamLibraryOptions {
+  fetchFn?: WamManifestFetch; // a fetch of the app's own; receives { signal } when a signal was given; not timed
+  baseUrl?: string; // what relative plugin URLs resolve against (default: manifestUrl)
+  signal?: AbortSignal; // rejects with its reason
+  stallTimeout?: number; // the default fetch: ms without data (default 30000; Infinity: no limit); not above 0 throws
+}
+interface FetchWamDescriptorOptions {
+  fetchFn?: WamManifestFetch;
+  signal?: AbortSignal; // rejects with its reason (not null)
+  stallTimeout?: number; // a descriptor that stalls gives null, as one that cannot be read
+}
+type WamManifestFetch = (
+  url: string,
+  init?: { signal?: AbortSignal }
+) => Promise<WamManifestResponse>;
+interface WamManifestResponse {
+  ok: boolean;
+  status: number;
+  statusText: string;
+  json(): Promise<unknown>;
+}
+// fetchWamLibrary passes a TimeoutError (a stalled manifest) and the abort's reason on as they are, not wrapped,
+// also when the abort lands while a fetchFn's json() reads the body. Its messages name the manifest without
+// its query string, fragment or credentials; a response that is not ok:
+// "[waveform-playlist] fetchWamLibrary: Failed to fetch <url>: <status>".
+// Loading a plugin's module (import() of its URL) has no time limit: the import is not timed and cannot be cancelled.
 ```
 
 ---
@@ -1749,7 +1893,10 @@ function useAnnotationDragHandlers(options: {
   store: AnnotationStore | undefined;
   samplesPerPixel: number;
   sampleRate?: number; // default 48000; pass the provider's
-  /** How far an end may be moved, in seconds; `Infinity` for no end (the multitrack views pass it, #851; `<MediaElementWaveform />` passes the audio's length). */
+  /** How far an end may be moved, in seconds; `Infinity` for no end but the
+   *  last time below 2^22 s, the limit of an annotation's times (core's
+   *  `updateAnnotationBoundaries`, #1141). The multitrack views pass `Infinity`
+   *  (#851); `<MediaElementWaveform />` passes the audio's length. */
   duration: number;
   linkEndpoints: boolean;
   preview?: AnnotationPreviewHandle; // `annotationPreview` from usePlaybackControls() (either provider)
@@ -1765,6 +1912,11 @@ function useAnnotationsWithPreview(
   preview: AnnotationPreviewHandle
 ): readonly AnnotationData[];
 
+/** The keys of an annotation widget (#723): a lane or a list of annotations that takes
+ *  focus. Installs no listener: give `onKeyDown` to the widget's element, and tabIndex 0 to
+ *  the item whose annotation id is `tabStopId` (-1 to the others), with the id in its
+ *  `data-annotation-id`. A key moves the selection, and focus moves to the item it selects.
+ *  `<WaveformAnnotationBoxes>` (a listbox) and `<AnnotationList>` (a grid) use it. */
 function useAnnotationKeyboardControls(options: {
   /** usePlaybackControls().annotationStore. The keys read it; a boundary key changes the
    *  active annotation, found by id, in the store's list when the key is pressed.
@@ -1772,30 +1924,46 @@ function useAnnotationKeyboardControls(options: {
   store: AnnotationStore | undefined;
   activeAnnotationId: string | null;
   onActiveAnnotationChange?: (id: string | null) => void; // without it the selection keys are off
-  /** How far an end may be moved, in seconds; `Infinity` for no end
-   *  (`<KeyboardShortcuts annotations>` passes it: the multitrack timeline has
-   *  no end, #851). */
+  /** How far an end may be moved, in seconds; `Infinity` for no end but the
+   *  last time below 2^22 s, the limit of an annotation's times. The library's
+   *  lane and list pass the edge drag's limit: the end of the audio under
+   *  MediaElementProvider, Infinity under WebAudioProvider (the multitrack timeline
+   *  has no end, #851). */
   duration: number;
   linkEndpoints: boolean;
-  continuousPlay?: boolean; // default false
-  enabled?: boolean; // default true: whether the hook listens; the returned shortcuts are built either way
+  /** Whether the boundary keys ([ ] { }) move the selected annotation's edges. Default false. */
+  editable?: boolean;
   /** Key combinations the app's own shortcuts use: an annotation key leaves a matching key
-   *  press alone. */
+   *  press alone. The shortcuts of a mounted <KeyboardShortcuts> (its additionalShortcuts,
+   *  and Stop while playing) go first without being listed here. */
   reservedBindings?: readonly KeyBinding[];
   /** Another key per annotation action; a remapped action loses its default keys. */
   shortcuts?: AnnotationShortcutMap | null;
   /** The views' scrolling elements: usePlaybackControls().getScrollContainers
-   *  (`<KeyboardShortcuts annotations>` passes it). A navigation key (arrows, Home, End), or
+   *  (the lane and the list pass it). A navigation key (arrows, Home, End), or
    *  a call of a returned select… function, centres the annotation it selects (as far as
    *  the scroll range allows) in each view where it is not fully in view; a call of the
    *  returned scrollToAnnotation(id) scrolls the same way. `null` entries are skipped. Read
    *  when it scrolls: the latest function is called, so an inline one rebuilds nothing.
    *  Nothing else scrolls: playback, a click, a boundary key, a store change, a zoom (#824). */
   getScrollContainers?: () => readonly (HTMLElement | null)[];
-  onPlay?: (startTime: number, duration?: number) => void;
+  /** Plays an annotation: Enter (the annotation at the Tab stop), and the returned
+   *  playActiveAnnotation (the selected one). Pass usePlaybackControls().playAnnotation
+   *  (either provider), which selects and plays it with the provider's continuous play.
+   *  Without it, Enter selects the annotation. */
+  onPlay?: (annotation: AnnotationData) => void;
   samplesPerPixel?: number; // default: the provider's
   sampleRate?: number; // default: the provider's
 }): {
+  /** The widget's key handler; one identity for the hook's life. */
+  onKeyDown: (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => void;
+  /** For the same element: tells the hook it is the widget, so that when the focused annotation
+   *  is removed focus moves to the next one (else the previous), the Tab stop while nothing is selected, and
+   *  a renamed one keeps focus. Without it focus is not moved. One identity. */
+  onFocus: (event: React.FocusEvent<HTMLElement>) => void;
+  /** The Tab stop: the selected annotation, else the one selected last (while it is in the
+   *  list), else the first; null without annotations. */
+  tabStopId: string | null;
   moveStartBoundary: (delta: number) => void;
   moveEndBoundary: (delta: number) => void;
   selectPrevious: () => void;
@@ -1805,10 +1973,15 @@ function useAnnotationKeyboardControls(options: {
   clearSelection: () => void;
   scrollToAnnotation: (annotationId: string) => void;
   playActiveAnnotation: () => void;
-  /** The annotation keys that apply now (selection keys with annotations; Escape, Enter and the
-   *  boundary keys with one selected), for a list of your own. */
+  /** The annotation actions that apply to the selection now (selection keys with
+   *  annotations; Escape and Enter with one selected; the boundary keys with one selected
+   *  when `editable`), for a shortcut list of your own. Its Enter plays the selected
+   *  annotation; the widgets' Enter plays the focused one. */
   shortcuts: KeyboardShortcut[];
 };
+// Removed (#723): the options `enabled` (the hook no longer listens on the window) and
+// `continuousPlay` (onPlay gets the annotation; playAnnotation applies the provider's
+// continuous play). `onPlay` was (startTime, duration?) => void.
 // Removed (#867) from both hooks: the options `annotations` and `onAnnotationsChange`.
 // Removed (#803) from useAnnotationKeyboardControls: the option `scrollContainerRef`
 // (replaced by `getScrollContainers`).
@@ -1905,9 +2078,7 @@ import type { SnapTo } from '@waveform-playlist/core';
  * (`hasTempo` false), and `'smart'` where the ruler drawn has no step. The function changes only when one of its inputs
  * does. Works under either provider; throws outside one.
  */
-function useSnapFunction(
-  value: SnapTo | SnapFunction | null | undefined
-): SnapFunction | undefined;
+function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
 The function it returns rounds to a whole sample. It reads `useZoom()`, `useAudioSettings()` and `useBeatsAndBars()`, so it works under `WebAudioProvider` and `MediaElementProvider` alike. A musical value converts through the `BeatsAndBarsProvider`'s one bpm and meter at 192 PPQN, in either `scaleMode`, without rounding to a whole tick first. Each warning is given once per value for the calling component, in development builds only.
@@ -1949,10 +2120,11 @@ interface LoadMidiTracksOptions {
   // string included), one out of range with a RangeError, before anything is fetched or read
   name?: string; // Names the track and its clip when the file yields exactly one track; several tracks keep their own MIDI names
   signal?: AbortSignal; // An aborted signal rejects with the signal's reason
+  stallTimeout?: number; // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit). A File or Blob is not timed
 }
 ```
 
-Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, add each to the arrangement (`arrangement.addTrack(track)`: not an undo step, so no Undo takes the loaded file out; pass `{ undoable: true }` for a file the user drops or picks), and render the provider after that (its ready waits only for audio sources, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, add each to the arrangement (`arrangement.addTrack(track)`: not an undo step, so no Undo takes the loaded file out; pass `{ undoable: true }` for a file the user drops or picks), and render the provider after that (its ready waits only for audio sources, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string, fragment or credentials; a URL that receives no data (no response, or no new bytes) for `stallTimeout` rejects with an `Error` named `'TimeoutError'` (`No data arrived from /song.mid for 30 s`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
 
 ### parseMidiFile / parseMidiUrl
 
@@ -1960,31 +2132,34 @@ From `@dawcore/midi`.
 
 ```typescript
 function parseMidiFile(data: ArrayBuffer, options?: ParseMidiOptions): ParsedMidi;
-function parseMidiUrl(url: string, options?: ParseMidiOptions, signal?: AbortSignal): Promise<ParsedMidi>;
+function parseMidiUrl(url: string, options?: ParseMidiUrlOptions): Promise<ParsedMidi>;
 
 interface ParseMidiOptions {
-  flatten?: boolean;               // Merge all tracks into one
+  flatten?: boolean; // Merge all tracks into one
 }
+
+// core's FetchArrayBufferOptions: { signal?: AbortSignal; stallTimeout?: number }
+interface ParseMidiUrlOptions extends ParseMidiOptions, FetchArrayBufferOptions {}
 
 interface ParsedMidi {
   tracks: ParsedMidiTrack[];
-  duration: number;                // Total duration in seconds (0 if no note-bearing tracks)
-  name: string;                    // Song name from MIDI header
-  bpm: number;                     // First tempo (default 120). Multi-tempo files have N tempo events but this field reports only the first; note timings are tempo-adjusted by @tonejs/midi.
+  duration: number; // Total duration in seconds (0 if no note-bearing tracks)
+  name: string; // Song name from MIDI header
+  bpm: number; // First tempo (default 120). Multi-tempo files have N tempo events but this field reports only the first; note timings are tempo-adjusted by @tonejs/midi.
   timeSignature: [number, number]; // Default [4, 4]
 }
 
 interface ParsedMidiTrack {
-  name: string;                    // Track name
-  notes: MidiNoteData[];           // Notes in MidiNoteData format
-  duration: number;                // Duration in seconds
-  channel: number;                 // MIDI channel (9 = percussion)
-  instrument: string;              // GM instrument name
-  programNumber: number;           // GM program number (0-127)
+  name: string; // Track name
+  notes: MidiNoteData[]; // Notes in MidiNoteData format
+  duration: number; // Duration in seconds
+  channel: number; // MIDI channel (9 = percussion)
+  instrument: string; // GM instrument name
+  programNumber: number; // GM program number (0-127)
 }
 ```
 
-Pure functions — no React, no DOM. `parseMidiFile` takes an `ArrayBuffer`, `parseMidiUrl` fetches then parses. Notes are in seconds (tempo-adjusted by `@tonejs/midi`).
+Pure functions — no React, no DOM. `parseMidiFile` takes an `ArrayBuffer`, `parseMidiUrl` fetches with core's `fetchArrayBuffer` (its stall limit, abort and messages; see Utilities) then parses. A signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError`; a third argument is ignored. Notes are in seconds (tempo-adjusted by `@tonejs/midi`).
 
 ### editor.loadMidi (Web Components, from `@dawcore/components`)
 
@@ -1996,6 +2171,7 @@ loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiLoadResu
 interface MidiLoadOptions {
   startTime?: number;                          // Timeline position in seconds applied to every created clip (default 0). Throws RangeError on NaN/negative.
   signal?: AbortSignal;                        // Cancels the fetch, the parse and the addTrack waits (a swap of editor.arrangement aborts too); rejects with its reason, the tracks added are taken out, no undo step
+  stallTimeout?: number;                       // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with an Error named 'TimeoutError' and adds no tracks. A File is not timed
   undoable?: boolean;                          // Left out: the call is one undo step for all its tracks (a user's load). false: no step, for content the page loads itself (no clearHistory() needed)
 }
 
@@ -2014,9 +2190,32 @@ interface EditorCallOptions {
                                                // loadFiles: left out, one step for all its files (a user's drop or pick); false, no step (content the page loads itself)
 }
 // addTrack adds to the arrangement played when it is called; a swap before the track enters rejects it (AbortError)
+// A signal passed where the options go, addTrack(config, signal), rejects with a TypeError naming addTrack(config, { signal }) and adds nothing; addClip and loadFiles too.
+// null options are options not given: addTrack(config, null) is addTrack(config)
 ```
 
 Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<daw-track>` element (`addTrack` creates none since #848), and enter together as one undo step, or none with `{ undoable: false }` (#994; `editor.addTrack()` alone is none unless `{ undoable: true }`). **Cleanup-on-failure:** any per-track rejection removes every track the call added (by id); a track whose `addTrack` rejected never entered (the call waits for every `addTrack` with `Promise.allSettled`). Each removal is for good, with no undo step, and the call's one undo step then changes nothing and is dropped. If `@dawcore/midi` is not installed, rejects with a friendly install hint and `console.warn`s the original module-resolution error.
+
+### SoundFontCache (from `@waveform-playlist/playout`)
+
+```typescript
+class SoundFontCache {
+  constructor(context?: BaseAudioContext);
+  // Fetch and parse an .sf2 in one step. context: where its buffers are made (an OfflineAudioContext by default)
+  static fromUrl(
+    url: string,
+    options?: { context?: BaseAudioContext } & FetchArrayBufferOptions
+  ): Promise<SoundFontCache>;
+  // Fetch with core's fetchArrayBuffer (signal; stallTimeout, ms without data, default 30000, Infinity: no limit) and parse.
+  // Rejects with an Error named 'TimeoutError' on a stall, `Failed to fetch <url>: <status>` for a response that is
+  // not ok, an Error `Failed to fetch <url>` for a network failure (not fetch's TypeError), `Failed to parse
+  // SoundFont <url>: …` for a file that does not parse, the signal's reason on an abort, and a TypeError for a
+  // signal passed as the second argument (load(url, signal)). A failed load keeps the font loaded before.
+  load(url: string, options?: FetchArrayBufferOptions): Promise<void>;
+  loadFromBuffer(data: ArrayBuffer): void;
+  readonly isLoaded: boolean;
+}
+```
 
 ---
 
@@ -2031,8 +2230,18 @@ The arrangement (`createArrangement()`) owns the tracks, the mix and the undo hi
 An arrangement's tracks are `ArrangementTrack` (core): a clip is an `AudioClip` or a `LoadingClip` (audio not loaded yet; narrow with `isLoadingClip` before reading `audioBuffer` or relying on `start` / `duration` / `offset` being numbers). The arrangement loads every source its loading clips name, in the current tracks and in every undo and redo state, once a decode context is attached (an engine with an adapter attaches `adapter.audioContext`), and replaces each loading clip with an `AudioClip` of the same id when its audio arrives (its times stay in seconds as given, except that a clip cut where the next clip starts has its start and length written on the clip-time grid (the start moves by at most half a unit, under 2 ns); a duration that runs past the end of the audio is cut to it; not an undo step; one notification). `getState().tracks`, `getState().duration` and the tracks an adapter receives leave loading clips out. `EditorEngine`'s own `setTracks` / `addTrack` / `updateTrack` take `ClipTrack` (loaded clips only).
 
 ```typescript
-import { EditorEngine, createArrangement, attachDecodeContext, defaultLoadSource } from '@waveform-playlist/engine';
-import type { EngineState, PlayoutAdapter, EngineEvents, EditorEngineOptions } from '@waveform-playlist/engine';
+import {
+  EditorEngine,
+  createArrangement,
+  attachDecodeContext,
+  defaultLoadSource,
+} from '@waveform-playlist/engine';
+import type {
+  EngineState,
+  PlayoutAdapter,
+  EngineEvents,
+  EditorEngineOptions,
+} from '@waveform-playlist/engine';
 import type {
   Arrangement,
   ArrangementSourceState,
@@ -2054,28 +2263,28 @@ import type {
 
 interface EditorEngineOptions {
   adapter?: PlayoutAdapter;
-  arrangement?: Arrangement;    // From createArrangement(). Outlives the engine; left out, the engine makes its own. One engine at a time
-  sampleRate?: number;          // Default: 48000 (use AudioContext.sampleRate for hardware rate). Throws unless a positive finite number; null takes the default
-  samplesPerPixel?: number;     // Default: 1024; must be one of zoomLevels
-  zoomLevels?: number[];        // Default: [256, 512, 1024, 2048, 4096, 8192]
-  undoLimit?: number;           // Default: 100. Only when the engine makes its own arrangement
+  arrangement?: Arrangement; // From createArrangement(). Outlives the engine; left out, the engine makes its own. One engine at a time
+  sampleRate?: number; // Default: 48000 (use AudioContext.sampleRate for hardware rate). Throws unless a positive finite number; null takes the default
+  samplesPerPixel?: number; // Default: 1024; must be one of zoomLevels
+  zoomLevels?: number[]; // Default: [256, 512, 1024, 2048, 4096, 8192]
+  undoLimit?: number; // Default: 100. Only when the engine makes its own arrangement
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
-                                // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
-  bpm?: number;                 // Default: 120. Throws unless a positive finite number; null takes the default
-  ppqn?: number;                // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
+  // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
+  bpm?: number; // Default: 120. Throws unless a positive finite number; null takes the default
+  ppqn?: number; // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
 
 function createArrangement(options?: CreateArrangementOptions): Arrangement;
 
 interface CreateArrangementOptions {
-  tracks?: readonly ArrangementTrack[];  // The first tracks. Not an undo step
-  undoLimit?: number;                    // Maximum number of undo steps (default 100)
-  loadSource?: LoadSource;               // How a clip's source becomes an AudioBuffer. Default: defaultLoadSource
+  tracks?: readonly ArrangementTrack[]; // The first tracks. Not an undo step
+  undoLimit?: number; // Maximum number of undo steps (default 100)
+  loadSource?: LoadSource; // How a clip's source becomes an AudioBuffer. Default: defaultLoadSource
   // The two limits on a load, in milliseconds. Infinity: no limit; undefined or null: the default; any other
   // value that is not a number above 0 throws. A load that runs into one fails its source (status 'failed',
   // an Error whose name is 'TimeoutError'); retry(src) starts it again. The wait for a decode context is not counted.
-  sourceTimeout?: number;                // Total time of one loadSource call, decoding included; enforced around any loadSource. Default: no limit
-  sourceStallTimeout?: number;           // No response yet, or no new bytes. Default 30000. Applied by defaultLoadSource to a fetch (a Blob and decoding are not timed); a loadSource of your own receives it as stallTimeout and is not timed by it
+  sourceTimeout?: number; // Total time of one loadSource call, decoding included; enforced around any loadSource. Default: no limit
+  sourceStallTimeout?: number; // No response yet, or no new bytes. Default 30000. Applied by defaultLoadSource to a fetch (a Blob and decoding are not timed); a loadSource of your own receives it as stallTimeout and is not timed by it
 }
 
 type LoadSource = (
@@ -2109,48 +2318,49 @@ function attachDecodeContext(
 
 interface ArrangementSourceState {
   status: 'pending' | 'loaded' | 'failed';
-  error?: Error;                         // There when it failed
+  error?: Error; // There when it failed
 }
 
-interface ArrangementSourcesValue {      // What arrangement.sources holds. A new object only when a source is added or dropped, a status changes or a failure's error changes
-  sources: ReadonlyMap<ClipSource, ArrangementSourceState>;  // Every source the arrangement's clips name. The order of the entries means nothing
+interface ArrangementSourcesValue {
+  // What arrangement.sources holds. A new object only when a source is added or dropped, a status changes or a failure's error changes
+  sources: ReadonlyMap<ClipSource, ArrangementSourceState>; // Every source the arrangement's clips name. The order of the entries means nothing
   pendingCount: number;
   failedCount: number;
-  isLoading: boolean;                    // True while a source is pending
+  isLoading: boolean; // True while a source is pending
 }
 
 interface AddTrackOptions {
-  index?: number;                 // Where the track enters: cut to a whole number, held between 0 and the number of tracks. Left out: the end. Not a finite number: throws a TypeError, nothing changes
-  undoable?: boolean;             // true: one undo step (a user's edit: a dropped file, a "new track" button). Left out: no step; the track is written into
-                                  // every undo and redo state and an open transaction's base (no undo, redo or abort takes it out; redo is kept). In an older
-                                  // state it goes after the nearest track before it that the state holds (first when none); a state holding another track of
-                                  // its id loses that track first (also one renamed away from the id: an undo past the rename then has
-                                  // neither the renamed track nor the old one; the new track stays), and a step that then changes nothing
-                                  // is dropped. Each clip id of the track also leaves every other track in those states (#1034): do not reuse
-                                  // the id of a removed clip
+  index?: number; // Where the track enters: cut to a whole number, held between 0 and the number of tracks. Left out: the end. Not a finite number: throws a TypeError, nothing changes
+  undoable?: boolean; // true: one undo step (a user's edit: a dropped file, a "new track" button). Left out: no step; the track is written into
+  // every undo and redo state and an open transaction's base (no undo, redo or abort takes it out; redo is kept). In an older
+  // state it goes after the nearest track before it that the state holds (first when none); a state holding another track of
+  // its id loses that track first (also one renamed away from the id: an undo past the rename then has
+  // neither the renamed track nor the old one; the new track stays), and a step that then changes nothing
+  // is dropped. Each clip id of the track also leaves every other track in those states (#1034): do not reuse
+  // the id of a removed clip
 }
 
 interface AddClipOptions {
-  undoable?: boolean;             // true: one undo step. Left out: no step; the clip is written into every undo and redo state that holds its track,
-                                  // except one where it would overlap a clip of the track there; an older clip of its id, in the track or in another
-                                  // (#1034), leaves the saved states first. So do not reuse the id of a removed clip: an undo of its removal would no
-                                  // longer bring it back
+  undoable?: boolean; // true: one undo step. Left out: no step; the clip is written into every undo and redo state that holds its track,
+  // except one where it would overlap a clip of the track there; an older clip of its id, in the track or in another
+  // (#1034), leaves the saved states first. So do not reuse the id of a removed clip: an undo of its removal would no
+  // longer bring it back
 }
 
 interface ArrangementUpdateTrackOptions {
   removedClips?: readonly string[]; // Ids of clips the update removed that the change lists in removedClips, with the track's id and
-                                    // cause 'requested' (#1067): the `dropped` of carveTrackClipRange. Before anything changes, a list that is
-                                    // not of strings throws a `TypeError` and an id listed twice an `Error`, in every form of the call;
-                                    // an id the new track still holds throws an `Error` in every form but one, a function given an id
-                                    // no track has (no track, so nothing holds it).
+  // cause 'requested' (#1067): the `dropped` of carveTrackClipRange. Before anything changes, a list that is
+  // not of strings throws a `TypeError` and an id listed twice an `Error`, in every form of the call;
+  // an id the new track still holds throws an `Error` in every form but one, a function given an id
+  // no track has (no track, so nothing holds it).
 }
 
 interface RemoveTrackOptions {
-  undoable?: boolean;             // false: no undo step, and the track is taken out of every undo and redo state
+  undoable?: boolean; // false: no undo step, and the track is taken out of every undo and redo state
 }
 
 interface RemoveClipOptions {
-  undoable?: boolean;             // false: no undo step, and the clip is taken out of every undo and redo state
+  undoable?: boolean; // false: no undo step, and the clip is taken out of every undo and redo state
 }
 
 /** How a mixer setter's change goes into the undo history. */
@@ -2178,7 +2388,8 @@ interface TrackMixerValues {
   panLaw: PanLaw;
 }
 
-interface ClipBounds {       // Seconds
+interface ClipBounds {
+  // Seconds
   offset: number;
   duration: number;
   start: number;
@@ -2187,8 +2398,8 @@ interface ClipBounds {       // Seconds
 
 interface Arrangement {
   // read
-  getTracks(): readonly ArrangementTrack[];             // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
-  getMixer(): ReadonlyMap<string, TrackMixerValues>;    // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
+  getTracks(): readonly ArrangementTrack[]; // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
+  getMixer(): ReadonlyMap<string, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
   // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[] }
   // ArrangementRemovedClip = { readonly trackId: string; readonly clipId: string; readonly cause: ArrangementRemovedClipCause }
@@ -2200,8 +2411,8 @@ interface Arrangement {
   //   listing it there never is. `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its
   //   own reports the tails it dropped, with its own message; ids an app requests fire nothing.
   // ArrangementChangeType = 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' | 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'
-  readonly tracksVersion: number;                       // Counts changes to the tracks
-  readonly mixerVersion: number;                        // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
+  readonly tracksVersion: number; // Counts changes to the tracks
+  readonly mixerVersion: number; // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
 
   // whole set
   setTracks(tracks: readonly ArrangementTrack[]): void; // Replace every track. Clears the undo history. An id that is in the tracks being replaced keeps its mix; any other id is seeded from the new track's fields
@@ -2209,14 +2420,14 @@ interface Arrangement {
   // tracks
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void; // Not an undo step unless { undoable: true } (see AddTrackOptions)
   addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void; // At the end of the track's clips. Not an undo step unless { undoable: true }.
-                                                        // Nothing for an id no track has; throws, changing nothing, for a clip of the other kind, a clip id any track holds or an overlap. Arrangement only
+  // Nothing for an id no track has; throws, changing nothing, for a clip of the other kind, a clip id any track holds or an overlap. Arrangement only
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
   removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void; // An undo step; nothing when the current tracks do not hold the clip
-  updateTrack(                                          // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called). The mix stays; a track given a new id takes its mix with it.
-                                                        // In both forms a clip object the track already holds is kept as it is; every other clip is copied
+  updateTrack( // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called). The mix stays; a track given a new id takes its mix with it.
+    // In both forms a clip object the track already holds is kept as it is; every other clip is copied
     trackId: string,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
-    options?: ArrangementUpdateTrackOptions             // removedClips: clips the update removed, listed in the change (see above)
+    options?: ArrangementUpdateTrackOptions // removedClips: clips the update removed, listed in the change (see above)
   ): void;
   reorderTrack(trackId: string, toIndex: number): void;
 
@@ -2224,7 +2435,7 @@ interface Arrangement {
   // getClipBounds is null, constrainTrimDelta is 0; a move or trim of a loaded clip stops at it
   // (its span, or its start when its length is unknown; #859)
   // delta and at are seconds
-  moveClip(trackId: string, clipId: string, delta: number): number;  // Returns the delta actually applied
+  moveClip(trackId: string, clipId: string, delta: number): number; // Returns the delta actually applied
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
   splitClip(trackId: string, clipId: string, at: number): void; // the left half keeps clipId, the right half gets a new id; throws, changing nothing, should a clip already have it
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
@@ -2270,24 +2481,24 @@ interface Arrangement {
   readonly recordingTrackIds: ReadonlySet<string>;
 
   // history
-  readonly undoLimit: number;                           // The undoLimit it was made with (default 100); does not change
+  readonly undoLimit: number; // The undoLimit it was made with (default 100); does not change
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  undo(): void;                                         // With a transaction open: aborts it first
-  redo(): void;                                         // With a transaction open: aborts it first
+  undo(): void; // With a transaction open: aborts it first
+  redo(): void; // With a transaction open: aborts it first
   clearHistory(): void;
-  beginTransaction(): void;                             // Changes made until commitTransaction are one undo step
-  commitTransaction(): void;                            // No step when the tracks and the mix are back where the transaction began
-  abortTransaction(): void;                             // Put the tracks and the mix back as they were when the transaction began
-  readonly inTransaction: boolean;                      // A transaction is open: code that groups its own changes joins it instead
-                                                        // of opening one, which would replace it (<daw-editor> does)
+  beginTransaction(): void; // Changes made until commitTransaction are one undo step
+  commitTransaction(): void; // No step when the tracks and the mix are back where the transaction began
+  abortTransaction(): void; // Put the tracks and the mix back as they were when the transaction began
+  readonly inTransaction: boolean; // A transaction is open: code that groups its own changes joins it instead
+  // of opening one, which would replace it (<daw-editor> does)
 
   // loading
-  readonly sources: ValueSource<ArrangementSourcesValue>;  // Where each source is. Read with getSnapshot() or subscribe(); published after the tracks notification,
-                                                        // so a subscribe() listener told of a loaded clip still reads its source as pending here.
-                                                        // 'failed' is a load that failed (no track changes) or a clip in the CURRENT tracks that could not be made from its audio
-                                                        // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
-  retry(src: ClipSource): void;                         // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
+  readonly sources: ValueSource<ArrangementSourcesValue>; // Where each source is. Read with getSnapshot() or subscribe(); published after the tracks notification,
+  // so a subscribe() listener told of a loaded clip still reads its source as pending here.
+  // 'failed' is a load that failed (no track changes) or a clip in the CURRENT tracks that could not be made from its audio
+  // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
+  retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
 }
 
 // Wanted sources: every src a LoadingClip names in the current tracks, an undo or redo state or an open transaction's base,
@@ -2301,9 +2512,9 @@ interface Arrangement {
 
 interface EngineState {
   tracks: readonly ClipTrack[]; // Each track with its current mixer values (muted while a take records onto it) and without clips that are still loading. Shared, not a copy: never write to it. Frozen outside production builds
-  tracksVersion: number;        // Monotonic counter; increments on structural track changes only
-  mixerVersion: number;         // Monotonic counter; increments on every change of the current mix (the setters, an undo/redo/abort of the mix, the start or end of a take's mute on a current track)
-  duration: number;             // Of the loaded clips
+  tracksVersion: number; // Monotonic counter; increments on structural track changes only
+  mixerVersion: number; // Monotonic counter; increments on every change of the current mix (the setters, an undo/redo/abort of the mix, the start or end of a take's mute on a current track)
+  duration: number; // Of the loaded clips
   currentTime: number;
   isPlaying: boolean;
   samplesPerPixel: number;
@@ -2312,14 +2523,14 @@ interface EngineState {
   zoomIndex: number;
   canZoomIn: boolean;
   canZoomOut: boolean;
-  selectionStart: number;       // Guaranteed: selectionStart <= selectionEnd
+  selectionStart: number; // Guaranteed: selectionStart <= selectionEnd
   selectionEnd: number;
-  masterVolume: number;         // linear gain, 0 or more (default 1.0)
-  loopStart: number;            // Guaranteed: loopStart <= loopEnd
+  masterVolume: number; // linear gain, 0 or more (default 1.0)
+  loopStart: number; // Guaranteed: loopStart <= loopEnd
   loopEnd: number;
   isLoopEnabled: boolean;
-  bpm: number;                  // Current base tempo
-  ppqn: number;                 // Pulses per quarter note
+  bpm: number; // Current base tempo
+  ppqn: number; // Pulses per quarter note
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -2331,7 +2542,8 @@ interface EngineState {
 // The take's mute (not an undo step; the track a take records onto plays muted): setTrackRecording(trackId: string, recording: boolean)
 // History: undo(), redo(), clearHistory(), beginTransaction(), commitTransaction(), abortTransaction(), canUndo, canRedo
 // Playback: play(), pause(), stop(), seek()
-// State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a RangeError,
+// State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
+//   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
 //   before anything changes, when the tempo would move a clip with a startTick to CLIP_TIME_LIMIT_SECONDS or past it;
 //   with an adapter, a tempo at a tick is checked with its optional previewTempo(bpm, atTick?), else not checked)
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
@@ -2342,7 +2554,13 @@ interface EngineState {
 //   new engine on another arrangement
 
 // Pure operations (also exported for use without EditorEngine):
-import { constrainClipDrag, constrainBoundaryTrim, canSplitAt, splitClip, calculateSplitPoint } from '@waveform-playlist/engine';
+import {
+  constrainClipDrag,
+  constrainBoundaryTrim,
+  canSplitAt,
+  splitClip,
+  calculateSplitPoint,
+} from '@waveform-playlist/engine';
 // constrainClipDrag(clip, delta, sortedClips: readonly ClipSpan[], index) and constrainBoundaryTrim(…):
 //   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
 //   delta, at and minDuration are seconds (MIN_CLIP_DURATION_SECONDS from core is what the arrangement uses);
@@ -2354,8 +2572,17 @@ import { constrainClipDrag, constrainBoundaryTrim, canSplitAt, splitClip, calcul
 //   createArrangement / setTracks / addTrack / updateTrack throw for a track that has one
 // assertNoOverlappingClips(track: ArrangementTrack): void, assertClipsOfTrackKind(track: ArrangementTrack): void
 //   — throw the arrangement's own Error for one track (overlap, kind), before you offer it
-import { trackClipSpans, findClipOverlap, assertNoOverlappingClips, assertClipsOfTrackKind } from '@waveform-playlist/engine';
-import { calculateDuration, clampSeekPosition, findClosestZoomIndex } from '@waveform-playlist/engine';
+import {
+  trackClipSpans,
+  findClipOverlap,
+  assertNoOverlappingClips,
+  assertClipsOfTrackKind,
+} from '@waveform-playlist/engine';
+import {
+  calculateDuration,
+  clampSeekPosition,
+  findClosestZoomIndex,
+} from '@waveform-playlist/engine';
 ```
 
 ### Mixer gestures (`@waveform-playlist/core`)
@@ -2428,7 +2655,8 @@ interface UpdateTrackOptions {
 
 // editor.trackControlStrings: Partial<DawTrackControlStrings> | undefined — English for each
 // key left out. A new object redraws every control; a mutation in place does not.
-// A function that throws or returns no string falls back to English (one warning).
+// A function that throws or returns no string falls back to English (one warning); one that
+// returns an empty or blank string falls back too, with no warning (as the React pieces do).
 interface DawTrackControlStrings {
   volume: string; // 'Volume'
   pan: string; // 'Pan'
@@ -2520,15 +2748,15 @@ interface ValueSource<T> {
 }
 
 interface MeterLevels {
-  levels: number[];       // Per-channel smoothed peak levels (0-1)
-  peakLevels: number[];   // Per-channel held peak levels since the last reset (0-1)
-  rmsLevels: number[];    // Per-channel RMS levels (0-1)
+  levels: number[]; // Per-channel smoothed peak levels (0-1)
+  peakLevels: number[]; // Per-channel held peak levels since the last reset (0-1)
+  rmsLevels: number[]; // Per-channel RMS levels (0-1)
 }
 type MeterSource = ValueSource<MeterLevels>;
 
 interface RecordingProgress {
-  duration: number;                   // Elapsed recording time in seconds
-  peaks: (Int8Array | Int16Array)[];  // Per-channel min/max peak pairs for the live preview
+  duration: number; // Elapsed recording time in seconds
+  peaks: (Int8Array | Int16Array)[]; // Per-channel min/max peak pairs for the live preview
 }
 type RecordingProgressSource = ValueSource<RecordingProgress>;
 ```
@@ -2562,7 +2790,7 @@ useEffect(() => meter.subscribe(({ levels }) => draw(levels)), [meter]);
 
 ```typescript
 function useIntegratedRecording(
-  arrangement: Arrangement,       // the owner of the tracks (#812; was tracks, setTracks)
+  arrangement: Arrangement, // the owner of the tracks (#812; was tracks, setTracks)
   selectedTrackId: string | null, // the track the next take is recorded onto
   options?: IntegratedRecordingOptions
 ): UseIntegratedRecordingReturn;
@@ -2577,8 +2805,8 @@ interface IntegratedRecordingOptions {
    *  removed, spanning clips split). */
   currentTime?: number;
   audioConstraints?: MediaTrackConstraints;
-  channelCount?: number;      // Default: 1 (auto-detected from stream; fallback)
-  samplesPerPixel?: number;   // Default: 1024
+  channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
+  samplesPerPixel?: number; // Default: 1024
   /** Latency to skip at the start of the recording, in seconds.
    *  Absolute replacement for the auto-computed outputLatency+lookAhead value.
    *  0 disables compensation; negative/non-finite treated as 0.
@@ -2626,7 +2854,7 @@ interface UseIntegratedRecordingReturn {
   stopRecording: () => Promise<void>;
   pauseRecording: () => void;
   resumeRecording: () => void;
-  requestMicAccess: () => Promise<void>;   // Refused while recording (would record silence)
+  requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
 }
 ```
@@ -2717,8 +2945,8 @@ interface RecordingOptions {
 function useMicrophoneLevel(
   stream: MediaStream | null,
   options?: {
-    channelCount?: number;  // Default: 1
-    updateRate?: number;    // Default: 60
+    channelCount?: number; // Default: 1
+    updateRate?: number; // Default: 60
   }
 ): UseMicrophoneLevelReturn;
 
@@ -2726,8 +2954,8 @@ interface UseMicrophoneLevelReturn {
   /** Live levels. Stable identity; the hook does not re-render as they change.
    *  Array length = detected mic channels (mono repeated up to channelCount). */
   meter: MeterSource;
-  resetPeak: () => void;  // Reset held peaks
-  error: Error | null;    // Meter setup error; cleared on successful re-setup
+  resetPeak: () => void; // Reset held peaks
+  error: Error | null; // Meter setup error; cleared on successful re-setup
 }
 ```
 
@@ -2743,8 +2971,8 @@ function watchMicrophoneDevices(
 ): () => void; // returns unsubscribe; fires immediately + on every devicechange
 
 interface MicrophoneEnumeration {
-  supported: boolean;   // false on SSR/insecure contexts (no navigator.mediaDevices)
-  hasLabels: boolean;   // false pre-permission — browsers redact labels (and often deviceIds)
+  supported: boolean; // false on SSR/insecure contexts (no navigator.mediaDevices)
+  hasLabels: boolean; // false pre-permission — browsers redact labels (and often deviceIds)
   devices: MicrophoneDeviceInfo[]; // fallback labels generated when redacted
 }
 
@@ -2757,23 +2985,23 @@ interface MicrophoneDeviceInfo {
 
 ### useOutputMeter
 
-*From `@waveform-playlist/browser/tone`*
+_From `@waveform-playlist/browser/tone`_
 
 ```typescript
 function useOutputMeter(options?: UseOutputMeterOptions): UseOutputMeterReturn;
 
 interface UseOutputMeterOptions {
-  channelCount?: number;   // Default: 2
-  updateRate?: number;     // Default: 60
-  isPlaying?: boolean;     // Reset levels when false
+  channelCount?: number; // Default: 2
+  updateRate?: number; // Default: 60
+  isPlaying?: boolean; // Reset levels when false
 }
 
 interface UseOutputMeterReturn {
   /** Live output levels, one entry per channel. Stable identity; the hook
    *  does not re-render as they change. */
   meter: MeterSource;
-  resetPeak: () => void;  // Reset all peak hold indicators
-  error: Error | null;    // Meter setup error
+  resetPeak: () => void; // Reset all peak hold indicators
+  error: Error | null; // Meter setup error
 }
 ```
 
@@ -2812,7 +3040,7 @@ interface SegmentedVUMeterProps {
 
 ## Export
 
-*From `@waveform-playlist/browser/tone`*
+_From `@waveform-playlist/browser/tone`_
 
 ### useExportWav
 
@@ -2824,7 +3052,11 @@ interface UseExportWavReturn {
    *  trackStates[i] is the mix of tracks[i]; a track with no entry is rendered with its own fields (the values
    *  it was created with). An export refused at once (no tracks, unknown trackId) rejects and sets `error`
    *  without changing isExporting or progress. The mix leaves out every muted track, soloed or not. */
-  exportWav: (tracks: readonly ClipTrack[], trackStates: readonly (TrackState | undefined)[], options?: ExportOptions) => Promise<ExportResult>;
+  exportWav: (
+    tracks: readonly ClipTrack[],
+    trackStates: readonly (TrackState | undefined)[],
+    options?: ExportOptions
+  ) => Promise<ExportResult>;
   /** True while any export started from this hook call is running */
   isExporting: boolean;
   /** Milestone (0-1) of the export started last from this hook call: 0 at the start, 0.1 before the offline
@@ -2891,10 +3123,10 @@ interface UseKeyboardShortcutsOptions {
 
 interface KeyboardShortcut {
   key: string;
-  ctrlKey?: boolean;   // true: must be held; unset or false: must NOT be held
-  shiftKey?: boolean;  // true: must be held; false: must not be; unset: either (Shift changes the key itself)
-  metaKey?: boolean;   // true: must be held; unset or false: must NOT be held
-  altKey?: boolean;    // true: must be held; unset or false: must NOT be held
+  ctrlKey?: boolean; // true: must be held; unset or false: must NOT be held
+  shiftKey?: boolean; // true: must be held; false: must not be; unset: either (Shift changes the key itself)
+  metaKey?: boolean; // true: must be held; unset or false: must NOT be held
+  altKey?: boolean; // true: must be held; unset or false: must NOT be held
   action: () => void;
   description?: string;
   preventDefault?: boolean;
@@ -2908,12 +3140,22 @@ type PlaybackShortcutAction = 'playPause' | 'stop' | 'rewindToStart';
 type SplittingShortcutAction = 'splitAtPlayhead';
 type UndoShortcutAction = 'undo' | 'redo';
 type AnnotationShortcutAction =
-  | 'selectPrevious' | 'selectNext' | 'selectFirst' | 'selectLast' | 'clearSelection'
-  | 'moveStartEarlier' | 'moveStartLater' | 'moveEndEarlier' | 'moveEndLater' | 'playActive';
-type ShortcutBindings<Action extends string> = Readonly<Record<Action, readonly Readonly<KeyBinding>[]>>;
-const DEFAULT_PLAYBACK_SHORTCUTS: ShortcutBindings<PlaybackShortcutAction>;   // Space, Escape, 0. Frozen.
+  | 'selectPrevious'
+  | 'selectNext'
+  | 'selectFirst'
+  | 'selectLast'
+  | 'clearSelection'
+  | 'moveStartEarlier'
+  | 'moveStartLater'
+  | 'moveEndEarlier'
+  | 'moveEndLater'
+  | 'playActive';
+type ShortcutBindings<Action extends string> = Readonly<
+  Record<Action, readonly Readonly<KeyBinding>[]>
+>;
+const DEFAULT_PLAYBACK_SHORTCUTS: ShortcutBindings<PlaybackShortcutAction>; // Space, Escape, 0. Frozen.
 const DEFAULT_SPLITTING_SHORTCUTS: ShortcutBindings<SplittingShortcutAction>; // S. Frozen.
-const DEFAULT_UNDO_SHORTCUTS: ShortcutBindings<UndoShortcutAction>;           // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z. Frozen.
+const DEFAULT_UNDO_SHORTCUTS: ShortcutBindings<UndoShortcutAction>; // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z. Frozen.
 const DEFAULT_ANNOTATION_SHORTCUTS: ShortcutBindings<AnnotationShortcutAction>; // Frozen.
 interface ShortcutHandler {
   action: () => void;
@@ -2928,28 +3170,88 @@ function bindShortcuts<Action extends string>(
 // The key and the modifiers a binding names (null or not given: left out), nothing else it carries.
 function keyBindingOf(binding: Readonly<KeyBinding>): KeyBinding;
 // A remap: one binding per action. An action left out (or null) keeps its default bindings; a
-// remapped action has the one binding in place of all of them. Taken by <KeyboardShortcuts>,
+// remapped action has the one binding in place of all of them. Taken by <KeyboardShortcuts>, the providers' annotationList.shortcuts,
 // usePlaybackShortcuts, useAnnotationKeyboardControls, <daw-keyboard-shortcuts>, <daw-annotation-track>.
 type PlaybackShortcutMap = Partial<Record<PlaybackShortcutAction, KeyBinding>>;
 type SplittingShortcutMap = Partial<Record<SplittingShortcutAction, KeyBinding>>;
 type UndoShortcutMap = Partial<Record<UndoShortcutAction, KeyBinding>>;
-interface AnnotationShortcutMap { /* one optional KeyBinding per AnnotationShortcutAction */ }
+interface AnnotationShortcutMap {
+  /* one optional KeyBinding per AnnotationShortcutAction */
+}
 function remapBindings<Action extends string>(
   defaults: ShortcutBindings<Action>,
   remap: Partial<Record<Action, KeyBinding | null>> | null | undefined
 ): ShortcutBindings<Action>; // no remap: the defaults themselves
 // Undo and redo: a binding that names neither Ctrl nor Meta is the key with either, and with the
 // action's own Shift (redo: held) when it names none; one that names either is taken as written.
-function remapUndoBindings(remap: UndoShortcutMap | null | undefined): ShortcutBindings<UndoShortcutAction>;
+function remapUndoBindings(
+  remap: UndoShortcutMap | null | undefined
+): ShortcutBindings<UndoShortcutAction>;
+
+// The annotation widgets' keys (#723), shared by both editors (from '@waveform-playlist/core').
+// The lane (a listbox) and the list (a grid) each handle their own key presses with these.
+const DEFAULT_ANNOTATION_WIDGET_LABEL = 'Annotations'; // the default aria-label of the lane and the list
+interface AnnotationWidgetState {
+  count: number; // how many annotations the widget shows
+  index: number; // the annotation the widget's Tab stop is on (-1: none)
+  selected: boolean; // the annotation at `index` is the selected one
+  editable: boolean; // the boundaries can be edited
+}
+// The action a key press in a widget means, or null: a held key (repeat), a key the focused
+// field owns (keyBelongsToFocusedControl), a key bound to nothing, or an action that does not
+// apply (selection keys need annotations, clearSelection a selected annotation, the boundary
+// keys a selected annotation and `editable`, playActive a Tab stop). First match in `bindings` order.
+function annotationWidgetAction(
+  event: KeyboardEvent,
+  bindings: ShortcutBindings<AnnotationShortcutAction>,
+  state: AnnotationWidgetState
+): AnnotationShortcutAction | null;
+// The index a navigation action moves to. From a selected annotation, next/previous move one and
+// wrap; with nothing selected they select the annotation at the Tab stop (as a native listbox);
+// from no Tab stop next goes to the first, previous to the last. Home/End: first/last.
+// null with no annotations and for an action that does not navigate.
+function annotationIndexAfter(
+  action: AnnotationShortcutAction,
+  count: number,
+  index: number,
+  selected: boolean
+): number | null;
+// A lane box's accessible name: its label and its time range ('Intro 0:01.000–0:03.500'),
+// the range alone for a blank label.
+function annotationBoxName(label: string, start: number, end: number): string;
+// The list's row keys (the grid pattern, not remappable): F2 on a row → 'enter' (focus into its
+// fields and buttons), Escape inside an entered row → 'leave'. Any modifier held: null.
+function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'leave' | null;
+// Where focus goes when the annotations change while focus is on focusedId, in both editors:
+// renamed (old id → new id, as a store reports it) keeps focus under the new id; a removed one
+// passes it to the next annotation of `before` still in `after`, else the nearest before it.
+// null when the annotation is still there or none is left.
+interface AnnotationFocusTarget {
+  id: string;
+  removed: boolean;
+} // removed: the target is the Tab stop while nothing is selected
+function annotationFocusAfterChange(
+  focusedId: string,
+  before: readonly string[],
+  after: readonly string[],
+  renamed?: ReadonlyMap<string, string>
+): AnnotationFocusTarget | null;
+// Who takes a key press before the annotation keys: a mounted <KeyboardShortcuts> (its
+// additionalShortcuts, and with playback Stop while playing), usePlaybackShortcuts while
+// enabled, and <daw-keyboard-shortcuts> register a check.
+// The registry is on globalThis under a versioned key, so two copies of core share it.
+type TakesKeyFirst = (event: KeyboardEvent) => boolean;
+function registerShortcutsFirst(takes: TakesKeyFirst): () => void; // returns the unregister function
+function takenBeforeAnnotationKeys(event: KeyboardEvent): boolean;
 
 interface UsePlaybackShortcutsOptions {
-  enabled?: boolean;                               // Default: true
-  additionalShortcuts?: KeyboardShortcut[];        // Matched before the defaults
-  playbackShortcuts?: PlaybackShortcutMap | null;  // Another key per default action
-  shortcuts?: KeyboardShortcut[];                  // Only these; the defaults, additionalShortcuts and playbackShortcuts are not used
+  enabled?: boolean; // Default: true
+  additionalShortcuts?: KeyboardShortcut[]; // Matched before the defaults
+  playbackShortcuts?: PlaybackShortcutMap | null; // Another key per default action
+  shortcuts?: KeyboardShortcut[]; // Only these; the defaults, additionalShortcuts and playbackShortcuts are not used
 }
 function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybackShortcutsReturn;
-// WebAudioProvider only: throws when the nearest playlist provider is MediaElementProvider.
+// Under either provider (WebAudioProvider or MediaElementProvider); the keys act on the whole window.
 // Default shortcuts: Space (play/pause), Escape (stop), 0 (rewind: seekTo(0))
 // Space starts playback exactly as <PlayPauseButton> does when not playing: the highlighted selection (looping off), else from the cursor.
 // With the cursor inside the selection (e.g. paused there) both resume from the cursor to the selection's end.
@@ -3057,7 +3359,8 @@ interface WaveformTimescaleProps {
 // WaveformTimescale among the root's children decides; a strip with only a WaveformLoopRegion is 30.
 // WaveformLoopRegion: no props. WebAudioProvider only.
 
-interface WaveformTrackControlsProps {   // WebAudioProvider only
+interface WaveformTrackControlsProps {
+  // WebAudioProvider only
   /** Width of the controls column in pixels. Default 200. The root reads it
    *  from the element, so it must be on the part itself. */
   width?: number;
@@ -3066,6 +3369,10 @@ interface WaveformTrackControlsProps {   // WebAudioProvider only
    *  pieces (`<TrackName />`, `<TrackMuteButton />`, …) read. Default:
    *  `<DefaultTrackControls />`. */
   children?: ReactNode;
+  /** The name shown and spoken for a track whose name is empty or only whitespace, by every piece
+   *  (`useTrack().name`): `Untitled`, `Mute, Untitled`. Default 'Untitled'; an
+   *  empty word, or one of only spaces, keeps it. */
+  untitledTrack?: string;
 }
 // Removed (#687): renderTrackControls, onRemoveTrack, trackReordering, SortableTrackControls.
 
@@ -3082,7 +3389,11 @@ interface TrackContextValue {
   /** The track's position in the list of tracks, from 0. Changes on a reorder. */
   index: number;
 
-  /** The track's name, or "Track N" (N is the position, from 1) when it has none. */
+  /**
+   * The track's name, or the untitled word (`<WaveformTrackControls untitledTrack>`,
+   * default `Untitled`) when its name is empty or only whitespace. Shown and spoken by the
+   * built-in pieces.
+   */
   name: string;
   /** The track's own mute, or true while a take is recording onto it (`isRecording`). */
   muted: boolean;
@@ -3154,20 +3465,61 @@ interface DefaultTrackControlsProps {
   children?: ReactNode;
 }
 
-// Pieces without props, each bound to the track whose panel it is rendered in:
-//   TrackName          the name on one line ("Track N" without one); attribute data-track-name
-//   TrackMuteButton    "Mute", aria-pressed; aria-disabled while a take is recorded onto the track
-//   TrackSoloButton    "Solo", aria-pressed
-//   TrackVolumeSlider  0 to 1, aria-label "Volume"
-//   TrackPanSlider     -1 to 1, aria-label "Pan"
+// The pieces, each bound to the track whose panel it is rendered in. Every control is
+// named with its track, after its word (`Mute, Vocals`; WCAG 2.4.6 and 2.5.3), and the
+// sliders speak their value. English defaults: core's DEFAULT_TRACK_CONTROL_TEXT (the
+// same texts as dawcore's track controls).
+//   TrackName          the name on one line (useTrack().name: 'Untitled' for an empty
+//                      name, see untitledTrack); attribute data-track-name; no props
+//   TrackMuteButton    shows "Mute", named "Mute, <track>", aria-pressed; aria-disabled
+//                      while a take is recorded onto the track
+//   TrackSoloButton    shows "Solo", named "Solo, <track>", aria-pressed
+//   TrackVolumeSlider  0 to 1, named "Volume, <track>", aria-valuetext "75%"
+//   TrackPanSlider     -1 to 1, named "Pan, <track>", aria-valuetext "Left 30" / "Centre" /
+//                      "Right 30"; the L and R beside it are aria-hidden
 //   TrackMenuButton    render mode + spectrogram settings; draws nothing without a
-//                      SpectrogramProvider and nothing for a MIDI track
-//   TrackReorderGrip   drag grip + move up/down buttons; buttons work with no setup, the
-//                      drag needs ClipInteractionProvider; attribute data-track-reorder-grip
+//                      SpectrogramProvider and nothing for a MIDI track; no props
+//   TrackReorderGrip   drag grip + move up/down buttons ("Drag to reorder track <track>",
+//                      "Move track up <track>", "Move track down <track>"); buttons work with
+//                      no setup, the drag needs ClipInteractionProvider; attribute
+//                      data-track-reorder-grip
+// An app's text function that throws or returns no string falls back to the English
+// default (one development warning per piece and prop); one that returns an empty or
+// blank string falls back too, with no warning. A visible word (children) that is not
+// text (an icon, a translation component) is spoken as the English word: give `label`
+// with it (one development warning without).
+
+interface TrackToggleButtonProps {
+  // TrackMuteButton, TrackSoloButton
+  /** The visible word. Default 'Mute' / 'Solo'. Spoken before the track's name when it
+   *  is text (`Stumm, Vocals`); content that is not text is spoken as the English word. */
+  children?: ReactNode;
+  /** The spoken name, from the track's name. Default: the word, ', ', the track's name. */
+  label?: (trackName: string) => string;
+}
+
+interface TrackSliderProps {
+  // TrackVolumeSlider, TrackPanSlider
+  /** The spoken name. Default 'Volume, <track>' / 'Pan, <track>'. */
+  label?: (trackName: string) => string;
+  /** The spoken value (aria-valuetext). Default '75%' / 'Left 30', 'Centre', 'Right 30'. */
+  formatValueText?: (value: number) => string;
+}
 
 interface TrackRemoveButtonProps {
   /** Called with the track's id. Removing the track from your `tracks` is yours to do. */
   onRemove: (trackId: string) => void;
+  /** The button's name and tooltip. Default 'Remove track <track>'. */
+  label?: (trackName: string) => string;
+}
+
+interface TrackReorderGripProps {
+  /** Default 'Move track up <track>'. */
+  moveUpLabel?: (trackName: string) => string;
+  /** Default 'Move track down <track>'. */
+  moveDownLabel?: (trackName: string) => string;
+  /** The grip's name and tooltip. Default 'Drag to reorder track <track>'. */
+  dragLabel?: (trackName: string) => string;
 }
 
 /** `useTrackReorderHandle()`: for a drag grip of your own. Once per panel. */
@@ -3213,7 +3565,8 @@ interface WaveformTracksProps {
 }
 // WaveformClipHeaders, WaveformFades: no props. Children of WaveformTracks only.
 
-interface WaveformRecordingPreviewProps {   // child of WaveformTracks; WebAudioProvider only
+interface WaveformRecordingPreviewProps {
+  // child of WaveformTracks; WebAudioProvider only
   recordingState: WaveformRecordingState;
 }
 /** Live recording state for the real-time waveform preview. */
@@ -3234,7 +3587,8 @@ interface WaveformRecordingState {
   latencyOffset?: number;
 }
 
-interface WaveformAnnotationBoxesProps {   // either provider
+interface WaveformAnnotationBoxesProps {
+  // either provider
   /**
    * The label of a box, from the annotation and its index. Default: the
    * annotation's id. Pass a function that keeps its identity (defined outside
@@ -3242,12 +3596,27 @@ interface WaveformAnnotationBoxesProps {   // either provider
    */
   getLabel?: GetAnnotationBoxLabelFn;
   /**
-   * Height of the row in pixels. Default: 30. A value that is not a finite
-   * number above 0 is replaced by 30, with a development warning (once per
-   * value).
+   * Height of the row in pixels. Default: 32 (core's
+   * `DEFAULT_ANNOTATION_LANE_HEIGHT`, as `<daw-annotation-track height>`).
+   * It is cut to whole pixels; a value that is then not from 1 to
+   * `MAX_PIXELS` (or is not finite) is replaced by 32, with a development
+   * warning (once per value).
    */
   height?: number;
+  /**
+   * The name of the lane, a listbox of the annotations (#723). Default:
+   * `'Annotations'` (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`).
+   */
+  'aria-label'?: string;
 }
+// The lane is a listbox (aria-orientation="horizontal"), one Tab stop; each box is an option
+// (aria-selected, data-annotation-id, aria-label = core's annotationBoxName(label, start, end)).
+// Its keys act only while a box has focus (see useAnnotationKeyboardControls): arrows/Home/End
+// move the selection and focus, Enter plays the focused annotation (playAnnotation), Escape
+// deselects, [ ] { } move the selected annotation's edges while `editable` is on. The remap is
+// the provider's annotationList.shortcuts. A focused box has an outline (forced colours:
+// FORCED_SYSTEM_COLORS.focusRing). The edge handles are out of the Tab order and the
+// accessibility tree.
 type GetAnnotationBoxLabelFn = (annotation: AnnotationData, index: number) => string;
 
 // Not a part: the annotation text list, anywhere under either provider.
@@ -3272,12 +3641,22 @@ interface AnnotationListProps {
   scrollActiveContainer?: 'nearest' | 'all';
   /**
    * Draws a row, in place of the default one: called with
-   * `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. Define the
+   * `{ annotation, index, isActive, isPlaying, onClick, formatTime, fieldTabIndex }`.
+   * Give `fieldTabIndex` to each button or field of the row: the row is one
+   * stop of the list, and F2 moves focus into it. Define the
    * function outside the component (or memoize it): one written inline is a
    * new function on every render of your component and renders every row.
    */
   children?: (item: RenderAnnotationItemProps) => React.ReactNode;
+  /**
+   * The name of the list, a grid of the annotations (#723). Default:
+   * `'Annotations'` (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`).
+   */
+  'aria-label'?: string;
 }
+// The list is a grid, one Tab stop: a row per annotation, holding one gridcell that takes focus
+// (see AnnotationTextProps). The keys are the lane's, while a row has focus; F2 moves focus
+// into the row's fields and buttons, Escape (or Enter in a text field) back to the row.
 
 // From @waveform-playlist/core:
 interface AnnotationActionOptions {
@@ -3311,10 +3690,19 @@ interface RenderAnnotationItemProps {
   /** The playhead is in the annotation while playing (kept on pause). */
   isPlaying: boolean;
   onClick: () => void;
+  /** The list's own formatter, `formatAnnotationTime`: `m:ss.mmm`, `h:mm:ss.mmm` from an hour. */
   formatTime: (seconds: number) => string;
+  /**
+   * The `tabIndex` for the row's own fields and buttons: -1 while the row is
+   * one stop of the list (the grid pattern), 0 once F2 has moved focus into
+   * the row. Give it to every focusable element of a custom row.
+   */
+  fieldTabIndex: 0 | -1;
 }
+// Removed (#723) from core: the types AnnotationListOptions and AnnotationEventMap (nothing read them).
 // WaveformSelection: no props. Either provider.
-interface WaveformPlayheadProps {   // either provider
+interface WaveformPlayheadProps {
+  // either provider
   /** Custom playhead render function. Receives position (pixels) and color from theme. */
   renderPlayhead?: RenderPlayheadFunction;
 }
@@ -3365,7 +3753,7 @@ interface WaveformViewOptionsProps {
   barGap?: number;
   /** Draw bars with rounded caps (radius `barWidth / 2`). Default: false */
   roundedBars?: boolean;
-  /** Width in pixels of the playhead line. Default: `barWidth + barGap` */
+  /** Width in pixels of the playhead line. Default: `barWidth + barGap`, at least 1 */
   progressBarWidth?: number;
   children?: ReactNode;
 }
@@ -3373,14 +3761,18 @@ interface WaveformViewOptionsProps {
 
 ```tsx
 <WaveformViewOptions waveHeight={100} barWidth={2} barGap={1}>
-  <MediaElementProvider track={a}><MediaElementWaveform /></MediaElementProvider>
-  <MediaElementProvider track={b}><MediaElementWaveform /></MediaElementProvider>
+  <MediaElementProvider track={a}>
+    <MediaElementWaveform />
+  </MediaElementProvider>
+  <MediaElementProvider track={b}>
+    <MediaElementWaveform />
+  </MediaElementProvider>
 </WaveformViewOptions>
 ```
 
 - A prop left out is inherited from the `<WaveformViewOptions>` above (`??`, so `0` and `false` are values), then from the defaults. A nested one cannot return an option to its default: write the value (`progressBarWidth={7}` outside and `barWidth={4}` inside leaves the playhead 7 px).
 - It goes ABOVE a root. A root reads the options above itself, so one written among a root's children does nothing for that root, the parts inside it are not recognised, and a development build warns once.
-- Corrected by the root, one development warning per message: `waveHeight` or `barWidth` not above 0 becomes the default; a `barGap` that is `NaN` becomes 0; a `barGap` that makes `barWidth + barGap` less than 1 becomes `1 - barWidth`; a `progressBarWidth` not above 0 becomes `barWidth + barGap` (leave `<WaveformPlayhead>` out to draw no playhead). `null` means not given.
+- Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (80) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes `barWidth + barGap`, at least 1 (leave `<WaveformPlayhead>` out to draw no playhead). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`) and a playhead of 1; the gap is not raised. `null` means not given.
 - Inside a root, the resolved values are read with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
 - The multitrack view (`<Waveform />`, `<WaveformEditor />`, `WaveformRoot`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width (core's `endlessTimelineEnd`), and to the end of the furthest annotation. The `<MediaElementWaveform />` timeline is as long as its audio.
 - Two roots under one provider share zoom, selection and playback and may differ in view options. Each registers its scrolling element with the provider (`usePlaybackControls().getScrollContainers()` lists them): automatic scroll centres the playhead in every view, a zoom keeps each view anchored on its own (the pointer anchors only the view under it), and a spectrogram track draws in every view. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine, not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
@@ -3400,13 +3792,11 @@ type WaveformViewInfo = {
   barGap: number;
   /** Draw bars with pill-shaped rounded caps (radius barWidth/2). Default: false */
   roundedBars: boolean;
-  /** Width in pixels of the playhead line. Default: barWidth + barGap. */
+  /** Width in pixels of the playhead line. Default: barWidth + barGap, at least 1. */
   progressBarWidth: number;
 };
-const useWaveformViewInfo: () => WaveformViewInfo;      // use(WaveformViewInfoContext)
-const DEFAULT_WAVE_HEIGHT = 80;
-const DEFAULT_BAR_WIDTH = 1;
-const DEFAULT_BAR_GAP = 0;
+const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContext)
+// DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH and DEFAULT_BAR_GAP are core's (drawnSizes.ts).
 // Without a root above, WaveformViewInfoContext's default applies: sampleRate 48000,
 // samplesPerPixel 1000, waveHeight 80, timeScaleHeight 15, barWidth 1, barGap 0,
 // roundedBars false, progressBarWidth 1.
@@ -3433,7 +3823,10 @@ Under either provider (from @waveform-playlist/browser):
          PlayPauseButton, StopButton, RewindButton, FastForwardButton,
          SkipBackwardButton, SkipForwardButton, ClearAllButton,
          AudioPosition, TimeFormatSelect, SelectionTimeInputs, AutomaticScrollCheckbox,
-         AnnotationList (draws nothing without <AnnotationProvider>)
+         AnnotationList (draws nothing without <AnnotationProvider>),
+         KeyboardShortcuts (clipSplitting and undo act under WebAudioProvider only)
+         AudioPosition: role="timer" (not live), props { className?, 'aria-label'? }
+           (type AudioPositionProps; name default "Audio position")
 Under either provider (from @waveform-playlist/annotations; no <AnnotationProvider> needed,
 a playlist provider is; NOT exported by @waveform-playlist/browser since #770):
          ContinuousPlayCheckbox, LinkEndpointsCheckbox, EditableCheckbox
@@ -3448,8 +3841,7 @@ a playlist provider is; NOT exported by @waveform-playlist/browser since #770):
 MediaElementProvider only (from @waveform-playlist/browser):
          PlaybackRateSelect
 WebAudioProvider only (from @waveform-playlist/browser):
-         LoopButton, SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl,
-         KeyboardShortcuts
+         LoopButton, SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
 WebAudioProvider only (from @waveform-playlist/browser/tone):
          ExportWavButton
            props { label?, exportingLabel?, filename?, trackId?, bitDepth?, effectsFunction?,
@@ -3462,6 +3854,15 @@ WebAudioProvider only (from @waveform-playlist/browser/tone):
 Playheads: Playhead, PlayheadWithMarker (from @waveform-playlist/ui-components)
            both take PlayheadProps; see "Custom playhead" below
 Error Handling: WaveformErrorBoundary (from @waveform-playlist/ui-components)
+Track control primitives (from @waveform-playlist/ui-components; browser's TrackRemoveButton
+and TrackReorderGrip draw them with the track's name):
+         CloseButton props { onClick, 'aria-label'?, title? }: an × button, type="button";
+           'aria-label' defaults to title when given, else 'Remove track'; title defaults
+           to the name
+         ReorderRail props { onMoveUp, onMoveDown, upDisabled?, downDisabled?, gripRef?,
+           onGripClick?, style?, moveUpLabel?, moveDownLabel?, gripLabel? }: the grip (named and
+           titled gripLabel, default 'Drag to reorder track') between move-up and move-down
+           buttons ('Move track up', 'Move track down'); a disabled one is aria-disabled
 ```
 
 ### Custom playhead
@@ -3537,7 +3938,7 @@ function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undef
 // <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
 
-All button/control components connect to context automatically. No props required for basic usage. The transport, loop, zoom and export buttons accept `className` (no `style`); the track buttons (TrackMuteButton, TrackSoloButton, TrackMenuButton) take no props.
+All button/control components connect to context automatically. No props required for basic usage. The transport, loop, zoom and export buttons accept `className` (no `style`); TrackMenuButton takes no props; TrackMuteButton and TrackSoloButton take only their words (TrackToggleButtonProps).
 
 ### ClipInteractionProvider
 
@@ -3546,7 +3947,7 @@ import { ClipInteractionProvider } from '@waveform-playlist/browser';
 
 interface ClipInteractionProviderProps {
   snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims (SnapTo from @waveform-playlist/core). Left out or null: inherited from a ClipInteractionOptions/ClipInteractionProvider above ('off' at the top)
-  touchOptimized?: boolean;            // 250ms delay activation for touch input AND wider (24px) clip trim handles on every clip below. Left out: inherited from a ClipInteractionOptions/ClipInteractionProvider above (false at the top)
+  touchOptimized?: boolean; // 250ms delay activation for touch input AND wider (24px) clip trim handles on every clip below. Left out: inherited from a ClipInteractionOptions/ClipInteractionProvider above (false at the top)
   children: React.ReactNode;
 }
 ```
@@ -3566,8 +3967,8 @@ type SnapFunction = (samplePosition: number) => number;
 import { ClipInteractionOptions } from '@waveform-playlist/browser';
 
 interface ClipInteractionOptionsProps {
-  enabled?: boolean;         // Clips below can be dragged and trimmed. Left out: inherited (false at the top)
-  touchOptimized?: boolean;  // Clips below get 24px trim handles instead of 8px. Left out: inherited (false at the top)
+  enabled?: boolean; // Clips below can be dragged and trimmed. Left out: inherited (false at the top)
+  touchOptimized?: boolean; // Clips below get 24px trim handles instead of 8px. Left out: inherited (false at the top)
   snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims, as on ClipInteractionProvider. Left out or null: inherited ('off' at the top)
   children: React.ReactNode;
 }
@@ -3591,23 +3992,25 @@ Returns `true` when clips at this point of the tree can be dragged and trimmed: 
 import { KeyboardShortcuts } from '@waveform-playlist/browser';
 
 interface KeyboardShortcutsProps {
-  playback?: boolean;                  // Default: false — Space (play/pause), Escape (stop), 0 (rewind)
-  clipSplitting?: boolean;             // Default: false — 's' key splits clip at playhead
-  annotations?: boolean;               // Default: false — arrow nav, boundary editing, Enter plays the selected annotation (playAnnotation)
-  undo?: boolean;                      // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)
-  additionalShortcuts?: KeyboardShortcut[];  // Matched BEFORE every built-in key (playback, split, undo, annotations): one on the same combination runs in its place
-  // One list, one action per key press, first match: additionalShortcuts, an annotation key that applies,
-  // playback, splitting, undo; while playing, Stop is matched before the annotation keys. Escape: playing, it
-  // stops and the selected annotation stays selected; not playing with an annotation selected, it deselects;
-  // not playing with none, it is Stop's. The same as <daw-editor>.
-  playbackShortcuts?: PlaybackShortcutMap | null;     // Another key per action; a remapped action loses its default key
+  playback?: boolean; // Default: false — Space (play/pause), Escape (stop), 0 (rewind)
+  clipSplitting?: boolean; // Default: false — 's' key splits clip at playhead; WebAudioProvider only (nothing under MediaElementProvider)
+  undo?: boolean; // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo); WebAudioProvider only (nothing under MediaElementProvider)
+  additionalShortcuts?: KeyboardShortcut[]; // Matched BEFORE every built-in key (playback, split, undo), and before the keys of a focused annotation lane or list: one on the same combination runs in its place
+  // One list, one action per key press, first match: additionalShortcuts, playback, splitting, undo.
+  // While mounted it registers in core's registerShortcutsFirst: its additionalShortcuts and, with
+  // `playback`, Stop while playing go before the annotation keys of a focused lane or list. Escape:
+  // playing, it stops and the selected annotation stays selected; then, stopped, with focus in the lane
+  // or the list and an annotation selected, it deselects; elsewhere it is Stop's. The same as <daw-editor>.
+  playbackShortcuts?: PlaybackShortcutMap | null; // Another key per action; a remapped action loses its default key
   splittingShortcuts?: SplittingShortcutMap | null;
-  undoShortcuts?: UndoShortcutMap | null;             // Neither Ctrl nor Cmd named: runs with either
-  annotationShortcuts?: AnnotationShortcutMap | null;
+  undoShortcuts?: UndoShortcutMap | null; // Neither Ctrl nor Cmd named: runs with either
 }
+// Removed (#723): `annotations` (the annotation keys belong to <WaveformAnnotationBoxes> and
+// <AnnotationList> and act while one of them has focus) and `annotationShortcuts` (now the
+// providers' annotationList.shortcuts).
 ```
 
-Self-closing component that sets up keyboard shortcuts declaratively. Must be inside `WebAudioProvider`; it throws when the nearest playlist provider is `MediaElementProvider`. Reads all required data (tracks, sampleRate, samplesPerPixel, annotations, etc.) from context internally. Replaces manual `usePlaybackShortcuts` + `useClipSplitting` + `useAnnotationKeyboardControls` wiring.
+Self-closing component that sets up keyboard shortcuts declaratively, under either provider: under `MediaElementProvider` the playback keys and `additionalShortcuts` work, and `clipSplitting` and `undo` do nothing. Reads all required data from context internally. Replaces manual `usePlaybackShortcuts` + `useClipSplitting` wiring.
 
 ### WaveformErrorBoundary
 
@@ -3634,7 +4037,7 @@ function Editor() {
 
 <WaveformErrorBoundary fallback={<p>The playlist could not be created.</p>}>
   <Editor />
-</WaveformErrorBoundary>
+</WaveformErrorBoundary>;
 ```
 
 ---
@@ -3645,8 +4048,8 @@ function Editor() {
 type ScaleMode = 'beats' | 'temporal';
 
 interface BeatsAndBarsProviderProps {
-  bpm: number;                         // A finite number above 0 (core's isValidTempo)
-  timeSignature: [number, number];     // [numerator, denominator] (core's meterProblem at PPQN 192)
+  bpm: number; // A finite number above 0 (core's isValidTempo)
+  timeSignature: [number, number]; // [numerator, denominator] (core's meterProblem at PPQN 192)
   /** Which timescale to render. Defaults to `'beats'`. `'temporal'` draws
    *  minutes:seconds; the tempo stays available, so a musical snap value
    *  (`ClipInteractionProvider`'s `snap`) still snaps to beats. */
@@ -3658,8 +4061,8 @@ interface BeatsAndBarsContextValue {
   bpm: number;
   timeSignature: [number, number];
   scaleMode: ScaleMode;
-  ticksPerBeat: number;                // Derived from timeSignature + PPQN
-  ticksPerBar: number;                 // Derived from timeSignature + PPQN
+  ticksPerBeat: number; // Derived from timeSignature + PPQN
+  ticksPerBar: number; // Derived from timeSignature + PPQN
   /** Whether `bpm` and `timeSignature` pass core's rules. False is no tempo:
    *  the beats ruler draws no ticks, a musical snap value (and `'smart'` in
    *  beats mode) does not snap, and the provider warns in development. `bpm`
@@ -3751,8 +4154,8 @@ Viewport-aware canvas rendering — only mounts canvas chunks visible in the scr
 interface ScrollViewport {
   scrollLeft: number;
   containerWidth: number;
-  visibleStart: number;  // Left edge including overscan buffer
-  visibleEnd: number;    // Right edge including overscan buffer
+  visibleStart: number; // Left edge including overscan buffer
+  visibleEnd: number; // Right edge including overscan buffer
 }
 
 // ScrollViewportProvider — wraps scrollable container
@@ -3774,7 +4177,7 @@ function useVisibleChunkIndices(totalWidth: number, chunkWidth: number, originX?
 
 // ClipViewportOriginProvider — provides clip's pixel offset to descendant Channel/SpectrogramChannel
 interface ClipViewportOriginProviderProps {
-  originX: number;       // Clip's pixel-space left offset within the timeline
+  originX: number; // Clip's pixel-space left offset within the timeline
   children: React.ReactNode;
 }
 const ClipViewportOriginProvider: React.FC<ClipViewportOriginProviderProps>;
@@ -3820,17 +4223,17 @@ type ColorMapValue = ColorMapName | ColorMapEntry[];
 type RenderMode = 'waveform' | 'spectrogram' | 'both';
 
 interface SpectrogramConfig {
-  fftSize?: FFTSize;                    // Default: 2048
-  hopSize?: number;                     // Default: fftSize / 4
+  fftSize?: FFTSize; // Default: 2048
+  hopSize?: number; // Default: fftSize / 4
   windowFunction?: 'hann' | 'hamming' | 'blackman' | 'rectangular' | 'bartlett' | 'blackman-harris';
-  alpha?: number;                       // Window function parameter (0-1)
+  alpha?: number; // Window function parameter (0-1)
   frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
-  minFrequency?: number;               // Default: 0
-  maxFrequency?: number;               // Default: sampleRate / 2
-  gainDb?: number;                     // Default: 20
-  rangeDb?: number;                    // Default: 80
-  zeroPaddingFactor?: number;          // Default: 2
-  labels?: boolean;                    // Default: false
+  minFrequency?: number; // Default: 0
+  maxFrequency?: number; // Default: sampleRate / 2
+  gainDb?: number; // Default: 20
+  rangeDb?: number; // Default: 80
+  zeroPaddingFactor?: number; // Default: 2
+  labels?: boolean; // Default: false
   labelsColor?: string;
   labelsBackground?: string;
 }
@@ -3842,33 +4245,49 @@ interface SpectrogramData {
   sampleRate: number;
   hopSize: number;
   frameCount: number;
-  data: Float32Array;                  // frameCount * frequencyBinCount (row-major)
+  data: Float32Array; // frameCount * frequencyBinCount (row-major)
   gainDb: number;
   rangeDb: number;
 }
 
 // From @dawcore/spectrogram
 interface SpectrogramWorkerApi {
-  computeFFT(params: SpectrogramWorkerFFTParams, generation?: number): Promise<{ cacheKey: string }>;
+  computeFFT(
+    params: SpectrogramWorkerFFTParams,
+    generation?: number
+  ): Promise<{ cacheKey: string }>;
   renderChunks(params: SpectrogramWorkerRenderChunksParams, generation?: number): Promise<void>;
   abortGeneration(generation: number): void;
   registerCanvas(canvasId: string, canvas: OffscreenCanvas): void;
   unregisterCanvas(canvasId: string): void;
   registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void;
   unregisterAudioData(clipId: string): void;
-  registeredAudioClipIds(): string[];  // the ids audio is registered under now; terminate() empties it; a new array per call
+  registeredAudioClipIds(): string[]; // the ids audio is registered under now; terminate() empties it; a new array per call
   terminate(): void;
 }
 
-class SpectrogramAbortError extends Error {}  // instanceof check for aborted FFT computations
+class SpectrogramAbortError extends Error {} // instanceof check for aborted FFT computations
 
 // Key exports — note the split:
 //   computation/worker/orchestrator → @dawcore/spectrogram (framework-agnostic, used by both layers)
 //   React Provider + UI components  → @waveform-playlist/spectrogram (no re-exports of @dawcore/spectrogram symbols)
-export { computeSpectrogram, computeSpectrogramMono, getColorMap, getFrequencyScale } from '@dawcore/spectrogram';
-export { createSpectrogramWorker, createSpectrogramWorkerPool, SpectrogramAbortError } from '@dawcore/spectrogram';
+export {
+  computeSpectrogram,
+  computeSpectrogramMono,
+  getColorMap,
+  getFrequencyScale,
+} from '@dawcore/spectrogram';
+export {
+  createSpectrogramWorker,
+  createSpectrogramWorkerPool,
+  SpectrogramAbortError,
+} from '@dawcore/spectrogram';
 export { SpectrogramOrchestrator } from '@dawcore/spectrogram/orchestrator';
-export { SpectrogramProvider, spectrogramMenuItems, SpectrogramSettingsModal } from '@waveform-playlist/spectrogram';
+export {
+  SpectrogramProvider,
+  spectrogramMenuItems,
+  SpectrogramSettingsModal,
+} from '@waveform-playlist/spectrogram';
 
 interface SpectrogramSettingsModalProps {
   open: boolean;
@@ -3883,7 +4302,10 @@ interface SpectrogramSettingsModalProps {
 }
 
 // Integration context (from @waveform-playlist/browser)
-export { useSpectrogramIntegration, SpectrogramIntegrationContext } from '@waveform-playlist/browser'; // <SpectrogramIntegrationContext value>
+export {
+  useSpectrogramIntegration,
+  SpectrogramIntegrationContext,
+} from '@waveform-playlist/browser'; // <SpectrogramIntegrationContext value>
 export type { SpectrogramIntegration } from '@waveform-playlist/browser';
 // SpectrogramWorkerApi (above) is a type of @dawcore/spectrogram; browser does not export it.
 // SpectrogramCanvasRegistration (what a spectrogram canvas registers with) is declared once,
@@ -3976,6 +4398,162 @@ function rootFontSizePx(): number;
  * and the unsubscribe does nothing.
  */
 function observeRootFontSize(callback: (rootFontPx: number) => void): () => void;
+
+// Forced colours (forcedColors.ts): the system colour each part of both editors
+// takes while the page is shown in forced colours (a high-contrast theme). The
+// canvases draw in it (a canvas keeps its own colours there); the playhead, the
+// selection and React's loop region are elements that opt out of forcing
+// (`forced-color-adjust: none`) and use it; React's fades are SVG, whose fill
+// Chromium does not force, and a stylesheet rule colours them. The theme keys and CSS custom
+// properties of those parts are not read in forced colours.
+
+/** The media query that matches while the page is shown in forced colours. */
+const FORCED_COLORS_QUERY: '(forced-colors: active)';
+
+/** Frozen. */
+const FORCED_SYSTEM_COLORS: {
+  readonly waveform: 'CanvasText'; // the bars, solid; a selected track's too; the played part is not shaded
+  readonly pianoRollNote: 'CanvasText'; // the notes, solid (no velocity)
+  readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats, and its middle line
+  readonly gridLine: 'GrayText'; // <daw-grid>: major lines solid, the others dashed, no stripes
+  readonly fade: 'GrayText'; // React's FadeOverlay: a see-through fill and a solid 1 px line along the curve
+  readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)
+  readonly selection: 'Highlight'; // a see-through fill with solid 2 px edges
+  readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
+  readonly sliderTrack: 'GrayText'; // a range input's track (the track controls' volume and pan, React's master volume)
+  readonly sliderThumb: 'CanvasText'; // its thumb, ringed 2 px with Canvas (CanvasText against GrayText can be under 3:1)
+  readonly focusRing: 'Highlight'; // the outline of a focused annotation box or list row (#723)
+};
+
+// Track control texts (trackControlText.ts): the English texts of a track's
+// controls, the same in both editors. React's pieces take them as defaults of
+// their props; dawcore's editor.trackControlStrings starts from them.
+
+interface TrackControlText {
+  readonly untitledTrack: string; // 'Untitled'
+  readonly mute: string; // 'Mute' (the spoken word; dawcore shows 'M')
+  readonly solo: string; // 'Solo'
+  readonly volume: string; // 'Volume'
+  readonly pan: string; // 'Pan'
+  readonly formatVolume: (value: number) => string; // '100%' (0 to 1)
+  readonly formatPan: (pan: number) => string; // 'L30', 'C', 'R30' (-1 to 1)
+  readonly formatVolumeText: (value: number) => string; // '100%'
+  readonly formatPanText: (pan: number) => string; // 'Left 30', 'Centre', 'Right 30'
+  readonly removeTrack: (trackName: string) => string; // 'Remove track Vocals'
+  readonly moveTrackUp: (trackName: string) => string; // 'Move track up Vocals'
+  readonly moveTrackDown: (trackName: string) => string; // 'Move track down Vocals'
+  readonly dragToReorder: (trackName: string) => string; // 'Drag to reorder track Vocals'
+}
+/** Frozen. */
+const DEFAULT_TRACK_CONTROL_TEXT: TrackControlText;
+/** A mix control's spoken name: `${word}, ${trackName}`, or the word alone when trackName is ''. */
+function trackControlName(word: string, trackName: string): string;
+/** An app's text function's string, or undefined (after onProblem(detail)) when it throws
+ *  or returns something that is not a string: 'threw (…)', 'returned number, not a string'. */
+function callTextFunction<A>(
+  fn: (arg: A) => unknown,
+  arg: A,
+  onProblem: (detail: string) => void
+): string | undefined;
+/** The text, trimmed, or undefined when it is empty or only whitespace (nothing to
+ *  read): both editors then use their default. */
+function readableText(text: string | undefined): string | undefined;
+/** A track's shown and spoken name: its name, trimmed, or `untitled` for one that
+ *  is empty, only whitespace, or not a string. */
+function shownTrackName(name: unknown, untitled: string): string;
+
+// Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
+// Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,
+// one pair per pixel.
+
+/** 'normal' paints the peak region; 'inverted' paints the regions without audio. */
+type WaveformDrawMode = 'inverted' | 'normal';
+
+/** A bar's peaks, normalized to [-1, 1], min <= max. */
+interface AggregatedPeak {
+  min: number;
+  max: number;
+}
+
+/** A rectangle to fill (or add to a path) for a bar. */
+interface BarRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The distance in peaks (pixels) from one bar to the next: barWidth + barGap
+ * rounded up to a whole number, and at least 1 (also for NaN). With a gap of
+ * 0 or more it is never below the bar, so bars never overlap. The bar keeps
+ * its barWidth.
+ */
+function barStep(barWidth: number, barGap: number): number;
+
+/**
+ * Min-of-mins and max-of-maxes of the peaks [startIndex, endIndex), normalized
+ * by 2^(bits-1). null when startIndex is past the data.
+ */
+function aggregatePeaks(
+  data: Peaks,
+  bits: Bits,
+  startIndex: number,
+  endIndex: number
+): AggregatedPeak | null;
+
+/**
+ * The peak scaled by |gain| and clamped to [-1, 1] (display only). The same
+ * object at a gain of 1 or a gain that is not finite.
+ */
+function scalePeakByGain(peak: AggregatedPeak, gain: number): AggregatedPeak;
+
+/**
+ * The rectangles of one bar over its peaks' real range: a bar whose peaks
+ * share a sign stays on its side of the centre line (halfHeight). 'normal'
+ * gives one rect (the peak region), 'inverted' two (above and below it).
+ */
+function calculateBarRects(
+  x: number,
+  barWidth: number,
+  halfHeight: number,
+  minPeak: number,
+  maxPeak: number,
+  drawMode: WaveformDrawMode
+): BarRect[];
+
+/**
+ * Adds rect to ctx's current path with rounded corners (ctx.roundRect), or
+ * square ones where the canvas has no roundRect. The caller calls beginPath()
+ * and fill(). The piano rolls draw their notes with it too.
+ */
+function addBarToPath(ctx: CanvasRenderingContext2D, rect: BarRect, radius: number): void;
+
+/** The first bar position on the step grid that reaches into a canvas chunk starting at canvasStartGlobal. */
+function calculateFirstBarPosition(
+  canvasStartGlobal: number,
+  barWidth: number,
+  step: number
+): number;
+
+// Drawn sizes (drawnSizes.ts): the defaults and the valid ranges both editors
+// draw with. React's <WaveformViewOptions> and <WaveformAnnotationBoxes height>;
+// dawcore's wave-height, bar-width, bar-gap and <daw-annotation-track height>.
+// A value that cannot be drawn is replaced by its default, with a warning.
+
+const DEFAULT_WAVE_HEIGHT = 80; // one channel of a track's waveform
+const DEFAULT_BAR_WIDTH = 1;
+const DEFAULT_BAR_GAP = 0;
+const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
+/** The largest whole number of pixels, as <canvas height> takes it. */
+const MAX_PIXELS = 2147483647;
+
+/** A finite number cut to whole pixels, from 1 to MAX_PIXELS; null when it cannot be drawn. */
+function drawnPixels(value: number): number | null;
+/** A finite number above 0. */
+function isValidBarWidth(value: number): boolean;
+/** A finite number of 0 or more (a negative gap would overlap the bars). */
+function isValidBarGap(value: number): boolean;
 
 /**
  * Inclusive indices of the chunks that intersect [visibleStart, visibleEnd).
@@ -4418,10 +4996,50 @@ function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): numbe
 ## Utilities
 
 ```typescript
-// Waveform data (BBC audiowaveform)
-interface WaveformDataLoadOptions {
-  signal?: AbortSignal;                        // aborts the fetch; rejects with its reason, as fetch() does
+// One fetch with a stall limit (from @waveform-playlist/core). Every fetch the library makes goes
+// through it, except probeRangeSupport (a timer of its own): audio (the arrangement's
+// defaultLoadSource), peaks, MIDI, SoundFonts, WAM manifests and descriptors. A WAM plugin's module
+// import(), an AudioWorklet module's audioWorklet.addModule(url) (the worklets, <daw-editor>'s
+// addWorkletModule) and an <audio> element's source are not fetched by the library.
+const DEFAULT_STALL_TIMEOUT = 30_000;
+interface FetchArrayBufferOptions {
+  signal?: AbortSignal;   // aborts the fetch; rejects with its reason, as fetch() does
+  stallTimeout?: number;  // ms without data (no response yet, or no new bytes). Default 30000; Infinity: no limit;
+                          // not a number above 0 rejects (TypeError, RangeError for 0 or less); null takes the default
 }
+// Rejects with: an Error named 'TimeoutError' (`No data arrived from <url> for 30 s`); `Failed to fetch <url>: <status> <statusText>`
+// (the status alone when the text is empty) for a response that is not ok; `Failed to fetch <url>` for a network failure;
+// the signal's reason on an abort. A download that keeps arriving is never cut off. Messages name the URL without its
+// query string, fragment, user name and password; data: and blob: URLs are not echoed.
+fetchArrayBuffer(url: string, options?: FetchArrayBufferOptions): Promise<ArrayBuffer>;
+type PeaksFileData = ArrayBuffer | { readonly [key: string]: unknown };
+fetchPeaksFile(src: string, options?: FetchArrayBufferOptions): Promise<PeaksFileData>; // .dat bytes, or the JSON object
+sourceLabel(src: string | Blob): string;                  // what a message calls a source (see above)
+isTimeLimit(milliseconds: number): boolean;               // false for Infinity and for more than a timer holds (2^31 - 1 ms)
+assertTimeLimit(value: number, label: string): void;      // throws unless a number above 0
+timeoutError(message: string): Error;                     // an Error named 'TimeoutError'
+followSignal(signal: AbortSignal): { controller: AbortController; release(): void }; // a controller that follows signal
+isAbortSignal(value: unknown): value is AbortSignal;     // a duck test (aborted + addEventListener): a signal of another realm too
+refuseSignalAsOptions(options: unknown, entry: string, shape: string): void; // TypeError for a signal where options go
+// Every call that takes { signal } in an options object (fetchArrayBuffer, fetchPeaksFile, the peaks loaders,
+// parseMidiUrl, loadMidiTracks, SoundFontCache.load/fromUrl, fetchWamLibrary/Descriptor, and <daw-editor>'s
+// loadMidi, loadFiles, addTrack, addClip) rejects a signal passed in the options' place: "[waveform-playlist] parseMidiUrl takes the signal in its options:
+// parseMidiUrl(url, { signal }), not parseMidiUrl(url, signal)", and so on. null options are options not given.
+
+// Whether a server answers range requests (206 → 'supported', 200 → 'unsupported', anything else 'unknown')
+type RangeSupport = 'supported' | 'unsupported' | 'unknown';
+interface ProbeRangeSupportOptions {
+  stallTimeout?: number;  // ms to wait for the response headers (default 30000; Infinity: no limit); then 'unknown'
+}
+probeRangeSupport(url: string, fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>, options?: ProbeRangeSupportOptions): Promise<RangeSupport>; // fetchImpl: the global fetch by default
+
+// Waveform data (BBC audiowaveform), fetched with core's fetchPeaksFile: a .dat path (any case;
+// the query is ignored) is binary, anything else JSON, which must be an object.
+// Rejects with: an Error named 'TimeoutError' after stallTimeout without data; `Failed to fetch <url>: <status>`
+// for a response that is not ok; the signal's reason on an abort. The URL is named without its query or credentials.
+type WaveformDataLoadOptions = FetchArrayBufferOptions; // from @waveform-playlist/core
+//   signal?: AbortSignal;  aborts the fetch; rejects with its reason, as fetch() does
+//   stallTimeout?: number; ms the fetch may go without receiving data (default 30000; Infinity: no limit)
 loadWaveformData(src: string, options?: WaveformDataLoadOptions): Promise<WaveformData>;
 waveformDataToPeaks(waveformData: WaveformData, channelIndex?: number): { data: Int8Array | Int16Array; bits: 8 | 16; length: number; sampleRate: number };
 loadPeaksFromWaveformData(src: string, channelIndex?: number, options?: WaveformDataLoadOptions): Promise<{ data: Int8Array | Int16Array; bits: 8 | 16; length: number; sampleRate: number }>;

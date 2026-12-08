@@ -9,6 +9,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
+  CLIP_TIME_LIMIT_SECONDS,
+  CLIP_TIME_LIMIT_UNITS,
+  clipTimeSeconds,
   createAnnotationStore,
   createValueSource,
   type AnnotationData,
@@ -785,5 +788,31 @@ describe('useAnnotationDragHandlers', () => {
       expect(preview.source.getSnapshot()).toBeNull();
       expect(ids(store.getAnnotations())).toEqual(['n']);
     });
+  });
+});
+
+describe('useAnnotationDragHandlers at the clip-time limit (#1141)', () => {
+  afterEach(() => cleanup());
+
+  it('a drag under the multitrack view (no end) stops an end at the last time below the limit', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const L = CLIP_TIME_LIMIT_SECONDS;
+    const store = createAnnotationStore([annotation('z', L - 10, L - 5)]);
+    // WaveformRoot hands the drag `annotationEdgeEnd: Infinity`.
+    const view = renderHook(() =>
+      useAnnotationDragHandlers({
+        store,
+        samplesPerPixel: SAMPLES_PER_PIXEL,
+        sampleRate: SAMPLE_RATE,
+        duration: Infinity,
+        linkEndpoints: false,
+      })
+    );
+    act(() => view.result.current.onDragStart(startEvent(0, 'end')));
+    act(() => view.result.current.onDragMove(moveEvent(0, 'end', 1000))); // +10 s
+    act(() => view.result.current.onDragEnd(endEvent(false)));
+    expect(store.getAnnotations()[0].end).toBe(clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1));
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

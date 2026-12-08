@@ -372,7 +372,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
 
   return (
       <Container>
-        <KeyboardShortcuts playback annotations />
+        <KeyboardShortcuts playback />
         {/* Drop Zone for Audio */}
         <FileDropZone
           accept="audio/*"

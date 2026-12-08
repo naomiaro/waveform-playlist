@@ -1,6 +1,12 @@
-import React, { use } from 'react';
+import React, { use, useMemo } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
+import {
+  DEFAULT_ANNOTATION_LANE_HEIGHT,
+  DEFAULT_ANNOTATION_WIDGET_LABEL,
+  MAX_PIXELS,
+  drawnPixels,
+} from '@waveform-playlist/core';
 import { useTheme, type WaveformTheme } from '@waveform-playlist/ui-components';
 import {
   useActiveAnnotation,
@@ -13,6 +19,7 @@ import {
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
+import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 import { useDragSensors } from '../hooks/useDragSensors';
 import type { GetAnnotationBoxLabelFn } from '../types/annotations';
@@ -23,9 +30,6 @@ import { useWaveformExtent } from './waveformLayoutContext';
 /** An edge moves along time only. */
 const HORIZONTAL_ONLY = [RestrictToHorizontalAxis];
 
-/** Height in pixels of the row of annotation boxes when `height` is not given. */
-export const DEFAULT_ANNOTATION_BOXES_HEIGHT = 30;
-
 export interface WaveformAnnotationBoxesProps {
   /**
    * The label of a box, from the annotation and its index. Default: the
@@ -34,11 +38,18 @@ export interface WaveformAnnotationBoxesProps {
    */
   getLabel?: GetAnnotationBoxLabelFn;
   /**
-   * Height of the row in pixels. Default: 30. A value that is not a finite
-   * number above 0 is replaced by 30, with a development warning (once per
-   * value).
+   * Height of the row in pixels. Default: 32 (core's
+   * `DEFAULT_ANNOTATION_LANE_HEIGHT`, as `<daw-annotation-track height>`).
+   * It is cut to whole pixels; a value that is then not from 1 to
+   * `MAX_PIXELS` (or is not finite) is replaced by 32, with a development
+   * warning (once per value).
    */
   height?: number;
+  /**
+   * The name of the lane, a listbox of the annotations (#723). Default:
+   * `'Annotations'` (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`).
+   */
+  'aria-label'?: string;
 }
 
 /**
@@ -46,6 +57,12 @@ export interface WaveformAnnotationBoxesProps {
  * `MediaElementWaveformRoot`), as wide as the root's timeline. Needs the
  * annotation integration (`<AnnotationProvider>`); draws nothing without it
  * or without annotations.
+ *
+ * It is a listbox, one Tab stop (#723): the arrow keys, Home and End move
+ * the selection and focus between the boxes, Enter plays the focused
+ * annotation, Escape deselects, and `[ ] { }` move the selected annotation's
+ * edges while `editable` is on. The keys act only while a box has focus;
+ * the remap is the provider's `annotationList.shortcuts`.
  *
  * It wires the drag of a box's edges itself (#686): its own
  * `DragDropProvider` around the row, the moves shown through the provider's
@@ -62,7 +79,8 @@ export interface WaveformAnnotationBoxesProps {
  */
 export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBoxes({
   getLabel,
-  height = DEFAULT_ANNOTATION_BOXES_HEIGHT,
+  height = DEFAULT_ANNOTATION_LANE_HEIGHT,
+  'aria-label': ariaLabel = DEFAULT_ANNOTATION_WIDGET_LABEL,
 }: WaveformAnnotationBoxesProps) {
   const rowHeight = resolveRowHeight(height);
   // An edge is not held to the audio: annotations may mark what is not
@@ -73,9 +91,15 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   const { tracksFullWidth: width, annotationEdgeEnd } = useWaveformExtent('The annotation boxes');
   const integration = use(AnnotationIntegrationContext);
   const { annotations } = useAnnotations();
-  const { editable, linkEndpoints } = useAnnotationOptions();
+  const { editable, linkEndpoints, shortcuts } = useAnnotationOptions();
   const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
-  const { annotationStore, annotationPreview, playAnnotation } = usePlaybackControls();
+  const {
+    annotationStore,
+    annotationPreview,
+    playAnnotation,
+    setActiveAnnotationId,
+    getScrollContainers,
+  } = usePlaybackControls();
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const { touchOptimized } = useClipInteraction();
@@ -92,6 +116,29 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
     duration: annotationEdgeEnd,
     linkEndpoints,
   });
+
+  // The lane is a listbox (#723): its keys act while one of its boxes has focus.
+  const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
+    store: annotationStore,
+    activeAnnotationId,
+    onActiveAnnotationChange: setActiveAnnotationId,
+    duration: annotationEdgeEnd,
+    linkEndpoints,
+    editable,
+    shortcuts,
+    getScrollContainers,
+    onPlay: playAnnotation,
+  });
+  const widgetProps = useMemo(
+    () => ({
+      role: 'listbox' as const,
+      'aria-orientation': 'horizontal' as const,
+      'aria-label': ariaLabel,
+      onKeyDown,
+      onFocus,
+    }),
+    [ariaLabel, onKeyDown, onFocus]
+  );
 
   // Nothing to draw: mount no drag provider either.
   if (annotations.length === 0 || !integration) return null;
@@ -115,24 +162,27 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
         sampleRate={sampleRate}
         samplesPerPixel={samplesPerPixel}
         getLabel={getLabel}
+        tabStopId={tabStopId}
+        widgetProps={widgetProps}
         onSelect={playAnnotation}
       />
     </DragDropProvider>
   );
 });
 
-/** The height the row is drawn at: the one given, or the default with a warning. */
+/** The height the row is drawn at: the one given in whole pixels, or the default with a warning. */
 function resolveRowHeight(height: number): number {
-  if (Number.isFinite(height) && height > 0) return height;
+  const pixels = drawnPixels(height);
+  if (pixels !== null) return pixels;
   try {
     if (process.env.NODE_ENV !== 'production') {
       warnOnce(
-        `<WaveformAnnotationBoxes height> must be a finite number of pixels above 0: ${String(height)} ` +
-          `is replaced by ${DEFAULT_ANNOTATION_BOXES_HEIGHT}.`
+        `<WaveformAnnotationBoxes height> must be whole pixels from 1 to ${MAX_PIXELS}: ${String(height)} ` +
+          `is replaced by ${DEFAULT_ANNOTATION_LANE_HEIGHT}.`
       );
     }
   } catch {
     // No `process` (no bundler): a production page.
   }
-  return DEFAULT_ANNOTATION_BOXES_HEIGHT;
+  return DEFAULT_ANNOTATION_LANE_HEIGHT;
 }

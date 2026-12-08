@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type {
@@ -41,8 +41,18 @@ import {
   isLoadingClip,
   isSnapTo,
   isValidPpqn,
+  isValidTempo,
+  refuseSignalAsOptions,
+  sourceLabel,
   trackKind,
   endlessTimelineEnd,
+  DEFAULT_WAVE_HEIGHT,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_BAR_GAP,
+  readableText,
+  shownTrackName,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -150,12 +160,7 @@ import { EffectsManager } from '../effects/effects-manager';
 import { exportAudioImpl } from '../interactions/export-audio';
 import type { ExportOptions } from '../interactions/export-audio';
 import type { EffectState, SerializedEffectEntry } from '../effects/types';
-import {
-  createFetchQueue,
-  loadWaveformDataFromUrl,
-  MAX_CONCURRENT_PEAKS_FETCHES,
-  yieldToNextTask,
-} from '../interactions/peaks-loader';
+import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
 import { extractPeaks } from '../workers/waveformDataUtils';
 import { ScrollSyncController } from '../controllers/scroll-sync-controller';
 import { PlaybackAnimationController } from '../controllers/playback-animation-controller';
@@ -172,7 +177,6 @@ import {
   ATTRIBUTE_TEXT,
   POSITIVE,
   POSITIVE_PIXELS,
-  STRICT_POSITIVE,
   drawnNumber,
   requestedNumber,
   waveformNumbers,
@@ -290,7 +294,8 @@ const BPM: DataNumberSpec = {
   element: 'daw-editor',
   attribute: 'bpm',
   fallback: 120,
-  rule: STRICT_POSITIVE,
+  // Text must be all a number; the number itself is core's tempo rule.
+  rule: { kind: 'float', strict: true, isValid: isValidTempo },
 };
 const PPQN: DataNumberSpec = {
   element: 'daw-editor',
@@ -430,7 +435,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._waveHeight = drawnNumber(given, WAVEFORM.waveHeight);
     this.requestUpdate('waveHeight', old);
   }
-  private _waveHeight = 128;
+  private _waveHeight = DEFAULT_WAVE_HEIGHT;
   @property({ type: Boolean }) timescale = false;
   @property({ type: Boolean }) mono = false;
   @property({ attribute: 'bar-width', noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -442,7 +447,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._barWidth = drawnNumber(given, WAVEFORM.barWidth);
     this.requestUpdate('barWidth', old);
   }
-  private _barWidth = 1;
+  private _barWidth = DEFAULT_BAR_WIDTH;
   @property({ attribute: 'bar-gap', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get barGap(): number {
     return this._barGap;
@@ -452,7 +457,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._barGap = drawnNumber(given, WAVEFORM.barGap);
     this.requestUpdate('barGap', old);
   }
-  private _barGap = 0;
+  private _barGap = DEFAULT_BAR_GAP;
   @property({ type: Boolean, attribute: 'rounded-bars' }) roundedBars = false;
   @property({ type: Boolean, attribute: 'file-drop' }) fileDrop = false;
   @property({ type: Boolean, attribute: 'clip-headers' }) clipHeaders = false;
@@ -1326,7 +1331,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _warnedMissingTicksToSeconds = false;
   private _warnedMissingSecondsToTicks = false;
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
-  private _peaksFetchQueue = createFetchQueue(MAX_CONCURRENT_PEAKS_FETCHES);
   _clipBuffers = new Map<string, AudioBuffer>();
   _clipOffsets = new Map<string, { offsetSamples: number; durationSamples: number }>();
   _peakPipeline = new PeakPipeline();
@@ -1610,6 +1614,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
       .annotation-box.active {
         background: var(--daw-annotation-active-background, rgba(196, 154, 108, 0.45));
+      }
+      /* The lane is a listbox, each box an option with a Tab stop (#723): the
+         ring is an outline (forced colours keep it; a box-shadow ring would go)
+         in the label's colour, as in the React lane. */
+      .annotation-box:focus-visible {
+        outline: 2px solid var(--daw-annotation-text-color, #e0d4c8);
+        outline-offset: 1px;
+      }
+      @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+        .annotation-box:focus-visible {
+          outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
+        }
       }
       .annotation-box-text {
         padding: 0 6px;
@@ -3222,7 +3238,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           ' Hz do not match AudioContext at ' +
           contextRate +
           ' Hz — ignoring ' +
-          peaksSrc +
+          sourceLabel(peaksSrc) +
           ', generating from audio'
       );
       return null;
@@ -3230,7 +3246,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (isAbortError(err)) return null; // a swap: nothing failed
       console.warn(
         '[dawcore] Failed to load peaks from ' +
-          peaksSrc +
+          sourceLabel(peaksSrc) +
           ': ' +
           String(err) +
           ' — falling back to AudioBuffer generation'
@@ -4053,15 +4069,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (cached) return cached;
     // The fetch belongs to the arrangement played now: a swap aborts it (D2),
     // and an aborted one is dropped from the cache so a later request fetches again.
-    // Yield a macrotask so audio fetches queued via microtasks start first, and
-    // cap concurrent peaks fetches so stalled .dat requests cannot exhaust HTTP/1.1 slots (#1151).
-    const signal = this._playSignal;
-    const promise = yieldToNextTask(signal)
-      .then(() => this._peaksFetchQueue.run(() => loadWaveformDataFromUrl(src, signal), signal))
-      .catch((err) => {
-        this._peaksCache.delete(src);
-        throw err;
-      });
+    const promise = loadWaveformDataFromUrl(src, this._playSignal).catch((err) => {
+      this._peaksCache.delete(src);
+      throw err;
+    });
     this._peaksCache.set(src, promise);
     return promise;
   }
@@ -4472,8 +4483,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * already aborted rejects at once and queues nothing.
    */
   addTrack(given: TrackConfig = {}, options: EditorCallOptions = {}): Promise<string> {
+    // A bare signal where the options go (#1074): a rejection, as every other refusal here.
+    try {
+      refuseSignalAsOptions(options, 'addTrack', 'addTrack(config, { signal })');
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    // null options are options not given (#1074), as in every loader.
+    const opts = options ?? {};
     // `undoable: true`: a group of one, entered as one step (#994).
-    return this._addTrack(given, options, options.undoable === true ? {} : undefined);
+    return this._addTrack(given, opts, opts.undoable === true ? {} : undefined);
   }
   /**
    * `addTrack`, and for `loadMidi()` the tracks of one call: with a `group`
@@ -4648,20 +4667,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Move a track to a 0-based position in the arrangement's order (every
    * track counts, those with no element too; `trackEl.index` and
    * `editor.tracks` give the positions). One undo step; no element moves.
+   * `toIndex` is handed to the arrangement as given and checked first, also
+   * for an id the arrangement does not hold: one that is not a whole number
+   * throws its `TypeError` and moves nothing; a whole number past either end
+   * moves the track to that end. An id the arrangement does not hold (a
+   * track still waiting to enter included) then moves nothing, with a warning.
    */
   reorderTrack(trackId: string, toIndex: number): void {
-    if (!Number.isFinite(toIndex)) {
-      console.warn('[dawcore] reorderTrack: invalid toIndex ' + String(toIndex));
-      return;
-    }
-    if (!this._isEntered(trackId)) {
-      console.warn('[dawcore] reorderTrack: no track found for id "' + trackId + '"');
-      return;
-    }
+    const entered = this._isEntered(trackId);
     // The arrangement's order; no element moves (#848: the markup is the
-    // starting declaration, order included).
-    const last = this._arrangement.getTracks().length - 1;
-    this._arrangement.reorderTrack(trackId, Math.max(0, Math.min(Math.trunc(toIndex), last)));
+    // starting declaration, order included). The index as given, checked by
+    // the arrangement before it looks for the id (#1027); an id it does not
+    // hold moves nothing there.
+    this._arrangement.reorderTrack(trackId, toIndex);
+    if (!entered) console.warn('[dawcore] reorderTrack: no track found for id "' + trackId + '"');
   }
 
   /**
@@ -4795,7 +4814,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * `AbortError`; its loading clip stays in the arrangement swapped out.
    */
   addClip(trackId: string, config: ClipConfig, options: EditorCallOptions = {}): Promise<string> {
-    const callerSignal = options.signal;
+    // A bare signal where the options go (#1074): a rejection, as every other refusal here.
+    try {
+      refuseSignalAsOptions(options, 'addClip', 'addClip(trackId, config, { signal })');
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    // null options are options not given (#1074), as in every loader.
+    const opts = options ?? {};
+    const callerSignal = opts.signal;
     if (callerSignal?.aborted) return Promise.reject(reasonOf(callerSignal));
     if (!config.src) {
       return Promise.reject(
@@ -4914,7 +4941,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       });
       if (this._isEntered(trackId)) {
         seen = true;
-        this._loadAndAppendClip(trackId, clipDesc, options.undoable === true);
+        this._loadAndAppendClip(trackId, clipDesc, opts.undoable === true);
       } else if (pending) {
         // It enters with its track.
         this._pending = new Map(this._pending).set(
@@ -5646,9 +5673,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       ${hdrH > 0
         ? html`<div class="clip-header">
             <span
-              >${clip.name ||
-              row.descriptor?.name ||
-              this._trackControlStrings().untitledTrack}</span
+              >${readableText(clip.name) ??
+              shownTrackName(row.descriptor?.name, this._trackControlStrings().untitledTrack)}</span
             >
           </div>`
         : ''}
@@ -5976,7 +6002,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                               ?data-interactive=${this.interactiveClips}
                             >
                               <span
-                                >${clip.name || t.descriptor?.name || strings.untitledTrack}</span
+                                >${readableText(clip.name) ??
+                                shownTrackName(t.descriptor?.name, strings.untitledTrack)}</span
                               >
                             </div>`
                           : ''}

@@ -532,6 +532,15 @@ describe.each(KINDS)('<$tag> spoken name', ({ tag, key, english }) => {
     expect(nameOf(el)).toBe('Mine');
   });
 
+  it('a blank label is no label; a label is trimmed (#1109)', async () => {
+    await kickEditor();
+    const el = await place(button(tag, { for: 'kick', label: '   ' }, 'Muet'));
+    expect(nameOf(el)).toBe('Muet, Kick');
+    el.label = ' Mine ';
+    await redrawn(el);
+    expect(nameOf(el)).toBe('Mine');
+  });
+
   it('content: "Muet, Kick"', async () => {
     const editor = await kickEditor();
     editor.trackControlStrings = { [`${key}Label`]: () => 'from strings' };

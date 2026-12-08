@@ -1,6 +1,6 @@
 ---
 sidebar_position: 3
-description: "React hooks API reference for playback, state, controls, effects, recording, and export"
+description: 'React hooks API reference for playback, state, controls, effects, recording, and export'
 ---
 
 # Hooks
@@ -99,40 +99,40 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 
 **Under either provider:**
 
-| Hook | Returns | The component re-renders on |
-| --- | --- | --- |
-| [`useIsPlaying()`](#useisplaying) | `isPlaying` | play, pause, stop |
-| [`useCurrentTime()`](#usecurrenttime) | `currentTime` | a seek, a pause, a stop, a selection whose start moves |
-| [`useSelection()`](#useselection) | `selectionStart`, `selectionEnd` | every pointer move of a selection drag |
-| [`useActiveAnnotation()`](#useactiveannotation) | `activeAnnotationId`, `playingAnnotationId` | every annotation boundary during playback; a change of the selected annotation |
-| [`useAnnotations()`](#useannotations) | `annotations` | an annotation edit |
-| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) |
-| [`usePlaybackControls()`](#useplaybackcontrols) | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate |
-| [`usePlaybackRefs()`](#useplaybackrefs) | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` | never |
-| [`useAudioSettings()`](#useaudiosettings) | `sampleRate`, `mono` | a provider prop change |
-| [`useDisplaySettings()`](#usedisplaysettings) | `timeFormat`, `isAutomaticScroll` | the user changing either setting |
-| [`useZoom()`](#usezoom) | `samplesPerPixel`, `canZoomIn`, `canZoomOut` | a zoom |
+| Hook                                              | Returns                                                                                                                     | The component re-renders on                                                                                                                                                             |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`useIsPlaying()`](#useisplaying)                 | `isPlaying`                                                                                                                 | play, pause, stop                                                                                                                                                                       |
+| [`useCurrentTime()`](#usecurrenttime)             | `currentTime`                                                                                                               | a seek, a pause, a stop, a selection whose start moves                                                                                                                                  |
+| [`useSelection()`](#useselection)                 | `selectionStart`, `selectionEnd`                                                                                            | every pointer move of a selection drag                                                                                                                                                  |
+| [`useActiveAnnotation()`](#useactiveannotation)   | `activeAnnotationId`, `playingAnnotationId`                                                                                 | every annotation boundary during playback; a change of the selected annotation                                                                                                          |
+| [`useAnnotations()`](#useannotations)             | `annotations`                                                                                                               | an annotation edit                                                                                                                                                                      |
+| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`                                                                  | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have), or `annotationList.shortcuts` changing its content |
+| [`usePlaybackControls()`](#useplaybackcontrols)   | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate                                                                     |
+| [`usePlaybackRefs()`](#useplaybackrefs)           | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback`                                       | never                                                                                                                                                                                   |
+| [`useAudioSettings()`](#useaudiosettings)         | `sampleRate`, `mono`                                                                                                        | a provider prop change                                                                                                                                                                  |
+| [`useDisplaySettings()`](#usedisplaysettings)     | `timeFormat`, `isAutomaticScroll`                                                                                           | the user changing either setting                                                                                                                                                        |
+| [`useZoom()`](#usezoom)                           | `samplesPerPixel`, `canZoomIn`, `canZoomOut`                                                                                | a zoom                                                                                                                                                                                  |
 
 **`WebAudioProvider` only:**
 
-| Hook | Returns | The component re-renders on |
-| --- | --- | --- |
-| [`useArrangement()`](#usearrangement) | the provider's `Arrangement` | never |
-| [`useEditorControls()`](#useeditorcontrols) | track mixer and order, zoom, loop, undo, recording | a change of the values of the `zoomLevels` prop |
-| [`useEngineRefs()`](#useenginerefs) | `playoutRef`, the engine's clock refs and functions | never |
-| [`useTimeline()`](#usetimeline) | `tracks`, `peaksDataArray`, `duration`, `isReady` | every clip operation (a trim once, on release), a zoom, audio or peaks arriving, `isReady` changing |
-| [`useMixer()`](#usemixer) | `trackStates`, `masterVolume` | every mute, solo, volume or pan change (also by an undo or a redo); a take starting or ending on a track; tracks added, removed, renamed or reordered |
-| [`useTrack()`](#usetrack) | one track's id, name, mixer state and bound actions. Only among the children of `<WaveformTrackControls>` | a change of that track's state, position or selection |
-| [`useTrackReorderPreview()`](#usetrackreorderpreview) | `trackDragPreview` | every drag-over of a track reorder |
-| [`useLoop()`](#useloop) | `isLoopEnabled`, `loopStart`, `loopEnd` | a loop change |
-| [`useSelectedTrackId()`](#useselectedtrackid) | `selectedTrackId` | another track being selected |
-| [`useUndoRedo()`](#useundoredo) | `canUndo`, `canRedo` | after an edit |
+| Hook                                                  | Returns                                                                                                   | The component re-renders on                                                                                                                           |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`useArrangement()`](#usearrangement)                 | the provider's `Arrangement`                                                                              | never                                                                                                                                                 |
+| [`useEditorControls()`](#useeditorcontrols)           | track mixer and order, zoom, loop, undo, recording                                                        | a change of the values of the `zoomLevels` prop                                                                                                       |
+| [`useEngineRefs()`](#useenginerefs)                   | `playoutRef`, the engine's clock refs and functions                                                       | never                                                                                                                                                 |
+| [`useTimeline()`](#usetimeline)                       | `tracks`, `peaksDataArray`, `duration`, `isReady`                                                         | every clip operation (a trim once, on release), a zoom, audio or peaks arriving, `isReady` changing                                                   |
+| [`useMixer()`](#usemixer)                             | `trackStates`, `masterVolume`                                                                             | every mute, solo, volume or pan change (also by an undo or a redo); a take starting or ending on a track; tracks added, removed, renamed or reordered |
+| [`useTrack()`](#usetrack)                             | one track's id, name, mixer state and bound actions. Only among the children of `<WaveformTrackControls>` | a change of that track's state, position or selection                                                                                                 |
+| [`useTrackReorderPreview()`](#usetrackreorderpreview) | `trackDragPreview`                                                                                        | every drag-over of a track reorder                                                                                                                    |
+| [`useLoop()`](#useloop)                               | `isLoopEnabled`, `loopStart`, `loopEnd`                                                                   | a loop change                                                                                                                                         |
+| [`useSelectedTrackId()`](#useselectedtrackid)         | `selectedTrackId`                                                                                         | another track being selected                                                                                                                          |
+| [`useUndoRedo()`](#useundoredo)                       | `canUndo`, `canRedo`                                                                                      | after an edit                                                                                                                                         |
 
 **`MediaElementProvider` only:**
 
-| Hook | Returns | The component re-renders on |
-| --- | --- | --- |
-| [`usePlaybackRate()`](#useplaybackrate) | `playbackRate`, `setPlaybackRate` | the speed changing |
+| Hook                                              | Returns                                               | The component re-renders on                                     |
+| ------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------- |
+| [`usePlaybackRate()`](#useplaybackrate)           | `playbackRate`, `setPlaybackRate`                     | the speed changing                                              |
 | [`useMediaElementTrack()`](#usemediaelementtrack) | `duration`, `isReady`, `peaksDataArray`, `playoutRef` | the track or the zoom level changing, the player becoming ready |
 
 A hook of the first group throws outside both providers: `useIsPlaying must be used within WebAudioProvider or MediaElementProvider`. A hook of the other two groups throws outside its provider, and also when the nearest playlist provider is of the other kind, even if a provider of the right kind is further out: `useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`. When providers are nested, every hook reads the nearest one.
@@ -300,7 +300,7 @@ interface AnnotationsContextValue {
 
 ### useAnnotationOptions
 
-Either provider. The three annotation options: whether annotations can be edited, whether a dragged edge takes the edge it touches along, and whether playback runs on past the end of an annotation. The value changes when one of them is toggled.
+Either provider. The three annotation options: whether annotations can be edited, whether a dragged edge takes the edge it touches along, and whether playback runs on past the end of an annotation; and the keys of the annotation actions. The value changes when one of the options is toggled, or when the content of `annotationList.shortcuts` changes.
 
 ```typescript
 function useAnnotationOptions(): AnnotationOptionsContextValue;
@@ -309,8 +309,12 @@ interface AnnotationOptionsContextValue {
   editable: boolean;
   linkEndpoints: boolean;
   continuousPlay: boolean;
+  /** The `annotationList.shortcuts` remap of the lane's and the list's keys; `null` for the defaults. */
+  shortcuts: AnnotationShortcutMap | null;
 }
 ```
+
+`shortcuts` is read from the provider's `annotationList` prop on every render, compared by its content (an object written inline changes nothing); it has no setter. `<WaveformAnnotationBoxes />` and `<AnnotationList />` read it (see [Keyboard](/docs/react/guides/annotations#keyboard) in the annotations guide).
 
 The options are provider state. Each starts from its field of the provider's `annotationList` prop (`editable`, `linkEndpoints`, `isContinuousPlay`; a field left out is `false`) and takes the field's new value when that value changes. Set them with `setAnnotationsEditable`, `setLinkEndpoints` and `setContinuousPlay` from [`usePlaybackControls()`](#useplaybackcontrols), or render `<EditableCheckbox />`, `<LinkEndpointsCheckbox />` and `<ContinuousPlayCheckbox />` from `@waveform-playlist/annotations`. A setter does not change the prop; the prop's next change wins for the field that changed.
 
@@ -660,16 +664,12 @@ interface AnnotationStoreOptions {
 }
 ```
 
-Makes one store per component instance and returns the same one on every render. `init` is read on the first render only. An initializer whose list the store refuses (an annotation without finite numeric `start` and `end`, two annotations with one id, two that overlap, one ending before it starts, or a list that mixes tick-based and seconds-based annotations; see [What a List Must Be](../guides/annotations.md#what-a-list-must-be)) throws out of the render, to the nearest error boundary above the component that calls the hook. Under StrictMode the initializer runs twice and one result is kept.
+Makes one store per component instance and returns the same one on every render. `init` is read on the first render only. An initializer whose list the store refuses (an annotation without finite numeric `start` and `end`, a time below 0 or at 2^22 seconds and past, two annotations with one id, two that overlap, one ending before it starts, or a list that mixes tick-based and seconds-based annotations; see [What a List Must Be](../guides/annotations.md#what-a-list-must-be)) throws out of the render, to the nearest error boundary above the component that calls the hook. Under StrictMode the initializer runs twice and one result is kept.
 
 `options.beforeChange` is followed: the store calls the function passed on the most recent committed render, so a rule that reads your component's state sees its current value. It is not called for the initial list.
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateAnnotationStore,
-} from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useCreateAnnotationStore } from '@waveform-playlist/browser';
 import { AnnotationProvider } from '@waveform-playlist/annotations';
 
 function Editor({ arrangement, initialAnnotations }) {
@@ -822,17 +822,17 @@ interface ActiveAnnotationContextValue {
 }
 ```
 
-| | `activeAnnotationId` (the selection) | `playingAnnotationId` |
-| --- | --- | --- |
-| Written by | a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>`, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter |
-| During playback | does not change | follows the playhead: the annotation it is in, `null` in a gap |
-| Pause | kept | kept |
-| Stop, a play that reaches its own end (a play with a length, a play of an annotation), the end of the audio under `MediaElementProvider` | kept | `null` |
-| `seekTo`, `setSelection` | kept | follows the playhead while playing |
-| New audio under `MediaElementProvider` (another `source` or `waveformData`) | `null` | `null` |
-| The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store) | `null` | not changed |
-| The store's `rename(from, to)` of the selected annotation | the new id | not changed |
-| `setActiveAnnotationId(id)` with an id the store does not hold when the provider renders | not changed (a warning in development) | not changed |
+|                                                                                                                                          | `activeAnnotationId` (the selection)                                                                                                                          | `playingAnnotationId`                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Written by                                                                                                                               | a click on a box or a list row (`playAnnotation`), the keys of a focused annotation box or list row, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter                              |
+| During playback                                                                                                                          | does not change                                                                                                                                               | follows the playhead: the annotation it is in, `null` in a gap |
+| Pause                                                                                                                                    | kept                                                                                                                                                          | kept                                                           |
+| Stop, a play that reaches its own end (a play with a length, a play of an annotation), the end of the audio under `MediaElementProvider` | kept                                                                                                                                                          | `null`                                                         |
+| `seekTo`, `setSelection`                                                                                                                 | kept                                                                                                                                                          | follows the playhead while playing                             |
+| New audio under `MediaElementProvider` (another `source` or `waveformData`)                                                              | `null`                                                                                                                                                        | `null`                                                         |
+| The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store)                                   | `null`                                                                                                                                                        | not changed                                                    |
+| The store's `rename(from, to)` of the selected annotation                                                                                | the new id                                                                                                                                                    | not changed                                                    |
+| `setActiveAnnotationId(id)` with an id the store does not hold when the provider renders                                                 | not changed (a warning in development)                                                                                                                        | not changed                                                    |
 
 The built-in boxes and list rows draw both: the selected look for the selected annotation, a lighter look for the playing one when it is not the selected one, and `aria-current="true"` on the playing one. See [Styling](../guides/annotations.md#styling-annotations) for the theme keys.
 
@@ -1018,7 +1018,11 @@ interface EditorControlsContextValue {
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
   setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
   /** `'mono'` or `'stereo'`; any other value, `'auto'` included, throws a `TypeError`. */
-  setTrackPanLaw: (trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions) => void;
+  setTrackPanLaw: (
+    trackId: string,
+    panLaw: 'mono' | 'stereo',
+    options?: MixerChangeOptions
+  ) => void;
   /** Move a track to a new index in the vertical track order. Purely
    *  organizational — playback is not interrupted. An undo step of the
    *  arrangement. `toIndex` is an integer: one outside the order is the
@@ -1109,7 +1113,11 @@ interface TrackContextValue {
   /** The track's position in the list of tracks, from 0. Changes on a reorder. */
   index: number;
 
-  /** The track's name, or "Track N" (N is the position, from 1) when it has none. */
+  /**
+   * The track's name, or the untitled word (`<WaveformTrackControls untitledTrack>`,
+   * default `Untitled`) when its name is empty or only whitespace. Shown and spoken by the
+   * built-in pieces.
+   */
   name: string;
   /** The track's own mute, or true while a take is recording onto it (`isRecording`). */
   muted: boolean;
@@ -1185,7 +1193,8 @@ No reorder remounts a slot, whether by drag or by the move buttons: React state 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
 import { WaveformTrackControls, useTrack } from '@waveform-playlist/browser';
-import { createMixerGesture } from '@waveform-playlist/core';
+import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
+import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 
 function TrackStrip() {
   const { name, muted, volume, isRecording, setMuted, setVolume } = useTrack();
@@ -1199,8 +1208,17 @@ function TrackStrip() {
   return (
     <div style={{ height: '100%', padding: 8, boxSizing: 'border-box' }}>
       <strong>{name}</strong>
-      {/* Pressed during a take: a click would set the track's own mute from it */}
-      <button disabled={isRecording} aria-pressed={muted} onClick={() => setMuted(!muted)}>
+      {/* Named with the track, after the word. Pressed during a take, and
+          unavailable: a click would set the track's own mute from it.
+          stopUnavailableClicks stops the click of an aria-disabled button
+          before React sees it (it would also select the track). */}
+      <button
+        ref={stopUnavailableClicks}
+        aria-pressed={muted}
+        aria-label={`Mute, ${name}`}
+        aria-disabled={isRecording || undefined}
+        onClick={() => setMuted(!muted)}
+      >
         Mute
       </button>
       <input
@@ -1210,7 +1228,8 @@ function TrackStrip() {
         max="1"
         step="0.01"
         value={volume}
-        aria-label="Volume"
+        aria-label={`Volume, ${name}`}
+        aria-valuetext={DEFAULT_TRACK_CONTROL_TEXT.formatVolumeText(volume)}
         onChange={(e) => setVolume(parseFloat(e.target.value), { gesture: gesture.id })}
       />
     </div>
@@ -1219,7 +1238,7 @@ function TrackStrip() {
 
 <WaveformTrackControls width={180}>
   <TrackStrip />
-</WaveformTrackControls>
+</WaveformTrackControls>;
 ```
 
 ### Where it throws
@@ -1248,12 +1267,15 @@ interface TrackReorderHandle {
 ### Example
 
 ```tsx
+import { useTrack, useTrackReorderHandle } from '@waveform-playlist/browser';
+
 function MyGrip() {
+  const { name } = useTrack();
   const { handleRef, isDragSource } = useTrackReorderHandle();
   return (
     <button
       ref={handleRef}
-      aria-label="Drag to reorder"
+      aria-label={`Drag to reorder track ${name}`}
       onClick={(e) => e.stopPropagation()}
       style={{ cursor: isDragSource ? 'grabbing' : 'grab' }}
     >
@@ -1265,7 +1287,7 @@ function MyGrip() {
 <WaveformTrackControls>
   <DefaultTrackControls />
   <MyGrip />
-</WaveformTrackControls>
+</WaveformTrackControls>;
 ```
 
 - The element that moves is the slot `<WaveformTrackControls>` draws around the panel, not an element of yours. The part draws it lifted (opaque, with a shadow) while it is dragged.
@@ -1300,13 +1322,13 @@ The hook keeps its own format state; it is not the provider's time format (read 
 
 What `formatTime(123.456)` returns in each format. A negative, `NaN` or infinite time prints as zero in the format (`0`, `0.000`, `00:00:00.000`), and hours do not wrap at 24.
 
-| Format | Example |
-|--------|---------|
-| `seconds` | 123 |
-| `thousandths` | 123.456 |
-| `hh:mm:ss` | 00:02:03 |
-| `hh:mm:ss.u` | 00:02:03.5 |
-| `hh:mm:ss.uu` | 00:02:03.46 |
+| Format         | Example      |
+| -------------- | ------------ |
+| `seconds`      | 123          |
+| `thousandths`  | 123.456      |
+| `hh:mm:ss`     | 00:02:03     |
+| `hh:mm:ss.u`   | 00:02:03.5   |
+| `hh:mm:ss.uu`  | 00:02:03.46  |
 | `hh:mm:ss.uuu` | 00:02:03.456 |
 
 `parseTime` reads a plain number in `seconds` and `thousandths`. In the clock formats it also reads `1.5` (seconds) and `1:30` (minutes and seconds) besides `00:02:03.456`. It returns `null` for empty text, letters, a negative number, a number followed by other text, and minutes or seconds of 60 or more after a larger part.
@@ -1340,7 +1362,7 @@ function TimeDisplay() {
 
 ### useIntegratedRecording
 
-*From `@waveform-playlist/recording`*
+_From `@waveform-playlist/recording`_
 
 Full-featured recording hook that integrates with the playlist: microphone access, recording, live peaks, and the take added to the arrangement.
 
@@ -1360,11 +1382,11 @@ The hook keeps no copy of the tracks: it reads the arrangement when a take start
 
 ```typescript
 interface IntegratedRecordingOptions {
-  currentTime?: number;                  // Current playhead position for recording start
+  currentTime?: number; // Current playhead position for recording start
   audioConstraints?: MediaTrackConstraints; // Override recording-optimized defaults
-  channelCount?: number;                 // Default: 1 (auto-detected from stream; fallback)
-  samplesPerPixel?: number;              // Default: 1024
-  latencyOffset?: number;                // Seconds skipped at the start; omitted: auto (outputLatency + lookAhead)
+  channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
+  samplesPerPixel?: number; // Default: 1024
+  latencyOffset?: number; // Seconds skipped at the start; omitted: auto (outputLatency + lookAhead)
 }
 ```
 
@@ -1459,9 +1481,20 @@ function RecordingControls() {
   return (
     <div>
       {/* Shows the open microphone when the list has it; choosing one opens only that one. */}
-      <select value={(listed && selectedDevice) || ''} onChange={(e) => changeDevice(e.target.value)}>
-        {!listed && <option value="" disabled>Choose a microphone</option>}
-        {devices.map(d => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}
+      <select
+        value={(listed && selectedDevice) || ''}
+        onChange={(e) => changeDevice(e.target.value)}
+      >
+        {!listed && (
+          <option value="" disabled>
+            Choose a microphone
+          </option>
+        )}
+        {devices.map((d) => (
+          <option key={d.deviceId} value={d.deviceId}>
+            {d.label}
+          </option>
+        ))}
       </select>
       <button onClick={isRecording ? stopRecording : startRecording}>
         {isRecording ? 'Stop' : 'Record'}
@@ -1601,9 +1634,7 @@ function useDragSensors(options?: DragSensorOptions): PluginDescriptor[];
 The snap function `ClipInteractionProvider` builds for a snap value, for a drag setup of your own: give it to `SnapToGridModifier` (`snap`) and to `useClipDragHandlers` (`snapSamplePosition`). A value of core's `SnapTo` is resolved from the provider's zoom (`useZoom()`), its sample rate (`useAudioSettings()`) and, when there is one, the `BeatsAndBarsProvider` above (its tempo for the musical values, its scale mode for `'smart'`); a function is returned as it is. The function returns whole samples, and changes only when the value or one of those inputs does. Works under `WebAudioProvider` and `MediaElementProvider`; throws outside a provider.
 
 ```typescript
-function useSnapFunction(
-  value: SnapTo | SnapFunction | null | undefined
-): SnapFunction | undefined;
+function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
 `undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, a musical value or `'smart'` in beats mode under a provider with no tempo (`hasTempo` false), and a value that is not a `SnapTo`. A missing provider and a value that is not a `SnapTo` warn once per value for each calling component, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
@@ -1617,7 +1648,7 @@ function useAnnotationDragHandlers(options: {
   store: AnnotationStore | undefined; // usePlaybackControls().annotationStore
   samplesPerPixel: number;
   sampleRate?: number; // default 48000; pass the provider's
-  duration: number; // how far an end may be moved, in seconds; Infinity for no end
+  duration: number; // how far an end may be moved, in seconds; Infinity for no end but the 2^22 s limit
   linkEndpoints: boolean;
   preview?: AnnotationPreviewHandle;
 }): { onDragStart; onDragMove; onDragEnd };
@@ -1671,11 +1702,7 @@ interface UseClipSplittingResult {
 function SplitButton() {
   const { splitClipAtPlayhead } = useClipSplitting();
 
-  return (
-    <button onClick={splitClipAtPlayhead}>
-      Split Clip (S)
-    </button>
-  );
+  return <button onClick={splitClipAtPlayhead}>Split Clip (S)</button>;
 }
 ```
 
@@ -2139,13 +2166,13 @@ function useRecordingProgress(
 function useMicrophoneLevel(
   stream: MediaStream | null,
   options?: {
-    channelCount?: number;  // Default: 1 (mono). Set to 2 for stereo.
-    updateRate?: number;    // Default: 60 (Hz)
+    channelCount?: number; // Default: 1 (mono). Set to 2 for stereo.
+    updateRate?: number; // Default: 60 (Hz)
   }
 ): {
-  meter: MeterSource;     // Live { levels, peakLevels, rmsLevels } per channel (0-1); a source, not state
-  resetPeak: () => void;  // Reset all held peak levels
-  error: Error | null;    // Meter setup error
+  meter: MeterSource; // Live { levels, peakLevels, rmsLevels } per channel (0-1); a source, not state
+  resetPeak: () => void; // Reset all held peak levels
+  error: Error | null; // Meter setup error
 };
 ```
 
@@ -2161,14 +2188,14 @@ interface ValueSource<T> {
 }
 
 interface MeterLevels {
-  levels: number[];     // Per-channel smoothed peak levels (0-1)
+  levels: number[]; // Per-channel smoothed peak levels (0-1)
   peakLevels: number[]; // Per-channel held peak levels since the last reset (0-1)
-  rmsLevels: number[];  // Per-channel RMS levels (0-1)
+  rmsLevels: number[]; // Per-channel RMS levels (0-1)
 }
 type MeterSource = ValueSource<MeterLevels>;
 
 interface RecordingProgress {
-  duration: number;                  // Elapsed seconds
+  duration: number; // Elapsed seconds
   peaks: (Int8Array | Int16Array)[]; // Per-channel preview peaks
 }
 type RecordingProgressSource = ValueSource<RecordingProgress>;
@@ -2178,7 +2205,7 @@ Four ways to read one:
 
 ```tsx
 // 1. Hand it to the component that draws it.
-<SegmentedVUMeter meter={meter} />
+<SegmentedVUMeter meter={meter} />;
 
 // 2. Throttled React state: at most `updateRate` renders a second (default 10).
 const { levels, peakLevels, rmsLevels } = useMeterLevels(meter, { updateRate: 10 });
@@ -2196,7 +2223,7 @@ useEffect(() => meter.subscribe(({ levels }) => drawBars(levels)), [meter]);
 
 ### useOutputMeter
 
-*From `@waveform-playlist/browser/tone`*
+_From `@waveform-playlist/browser/tone`_
 
 Monitor the master output level of the playlist. Must be used inside `WebAudioProvider`.
 
@@ -2208,9 +2235,9 @@ function useOutputMeter(options?: UseOutputMeterOptions): UseOutputMeterReturn;
 
 ```typescript
 interface UseOutputMeterOptions {
-  channelCount?: number;   // Default: 2
-  updateRate?: number;     // Default: 60 (Hz)
-  isPlaying?: boolean;     // Reset levels when false (prevents frozen meters)
+  channelCount?: number; // Default: 2
+  updateRate?: number; // Default: 60 (Hz)
+  isPlaying?: boolean; // Reset levels when false (prevents frozen meters)
 }
 ```
 
@@ -2218,9 +2245,9 @@ interface UseOutputMeterOptions {
 
 ```typescript
 interface UseOutputMeterReturn {
-  meter: MeterSource;     // Live { levels, peakLevels, rmsLevels } per channel (0-1); a source, not state
-  resetPeak: () => void;  // Reset all peak hold indicators
-  error: Error | null;    // Meter setup error
+  meter: MeterSource; // Live { levels, peakLevels, rmsLevels } per channel (0-1); a source, not state
+  resetPeak: () => void; // Reset all peak hold indicators
+  error: Error | null; // Meter setup error
 }
 ```
 
@@ -2239,7 +2266,9 @@ function OutputMeter() {
     <div>
       {levels.map((level, ch) => (
         <div key={ch}>
-          <span>{ch === 0 ? 'L' : 'R'}: {(level * 100).toFixed(0)}%</span>
+          <span>
+            {ch === 0 ? 'L' : 'R'}: {(level * 100).toFixed(0)}%
+          </span>
           <span>Peak: {(peakLevels[ch] * 100).toFixed(0)}%</span>
         </div>
       ))}
@@ -2264,9 +2293,9 @@ function useExportWav(): {
     trackStates: readonly (TrackState | undefined)[],
     options?: ExportOptions
   ) => Promise<ExportResult>;
-  isExporting: boolean;   // true while any export started from this hook call is running
-  progress: number;       // milestone 0, 0.1, 0.9 or 1 of the export started last from this hook call
-  error: string | null;   // message of the last failed export; cleared when an export starts
+  isExporting: boolean; // true while any export started from this hook call is running
+  progress: number; // milestone 0, 0.1, 0.9 or 1 of the export started last from this hook call
+  error: string | null; // message of the last failed export; cleared when an export starts
 };
 ```
 
@@ -2278,11 +2307,11 @@ function useExportWav(): {
 
 ```typescript
 interface ExportOptions {
-  filename?: string;      // Filename for download (default: 'export'); one track: '<filename>_<track name>', control characters and / \ : * ? " < > | in the name replaced by _
-  trackId?: string;       // The one track to export; left out or undefined, the mix
-  bitDepth?: 16 | 32;     // WAV bit depth (default: 16)
-  effectsFunction?: OfflineEffectsFunction;  // Master effects chain for export (native + WAM)
-  createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;  // Each track's chain
+  filename?: string; // Filename for download (default: 'export'); one track: '<filename>_<track name>', control characters and / \ : * ? " < > | in the name replaced by _
+  trackId?: string; // The one track to export; left out or undefined, the mix
+  bitDepth?: 16 | 32; // WAV bit depth (default: 16)
+  effectsFunction?: OfflineEffectsFunction; // Master effects chain for export (native + WAM)
+  createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined; // Each track's chain
   autoDownload?: boolean; // Trigger automatic download (default: true)
   onProgress?: (progress: number) => void;
 }
@@ -2302,7 +2331,7 @@ type OfflineEffectsCleanup = void | (() => void);
 type OfflineEffectsFunction = (
   masterVolume: Volume,
   destination: ToneAudioNode,
-  isOffline: boolean  // true during export
+  isOffline: boolean // true during export
 ) => OfflineEffectsCleanup | Promise<OfflineEffectsCleanup>;
 ```
 
@@ -2310,9 +2339,9 @@ type OfflineEffectsFunction = (
 
 ```typescript
 interface ExportResult {
-  audioBuffer: AudioBuffer;  // Rendered audio buffer
-  blob: Blob;               // WAV file as Blob
-  duration: number;         // Duration in seconds
+  audioBuffer: AudioBuffer; // Rendered audio buffer
+  blob: Blob; // WAV file as Blob
+  duration: number; // Duration in seconds
 }
 ```
 
@@ -2352,15 +2381,15 @@ function ExportButton() {
 
 ### usePlaybackShortcuts
 
-Enable common playback keyboard shortcuts. `WebAudioProvider` only: the hook throws when the nearest playlist provider is `MediaElementProvider`.
+Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. While `enabled`, the hook's keys go before the keys of a focused annotation box or list row, as `<KeyboardShortcuts playback />`'s do: its `additionalShortcuts` and Stop while playing; given a `shortcuts` list in place of the built-in keys, the keys of that list only (Stop goes first only if the list holds it). The first Escape of a playing editor there stops it and keeps the selection; the next one deselects.
 
 #### Default Shortcuts
 
-| Key | Action |
-|-----|--------|
-| `Space` | Toggle play/pause |
+| Key      | Action                                                       |
+| -------- | ------------------------------------------------------------ |
+| `Space`  | Toggle play/pause                                            |
 | `Escape` | Stop playback (during a drag it only cancels the drag, #848) |
-| `0` | Rewind to start |
+| `0`      | Rewind to start                                              |
 
 Each is the key alone: with Ctrl, Cmd or Alt held (Space also with Shift) the key is left to the browser and to your own shortcuts. The bindings are `DEFAULT_PLAYBACK_SHORTCUTS` in `@waveform-playlist/core`, the same keys `<daw-keyboard-shortcuts playback>` uses.
 
@@ -2379,8 +2408,8 @@ function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): {
 
 ```typescript
 interface UsePlaybackShortcutsOptions {
-  enabled?: boolean;              // Enable shortcuts (default: true)
-  additionalShortcuts?: KeyboardShortcut[];  // Your own shortcuts, matched before the defaults
+  enabled?: boolean; // Enable shortcuts (default: true)
+  additionalShortcuts?: KeyboardShortcut[]; // Your own shortcuts, matched before the defaults
   playbackShortcuts?: PlaybackShortcutMap | null; // Another key per default action: { playPause: { key: 'p' } }
   shortcuts?: KeyboardShortcut[]; // Override all shortcuts
 }
@@ -2403,9 +2432,7 @@ usePlaybackShortcuts({
 
 // Override defaults completely
 usePlaybackShortcuts({
-  shortcuts: [
-    { key: 'Home', action: rewindToStart, description: 'Go to start' },
-  ],
+  shortcuts: [{ key: 'Home', action: rewindToStart, description: 'Go to start' }],
 });
 ```
 
@@ -2425,14 +2452,14 @@ function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): void;
 
 ```typescript
 interface KeyboardShortcut {
-  key: string;           // Key to listen for
-  action: () => void;    // Function to call
-  ctrlKey?: boolean;     // true: Ctrl must be held; unset or false: must not be
-  shiftKey?: boolean;    // true: Shift must be held; false: must not be; unset: either
-  metaKey?: boolean;     // true: Meta/Cmd must be held; unset or false: must not be
-  altKey?: boolean;      // true: Alt must be held; unset or false: must not be
-  description?: string;  // Human-readable description
-  preventDefault?: boolean;  // Prevent default behavior (default: true)
+  key: string; // Key to listen for
+  action: () => void; // Function to call
+  ctrlKey?: boolean; // true: Ctrl must be held; unset or false: must not be
+  shiftKey?: boolean; // true: Shift must be held; false: must not be; unset: either
+  metaKey?: boolean; // true: Meta/Cmd must be held; unset or false: must not be
+  altKey?: boolean; // true: Alt must be held; unset or false: must not be
+  description?: string; // Human-readable description
+  preventDefault?: boolean; // Prevent default behavior (default: true)
 }
 ```
 
@@ -2512,9 +2539,12 @@ const { play, pause } = usePlaybackControls();
 When passing to child components:
 
 ```tsx
-const handleVolumeChange = useCallback((value: number) => {
-  setVolume(value);
-}, [setVolume]);
+const handleVolumeChange = useCallback(
+  (value: number) => {
+    setVolume(value);
+  },
+  [setVolume]
+);
 ```
 
 ### 3. Context Boundaries

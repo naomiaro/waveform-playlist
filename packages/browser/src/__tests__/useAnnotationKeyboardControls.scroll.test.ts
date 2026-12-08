@@ -4,7 +4,7 @@
 // keys, Home, End) selects it, and at no other time. Until #824 an effect
 // scrolled on every change of the active annotation (the playhead crossing a
 // boundary with continuous play on, a click on a box), on every store change
-// and on every zoom, also with `enabled: false`.
+// and on every zoom.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
@@ -31,9 +31,8 @@ interface Props {
 
 function setup({
   activeAnnotationId = null as string | null,
-  enabled = true,
   scrollLeft = 0,
-}: { activeAnnotationId?: string | null; enabled?: boolean; scrollLeft?: number } = {}) {
+}: { activeAnnotationId?: string | null; scrollLeft?: number } = {}) {
   const scrollTo = vi.fn();
   const container = { clientWidth: 800, scrollLeft, scrollTo } as unknown as HTMLElement;
   const getScrollContainers = () => [container];
@@ -47,19 +46,25 @@ function setup({
         onActiveAnnotationChange,
         duration: 100,
         linkEndpoints: false,
-        enabled,
+        editable: true,
         getScrollContainers,
         samplesPerPixel: props.samplesPerPixel,
         sampleRate: SAMPLE_RATE,
       }),
     { initialProps: { activeAnnotationId, samplesPerPixel: SAMPLES_PER_PIXEL } }
   );
+  widget.onkeydown = (event) => hook.result.current.onKeyDown(event);
   return { hook, scrollTo, store, onActiveAnnotationChange };
 }
 
+// The widget the keys are pressed in (#723): it forwards to the hook's
+// `onKeyDown`, which the latest `setup` installs.
+const widget = document.createElement('div');
+document.body.append(widget);
+
 function press(key: string, init: KeyboardEventInit = {}) {
   act(() => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
+    widget.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
   });
 }
 
@@ -160,12 +165,11 @@ describe('useAnnotationKeyboardControls scrolls on navigation only (#824)', () =
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it('with enabled false, neither a key nor an outside change scrolls', () => {
-    const { hook, scrollTo, onActiveAnnotationChange } = setup({
-      activeAnnotationId: 'b',
-      enabled: false,
+  it('a key on the window neither selects nor scrolls (#723)', () => {
+    const { hook, scrollTo, onActiveAnnotationChange } = setup({ activeAnnotationId: 'b' });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     });
-    press('ArrowRight');
     hook.rerender({ activeAnnotationId: 'c', samplesPerPixel: SAMPLES_PER_PIXEL });
     expect(onActiveAnnotationChange).not.toHaveBeenCalled();
     expect(scrollTo).not.toHaveBeenCalled();
@@ -176,19 +180,15 @@ describe('useAnnotationKeyboardControls scrolls on navigation only (#824)', () =
     ['selectPrevious', 'a', 0, 'c', C_CENTRED],
     ['selectLast', 'a', 0, 'c', C_CENTRED],
     ['selectFirst', 'c', C_CENTRED, 'a', 0],
-  ] as const)(
-    'with enabled false, %s called by the app still selects and scrolls',
-    (action, from, scrollLeft, to, left) => {
-      const { hook, scrollTo, onActiveAnnotationChange } = setup({
-        activeAnnotationId: from,
-        enabled: false,
-        scrollLeft,
-      });
-      act(() => hook.result.current[action]());
-      expect(onActiveAnnotationChange).toHaveBeenCalledWith(to);
-      expect(scrollTo).toHaveBeenCalledWith({ left, behavior: 'smooth' });
-    }
-  );
+  ] as const)('%s called by the app selects and scrolls', (action, from, scrollLeft, to, left) => {
+    const { hook, scrollTo, onActiveAnnotationChange } = setup({
+      activeAnnotationId: from,
+      scrollLeft,
+    });
+    act(() => hook.result.current[action]());
+    expect(onActiveAnnotationChange).toHaveBeenCalledWith(to);
+    expect(scrollTo).toHaveBeenCalledWith({ left, behavior: 'smooth' });
+  });
 });
 
 // #803: several views under one provider. A navigation key scrolls the
@@ -218,6 +218,7 @@ describe('useAnnotationKeyboardControls with several views (#803)', () => {
         }),
       { initialProps: { get: getScrollContainers } }
     );
+    widget.onkeydown = (event) => hook.result.current.onKeyDown(event);
     return { hook, onActiveAnnotationChange };
   }
 

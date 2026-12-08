@@ -1,6 +1,6 @@
 ---
 sidebar_position: 14
-description: "Single-track playback with HTMLAudioElement, pitch-preserving speed control, and pre-computed peaks"
+description: 'Single-track playback with HTMLAudioElement, pitch-preserving speed control, and pre-computed peaks'
 ---
 
 # Media Element Playout
@@ -21,6 +21,7 @@ Use `WebAudioProvider` (Tone.js) when you need multi-track mixing, sample-accura
 ## Basic Usage
 
 ```tsx
+import { useEffect, useState } from 'react';
 import {
   MediaElementProvider,
   MediaElementWaveform,
@@ -30,15 +31,26 @@ import {
   AudioPosition,
   PlaybackRateSelect,
   loadWaveformData,
+  type MediaElementTrackConfig,
 } from '@waveform-playlist/browser';
 
 function MyPlayer() {
-  const [waveformData, setWaveformData] = useState(null);
+  const [waveformData, setWaveformData] = useState<MediaElementTrackConfig['waveformData'] | null>(
+    null
+  );
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadWaveformData('/peaks/audio.dat').then(setWaveformData);
+    const controller = new AbortController();
+    loadWaveformData('/peaks/audio.dat', { signal: controller.signal })
+      .then(setWaveformData)
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setError(String(err));
+      });
+    return () => controller.abort();
   }, []);
 
+  if (error) return <div>Could not load the waveform: {error}</div>;
   if (!waveformData) return <div>Loading...</div>;
 
   return (
@@ -70,6 +82,8 @@ function PlaybackControls() {
 }
 ```
 
+`MediaElementProvider` needs the peaks to draw, so the example shows an error when they cannot be loaded. `loadWaveformData` rejects for a response that is not ok (`Failed to fetch <url>: <status>`), and for a request that stops arriving: no response, or no new bytes, for 30 seconds gives an `Error` whose `name` is `'TimeoutError'`. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time.
+
 The row height, the bar style and the playhead width are not provider props: they are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), which sets them for every view below it. It may sit above the provider, so one element can style several players on a page. Without it each channel of the row is 80 px tall.
 
 The transport buttons, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs` and `AutomaticScrollCheckbox` are the same components `WebAudioProvider` uses; each reads the nearest provider, so several players on one page each get their own set. `PlaybackRateSelect` works under `MediaElementProvider` only: a `<select>` of speeds (`rates`, default 0.5, 0.75, 1, 1.25, 1.5, 2). See [Playback Controls](./playback-controls.md#which-controls-work-under-which-provider) for the full list.
@@ -87,9 +101,15 @@ function CustomControls() {
   return (
     <div>
       <button onClick={() => (isPlaying ? pause() : play())}>{isPlaying ? 'Pause' : 'Play'}</button>
-      <button onClick={() => setPlaybackRate(0.5)} disabled={playbackRate === 0.5}>0.5x</button>
-      <button onClick={() => setPlaybackRate(1)} disabled={playbackRate === 1}>1x</button>
-      <button onClick={() => setPlaybackRate(2)} disabled={playbackRate === 2}>2x</button>
+      <button onClick={() => setPlaybackRate(0.5)} disabled={playbackRate === 0.5}>
+        0.5x
+      </button>
+      <button onClick={() => setPlaybackRate(1)} disabled={playbackRate === 1}>
+        1x
+      </button>
+      <button onClick={() => setPlaybackRate(2)} disabled={playbackRate === 2}>
+        2x
+      </button>
     </div>
   );
 }
@@ -114,7 +134,7 @@ import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
   <WaveformTracks />
   <WaveformSelection />
   <WaveformPlayhead renderPlayhead={PlayheadWithMarker} />
-</MediaElementWaveformRoot>
+</MediaElementWaveformRoot>;
 ```
 
 Leave `<WaveformTimescale />` out for a player without a time ruler. With annotations, add `<WaveformAnnotationBoxes />` after the tracks and `<AnnotationList />` below the root: the same two components as under `WebAudioProvider`. The annotations are an annotation store's, passed as the provider's `annotationStore` (make it with `useCreateAnnotationStore`); whether they can be edited is the provider's option (`annotationList={{ editable: true }}`, or `<EditableCheckbox />` from `@waveform-playlist/annotations`); see the [Annotations guide](/docs/react/guides/annotations). See [Composing the View](/docs/react/guides/composing-the-view).
@@ -182,7 +202,9 @@ function EffectWiring() {
     const outputNode = playoutRef.current?.outputNode;
     if (!outputNode) return;
 
-    let bridge, crusher, disposed = false;
+    let bridge,
+      crusher,
+      disposed = false;
 
     const wireEffect = async () => {
       // Dynamic import avoids AudioWorklet errors on page load.
@@ -221,8 +243,16 @@ function EffectWiring() {
       disposed = true;
       audioContext.removeEventListener('statechange', onStateChange);
       if (bridge) {
-        try { outputNode.disconnect(); } catch { /* may already be disconnected */ }
-        try { outputNode.connect(audioContext.destination); } catch { /* fallback */ }
+        try {
+          outputNode.disconnect();
+        } catch {
+          /* may already be disconnected */
+        }
+        try {
+          outputNode.connect(audioContext.destination);
+        } catch {
+          /* fallback */
+        }
       }
       crusher?.dispose();
       bridge?.dispose();
@@ -250,7 +280,7 @@ The controls follow the same rules as `WebAudioProvider`'s:
 - `seekTo(time)` during playback restarts playback at `time`. A `stop()` while already stopped does not move the cursor.
 - `PlayPauseButton` plays a highlighted selection as a range and stops at its end; with no selection it plays from the cursor. There is no loop under this provider.
 - `StopButton` is available while playing and while paused, and unavailable (`aria-disabled="true"`) while stopped. After Pause the cursor stays at the pause point until Stop, which returns it to where playback started; a cursor move while paused (a click, Rewind, a skip, `seekTo`) moves that point, so Stop then leaves the cursor where it was moved, as under `WebAudioProvider`.
-- The library installs no keyboard shortcuts under this provider: `KeyboardShortcuts` and `usePlaybackShortcuts()` need `WebAudioProvider` and throw here. `useKeyboardShortcuts()` (it reads no context) and `useAnnotationKeyboardControls()` can be called here by your own component.
+- `<KeyboardShortcuts playback />` gives Space (play/pause), Escape (stop) and 0 (rewind) here, as under `WebAudioProvider`, and its `additionalShortcuts` work; `clipSplitting` and `undo` do nothing, as there are no clips to split and no edit history. `usePlaybackShortcuts()` works here too. The annotation keys belong to `<WaveformAnnotationBoxes />` and `<AnnotationList />` and act while one of them has focus (see [Keyboard](/docs/react/guides/annotations#keyboard)); a boundary key stops an end at the end of the audio.
 - A drag on the waveform highlights a range and moves the cursor to its start. During playback nothing happens until the release: a click moves playback there, and a drag selects a range and plays it (with automatic scroll on, a drag is a seek to where it was pressed).
 - `duration` is the length from the track's waveform data and is known from the first render. `isReady` (and the `onReady` prop) tell you that the media element has loaded; `onError` tells you that it could not.
 
@@ -258,21 +288,21 @@ The controls follow the same rules as `WebAudioProvider`'s:
 
 `MediaElementProvider` publishes what it shares with `WebAudioProvider` through the same hooks, and adds two of its own:
 
-| Hook | The component re-renders on | Key returns |
-|------|-----------|-------------|
-| `useIsPlaying()` | play, pause, stop | `isPlaying` |
-| `useCurrentTime()` | a seek, a pause, a stop, each move of a leftward selection drag | `currentTime` (where the cursor rests; does not advance during playback) |
-| `useSelection()` | each move of a selection drag | `selectionStart`, `selectionEnd` |
-| `useActiveAnnotation()` | each annotation boundary during playback; a change of the selected annotation | `activeAnnotationId` (the selection), `playingAnnotationId` (the annotation the playhead is in while playing) |
-| `useAnnotations()` | an annotation edit | `annotations` |
-| `useAnnotationOptions()` | one of the three annotation options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) | `editable`, `linkEndpoints`, `continuousPlay` |
-| `usePlaybackControls()` | a new `annotationStore` prop, or a track whose waveform data has another sample rate | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `getScrollContainers`, `registerScrollContainer`, `getViewNumber`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
-| `usePlaybackRefs()` | never | `currentTimeRef` (advances during playback), `visualTimeRef` (the same ref here), `registerFrameCallback`, `unregisterFrameCallback` |
-| `useAudioSettings()` | a provider prop change | `sampleRate` (`mono` is always `false` here) |
-| `useDisplaySettings()` | the user changing either setting | `timeFormat`, `isAutomaticScroll` |
-| `useZoom()` | a zoom level change | `samplesPerPixel` (`canZoomIn` and `canZoomOut` are always `false` here) |
-| `usePlaybackRate()` | the speed changing | `playbackRate`, `setPlaybackRate` |
-| `useMediaElementTrack()` | the track or the zoom level changing, the player becoming ready | `duration`, `isReady`, `peaksDataArray`, `playoutRef` |
+| Hook                     | The component re-renders on                                                                                                                                                                        | Key returns                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useIsPlaying()`         | play, pause, stop                                                                                                                                                                                  | `isPlaying`                                                                                                                                                                                                                                                                                                       |
+| `useCurrentTime()`       | a seek, a pause, a stop, each move of a leftward selection drag                                                                                                                                    | `currentTime` (where the cursor rests; does not advance during playback)                                                                                                                                                                                                                                          |
+| `useSelection()`         | each move of a selection drag                                                                                                                                                                      | `selectionStart`, `selectionEnd`                                                                                                                                                                                                                                                                                  |
+| `useActiveAnnotation()`  | each annotation boundary during playback; a change of the selected annotation                                                                                                                      | `activeAnnotationId` (the selection), `playingAnnotationId` (the annotation the playhead is in while playing)                                                                                                                                                                                                     |
+| `useAnnotations()`       | an annotation edit                                                                                                                                                                                 | `annotations`                                                                                                                                                                                                                                                                                                     |
+| `useAnnotationOptions()` | one of the three annotation options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have), or `annotationList.shortcuts` changing its content | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`                                                                                                                                                                                                                                                        |
+| `usePlaybackControls()`  | a new `annotationStore` prop, or a track whose waveform data has another sample rate                                                                                                               | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `getScrollContainers`, `registerScrollContainer`, `getViewNumber`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
+| `usePlaybackRefs()`      | never                                                                                                                                                                                              | `currentTimeRef` (advances during playback), `visualTimeRef` (the same ref here), `registerFrameCallback`, `unregisterFrameCallback`                                                                                                                                                                              |
+| `useAudioSettings()`     | a provider prop change                                                                                                                                                                             | `sampleRate` (`mono` is always `false` here)                                                                                                                                                                                                                                                                      |
+| `useDisplaySettings()`   | the user changing either setting                                                                                                                                                                   | `timeFormat`, `isAutomaticScroll`                                                                                                                                                                                                                                                                                 |
+| `useZoom()`              | a zoom level change                                                                                                                                                                                | `samplesPerPixel` (`canZoomIn` and `canZoomOut` are always `false` here)                                                                                                                                                                                                                                          |
+| `usePlaybackRate()`      | the speed changing                                                                                                                                                                                 | `playbackRate`, `setPlaybackRate`                                                                                                                                                                                                                                                                                 |
+| `useMediaElementTrack()` | the track or the zoom level changing, the player becoming ready                                                                                                                                    | `duration`, `isReady`, `peaksDataArray`, `playoutRef`                                                                                                                                                                                                                                                             |
 
 `usePlaybackRate()` and `useMediaElementTrack()` exist under this provider only. The hooks that only `WebAudioProvider` serves (`useEditorControls()`, `useEngineRefs()`, `useLoop()`, `useTimeline()`, `useMixer()` and the others listed in the [hooks reference](/docs/react/api/hooks#core-context-hooks)) throw here.
 

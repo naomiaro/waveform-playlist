@@ -58,6 +58,15 @@ export default function AnnotationsExamplePage(): React.ReactElement {
 
         <div style={{ marginTop: '2rem' }}>
           <h2>Keyboard Shortcuts</h2>
+          <p>
+            <code>A</code>, <code>Space</code>, <code>Escape</code> and <code>0</code> work anywhere on
+            the page. The annotation keys work while focus is in the annotation boxes or in the list
+            below the waveform. Each of the two is one <code>Tab</code> stop, as the ARIA listbox and
+            grid patterns ask: <code>Tab</code> moves focus to the selected annotation (else the one
+            selected last, else the first), and the arrow keys move it from annotation to annotation. In
+            the list, <code>F2</code> moves focus into a row's fields and buttons, and <code>Escape</code>{' '}
+            brings it back to the row.
+          </p>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ borderBottom: '2px solid var(--ifm-color-emphasis-300)' }}>
@@ -69,6 +78,14 @@ export default function AnnotationsExamplePage(): React.ReactElement {
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>A</code></td>
                 <td style={{ padding: '0.5rem' }}>Add new annotation at playhead or next available gap</td>
+              </tr>
+              <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
+                <td style={{ padding: '0.5rem' }}><code>Space</code></td>
+                <td style={{ padding: '0.5rem' }}>Play / pause</td>
+              </tr>
+              <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
+                <td style={{ padding: '0.5rem' }}><code>0</code></td>
+                <td style={{ padding: '0.5rem' }}>Rewind to the start</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>↑</code> / <code>←</code></td>
@@ -88,27 +105,35 @@ export default function AnnotationsExamplePage(): React.ReactElement {
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>Escape</code></td>
-                <td style={{ padding: '0.5rem' }}>Stop while playing; deselect annotation when stopped</td>
+                <td style={{ padding: '0.5rem' }}>Stop while playing; in the boxes or the list, deselect annotation when stopped</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>Enter</code></td>
-                <td style={{ padding: '0.5rem' }}>Play selected annotation</td>
+                <td style={{ padding: '0.5rem' }}>Play the focused annotation (and select it)</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>[</code></td>
-                <td style={{ padding: '0.5rem' }}>Move selected annotation start earlier</td>
+                <td style={{ padding: '0.5rem' }}>Move selected annotation start earlier (Editable mode)</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>]</code></td>
-                <td style={{ padding: '0.5rem' }}>Move selected annotation start later</td>
+                <td style={{ padding: '0.5rem' }}>Move selected annotation start later (Editable mode)</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>Shift + [</code></td>
-                <td style={{ padding: '0.5rem' }}>Move selected annotation end earlier</td>
+                <td style={{ padding: '0.5rem' }}>Move selected annotation end earlier (Editable mode)</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>Shift + ]</code></td>
-                <td style={{ padding: '0.5rem' }}>Move selected annotation end later</td>
+                <td style={{ padding: '0.5rem' }}>Move selected annotation end later (Editable mode)</td>
+              </tr>
+              <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
+                <td style={{ padding: '0.5rem' }}><code>F2</code></td>
+                <td style={{ padding: '0.5rem' }}>In the list: move focus into the row, to edit its text or press its buttons</td>
+              </tr>
+              <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
+                <td style={{ padding: '0.5rem' }}><code>Escape</code> / <code>Enter</code></td>
+                <td style={{ padding: '0.5rem' }}>In the text of a row: back to the row</td>
               </tr>
             </tbody>
           </table>

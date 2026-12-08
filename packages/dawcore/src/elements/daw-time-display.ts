@@ -16,8 +16,8 @@ import type { DawEvent } from '../events';
  * target that dispatches them (<daw-editor>, <daw-player>) and
  * tolerates targets that upgrade after this element connects.
  *
- * Accessibility (spec): role="status", aria-live="off" — not announced every
- * frame; screen reader users query on demand.
+ * Accessibility: role="timer" (#1109, as React's `AudioPosition`), which is
+ * not live: not announced every frame; screen reader users query on demand.
  */
 @customElement('daw-time-display')
 export class DawTimeDisplayElement extends LitElement {
@@ -99,7 +99,7 @@ export class DawTimeDisplayElement extends LitElement {
 
   render() {
     const text = this._time === null ? '--:--:--' : formatDisplayTime(this._time, this._format);
-    return html`<span role="status" aria-label="Playback time" aria-live="off">${text}</span>`;
+    return html`<span role="timer" aria-label="Playback time">${text}</span>`;
   }
 }
 

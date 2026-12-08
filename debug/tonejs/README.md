@@ -4,10 +4,10 @@ Standalone HTML pages that reproduce upstream Tone.js bugs discovered during wav
 
 ## Files
 
-| File | Issue | Bug |
-|------|-------|-----|
-| `transport-loop-wrap-1419.html` | [#1419](https://github.com/Tonejs/Tone.js/issues/1419) | Ghost ticks from stale `Clock._lastUpdate` cause `_processTick` to wrap at loop boundary after rapid stop/start cycles |
-| `player-phantom-replay-1417.html` | [#1417](https://github.com/Tonejs/Tone.js/issues/1417) | `Player.sync().start(0)` phantom-replays after stop/start cycles — `_start()` called with nonsensical offset/duration |
+| File                              | Issue                                                  | Bug                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `transport-loop-wrap-1419.html`   | [#1419](https://github.com/Tonejs/Tone.js/issues/1419) | Ghost ticks from stale `Clock._lastUpdate` cause `_processTick` to wrap at loop boundary after rapid stop/start cycles |
+| `player-phantom-replay-1417.html` | [#1417](https://github.com/Tonejs/Tone.js/issues/1417) | `Player.sync().start(0)` phantom-replays after stop/start cycles — `_start()` called with nonsensical offset/duration  |
 
 ## Usage
 
