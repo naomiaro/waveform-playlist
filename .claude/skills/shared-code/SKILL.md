@@ -141,8 +141,9 @@ Before writing, and again in review of the final diff:
 - **A literal that states a rule:** a key name, a default (`30`, `0.1`,
   `1024`), a threshold, a list of accepted values, an error message's
   condition. Rules are shared; a literal that only styles one view is not.
-- **A default restated in a destructuring** (`waveHeight = 80` in a
-  component's props): a public low-level part (ui-components' `Channel`, a
+- **A default restated in a destructuring or a property initializer**
+  (`waveHeight = 80` in a component's props, `waveHeight = 128` on a Lit
+  element's property): a public low-level part (ui-components' `Channel`, a
   dawcore inner element such as `<daw-waveform>`) keeps its own copy of a
   default the editors resolve elsewhere. Grep the value next to the prop
   name in every package, and import core's constant there too.
