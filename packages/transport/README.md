@@ -37,7 +37,17 @@ transport.setTracks([
   {
     id: 'drums',
     name: 'Drums',
-    clips: [{ id: 'clip-1', audioBuffer: drumBuffer, start: 0, duration: 1, offset: 0, sourceDuration: 1, gain: 1 }],
+    clips: [
+      {
+        id: 'clip-1',
+        audioBuffer: drumBuffer,
+        start: 0,
+        duration: 1,
+        offset: 0,
+        sourceDuration: 1,
+        gain: 1,
+      },
+    ],
     volume: 1,
     pan: 0,
     muted: false,
@@ -85,19 +95,19 @@ transport.setMetronomeClickSounds(accentBuffer, normalBuffer);
 
 ```typescript
 transport.setCountIn(true);
-transport.setCountInBars(1);           // 1–8 bars, default 1
-transport.setCountInMode('always');    // 'always' | 'recording-only' (default)
+transport.setCountInBars(1); // 1–8 bars, default 1
+transport.setCountInMode('always'); // 'always' | 'recording-only' (default)
 
 // Beat-by-beat events for UI countdown
 transport.on('countIn', ({ beat, totalBeats }) => {
-  console.log(beat + ' / ' + totalBeats);  // "1 / 4", "2 / 4", ...
+  console.log(beat + ' / ' + totalBeats); // "1 / 4", "2 / 4", ...
 });
 
 transport.on('countInEnd', () => {
   console.log('Playback starting');
 });
 
-transport.play();  // Plays count-in clicks, then starts playback
+transport.play(); // Plays count-in clicks, then starts playback
 ```
 
 ### Mixed Meter
@@ -131,21 +141,21 @@ transport.getTempo(transport.barToTick(5)); // 130 BPM (midway through ramp)
 transport.clearTempos();
 transport.setTempo(80);
 transport.setTempo(160, transport.barToTick(9), {
-  interpolation: { type: 'curve', slope: 0.2 },  // concave
+  interpolation: { type: 'curve', slope: 0.2 }, // concave
 });
 
 // Curved ramp: ease-out (fast start, slow end)
 transport.clearTempos();
 transport.setTempo(80);
 transport.setTempo(160, transport.barToTick(9), {
-  interpolation: { type: 'curve', slope: 0.8 },  // convex
+  interpolation: { type: 'curve', slope: 0.8 }, // convex
 });
 
 // Mix step and linear: jump to 80 BPM at bar 4, ramp to 140 at bar 8
 transport.clearTempos();
 transport.setTempo(120);
-transport.setTempo(80, transport.barToTick(5));  // step (instant jump)
-transport.setTempo(140, transport.barToTick(9), { interpolation: 'linear' });  // ramp
+transport.setTempo(80, transport.barToTick(5)); // step (instant jump)
+transport.setTempo(140, transport.barToTick(9), { interpolation: 'linear' }); // ramp
 ```
 
 ### Effects
@@ -205,6 +215,7 @@ The pan stage implements the same two laws — its output matches a `StereoPanne
 - **Used on its own**, the transport holds no such memory: a track you pass without `panLaw` follows its clips each time you pass it. Adding the first stereo clip to a track of mono clips, or removing the last one, then moves the mono clips by 3 dB at centre (on `updateTrack` the gains ramp over 10 ms, so the step does not click; `setTracks` rebuilds every track node at its law, with no ramp). Put `panLaw: 'mono'` or `'stereo'` on the tracks you pass in to keep the level where it is.
 
 `setTrackPanLaw(trackId, panLaw)` switches a track's law without touching its clips: playing sources go on playing. `'auto'` there means "from the clips of the track the transport holds".
+
 - A clip of the other kind plays under the track's law: a stereo clip on a `'mono'` track stays stereo, 3 dB lower at centre, and a hard pan mutes one side; a mono clip on a `'stereo'` track plays 3 dB louder at centre than on a `'mono'` track. (Before 0.0.16 the law depended on which clips happened to be sounding.)
 
 The Tone.js adapter (`@waveform-playlist/playout`) and both offline renderers use the same stage, so pan positions and levels match across backends and between playback and export.
@@ -232,6 +243,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 | `normalFrequency` | `800` | Default normal click frequency (Hz) |
 
 **Playback:**
+
 - `play(startTime?, endTime?)` — Start or resume playback
 - `pause()` — Pause, preserving position
 - `stop()` — Stop and reset to beginning
@@ -243,12 +255,14 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `isPlaying()` — Whether transport is playing
 
 **Tracks:**
+
 - `setTracks(tracks)` — Set all tracks (rebuilds audio graph)
 - `addTrack(track)` — Add a single track
 - `removeTrack(trackId)` — Remove a track
 - `updateTrack(trackId, track)` — Update a track's clips
 
 **Track Controls:**
+
 - `setTrackVolume(trackId, volume)`
 - `setTrackPan(trackId, pan)`
 - `setTrackPanLaw(trackId, panLaw)` — `'mono'`, `'stereo'`, or `'auto'` (from the track's clips); see [Panning](#panning)
@@ -257,11 +271,13 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `setMasterVolume(volume)`
 
 **Loop:**
+
 - `setLoop(enabled, startTick: Tick, endTick: Tick)` — Set loop region in ticks (primary API). Throws when `enabled` and the range is non-finite, empty or inverted; the previous loop stays in force.
 - `setLoopSeconds(enabled, start, end)` — Set loop region in seconds (convenience, same validation)
 - `setLoopSamples(enabled, startSample: Sample, endSample: Sample)` — Set loop region in samples (convenience, same validation)
 
 **Tempo & Meter:**
+
 - `setTempo(bpm, atTick?, options?)` / `getTempo(atTick?: Tick)` — options: `{ interpolation: 'step' | 'linear' | { type: 'curve', slope } }`. Returns `boolean`: a defaulted `atTick` is the single-BPM convenience path and is refused (with a warning) when the tempo map has more than one entry — pass an explicit `atTick` to modify a tempo curve.
 - `removeTempo(atTick: Tick)` — remove the tempo entry at a tick (the tick-0 entry cannot be removed)
 - `clearTempos()` — remove all tempo entries
@@ -275,10 +291,12 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `quantizeTick(tick, subdivision, { mode?, strength? }): Tick` — snap a (possibly fractional) tick to the meter grid. `subdivision`: `{ ticks: n }`, `{ note: 8, dotted?, triplet? }` (PPQN-independent), `'bar'` or `'beat'`; `mode`: `'nearest'` (default, ties go up) | `'next'` (ceiling) | `'previous'` (floor) — all idempotent, a tick already on a line stays (unlike Tone's strict `nextSubdivision`; pass `tick + 1` with `'next'` for the following line); `strength` 0–1. A fractional tick within 1e-6 of a line counts as on it. Grid lines restart at each bar line, so odd meters stay aligned. Also exported standalone as `quantizeTick(meterMap, …)`.
 
 **Metronome:**
+
 - `setMetronomeEnabled(enabled)`
 - `setMetronomeClickSounds(accent, normal)` — overrides default synthesized sounds
 
 **Count-In:**
+
 - `setCountIn(enabled)` — enable/disable count-in
 - `setCountInBars(bars)` — number of bars (1–8, default 1)
 - `setCountInMode(mode)` — `'recording-only'` (default) or `'always'`
@@ -286,6 +304,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `isCountingIn()` — whether count-in is active
 
 **Effects:**
+
 - `connectTrackEffects(trackId, input, output)` — Insert a per-track effects chain, pre-fader (the transport wires `output` back into the track)
 - `disconnectTrackEffects(trackId)` — Remove the per-track effects chain
 - `connectMasterOutput(node)` — Insert master bus effects chain
@@ -293,6 +312,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `masterOutputNode` (getter) — Master gain node, for parallel taps (analyzers, recorders) that should survive chain connect/disconnect
 
 **Events:**
+
 - `on(event, callback)` / `off(event, callback)`
 - Events: `play`, `pause`, `stop`, `ended`, `seek`, `loop`, `tick`, `tempochange`, `meterchange`, `countIn`, `countInEnd`, `discontinuity`, `error`
 - `tick` — `{ seconds }`: one scheduler tick advanced the timeline (every `timerIntervalMs`, default 25 ms, while playing; driven by the Worker timer so it keeps its cadence in a hidden tab). For consumers that must poll the playhead for state the transport does not announce (e.g. a tempo-map boundary crossed mid-playback); UI position updates should still use `requestAnimationFrame`
@@ -305,6 +325,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `error` payload: `SchedulerListenerError`, discriminated on `phase` — `{ phase: 'generate', fromTick, toTick }`, `{ phase: 'consume', event }` or `{ phase: 'positionJump', tick }`, each with `listener` and `error`. A scheduler listener (clip player, metronome, count-in, or your own) threw; the scheduler skipped it and kept going. Delivered on a microtask after the scheduler window completes. With no `error` subscriber at delivery time the failure goes to `console.warn` instead (once per listener and failure kind).
 
 **Cleanup:**
+
 - `dispose()` — Stop playback, disconnect all nodes, remove listeners
 
 ### NativePlayoutAdapter

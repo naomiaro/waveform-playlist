@@ -487,13 +487,15 @@ describe('<daw-annotation-list>', () => {
       expect(rows[1].classList.contains('playing')).toBe(true);
     });
 
-    it('the playing row, and only it, has aria-current; daw-stop removes it', async () => {
+    it("the playing row's cell, and only it, has aria-current; daw-stop removes it", async () => {
       track.activeAnnotationId = 'a';
       dispatchTimeUpdate(3.5);
       await list.updateComplete;
-      const rows = list.shadowRoot!.querySelectorAll('.annotation-row');
-      expect(rows[0].hasAttribute('aria-current')).toBe(false);
-      expect(rows[1].getAttribute('aria-current')).toBe('true');
+      // On the cell, the element that takes focus (#723), as on the lane's box.
+      const cells = list.shadowRoot!.querySelectorAll('.annotation-cell');
+      expect(cells[0].hasAttribute('aria-current')).toBe(false);
+      expect(cells[1].getAttribute('aria-current')).toBe('true');
+      expect(list.shadowRoot!.querySelectorAll('[aria-current]')).toHaveLength(1);
       dispatchStop();
       await list.updateComplete;
       expect(list.shadowRoot!.querySelector('[aria-current]')).toBeNull();

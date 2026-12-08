@@ -271,8 +271,8 @@ These stories demonstrate how to test and visualize custom React hooks.
 - \`useClipDragHandlers\` - Drag-to-move and boundary trimming
 - \`useClipSplitting\` - Split clips at cursor position
 - \`useAnnotationDragHandlers\` - Drag annotation boundaries (the \`WaveformAnnotationBoxes\` part calls it for you)
-- \`useAnnotationOptions\` - The annotation options of the provider: editable, link endpoints, continuous play
-- \`useAnnotationKeyboardControls\` - Keyboard navigation for annotations
+- \`useAnnotationOptions\` - The annotation options of the provider: editable, link endpoints, continuous play, and the key remap (\`shortcuts\`)
+- \`useAnnotationKeyboardControls\` - The keys of an annotation widget: returns \`onKeyDown\` and \`tabStopId\` (the \`WaveformAnnotationBoxes\` and \`AnnotationList\` parts call it for you)
 - \`useDragSensors\` - Configure @dnd-kit sensors
 - \`useIntegratedRecording\` - Recording with auto-add to playlist
 - \`useDynamicEffects\` - Master effects chain (20 effects with runtime toggle)

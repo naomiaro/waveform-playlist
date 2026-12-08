@@ -234,7 +234,12 @@ describe('each hook returns its own group of fields (#768)', () => {
     expect(keys('mixer')).toEqual(['masterVolume', 'trackStates']);
     expect(keys('reorder')).toEqual(['trackDragPreview']);
     expect(keys('annotations')).toEqual(['annotations']);
-    expect(keys('annotationOptions')).toEqual(['continuousPlay', 'editable', 'linkEndpoints']);
+    expect(keys('annotationOptions')).toEqual([
+      'continuousPlay',
+      'editable',
+      'linkEndpoints',
+      'shortcuts',
+    ]);
     expect(keys('loop')).toEqual(['isLoopEnabled', 'loopEnd', 'loopStart']);
     expect(keys('selectedTrack')).toEqual(['selectedTrackId']);
     expect(keys('undo')).toEqual(['canRedo', 'canUndo']);
@@ -410,6 +415,7 @@ describe('an action re-renders only the readers of the group it changes (#768)',
     ]);
     expect(values.annotationOptions).toEqual({
       editable: true,
+      shortcuts: null,
       linkEndpoints: true,
       continuousPlay: true,
     });

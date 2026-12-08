@@ -14,6 +14,7 @@ import { createContext, use } from 'react';
 import type {
   ClipTrack,
   AnnotationData,
+  AnnotationShortcutMap,
   AnnotationStore,
   DecidedPanLaw,
 } from '@waveform-playlist/core';
@@ -155,6 +156,8 @@ export interface AnnotationOptionsContextValue {
   editable: boolean;
   linkEndpoints: boolean;
   continuousPlay: boolean;
+  /** The `annotationList.shortcuts` remap of the lane's and the list's keys; `null` for the defaults. */
+  shortcuts: AnnotationShortcutMap | null;
 }
 
 /**
@@ -595,6 +598,18 @@ export const TrimPreviewPeaksContext = slot<TrimPreviewPeaksValue>();
  * `ClipInteractionProvider`'s track reorder write it.
  */
 export const DragGuardContext = slot<DragGuard>();
+/**
+ * INTERNAL (#723; not exported from the package): where the annotation
+ * widgets' Tab stop goes when nothing is selected: the annotation selected
+ * last, or the one focus moved to when the focused annotation was removed.
+ * Both providers own it, so the lane and the list (and one mounted later)
+ * agree, as dawcore's track does.
+ */
+export interface AnnotationTabStopContextValue {
+  lastId: string | null;
+  setLastId: (id: string | null) => void;
+}
+export const AnnotationTabStopContext = slot<AnnotationTabStopContextValue>();
 /** INTERNAL (#726): see {@link PlaybackPhaseContextValue}. Both providers serve it. */
 export const PlaybackPhaseContext = slot<PlaybackPhaseContextValue>();
 /** INTERNAL (#812): see {@link RecordingTrackContextValue}. */
@@ -780,16 +795,6 @@ export const useMediaElementTrack = () =>
   useSlot(MediaElementTrackContext, 'useMediaElementTrack', MEDIA_ELEMENT);
 
 /**
- * INTERNAL (not exported from the package): throws under
- * MediaElementProvider, in the name of a hook that reads only shared
- * contexts but is not meant to run there. `usePlaybackShortcuts()` listens on
- * the window; what keys do for the single-track player is not decided yet.
- */
-export const useWebAudioProviderOnly = (hookName: string): void => {
-  useSlot(EditorControlsContext, hookName, WEB_AUDIO);
-};
-
-/**
  * INTERNAL (not exported from the package): the end of the loaded audio
  * under either provider (`useTimeline().duration` or
  * `useMediaElementTrack().duration`), 0 with no provider above. Where Fast
@@ -801,6 +806,19 @@ export const useAudioEnd = (): number => {
   if (timeline && timeline !== BLOCKED) return timeline.duration;
   if (track && track !== BLOCKED) return track.duration;
   return 0;
+};
+
+/**
+ * INTERNAL (not exported from the package): how far an annotation's end may
+ * be moved, in seconds, under either provider: the end of the player's audio
+ * under `MediaElementProvider`, no end under `WebAudioProvider` (the
+ * multitrack timeline has none, #851) or outside a provider. The roots' edge
+ * drag and both annotation widgets' keys read it.
+ */
+export const useAnnotationEdgeEnd = (): number => {
+  const track = use(MediaElementTrackContext);
+  if (track && track !== BLOCKED) return track.duration;
+  return Infinity;
 };
 
 /**
@@ -833,3 +851,12 @@ export const useTrimPreviewOptional = () => orNull(use(TrimPreviewContext));
 export const useTrimPreviewPeaksOptional = () => orNull(use(TrimPreviewPeaksContext));
 /** The provider's drag guard; null outside a `WebAudioProvider`. */
 export const useDragGuardOptional = () => orNull(use(DragGuardContext));
+/**
+ * INTERNAL (not exported from the package): the editing actions, or `null`
+ * under the MediaElement provider and outside a provider. For
+ * `<KeyboardShortcuts>`, whose playback keys work under both providers and
+ * whose splitting and undo keys need the multitrack editor.
+ */
+export const useEditorControlsOptional = () => orNull(use(EditorControlsContext));
+/** INTERNAL: the Tab stop memory of the provider, or `null` outside one. */
+export const useAnnotationTabStopOptional = () => orNull(use(AnnotationTabStopContext));

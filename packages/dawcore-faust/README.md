@@ -14,7 +14,7 @@ npm install @dawcore/faust
 
 That's the only install — `@shren/faust2wam` (the compiler) is a regular dependency of this package, so your package manager pulls it in automatically.
 
-`@dawcore/components` declares this package as an *optional* peer dependency, so add it to your own dependencies (as above, alongside `@dawcore/wam`) to enable `addFaustEffect` on `<daw-editor>` and `<daw-track>`.
+`@dawcore/components` declares this package as an _optional_ peer dependency, so add it to your own dependencies (as above, alongside `@dawcore/wam`) to enable `addFaustEffect` on `<daw-editor>` and `<daw-track>`.
 
 ## Using with `@dawcore/components`
 

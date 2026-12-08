@@ -1,6 +1,6 @@
 ---
 sidebar_position: 4
-description: "Apply fade-in and fade-out effects with linear, logarithmic, exponential, and S-curve types"
+description: 'Apply fade-in and fade-out effects with linear, logarithmic, exponential, and S-curve types'
 ---
 
 # Fades
@@ -120,7 +120,7 @@ import {
   </WaveformTracks>
   <WaveformSelection />
   <WaveformPlayhead />
-</WaveformRoot>
+</WaveformRoot>;
 ```
 
 See [Composing the View](/docs/react/guides/composing-the-view).
@@ -134,7 +134,7 @@ interface Fade {
   /** Duration of the fade in seconds */
   duration: number;
   /** Type of fade curve (default: 'linear') */
-  type?: FadeType;   // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'
+  type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'
 }
 ```
 
@@ -146,12 +146,12 @@ Playback that starts inside a fade (a seek, a loop) continues it from where it h
 
 ## Fade Type Comparison
 
-| Type | Fade In | Fade Out | Use Case |
-|------|---------|----------|----------|
-| `linear` | Good | Good | General purpose |
-| `logarithmic` | Acceptable | Excellent | Music endings, natural decay |
-| `exponential` | Excellent | Acceptable | Dramatic intros, builds |
-| `sCurve` | Excellent | Excellent | Crossfades, seamless edits |
+| Type          | Fade In    | Fade Out   | Use Case                     |
+| ------------- | ---------- | ---------- | ---------------------------- |
+| `linear`      | Good       | Good       | General purpose              |
+| `logarithmic` | Acceptable | Excellent  | Music endings, natural decay |
+| `exponential` | Excellent  | Acceptable | Dramatic intros, builds      |
+| `sCurve`      | Excellent  | Excellent  | Crossfades, seamless edits   |
 
 ## Advanced Usage
 
@@ -193,20 +193,20 @@ const arrangement = useCreateArrangement(() => [
   audioTrack({
     src: '/audio/intro.mp3',
     name: 'Intro',
-    fadeIn: { duration: 3, type: 'exponential' },   // Dramatic build
-    fadeOut: { duration: 1, type: 'sCurve' },       // Smooth transition
+    fadeIn: { duration: 3, type: 'exponential' }, // Dramatic build
+    fadeOut: { duration: 1, type: 'sCurve' }, // Smooth transition
   }),
   audioTrack({
     src: '/audio/main.mp3',
     name: 'Main Section',
-    fadeIn: { duration: 0.5, type: 'sCurve' },      // Quick smooth fade in
-    fadeOut: { duration: 4, type: 'logarithmic' },  // Natural fade out
+    fadeIn: { duration: 0.5, type: 'sCurve' }, // Quick smooth fade in
+    fadeOut: { duration: 4, type: 'logarithmic' }, // Natural fade out
   }),
   audioTrack({
     src: '/audio/outro.mp3',
     name: 'Outro',
     fadeIn: { duration: 1, type: 'linear' },
-    fadeOut: { duration: 5, type: 'logarithmic' },  // Long natural ending
+    fadeOut: { duration: 5, type: 'logarithmic' }, // Long natural ending
   }),
 ]);
 ```
@@ -235,13 +235,13 @@ You can apply just a fade in or just a fade out:
 
 ## Common Fade Durations
 
-| Context | Recommended Duration |
-|---------|---------------------|
-| Quick transition | 0.25 - 0.5 seconds |
-| Standard fade | 1 - 2 seconds |
-| Smooth transition | 2 - 4 seconds |
-| Dramatic fade out | 4 - 8 seconds |
-| Ambient/slow music | 8+ seconds |
+| Context            | Recommended Duration |
+| ------------------ | -------------------- |
+| Quick transition   | 0.25 - 0.5 seconds   |
+| Standard fade      | 1 - 2 seconds        |
+| Smooth transition  | 2 - 4 seconds        |
+| Dramatic fade out  | 4 - 8 seconds        |
+| Ambient/slow music | 8+ seconds           |
 
 ## Choosing the Right Fade Type
 

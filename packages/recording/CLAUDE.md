@@ -15,9 +15,9 @@ Recording uses the global shared AudioContext from `@waveform-playlist/playout` 
 **Pattern:** Each recording hook creates its own `MediaStreamSource` from the global shared context and connects it to an AudioWorklet node (not Tone.js `Meter`).
 
 ```typescript
-const context = getGlobalContext();  // shared Tone.js context from playout
+const context = getGlobalContext(); // shared Tone.js context from playout
 const source = context.createMediaStreamSource(stream);
-source.connect(workletNode);  // AudioWorklet-based metering/recording
+source.connect(workletNode); // AudioWorklet-based metering/recording
 ```
 
 **Why:** Firefox throws "Can't connect nodes from different AudioContexts" when source and destination nodes are created from different context instances. Both `useRecording` and `useMicrophoneLevel` create their own source from `getGlobalContext()` to ensure the source and connected worklet share the exact same context.
@@ -29,6 +29,7 @@ source.connect(workletNode);  // AudioWorklet-based metering/recording
 **Critical Note:** `console.log()` in AudioWorklet **DOES NOT** appear in browser console!
 
 **Solutions:**
+
 1. Send debug data via `postMessage()` to main thread
 2. Update React state/UI to display values
 3. Use live waveform visualization
@@ -59,6 +60,7 @@ Users can override via `audioConstraints` parameter.
 **Implementation:** `useMicrophoneLevel` uses the `meter-processor` AudioWorklet from `@waveform-playlist/worklets` for sample-accurate peak and RMS measurement. Every audio sample is measured — no transient is missed between animation frames.
 
 **dB to 0-1 Conversion:**
+
 ```typescript
 // Worklet posts raw gain values (0-1+)
 // Hook converts via: gain → dB (20*log10) → normalized (dBToNormalized)
@@ -120,6 +122,7 @@ const normalized = gainToNormalized(rawPeak);
 Clips on a track do not overlap, and the arrangement refuses a track whose clips do: dawcore reports a refused take as `daw-recording-error` (`Recording completed but the take could not be saved on track …`), React through `takeNotSaved` in `error`.
 
 **Latency compensation:** Two sources of delay between worklet capture and audible playback:
+
 1. `getGlobalContext().lookAhead` (~100ms) — Tone.js Transport schedules audio ahead of real time
 2. `getGlobalAudioContext().outputLatency` — hardware DAC delay before audio reaches speakers
 
@@ -195,7 +198,7 @@ Three things end a take: the app's `stopRecording()`, the microphone track's `en
 ## Hook Test Setup
 
 - `vitest.config.ts` sets `environment: 'jsdom'`. Tests use `@testing-library/react` `renderHook` + `act`.
-- Mock `getGlobalContext` (Tone playout) via getter form (`getGlobalContext: () => mockContext`) so `beforeEach` can mutate the underlying mock — `vi.mock` factories run at module-load time and capture *bindings*, not values.
+- Mock `getGlobalContext` (Tone playout) via getter form (`getGlobalContext: () => mockContext`) so `beforeEach` can mutate the underlying mock — `vi.mock` factories run at module-load time and capture _bindings_, not values.
 - Mock `concatenateAudioData` with a real concatenation (not `Float32Array(0)`) so `createAudioBuffer.length` reflects pushed chunks. Without this, late-sample assertions can't distinguish "ack fired" from "ack fired AND samples reached the buffer."
 
 ## Drain Event-Loop Queue After Stop Ack
@@ -204,4 +207,4 @@ After `await Promise.race([stopAck, timeout])` resolves, drain the event-loop qu
 
 ## Freeze Duration rAF at Top of `stopRecording`
 
-The live preview's *width* is `progress.duration * sampleRate`, written by the duration rAF tick. If the tick keeps running through the stop handshake/drain, the preview container keeps growing while peaks are skipped → empty peaks rendered into an ever-widening container. At the top of `stopRecording`: `isStoppingRef.current = true` + `cancelAnimationFrame(animationFrameRef.current)`. The tick checks `isStoppingRef` (and, separately, `isPausedRef`) and returns without rescheduling.
+The live preview's _width_ is `progress.duration * sampleRate`, written by the duration rAF tick. If the tick keeps running through the stop handshake/drain, the preview container keeps growing while peaks are skipped → empty peaks rendered into an ever-widening container. At the top of `stopRecording`: `isStoppingRef.current = true` + `cancelAnimationFrame(animationFrameRef.current)`. The tick checks `isStoppingRef` (and, separately, `isPausedRef`) and returns without rescheduling.

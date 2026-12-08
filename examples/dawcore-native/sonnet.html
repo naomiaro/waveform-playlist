@@ -32,7 +32,7 @@
   <script type="module">import '@dawcore/components';</script>
 
   <daw-editor id="editor" samples-per-pixel="1024" wave-height="100" timescale>
-    <daw-annotation-track id="sonnet" name="Sonnet 1" editable link-endpoints keyboard-controls box-label="id">
+    <daw-annotation-track id="sonnet" name="Sonnet 1" editable link-endpoints box-label="id">
     </daw-annotation-track>
     <daw-track src="/media/audio/sonnet.mp3" name="Sonnet 1"></daw-track>
   </daw-editor>
@@ -47,8 +47,9 @@
 
   <p class="hint">
     Recreates the classic React annotations example: aeneas ids in the bars,
-    full lines in the list. Arrows navigate, Enter plays a line, [ ] / { }
-    nudge boundaries, Escape deselects. Text is editable in the list.
+    full lines in the list. With focus in the lane or the list, arrows navigate,
+    Enter plays a line, [ ] / { } nudge boundaries, Escape deselects. F2 on a list
+    row edits its text.
   </p>
 
   <script type="module">

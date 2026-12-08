@@ -1,6 +1,6 @@
 ---
 sidebar_position: 7
-description: "Record audio with AudioWorklet processing, live waveform preview, and VU metering"
+description: 'Record audio with AudioWorklet processing, live waveform preview, and VU metering'
 ---
 
 # Recording
@@ -18,15 +18,8 @@ npm install @waveform-playlist/recording
 ## Basic Recording
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser';
-import {
-  useRecording,
-  useMicrophoneAccess,
-} from '@waveform-playlist/recording';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import { useRecording, useMicrophoneAccess } from '@waveform-playlist/recording';
 
 function RecordButton() {
   const { requestAccess, stream } = useMicrophoneAccess();
@@ -47,9 +40,7 @@ function RecordButton() {
   };
 
   return (
-    <button onClick={handleRecord}>
-      {isRecording ? 'Stop Recording' : 'Start Recording'}
-    </button>
+    <button onClick={handleRecord}>{isRecording ? 'Stop Recording' : 'Start Recording'}</button>
   );
 }
 
@@ -76,13 +67,7 @@ Request and manage microphone permissions:
 import { useMicrophoneAccess } from '@waveform-playlist/recording';
 
 function MicrophoneSetup() {
-  const {
-    stream,
-    isLoading,
-    error,
-    requestAccess,
-    stopStream,
-  } = useMicrophoneAccess();
+  const { stream, isLoading, error, requestAccess, stopStream } = useMicrophoneAccess();
 
   if (isLoading) {
     return <div>Requesting microphone access...</div>;
@@ -123,21 +108,21 @@ const { requestAccess } = useMicrophoneAccess();
 
 // Pass audio constraints when requesting access:
 await requestAccess(undefined, {
-  echoCancellation: false,     // Preserve raw audio
-  noiseSuppression: false,     // No processing
-  autoGainControl: false,      // Manual gain control
-  sampleRate: 48000,           // Higher sample rate
+  echoCancellation: false, // Preserve raw audio
+  noiseSuppression: false, // No processing
+  autoGainControl: false, // Manual gain control
+  sampleRate: 48000, // Higher sample rate
 });
 ```
 
 Default constraints optimize for recording quality:
 
-| Constraint | Default | Purpose |
-|------------|---------|---------|
-| `echoCancellation` | `false` | Preserve raw audio |
+| Constraint         | Default | Purpose                 |
+| ------------------ | ------- | ----------------------- |
+| `echoCancellation` | `false` | Preserve raw audio      |
 | `noiseSuppression` | `false` | No processing artifacts |
-| `autoGainControl` | `false` | Consistent levels |
-| `latency` | `0` | Low latency monitoring |
+| `autoGainControl`  | `false` | Consistent levels       |
+| `latency`          | `0`     | Low latency monitoring  |
 
 ### Choosing a Microphone
 
@@ -153,15 +138,8 @@ What the browsers did in our runs (headless Chromium, Firefox and WebKit, Safari
 A picker shows `selectedDevice` only when `devices` holds it: React gives a `<select>` whose value matches no option its first enabled option, which would name another microphone. That happens when a list read fails, and for a moment after a first grant, before the list is read again.
 
 ```tsx
-const {
-  devices,
-  hasLabels,
-  stream,
-  selectedDevice,
-  isRecording,
-  requestMicAccess,
-  changeDevice,
-} = useIntegratedRecording(arrangement, selectedTrackId);
+const { devices, hasLabels, stream, selectedDevice, isRecording, requestMicAccess, changeDevice } =
+  useIntegratedRecording(arrangement, selectedTrackId);
 
 // Before a first grant the browser names no device: open the default one.
 // Once the devices are named, choosing one opens only that microphone.
@@ -241,9 +219,7 @@ function RecordingControls() {
         </>
       )}
 
-      {audioBuffer && (
-        <p>Recorded {audioBuffer.duration.toFixed(1)}s of audio</p>
-      )}
+      {audioBuffer && <p>Recorded {audioBuffer.duration.toFixed(1)}s of audio</p>}
     </div>
   );
 }
@@ -284,7 +260,9 @@ useEffect(() => {
 const { error, audioBuffer } = useRecording(stream);
 
 // error.message === 'Microphone disconnected during recording'
-{error && <p style={{ color: 'red' }}>{error.message}</p>}
+{
+  error && <p style={{ color: 'red' }}>{error.message}</p>;
+}
 ```
 
 `useIntegratedRecording` adds that take to the track it was started on, as `stopRecording()` does.
@@ -319,12 +297,7 @@ import { useRecording, useMicrophoneAccess } from '@waveform-playlist/recording'
 
 function RecordingWithDataAccess() {
   const { stream } = useMicrophoneAccess();
-  const {
-    isRecording,
-    audioBuffer,
-    startRecording,
-    stopRecording,
-  } = useRecording(stream);
+  const { isRecording, audioBuffer, startRecording, stopRecording } = useRecording(stream);
 
   const handleStopAndProcess = async () => {
     // Option 1: Await stopRecording() directly
@@ -358,10 +331,9 @@ The `AudioBuffer` provides access to raw PCM sample data via `getChannelData()`:
 ```tsx
 function processRecordedAudio(audioBuffer: AudioBuffer) {
   // Get raw PCM samples for each channel
-  const leftChannel = audioBuffer.getChannelData(0);   // Float32Array
-  const rightChannel = audioBuffer.numberOfChannels > 1
-    ? audioBuffer.getChannelData(1)
-    : leftChannel;
+  const leftChannel = audioBuffer.getChannelData(0); // Float32Array
+  const rightChannel =
+    audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : leftChannel;
 
   console.log('Samples:', leftChannel.length);
   console.log('Sample rate:', audioBuffer.sampleRate);
@@ -386,7 +358,7 @@ function toInt16PCM(floatData: Float32Array): Int16Array {
   for (let i = 0; i < floatData.length; i++) {
     // Clamp and convert float [-1, 1] to int16 [-32768, 32767]
     const s = Math.max(-1, Math.min(1, floatData[i]));
-    int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
   }
   return int16;
 }
@@ -506,14 +478,8 @@ import { useIntegratedRecording } from '@waveform-playlist/recording';
 function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null }) {
   const arrangement = useArrangement();
 
-  const {
-    isRecording,
-    startRecording,
-    stopRecording,
-    requestMicAccess,
-    stream,
-    error,
-  } = useIntegratedRecording(arrangement, selectedTrackId);
+  const { isRecording, startRecording, stopRecording, requestMicAccess, stream, error } =
+    useIntegratedRecording(arrangement, selectedTrackId);
 
   const handleRecord = async () => {
     if (!stream) {
@@ -546,14 +512,14 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 
 `startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Each message starts with `Cannot start recording: ` and names the track:
 
-| Case | Message |
-|---|---|
-| No track selected | `Cannot start recording: no track selected. Select or create a track first.` |
-| The arrangement has no track of the selected id | `Cannot start recording: the selected track "<id>" is not in the arrangement. Add it with arrangement.addTrack() first.` |
-| A MIDI track | `Cannot start recording: "<name>" is a MIDI track. Select or create an audio track first.` |
-| The track holds a clip still loading | `Cannot start recording: "<name>" holds a clip whose audio is still loading ("<clip id>"). Start the take once it has loaded.` |
-| A clip of the track failed to load | `Cannot start recording: the audio of clip "<clip id>" on "<name>" could not be loaded (<reason>). Retry it with arrangement.retry(), or remove the clip.` |
-| A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.` |
+| Case                                              | Message                                                                                                                                                    |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No track selected                                 | `Cannot start recording: no track selected. Select or create a track first.`                                                                               |
+| The arrangement has no track of the selected id   | `Cannot start recording: the selected track "<id>" is not in the arrangement. Add it with arrangement.addTrack() first.`                                   |
+| A MIDI track                                      | `Cannot start recording: "<name>" is a MIDI track. Select or create an audio track first.`                                                                 |
+| The track holds a clip still loading              | `Cannot start recording: "<name>" holds a clip whose audio is still loading ("<clip id>"). Start the take once it has loaded.`                             |
+| A clip of the track failed to load                | `Cannot start recording: the audio of clip "<clip id>" on "<name>" could not be loaded (<reason>). Retry it with arrangement.retry(), or remove the clip.` |
+| A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.`                                         |
 
 At the end of a take, a track that was removed meanwhile gives `Recording completed but track "<id>" no longer exists. The recorded audio could not be saved.`, and a track the arrangement refuses the take on gives `Recording completed but the take could not be saved on track "<id>": <reason>` (with the arrangement's error as `cause`). Both are logged as console warnings and set `error`; the take is not kept.
 
@@ -578,12 +544,12 @@ const recording = useIntegratedRecording(arrangement, selectedTrackId, {
 
 **Semantics:**
 
-| Value | Behaviour |
-|-------|-----------|
-| Omitted | Auto-computed value (`outputLatency` + Tone.js `lookAhead`) |
-| `0` | Compensation disabled — clip starts at the recorded sample |
-| Positive number | Absolute replacement for the auto-computed value (seconds) |
-| Negative or non-finite | Treated as `0` (no compensation) |
+| Value                  | Behaviour                                                   |
+| ---------------------- | ----------------------------------------------------------- |
+| Omitted                | Auto-computed value (`outputLatency` + Tone.js `lookAhead`) |
+| `0`                    | Compensation disabled — clip starts at the recorded sample  |
+| Positive number        | Absolute replacement for the auto-computed value (seconds)  |
+| Negative or non-finite | Treated as `0` (no compensation)                            |
 
 `latencyOffset` is an **absolute replacement**, not an additive offset. Setting it to `0.023` always skips exactly 23 ms of captured audio, regardless of the hardware's `outputLatency`.
 
@@ -681,10 +647,7 @@ function RecordingWithExport() {
   return (
     <WebAudioProvider arrangement={arrangement}>
       {/* Recording controls... */}
-      <ExportWavButton
-        label="Download Recording"
-        filename="my-recording"
-      />
+      <ExportWavButton label="Download Recording" filename="my-recording" />
       <Waveform />
     </WebAudioProvider>
   );
@@ -733,13 +696,13 @@ The AudioWorklet runs in a separate thread to ensure smooth recording without bl
 
 When exporting recordings, you can choose:
 
-| Option | Description |
-|--------|-------------|
-| no `trackId` | Export all audible tracks as a mixdown (two channels when any audible track is stereo, else one) |
-| `trackId: id` | Export that track alone as a stem (its mute and the other tracks' solo are ignored) |
-| `bitDepth: 16` | Standard CD quality (16-bit PCM) |
-| `bitDepth: 32` | High resolution (32-bit float) |
-| `effectsFunction`, `createOfflineTrackEffects` | Include the master and track effects; fades are always included |
+| Option                                         | Description                                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| no `trackId`                                   | Export all audible tracks as a mixdown (two channels when any audible track is stereo, else one) |
+| `trackId: id`                                  | Export that track alone as a stem (its mute and the other tracks' solo are ignored)              |
+| `bitDepth: 16`                                 | Standard CD quality (16-bit PCM)                                                                 |
+| `bitDepth: 32`                                 | High resolution (32-bit float)                                                                   |
+| `effectsFunction`, `createOfflineTrackEffects` | Include the master and track effects; fades are always included                                  |
 
 ## Complete Example
 
@@ -822,9 +785,7 @@ function RecordingControls({
         )}
       </button>
       <button onClick={onAddTrack}>+ Add Track</button>
-      {stream && (
-        <SegmentedVUMeter meter={meter} />
-      )}
+      {stream && <SegmentedVUMeter meter={meter} />}
       {error && <span role="alert">{error.message}</span>}
     </div>
   );
@@ -872,6 +833,7 @@ Recording uses [AudioWorklets](https://developer.mozilla.org/en-US/docs/Web/API/
 ### How It Works
 
 The `@waveform-playlist/worklets` package (auto-installed with `@waveform-playlist/recording`) includes pre-built worklet files at:
+
 ```
 node_modules/@waveform-playlist/worklets/dist/worklet/recording-processor.worklet.js
 node_modules/@waveform-playlist/worklets/dist/worklet/meter-processor.worklet.js
@@ -961,16 +923,17 @@ If you genuinely need a native `AudioContext`, own it yourself via the web-compo
 ## Browser Compatibility
 
 Recording requires:
+
 - `getUserMedia` API for microphone access
 - `AudioWorklet` API for sample-accurate recording
 - Secure context (HTTPS or localhost)
 
-| Browser | Support |
-|---------|---------|
-| Chrome | Full support (66+) |
+| Browser | Support            |
+| ------- | ------------------ |
+| Chrome  | Full support (66+) |
 | Firefox | Full support (76+) |
-| Safari | Safari 14.1+ |
-| Edge | Full support (79+) |
+| Safari  | Safari 14.1+       |
+| Edge    | Full support (79+) |
 
 ## Next Steps
 

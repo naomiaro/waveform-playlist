@@ -326,6 +326,25 @@ describe('TrackAnnotations: ids and the judgement', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('node reuse: the Tab stop memory stays on the id the final list still holds, as the selection does', () => {
+    const n1 = ann('a', 0, 1, 'A');
+    const n2 = ann('b', 2, 3, 'B');
+    const n3 = ann('c', 4, 5, 'C');
+    const { owner } = track(n1, n2, n3);
+    owner.selectedId = 'b';
+    owner.selectedId = null;
+    expect(owner.lastSelectedId).toBe('b');
+    n1.id = 'b';
+    owner.request(n1, { start: 1, end: 2 });
+    n2.id = 'c';
+    owner.request(n2, { end: 4 });
+    owner.request(n2, { start: 3 });
+    n3.remove();
+    expect(ids(owner)).toEqual(['b', 'c']);
+    // renamed {a→b, b→c}: 'b' is still listed, so the memory keeps it.
+    expect(owner.lastSelectedId).toBe('b');
+  });
+
   it('a refused re-key warns at the judgement and succeeds once the id is free', () => {
     useTimers();
     const a = ann('a', 0, 1);

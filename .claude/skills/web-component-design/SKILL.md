@@ -100,6 +100,8 @@ For each state an element can be in (pending, live, detached, the container swap
 
 ## Moves
 
+- **A framework's node reuse and an app's id swap reach a track as the same change: renames between live elements.** In a node reuse the id is the annotation (it moved to another node with its times and text); in a swap the element is (the ids moved, the times stayed). A rule for what follows a rename (the selection, the Tab stop memory) gets one of the two wrong; whatever it is, every value that follows renames on that track uses the same rule, so they never disagree (#1172 holds the choice between the editors).
+
 - **`connectedMoveCallback` must announce the new place.** With it defined, `Node.moveBefore()` runs it instead of disconnect + connect. If the container learns of children from their connected events (and of removals from a MutationObserver, which still sees the move), an empty hook makes a move into another parent, or back into the container, invisible. Share one `_announceConnected()` between both callbacks:
 
   ```ts

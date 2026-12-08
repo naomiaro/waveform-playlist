@@ -69,6 +69,7 @@ For details on `createSpectrogramWorkerPool`, generation-based abort, lazy per-b
 **Why:** The virtualizer only mounts chunks within the 1.5× buffer. A binary split with a 1.5× buffer classifies ALL mounted chunks as "visible", making phase 1 FFT cover 5-6 chunks (~4.5s) instead of 2 viewport chunks (~1.5s).
 
 **Tiers:**
+
 - **Phase 1a (viewport):** Chunks intersecting exact scroll viewport — fast first paint (~1.5s cold, ~80ms cached)
 - **Phase 1b (buffer):** Chunks in 1.5× overscan but outside viewport — prevents black chunks on scroll
 - **Phase 2 (remaining):** Off-screen chunks via `requestIdleCallback` background batches

@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-description: "React component API reference for the waveform view (roots, parts, ready-made compositions), buttons, controls, and playhead components"
+description: 'React component API reference for the waveform view (roots, parts, ready-made compositions), buttons, controls, and playhead components'
 ---
 
 # Components
@@ -22,11 +22,11 @@ import {
 
 The controls on this page read the nearest playlist provider. They are exports of `@waveform-playlist/browser` (`ExportWavButton` of `@waveform-playlist/browser/tone`), except the three annotation checkboxes and `DownloadAnnotationsButton`, which are exports of `@waveform-playlist/annotations`.
 
-| Works under | Components |
-| --- | --- |
-| Either provider | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (it draws nothing without `<AnnotationProvider>`), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
-| `MediaElementProvider` only | `PlaybackRateSelect` |
-| `WebAudioProvider` only | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `KeyboardShortcuts`, `ExportWavButton`, and, among the children of `<WaveformTrackControls>`, `DefaultTrackControls` and the [track control pieces](#track-controls) |
+| Works under                 | Components                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Either provider             | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (it draws nothing without `<AnnotationProvider>`), `KeyboardShortcuts` (its `clipSplitting` and `undo` act under `WebAudioProvider` only), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
+| `MediaElementProvider` only | `PlaybackRateSelect`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `WebAudioProvider` only     | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `ExportWavButton`, and, among the children of `<WaveformTrackControls>`, `DefaultTrackControls` and the [track control pieces](#track-controls)                                                                                                                                                                                                                                                                                            |
 
 A control under a provider that does not serve it throws when it renders, also when a provider of the right kind is further out. The message names the hook and both providers, for example: "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
 
@@ -87,19 +87,19 @@ It renders this composition:
 
 The two annotation components draw nothing while the playlist has no annotations.
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `className` | `string` | - | Class of the view's outermost element |
+| Prop        | Type     | Default | Description                           |
+| ----------- | -------- | ------- | ------------------------------------- |
+| `className` | `string` | -       | Class of the view's outermost element |
 
 What the view is made of is not an option of `Waveform`. To leave a part out, give a part an option (a label for the annotation boxes, a height or action buttons for the annotation list), set the width of the controls column or add your own element, write the composition yourself with `WaveformRoot`.
 
 Whether clips can be dragged and trimmed, and whether their trim handles are widened for touch, is not a prop either. Wrap the view in `ClipInteractionProvider`, or, with your own `DragDropProvider`, in `ClipInteractionOptions`:
 
-| `ClipInteractionOptions` prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `enabled` | `boolean` | inherited, `false` at the top | Clips below can be dragged and trimmed |
-| `touchOptimized` | `boolean` | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px |
-| `snap` | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)) |
+| `ClipInteractionOptions` prop | Type                     | Default                       | Description                                                                                                                                       |
+| ----------------------------- | ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                     | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed                                                                                                            |
+| `touchOptimized`              | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px                                                                                                  |
+| `snap`                        | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)) |
 
 See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionoptions).
 
@@ -136,9 +136,9 @@ It renders this composition:
 <AnnotationList />
 ```
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `className` | `string` | - | Class of the view's outermost element |
+| Prop        | Type     | Default | Description                           |
+| ----------- | -------- | ------- | ------------------------------------- |
+| `className` | `string` | -       | Class of the view's outermost element |
 
 Whether annotations can be edited and whether a dragged edge takes its neighbour along are options of the provider (`annotationList`, [`useAnnotationOptions()`](/docs/react/api/hooks#useannotationoptions)), not props of the view.
 
@@ -148,34 +148,34 @@ The frame of the view: the scrolling area, the timescale strip above it and the 
 
 `WaveformRoot` needs `WebAudioProvider`; `MediaElementWaveformRoot` needs `MediaElementProvider`. Each throws under the other provider.
 
-| Prop | Type | Description |
-|------|------|-------------|
-| `className` | `string` | Class of the view's outermost element |
-| `children` | `ReactNode` | The parts, and anything else to draw over the tracks |
+| Prop        | Type        | Description                                          |
+| ----------- | ----------- | ---------------------------------------------------- |
+| `className` | `string`    | Class of the view's outermost element                |
+| `children`  | `ReactNode` | The parts, and anything else to draw over the tracks |
 
 A press on the tracks area starts the selection drag; under `WaveformRoot` it also selects the track under the pointer.
 
 ### Parts
 
-| Part | Draws | Props | Provider |
-| --- | --- | --- | --- |
-| `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `labelCharWidth`, `height` | either |
-| `WaveformLoopRegion` | the draggable loop region, in the same strip; nothing while looping is off | none | `WebAudioProvider` |
-| `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width`; children: the control panel of one track | `WebAudioProvider` |
-| `WaveformTracks` | the track rows with their clips | `gainScaled`; children: the three parts below | either |
-| `WaveformClipHeaders` | a header on every clip | none | either |
-| `WaveformFades` | each clip's fade-in and fade-out curves | none | either |
-| `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WebAudioProvider` |
-| `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` | either |
-| `WaveformSelection` | the highlighted selection; nothing for a collapsed selection | none | either |
-| `WaveformPlayhead` | the playhead | `renderPlayhead` | either |
+| Part                       | Draws                                                                      | Props                                             | Provider           |
+| -------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------- | ------------------ |
+| `WaveformTimescale`        | the time ruler, in a strip above the tracks                                | `renderTick`, `labelCharWidth`, `height`          | either             |
+| `WaveformLoopRegion`       | the draggable loop region, in the same strip; nothing while looping is off | none                                              | `WebAudioProvider` |
+| `WaveformTrackControls`    | the column of track controls, left of the scrolling area                   | `width`; children: the control panel of one track | `WebAudioProvider` |
+| `WaveformTracks`           | the track rows with their clips                                            | `gainScaled`; children: the three parts below     | either             |
+| `WaveformClipHeaders`      | a header on every clip                                                     | none                                              | either             |
+| `WaveformFades`            | each clip's fade-in and fade-out curves                                    | none                                              | either             |
+| `WaveformRecordingPreview` | the take being recorded, in its track                                      | `recordingState`                                  | `WebAudioProvider` |
+| `WaveformAnnotationBoxes`  | the row of annotation boxes, with the drag of their edges and their keys   | `getLabel`, `height`, `aria-label`                | either             |
+| `WaveformSelection`        | the highlighted selection; nothing for a collapsed selection               | none                                              | either             |
+| `WaveformPlayhead`         | the playhead                                                               | `renderPlayhead`                                  | either             |
 
 #### WaveformTimescale
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `renderTick` | `(label: string, pixelPosition: number) => ReactNode` | - | Custom tick label. `label` is already formatted for the scale mode: `m:ss` (`h:mm:ss` from an hour, decimals when the minor step has a fraction) in the temporal scale, the bar number or `bar.beat` in beats mode. Called for the labelled ticks of the visible part only. Decorative: it is drawn inside the timescale's `aria-hidden` wrapper, so it must not be focusable or interactive |
-| `height` | `number` | `30` | Height in pixels of the timescale strip. The root reads it from the element, as it reads the `width` of the controls part, so it must be on the part itself |
+| Prop         | Type                                                  | Default | Description                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------ | ----------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `renderTick` | `(label: string, pixelPosition: number) => ReactNode` | -       | Custom tick label. `label` is already formatted for the scale mode: `m:ss` (`h:mm:ss` from an hour, decimals when the minor step has a fraction) in the temporal scale, the bar number or `bar.beat` in beats mode. Called for the labelled ticks of the visible part only. Decorative: it is drawn inside the timescale's `aria-hidden` wrapper, so it must not be focusable or interactive |
+| `height`     | `number`                                              | `30`    | Height in pixels of the timescale strip. The root reads it from the element, as it reads the `width` of the controls part, so it must be on the part itself                                                                                                                                                                                                                                  |
 
 The timescale computes and draws its ticks and labels for the visible part only. Labels are spaced by the label font (0.75rem at the page's root font size), so larger text gives fewer labels. The colours are the theme's `timeColor` and, for minor ticks and labels, `timeMinorTickColor` and `timeMinorLabelColor` ([Theming](/docs/react/guides/theming)).
 
@@ -183,11 +183,11 @@ The strip exists when a root has a `WaveformTimescale` or a `WaveformLoopRegion`
 
 #### WaveformTrackControls
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `width` | `number` | `200` | Width of the controls column in pixels. The root reads it from the element, so it must be on the part itself |
-| `children` | `ReactNode` | `<DefaultTrackControls />` | The control panel of ONE track. The part renders it once per track, each copy inside that track's context, which `useTrack()` and the [pieces](#track-controls) read |
-| `untitledTrack` | `string` | `'Untitled'` | The name shown and spoken for a track whose name is empty or only whitespace, by every piece (`useTrack().name`): `Untitled`, `Mute, Untitled`. An empty word, or one of only spaces, keeps the default |
+| Prop            | Type        | Default                    | Description                                                                                                                                                                                             |
+| --------------- | ----------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `width`         | `number`    | `200`                      | Width of the controls column in pixels. The root reads it from the element, so it must be on the part itself                                                                                            |
+| `children`      | `ReactNode` | `<DefaultTrackControls />` | The control panel of ONE track. The part renders it once per track, each copy inside that track's context, which `useTrack()` and the [pieces](#track-controls) read                                    |
+| `untitledTrack` | `string`    | `'Untitled'`               | The name shown and spoken for a track whose name is empty or only whitespace, by every piece (`useTrack().name`): `Untitled`, `Mute, Untitled`. An empty word, or one of only spaces, keeps the default |
 
 ```tsx
 <WaveformTrackControls width={180}>
@@ -205,10 +205,10 @@ Under `MediaElementWaveformRoot` it draws nothing.
 
 #### WaveformTracks
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `gainScaled` | `boolean` | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height), so clips levelled with clip gain look the way they sound. Draw-time only: peaks are not regenerated |
-| `children` | `ReactNode` | - | `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`. Nothing else is rendered from here |
+| Prop         | Type        | Default | Description                                                                                                                                                                         |
+| ------------ | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gainScaled` | `boolean`   | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height), so clips levelled with clip gain look the way they sound. Draw-time only: peaks are not regenerated |
+| `children`   | `ReactNode` | -       | `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`. Nothing else is rendered from here                                                                              |
 
 `WaveformClipHeaders`, `WaveformFades` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementProvider` the header shows the track's `name` ("Track" without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
 
@@ -221,8 +221,8 @@ Under `MediaElementWaveformRoot` it draws nothing.
 
 #### WaveformRecordingPreview
 
-| Prop | Type | Description |
-|------|------|-------------|
+| Prop             | Type                     | Description                                                                                                                                      |
+| ---------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `recordingState` | `WaveformRecordingState` | The take: `isRecording`, `trackId`, `startSample`, `progress` (from `useIntegratedRecording` / `useRecording`), `bits`, optional `latencyOffset` |
 
 It only draws the take. Call [`useRecordingSession`](/docs/react/api/hooks#userecordingsession) so the provider mutes the take's track for the take (the mixer shows it muted and its `<TrackMuteButton />` is unavailable until the take ends). See the [Recording guide](/docs/react/guides/recording).
@@ -231,12 +231,15 @@ It only draws the take. Call [`useRecordingSession`](/docs/react/api/hooks#usere
 
 The row of annotation boxes, under either root. It needs the `AnnotationProvider` of `@waveform-playlist/annotations` and draws nothing without it or without annotations.
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `getLabel` | `GetAnnotationBoxLabelFn` | the annotation's id | Label of a box, from the annotation and its index. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box |
-| `height` | `number` | `32` | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`, as `<daw-annotation-track height>`) |
+| Prop         | Type                      | Default             | Description                                                                                                                                                          |
+| ------------ | ------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getLabel`   | `GetAnnotationBoxLabelFn` | the annotation's id | Label of a box, from the annotation and its index. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box |
+| `height`     | `number`                  | `32`                | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`, as `<daw-annotation-track height>`)                                                      |
+| `aria-label` | `string`                  | `'Annotations'`     | The name of the row, a listbox (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`)                                                                                            |
 
 A click on a box selects its annotation (`activeAnnotationId`) and plays it from its start; with continuous play off, playback ends where the annotation ends. The selected box has the active look. The box the playhead is in while playing (`playingAnnotationId`) has `aria-current="true"` and, when it is not the selected one, a lighter background (theme key `annotationBoxPlayingBackground`, optional).
+
+The row is a `listbox` and each box an `option` (`aria-selected`, named by its label and time range), one Tab stop. While a box has focus, the arrow keys, Home and End move the selection and focus, Enter plays the focused annotation, Escape deselects, and while `editable` is on `[` `]` `Shift+[` `Shift+]` move the selected annotation's edges. The keys are remapped with the provider's `annotationList.shortcuts`. A focused box has an outline (`Highlight` in forced-colours mode); the edge handles are not focusable. See [Keyboard](/docs/react/guides/annotations#keyboard).
 
 The part has its own `DragDropProvider` around the row and wires the drag of the edges itself. An edge can be dragged while the provider's `editable` option is on; whether it takes the edge it touches along is the provider's `linkEndpoints` option. The moves are shown as they happen and the provider's annotation store is written once, on release: the `start` and `end` of the annotations the drag touched, found by id in the store's list as it is then. A drag whose annotation is removed from the store meanwhile ends and writes nothing. Under the multitrack view an edge has no end but the limit of an annotation's times (it stops at the last time below 2^22 s): it can be dragged past the end of the audio, and the view widens to it. Under `<MediaElementWaveform />` it ends with the audio. A `DragDropProvider` of your own above the view, `ClipInteractionProvider` included, does not receive the drag of an annotation edge.
 
@@ -246,8 +249,8 @@ The border of a box that is not active is the theme's `annotationBoxBorder`. See
 
 #### WaveformPlayhead
 
-| Prop | Type | Description |
-|------|------|-------------|
+| Prop             | Type                     | Description                                              |
+| ---------------- | ------------------------ | -------------------------------------------------------- |
 | `renderPlayhead` | `RenderPlayheadFunction` | Custom playhead. See [Custom Playhead](#custom-playhead) |
 
 The playhead is shown while playing, and at rest when no range is selected.
@@ -265,17 +268,17 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
   <WebAudioProvider arrangement={arrangement}>
     <Waveform />
   </WebAudioProvider>
-</WaveformViewOptions>
+</WaveformViewOptions>;
 ```
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `waveHeight` | `number` | `80` | Height in pixels of one channel of a track |
-| `barWidth` | `number` | `1` | Width in pixels of a waveform bar |
-| `barGap` | `number` | `0` | Space in pixels between two bars |
-| `roundedBars` | `boolean` | `false` | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0 |
-| `progressBarWidth` | `number` | `barWidth + barGap`, at least 1 | Width in pixels of the playhead line |
-| `children` | `ReactNode` | - | The tree the options apply to |
+| Prop               | Type        | Default                         | Description                                                                                                           |
+| ------------------ | ----------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `waveHeight`       | `number`    | `80`                            | Height in pixels of one channel of a track                                                                            |
+| `barWidth`         | `number`    | `1`                             | Width in pixels of a waveform bar                                                                                     |
+| `barGap`           | `number`    | `0`                             | Space in pixels between two bars                                                                                      |
+| `roundedBars`      | `boolean`   | `false`                         | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0 |
+| `progressBarWidth` | `number`    | `barWidth + barGap`, at least 1 | Width in pixels of the playhead line                                                                                  |
+| `children`         | `ReactNode` | -                               | The tree the options apply to                                                                                         |
 
 The type is `WaveformViewOptionsProps`.
 
@@ -329,18 +332,20 @@ The annotation text list, under either provider. It is not a part of a root: ren
 <AnnotationList height={300} actions={annotationActions} scrollActivePosition="start" />
 ```
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `height` | `number` | - | Height of the list in pixels. Without it the list is at most 200 px high |
-| `actions` | `AnnotationAction[]` | - | Buttons shown on each row while the provider's `editable` option is on. An action is called with the annotation, its index, the annotations and `{ linkEndpoints, continuousPlay }` as the provider has them. Pass an array that keeps its identity: a new one renders every row |
-| `scrollActivePosition` | `ScrollLogicalPosition \| 'none'` | `'center'` | Where a row is put when the list scrolls to it: the selected row when the selection changes, the playing row when playback moves to it. `'none'`: the list follows neither |
-| `scrollActiveContainer` | `'nearest' \| 'all'` | `'nearest'` | Which containers scroll: only the list, or the page too |
-| `children` | `(item: RenderAnnotationItemProps) => ReactNode` | - | Draws a row in place of the default one. Called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }` (`isActive`: selected; `isPlaying`: the playhead is in it while playing). Define it outside the component or memoize it: a new function renders every row |
+| Prop                    | Type                                             | Default         | Description                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------ | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `height`                | `number`                                         | -               | Height of the list in pixels. Without it the list is at most 200 px high                                                                                                                                                                                                                                                                                             |
+| `actions`               | `AnnotationAction[]`                             | -               | Buttons shown on each row while the provider's `editable` option is on. An action is called with the annotation, its index, the annotations and `{ linkEndpoints, continuousPlay }` as the provider has them. Pass an array that keeps its identity: a new one renders every row                                                                                     |
+| `scrollActivePosition`  | `ScrollLogicalPosition \| 'none'`                | `'center'`      | Where a row is put when the list scrolls to it: the selected row when the selection changes, the playing row when playback moves to it. `'none'`: the list follows neither                                                                                                                                                                                           |
+| `scrollActiveContainer` | `'nearest' \| 'all'`                             | `'nearest'`     | Which containers scroll: only the list, or the page too                                                                                                                                                                                                                                                                                                              |
+| `children`              | `(item: RenderAnnotationItemProps) => ReactNode` | -               | Draws a row in place of the default one. Called with `{ annotation, index, isActive, isPlaying, onClick, formatTime, fieldTabIndex }` (`isActive`: selected; `isPlaying`: the playhead is in it while playing; `fieldTabIndex`: the `tabIndex` for each button or field of the row). Define it outside the component or memoize it: a new function renders every row |
+| `aria-label`            | `string`                                         | `'Annotations'` | The name of the list, a grid (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`)                                                                                                                                                                                                                                                                                              |
 
 - It draws nothing while there are no annotations.
 - It needs the `AnnotationProvider` of `@waveform-playlist/annotations`. Without it the list draws nothing, and a development build warns once in the console.
 - A click on a row selects the annotation and plays it from its start, as a click on its box does. In the default row a click in a field that is being edited, or on an action button, does not.
-- The row of the playing annotation has `aria-current="true"` (with a custom row, the `<div>` around it has) and, when it is not the selected row, a lighter look (theme key `annotationTextItemPlayingBackground`, optional).
+- The list is a `grid`, one Tab stop: each annotation is a `row` holding one `gridcell`, the element that takes focus. While a row has focus the keys of the box row work there too; F2 moves focus into the row's fields and buttons, and Escape (or Enter in a text field) back to the row; Escape cancels a field's edit, Enter keeps it. See [Keyboard](/docs/react/guides/annotations#keyboard).
+- The cell of the playing annotation's row has `aria-current="true"` (with a custom row, the cell around it has) and, when it is not the selected row, a lighter look (theme key `annotationTextItemPlayingBackground`, optional).
 - While `editable` is on, the text and the id of a default row can be edited in place. An empty id and an id another annotation has are not accepted: the field shows the stored id again.
 
 See the [Annotations guide](/docs/react/guides/annotations#annotationlist).
@@ -444,7 +449,7 @@ const GlowingPlayhead = ({ position, color = '#ff0000' }) => (
 );
 
 // Usage
-<WaveformPlayhead renderPlayhead={(props) => <GlowingPlayhead {...props} />} />
+<WaveformPlayhead renderPlayhead={(props) => <GlowingPlayhead {...props} />} />;
 ```
 
 ### Performance Tips
@@ -467,11 +472,13 @@ One button for Play and Pause. Its label names what a press does: "Play" while s
 ```
 
 **Props:**
+
 - `playLabel` (default `'Play'`): the label while stopped or paused
 - `pauseLabel` (default `'Pause'`): the label while playing
 - `className`
 
 **Behavior:**
+
 - Never unavailable, so focus stays on it after a click: Space or Enter presses it again and toggles playback
 - With a selection highlighted (and, under `WebAudioProvider`, looping off) a press plays the selection and stops at its end. If the cursor is inside the selection, it resumes from the cursor
 - Otherwise it plays from the cursor
@@ -486,6 +493,7 @@ Stops playback and returns the cursor to where the last play started.
 ```
 
 **Behavior:**
+
 - Available while playing and while paused, under both providers; unavailable (`aria-disabled="true"`) while stopped
 - After a pause, Stop returns the cursor to where the paused play started, unless the cursor was moved while paused (a click, Rewind, a skip, `seekTo`): then Stop leaves it where it was moved. The same under both providers
 
@@ -515,6 +523,7 @@ Move the cursor back or forward by `skipAmount` seconds from the current playbac
 ```
 
 **Props:**
+
 - `skipAmount` (optional): seconds to skip. Default 5
 
 ### SetLoopRegionButton
@@ -526,6 +535,7 @@ Creates a loop region from the current selection, or clears an existing loop reg
 ```
 
 **Behavior:**
+
 - Unavailable (`aria-disabled="true"`) when no selection exists and no loop region is set
 - Shows "Set Loop" when no loop region exists
 - Shows "Clear Loop" when a loop region is set
@@ -540,12 +550,14 @@ Toggles loop mode for the loop region.
 ```
 
 **Behavior:**
+
 - Shows "Loop Off" when disabled, "Loop On" when enabled
 - If no loop region exists when enabling, creates a default loop region (first 10s or 25% of duration)
 - When enabled, playback loops when the cursor enters and reaches the end of the loop region
 - Loop region is displayed in the timescale area and can be dragged to adjust
 
 **Workflow:**
+
 1. Create a selection by clicking and dragging on the waveform
 2. Click SetLoopRegionButton to create a loop region from the selection (or drag in the timescale)
 3. Click LoopButton to enable looping
@@ -564,6 +576,7 @@ Decreases samplesPerPixel for more detail.
 ```
 
 **Behavior:**
+
 - Unavailable (`aria-disabled="true"`) at minimum zoom (128 spp), and when you pass `disabled`
 
 ### ZoomOutButton
@@ -575,6 +588,7 @@ Increases samplesPerPixel for wider view.
 ```
 
 **Behavior:**
+
 - Unavailable (`aria-disabled="true"`) at maximum zoom (8192 spp), and when you pass `disabled`
 
 ---
@@ -603,10 +617,10 @@ The control sets the master volume from 0 (silent) to 1 (full), and that is what
 
 Shows the current playback position. It follows playback through the provider's animation loop, and shows the resting cursor position while stopped. It is a `timer` (`role="timer"`), which is not live: a screen reader reads the time when asked, not at every frame.
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `aria-label` | `string` | `'Audio position'` | The readout's name |
-| `className` | `string` | | A class for the element |
+| Prop         | Type     | Default            | Description             |
+| ------------ | -------- | ------------------ | ----------------------- |
+| `aria-label` | `string` | `'Audio position'` | The readout's name      |
+| `className`  | `string` |                    | A class for the element |
 
 ```tsx
 <AudioPosition />
@@ -627,10 +641,10 @@ The format is the provider's current time format (`TimeFormatSelect`, or `setTim
 <PlaybackRateSelect rates={[0.75, 1, 1.5]} />
 ```
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `rates` | `readonly number[]` | `[0.5, 0.75, 1, 1.25, 1.5, 2]` | The speeds to offer, in the order to list them |
-| `className` | `string` | - | Class for the wrapper element |
+| Prop        | Type                | Default                        | Description                                    |
+| ----------- | ------------------- | ------------------------------ | ---------------------------------------------- |
+| `rates`     | `readonly number[]` | `[0.5, 0.75, 1, 1.25, 1.5, 2]` | The speeds to offer, in the order to list them |
+| `className` | `string`            | -                              | Class for the wrapper element                  |
 
 A current speed that is not among `rates` (set from code with `setPlaybackRate`) is listed as an extra option. The base component of the same name in `@waveform-playlist/ui-components` takes `value`, `onChange`, `rates`, `disabled` and `className`, for use without the provider.
 
@@ -647,6 +661,7 @@ Dropdown for selecting time display format.
 ```
 
 **Options:**
+
 - `seconds` - whole seconds: `3726`
 - `thousandths` - seconds with three decimals: `3725.500`
 - `hh:mm:ss` - `01:02:06`
@@ -680,7 +695,7 @@ Switching it on while an annotation is playing lets playback continue past that 
 ```tsx
 import { ContinuousPlayCheckbox } from '@waveform-playlist/annotations';
 
-<ContinuousPlayCheckbox />
+<ContinuousPlayCheckbox />;
 ```
 
 It is an export of `@waveform-playlist/annotations`, as `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` are. The four need a playlist provider above them (either one) and throw without one; they do not need `<AnnotationProvider>`. It shows the provider's `continuousPlay` option (`useAnnotationOptions()`) and sets it with `setContinuousPlay` of `usePlaybackControls()`.
@@ -736,8 +751,8 @@ The pieces work while a track's audio is still loading: the values are the arran
 
 The default panel: the name, the track menu, mute, solo, volume and pan. It is what `<WaveformTrackControls />` draws when it has no children. It has no remove button and no reorder grip: render `<TrackRemoveButton>` or `<TrackReorderGrip />` beside it.
 
-| Prop | Type | Description |
-|------|------|-------------|
+| Prop       | Type        | Description                                  |
+| ---------- | ----------- | -------------------------------------------- |
 | `children` | `ReactNode` | Drawn inside the panel, below the pan slider |
 
 ```tsx
@@ -759,10 +774,10 @@ The track's name, trimmed, on one line, cut off with an ellipsis; the untitled w
 
 Toggle buttons showing "Mute" and "Solo", with `aria-pressed`, named with the track: `Mute, Vocals`. Each click is an undo step. The mute button is unavailable (`aria-disabled="true"`), and pressed, while a take is recorded onto the track.
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `children` | `ReactNode` | `'Mute'` / `'Solo'` | The visible word. Spoken before the track's name when it is text: a string, a number, or an array or fragment of them (`Stumm, Vocals`). Other content (an icon, a translation component) is spoken as the English word: give `label` with it (one development warning without) |
-| `label` | `(trackName: string) => string` | the word, a comma and the track's name | The spoken name. Keep the visible word in it, at the start, for voice control |
+| Prop       | Type                            | Default                                | Description                                                                                                                                                                                                                                                                     |
+| ---------- | ------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `children` | `ReactNode`                     | `'Mute'` / `'Solo'`                    | The visible word. Spoken before the track's name when it is text: a string, a number, or an array or fragment of them (`Stumm, Vocals`). Other content (an icon, a translation component) is spoken as the English word: give `label` with it (one development warning without) |
+| `label`    | `(trackName: string) => string` | the word, a comma and the track's name | The spoken name. Keep the visible word in it, at the start, for voice control                                                                                                                                                                                                   |
 
 ```tsx
 <TrackMuteButton label={(name) => `Couper ${name}`}>Couper</TrackMuteButton>
@@ -772,10 +787,10 @@ Toggle buttons showing "Mute" and "Solo", with `aria-pressed`, named with the tr
 
 The track's volume, 0 to 1 in steps of 0.01, between two speaker icons. The input is named `Volume, Vocals` and speaks its value as a percentage (`75%`). A drag, or a held arrow, Page, Home or End key, is one undo step.
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `label` | `(trackName: string) => string` | `Volume, <track name>` | The spoken name |
-| `formatValueText` | `(value: number) => string` | `75%` | The spoken value (`aria-valuetext`) |
+| Prop              | Type                            | Default                | Description                         |
+| ----------------- | ------------------------------- | ---------------------- | ----------------------------------- |
+| `label`           | `(trackName: string) => string` | `Volume, <track name>` | The spoken name                     |
+| `formatValueText` | `(value: number) => string`     | `75%`                  | The spoken value (`aria-valuetext`) |
 
 ### TrackPanSlider
 
@@ -789,10 +804,10 @@ The track's menu: how the track is drawn (waveform, spectrogram, both) and its s
 
 A close button at the top left corner of the track's slot (it positions itself; put it anywhere among the children). A click calls `onRemove` and does not select the track.
 
-| Prop | Type | Description |
-|------|------|-------------|
-| `onRemove` | `(trackId: string) => void` | Called with the track's id. Removing the track from your `tracks` is yours to do |
-| `label` | `(trackName: string) => string` | The button's name and tooltip. Default `Remove track <track name>` |
+| Prop       | Type                            | Description                                                                      |
+| ---------- | ------------------------------- | -------------------------------------------------------------------------------- |
+| `onRemove` | `(trackId: string) => void`     | Called with the track's id. Removing the track from your `tracks` is yours to do |
+| `label`    | `(trackName: string) => string` | The button's name and tooltip. Default `Remove track <track name>`               |
 
 Pass a function that keeps its identity (`useCallback`, or a hook's stable function): a new function on every render of your component renders every panel each time.
 
@@ -818,7 +833,7 @@ function TrackGainReadout() {
   <DefaultTrackControls>
     <TrackGainReadout />
   </DefaultTrackControls>
-</WaveformTrackControls>
+</WaveformTrackControls>;
 ```
 
 ---
@@ -835,20 +850,21 @@ Export the playlist to a WAV file.
 
 **Props:**
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `label` | `string` | `'Export WAV'` | Button label |
-| `exportingLabel` | `string` | `'Exporting WAV…'` | Button label while an export is running |
-| `filename` | `string` | `'export'` | Downloaded file name (without extension). A single track's file is `<filename>_<track name>.wav`, with control characters and `/ \ : * ? " < > \|` in the track name replaced by `_` |
-| `trackId` | `string` | - | The one track to export. Left out, the mix is exported |
-| `bitDepth` | `16 \| 32` | `16` | WAV bit depth (16-bit PCM or 32-bit float) |
-| `effectsFunction` | `OfflineEffectsFunction` | - | Master effects chain for the offline render, e.g. `createOfflineEffectsFunction()` of `useDynamicEffects()` |
-| `createOfflineTrackEffects` | `(trackId: string) => OfflineTrackEffectsFunction \| undefined` | - | Each track's effects chain for the offline render, e.g. `createOfflineTrackEffectsFunction` of `useTrackDynamicEffects()` |
-| `className` | `string` | - | CSS class name |
-| `onExportComplete` | `(blob: Blob) => void` | - | Callback when export succeeds |
-| `onExportError` | `(error: Error) => void` | - | Callback when export fails. Without it, the failure is written to the console (`console.error`, the error as the second argument). A throw from `onExportComplete` is not passed here |
+| Prop                        | Type                                                            | Default            | Description                                                                                                                                                                           |
+| --------------------------- | --------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`                     | `string`                                                        | `'Export WAV'`     | Button label                                                                                                                                                                          |
+| `exportingLabel`            | `string`                                                        | `'Exporting WAV…'` | Button label while an export is running                                                                                                                                               |
+| `filename`                  | `string`                                                        | `'export'`         | Downloaded file name (without extension). A single track's file is `<filename>_<track name>.wav`, with control characters and `/ \ : * ? " < > \|` in the track name replaced by `_`  |
+| `trackId`                   | `string`                                                        | -                  | The one track to export. Left out, the mix is exported                                                                                                                                |
+| `bitDepth`                  | `16 \| 32`                                                      | `16`               | WAV bit depth (16-bit PCM or 32-bit float)                                                                                                                                            |
+| `effectsFunction`           | `OfflineEffectsFunction`                                        | -                  | Master effects chain for the offline render, e.g. `createOfflineEffectsFunction()` of `useDynamicEffects()`                                                                           |
+| `createOfflineTrackEffects` | `(trackId: string) => OfflineTrackEffectsFunction \| undefined` | -                  | Each track's effects chain for the offline render, e.g. `createOfflineTrackEffectsFunction` of `useTrackDynamicEffects()`                                                             |
+| `className`                 | `string`                                                        | -                  | CSS class name                                                                                                                                                                        |
+| `onExportComplete`          | `(blob: Blob) => void`                                          | -                  | Callback when export succeeds                                                                                                                                                         |
+| `onExportError`             | `(error: Error) => void`                                        | -                  | Callback when export fails. Without it, the failure is written to the console (`console.error`, the error as the second argument). A throw from `onExportComplete` is not passed here |
 
 **Behavior:**
+
 - Shows `exportingLabel` while it exports, without a percentage: `useExportWav().progress` moves in milestones and does not follow the render
 - Unavailable (`aria-disabled="true"`) while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded
 - Automatically triggers download when complete
@@ -914,7 +930,7 @@ const createEffectsChain = (masterVolume, destination, isOffline) => {
   label="Export with Reverb"
   filename="mix-with-effects"
   effectsFunction={createEffectsChain}
-/>
+/>;
 ```
 
 ---

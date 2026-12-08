@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type {
@@ -51,6 +51,8 @@ import {
   DEFAULT_BAR_GAP,
   readableText,
   shownTrackName,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -1612,6 +1614,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
       .annotation-box.active {
         background: var(--daw-annotation-active-background, rgba(196, 154, 108, 0.45));
+      }
+      /* The lane is a listbox, each box an option with a Tab stop (#723): the
+         ring is an outline (forced colours keep it; a box-shadow ring would go)
+         in the label's colour, as in the React lane. */
+      .annotation-box:focus-visible {
+        outline: 2px solid var(--daw-annotation-text-color, #e0d4c8);
+        outline-offset: 1px;
+      }
+      @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+        .annotation-box:focus-visible {
+          outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
+        }
       }
       .annotation-box-text {
         padding: 0 6px;

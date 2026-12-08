@@ -1,6 +1,6 @@
 ---
 sidebar_position: 9
-description: "Use the EditorEngine directly for Svelte, Vue, vanilla JS, or headless editing without React"
+description: 'Use the EditorEngine directly for Svelte, Vue, vanilla JS, or headless editing without React'
 ---
 
 # Using the Engine Directly
@@ -76,17 +76,17 @@ The `adapter` option is optional. Without an adapter, the engine handles all sta
 const engine = new EditorEngine(options?: EditorEngineOptions);
 ```
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `adapter` | `PlayoutAdapter` | `null` | Audio playback backend |
-| `arrangement` | `Arrangement` | a new, empty one | The arrangement to play, from `createArrangement()`. See [The Arrangement](#the-arrangement) |
-| `sampleRate` | `number` | `48000` | Audio sample rate (use `AudioContext.sampleRate` for hardware rate). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default |
-| `samplesPerPixel` | `number` | `1024` | Initial zoom level. Must be one of `zoomLevels`, or the constructor throws |
-| `zoomLevels` | `number[]` | `[256, 512, 1024, 2048, 4096, 8192]` | Available zoom steps (samples per pixel) |
-| `undoLimit` | `number` | `100` | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning |
-| `attachDecodeContext` | `boolean` | `true` | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio) |
-| `bpm` | `number` | `120` | Initial tempo. Throws for a value that is not a positive finite number; `undefined` or `null` takes the default |
-| `ppqn` | `number` | `960` | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is given but is not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid one is used, else `960`. `undefined` or `null` is passed over without a warning |
+| Option                | Type             | Default                              | Description                                                                                                                                                                                                                                                                                                                     |
+| --------------------- | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `adapter`             | `PlayoutAdapter` | `null`                               | Audio playback backend                                                                                                                                                                                                                                                                                                          |
+| `arrangement`         | `Arrangement`    | a new, empty one                     | The arrangement to play, from `createArrangement()`. See [The Arrangement](#the-arrangement)                                                                                                                                                                                                                                    |
+| `sampleRate`          | `number`         | `48000`                              | Audio sample rate (use `AudioContext.sampleRate` for hardware rate). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default                                                                                                                                                           |
+| `samplesPerPixel`     | `number`         | `1024`                               | Initial zoom level. Must be one of `zoomLevels`, or the constructor throws                                                                                                                                                                                                                                                      |
+| `zoomLevels`          | `number[]`       | `[256, 512, 1024, 2048, 4096, 8192]` | Available zoom steps (samples per pixel)                                                                                                                                                                                                                                                                                        |
+| `undoLimit`           | `number`         | `100`                                | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning                                                                                                                                                                                          |
+| `attachDecodeContext` | `boolean`        | `true`                               | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio)                                                                                                                |
+| `bpm`                 | `number`         | `120`                                | Initial tempo. Throws for a value that is not a positive finite number; `undefined` or `null` takes the default                                                                                                                                                                                                                 |
+| `ppqn`                | `number`         | `960`                                | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is given but is not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid one is used, else `960`. `undefined` or `null` is passed over without a warning |
 
 ### State Snapshot
 
@@ -100,53 +100,53 @@ The returned `EngineState` contains:
 
 **Tracks**
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `tracks` | `readonly ClipTrack[]` | The tracks and their clips, each track with its current volume, mute, solo, pan and pan law. Not a copy: read it, never write to it |
-| `tracksVersion` | `number` | Monotonic counter — increments on structural track changes only |
-| `mixerVersion` | `number` | Monotonic counter — increments on every change of the current mix: a per-track mixer edit (volume/mute/solo/pan/pan law), a track's first decoded audio deciding its pan law, an undo, a redo or an aborted transaction that brings back other values, and the start or end of a take's mute on a track that is in the current tracks |
-| `duration` | `number` | Total timeline duration in seconds |
+| Field           | Type                   | Description                                                                                                                                                                                                                                                                                                                           |
+| --------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tracks`        | `readonly ClipTrack[]` | The tracks and their clips, each track with its current volume, mute, solo, pan and pan law. Not a copy: read it, never write to it                                                                                                                                                                                                   |
+| `tracksVersion` | `number`               | Monotonic counter — increments on structural track changes only                                                                                                                                                                                                                                                                       |
+| `mixerVersion`  | `number`               | Monotonic counter — increments on every change of the current mix: a per-track mixer edit (volume/mute/solo/pan/pan law), a track's first decoded audio deciding its pan law, an undo, a redo or an aborted transaction that brings back other values, and the start or end of a take's mute on a track that is in the current tracks |
+| `duration`      | `number`               | Total timeline duration in seconds                                                                                                                                                                                                                                                                                                    |
 
 **Playback**
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `currentTime` | `number` | Current playhead position in seconds |
-| `isPlaying` | `boolean` | Whether playback is active |
+| Field         | Type      | Description                          |
+| ------------- | --------- | ------------------------------------ |
+| `currentTime` | `number`  | Current playhead position in seconds |
+| `isPlaying`   | `boolean` | Whether playback is active           |
 
 **Zoom**
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `samplesPerPixel` | `number` | Current zoom level |
-| `sampleRate` | `number` | Audio sample rate |
-| `zoomIndex` | `number` | Index into the `zoomLevels` array |
-| `canZoomIn` | `boolean` | Whether further zoom in is possible |
-| `canZoomOut` | `boolean` | Whether further zoom out is possible |
+| Field             | Type      | Description                          |
+| ----------------- | --------- | ------------------------------------ |
+| `samplesPerPixel` | `number`  | Current zoom level                   |
+| `sampleRate`      | `number`  | Audio sample rate                    |
+| `zoomIndex`       | `number`  | Index into the `zoomLevels` array    |
+| `canZoomIn`       | `boolean` | Whether further zoom in is possible  |
+| `canZoomOut`      | `boolean` | Whether further zoom out is possible |
 
 **Selection & Loop**
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `selectedTrackId` | `string \| null` | Currently selected track |
-| `selectionStart` | `number` | Start of selection range (guaranteed `<= selectionEnd`) |
-| `selectionEnd` | `number` | End of selection range |
-| `loopStart` | `number` | Start of loop region (guaranteed `<= loopEnd`) |
-| `loopEnd` | `number` | End of loop region |
-| `isLoopEnabled` | `boolean` | Whether loop playback is active |
+| Field             | Type             | Description                                             |
+| ----------------- | ---------------- | ------------------------------------------------------- |
+| `selectedTrackId` | `string \| null` | Currently selected track                                |
+| `selectionStart`  | `number`         | Start of selection range (guaranteed `<= selectionEnd`) |
+| `selectionEnd`    | `number`         | End of selection range                                  |
+| `loopStart`       | `number`         | Start of loop region (guaranteed `<= loopEnd`)          |
+| `loopEnd`         | `number`         | End of loop region                                      |
+| `isLoopEnabled`   | `boolean`        | Whether loop playback is active                         |
 
 **Volume**
 
-| Field | Type | Description |
-|-------|------|-------------|
+| Field          | Type     | Description                                                |
+| -------------- | -------- | ---------------------------------------------------------- |
 | `masterVolume` | `number` | Master output volume: linear gain, 0 or more (default `1`) |
 
 **Tempo & History**
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `bpm` | `number` | Current base tempo |
-| `ppqn` | `number` | Pulses per quarter note |
+| Field     | Type      | Description                     |
+| --------- | --------- | ------------------------------- |
+| `bpm`     | `number`  | Current base tempo              |
+| `ppqn`    | `number`  | Pulses per quarter note         |
 | `canUndo` | `boolean` | Whether there is a step to undo |
 | `canRedo` | `boolean` | Whether there is a step to redo |
 
@@ -247,6 +247,7 @@ A split keeps the clip's `id` on the left half and gives the right half a new on
 A MIDI clip splits the same way. Both halves keep the clip's whole `midiNotes` array, its `midiChannel` and its `midiProgram`; as with audio, each half is a window on that source (`offset` and `duration`). The piano roll draws only the notes inside a clip's window, and the Tone adapter (`@waveform-playlist/playout`, the adapter that plays MIDI) plays only those. A note that crosses the split is played by both halves: the left half releases it at the split and the right half strikes it again there. A SoundFont sample that does not loop (a piano, a drum) rings for its whole length, also past the split.
 
 All three methods:
+
 - Validate track and clip IDs (warn to console if not found)
 - Apply collision constraints automatically (no overlaps)
 - Enforce minimum clip duration (0.1 seconds)
@@ -386,7 +387,7 @@ slider.addEventListener('input', () => {
 });
 
 gesture.end(); // ends the gesture by hand: the next call starts a new step
-detach();      // removes the listeners attach added
+detach(); // removes the listeners attach added
 ```
 
 `attach(input)` ends the gesture on the input's `change` event (the end of a pointer drag), except while an arrow, Page Up, Page Down, Home or End key is held down: then on that key's `keyup`, so a held key that repeats is one step. A `blur` ends it too. Mute and solo buttons need no helper: each click is one step. The IDs are unique per helper, also across two installed copies of the package.
@@ -398,12 +399,12 @@ engine.on(event, listener): void;
 engine.off(event, listener): void;
 ```
 
-| Event | Listener Signature | When |
-|-------|--------------------|------|
+| Event         | Listener Signature             | When             |
+| ------------- | ------------------------------ | ---------------- |
 | `statechange` | `(state: EngineState) => void` | Any state change |
-| `play` | `() => void` | Playback starts |
-| `pause` | `() => void` | Playback pauses |
-| `stop` | `() => void` | Playback stops |
+| `play`        | `() => void`                   | Playback starts  |
+| `pause`       | `() => void`                   | Playback pauses  |
+| `stop`        | `() => void`                   | Playback stops   |
 
 The `statechange` event fires on every change (tracks, mix, undo history, selection, zoom, volume, playback state), after the engine has made its adapter call for that change. A change made from inside a `statechange` listener is delivered after the one being handled has reached every listener, so all listeners see the changes in the order they were made. One track edit made from inside a listener is still the current state when it is delivered, and the adapter gets the call for that edit (`updateTrack`, `addTrack` or `removeTrack`). Two or more track edits made in one listener run are different: the first is delivered after the tracks have changed again, so the engine sends the adapter every track once (`setTracks`, a full rebuild that can interrupt playback), and the edits still waiting make no adapter call. A reorder and a move made with `skipAdapter` count as track edits here, although neither needs an adapter call of its own. When a rebuild matters, make several track edits from an event handler, not from inside a `statechange` or `subscribe` listener (a transaction does not change this: it groups undo steps, not adapter calls). After an adapter call for a track change has thrown, the next track change also sends every track. If the adapter throws while a track change is applied, that change emits no `statechange` and the error reaches the caller of the engine method; for a change made from inside a listener, that is the caller of the outer method, the one whose `statechange` the listener was handling. Use the `tracksVersion` field to distinguish structural track changes, and `mixerVersion` to distinguish per-track mixer edits (volume/mute/solo/pan), from other state updates.
 
@@ -428,7 +429,7 @@ import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 
 const arrangement = createArrangement({
   tracks: [track], // the first tracks; not an undo step
-  undoLimit: 50,   // default 100; read back as arrangement.undoLimit
+  undoLimit: 50, // default 100; read back as arrangement.undoLimit
 });
 
 const engine = new EditorEngine({ adapter, arrangement });
@@ -450,7 +451,7 @@ const unsubscribe = arrangement.subscribe(() => {
 });
 
 arrangement.tracksVersion; // counts changes to the tracks
-arrangement.mixerVersion;  // counts the changes of the current mix (the setters, an undo of the mix, a take's mute)
+arrangement.mixerVersion; // counts the changes of the current mix (the setters, an undo of the mix, a take's mute)
 arrangement.canUndo;
 arrangement.canRedo;
 ```
@@ -596,11 +597,11 @@ It is the same object until a source is added or dropped, a status changes, or a
 
 A source is `failed` in two cases:
 
-| Case | What the tracks show | `error` | How it ends |
-| --- | --- | --- | --- |
-| The load failed: the fetch, the decode, or getting the audio context | No track changes; the clips stay loading clips | What the loader rejected with | `arrangement.retry(src)` starts the load again. Nothing else does |
-| A clip in the current tracks cannot be made from the audio: its `start`, `offset`, `duration` or `gain` is not a usable number, or a `fadeIn` or `fadeOut` is not an object with a usable `duration` (a `null` gain or fade is not given) | That clip stays a loading clip; other clips of the same source are loaded | An `Error` with the message `clip "<id>": <reason>` | When that clip is no longer in the current tracks. `retry()` does nothing |
-| Nothing of a clip's audio is left after its `offset` (the offset is at or past the end of the audio) | That clip is removed from every state that holds it, with a console warning; not an undo step, and a step that only added it is dropped | None: the source is not failed (`loaded` while another clip names it; otherwise it leaves `sources`) | Nothing to do |
+| Case                                                                                                                                                                                                                                      | What the tracks show                                                                                                                    | `error`                                                                                              | How it ends                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The load failed: the fetch, the decode, or getting the audio context                                                                                                                                                                      | No track changes; the clips stay loading clips                                                                                          | What the loader rejected with                                                                        | `arrangement.retry(src)` starts the load again. Nothing else does         |
+| A clip in the current tracks cannot be made from the audio: its `start`, `offset`, `duration` or `gain` is not a usable number, or a `fadeIn` or `fadeOut` is not an object with a usable `duration` (a `null` gain or fade is not given) | That clip stays a loading clip; other clips of the same source are loaded                                                               | An `Error` with the message `clip "<id>": <reason>`                                                  | When that clip is no longer in the current tracks. `retry()` does nothing |
+| Nothing of a clip's audio is left after its `offset` (the offset is at or past the end of the audio)                                                                                                                                      | That clip is removed from every state that holds it, with a console warning; not an undo step, and a step that only added it is dropped | None: the source is not failed (`loaded` while another clip names it; otherwise it leaves `sources`) | Nothing to do                                                             |
 
 For the second case, replace or remove the clip with `updateTrack()`: the failure is cleared at once. Only clips in the current tracks count, so an undo step that still holds the clip does not keep the failure, and an undo that brings the clip back brings the failure back.
 
@@ -631,13 +632,13 @@ A `loadSource` of your own should pass `signal` to what it awaits: the arrangeme
 
 The error messages `defaultLoadSource` writes itself:
 
-| Message | When |
-| --- | --- |
-| `Failed to fetch <source>: <status> <statusText>` | The response is not ok |
-| `Failed to fetch <source>` | `fetch` threw a `TypeError` (a network failure, a refused cross-origin request). The `TypeError` is in the error's `cause` when the source is named unchanged (see below) |
-| `No data arrived from <source> for <n> s` | No response had started, or no new bytes of the body had arrived, for the stall limit (an `Error` named `TimeoutError`, see [below](#a-load-that-takes-too-long)) |
-| `Decoded audio is empty: <source>` | The decoded buffer has no samples |
-| `Failed to decode audio: <source>` | The decoder rejected with something that is not an `Error` |
+| Message                                           | When                                                                                                                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Failed to fetch <source>: <status> <statusText>` | The response is not ok                                                                                                                                                    |
+| `Failed to fetch <source>`                        | `fetch` threw a `TypeError` (a network failure, a refused cross-origin request). The `TypeError` is in the error's `cause` when the source is named unchanged (see below) |
+| `No data arrived from <source> for <n> s`         | No response had started, or no new bytes of the body had arrived, for the stall limit (an `Error` named `TimeoutError`, see [below](#a-load-that-takes-too-long))         |
+| `Decoded audio is empty: <source>`                | The decoded buffer has no samples                                                                                                                                         |
+| `Failed to decode audio: <source>`                | The decoder rejected with something that is not an `Error`                                                                                                                |
 
 In these, `<source>` is the URL without its query string, its fragment and a user name or password before the host (each can hold a secret). A URL in which the browser's URL parser finds a user name or password (also in forms such as one slash after the scheme, backslashes, or white space in front) is named in its parsed, absolute form without them. A malformed URL that the parser refuses loses only its query string and fragment. The browser's `TypeError` is kept in `cause` only when the name in the message is the source unchanged. When anything was left out of the name (a user name or password, a query string, a fragment, a `data:` or `blob:` URL) the error has no `cause`, because the browser's own message can quote the whole URL (Chromium's does for a URL with a user name or password). A `data:` or `blob:` URL is never echoed (`data: URL`, `blob: URL`), a `File` is called by its name and any other `Blob` is `Blob`. An `Error` the browser's decoder rejects with is passed on unchanged: its message is the browser's and does not name the source. An abort is passed on as the `AbortError` it is.
 
@@ -645,10 +646,10 @@ In these, `<source>` is the URL without its query string, its fragment and a use
 
 Two limits fail a load that takes too long. Both are options of `createArrangement`, in milliseconds. A load that runs into one fails its source like any other failed load: the source is `failed`, its `error` is an `Error` whose `name` is `'TimeoutError'`, and `retry(src)` starts it again with its whole time.
 
-| Option | Default | What it limits |
-| --- | --- | --- |
-| `sourceStallTimeout` | `30000` | How long a load may go without receiving data: no response yet, or no new bytes of the body. `defaultLoadSource` applies it to a fetch, so a download that keeps arriving is never cut off, however long it takes. Reading a `Blob` or `File` and decoding are not timed |
-| `sourceTimeout` | no limit | The total time of one load, from the call of `loadSource` to its result, decoding included. The arrangement enforces it around any `loadSource`, also one that ignores its signal |
+| Option               | Default  | What it limits                                                                                                                                                                                                                                                           |
+| -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sourceStallTimeout` | `30000`  | How long a load may go without receiving data: no response yet, or no new bytes of the body. `defaultLoadSource` applies it to a fetch, so a download that keeps arriving is never cut off, however long it takes. Reading a `Blob` or `File` and decoding are not timed |
+| `sourceTimeout`      | no limit | The total time of one load, from the call of `loadSource` to its result, decoding included. The arrangement enforces it around any `loadSource`, also one that ignores its signal                                                                                        |
 
 ```typescript
 const arrangement = createArrangement({
@@ -705,7 +706,7 @@ engine.dispose();
 
 engine = new EditorEngine({ adapter: adapterB, arrangement });
 engine.getState().tracks.length; // as before
-engine.canUndo;                  // true
+engine.canUndo; // true
 ```
 
 A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, every clip without a `startTick` gets one from its `start`, and when the engine has another `ppqn` than the one before (the Tone.js adapter at 192 after the native transport at 960, or the reverse) every stored tick is converted to the new unit, rounded to the nearest tick. Both happen in the current tracks, in every undo and redo state and in the base of an open transaction. `start` is not touched and it is not an undo step. When the current tracks changed, subscribers are told once (`tracksVersion` goes up by one); with the same `ppqn` and a tick on every clip, nothing happens. It is all or nothing: if the engine's tempo map throws while the ticks are worked out, the constructor throws, nothing in the arrangement has changed and it is not attached.
@@ -770,10 +771,18 @@ class MyAudioAdapter implements PlayoutAdapter {
     // Set master output level
   }
 
-  setTrackVolume(trackId: string, volume: number): void { /* ... */ }
-  setTrackMute(trackId: string, muted: boolean): void { /* ... */ }
-  setTrackSolo(trackId: string, soloed: boolean): void { /* ... */ }
-  setTrackPan(trackId: string, pan: number): void { /* ... */ }
+  setTrackVolume(trackId: string, volume: number): void {
+    /* ... */
+  }
+  setTrackMute(trackId: string, muted: boolean): void {
+    /* ... */
+  }
+  setTrackSolo(trackId: string, soloed: boolean): void {
+    /* ... */
+  }
+  setTrackPan(trackId: string, pan: number): void {
+    /* ... */
+  }
 
   setLoop(enabled: boolean, start: number, end: number): void {
     // Configure loop region
@@ -865,7 +874,11 @@ const index = findClosestZoomIndex(targetSpp, zoomLevels);
 
 // Keep viewport centered during zoom
 const newScrollLeft = calculateZoomScrollPosition(
-  oldSpp, newSpp, scrollLeft, containerWidth, sampleRate
+  oldSpp,
+  newSpp,
+  scrollLeft,
+  containerWidth,
+  sampleRate
 );
 
 // Clamp a seek position to the range 0..duration
@@ -903,10 +916,10 @@ if (shouldUpdateViewport(oldScroll, newScroll, threshold)) {
 A clip holds **seconds** and no sample rate, so the same clip means the same thing on a 44.1 kHz and on a 48 kHz machine:
 
 ```typescript
-clip.start;           // 1    where the clip starts on the timeline
-clip.duration;        // 2    how long it plays
-clip.offset;          // 0    where in its audio it starts playing
-clip.sourceDuration;  // 10   how long its audio is
+clip.start; // 1    where the clip starts on the timeline
+clip.duration; // 2    how long it plays
+clip.offset; // 0    where in its audio it starts playing
+clip.sourceDuration; // 10   how long its audio is
 ```
 
 Doubles in seconds cannot be compared exactly (`0.1 + 0.2 !== 0.3`), so every comparison of clip times (do two clips touch, does one overlap another, is a split inside the clip) is made in whole units of one grid, 282,240,000 units per second, which every common sample rate divides. A clip ends at the unit of `start + duration`, and an edit computes in units and stores the result, so clips that touch keep touching through any number of moves, trims and splits, at every sample rate.
@@ -993,8 +1006,7 @@ A plain DOM UI that reacts to engine state — no framework required:
 
   // Update DOM on every state change
   engine.on('statechange', (state) => {
-    document.getElementById('status').textContent =
-      state.isPlaying ? 'Playing' : 'Stopped';
+    document.getElementById('status').textContent = state.isPlaying ? 'Playing' : 'Stopped';
     document.getElementById('info').textContent =
       `Duration: ${state.duration.toFixed(2)}s | Tracks: ${state.tracks.length}`;
     document.getElementById('zoom-in').disabled = !state.canZoomIn;
@@ -1146,10 +1158,10 @@ function createArrangement(options?: CreateArrangementOptions): Arrangement;
 
 interface CreateArrangementOptions {
   tracks?: readonly ArrangementTrack[]; // the first tracks; not an undo step
-  undoLimit?: number;                   // default 100
-  loadSource?: LoadSource;              // default: defaultLoadSource
-  sourceTimeout?: number;               // ms; the total time of one load. Default: no limit (Infinity)
-  sourceStallTimeout?: number;          // ms; how long a load may receive no data. Default 30000
+  undoLimit?: number; // default 100
+  loadSource?: LoadSource; // default: defaultLoadSource
+  sourceTimeout?: number; // ms; the total time of one load. Default: no limit (Infinity)
+  sourceStallTimeout?: number; // ms; how long a load may receive no data. Default 30000
 }
 
 type LoadSource = (
@@ -1182,7 +1194,7 @@ interface ArrangementSourcesValue {
 }
 
 interface AddTrackOptions {
-  index?: number;     // where the track enters (cut to a whole number, held between 0 and the number of tracks); left out: the end
+  index?: number; // where the track enters (cut to a whole number, held between 0 and the number of tracks); left out: the end
   undoable?: boolean; // true: one undo step. Left out: no step; the track is written into every saved state
 }
 
@@ -1203,17 +1215,17 @@ interface RemoveTrackOptions {
 }
 
 interface MixerChangeOptions {
-  gesture?: string;   // changes with the same id, one after another, are one undo step
-  undoable?: false;   // not an undo step: the value is written into every saved state as well
+  gesture?: string; // changes with the same id, one after another, are one undo step
+  undoable?: false; // not an undo step: the value is written into every saved state as well
 }
 
 // From @waveform-playlist/core
 function createMixerGesture(): MixerGesture;
 
 interface MixerGesture {
-  readonly id: string;                           // the id to pass while a gesture is going on
-  end(): void;                                   // the next change starts a new step
-  attach(input: HTMLInputElement): () => void;   // ends the gesture on the input's own events; returns the detach function
+  readonly id: string; // the id to pass while a gesture is going on
+  end(): void; // the next change starts a new step
+  attach(input: HTMLInputElement): () => void; // ends the gesture on the input's own events; returns the detach function
 }
 
 type ArrangementChangeType =

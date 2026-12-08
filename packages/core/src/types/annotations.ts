@@ -27,25 +27,6 @@ export interface AnnotationFormat {
 }
 
 /**
- * Options for annotation list behavior
- */
-export interface AnnotationListOptions {
-  editable?: boolean;
-  linkEndpoints?: boolean;
-  isContinuousPlay?: boolean;
-}
-
-/**
- * Event handlers for annotation operations
- */
-export interface AnnotationEventMap {
-  'annotation-select': (annotation: AnnotationData) => void;
-  'annotation-update': (annotation: AnnotationData) => void;
-  'annotation-delete': (id: string) => void;
-  'annotation-create': (annotation: AnnotationData) => void;
-}
-
-/**
  * Configuration options passed to annotation action handlers.
  * Used by both browser and annotations packages.
  */
@@ -86,4 +67,10 @@ export interface RenderAnnotationItemProps {
   onClick: () => void;
   /** The list's own formatter, `formatAnnotationTime`: `m:ss.mmm`, `h:mm:ss.mmm` from an hour. */
   formatTime: (seconds: number) => string;
+  /**
+   * The `tabIndex` for the row's own fields and buttons: -1 while the row is
+   * one stop of the list (the grid pattern), 0 once F2 has moved focus into
+   * the row. Give it to every focusable element of a custom row.
+   */
+  fieldTabIndex: 0 | -1;
 }

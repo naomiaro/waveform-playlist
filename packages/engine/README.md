@@ -272,9 +272,20 @@ class EditorEngine {
 
   // Clip editing (undoable)
   moveClip(trackId: string, clipId: string, delta: number, skipAdapter?: boolean): number;
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number, skipAdapter?: boolean): void;
+  trimClip(
+    trackId: string,
+    clipId: string,
+    boundary: 'left' | 'right',
+    delta: number,
+    skipAdapter?: boolean
+  ): void;
   splitClip(trackId: string, clipId: string, at: number): void; // seconds
-  constrainTrimDelta(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): number;
+  constrainTrimDelta(
+    trackId: string,
+    clipId: string,
+    boundary: 'left' | 'right',
+    delta: number
+  ): number;
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
 
   // Playback (no-ops without an adapter)
@@ -377,7 +388,12 @@ interface Arrangement {
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
   splitClip(trackId: string, clipId: string, at: number): void; // seconds; the left half keeps clipId
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
-  constrainTrimDelta(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): number;
+  constrainTrimDelta(
+    trackId: string,
+    clipId: string,
+    boundary: 'left' | 'right',
+    delta: number
+  ): number;
 
   // mixer (each call is an undo step; see MixerChangeOptions)
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;

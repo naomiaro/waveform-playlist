@@ -25,6 +25,8 @@ export * from './fetchPeaksFile';
 export * from './enumerateMicrophones';
 export * from './annotations/boundaries';
 export * from './annotations/shortcuts';
+export * from './annotations/widgetKeys';
+export * from './shortcutsFirst';
 export * from './annotations/store';
 // Named, without `annotationListProblem`: the store's own, not exported.
 export {

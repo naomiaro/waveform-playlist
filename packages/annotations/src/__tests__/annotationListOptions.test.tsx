@@ -76,7 +76,7 @@ describe('a click on a default row of the list (#686)', () => {
 
 describe('the colour of the active row (#686)', () => {
   const activeRow = (container: HTMLElement) =>
-    container.querySelector('div > div > div') as HTMLElement;
+    container.querySelector('[role="gridcell"][aria-selected="true"]') as HTMLElement;
 
   it('is #ff9800 without a theme', () => {
     const { container } = render(

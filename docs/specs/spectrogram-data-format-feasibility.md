@@ -27,12 +27,12 @@ Each element in `data` is a dB value in the range [-160, 0], stored as Float32 (
 
 ### Computation Bottleneck Breakdown
 
-| Step | % of Time | Description |
-|------|-----------|-------------|
-| Windowing | ~40% | Multiply each sample by Hann/Blackman window function |
-| FFT | ~20% | Radix-4 real FFT via fft.js |
-| Magnitude + dB | ~30% | `20 × log10(sqrt(re² + im²))` per bin |
-| Overhead | ~10% | Memory allocation, yield points, cache management |
+| Step           | % of Time | Description                                           |
+| -------------- | --------- | ----------------------------------------------------- |
+| Windowing      | ~40%      | Multiply each sample by Hann/Blackman window function |
+| FFT            | ~20%      | Radix-4 real FFT via fft.js                           |
+| Magnitude + dB | ~30%      | `20 × log10(sqrt(re² + im²))` per bin                 |
+| Overhead       | ~10%      | Memory allocation, yield points, cache management     |
 
 ### Current Caching
 
@@ -45,19 +45,19 @@ Each element in `data` is a dB value in the range [-160, 0], stored as Float32 (
 
 ### Raw SpectrogramData (Float32)
 
-| Duration | Frames | Bins | Float32 Size | Notes |
-|----------|--------|------|-------------|-------|
-| 10 sec | 937 | 2048 | 7.3 MB | Short clip |
-| 1 min | 5,625 | 2048 | 43.9 MB | Typical stem |
-| 5 min | 28,125 | 2048 | 219.7 MB | Long recording |
-| 1 hour | 337,500 | 2048 | 2.6 GB | Full session |
+| Duration | Frames  | Bins | Float32 Size | Notes          |
+| -------- | ------- | ---- | ------------ | -------------- |
+| 10 sec   | 937     | 2048 | 7.3 MB       | Short clip     |
+| 1 min    | 5,625   | 2048 | 43.9 MB      | Typical stem   |
+| 5 min    | 28,125  | 2048 | 219.7 MB     | Long recording |
+| 1 hour   | 337,500 | 2048 | 2.6 GB       | Full session   |
 
 ### Compared to Waveform Peaks
 
 | Duration | Peaks (.dat) | Spectrogram (raw) | Ratio |
-|----------|-------------|-------------------|-------|
-| 1 min | 88 KB | 43.9 MB | 500× |
-| 5 min | 440 KB | 219.7 MB | 500× |
+| -------- | ------------ | ----------------- | ----- |
+| 1 min    | 88 KB        | 43.9 MB           | 500×  |
+| 5 min    | 440 KB       | 219.7 MB          | 500×  |
 
 **Conclusion:** Raw Float32 spectrogram data cannot be served as `.dat` files. Compression is mandatory.
 
@@ -72,10 +72,10 @@ Encoding:  uint8 = clamp((dB + 160) / 160 × 255, 0, 255)
 Decoding:  dB = value / 255 × 160 - 160
 ```
 
-| Duration | Uint8 Size | vs Raw |
-|----------|-----------|--------|
-| 1 min | 11.0 MB | 4× smaller |
-| 5 min | 54.9 MB | 4× smaller |
+| Duration | Uint8 Size | vs Raw     |
+| -------- | ---------- | ---------- |
+| 1 min    | 11.0 MB    | 4× smaller |
+| 5 min    | 54.9 MB    | 4× smaller |
 
 Still too large for HTTP serving. But a good foundation for further compression.
 
@@ -85,11 +85,11 @@ At typical zoom levels, the full 2048 frequency bins aren't needed. The display 
 
 A "display-ready" format could store pre-mapped bins at display resolution:
 
-| Frequency Bins | 1 min (Uint8) | Use Case |
-|---------------|--------------|----------|
-| 2048 (full) | 11.0 MB | Zoomed-in detail |
-| 512 | 2.7 MB | Standard view |
-| 256 | 1.4 MB | Overview/thumbnail |
+| Frequency Bins | 1 min (Uint8) | Use Case           |
+| -------------- | ------------- | ------------------ |
+| 2048 (full)    | 11.0 MB       | Zoomed-in detail   |
+| 512            | 2.7 MB        | Standard view      |
+| 256            | 1.4 MB        | Overview/thumbnail |
 
 **Multi-resolution approach:** Store 256-bin overview + 2048-bin detail. Load overview first for instant rendering, detail on demand.
 
@@ -106,9 +106,9 @@ Frame 2: [Δ₀, Δ₁, Δ₂, ...]              (difference from frame 1)
 Estimated compression ratios (Uint8 + delta + gzip):
 
 | Duration | Uncompressed (Uint8) | Delta + gzip | Ratio |
-|----------|---------------------|-------------|-------|
-| 1 min | 11.0 MB | ~0.5-1.5 MB | 7-22× |
-| 5 min | 54.9 MB | ~2.5-8 MB | 7-22× |
+| -------- | -------------------- | ------------ | ----- |
+| 1 min    | 11.0 MB              | ~0.5-1.5 MB  | 7-22× |
+| 5 min    | 54.9 MB              | ~2.5-8 MB    | 7-22× |
 
 The ratio depends on audio content — sustained tones compress better than transient-heavy material.
 
@@ -121,18 +121,21 @@ Instead of one monolithic file, serve spectrogram data as tiles indexed by time 
 ```
 
 For example:
+
 ```
 /spectrograms/kick/256/0-60.sgdat       (overview: 256 bins, 0-60s)
 /spectrograms/kick/2048/10-20.sgdat     (detail: 2048 bins, 10-20s)
 ```
 
 Advantages:
+
 - Load only what's visible
 - Cache individual tiles in browser/CDN
 - Progressive loading (overview → detail)
 - Parallel downloads
 
 Disadvantages:
+
 - Many small files (can mitigate with HTTP/2)
 - Server-side tile generation pipeline needed
 - Cache invalidation complexity
@@ -190,20 +193,20 @@ The overview stage uses larger hop size (fewer frames) AND fewer frequency bins 
 
 ### Recommended Default: Uint8, 512 bins, gzipped
 
-| Duration | Raw | Gzipped | Comparable to |
-|----------|-----|---------|---------------|
-| 10 sec | 234 KB | ~30-70 KB | A small JPEG |
-| 1 min | 1.4 MB | ~150-400 KB | A medium PNG |
-| 5 min | 6.9 MB | ~700 KB - 2 MB | A short video thumbnail |
+| Duration | Raw    | Gzipped        | Comparable to           |
+| -------- | ------ | -------------- | ----------------------- |
+| 10 sec   | 234 KB | ~30-70 KB      | A small JPEG            |
+| 1 min    | 1.4 MB | ~150-400 KB    | A medium PNG            |
+| 5 min    | 6.9 MB | ~700 KB - 2 MB | A short video thumbnail |
 
 This is small enough for HTTP serving alongside audio files.
 
 ### With Multi-Resolution (256-bin overview + 2048-bin detail on demand)
 
 | Duration | Overview (gzipped) | Detail (gzipped) |
-|----------|-------------------|-------------------|
-| 1 min | ~80-200 KB | ~1-3 MB |
-| 5 min | ~400 KB - 1 MB | ~5-15 MB |
+| -------- | ------------------ | ---------------- |
+| 1 min    | ~80-200 KB         | ~1-3 MB          |
+| 5 min    | ~400 KB - 1 MB     | ~5-15 MB         |
 
 Overview renders instantly. Detail loads progressively for zoomed-in views.
 
@@ -236,16 +239,16 @@ When no `.sgdat` is available, fall back to the current web worker FFT pipeline 
 
 ## Comparison with Waveform-Data
 
-| Aspect | waveform-data (.dat) | spectrogram-data (.sgdat) |
-|--------|---------------------|--------------------------|
-| Data type | min/max peaks (1D) | dB magnitude grid (2D) |
-| Raw size per minute | ~88 KB | ~44 MB |
-| Compressed size per minute | ~88 KB (already small) | ~150-400 KB (Uint8 + gzip) |
-| Multi-resolution | Peak stages (128, 256, 512...) | Bin count + hop size stages |
-| Resample client-side | Yes (coarser only) | Yes (bin reduction, frame skip) |
-| Generation time | ~100ms (peak scan) | ~1.4s (FFT per channel) |
-| Server-side tool | audiowaveform (BBC) | New tool needed |
-| Display params in format | No (just peaks) | No (gainDb/rangeDb applied at render) |
+| Aspect                     | waveform-data (.dat)           | spectrogram-data (.sgdat)             |
+| -------------------------- | ------------------------------ | ------------------------------------- |
+| Data type                  | min/max peaks (1D)             | dB magnitude grid (2D)                |
+| Raw size per minute        | ~88 KB                         | ~44 MB                                |
+| Compressed size per minute | ~88 KB (already small)         | ~150-400 KB (Uint8 + gzip)            |
+| Multi-resolution           | Peak stages (128, 256, 512...) | Bin count + hop size stages           |
+| Resample client-side       | Yes (coarser only)             | Yes (bin reduction, frame skip)       |
+| Generation time            | ~100ms (peak scan)             | ~1.4s (FFT per channel)               |
+| Server-side tool           | audiowaveform (BBC)            | New tool needed                       |
+| Display params in format   | No (just peaks)                | No (gainDb/rangeDb applied at render) |
 
 ## Rendering from `.sgdat`
 
@@ -257,6 +260,7 @@ The existing rendering pipeline barely changes:
 The `SpectrogramData` interface stays the same — the `.sgdat` is just a serialized version. The renderer doesn't know where the data came from.
 
 For Uint8 encoding, the render path adds a lightweight decode step:
+
 ```
 for each pixel column:
     bin = uint8Data[frame * binCount + freqBin]
@@ -293,22 +297,26 @@ The frame-to-pixel mapping works identically. The `.sgdat` file contains pre-com
 ## Recommendation
 
 ### Phase 1: Binary Format + Client-Side Decode
+
 - Define the `.sgdat` binary format (header + Uint8 data)
 - Add a `loadSpectrogramData(url)` function alongside `loadWaveformData(url)`
 - SpectrogramProvider checks for pre-computed data before falling back to worker FFT
 - No server-side tooling yet — generate `.sgdat` files manually or via a Node script
 
 ### Phase 2: CLI Tool
+
 - Standalone `spectrogram-data` npm package with a CLI
 - `sgdat generate input.wav -o output.sgdat`
 - Integrates with existing audiowaveform workflows
 
 ### Phase 3: Multi-Resolution + Tiling
+
 - Overview stage for instant rendering
 - Detail stage loaded on zoom
 - Optional tile-based serving for very long files
 
 ### Phase 4: Display Config Separation
+
 - Store computation-dependent data only (FFT params, dB values)
 - Apply display params (gain, range, frequency scale, color map) at render time
 - This means the same `.sgdat` works for any color scheme or frequency scale setting

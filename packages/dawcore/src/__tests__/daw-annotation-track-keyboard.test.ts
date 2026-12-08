@@ -1,32 +1,600 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
+import '../elements/daw-annotation-list';
 import '../elements/daw-keyboard-shortcuts';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
+import type { DawAnnotationListElement } from '../elements/daw-annotation-list';
+
+/**
+ * The annotation keys act only while focus is in an annotation widget (#723):
+ * here the list (a grid of one cell per row). The lane's tests (a listbox in
+ * the editor) are in daw-editor-annotation-widget.test.ts.
+ */
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 const key = (k: string, init: KeyboardEventInit = {}) =>
-  new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+  new KeyboardEvent('keydown', {
+    key: k,
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    ...init,
+  });
 
-describe('<daw-annotation-track> keyboard controls', () => {
+describe('<daw-annotation-list> keys (the grid widget)', () => {
   let track: DawAnnotationTrackElement;
+  let list: DawAnnotationListElement;
+
+  const cells = () =>
+    Array.from(list.shadowRoot!.querySelectorAll<HTMLElement>('[role="gridcell"]'));
+  const cell = (i: number) => cells()[i];
+  const field = (i: number) => cell(i).querySelector<HTMLElement>('.annotation-row-text')!;
+  const focused = () => list.shadowRoot!.activeElement;
+  const settle = async () => {
+    await flush();
+    await list.updateComplete;
+  };
 
   beforeEach(async () => {
     track = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
-    track.keyboardControls = true;
+    track.id = 'kb-track';
     track.innerHTML =
       '<daw-annotation id="a" start="0" end="2">A</daw-annotation>' +
-      '<daw-annotation id="b" start="2" end="4">B</daw-annotation>';
+      '<daw-annotation id="b" start="2" end="4">B</daw-annotation>' +
+      '<daw-annotation id="c" start="4" end="6">C</daw-annotation>';
     document.body.appendChild(track);
-    await flush();
+    list = document.createElement('daw-annotation-list') as DawAnnotationListElement;
+    list.setAttribute('for', 'kb-track');
+    document.body.appendChild(list);
+    await settle();
   });
 
   afterEach(() => {
     track.remove();
+    list.remove();
+    vi.restoreAllMocks();
   });
 
-  describe("the page's own shortcut on an annotation key runs in its place (#823)", () => {
+  describe('roles and the Tab stop', () => {
+    it('a grid named by the track, one row per annotation holding one gridcell', async () => {
+      const grid = list.shadowRoot!.querySelector('[role="grid"]')!;
+      expect(grid.getAttribute('aria-label')).toBe('Annotations');
+      const rows = grid.querySelectorAll('[role="row"]');
+      expect(rows).toHaveLength(3);
+      rows.forEach((row) => expect(row.querySelectorAll('[role="gridcell"]')).toHaveLength(1));
+
+      track.name = '  Lyrics ';
+      await track.updateComplete;
+      await settle();
+      expect(grid.getAttribute('aria-label')).toBe('Lyrics');
+      track.name = '   ';
+      await track.updateComplete;
+      await settle();
+      expect(grid.getAttribute('aria-label')).toBe('Annotations');
+    });
+
+    it('with no selection the first cell is the Tab stop; the selected cell once there is one', async () => {
+      expect(cells().map((c) => c.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+      expect(cells().map((c) => c.getAttribute('aria-selected'))).toEqual([
+        'false',
+        'false',
+        'false',
+      ]);
+      track.activeAnnotationId = 'b';
+      await settle();
+      expect(cells().map((c) => c.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+      expect(cells().map((c) => c.getAttribute('aria-selected'))).toEqual([
+        'false',
+        'true',
+        'false',
+      ]);
+    });
+
+    it('a selection made elsewhere moves the Tab stop and takes no focus', async () => {
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      outside.focus();
+      track.activeAnnotationId = 'c';
+      await settle();
+      expect(cell(2).getAttribute('tabindex')).toBe('0');
+      expect(document.activeElement).toBe(outside);
+      outside.remove();
+    });
+  });
+
+  it('keys on <body> do nothing: ArrowDown, Escape', () => {
+    document.body.dispatchEvent(key('ArrowDown'));
+    expect(track.activeAnnotationId).toBeNull();
+    track.activeAnnotationId = 'a';
+    document.body.dispatchEvent(key('Escape'));
+    expect(track.activeAnnotationId).toBe('a');
+    document.body.dispatchEvent(key('ArrowDown'));
+    expect(track.activeAnnotationId).toBe('a');
+  });
+
+  describe('navigation on a cell', () => {
+    it('ArrowDown moves from the focused cell, and focus follows the selection', async () => {
+      track.activeAnnotationId = 'a';
+      await settle();
+      cell(0).focus();
+      cell(0).dispatchEvent(key('ArrowDown'));
+      expect(track.activeAnnotationId).toBe('b');
+      await settle();
+      expect(focused()).toBe(cell(1));
+      expect(cell(1).getAttribute('tabindex')).toBe('0');
+    });
+
+    // A native listbox with nothing selected: the first ArrowDown selects the
+    // focused option, not the one after it. The React lane does the same.
+    it('with nothing selected, the first ArrowDown or ArrowUp selects the focused annotation', async () => {
+      cell(0).focus();
+      cell(0).dispatchEvent(key('ArrowDown'));
+      expect(track.activeAnnotationId).toBe('a');
+      await settle();
+      expect(focused()).toBe(cell(0));
+      cell(0).dispatchEvent(key('ArrowDown'));
+      expect(track.activeAnnotationId).toBe('b');
+      track.activeAnnotationId = null;
+      await settle();
+      cell(1).focus();
+      cell(1).dispatchEvent(key('ArrowUp'));
+      expect(track.activeAnnotationId).toBe('b');
+    });
+
+    it('a deselect leaves the Tab stop on the annotation that was selected', async () => {
+      track.activeAnnotationId = 'b';
+      await settle();
+      track.activeAnnotationId = null;
+      await settle();
+      expect(cell(1).getAttribute('tabindex')).toBe('0');
+      expect(cell(0).getAttribute('tabindex')).toBe('-1');
+    });
+
+    it('with nothing selected, keys move from the Tab stop (the first cell)', async () => {
+      cell(0).focus();
+      cell(0).dispatchEvent(key('End'));
+      expect(track.activeAnnotationId).toBe('c');
+      await settle();
+      expect(focused()).toBe(cell(2));
+      cell(2).dispatchEvent(key('Home'));
+      expect(track.activeAnnotationId).toBe('a');
+      cell(0).dispatchEvent(key('ArrowUp')); // wraps to the last
+      expect(track.activeAnnotationId).toBe('c');
+    });
+
+    it('a key it acts on is prevented and stopped; one it does not act on goes on', () => {
+      const below = vi.fn();
+      document.addEventListener('keydown', below);
+      try {
+        const down = key('ArrowDown');
+        cell(0).dispatchEvent(down);
+        expect(down.defaultPrevented).toBe(true);
+        expect(below).not.toHaveBeenCalled();
+        // Escape with nothing selected is no annotation key: it reaches the
+        // page (Stop, in <daw-keyboard-shortcuts>).
+        track.activeAnnotationId = null;
+        const esc = key('Escape');
+        cell(0).dispatchEvent(esc);
+        expect(esc.defaultPrevented).toBe(false);
+        expect(below).toHaveBeenCalledTimes(1);
+      } finally {
+        document.removeEventListener('keydown', below);
+      }
+    });
+
+    it('Escape with a selection clears it and keeps focus where it is', async () => {
+      track.activeAnnotationId = 'b';
+      await settle();
+      cell(1).focus();
+      cell(1).dispatchEvent(key('Escape'));
+      expect(track.activeAnnotationId).toBeNull();
+      await settle();
+      expect(focused()).toBe(cell(1));
+    });
+
+    it('an Escape a drag cancel already prevented keeps the selection (#848)', () => {
+      track.activeAnnotationId = 'a';
+      const esc = key('Escape');
+      esc.preventDefault();
+      cell(0).dispatchEvent(esc);
+      expect(track.activeAnnotationId).toBe('a');
+    });
+
+    it('a held key (repeat) does nothing', () => {
+      cell(0).dispatchEvent(key('ArrowDown', { repeat: true }));
+      expect(track.activeAnnotationId).toBeNull();
+    });
+
+    it('a key pressed in one list moves focus only there; another list of the track follows the Tab stop', async () => {
+      const other = document.createElement('daw-annotation-list') as DawAnnotationListElement;
+      other.setAttribute('for', 'kb-track');
+      document.body.appendChild(other);
+      await other.updateComplete;
+      try {
+        track.activeAnnotationId = 'a';
+        await settle();
+        cell(0).focus();
+        cell(0).dispatchEvent(key('ArrowDown'));
+        await settle();
+        await other.updateComplete;
+        expect(focused()).toBe(cell(1));
+        expect(document.activeElement).toBe(list); // not the other list
+        const otherCells = other.shadowRoot!.querySelectorAll('[role="gridcell"]');
+        expect(otherCells[1].getAttribute('tabindex')).toBe('0');
+      } finally {
+        other.remove();
+      }
+    });
+  });
+
+  describe('Enter plays the focused annotation', () => {
+    let play: ReturnType<typeof vi.fn>;
+    let editor: HTMLElement;
+
+    beforeEach(async () => {
+      editor = document.createElement('daw-editor');
+      document.body.appendChild(editor);
+      editor.appendChild(track);
+      play = vi.fn().mockResolvedValue(undefined);
+      (editor as unknown as { play: unknown }).play = play;
+      await settle();
+    });
+
+    afterEach(() => editor.remove());
+
+    it('selects an unselected annotation and plays it', () => {
+      cell(1).dispatchEvent(key('Enter'));
+      expect(track.activeAnnotationId).toBe('b');
+      expect(play).toHaveBeenCalledWith(2, 4);
+    });
+
+    it('plays the selected one', () => {
+      track.activeAnnotationId = 'c';
+      cell(2).dispatchEvent(key('Enter'));
+      expect(play).toHaveBeenCalledWith(4, 6);
+    });
+  });
+
+  describe('boundary keys', () => {
+    it('need editable: not acted on, and the key goes on', () => {
+      track.activeAnnotationId = 'b';
+      const k = key(']');
+      cell(1).dispatchEvent(k);
+      expect(k.defaultPrevented).toBe(false);
+      expect(track.annotations[1].start).toBe(2);
+    });
+
+    it('nudge the selected annotation by 10 ms when editable', () => {
+      track.editable = true;
+      track.activeAnnotationId = 'b';
+      cell(1).dispatchEvent(key(']'));
+      expect(track.annotations[1].start).toBeCloseTo(2.01);
+      cell(1).dispatchEvent(key('['));
+      expect(track.annotations[1].start).toBeCloseTo(2.0);
+    });
+
+    it('need a selection', () => {
+      track.editable = true;
+      cell(0).dispatchEvent(key(']'));
+      expect(track.annotations[0].start).toBe(0);
+    });
+  });
+
+  it('remapping via annotationShortcuts replaces the defaults of that action only', () => {
+    track.annotationShortcuts = { selectNext: { key: 'j' } };
+    cell(0).dispatchEvent(key('ArrowDown')); // no longer bound
+    expect(track.activeAnnotationId).toBeNull();
+    cell(0).dispatchEvent(key('j')); // nothing selected: the focused annotation
+    expect(track.activeAnnotationId).toBe('a');
+    cell(0).dispatchEvent(key('j'));
+    expect(track.activeAnnotationId).toBe('b');
+    cell(1).dispatchEvent(key('ArrowUp')); // selectPrevious untouched
+    expect(track.activeAnnotationId).toBe('a');
+    track.annotationShortcuts = null; // back to the defaults
+    cell(0).dispatchEvent(key('ArrowDown'));
+    expect(track.activeAnnotationId).toBe('b');
+  });
+
+  it('a throwing action is caught, warned, and reported via daw-error', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errorSpy = vi.fn();
+    document.addEventListener('daw-error', errorSpy);
+    try {
+      track.clearSelection = () => {
+        throw new Error('boom');
+      };
+      track.activeAnnotationId = 'a';
+      expect(() => cell(0).dispatchEvent(key('Escape'))).not.toThrow();
+      expect(warnSpy.mock.calls[0][0]).toContain('Annotation shortcut failed');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      const detail = (errorSpy.mock.calls[0][0] as CustomEvent).detail;
+      expect(detail.operation).toBe('annotation-shortcut');
+      expect(detail.key).toBe('Escape');
+    } finally {
+      document.removeEventListener('daw-error', errorSpy);
+    }
+  });
+
+  describe('row entry (F2), the grid pattern', () => {
+    beforeEach(async () => {
+      track.editable = true;
+      await track.updateComplete;
+      await settle();
+    });
+
+    it('the text field is out of the Tab order until F2 enters the row', async () => {
+      expect(field(1).getAttribute('tabindex')).toBe('-1');
+      cell(1).focus();
+      const f2 = key('F2');
+      cell(1).dispatchEvent(f2);
+      expect(f2.defaultPrevented).toBe(true);
+      await settle();
+      expect(focused()).toBe(field(1));
+      expect(field(1).getAttribute('tabindex')).toBe('0');
+    });
+
+    it('Escape in the field cancels the edit and returns focus to the cell', async () => {
+      cell(1).dispatchEvent(key('F2'));
+      await settle();
+      field(1).textContent = 'changed';
+      field(1).dispatchEvent(key('Escape'));
+      await settle();
+      expect(focused()).toBe(cell(1));
+      expect(track.annotations[1].lines).toEqual(['B']);
+      expect(field(1).getAttribute('tabindex')).toBe('-1');
+    });
+
+    it('Escape in the field stays there: the selection is kept', async () => {
+      track.activeAnnotationId = 'b';
+      await settle();
+      cell(1).dispatchEvent(key('F2'));
+      await settle();
+      field(1).dispatchEvent(key('Escape'));
+      expect(track.activeAnnotationId).toBe('b');
+    });
+
+    it('Enter in the field commits the edit and returns focus to the cell', async () => {
+      cell(1).dispatchEvent(key('F2'));
+      await settle();
+      field(1).textContent = 'changed';
+      field(1).dispatchEvent(key('Enter'));
+      await settle();
+      expect(track.annotations[1].lines).toEqual(['changed']);
+      expect(focused()).toBe(cell(1));
+      expect(field(1).getAttribute('tabindex')).toBe('-1');
+    });
+
+    it('focus leaving the row exits it', async () => {
+      cell(1).dispatchEvent(key('F2'));
+      await settle();
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      outside.focus();
+      await settle();
+      expect(field(1).getAttribute('tabindex')).toBe('-1');
+      outside.remove();
+    });
+
+    it('F2 does nothing on a track that is not editable (no field to enter)', async () => {
+      track.editable = false;
+      await track.updateComplete;
+      await settle();
+      cell(1).focus();
+      const f2 = key('F2');
+      cell(1).dispatchEvent(f2);
+      await settle();
+      expect(f2.defaultPrevented).toBe(false);
+      expect(focused()).toBe(cell(1));
+    });
+
+    it('arrow keys in the field stay in it', async () => {
+      cell(1).dispatchEvent(key('F2'));
+      await settle();
+      field(1).dispatchEvent(key('ArrowDown'));
+      expect(track.activeAnnotationId).toBeNull();
+    });
+  });
+
+  describe('the focused annotation removed', () => {
+    const focusedId = () =>
+      (focused() as HTMLElement | null)?.querySelector<HTMLElement>('.annotation-row-text')?.dataset
+        .id;
+    const remove = (id: string) => track.querySelector(`daw-annotation[id="${id}"]`)!.remove();
+
+    it('focus moves to the next row, which becomes the Tab stop', async () => {
+      track.activeAnnotationId = 'b';
+      await settle();
+      cell(1).focus();
+      remove('b');
+      await settle();
+      expect(focusedId()).toBe('c');
+      expect(cells().map((c) => c.getAttribute('tabindex'))).toEqual(['-1', '0']);
+      expect(track.activeAnnotationId).toBeNull();
+    });
+
+    it('the last one removed: focus moves to the row before it', async () => {
+      cell(2).focus();
+      remove('c');
+      await settle();
+      expect(focusedId()).toBe('b');
+      expect(cell(1).getAttribute('tabindex')).toBe('0');
+    });
+
+    it('focus in the text field of the removed row moves to the next cell', async () => {
+      track.editable = true;
+      await track.updateComplete;
+      await settle();
+      cell(0).dispatchEvent(key('F2'));
+      await settle();
+      expect(focused()).toBe(field(0));
+      remove('a');
+      await settle();
+      expect(focusedId()).toBe('b');
+      expect(focused()).toBe(cell(0));
+    });
+
+    it('nothing left: focus is not moved', async () => {
+      cell(0).focus();
+      remove('b');
+      remove('c');
+      await settle();
+      remove('a');
+      await settle();
+      expect(cells()).toHaveLength(0);
+      expect(focused()).toBeNull();
+    });
+
+    it('focus outside the list is not moved', async () => {
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      try {
+        outside.focus();
+        remove('a');
+        await settle();
+        expect(document.activeElement).toBe(outside);
+      } finally {
+        outside.remove();
+      }
+    });
+
+    describe('several changes before the list is drawn again', () => {
+      const el = (id: string) => track.querySelector<HTMLElement>(`daw-annotation[id="${id}"]`)!;
+      const read = () => track.annotations;
+
+      it('a rename, then an annotation added: focus stays on the renamed one', async () => {
+        cell(1).focus();
+        el('b').id = 'b2';
+        read();
+        const added = document.createElement('daw-annotation');
+        added.id = 'e';
+        added.setAttribute('start', '8');
+        added.setAttribute('end', '9');
+        track.appendChild(added);
+        read();
+        await settle();
+        expect(focusedId()).toBe('b2');
+      });
+
+      it('the next one renamed, then the focused one removed: focus and the Tab stop on the renamed one', async () => {
+        cell(1).focus();
+        el('c').id = 'c2';
+        read();
+        remove('b');
+        await settle();
+        expect(focusedId()).toBe('c2');
+        expect((focused() as HTMLElement).getAttribute('tabindex')).toBe('0');
+      });
+
+      it('two renames of the focused one: focus follows both', async () => {
+        cell(1).focus();
+        el('b').id = 'b2';
+        read();
+        el('b2').id = 'b3';
+        read();
+        await settle();
+        expect(focusedId()).toBe('b3');
+      });
+
+      it('a batch ends when the list is drawn: a later rename is decided from the new focus', async () => {
+        cell(1).focus();
+        remove('b');
+        await settle();
+        expect(focusedId()).toBe('c');
+        cell(0).focus();
+        el('a').id = 'a2';
+        await settle();
+        expect(focusedId()).toBe('a2');
+      });
+
+      it('renamed, then replaced by a new element with the old id: nothing moves', async () => {
+        track.activeAnnotationId = 'b';
+        track.clearSelection();
+        await settle();
+        cell(1).focus();
+        const b = el('b');
+        b.id = 'b2';
+        read();
+        const clone = b.cloneNode(true) as HTMLElement;
+        clone.id = 'b';
+        b.replaceWith(clone);
+        read();
+        await settle();
+        expect(focusedId()).toBe('b');
+        expect(cells().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+      });
+
+      it('removed and put back: focus stays, the Tab stop memory as it was', async () => {
+        track.activeAnnotationId = 'a';
+        track.clearSelection();
+        await settle();
+        cell(1).focus();
+        const b = el('b');
+        b.remove();
+        read();
+        track.insertBefore(b, el('c'));
+        read();
+        await settle();
+        expect(focusedId()).toBe('b');
+        expect(cells().map((x) => x.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+      });
+    });
+
+    it('a rename with focus outside the list: the Tab stop memory follows it', async () => {
+      track.activeAnnotationId = 'c';
+      track.clearSelection();
+      await settle();
+      track.querySelector('daw-annotation[id="c"]')!.id = 'c2';
+      await settle();
+      expect(focused()).toBeNull();
+      expect(cells().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+      expect(cell(2).querySelector<HTMLElement>('.annotation-row-text')!.dataset.id).toBe('c2');
+    });
+
+    it('a rename of the focused annotation leaves the Tab stop where it was', async () => {
+      track.activeAnnotationId = 'a';
+      track.clearSelection();
+      await settle();
+      cell(2).focus();
+      track.querySelector<HTMLElement>('daw-annotation[id="c"]')!.id = 'c2';
+      await settle();
+      expect(focusedId()).toBe('c2');
+      expect(cells().map((x) => x.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    });
+
+    it('a rename during an edit leaves focus in the field, and the edit commits', async () => {
+      track.editable = true;
+      await track.updateComplete;
+      await settle();
+      cell(1).dispatchEvent(key('F2'));
+      await settle();
+      const editing = field(1);
+      track.querySelector('daw-annotation[id="b"]')!.id = 'b2';
+      await settle();
+      expect(focused()).toBe(editing);
+      editing.textContent = 'changed';
+      editing.dispatchEvent(key('Enter'));
+      await settle();
+      expect(track.annotations.find((a) => a.id === 'b2')?.lines).toEqual(['changed']);
+    });
+
+    it('a rename of the focused annotation keeps focus on its row', async () => {
+      cell(1).focus();
+      track.querySelector('daw-annotation[id="b"]')!.id = 'b2';
+      await settle();
+      expect(focusedId()).toBe('b2');
+    });
+  });
+
+  it('a click on a row selects it and focuses its cell', () => {
+    const row = list.shadowRoot!.querySelectorAll<HTMLElement>('[role="row"]')[2];
+    row.click();
+    expect(track.activeAnnotationId).toBe('c');
+    expect(focused()).toBe(cell(2));
+  });
+
+  describe('<daw-keyboard-shortcuts> takes its keys first', () => {
     let shortcuts: HTMLElement & { customShortcuts: unknown[] };
 
     beforeEach(() => {
@@ -36,12 +604,11 @@ describe('<daw-annotation-track> keyboard controls', () => {
       shortcuts = document.createElement('daw-keyboard-shortcuts') as typeof shortcuts;
     });
 
-    afterEach(() => {
-      shortcuts.remove();
-      vi.restoreAllMocks();
-    });
+    // Its "takes first" check is in core's page-wide set while it is
+    // connected: removing it unregisters it, so no test leaks into the next.
+    afterEach(() => shortcuts.remove());
 
-    it('ArrowDown and Escape go to the custom shortcuts, and the selection stays', () => {
+    it("the page's own shortcut on ArrowDown and Escape runs in its place, and the selection stays", () => {
       const down = vi.fn();
       const escape = vi.fn();
       shortcuts.customShortcuts = [
@@ -51,11 +618,11 @@ describe('<daw-annotation-track> keyboard controls', () => {
       document.body.appendChild(shortcuts);
       track.activeAnnotationId = 'a';
 
-      document.body.dispatchEvent(key('ArrowDown'));
+      cell(0).dispatchEvent(key('ArrowDown'));
       expect(down).toHaveBeenCalledTimes(1);
       expect(track.activeAnnotationId).toBe('a');
 
-      document.body.dispatchEvent(key('Escape'));
+      cell(0).dispatchEvent(key('Escape'));
       expect(escape).toHaveBeenCalledTimes(1);
       expect(track.activeAnnotationId).toBe('a');
     });
@@ -65,17 +632,17 @@ describe('<daw-annotation-track> keyboard controls', () => {
       shortcuts.customShortcuts = [{ key: 'ArrowDown', shiftKey: true, action: down }];
       document.body.appendChild(shortcuts);
       track.activeAnnotationId = 'a';
-      document.body.dispatchEvent(key('ArrowDown'));
+      cell(0).dispatchEvent(key('ArrowDown'));
       expect(down).not.toHaveBeenCalled();
       expect(track.activeAnnotationId).toBe('b');
     });
 
-    it('customShortcuts set to null is no shortcuts: the annotation keys still run', () => {
-      (shortcuts as { customShortcuts: unknown }).customShortcuts = null;
+    it('the annotation key is back when the shortcuts element disconnects', () => {
+      shortcuts.customShortcuts = [{ key: 'ArrowDown', action: vi.fn() }];
       document.body.appendChild(shortcuts);
-      expect(shortcuts.customShortcuts).toEqual([]);
+      shortcuts.remove();
       track.activeAnnotationId = 'a';
-      document.body.dispatchEvent(key('ArrowDown'));
+      cell(0).dispatchEvent(key('ArrowDown'));
       expect(track.activeAnnotationId).toBe('b');
     });
 
@@ -91,209 +658,43 @@ describe('<daw-annotation-track> keyboard controls', () => {
         track.activeAnnotationId = 'a';
       };
 
-      it('playing: Escape stops and the selection stays; stopped, the next one deselects', () => {
+      it('playing: Escape on a cell stops and the selection stays; stopped, the next one deselects', () => {
         withEditor(true);
-        document.body.dispatchEvent(key('Escape'));
+        cell(0).dispatchEvent(key('Escape'));
         expect(editor.stop).toHaveBeenCalledTimes(1);
         expect(track.activeAnnotationId).toBe('a');
 
         editor.isPlaying = false;
-        document.body.dispatchEvent(key('Escape'));
+        cell(0).dispatchEvent(key('Escape'));
         expect(editor.stop).toHaveBeenCalledTimes(1);
         expect(track.activeAnnotationId).toBeNull();
       });
 
-      it('every connected shortcuts element is asked, not only the first', () => {
-        const first = document.createElement('daw-keyboard-shortcuts');
-        document.body.appendChild(first);
+      it('Escape on <body> stops while playing and never deselects (ruling 7)', () => {
         withEditor(true);
         document.body.dispatchEvent(key('Escape'));
         expect(editor.stop).toHaveBeenCalledTimes(1);
         expect(track.activeAnnotationId).toBe('a');
-        first.remove();
+        editor.isPlaying = false;
+        document.body.dispatchEvent(key('Escape'));
+        expect(track.activeAnnotationId).toBe('a');
       });
 
-      it('playing without the playback preset: Escape deselects', () => {
+      it('playing without the playback preset: Escape on a cell deselects', () => {
         withEditor(true, { playback: false });
-        document.body.dispatchEvent(key('Escape'));
+        cell(0).dispatchEvent(key('Escape'));
         expect(editor.stop).not.toHaveBeenCalled();
         expect(track.activeAnnotationId).toBeNull();
       });
 
       it('playing with Stop remapped: Escape deselects, and the other annotation keys still run', () => {
         withEditor(true, { playback: true, playbackShortcuts: { stop: { key: 'x' } } });
-        document.body.dispatchEvent(key('ArrowDown'));
+        cell(0).dispatchEvent(key('ArrowDown'));
         expect(track.activeAnnotationId).toBe('b');
-        document.body.dispatchEvent(key('Escape'));
+        cell(1).dispatchEvent(key('Escape'));
         expect(editor.stop).not.toHaveBeenCalled();
         expect(track.activeAnnotationId).toBeNull();
       });
     });
-
-    it('the annotation key is back when the shortcuts element disconnects', () => {
-      shortcuts.customShortcuts = [{ key: 'ArrowDown', action: vi.fn() }];
-      document.body.appendChild(shortcuts);
-      shortcuts.remove();
-      track.activeAnnotationId = 'a';
-      document.body.dispatchEvent(key('ArrowDown'));
-      expect(track.activeAnnotationId).toBe('b');
-    });
-  });
-
-  it('ArrowDown with no selection selects the first annotation', () => {
-    document.body.dispatchEvent(key('ArrowDown'));
-    expect(track.activeAnnotationId).toBe('a');
-  });
-
-  it('listens in the capture phase: a listener at the target that stops propagation does not hide the key', () => {
-    const stop = (e: Event) => e.stopPropagation();
-    document.body.addEventListener('keydown', stop);
-    try {
-      document.body.dispatchEvent(key('ArrowDown'));
-      expect(track.activeAnnotationId).toBe('a');
-    } finally {
-      document.body.removeEventListener('keydown', stop);
-    }
-  });
-
-  it('navigation and consumption: matched keys stopPropagation before bubble listeners', () => {
-    track.activeAnnotationId = 'a';
-    const bubbleSpy = vi.fn();
-    document.addEventListener('keydown', bubbleSpy); // bubble phase, like <daw-keyboard-shortcuts>
-    document.body.dispatchEvent(key('ArrowDown'));
-    expect(track.activeAnnotationId).toBe('b');
-    expect(bubbleSpy).not.toHaveBeenCalled(); // consumed in capture phase
-    document.removeEventListener('keydown', bubbleSpy);
-  });
-
-  it('Escape with a selection clears it and is consumed', () => {
-    track.activeAnnotationId = 'a';
-    const bubbleSpy = vi.fn();
-    document.addEventListener('keydown', bubbleSpy);
-    document.body.dispatchEvent(key('Escape'));
-    expect(track.activeAnnotationId).toBeNull();
-    expect(bubbleSpy).not.toHaveBeenCalled();
-    document.removeEventListener('keydown', bubbleSpy);
-  });
-
-  it('an Escape a drag cancel already prevented keeps the selection (#848)', () => {
-    // <daw-editor>'s drag cancel: a window capture listener that prevents the default.
-    const dragCancel = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') e.preventDefault();
-    };
-    window.addEventListener('keydown', dragCancel, { capture: true });
-    try {
-      track.activeAnnotationId = 'a';
-      document.body.dispatchEvent(key('Escape'));
-      expect(track.activeAnnotationId).toBe('a');
-    } finally {
-      window.removeEventListener('keydown', dragCancel, { capture: true });
-    }
-  });
-
-  it('Escape with NO selection falls through (two-press rule)', () => {
-    const bubbleSpy = vi.fn();
-    document.addEventListener('keydown', bubbleSpy);
-    document.body.dispatchEvent(key('Escape'));
-    expect(bubbleSpy).toHaveBeenCalled(); // NOT consumed
-    document.removeEventListener('keydown', bubbleSpy);
-  });
-
-  it('boundary keys require editable (not consumed without it)', () => {
-    track.activeAnnotationId = 'b';
-    const bubbleSpy = vi.fn();
-    document.addEventListener('keydown', bubbleSpy);
-    document.body.dispatchEvent(key(']'));
-    expect(track.annotations[1].start).toBe(2);
-    expect(bubbleSpy).toHaveBeenCalled();
-    document.removeEventListener('keydown', bubbleSpy);
-  });
-
-  it('boundary keys nudge ±10ms when editable', () => {
-    track.editable = true;
-    track.activeAnnotationId = 'b';
-    document.body.dispatchEvent(key(']'));
-    expect(track.annotations[1].start).toBeCloseTo(2.01);
-    document.body.dispatchEvent(key('['));
-    expect(track.annotations[1].start).toBeCloseTo(2.0);
-  });
-
-  it('Enter plays the active annotation', () => {
-    const editor = document.createElement('daw-editor');
-    document.body.appendChild(editor);
-    editor.appendChild(track);
-    const play = vi.fn();
-    (editor as unknown as { play: unknown }).play = play;
-    track.activeAnnotationId = 'a';
-    document.body.dispatchEvent(key('Enter'));
-    expect(play).toHaveBeenCalledWith(0, 2);
-    editor.remove();
-  });
-
-  it('ignores key repeat and contentEditable targets', () => {
-    document.body.dispatchEvent(key('ArrowDown', { repeat: true }));
-    expect(track.activeAnnotationId).toBeNull();
-    const editable = document.createElement('div');
-    Object.defineProperty(editable, 'isContentEditable', { get: () => true });
-    document.body.appendChild(editable);
-    editable.dispatchEvent(key('ArrowDown'));
-    expect(track.activeAnnotationId).toBeNull();
-    editable.remove();
-  });
-
-  it('does nothing when keyboard-controls is off', () => {
-    track.keyboardControls = false;
-    document.body.dispatchEvent(key('ArrowDown'));
-    expect(track.activeAnnotationId).toBeNull();
-  });
-
-  it('remapping via annotationShortcuts replaces defaults for that action only', () => {
-    track.annotationShortcuts = { selectNext: { key: 'j' } };
-    document.body.dispatchEvent(key('ArrowDown')); // no longer bound
-    expect(track.activeAnnotationId).toBeNull();
-    document.body.dispatchEvent(key('j'));
-    expect(track.activeAnnotationId).toBe('a');
-    document.body.dispatchEvent(key('ArrowUp')); // selectPrevious untouched
-    expect(track.activeAnnotationId).toBe('b'); // wrapped backward from 'a'
-    track.annotationShortcuts = null; // reset to defaults
-    document.body.dispatchEvent(key('ArrowDown'));
-    expect(track.activeAnnotationId).toBe('a');
-  });
-
-  it('a throwing shortcut action is caught, warned, and reported via daw-error', () => {
-    track.activeAnnotationId = 'a';
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const errorSpy = vi.fn();
-    document.addEventListener('daw-error', errorSpy);
-    track.selectNext = () => {
-      throw new Error('boom');
-    };
-    expect(() => document.body.dispatchEvent(key('ArrowDown'))).not.toThrow();
-    expect(warnSpy).toHaveBeenCalled();
-    expect(warnSpy.mock.calls[0][0]).toContain('Annotation shortcut failed');
-    expect(errorSpy).toHaveBeenCalledTimes(1);
-    const detail = (errorSpy.mock.calls[0][0] as CustomEvent).detail;
-    expect(detail.operation).toBe('annotation-shortcut');
-    expect(detail.key).toBe('ArrowDown');
-    expect(detail.error).toBeInstanceOf(Error);
-    document.removeEventListener('daw-error', errorSpy);
-    warnSpy.mockRestore();
-  });
-
-  it('multi-track determinism: a consumed key acts on exactly the first-registered track', async () => {
-    const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
-    track2.keyboardControls = true;
-    track2.innerHTML =
-      '<daw-annotation id="c" start="0" end="2">C</daw-annotation>' +
-      '<daw-annotation id="d" start="2" end="4">D</daw-annotation>';
-    document.body.appendChild(track2);
-    await flush();
-
-    document.body.dispatchEvent(key('ArrowDown'));
-
-    expect(track.activeAnnotationId).toBe('a');
-    expect(track2.activeAnnotationId).toBeNull();
-
-    track2.remove();
   });
 });

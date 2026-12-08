@@ -2,7 +2,9 @@ import React, { use } from 'react';
 import {
   AnnotationIntegrationContext,
   type AnnotationBoxIntegrationProps,
+  type AnnotationLaneWidgetProps,
 } from '../AnnotationIntegrationContext';
+import { annotationBoxName } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import type { GetAnnotationBoxLabelFn } from '../types/annotations';
 
@@ -17,6 +19,7 @@ interface AnnotationBoxItemProps {
   isActive: boolean;
   isPlaying: boolean;
   editable: boolean;
+  isTabStop: boolean;
   onSelect: (annotation: AnnotationData) => void;
 }
 
@@ -36,6 +39,7 @@ const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
   isActive,
   isPlaying,
   editable,
+  isTabStop,
   onSelect,
 }: AnnotationBoxItemProps) {
   return (
@@ -50,6 +54,8 @@ const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
       isPlaying={isPlaying}
       onClick={() => onSelect(annotation)}
       editable={editable}
+      tabIndex={isTabStop ? 0 : -1}
+      accessibleName={annotationBoxName(label, annotation.start, annotation.end)}
     />
   );
 });
@@ -72,6 +78,10 @@ export interface AnnotationBoxesProps {
   samplesPerPixel: number;
   /** Label for a box. Default: the annotation's id. */
   getLabel?: GetAnnotationBoxLabelFn;
+  /** The annotation whose box is the lane's Tab stop. */
+  tabStopId: string | null;
+  /** The lane's listbox attributes and key handler. */
+  widgetProps: AnnotationLaneWidgetProps;
   /**
    * Called with the annotation of a clicked box. It is a prop of every
    * memoized box, so it must keep its identity across renders in which only
@@ -97,6 +107,8 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
   sampleRate,
   samplesPerPixel,
   getLabel,
+  tabStopId,
+  widgetProps,
   onSelect,
 }) => {
   const annotationIntegration = use(AnnotationIntegrationContext);
@@ -106,7 +118,7 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
   const { AnnotationBox, AnnotationBoxesWrapper } = annotationIntegration;
 
   return (
-    <AnnotationBoxesWrapper height={height} width={width}>
+    <AnnotationBoxesWrapper height={height} width={width} widgetProps={widgetProps}>
       {annotations.map((annotation, index) => (
         <AnnotationBoxItem
           key={annotation.id}
@@ -120,6 +132,7 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
           isActive={annotation.id === activeAnnotationId}
           isPlaying={annotation.id === playingAnnotationId}
           editable={editable}
+          isTabStop={annotation.id === tabStopId}
           onSelect={onSelect}
         />
       ))}

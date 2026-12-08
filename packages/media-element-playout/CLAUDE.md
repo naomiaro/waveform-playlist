@@ -6,7 +6,7 @@
 
 ## Player Mode
 
-Second-persona affordances for single-track *players* (podcast/audiobook, `<daw-player>` #454), purely additive over the timeline/editor API:
+Second-persona affordances for single-track _players_ (podcast/audiobook, `<daw-player>` #454), purely additive over the timeline/editor API:
 
 - **`resume()`** (on both classes) — play from the current position. Plain `play()` with no offset resets to 0 (timeline semantics); `resume()` delegates to `play(currentTime)` so all the fade/AudioContext machinery is reused with no jump.
 - **`setSource(options)` (playout) / `load(source, opts?)` (track)** — in-place `.src` swap. Reuses the existing element (so the once-per-element `MediaElementAudioSourceNode` and any effects survive), and is **silent** — no "Only one track is supported" warning (`addTrack()` keeps that warning as the genuine multi-track-misuse signal). `setSource`: existing track + string source → in-place `load()`; otherwise dispose + recreate. `load()` is owns-element-only (a borrowed `HTMLAudioElement` warns + no-ops). Peaks are replaced (`opts.peaks ?? null`); name patches only when provided.
@@ -20,7 +20,7 @@ Second-persona affordances for single-track *players* (podcast/audiobook, `<daw-
 - **`.load()` / assigning `.src` resets `playbackRate` to 1.0** (HTML load algorithm → `defaultPlaybackRate`). `load()` must re-apply `this._playbackRate` after the swap, or a 1.5× player silently drops to 1.0× on the next source while the `playbackRate` getter still reports 1.5. `volume`/`muted`/`preservesPitch` are **not** reset — only `playbackRate`. In tests, a no-op `load = vi.fn()` mock hides this — model the reset (`load = vi.fn(() => { this.playbackRate = 1; })`) or the regression test has no teeth.
 - **`seekTo()` clamps to `duration`, which is `0` until `loadedmetadata` fires** (the `duration` getter is `audioElement.duration || peaks.duration || 0`). Seeking right after `addTrack()` in a real browser silently lands at 0 — await `loadedmetadata` (or supply `peaks` with a duration) before seeking. Unit tests sidestep this by setting the mock's `currentTime` directly.
 - **`createMediaElementSource()` is once-per-element** — in-place `load()` reuses the element precisely to keep that source node (and its effects routing) alive. Recreating the track builds a new element + node.
-- **Event-listener `Set` type** — `Set<Function>` is a `@typescript-eslint/no-unsafe-function-type` ESLint *error* (see root CLAUDE.md "ESLint Baseline"). This package uses the typed-union `Set<MediaElementTrackEvents[keyof MediaElementTrackEvents]>` with one localized cast at the `_emit`/attach call site.
+- **Event-listener `Set` type** — `Set<Function>` is a `@typescript-eslint/no-unsafe-function-type` ESLint _error_ (see root CLAUDE.md "ESLint Baseline"). This package uses the typed-union `Set<MediaElementTrackEvents[keyof MediaElementTrackEvents]>` with one localized cast at the `_emit`/attach call site.
 
 ## Testing
 

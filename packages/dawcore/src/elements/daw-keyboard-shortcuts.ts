@@ -6,11 +6,11 @@ import {
   bindShortcuts,
   handleKeyboardEvent,
   matchesKeyBinding,
+  registerShortcutsFirst,
   remapBindings,
   remapUndoBindings,
 } from '@waveform-playlist/core';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
-import { registerShortcutsFirst } from '../interactions/shortcuts-first';
 import type {
   KeyboardShortcut,
   PlaybackShortcutMap,
@@ -142,7 +142,9 @@ export class DawKeyboardShortcutsElement extends LitElement {
         );
     }
     document.addEventListener('keydown', this._onKeyDown, { signal });
-    // <daw-annotation-track> asks whether this element takes a key first.
+    // The annotation widgets (the editor's lane, <daw-annotation-list>) handle
+    // their keys before this document listener sees them, and ask core's
+    // page-wide set first whether this element takes the key.
     signal.addEventListener(
       'abort',
       registerShortcutsFirst((event) => this._takesBeforeAnnotationKeys(event))
@@ -153,7 +155,7 @@ export class DawKeyboardShortcutsElement extends LitElement {
    * The key presses that do not go to an annotation key: the page's own
    * shortcuts, and Stop while the editor is playing (maintainer). The first
    * Escape of a playing editor stops it, as in React's <KeyboardShortcuts>;
-   * the next one, stopped, deselects.
+   * the next one, stopped, deselects when focus is in an annotation widget.
    */
   private _takesBeforeAnnotationKeys(event: KeyboardEvent): boolean {
     if (this.customShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut))) return true;

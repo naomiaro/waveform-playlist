@@ -19,14 +19,14 @@ Tests: `onePlayheadOneProgress.test.tsx` (props under both providers, the hidden
 
 The view is `<WaveformRoot>` with one part per thing that is drawn, each option on the part it configures. The parts are exported (see "The Parts Are Public").
 
-| Part | File | Drawn in | Options |
-| --- | --- | --- | --- |
-| `WaveformTimescale` | `waveformParts.tsx` | timescale strip | `renderTick` |
-| `WaveformLoopRegion` | `VisualizationOverlays.tsx` | timescale strip | none |
-| `WaveformTrackControls` | `TrackControlsColumn.tsx` | controls column | `width`; children: the panel of one track |
-| `WaveformTracks` | `TrackRows.tsx` | tracks area | `gainScaled`; children `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview` |
-| `WaveformAnnotationBoxes` | `WaveformAnnotationBoxes.tsx` (both roots) | tracks area | `getLabel`, `height` |
-| `WaveformSelection`, `WaveformPlayhead` | `VisualizationOverlays.tsx` | tracks area | `renderPlayhead` on the playhead |
+| Part                                    | File                                       | Drawn in        | Options                                                                                   |
+| --------------------------------------- | ------------------------------------------ | --------------- | ----------------------------------------------------------------------------------------- |
+| `WaveformTimescale`                     | `waveformParts.tsx`                        | timescale strip | `renderTick`                                                                              |
+| `WaveformLoopRegion`                    | `VisualizationOverlays.tsx`                | timescale strip | none                                                                                      |
+| `WaveformTrackControls`                 | `TrackControlsColumn.tsx`                  | controls column | `width`; children: the panel of one track                                                 |
+| `WaveformTracks`                        | `TrackRows.tsx`                            | tracks area     | `gainScaled`; children `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview` |
+| `WaveformAnnotationBoxes`               | `WaveformAnnotationBoxes.tsx` (both roots) | tracks area     | `getLabel`, `height`                                                                      |
+| `WaveformSelection`, `WaveformPlayhead` | `VisualizationOverlays.tsx`                | tracks area     | `renderPlayhead` on the playhead                                                          |
 
 - **The root sorts its children by part type** (`sortWaveformParts`): the two timescale parts go to the timescale strip, the controls part to the controls column, everything else stays in the scrolling tracks area in order. Fragments are looked through. A part wrapped in another component is not recognised and lands in the tracks area. Every top-level child keeps one position in the tracks area (`null` when it is drawn elsewhere or switched off), so `{flag && <Part />}` does not remount the tracks-area parts after it. That does not hold inside a fragment whose number of children varies. The controls column is a compact list; the timescale strip's parts are keyed by kind (see "The Parts Are Public").
 - **`WaveformClipHeaders`, `WaveformFades` and `WaveformRecordingPreview` are markers that render nothing** (maintainer's choice). The tracks part and the root both find them with `scanTracksParts`. Real per-clip children written inline are new children on every parent render and re-render every clip (three `useDraggable` hooks each): a trim rendered 384 components per move against 94 in a prototype on `/examples/multi-clip`. The header is structural as well: it adds to the row height the root must know before anything is drawn, and in ui-components' `Clip` it is what switches the clip's dragging and trim handles on (maintainer's choice: keep that).

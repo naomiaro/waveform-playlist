@@ -111,6 +111,7 @@ export interface TrackState {
 import {
   BLOCKED,
   ActiveAnnotationContext,
+  AnnotationTabStopContext,
   ArrangementContext,
   AnnotationOptionsContext,
   AnnotationsContext,
@@ -326,6 +327,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     annotationPlayPausedRef,
     annotationPlaybackStopped,
     activeAnnotationValue,
+    annotationTabStopValue,
     continuousPlay,
     continuousPlayRef,
     setContinuousPlay,
@@ -1697,23 +1699,29 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
                                                   <ActiveAnnotationContext
                                                     value={activeAnnotationValue}
                                                   >
-                                                    <CurrentTimeContext value={currentTimeValue}>
-                                                      <SelectionContext value={selectionValue}>
-                                                        <TrackReorderPreviewContext
-                                                          value={reorderPreviewValue}
-                                                        >
-                                                          <MixerContext value={mixerValue}>
-                                                            <TimelineContext value={timelineValue}>
-                                                              <RecordingTrackContext
-                                                                value={editing.recordingTrack}
+                                                    <AnnotationTabStopContext
+                                                      value={annotationTabStopValue}
+                                                    >
+                                                      <CurrentTimeContext value={currentTimeValue}>
+                                                        <SelectionContext value={selectionValue}>
+                                                          <TrackReorderPreviewContext
+                                                            value={reorderPreviewValue}
+                                                          >
+                                                            <MixerContext value={mixerValue}>
+                                                              <TimelineContext
+                                                                value={timelineValue}
                                                               >
-                                                                {children}
-                                                              </RecordingTrackContext>
-                                                            </TimelineContext>
-                                                          </MixerContext>
-                                                        </TrackReorderPreviewContext>
-                                                      </SelectionContext>
-                                                    </CurrentTimeContext>
+                                                                <RecordingTrackContext
+                                                                  value={editing.recordingTrack}
+                                                                >
+                                                                  {children}
+                                                                </RecordingTrackContext>
+                                                              </TimelineContext>
+                                                            </MixerContext>
+                                                          </TrackReorderPreviewContext>
+                                                        </SelectionContext>
+                                                      </CurrentTimeContext>
+                                                    </AnnotationTabStopContext>
                                                   </ActiveAnnotationContext>
                                                 </PlaybackPhaseContext>
                                               </IsPlayingContext>

@@ -1,6 +1,6 @@
 ---
 sidebar_position: 3
-description: "Manage audio tracks with mute, solo, volume, pan, and dynamic add/remove"
+description: 'Manage audio tracks with mute, solo, volume, pan, and dynamic add/remove'
 ---
 
 # Track Management
@@ -32,6 +32,7 @@ The column is a part of the view, `<WaveformTrackControls>`. In your own composi
 ```
 
 Without children the part draws the default panel, `<DefaultTrackControls />`, for every track:
+
 - Track name
 - Track menu (under a `SpectrogramProvider`, for an audio track)
 - Mute button
@@ -59,7 +60,7 @@ import {
   <DefaultTrackControls />
   <TrackRemoveButton onRemove={removeTrack} />
   <TrackReorderGrip />
-</WaveformTrackControls>
+</WaveformTrackControls>;
 ```
 
 `onRemove` is called with the track's id; removing the track is yours to do, with `arrangement.removeTrack(id)` (see [Adding and Removing Tracks](#adding-and-removing-tracks)). The grip's move-up and move-down buttons work with no other setup; dragging by the grip needs a `ClipInteractionProvider` above the view.
@@ -92,18 +93,18 @@ import { ButtonGroup, Controls, Header } from '@waveform-playlist/ui-components'
     </ButtonGroup>
     <TrackVolumeSlider />
   </Controls>
-</WaveformTrackControls>
+</WaveformTrackControls>;
 ```
 
-| Piece | Draws |
-| --- | --- |
-| `<TrackName />` | the track's name on one line; `Untitled` for a track whose name is empty or only whitespace (`<WaveformTrackControls untitledTrack>`) |
-| `<TrackMuteButton />`, `<TrackSoloButton />` | the two toggle buttons |
-| `<TrackVolumeSlider />` | the volume, 0 to 1 |
-| `<TrackPanSlider />` | the pan, -1 (left) to 1 (right) |
-| `<TrackMenuButton />` | the track menu (render mode and spectrogram settings); nothing without a `SpectrogramProvider`, nothing for a MIDI track |
-| `<TrackRemoveButton onRemove />` | a close button at the top left of the slot |
-| `<TrackReorderGrip />` | a drag grip with move-up and move-down buttons at the right edge of the slot |
+| Piece                                        | Draws                                                                                                                                 |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `<TrackName />`                              | the track's name on one line; `Untitled` for a track whose name is empty or only whitespace (`<WaveformTrackControls untitledTrack>`) |
+| `<TrackMuteButton />`, `<TrackSoloButton />` | the two toggle buttons                                                                                                                |
+| `<TrackVolumeSlider />`                      | the volume, 0 to 1                                                                                                                    |
+| `<TrackPanSlider />`                         | the pan, -1 (left) to 1 (right)                                                                                                       |
+| `<TrackMenuButton />`                        | the track menu (render mode and spectrogram settings); nothing without a `SpectrogramProvider`, nothing for a MIDI track              |
+| `<TrackRemoveButton onRemove />`             | a close button at the top left of the slot                                                                                            |
+| `<TrackReorderGrip />`                       | a drag grip with move-up and move-down buttons at the right edge of the slot                                                          |
 
 Each piece is named with its track (`Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`) and the sliders speak their value (`75%`, `Left 30`); the words are props of the pieces ([Track Controls](/docs/react/api/components#track-controls)). `Controls`, `Header` and `ButtonGroup` are the layout elements of the default panel, from `@waveform-playlist/ui-components`. The pieces work while a track's audio is still loading, and a value set then is kept. While a take is recorded onto a track, its mute button is unavailable (`aria-disabled="true"`; see the [Recording guide](/docs/react/guides/recording)).
 
@@ -177,7 +178,9 @@ function CustomTrackControls() {
         value={volume}
         aria-label={`Volume, ${name}`}
         aria-valuetext={text.formatVolumeText(volume)}
-        onChange={(e) => setVolume(parseFloat(e.target.value), { gesture: volumeGesture.gesture.id })}
+        onChange={(e) =>
+          setVolume(parseFloat(e.target.value), { gesture: volumeGesture.gesture.id })
+        }
       />
       <input
         ref={panGesture.ref}
@@ -196,7 +199,7 @@ function CustomTrackControls() {
 
 <WaveformTrackControls width={180}>
   <CustomTrackControls />
-</WaveformTrackControls>
+</WaveformTrackControls>;
 ```
 
 Five things to know:
@@ -217,21 +220,21 @@ A function or an object written inline as a prop is new on every render, and the
 
 ```tsx
 // Every panel renders whenever this component renders
-<TrackRemoveButton onRemove={(id) => removeTrack(id)} />
+<TrackRemoveButton onRemove={(id) => removeTrack(id)} />;
 
 // The panels are left alone
 const removeTrack = useCallback((id: string) => arrangement.removeTrack(id), [arrangement]);
-<TrackRemoveButton onRemove={removeTrack} />
+<TrackRemoveButton onRemove={removeTrack} />;
 ```
 
 A change to one track (a volume step, a mute) renders the components of that track's panel that call `useTrack()`, and no other panel. Selecting a track renders them in the panel that stops being selected and in the one that becomes selected.
 
 ### Attributes for styling and tests
 
-| Attribute | On |
-| --- | --- |
+| Attribute                          | On                                                     |
+| ---------------------------------- | ------------------------------------------------------ |
 | `data-track-controls="<track id>"` | the element inside a track's slot that holds the panel |
-| `data-track-name` | the element of `<TrackName />` |
+| `data-track-name`                  | the element of `<TrackName />`                         |
 
 ## Mixer State Outside the Panel
 
@@ -239,12 +242,12 @@ Outside the controls column (a mixer strip elsewhere on the page, a keyboard sho
 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
+import { useEditorControls, useMixer, useTimeline } from '@waveform-playlist/browser';
 import {
-  useEditorControls,
-  useMixer,
-  useTimeline,
-} from '@waveform-playlist/browser';
-import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT, shownTrackName } from '@waveform-playlist/core';
+  createMixerGesture,
+  DEFAULT_TRACK_CONTROL_TEXT,
+  shownTrackName,
+} from '@waveform-playlist/core';
 
 // A component per slider, so that each has its own gesture. The name says
 // which track; the spoken value is a percentage.
@@ -421,11 +424,7 @@ A track keeps its mute, solo, volume, pan and pan law for as long as its id is i
 Select tracks for operations like deletion or effects:
 
 ```tsx
-import {
-  useSelectedTrackId,
-  useEditorControls,
-  useTimeline,
-} from '@waveform-playlist/browser';
+import { useSelectedTrackId, useEditorControls, useTimeline } from '@waveform-playlist/browser';
 
 function TrackSelector() {
   const { tracks } = useTimeline();
@@ -495,7 +494,10 @@ function TrackManagementExample() {
   ]);
 
   // Stable, so the track panels do not render with this component.
-  const removeTrack = useCallback((trackId: string) => arrangement.removeTrack(trackId), [arrangement]);
+  const removeTrack = useCallback(
+    (trackId: string) => arrangement.removeTrack(trackId),
+    [arrangement]
+  );
   const addFile = useCallback(
     (file: File) => arrangement.addTrack(audioTrack({ src: file }), { undoable: true }),
     [arrangement]
@@ -503,7 +505,11 @@ function TrackManagementExample() {
 
   return (
     <>
-      <input type="file" accept="audio/*" onChange={(e) => e.target.files?.[0] && addFile(e.target.files[0])} />
+      <input
+        type="file"
+        accept="audio/*"
+        onChange={(e) => e.target.files?.[0] && addFile(e.target.files[0])}
+      />
       <WebAudioProvider arrangement={arrangement}>
         <WaveformRoot>
           <WaveformTimescale />
@@ -546,21 +552,21 @@ const arrangement = useCreateArrangement(() => [
   audioTrack({
     src: '/audio/drums.mp3',
     name: 'Drums',
-    volume: 0.8,       // 80% volume
-    pan: 0,            // Center
+    volume: 0.8, // 80% volume
+    pan: 0, // Center
   }),
   audioTrack({
     src: '/audio/bass.mp3',
     name: 'Bass',
-    volume: 1.0,       // Full volume
-    pan: -0.3,         // Slightly left
+    volume: 1.0, // Full volume
+    pan: -0.3, // Slightly left
   }),
   audioTrack({
     src: '/audio/keys.mp3',
     name: 'Keys',
     volume: 0.7,
-    muted: true,       // Start muted
-    pan: 0.3,          // Slightly right
+    muted: true, // Start muted
+    pan: 0.3, // Slightly right
   }),
 ]);
 ```
@@ -642,7 +648,9 @@ function TrackControlRow() {
           max="1"
           step="0.01"
           value={volume}
-          onChange={(e) => setVolume(parseFloat(e.target.value), { gesture: volumeGesture.gesture.id })}
+          onChange={(e) =>
+            setVolume(parseFloat(e.target.value), { gesture: volumeGesture.gesture.id })
+          }
         />
       </label>
       <label>
@@ -668,7 +676,10 @@ function TrackManagementExample() {
     audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }),
   ]);
 
-  const removeTrack = useCallback((trackId: string) => arrangement.removeTrack(trackId), [arrangement]);
+  const removeTrack = useCallback(
+    (trackId: string) => arrangement.removeTrack(trackId),
+    [arrangement]
+  );
 
   return (
     <WebAudioProvider arrangement={arrangement}>

@@ -1,6 +1,6 @@
 ---
 sidebar_position: 8
-description: "Customize Waveform Playlist appearance with theme tokens, dark mode, and styled-components"
+description: 'Customize Waveform Playlist appearance with theme tokens, dark mode, and styled-components'
 ---
 
 # Theming
@@ -238,14 +238,14 @@ const cssVarTheme = {
 ```css
 /* In your CSS */
 :root {
-  --wfpl-wave-outline: #005BBB;
-  --wfpl-wave-fill: #FFD500;
+  --wfpl-wave-outline: #005bbb;
+  --wfpl-wave-fill: #ffd500;
   --wfpl-playhead: #ff0000;
 }
 
 :root[data-theme='dark'] {
-  --wfpl-wave-outline: #4A9EFF;
-  --wfpl-wave-fill: #FFD500;
+  --wfpl-wave-outline: #4a9eff;
+  --wfpl-wave-fill: #ffd500;
   --wfpl-playhead: #ff4444;
 }
 ```
@@ -302,10 +302,7 @@ function OceanThemedPlaylist() {
   ]);
 
   return (
-    <WebAudioProvider
-      arrangement={arrangement}
-      theme={oceanTheme}
-    >
+    <WebAudioProvider arrangement={arrangement} theme={oceanTheme}>
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <PlayPauseButton />
         <StopButton />
@@ -468,7 +465,7 @@ const bothVisible = {
 // Playhead only - set progress same as background
 const playheadOnly = {
   playheadColor: '#333333',
-  waveProgressColor: '#f0f0f0',  // Same as waveFillColor
+  waveProgressColor: '#f0f0f0', // Same as waveFillColor
   waveFillColor: '#f0f0f0',
 };
 
@@ -495,7 +492,7 @@ const gradientTheme = {
   // Gradient color (object)
   waveOutlineColor: {
     type: 'linear',
-    direction: 'vertical',  // 'vertical' or 'horizontal'
+    direction: 'vertical', // 'vertical' or 'horizontal'
     stops: [
       { offset: 0, color: '#d4a574' },
       { offset: 0.5, color: '#c49a6c' },
@@ -508,17 +505,20 @@ const gradientTheme = {
 ### Gradient Color Type
 
 ```typescript
-type WaveformColor = string | {
-  type: 'linear';
-  direction: 'vertical' | 'horizontal';
-  stops: Array<{
-    offset: number;  // 0 to 1
-    color: string;
-  }>;
-};
+type WaveformColor =
+  | string
+  | {
+      type: 'linear';
+      direction: 'vertical' | 'horizontal';
+      stops: Array<{
+        offset: number; // 0 to 1
+        color: string;
+      }>;
+    };
 ```
 
 The following properties support gradients:
+
 - `waveOutlineColor` / `selectedWaveOutlineColor`
 - `waveFillColor` / `selectedWaveFillColor`
 
@@ -534,15 +534,15 @@ For scrolling playlists, prefer solid colors instead.
 
 When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI and timescale canvases, the playhead, the selection, the loop region and the fades in system colours of its own, and these theme keys are not read:
 
-| Part | In forced colours | Theme keys not read |
-| --- | --- | --- |
-| Waveform bars | `CanvasText`, solid, on a selected track too. The rest of the canvas is transparent, so the page colour shows around the bars. The played part is not shaded. | `waveformDrawMode`, `waveOutlineColor`, `waveFillColor` (gradients too), `waveProgressColor`, `selectedWaveOutlineColor`, `selectedWaveFillColor` |
-| MIDI notes | `CanvasText`, solid (the velocity is not shown) | `pianoRollNoteColor`, `pianoRollSelectedNoteColor` |
-| Timescale ticks | `CanvasText`, every tier; the labels are not faded | `timeColor`, `timeMinorTickColor`, `timeMinorLabelColor` |
-| Playhead | A solid `Highlight` line (and `Highlight` marker for `PlayheadWithMarker`), also when `playheadColor` is `transparent`: leave `<WaveformPlayhead>` out to draw none | `playheadColor` |
-| Selection | A see-through `Highlight` fill with 2 px solid `Highlight` edges at its start and end | `selectionColor` |
-| Loop region | The same see-through fill, with dashed 2 px `Highlight` edges and `Highlight` triangles: the shape tells it from the selection | `loopRegionColor`, `loopMarkerColor` |
-| Fades | A see-through `GrayText` fill over the faded part, with a solid 1 px `GrayText` line along the fade curve | `fadeOverlayColor` (and `FadeOverlay`'s `color` prop) |
+| Part            | In forced colours                                                                                                                                                   | Theme keys not read                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Waveform bars   | `CanvasText`, solid, on a selected track too. The rest of the canvas is transparent, so the page colour shows around the bars. The played part is not shaded.       | `waveformDrawMode`, `waveOutlineColor`, `waveFillColor` (gradients too), `waveProgressColor`, `selectedWaveOutlineColor`, `selectedWaveFillColor` |
+| MIDI notes      | `CanvasText`, solid (the velocity is not shown)                                                                                                                     | `pianoRollNoteColor`, `pianoRollSelectedNoteColor`                                                                                                |
+| Timescale ticks | `CanvasText`, every tier; the labels are not faded                                                                                                                  | `timeColor`, `timeMinorTickColor`, `timeMinorLabelColor`                                                                                          |
+| Playhead        | A solid `Highlight` line (and `Highlight` marker for `PlayheadWithMarker`), also when `playheadColor` is `transparent`: leave `<WaveformPlayhead>` out to draw none | `playheadColor`                                                                                                                                   |
+| Selection       | A see-through `Highlight` fill with 2 px solid `Highlight` edges at its start and end                                                                               | `selectionColor`                                                                                                                                  |
+| Loop region     | The same see-through fill, with dashed 2 px `Highlight` edges and `Highlight` triangles: the shape tells it from the selection                                      | `loopRegionColor`, `loopMarkerColor`                                                                                                              |
+| Fades           | A see-through `GrayText` fill over the faded part, with a solid 1 px `GrayText` line along the fade curve                                                           | `fadeOverlayColor` (and `FadeOverlay`'s `color` prop)                                                                                             |
 
 The spectrogram keeps its colours, which are the data: its canvases and the frequency labels beside it (`SpectrogramLabels`) are drawn as in the normal theme. Most other parts are elements, and the browser gives them the system colours itself. Two are known to fall short in Chromium's forced-colours emulation (the browser these were run in): the Volume and Pan sliders disappear ([#1149](https://github.com/naomiaro/waveform-playlist/issues/1149)), and the selected track's tint disappears ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)). The fades are SVG, whose `fill` Chromium does not force, so the editor colours them itself (the table above). `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
 

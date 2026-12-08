@@ -159,7 +159,12 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       );
       expect(boxes.map((box) => box.checked)).toEqual([false, true, false]);
       boxes.forEach((box) => fireEvent.click(box));
-      expect(options).toEqual({ continuousPlay: true, linkEndpoints: false, editable: true });
+      expect(options).toEqual({
+        continuousPlay: true,
+        linkEndpoints: false,
+        editable: true,
+        shortcuts: null,
+      });
       expect(boxes.map((box) => box.checked)).toEqual([true, false, true]);
     });
 
@@ -199,7 +204,12 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       // The element's own click(), which a disabled input ignores as a real
       // click does (a dispatched synthetic event would get through in jsdom).
       act(() => boxes.forEach((box) => box.click()));
-      expect(options).toEqual({ continuousPlay: false, linkEndpoints: false, editable: false });
+      expect(options).toEqual({
+        continuousPlay: false,
+        linkEndpoints: false,
+        editable: false,
+        shortcuts: null,
+      });
       act(() => (getByLabelText('Still on') as HTMLInputElement).click());
       expect(options.editable).toBe(true);
     });

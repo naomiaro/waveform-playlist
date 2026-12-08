@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-description: "Install Waveform Playlist packages via npm or pnpm for React multitrack audio editing"
+description: 'Install Waveform Playlist packages via npm or pnpm for React multitrack audio editing'
 ---
 
 # Installation
@@ -30,14 +30,14 @@ import { audioTrack, type ClipTrack } from '@waveform-playlist/core';
 
 Waveform Playlist requires the following peer dependencies:
 
-| Package | Version | Purpose |
-|---------|---------|---------|
-| `react` | ^19.0.0 | UI framework |
-| `react-dom` | ^19.0.0 | React DOM rendering |
-| `styled-components` | ^6.0.0 | CSS-in-JS styling |
-| `tone` | ^15.0.0 | Web Audio framework. An optional peer: needed for `WebAudioProvider`'s default engine, not for `MediaElementProvider` or an adapter of your own |
-| `@waveform-playlist/playout` | the range `browser` declares as its peer (the two packages have their own version numbers) | The Tone.js engine `WebAudioProvider` loads by default. An optional peer, so a package manager does not install it for you |
-| `@dnd-kit/react` | ^0.5.0 | React bindings for drag and drop (includes `@dnd-kit/dom` and `@dnd-kit/abstract`) |
+| Package                      | Version                                                                                    | Purpose                                                                                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `react`                      | ^19.0.0                                                                                    | UI framework                                                                                                                                    |
+| `react-dom`                  | ^19.0.0                                                                                    | React DOM rendering                                                                                                                             |
+| `styled-components`          | ^6.0.0                                                                                     | CSS-in-JS styling                                                                                                                               |
+| `tone`                       | ^15.0.0                                                                                    | Web Audio framework. An optional peer: needed for `WebAudioProvider`'s default engine, not for `MediaElementProvider` or an adapter of your own |
+| `@waveform-playlist/playout` | the range `browser` declares as its peer (the two packages have their own version numbers) | The Tone.js engine `WebAudioProvider` loads by default. An optional peer, so a package manager does not install it for you                      |
+| `@dnd-kit/react`             | ^0.5.0                                                                                     | React bindings for drag and drop (includes `@dnd-kit/dom` and `@dnd-kit/abstract`)                                                              |
 
 ### Bundling without the Tone.js engine
 
@@ -85,7 +85,7 @@ const annotationStore = useCreateAnnotationStore(() => annotations);
   <AnnotationProvider>
     <Waveform />
   </AnnotationProvider>
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 ### Recording
@@ -126,7 +126,7 @@ function RecordingControls() {
 <WebAudioProvider arrangement={arrangement}>
   <RecordingControls />
   <Waveform />
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 ### Spectrogram
@@ -146,7 +146,7 @@ import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
   <SpectrogramProvider config={spectrogramConfig} colorMap="viridis">
     <Waveform />
   </SpectrogramProvider>
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 ## TypeScript

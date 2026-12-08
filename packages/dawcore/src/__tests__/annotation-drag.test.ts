@@ -237,6 +237,18 @@ describe('AnnotationDragHandler', () => {
     expect(host.seekTo).toHaveBeenCalledWith(1); // annotation start
   });
 
+  it('a press on a box focuses it, also on its edge (the default it prevents would not, #723)', () => {
+    const box = lane.querySelector('.annotation-box') as HTMLElement;
+    box.tabIndex = -1; // as the lane draws it: an option off the Tab stop
+    handler.onPointerDown(fakePointer(box, 150), track);
+    expect(document.activeElement).toBe(box);
+    handler._onPointerUp(fakePointer(box, 150));
+    box.blur();
+    const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
+    handler.onPointerDown(fakePointer(boundary, 300), track);
+    expect(document.activeElement).toBe(box);
+  });
+
   it('boundary drag on a non-editable track is ignored', () => {
     track.editable = false;
     const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;

@@ -123,8 +123,14 @@ editor.adapter = adapter;
 For multiple clips per track with independent positioning:
 
 ```html
-<daw-editor id="editor" samples-per-pixel="1024" wave-height="80"
-            timescale clip-headers interactive-clips>
+<daw-editor
+  id="editor"
+  samples-per-pixel="1024"
+  wave-height="80"
+  timescale
+  clip-headers
+  interactive-clips
+>
   <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
 
   <daw-track name="Drums">
@@ -156,8 +162,8 @@ await editor.addTrack({
       { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.7 },
       { midi: 67, name: 'G4', time: 1.0, duration: 0.5, velocity: 0.8 },
     ],
-    channel: 0,        // optional — 9 = GM percussion
-    program: 24,       // optional — GM instrument 0-127 (used by SoundFontToneTrack)
+    channel: 0, // optional — 9 = GM percussion
+    program: 24, // optional — GM instrument 0-127 (used by SoundFontToneTrack)
   },
 });
 ```
@@ -188,9 +194,7 @@ For instant waveform rendering before audio finishes decoding:
 
 ```html
 <daw-track name="Drums">
-  <daw-clip src="/audio/drums.opus"
-            peaks-src="/audio/drums.dat"
-            start="0" duration="8"></daw-clip>
+  <daw-clip src="/audio/drums.opus" peaks-src="/audio/drums.dat" start="0" duration="8"></daw-clip>
 </daw-track>
 ```
 
@@ -248,11 +252,11 @@ const track = document.querySelector('daw-track');
 const filterId = track.addEffect('native-filter', { frequency: 800 });
 const compressorId = editor.addEffect('native-compressor'); // master chain
 
-track.setEffectParams(filterId, { frequency: 2000 });  // live, during playback
+track.setEffectParams(filterId, { frequency: 2000 }); // live, during playback
 track.setEffectBypassed(filterId, true);
 track.moveEffect(filterId, 1);
 track.removeEffect(filterId);
-console.log(track.effects);  // [{ id, kind, type, params, bypassed }, ...]
+console.log(track.effects); // [{ id, kind, type, params, bypassed }, ...]
 ```
 
 Effect events dispatch from the owning element and bubble to the editor:
@@ -277,13 +281,19 @@ registerEffect('my-limiter', {
   prepare: (ctx) => ctx.audioWorklet.addModule('/limiter.worklet.js'),
   create: (ctx) => {
     const node = new AudioWorkletNode(ctx, 'my-limiter');
-    return { input: node, output: node, applyParams: (p) => { /* ... */ } };
+    return {
+      input: node,
+      output: node,
+      applyParams: (p) => {
+        /* ... */
+      },
+    };
   },
 });
 
 await editor.prepareEffect('my-limiter'); // live context — addEffect is synchronous
 track.addEffect('my-limiter');
-await editor.exportAudio();               // prepares the offline context itself
+await editor.exportAudio(); // prepares the offline context itself
 ```
 
 `setEffectsState()` also awaits `prepare`, so a restored chain needs no extra call.
@@ -293,7 +303,9 @@ await editor.exportAudio();               // prepares the offline context itself
 [Web Audio Modules 2.0](https://www.webaudiomodules.com/) plugins load into the same chains via the optional `@dawcore/wam` peer (`npm install @dawcore/wam`):
 
 ```javascript
-const wamId = await track.addWamPlugin('https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js');
+const wamId = await track.addWamPlugin(
+  'https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js'
+);
 // WAM entries are ordinary chain entries — bypass/move/remove/events all work
 ```
 
@@ -369,7 +381,7 @@ const result = await editor.loadFiles(fileList);
   const editor = document.getElementById('editor');
   // Consumer provides the mic stream
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: { ideal: 2 } }  // request stereo when available
+    audio: { channelCount: { ideal: 2 } }, // request stereo when available
   });
   editor.recordingStream = stream;
 
@@ -432,17 +444,19 @@ Add `<daw-keyboard-shortcuts>` as a child of `<daw-editor>`:
 </daw-editor>
 ```
 
-| Attribute | Shortcuts |
-|-----------|-----------|
-| `playback` | Space (play/pause), Escape (stop; with `<daw-annotation-track keyboard-controls>`, while not playing it first deselects a selected annotation), 0 (rewind to start) |
-| `splitting` | S (split at playhead) |
-| `undo` | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo) |
+| Attribute   | Shortcuts                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `playback`  | Space (play/pause), Escape (stop; with focus in an annotation lane or list, while not playing it first deselects a selected annotation), 0 (rewind to start) |
+| `splitting` | S (split at playhead)                                                                                                                                        |
+| `undo`      | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)                                                                                                                   |
 
 During a clip move or trim, or a track-reorder drag, undo and redo do nothing (the keys and `editor.undo()` / `redo()`), and Escape only cancels the drag: it does not also stop playback.
 
 Space, Escape, `0` and S do not run with Ctrl, Cmd or Alt held: Cmd+S, Ctrl+0 or Alt+Space stay the browser's. Space and S also do nothing with Shift; Escape still stops with Shift held. Undo and redo are exactly Ctrl+Z / Cmd+Z (redo with Shift). They are the same bindings React's `<KeyboardShortcuts>` uses (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS` in `@waveform-playlist/core`).
 
-Custom shortcuts via JS properties: `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` (another key for a preset's action) and `customShortcuts` (your own actions). A binding runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: `{ key: 'k' }` is K alone (in `undoShortcuts`, a binding that names neither Ctrl nor Cmd runs with either of them). Shift left unset matches either state. `customShortcuts` are matched before the presets and before the keys of `<daw-annotation-track keyboard-controls>`, so one on a built-in combination runs in its place.
+Custom shortcuts via JS properties: `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` (another key for a preset's action) and `customShortcuts` (your own actions). A binding runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: `{ key: 'k' }` is K alone (in `undoShortcuts`, a binding that names neither Ctrl nor Cmd runs with either of them). Shift left unset matches either state. `customShortcuts` are matched before the presets and before the annotation keys of the lane and the list, so one on a built-in combination runs in its place.
+
+The annotation keys (arrows, Home, End, Enter, Escape, `[ ] { }`) act only while focus is in an annotation track's lane (a `listbox`) or in a `<daw-annotation-list>` (a `grid`); see `COMPONENTS.md`, `<daw-annotation-track>`, "Keys".
 
 ## CSS Theming
 
@@ -484,25 +498,25 @@ In forced colours (a high-contrast theme, `forced-colors: active`) the browser r
 
 Core orchestrator. Attributes:
 
-| Attribute | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `samples-per-pixel` | number | `1024` | Zoom level (clamped to the pre-computed peaks floor when one is active) |
-| `wave-height` | number | `80` | Height of each channel's waveform in pixels (a track's row is this times its channel count, plus `clip-header-height` with `clip-headers`) |
-| `timescale` | boolean | `false` | Show time ruler |
-| `clip-headers` | boolean | `false` | Show clip name headers |
-| `clip-header-height` | number | `20` | Clip header height in pixels |
-| `interactive-clips` | boolean | `false` | Enable drag/trim/split |
-| `file-drop` | boolean | `false` | Accept audio files dropped onto the editor |
-| `mono` | boolean | `false` | Merge stereo to mono display |
-| `bar-width` / `bar-gap` | number | `1` / `0` | Waveform bar rendering style |
-| `rounded-bars` | boolean | `false` | Pill-shaped bar caps (radius `bar-width / 2`) |
-| `gain-scaled-waveforms` | boolean | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height) instead of at source level |
-| `track-reordering` | boolean | `false` | Show the reorder grip and move buttons in each track's strip, and enable every `<daw-track-grip>` / `<daw-move-track-button>` linked to the editor; turning it off cancels a reorder drag in progress |
-| `scale-mode` | string | `'temporal'` | `'temporal'` (seconds) or `'beats'` (tick-linear grid) |
-| `ticks-per-pixel` | number | `24` | Zoom level in beats mode |
-| `snap-to` | string | `'off'` | The snap of clip moves and trims, selections, seek clicks and annotation edges (seconds- and tick-based), in both scale modes: a value of `@waveform-playlist/core`'s `SnapTo`. `'off'` does not snap. `'smart'` snaps to the smallest step the ruler on screen draws at the zoom (no snap where it draws none). Musical values `'bar'`, `'beat'`, `'1/2'` … `'1/128'` and triplets `'1/2T'` … `'1/64T'` snap to the beats grid: in time mode through `bpm` and `timeSignature` / `meterEntries` (120 and 4/4 when the page set neither), or the `secondsToTicks` / `ticksToSeconds` callbacks. Time values `'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'` snap to that step, and `'sample'` to the nearest whole sample, whatever the ruler shows. Musical grid lines restart at each bar line, so in odd meters (7/8) and for subdivisions that don't divide the bar (a half note in 3/4) the last line before a bar line is the bar line itself — the same grid the ruler draws and `Transport.quantizeTick` uses. A removed attribute (`null`, `undefined`) is `'off'`; a value that is not a `SnapTo` is kept as given, snaps nothing, and warns once per value: `[dawcore] daw-editor: snap-to "<value>" is not a snap value; snapping is off.` |
-| `eager-resume` | string | — | Resume AudioContext on first gesture; bare attribute targets the editor, or pass `"document"` / a CSS selector |
-| `time-format` | string | `'hh:mm:ss.sss'` | The starting clock format of `<daw-time-display>` / `<daw-time-format>`: `'hh:mm:ss.sss'`, `'hh:mm:ss'`, or `'seconds'`. The live `timeFormat` property never writes it (a pick in `<daw-time-format>` neither), as `input.value` never writes `value`; an invalid value warns and keeps the attribute's text. A later attribute change still sets the format, also after a pick (no dirty flag, unlike `<input>`); removing it goes back to `'hh:mm:ss.sss'` |
+| Attribute               | Type    | Default          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------- | ------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `samples-per-pixel`     | number  | `1024`           | Zoom level (clamped to the pre-computed peaks floor when one is active)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `wave-height`           | number  | `80`             | Height of each channel's waveform in pixels (a track's row is this times its channel count, plus `clip-header-height` with `clip-headers`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `timescale`             | boolean | `false`          | Show time ruler                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `clip-headers`          | boolean | `false`          | Show clip name headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `clip-header-height`    | number  | `20`             | Clip header height in pixels                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `interactive-clips`     | boolean | `false`          | Enable drag/trim/split                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `file-drop`             | boolean | `false`          | Accept audio files dropped onto the editor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `mono`                  | boolean | `false`          | Merge stereo to mono display                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `bar-width` / `bar-gap` | number  | `1` / `0`        | Waveform bar rendering style                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `rounded-bars`          | boolean | `false`          | Pill-shaped bar caps (radius `bar-width / 2`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `gain-scaled-waveforms` | boolean | `false`          | Draw each clip's waveform scaled by its `gain` (clamped to the channel height) instead of at source level                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `track-reordering`      | boolean | `false`          | Show the reorder grip and move buttons in each track's strip, and enable every `<daw-track-grip>` / `<daw-move-track-button>` linked to the editor; turning it off cancels a reorder drag in progress                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `scale-mode`            | string  | `'temporal'`     | `'temporal'` (seconds) or `'beats'` (tick-linear grid)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `ticks-per-pixel`       | number  | `24`             | Zoom level in beats mode                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `snap-to`               | string  | `'off'`          | The snap of clip moves and trims, selections, seek clicks and annotation edges (seconds- and tick-based), in both scale modes: a value of `@waveform-playlist/core`'s `SnapTo`. `'off'` does not snap. `'smart'` snaps to the smallest step the ruler on screen draws at the zoom (no snap where it draws none). Musical values `'bar'`, `'beat'`, `'1/2'` … `'1/128'` and triplets `'1/2T'` … `'1/64T'` snap to the beats grid: in time mode through `bpm` and `timeSignature` / `meterEntries` (120 and 4/4 when the page set neither), or the `secondsToTicks` / `ticksToSeconds` callbacks. Time values `'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'` snap to that step, and `'sample'` to the nearest whole sample, whatever the ruler shows. Musical grid lines restart at each bar line, so in odd meters (7/8) and for subdivisions that don't divide the bar (a half note in 3/4) the last line before a bar line is the bar line itself — the same grid the ruler draws and `Transport.quantizeTick` uses. A removed attribute (`null`, `undefined`) is `'off'`; a value that is not a `SnapTo` is kept as given, snaps nothing, and warns once per value: `[dawcore] daw-editor: snap-to "<value>" is not a snap value; snapping is off.` |
+| `eager-resume`          | string  | —                | Resume AudioContext on first gesture; bare attribute targets the editor, or pass `"document"` / a CSS selector                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `time-format`           | string  | `'hh:mm:ss.sss'` | The starting clock format of `<daw-time-display>` / `<daw-time-format>`: `'hh:mm:ss.sss'`, `'hh:mm:ss'`, or `'seconds'`. The live `timeFormat` property never writes it (a pick in `<daw-time-format>` neither), as `input.value` never writes `value`; an invalid value warns and keeps the attribute's text. A later attribute change still sets the format, also after a pick (no dirty flag, unlike `<input>`); removing it goes back to `'hh:mm:ss.sss'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 An invalid number attribute draws its default or is ignored, with a warning; the attribute keeps the page's text ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
@@ -556,7 +570,8 @@ editor.trackControlStrings = {
   mute: 'Stumm',
   pan: 'Panorama',
   muteLabel: (track) => `${track} stummschalten`,
-  formatPanText: (v) => (v === 0 ? 'Mitte' : `${v < 0 ? 'Links' : 'Rechts'} ${Math.round(Math.abs(v) * 100)}`),
+  formatPanText: (v) =>
+    v === 0 ? 'Mitte' : `${v < 0 ? 'Links' : 'Rechts'} ${Math.round(Math.abs(v) * 100)}`,
   removeTrack: (track) => `Spur ${track} entfernen`,
   untitledTrack: 'Ohne Titel', // shown and spoken for a track with an empty name
 };
@@ -674,7 +689,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the annotation widgets' keys with names 14.0.0-next.9 does not have (`annotationWidgetAction`, `annotationIndexAfter`, `annotationBoxName`, `annotationRowKey`, `DEFAULT_ANNOTATION_WIDGET_LABEL`, `registerShortcutsFirst`, `takenBeforeAnnotationKeys`, `FORCED_SYSTEM_COLORS.focusRing`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -1106,6 +1121,47 @@ grep -rnE --exclude-dir=node_modules 'bar-width|bar-gap|barWidth|barGap' .
 
 **Replace with:** a whole `bar-width` plus `bar-gap` keeps the bars where they were. Tests or screenshots that check bar positions or heights take the new ones.
 
+### `keyboard-controls` is removed: the annotation keys act only while focus is in the lane or the list (#723)
+
+`<daw-annotation-track>` has no `keyboard-controls` attribute or `keyboardControls` property, and no longer listens for keys on `document`. Its annotation keys always work, but only while focus is in one of its two widgets: its lane in the editor, now a `listbox` whose boxes are `option`s, and a `<daw-annotation-list>`, now a `grid` with one `gridcell` per row. Each is one Tab stop (the selected annotation, else the one last selected, else the first), the arrow keys, Home and End move the selection and focus with it (with nothing selected, an arrow selects the focused annotation), Enter plays the focused annotation (selecting it first; while another annotation plays, the play starts again at this one), Escape deselects, and `[ ] { }` move a boundary of the selected annotation on an `editable` track. With focus anywhere else (`<body>`, a button), these keys do nothing: Escape on the page is only Stop (`<daw-keyboard-shortcuts playback>`), and no longer deselects. The page's own `customShortcuts`, and Stop while playing, still come before the annotation keys, and `annotationShortcuts` remaps both widgets. In the list, the text of an `editable` row leaves the Tab order: F2 on the row edits it, Enter or Escape returns to the row.
+
+A box takes focus when pressed and shows an outline ring; a row's ring is inset. The edge handles are not focusable. When the annotation that has focus in a widget is removed, focus moves in that widget to the next annotation that is still there (else the nearest one before it), and is remembered as the Tab stop, which it is while nothing is selected (a selection keeps the Tab stop); the selection does not move to it (a removed selected annotation leaves nothing selected). A renamed annotation keeps focus. With none left, focus is not moved.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "keyboard-controls|keyboardControls" .
+```
+
+Also find tests and scripts that dispatch annotation keys on `document`, `document.body` or `window`, and styles that select `.annotation-row` as a flex container (the row's content is now in a `.annotation-cell` inside it).
+
+**Replace with:** drop the attribute, and send keys to a box or a row's cell:
+
+```html
+<!-- Before -->
+<daw-annotation-track id="lyrics" editable keyboard-controls>…</daw-annotation-track>
+
+<!-- After -->
+<daw-annotation-track id="lyrics" editable>…</daw-annotation-track>
+```
+
+```js
+// Before
+document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+
+// After: focus a cell of the list (or a box of the lane) and press there
+const cell = list.shadowRoot.querySelector('[role="gridcell"]');
+cell.focus();
+cell.dispatchEvent(
+  new KeyboardEvent('keydown', {
+    key: 'ArrowDown',
+    bubbles: true,
+    composed: true,
+    cancelable: true,
+  })
+);
+```
+
 ### `wave-height` defaults to 80, as in the React editor (#1161)
 
 `<daw-editor>` and `<daw-player>` draw each channel 80 px high when `wave-height` is not set, or is invalid (it was 128), the default of the React editor's `<WaveformViewOptions waveHeight>`. Both editors take the default and the valid range (whole pixels from 1 to 2147483647) from `@waveform-playlist/core` (`DEFAULT_WAVE_HEIGHT`, `MAX_PIXELS`). The `waveHeight` property of `<daw-waveform>`, `<daw-piano-roll>` and `<daw-spectrogram>` defaults to 80 too. `bar-width`, `bar-gap` and `<daw-annotation-track height>` are unchanged: the React editor now takes their rules.
@@ -1258,9 +1314,13 @@ grep -rnE --exclude-dir=node_modules "daw-play-button|daw-pause-button|DawPlayBu
 
 ```css
 /* Before */
-daw-record-button::part(button):disabled { opacity: 0.4; }
+daw-record-button::part(button):disabled {
+  opacity: 0.4;
+}
 /* After */
-daw-record-button:state(unavailable)::part(button) { opacity: 0.4; }
+daw-record-button:state(unavailable)::part(button) {
+  opacity: 0.4;
+}
 ```
 
 A script that read an inner control's `disabled` reads `getAttribute('aria-disabled') === 'true'`, or the host's `matches(':state(unavailable)')`.
@@ -1451,13 +1511,13 @@ Also look for code that serialises a `<daw-annotation-track>` (`outerHTML`, `inn
 
 **Replace with:**
 
-| You read | Now |
-| --- | --- |
-| `annEl.getAttribute('start')`, `'end'`, `'start-tick'`, `'end-tick'` | `annEl.start`, `annEl.end`, `annEl.startTick`, `annEl.endTick` |
-| `annEl.textContent`, or the text of the list | `annEl.toAnnotationData().lines`, or `track.annotations` |
-| the id an element ended up with | `annEl.annotationId` |
-| all the annotations | `track.annotations` (a fresh copy in time order), or `track.annotationStore.getAnnotations()` (a frozen array that stays the same until a change) |
-| a change (a `MutationObserver` on the attributes, or `daw-annotation-update`) | `track.annotationStore.subscribe(listener)`; `daw-annotation-update` still fires, now also for a text change |
+| You read                                                                      | Now                                                                                                                                               |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `annEl.getAttribute('start')`, `'end'`, `'start-tick'`, `'end-tick'`          | `annEl.start`, `annEl.end`, `annEl.startTick`, `annEl.endTick`                                                                                    |
+| `annEl.textContent`, or the text of the list                                  | `annEl.toAnnotationData().lines`, or `track.annotations`                                                                                          |
+| the id an element ended up with                                               | `annEl.annotationId`                                                                                                                              |
+| all the annotations                                                           | `track.annotations` (a fresh copy in time order), or `track.annotationStore.getAnnotations()` (a frozen array that stays the same until a change) |
+| a change (a `MutationObserver` on the attributes, or `daw-annotation-update`) | `track.annotationStore.subscribe(listener)`; `daw-annotation-update` still fires, now also for a text change                                      |
 
 To save, read `track.annotations`; to restore, render `<daw-annotation>` elements from the saved list. The store has no write side for a page: a page changes annotations through the elements (an attribute or property set, a text change, an `id` change, adding, removing or moving an element). Render the attributes once: an app that copies the store into its own state and renders it back into `start` and `end` sends the previous value back as a request while the user drags.
 
@@ -1481,14 +1541,14 @@ Other changes in the same release: setting `start` or `end` of a live tick-based
 
 Until now most number attributes handed on whatever `Number()` made of the text: `<daw-editor wave-height="abc">` reported `NaN`, `""` was `0`, removing the attribute read `null`, and on a track in the arrangement `<daw-track volume="abc">` put `NaN` into the mix. Now a number that only changes how something is drawn falls back to its default, as `<canvas height>` does, and a number that places, mixes or shapes something is refused, so a typo moves nothing. The attribute always keeps the page's text. The whole table is [Number Attributes](./COMPONENTS.md#number-attributes).
 
-| Attributes | Before | Now |
-| --- | --- | --- |
-| `wave-height`, `bar-width`, `bar-gap` (`<daw-editor>`, `<daw-player>`), `clip-header-height` (`<daw-editor>`) | the property reported `NaN`, a negative number, or `0` for `""` and `"0"`; `null` after the attribute was removed | the default, with a warning (0 too for the heights and `bar-width`); the default after removal; the leading number is read (`"64px"` is 64) |
-| `samples-per-pixel`, `ticks-per-pixel` | ignored without a warning: the previous zoom stayed, also after the attribute was removed | the default (`1024`, `24`), with a warning; the default after removal |
-| `playback-rate` | `""` played at 0.25 | `""` plays at 1, with a warning |
-| `<daw-track>` `volume`, `pan`; `<daw-clip>` `start`, `duration`, `offset`, `gain`, `fade-in`, `fade-out` | taken as given: `NaN`, a negative number, a pan of 5, `""` as 0; `null` after removal | ignored with a warning (the value stays); pan from -1 to 1; the default after removal (a clip in the arrangement keeps its length when `duration` is removed) |
-| `<daw-annotation>` `start`, `end`, `start-tick`, `end-tick`; `<daw-clip>` `midi-channel`, `midi-program` | refused with a warning, but `""` was taken as 0, and for the ticks and MIDI values `"+5"`, `" 5"` and `"1e1"` (10) were taken | refused too |
-| `<daw-editor>` `bpm`, `ppqn` | ignored without a warning; the value stayed after removal too | ignored with a warning; `ppqn` takes a whole number only; removal sets `120` / `960` |
+| Attributes                                                                                                    | Before                                                                                                                        | Now                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wave-height`, `bar-width`, `bar-gap` (`<daw-editor>`, `<daw-player>`), `clip-header-height` (`<daw-editor>`) | the property reported `NaN`, a negative number, or `0` for `""` and `"0"`; `null` after the attribute was removed             | the default, with a warning (0 too for the heights and `bar-width`); the default after removal; the leading number is read (`"64px"` is 64)                   |
+| `samples-per-pixel`, `ticks-per-pixel`                                                                        | ignored without a warning: the previous zoom stayed, also after the attribute was removed                                     | the default (`1024`, `24`), with a warning; the default after removal                                                                                         |
+| `playback-rate`                                                                                               | `""` played at 0.25                                                                                                           | `""` plays at 1, with a warning                                                                                                                               |
+| `<daw-track>` `volume`, `pan`; `<daw-clip>` `start`, `duration`, `offset`, `gain`, `fade-in`, `fade-out`      | taken as given: `NaN`, a negative number, a pan of 5, `""` as 0; `null` after removal                                         | ignored with a warning (the value stays); pan from -1 to 1; the default after removal (a clip in the arrangement keeps its length when `duration` is removed) |
+| `<daw-annotation>` `start`, `end`, `start-tick`, `end-tick`; `<daw-clip>` `midi-channel`, `midi-program`      | refused with a warning, but `""` was taken as 0, and for the ticks and MIDI values `"+5"`, `" 5"` and `"1e1"` (10) were taken | refused too                                                                                                                                                   |
+| `<daw-editor>` `bpm`, `ppqn`                                                                                  | ignored without a warning; the value stayed after removal too                                                                 | ignored with a warning; `ppqn` takes a whole number only; removal sets `120` / `960`                                                                          |
 
 The refused attributes (the last three rows) take only text that is all a number, as `<input type=range>` does: `" 96"`, `"96bpm"`, `"0x60"`, `"1.5s"` and `"2,5"` are refused (`Number()` read `" 96"` and `"0x60"` as 96 before), and `"480.5"` or `"1e2"` for a tick, a MIDI value or `ppqn`. A property set follows the same rules (`trackEl.volume = NaN` is refused; `editor.waveHeight = NaN` draws the default); `undefined` set from code is refused for these values (`clipEl.start = undefined` gave a loaded clip a `NaN` start), and `null` asks for the default, as removing the attribute does.
 
@@ -1609,10 +1669,10 @@ grep -rnw -e daw-track-control -e DawTrackControlDetail src
 
 **Replace with:**
 
-| You used it to | Now |
-| --- | --- |
-| change the mix (dispatching `daw-track-control`) | `editor.updateTrack(trackId, { [prop]: value })`; pass `{ gesture: g.id }` (`g` from `createMixerGesture()` in `@waveform-playlist/core`) to make the calls of one slider drag one undo step; set `editor.selectedTrackId = trackId` where you wanted the track selected too |
-| learn that the strip changed the mix (a listener for `daw-track-control`) | `editor.arrangement.subscribe(…)`, and read the mix from `editor.tracks` (the listener is called for every change, an Undo included) |
+| You used it to                                                            | Now                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| change the mix (dispatching `daw-track-control`)                          | `editor.updateTrack(trackId, { [prop]: value })`; pass `{ gesture: g.id }` (`g` from `createMixerGesture()` in `@waveform-playlist/core`) to make the calls of one slider drag one undo step; set `editor.selectedTrackId = trackId` where you wanted the track selected too |
+| learn that the strip changed the mix (a listener for `daw-track-control`) | `editor.arrangement.subscribe(…)`, and read the mix from `editor.tracks` (the listener is called for every change, an Undo included)                                                                                                                                         |
 
 ```javascript
 // Before
@@ -1713,19 +1773,19 @@ For capitals, style the forwarded parts: `daw-editor::part(track-controls-volume
 
 The package exported parts of `<daw-editor>`'s own wiring: the handlers and controllers it builds, and the host and engine types they are built with. Using one meant rebuilding what the editor passes them (its selected track, its private fields, stop and play closures that keep `daw-timeupdate` from jumping back). The base class and helpers of dawcore's transport buttons, the time-display helpers, `isDomClip` and `ANNOTATION_LANE_HEIGHT` were exported too, never documented for use outside dawcore. All of them are internal now, and the elements behave as before:
 
-| No longer exported                                                                                  | Use instead                                                                                                                                                                                                                                                                    |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| No longer exported                                                                                  | Use instead                                                                                                                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `splitAtPlayhead`, `SplitHost`, `SplitEngineContract`                                               | `editor.splitAtPlayhead()` on the track `editor.selectedTrackId` names; without an editor, `engine.splitClip(trackId, clipId, at)` (a time in seconds) (it splits one given clip: finding the clip under the playhead, stopping and resuming playback and firing `daw-clip-split` are yours) |
-| `ClipPointerHandler`, `ClipPointerHost`, `ClipEngineContract`, `PointerEngineContract`              | the editor's `interactive-clips`; `daw-clip-move` and `daw-clip-trim` to follow a drag                                                                                                                                                                                         |
-| `PlaybackAnimationController`, `PlayheadLike`, `PlaybackAnimationOptions`                           | `daw-timeupdate` on the editor                                                                                                                                                                                                                                                 |
-| `RecordingController`, `RecordingSession`                                                           | `editor.startRecording()` / `stopRecording()` and the `daw-recording-*` events                                                                                                                                                                                                 |
-| `SpectrogramController`                                                                             | `render-mode="spectrogram"` on a `<daw-track>`, and the editor's spectrogram properties                                                                                                                                                                                        |
-| `ExportAudioHost`                                                                                   | `editor.exportAudio(options)`                                                                                                                                                                                                                                                  |
-| `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `play()`, `pause()`, `stop()`                                                                               |
-| `TIME_DISPLAY_FORMATS`, `isTimeDisplayFormat`, `formatDisplayTime`                                  | `<daw-time-display>` and `<daw-time-format>`, or `editor.timeFormat` (the type `TimeDisplayFormat` stays exported)                                                                                                                                                             |
-| `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@waveform-playlist/ui-components` reads text by the same rule, with `'hh:mm:ss.uuu'` for dawcore's `'hh:mm:ss.sss'` (that package needs `react`, `react-dom` and `styled-components`)                                    |
-| `isDomClip`                                                                                         | `clip.kind === 'dom'` on an entry of `editor.tracks[i].clips`                                                                                                                                                                                                                  |
-| `ANNOTATION_LANE_HEIGHT`                                                                            | the `height` attribute of `<daw-annotation-track>`: each lane is drawn at its own height, 32 px when none is set                                                                                                                                                               |
+| `ClipPointerHandler`, `ClipPointerHost`, `ClipEngineContract`, `PointerEngineContract`              | the editor's `interactive-clips`; `daw-clip-move` and `daw-clip-trim` to follow a drag                                                                                                                                                                                                       |
+| `PlaybackAnimationController`, `PlayheadLike`, `PlaybackAnimationOptions`                           | `daw-timeupdate` on the editor                                                                                                                                                                                                                                                               |
+| `RecordingController`, `RecordingSession`                                                           | `editor.startRecording()` / `stopRecording()` and the `daw-recording-*` events                                                                                                                                                                                                               |
+| `SpectrogramController`                                                                             | `render-mode="spectrogram"` on a `<daw-track>`, and the editor's spectrogram properties                                                                                                                                                                                                      |
+| `ExportAudioHost`                                                                                   | `editor.exportAudio(options)`                                                                                                                                                                                                                                                                |
+| `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `play()`, `pause()`, `stop()`                                                                                                             |
+| `TIME_DISPLAY_FORMATS`, `isTimeDisplayFormat`, `formatDisplayTime`                                  | `<daw-time-display>` and `<daw-time-format>`, or `editor.timeFormat` (the type `TimeDisplayFormat` stays exported)                                                                                                                                                                           |
+| `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@waveform-playlist/ui-components` reads text by the same rule, with `'hh:mm:ss.uuu'` for dawcore's `'hh:mm:ss.sss'` (that package needs `react`, `react-dom` and `styled-components`)                                                  |
+| `isDomClip`                                                                                         | `clip.kind === 'dom'` on an entry of `editor.tracks[i].clips`                                                                                                                                                                                                                                |
+| `ANNOTATION_LANE_HEIGHT`                                                                            | the `height` attribute of `<daw-annotation-track>`: each lane is drawn at its own height, 32 px when none is set                                                                                                                                                                             |
 
 `RecordingOptions` and `ExportOptions` (the arguments of `startRecording` and `exportAudio`) and `AudioResumeController` (made for use on your own Lit elements) stay exported.
 
@@ -1792,18 +1852,20 @@ grep -rnw -e daw-track-remove -e daw-track-reorder -e daw-track-reorder-grab -e 
 
 **Replace with:**
 
-| You used it to | Now |
-| --- | --- |
-| learn that a track was removed (a listener for `daw-track-remove`) | listen for `daw-track-removed` (`{ trackId }`), fired after a track the editor held is removed (its `<daw-track>` taken out of the editor, or `removeTrack()`, a remove button included), and not while the editor is out of the page |
-| remove a track (dispatching `daw-track-remove`) | `editor.removeTrack(trackId)`, or a `<daw-remove-track-button>` |
-| move a track one place (dispatching `daw-track-reorder`) | `editor.reorderTrack(trackId, toIndex)`, or a `<daw-move-track-button direction="up\|down">` |
-| learn that a track was moved (a listener for `daw-track-reorder`) | `editor.arrangement.subscribe(…)`, and read the order from `editor.tracks` |
-| start the editor's reorder drag from a grip of your own (dispatching `daw-track-reorder-grab`) | put that grip's markup inside a `<daw-track-grip>`: its content is what it draws |
+| You used it to                                                                                 | Now                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| learn that a track was removed (a listener for `daw-track-remove`)                             | listen for `daw-track-removed` (`{ trackId }`), fired after a track the editor held is removed (its `<daw-track>` taken out of the editor, or `removeTrack()`, a remove button included), and not while the editor is out of the page |
+| remove a track (dispatching `daw-track-remove`)                                                | `editor.removeTrack(trackId)`, or a `<daw-remove-track-button>`                                                                                                                                                                       |
+| move a track one place (dispatching `daw-track-reorder`)                                       | `editor.reorderTrack(trackId, toIndex)`, or a `<daw-move-track-button direction="up\|down">`                                                                                                                                          |
+| learn that a track was moved (a listener for `daw-track-reorder`)                              | `editor.arrangement.subscribe(…)`, and read the order from `editor.tracks`                                                                                                                                                            |
+| start the editor's reorder drag from a grip of your own (dispatching `daw-track-reorder-grab`) | put that grip's markup inside a `<daw-track-grip>`: its content is what it draws                                                                                                                                                      |
 
 ```javascript
 // Before
 editor.dispatchEvent(new CustomEvent('daw-track-remove', { detail: { trackId } }));
-editor.dispatchEvent(new CustomEvent('daw-track-reorder', { detail: { trackId, fromIndex: 2, toIndex: 1 } }));
+editor.dispatchEvent(
+  new CustomEvent('daw-track-reorder', { detail: { trackId, fromIndex: 2, toIndex: 1 } })
+);
 
 // After
 editor.removeTrack(trackId);

@@ -6,9 +6,9 @@ Used with [`@waveform-playlist/browser`](https://www.npmjs.com/package/@waveform
 
 ## Features
 
-- **Timeline annotation boxes** — a row of boxes under the waveform, with a drag handle on each edge while annotations are editable. A click on a box selects its annotation and plays it
-- **Editable text list** — a scrollable list of annotation text that follows the selection and playback. A click on a row selects its annotation and plays it
-- **Selected and playing, shown apart** — the selected annotation keeps its look until the user or the app changes it; the box and the row the playhead is in while playing carry `aria-current="true"` and a lighter look of their own
+- **Timeline annotation boxes** — a row of boxes under the waveform, with a drag handle on each edge while annotations are editable. A click on a box selects its annotation and plays it. The row is a listbox, one Tab stop: while a box has focus, the arrow keys, Home and End move the selection, Enter plays the focused annotation, Escape deselects, and `[` `]` `Shift+[` `Shift+]` move the selected annotation's edges while annotations are editable
+- **Editable text list** — a scrollable list of annotation text that follows the selection and playback. A click on a row selects its annotation and plays it. The list is a grid, one Tab stop, with the same keys while a row has focus; F2 moves focus into a row's fields and buttons, Escape back to the row (cancelling a field's edit; Enter keeps it)
+- **Selected and playing, shown apart** — the selected annotation keeps its look until the user or the app changes it; the box and the list row's cell the playhead is in while playing carry `aria-current="true"` and a lighter look of their own
 - **Drag-to-edit boundaries** — move an annotation's start or end by dragging the edge of its box, with optional linked endpoints so adjacent segments stay contiguous. `<WaveformAnnotationBoxes>` wires the drag itself
 - **Continuous play mode** — off: playing an annotation (a click on it, Enter, `playAnnotation`) stops at its end; on: playback runs on through the following annotations. A play started any other way is never cut at an annotation's end
 - **Aeneas import/export** — `parseAeneas` / `serializeAeneas` for the Aeneas forced-alignment JSON format
@@ -36,7 +36,9 @@ import { audioTrack } from '@waveform-playlist/core';
 import { AnnotationProvider } from '@waveform-playlist/annotations';
 
 function AnnotatedPlaylist() {
-  const arrangement = useCreateArrangement(() => [audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast' })]);
+  const arrangement = useCreateArrangement(() => [
+    audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast' }),
+  ]);
 
   // The owner of the annotations: the boxes, the list and your code change them through it.
   const annotationStore = useCreateAnnotationStore(() => [
@@ -112,7 +114,7 @@ Without `AnnotationProvider` the boxes and the list draw nothing. The checkboxes
 
 The checkboxes take `disabled`, `children` (the label; default "Continuous Play", "Link Endpoints", "Editable Annotations") and `className`. The download button takes `filename` (default `annotations.json`), `children` (the label; default "Download JSON"), `title` (the tooltip; default one of two English sentences), `disabled` and `className`; with `disabled`, and while there are no annotations, it is unavailable (`aria-disabled="true"`: it keeps focus and ignores a press). Every string the four controls draw can be supplied by your app. None of the four has a controlled form: `checked`, `onChange` and `annotations` props are not read.
 
-`AnnotationText`, `AnnotationBox` and `AnnotationBoxesWrapper` are driven by props, for an annotation UI that does not go through a playlist provider. `AnnotationText` draws its `annotations` and writes its text, id and action edits to its `store` prop (an `AnnotationStore`: `createAnnotationStore` of `@waveform-playlist/core`, or `useCreateAnnotationStore`); without `store` the list is read-only. `activeAnnotationId` (on `AnnotationText`) and `isActive` (on `AnnotationBox`) are the selected annotation; `playingAnnotationId` and `isPlaying` are the one the playhead is in while playing, which gets `aria-current="true"`. A function passed as `renderAnnotationItem` is called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. For a checkbox with a state of your own there, build one from `BaseCheckboxWrapper`, `BaseCheckbox` and `BaseCheckboxLabel` of `@waveform-playlist/ui-components`; move an edge with `updateAnnotationBoundaries` of `@waveform-playlist/core`; save with `annotations.map(serializeAeneas)`.
+`AnnotationText`, `AnnotationBox` and `AnnotationBoxesWrapper` are driven by props, for an annotation UI that does not go through a playlist provider. `AnnotationText` draws its `annotations` and writes its text, id and action edits to its `store` prop (an `AnnotationStore`: `createAnnotationStore` of `@waveform-playlist/core`, or `useCreateAnnotationStore`); without `store` the list is read-only. `activeAnnotationId` (on `AnnotationText`) and `isActive` (on `AnnotationBox`) are the selected annotation; `playingAnnotationId` and `isPlaying` are the one the playhead is in while playing, which gets `aria-current="true"`. A function passed as `renderAnnotationItem` is called with `{ annotation, index, isActive, isPlaying, onClick, formatTime, fieldTabIndex }`; give `fieldTabIndex` to each button or field of the row. For keyboard use, `AnnotationText` takes `gridProps` and `tabStopId`, `AnnotationBox` takes `tabIndex` and `accessibleName`, and `AnnotationBoxesWrapper` takes `widgetProps`: build them from the `onKeyDown`, `onFocus` and `tabStopId` of `useAnnotationKeyboardControls` (`@waveform-playlist/browser`), as `<AnnotationList>` and `<WaveformAnnotationBoxes>` do. For a checkbox with a state of your own there, build one from `BaseCheckboxWrapper`, `BaseCheckbox` and `BaseCheckboxLabel` of `@waveform-playlist/ui-components`; move an edge with `updateAnnotationBoundaries` of `@waveform-playlist/core`; save with `annotations.map(serializeAeneas)`.
 
 `parseAeneas(fragment)` converts one Aeneas fragment to one annotation, and `serializeAeneas(annotation)` converts one back: `fragments.map(parseAeneas)`.
 

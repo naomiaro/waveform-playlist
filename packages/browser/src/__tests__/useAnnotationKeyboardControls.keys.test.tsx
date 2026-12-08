@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 // Which keys useAnnotationKeyboardControls holds: only those that apply now,
-// and the app's reserved combinations before them (#823).
+// and the app's reserved combinations before them (#823). The keys are the
+// widget's (#723): `press` dispatches on an element that forwards to the
+// returned `onKeyDown`, as a lane or a list does.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
-import { createAnnotationStore } from '@waveform-playlist/core';
+import { createAnnotationStore, registerShortcutsFirst } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 
@@ -23,18 +25,23 @@ function setup(overrides: Record<string, unknown> = {}) {
       onActiveAnnotationChange,
       duration: 10,
       linkEndpoints: false,
+      editable: true,
       samplesPerPixel: 1000,
       sampleRate: 44100,
       ...overrides,
     })
   );
   const keys = () => view.result.current.shortcuts.map((shortcut) => shortcut.key);
-  return { keys, onActiveAnnotationChange };
+  widget.onkeydown = (event) => view.result.current.onKeyDown(event);
+  return { keys, onActiveAnnotationChange, view };
 }
+
+const widget = document.createElement('div');
+document.body.append(widget);
 
 function press(key: string): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
-  window.dispatchEvent(event);
+  widget.dispatchEvent(event);
   return event;
 }
 
@@ -46,11 +53,54 @@ describe('useAnnotationKeyboardControls: the keys that apply now', () => {
     expect(setup().keys()).toEqual([...SELECTION, ...WITH_ONE_SELECTED]);
   });
 
-  it('with none selected: the selection keys only', () => {
+  it('with none selected: the selection keys only; Escape is left alone', () => {
     const { keys } = setup({ activeAnnotationId: null });
     expect(keys()).toEqual(SELECTION);
-    expect(press('Enter').defaultPrevented).toBe(false);
     expect(press('Escape').defaultPrevented).toBe(false);
+    expect(press('[').defaultPrevented).toBe(false);
+  });
+
+  it('with none selected, Enter plays the annotation at the Tab stop (the first)', () => {
+    const onPlay = vi.fn();
+    const { view } = setup({ activeAnnotationId: null, onPlay });
+    expect(view.result.current.tabStopId).toBe('a');
+    expect(press('Enter').defaultPrevented).toBe(true);
+    expect(onPlay).toHaveBeenCalledWith(ANNOTATIONS[0]);
+  });
+
+  it('Enter hands onPlay the annotation (#1085)', () => {
+    const onPlay = vi.fn();
+    setup({ activeAnnotationId: 'b', onPlay });
+    press('Enter');
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    expect(onPlay).toHaveBeenCalledWith(ANNOTATIONS[1]);
+  });
+
+  it('without onPlay, Enter selects the annotation at the Tab stop', () => {
+    const { onActiveAnnotationChange } = setup({ activeAnnotationId: null });
+    press('Enter');
+    expect(onActiveAnnotationChange).toHaveBeenCalledWith('a');
+  });
+
+  it('the boundary keys need editable, in the widget and in the returned list', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
+    const before = store.getAnnotations();
+    const { keys } = setup({ store, editable: false });
+    expect(keys()).toEqual([...SELECTION, 'Escape', 'Enter']);
+    expect(press('[').defaultPrevented).toBe(false);
+    expect(store.getAnnotations()).toBe(before);
+  });
+
+  it("a key on the window does nothing: the keys are the widget's", () => {
+    const { onActiveAnnotationChange } = setup();
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(onActiveAnnotationChange).not.toHaveBeenCalled();
   });
 
   it('an active id that is not in the list is no selection', () => {
@@ -78,11 +128,15 @@ describe('useAnnotationKeyboardControls: the keys that apply now', () => {
     expect(onActiveAnnotationChange).toHaveBeenCalledWith('b');
   });
 
-  it('enabled: false listens for nothing and still returns the keys', () => {
-    const { keys, onActiveAnnotationChange } = setup({ enabled: false });
-    expect(keys()).toEqual([...SELECTION, ...WITH_ONE_SELECTED]);
-    expect(press('ArrowDown').defaultPrevented).toBe(false);
-    expect(onActiveAnnotationChange).not.toHaveBeenCalled();
+  it('a key a registered <KeyboardShortcuts> check takes first is left alone', () => {
+    const off = registerShortcutsFirst((event) => event.key === 'ArrowDown');
+    try {
+      const { onActiveAnnotationChange } = setup();
+      expect(press('ArrowDown').defaultPrevented).toBe(false);
+      expect(onActiveAnnotationChange).not.toHaveBeenCalled();
+    } finally {
+      off();
+    }
   });
 });
 
