@@ -9,6 +9,7 @@ import {
   fitClipToSource,
 } from './clipTime';
 import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
+import { shownValue } from './shownValue';
 import type {
   AudioClip,
   ClipSource,
@@ -149,7 +150,7 @@ function buildClip(options: AudioTrackOptions, name: string): AudioClip | Loadin
   // Not an offset past the end: a length that cannot be measured against.
   if (!(Number.isFinite(sourceDuration) && sourceDuration >= 0)) {
     throw new Error(
-      `audioTrack: the length of the audio must be a finite number of seconds, 0 or more, got ${sourceDuration}`
+      `audioTrack: the length of the audio must be a finite number of seconds, 0 or more, got ${shownValue(sourceDuration)}`
     );
   }
   const clipSeconds = fitToAudio(name, start, offset, duration, sourceDuration);

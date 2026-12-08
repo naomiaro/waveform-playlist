@@ -53,6 +53,7 @@ import {
   shownClipName,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  shownValue,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -61,7 +62,6 @@ import {
   meterPpqnProblem,
   readMeterEntries,
   readTimeSignature,
-  shownValue,
   type TimeSignature,
 } from '../utils/editor-meter';
 import type { DawTrackElement } from './daw-track';

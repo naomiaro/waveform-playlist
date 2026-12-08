@@ -1,5 +1,6 @@
 import type { Tick } from '../types';
 import type { MeterMap } from './meter-map';
+import { shownValue } from '@waveform-playlist/core';
 
 /** Grid step for quantizeTick.
  *  - `{ ticks }`: an explicit tick count (positive integer) — a duration, not
@@ -125,7 +126,7 @@ function validateQuantizeInput(
 ): void {
   if (!Number.isFinite(tick) || tick < 0) {
     throw new Error(
-      '[waveform-playlist] quantizeTick: tick must be a finite number >= 0, got ' + tick
+      '[waveform-playlist] quantizeTick: tick must be a finite number >= 0, got ' + shownValue(tick)
     );
   }
   if (!isValidSubdivision(subdivision)) {
@@ -143,7 +144,8 @@ function validateQuantizeInput(
   }
   if (!Number.isFinite(strength) || strength < 0 || strength > 1) {
     throw new Error(
-      '[waveform-playlist] quantizeTick: strength must be between 0 and 1, got ' + strength
+      '[waveform-playlist] quantizeTick: strength must be between 0 and 1, got ' +
+        shownValue(strength)
     );
   }
 }

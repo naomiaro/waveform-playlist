@@ -39,7 +39,7 @@ export function assertTimeLimit(value: number, label: string): void {
     );
   }
   if (value <= 0) {
-    throw new RangeError(`[waveform-playlist] ${label} must be > 0, got ${String(value)}`);
+    throw new RangeError(`[waveform-playlist] ${label} must be > 0, got ${shownValue(value)}`);
   }
 }
 

@@ -19,7 +19,12 @@
  */
 import React, { use, type ReactNode } from 'react';
 import { SmartScale } from '@waveform-playlist/ui-components';
-import { DEFAULT_TIMESCALE_HEIGHT, MAX_PIXELS, drawnPixels } from '@waveform-playlist/core';
+import {
+  DEFAULT_TIMESCALE_HEIGHT,
+  MAX_PIXELS,
+  drawnPixels,
+  shownValue,
+} from '@waveform-playlist/core';
 import {
   WaveformTracks,
   scanTracksParts,
@@ -168,7 +173,7 @@ export function sortWaveformParts(children: ReactNode): SortedWaveformParts {
                     '<WaveformTimescale height> must be whole pixels from 1 to ' +
                       MAX_PIXELS +
                       ': ' +
-                      String(height) +
+                      shownValue(height) +
                       ' is replaced by ' +
                       DEFAULT_TIMESCALE_HEIGHT +
                       '. Leave the part out to have no timescale.'
@@ -197,7 +202,7 @@ export function sortWaveformParts(children: ReactNode): SortedWaveformParts {
                 if (process.env.NODE_ENV !== 'production') {
                   warnMisplacedPart(
                     '<WaveformTrackControls width> must be a positive number of pixels: with ' +
-                      String(width) +
+                      shownValue(width) +
                       ' no controls column is drawn. Leave the part out to have none.'
                   );
                 }

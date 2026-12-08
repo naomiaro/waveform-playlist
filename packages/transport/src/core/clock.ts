@@ -1,4 +1,5 @@
 import type { ContextFrame } from '../types';
+import { shownValue } from '@waveform-playlist/core';
 
 /** Web Audio renders in blocks of 128 frames (the spec default; a context
  *  created with a non-default `renderSizeHint` renders in other block sizes),
@@ -228,7 +229,7 @@ export class Clock {
 function assertFinite(method: string, value: number): void {
   if (!Number.isFinite(value)) {
     throw new Error(
-      '[waveform-playlist] Clock.' + method + ': position must be finite, got ' + value
+      '[waveform-playlist] Clock.' + method + ': position must be finite, got ' + shownValue(value)
     );
   }
 }

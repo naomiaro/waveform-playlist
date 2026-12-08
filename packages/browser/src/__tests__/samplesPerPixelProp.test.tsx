@@ -78,7 +78,8 @@ const INVALID: Array<[string, unknown, string]> = [
   ['-1', -1, '-1'],
   ['NaN', NaN, 'NaN'],
   ['Infinity', Infinity, 'Infinity'],
-  ['the text "1024"', '1024', '"1024"'],
+  ['the text "1024"', '1024', 'the string "1024"'],
+  ['an object', {}, 'a value of type object'],
 ];
 
 describe('drawnSamplesPerPixel', () => {

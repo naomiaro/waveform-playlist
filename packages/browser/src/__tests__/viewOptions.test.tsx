@@ -599,6 +599,19 @@ describe('WaveformViewOptions (#689)', () => {
       expect(messages.filter((m) => m.includes(`<WaveformViewOptions ${name}>`)).length).toBe(1);
     });
 
+    it('a refused string is named as a string, not as the number it holds (#1156)', async () => {
+      const { warn } = await mount(() => (
+        <WaveformViewOptions barWidth={'2' as unknown as number}>
+          <Root>
+            <InfoProbe />
+          </Root>
+        </WaveformViewOptions>
+      ));
+      expect(seen.view.barWidth).toBe(1);
+      const messages = warn.mock.calls.map((call) => String(call[0]));
+      expect(messages.some((m) => m.includes('the string "2" is replaced by 1'))).toBe(true);
+    });
+
     it('a playhead width that cannot be drawn is the bar and its gap, at least 1', async () => {
       await mount(() => (
         <WaveformViewOptions barWidth={0.5} progressBarWidth={0}>

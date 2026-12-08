@@ -78,6 +78,19 @@ describe('timeSignature', () => {
     expect(texts(warn)[0]).toMatch(/^\[dawcore\] daw-editor: timeSignature .* ignored: /);
   });
 
+  it('names the refused time signature by its parts, a string as a string (#1156)', async () => {
+    const editor = await mount();
+    const warn = silence();
+    editor.timeSignature = [4, '6'] as never;
+    editor.timeSignature = '4/4' as never;
+    expect(texts(warn)[0]).toMatch(
+      /^\[dawcore\] daw-editor: timeSignature \[4, the string "6"\] ignored: /
+    );
+    expect(texts(warn)[1]).toMatch(
+      /^\[dawcore\] daw-editor: timeSignature the string "4\/4" ignored: /
+    );
+  });
+
   it('goes back to 4/4 for null and undefined (removal)', async () => {
     const editor = await mount();
     for (const removal of [null, undefined]) {

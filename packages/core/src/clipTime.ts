@@ -24,6 +24,7 @@
  */
 
 import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
+import { shownValue } from './shownValue';
 
 /** Units of the clip-time grid in one second. */
 export const CLIP_TIME_UNITS_PER_SECOND = 282_240_000;
@@ -94,7 +95,7 @@ export function clipTimeLimitMessage(
       : '';
   return (
     `${name} must be less than ${CLIP_TIME_LIMIT_SECONDS} seconds (2^22, about 48 days), ` +
-    `got ${String(value)}${onTheGrid}`
+    `got ${shownValue(value)}${onTheGrid}`
   );
 }
 

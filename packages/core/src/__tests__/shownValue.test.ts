@@ -22,12 +22,32 @@ describe('shownValue', () => {
 
   it('shows anything else by its type, never its contents', () => {
     expect(shownValue({})).toBe('a value of type object');
-    expect(shownValue([1])).toBe('a value of type object');
     expect(shownValue(new Number(4))).toBe('a value of type object');
     expect(shownValue(true)).toBe('a value of type boolean');
     expect(shownValue(1n)).toBe('a value of type bigint');
     expect(shownValue(Symbol('x'))).toBe('a value of type symbol');
     expect(shownValue(() => 1)).toBe('a value of type function');
+  });
+
+  it('shows an array by its parts, each named by the same rule', () => {
+    expect(shownValue([4, 6])).toBe('[4, 6]');
+    expect(shownValue([4, '6'])).toBe('[4, the string "6"]');
+    expect(shownValue([])).toBe('[]');
+    // eslint-disable-next-line no-sparse-arrays
+    expect(shownValue([, 1])).toBe('[undefined, 1]');
+    expect(shownValue([null, {}])).toBe('[null, a value of type object]');
+  });
+
+  it('shows a nested array by its type, so a cycle cannot recurse', () => {
+    const cyclic: unknown[] = [1];
+    cyclic.push(cyclic);
+    expect(shownValue([[1]])).toBe('[a value of type object]');
+    expect(shownValue(cyclic)).toBe('[1, a value of type object]');
+  });
+
+  it('shows the first 10 parts of a longer array', () => {
+    const many = Array.from({ length: 12 }, (_, i) => i);
+    expect(shownValue(many)).toBe('[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, … 2 more]');
   });
 
   it('does not throw for a value String() cannot convert', () => {

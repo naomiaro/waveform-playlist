@@ -4833,8 +4833,9 @@ const SNAP_TO_VALUES: readonly SnapTo[]; // 'off', 'smart', 'bar', 'beat', '1/2'
 function isSnapTo(value: unknown): value is SnapTo;
 
 /** How a message names a value it refuses, in every package: a number as itself (`0`, `NaN`),
- *  a string as a string (`the string "0"`), null and undefined as themselves, anything else
- *  by its type (`a value of type object`). Never throws. */
+ *  a string as a string (`the string "0"`), null and undefined as themselves, an array by its
+ *  first 10 parts (`[4, the string "6"]`, a nested array by its type), anything else by its
+ *  type (`a value of type object`). Never throws. */
 function shownValue(value: unknown): string;
 
 /** True for a tempo that can be played: a finite number of beats per minute above 0. */

@@ -257,6 +257,13 @@ describe('<daw-editor>.loadMidi', () => {
     await expect(editor.loadMidi('/midi/x.mid', { startTime: -1 })).rejects.toThrow(RangeError);
   });
 
+  it('names a refused startTime string as a string (#1156)', async () => {
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    await expect(editor.loadMidi('/midi/x.mid', { startTime: '2' as never })).rejects.toThrow(
+      '(got the string "2")'
+    );
+  });
+
   // Note: a true "install hint" test would need vi.doMock to simulate
   // the @dawcore/midi module being absent — deferred since vi.mock at file
   // scope is incompatible with per-test module replacement.

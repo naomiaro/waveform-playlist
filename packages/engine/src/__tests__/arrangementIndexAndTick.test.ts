@@ -183,6 +183,12 @@ describe('a refused value is named as what it is (#1156)', () => {
     engine.dispose();
   });
 
+  it('setTrackPanLaw names a refused law as a string', () => {
+    expect(() => three().setTrackPanLaw('A', 'Stereo' as never)).toThrow(
+      `panLaw must be 'mono' or 'stereo', got the string "Stereo"`
+    );
+  });
+
   it('an object is named by its type', () => {
     expect(() => three().reorderTrack('A', {} as never)).toThrow(
       'reorderTrack: toIndex must be an integer, got a value of type object'

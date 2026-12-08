@@ -7,6 +7,7 @@
  * true: disabling a loop carries no range to validate.
  */
 import type { Tick } from '../types';
+import { shownValue } from '@waveform-playlist/core';
 
 export type LoopRangeUnit = 'tick' | 'second' | 'sample';
 
@@ -36,7 +37,13 @@ export function assertValidLoopRange(
   // empty loop one layer down.
   if (unit === 'tick' && (!Number.isInteger(start) || !Number.isInteger(end))) {
     throw new Error(
-      '[waveform-playlist] ' + source + ': ticks must be integers, got (' + start + ', ' + end + ')'
+      '[waveform-playlist] ' +
+        source +
+        ': ticks must be integers, got (' +
+        shownValue(start) +
+        ', ' +
+        shownValue(end) +
+        ')'
     );
   }
   if (start >= end) {

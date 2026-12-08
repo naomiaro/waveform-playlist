@@ -572,7 +572,7 @@ The ready-made views (`<Waveform />`, `<WaveformEditor />`, `<MediaElementWavefo
 **Find:**
 
 ```bash
-grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|AnnotationBoxesWrapper|WaveformTimescale|TimeScale|SmartScale|<Waveform[ />]|WaveformEditor|MediaElementWaveform' src
+grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|AnnotationBoxesWrapper|WaveformTimescale|TimeScale|SmartScale|timeScaleHeight|useWaveformViewInfo|<Waveform[ />]|WaveformEditor|MediaElementWaveform' src
 ```
 
 **Replace with:** a `barGap` of 0 or more, and whole pixels for the heights. To keep the 30 px annotation row, write it:
@@ -589,20 +589,21 @@ Tests or screenshots that measure the annotation row, the timescale strip of a f
 
 ## Error messages name a refused string as a string
 
-**Packages:** `@waveform-playlist/engine`, `core`, `@waveform-playlist/browser` (`setMasterVolume`), `@waveform-playlist/ui-components` (`BeatsAndBarsProvider`'s warning), `@dawcore/midi` (`loadMidiTracks`), `@dawcore/transport`.
+**Packages:** `@waveform-playlist/engine`, `core`, `@waveform-playlist/browser` (`setMasterVolume`, the `samplesPerPixel` and `playbackRate` props, the view parts' warnings), `@dawcore/midi` (`loadMidiTracks`), `@dawcore/transport`.
 
-A message that refuses a value names it with core's `shownValue`: a number as itself, a string as a string, `null` and `undefined` as themselves, anything else by its type. A numeric string read as the number it holds looked like a valid number being refused. Which values are refused, and the error classes, are unchanged.
+A message that refuses a value names it with core's `shownValue`: a number as itself, a string as a string, `null` and `undefined` as themselves, an array by its parts, anything else by its type. A numeric string read as the number it holds looked like a valid number being refused. Which values are refused, and the error classes, are unchanged.
 
-| Call                                 | Before                                         | After                                                       |
-| ------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------- |
-| `arrangement.reorderTrack('a', '0')` | `toIndex must be an integer, got 0`            | `toIndex must be an integer, got the string "0"`            |
-| `engine.setTempo('120')`             | `bpm must be a finite number above 0, got 120` | `bpm must be a finite number above 0, got the string "120"` |
-| an object (`reorderTrack('a', {})`)  | `got [object Object]`                          | `got a value of type object`                                |
+| Call                                                              | Before                                         | After                                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------- |
+| `arrangement.reorderTrack('a', '0')`                              | `toIndex must be an integer, got 0`            | `toIndex must be an integer, got the string "0"`            |
+| `setMasterVolume('0.5')`                                          | `volume must be a finite number >= 0, got 0.5` | `volume must be a finite number >= 0, got the string "0.5"` |
+| `<MediaElementProvider samplesPerPixel="512">` (plain JavaScript) | `samplesPerPixel "512" is invalid`             | `samplesPerPixel the string "512" is invalid`               |
+| an object (`reorderTrack('a', {})`)                               | `got [object Object]`                          | `got a value of type object`                                |
 
 **Find:** code or tests that match the text of these messages:
 
 ```bash
-grep -rnE 'must be (an integer|a finite|a positive|a whole|>|above|between|.mono. or)' src
+grep -rnE "must be (an integer|a finite|a positive|a whole|>|above|between|.mono. or)|is invalid|got (\[object Object\]|[^ '\"\`/)]+)['\"\`/]" src
 ```
 
 **Replace with:** the new text, or a match on the start of the message (the rule), which is unchanged:
