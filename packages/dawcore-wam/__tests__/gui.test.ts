@@ -109,6 +109,14 @@ describe('createParameterPanel', () => {
     expect(warn.mock.calls[0][0]).toContain('[waveform-playlist]');
   });
 
+  it("names a refused range with core's shownValue (#1156)", () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    createParameterPanel([{ id: 'text', min: '0', max: '1' } as any], () => {});
+    expect(warn.mock.calls[0][0]).toContain('invalid range [the string "0", the string "1"]');
+    warn.mockRestore();
+  });
+
   it('renders an empty-state message when there are no usable parameters', () => {
     const panel = createParameterPanel([], () => {});
 
@@ -224,7 +232,9 @@ describe('createWamParameterPanel', () => {
   });
 
   it('does not crash on slider edits when the node lacks setParameterValues', async () => {
-    const node = { getParameterInfo: vi.fn().mockResolvedValue({ g: { minValue: 0, maxValue: 1 } }) };
+    const node = {
+      getParameterInfo: vi.fn().mockResolvedValue({ g: { minValue: 0, maxValue: 1 } }),
+    };
     const panel = await createWamParameterPanel(node);
 
     expect(() => setSlider(slidersOf(panel)[0], '0.5')).not.toThrow();

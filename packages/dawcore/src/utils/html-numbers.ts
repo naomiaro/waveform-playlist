@@ -21,6 +21,7 @@ import {
   MAX_PIXELS,
   isValidBarGap,
   isValidBarWidth,
+  shownValue,
 } from '@waveform-playlist/core';
 
 /**
@@ -129,13 +130,8 @@ export interface DataNumberSpec extends NumberSpec {
   readonly fallback: number | null;
 }
 
-/** The given value as a warning shows it: text in quotes, anything else as `String` gives it. */
-function shown(given: unknown): string {
-  return typeof given === 'string' ? '"' + given + '"' : String(given);
-}
-
 function warnInvalid(subject: string, given: unknown, outcome: string): void {
-  console.warn('[dawcore] ' + subject + ' ' + shown(given) + ' is invalid — ' + outcome);
+  console.warn('[dawcore] ' + subject + ' ' + shownValue(given) + ' is invalid — ' + outcome);
 }
 
 function subjectOf(spec: NumberSpec): string {

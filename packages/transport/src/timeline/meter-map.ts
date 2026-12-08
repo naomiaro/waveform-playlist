@@ -1,5 +1,5 @@
 // packages/transport/src/timeline/meter-map.ts
-import { meterProblem } from '@waveform-playlist/core';
+import { meterProblem, shownValue } from '@waveform-playlist/core';
 import type { Tick, MeterEntry, MeterSignature } from '../types';
 
 interface MutableMeterEntry {
@@ -39,7 +39,9 @@ export class MeterMap {
     this._validateMeter(numerator, denominator);
 
     if (!(atTick >= 0)) {
-      throw new Error('[waveform-playlist] MeterMap: atTick must be non-negative, got ' + atTick);
+      throw new Error(
+        '[waveform-playlist] MeterMap: atTick must be non-negative, got ' + shownValue(atTick)
+      );
     }
     if (!this.isBarBoundary(atTick)) {
       throw new Error(
@@ -97,7 +99,7 @@ export class MeterMap {
 
   barToTick(bar: number): Tick {
     if (bar < 1) {
-      throw new Error('[waveform-playlist] MeterMap: bar must be >= 1, got ' + bar);
+      throw new Error('[waveform-playlist] MeterMap: bar must be >= 1, got ' + shownValue(bar));
     }
     const targetBar = bar - 1; // 0-indexed
     for (let i = 0; i < this._entries.length; i++) {

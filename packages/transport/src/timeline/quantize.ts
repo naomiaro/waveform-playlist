@@ -1,5 +1,6 @@
 import type { Tick } from '../types';
 import type { MeterMap } from './meter-map';
+import { shownValue } from '@waveform-playlist/core';
 
 /** Grid step for quantizeTick.
  *  - `{ ticks }`: an explicit tick count (positive integer) — a duration, not
@@ -105,10 +106,17 @@ function isValidSubdivision(subdivision: GridSubdivision): boolean {
 }
 
 function describeSubdivision(subdivision: unknown): string {
-  if (typeof subdivision === 'object' && subdivision !== null) {
-    return JSON.stringify(subdivision);
+  // An object is shown by its fields, which say what is wrong with it; a
+  // value JSON cannot write (a cycle, a BigInt) by its type.
+  if (typeof subdivision === 'object' && subdivision !== null && !Array.isArray(subdivision)) {
+    try {
+      // undefined from a toJSON that returns nothing.
+      return JSON.stringify(subdivision) ?? shownValue(subdivision);
+    } catch {
+      return shownValue(subdivision);
+    }
   }
-  return String(subdivision);
+  return shownValue(subdivision);
 }
 
 function pickLine(mode: QuantizeMode, tick: number, previous: number, next: number): number {
@@ -125,7 +133,7 @@ function validateQuantizeInput(
 ): void {
   if (!Number.isFinite(tick) || tick < 0) {
     throw new Error(
-      '[waveform-playlist] quantizeTick: tick must be a finite number >= 0, got ' + tick
+      '[waveform-playlist] quantizeTick: tick must be a finite number >= 0, got ' + shownValue(tick)
     );
   }
   if (!isValidSubdivision(subdivision)) {
@@ -138,12 +146,13 @@ function validateQuantizeInput(
   if (!MODES.includes(mode)) {
     throw new Error(
       "[waveform-playlist] quantizeTick: mode must be 'nearest', 'next' or 'previous', got " +
-        String(mode)
+        shownValue(mode)
     );
   }
   if (!Number.isFinite(strength) || strength < 0 || strength > 1) {
     throw new Error(
-      '[waveform-playlist] quantizeTick: strength must be between 0 and 1, got ' + strength
+      '[waveform-playlist] quantizeTick: strength must be between 0 and 1, got ' +
+        shownValue(strength)
     );
   }
 }

@@ -128,6 +128,15 @@ describe('useSnapFunction', () => {
     expect(warnings().filter((w) => w.includes('is not a snap value'))).toHaveLength(2);
   });
 
+  it("names the refused value with core's shownValue (#1156)", () => {
+    hook('nope' as SnapTo);
+    hook(true as unknown as SnapTo);
+    expect(warnings().filter((w) => w.includes('is not a snap value'))).toEqual([
+      expect.stringContaining('useSnapFunction: the string "nope" is not a snap value'),
+      expect.stringContaining('useSnapFunction: a value of type boolean is not a snap value'),
+    ]);
+  });
+
   it('warns once under StrictMode', () => {
     renderHook(() => useSnapFunction('nope' as SnapTo), { wrapper: StrictMode });
     expect(warnings().filter((w) => w.includes('is not a snap value'))).toHaveLength(1);

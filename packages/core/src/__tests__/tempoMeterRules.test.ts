@@ -137,6 +137,10 @@ describe('meterProblem', () => {
     expect(meterProblem('4', 4, 960)).toContain('the string "4"');
     expect(meterProblem(new Number(4), 4, 960)).toContain('a value of type object');
     expect(meterProblem(4, null, 960)).toContain('got null');
+    expect(meterProblem(4, '4', 960)).toContain('got the string "4"');
+    expect(meterEntriesProblem([{ tick: '0', numerator: 4, denominator: 4 }], 960)).toContain(
+      'got the string "0"'
+    );
   });
 
   it('refuses a ppqn that is not a whole number from 1 to 2^53 - 1', () => {

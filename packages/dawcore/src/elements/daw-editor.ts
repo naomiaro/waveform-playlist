@@ -47,11 +47,13 @@ import {
   trackKind,
   endlessTimelineEnd,
   DEFAULT_WAVE_HEIGHT,
+  DEFAULT_TIMESCALE_HEIGHT,
   DEFAULT_BAR_WIDTH,
   DEFAULT_BAR_GAP,
   shownClipName,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  shownValue,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -60,7 +62,6 @@ import {
   meterPpqnProblem,
   readMeterEntries,
   readTimeSignature,
-  shownValue,
   type TimeSignature,
 } from '../utils/editor-meter';
 import type { DawTrackElement } from './daw-track';
@@ -188,8 +189,6 @@ import {
 } from '../utils/number-specs';
 import type { DataNumberSpec, DrawnNumberSpec, NumberRule } from '../utils/html-numbers';
 
-/** Height of the ruler band — single source for the ruler element and the header row. */
-const RULER_HEIGHT = 30;
 /** The scroll area's height before its first render: its default `min-height`. */
 const UNRENDERED_SCROLL_AREA_HEIGHT = 200;
 
@@ -402,9 +401,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   set timeFormat(value: TimeDisplayFormat) {
     if (!isTimeDisplayFormat(value)) {
       console.warn(
-        '[dawcore] timeFormat: invalid format "' +
-          String(value) +
-          '" ignored. Valid formats: ' +
+        '[dawcore] timeFormat: invalid format ' +
+          shownValue(value) +
+          ' ignored. Valid formats: ' +
           TIME_DISPLAY_FORMATS.join(', ')
       );
       return;
@@ -640,7 +639,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         this._engine.setTempo(value);
       } catch (error) {
         this._bpm = old;
-        console.warn('[dawcore] daw-editor: bpm ' + String(value) + ' ignored: ' + String(error));
+        console.warn(
+          '[dawcore] daw-editor: bpm ' + shownValue(value) + ' ignored: ' + String(error)
+        );
         return;
       }
     }
@@ -699,16 +700,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._engine && value !== old) {
       console.warn(
         '[dawcore] daw-editor: ppqn ' +
-          String(value) +
+          shownValue(value) +
           ' ignored: the engine was built with ppqn ' +
-          String(old) +
+          shownValue(old) +
           ' and keeps it'
       );
       return false;
     }
     const meter = meterPpqnProblem(value, this._timeSignature, this._meterEntryList);
     if (meter !== null) {
-      console.warn('[dawcore] daw-editor: ppqn ' + String(value) + ' ignored: ' + meter);
+      console.warn('[dawcore] daw-editor: ppqn ' + shownValue(value) + ' ignored: ' + meter);
       return false;
     }
     this._ppqn = value;
@@ -783,11 +784,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const old = this._snapTo;
     const value = given ?? 'off';
     if (!isSnapTo(value)) {
-      const shown = String(value);
+      const shown = shownValue(value);
       if (!this._snapToWarned.has(shown)) {
         this._snapToWarned = new Set([...this._snapToWarned, shown]);
         console.warn(
-          '[dawcore] daw-editor: snap-to "' + shown + '" is not a snap value; snapping is off.'
+          '[dawcore] daw-editor: snap-to ' + shown + ' is not a snap value; snapping is off.'
         );
       }
     }
@@ -4261,7 +4262,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } else {
       console.warn(
         "[dawcore] the adapter's ppqn " +
-          String(adapter.ppqn) +
+          shownValue(adapter.ppqn) +
           ' is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps ' +
           this._ppqn
       );
@@ -4547,9 +4548,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     let kind: TrackKind = config.kind ?? (config.midi ? 'midi' : 'audio');
     if (kind !== 'audio' && kind !== 'midi') {
       console.warn(
-        '[dawcore] addTrack: kind "' +
-          String(kind) +
-          "\" is not a track kind ('audio' or 'midi'); using \"audio\""
+        '[dawcore] addTrack: kind ' +
+          shownValue(kind) +
+          " is not a track kind ('audio' or 'midi'); using \"audio\""
       );
       kind = 'audio';
     }
@@ -5206,7 +5207,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     if (!Number.isFinite(time)) {
       // NaN would reach the adapter clock and wedge playback until a valid seek.
-      console.warn('[dawcore] seekTo: ignoring non-finite time ' + String(time));
+      console.warn('[dawcore] seekTo: ignoring non-finite time ' + shownValue(time));
       return;
     }
     const target = Math.max(0, time);
@@ -5841,7 +5842,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
     return html`
       ${showRuler
-        ? html`<div class="header-row" style="height: ${RULER_HEIGHT}px;">
+        ? html`<div class="header-row" style="height: ${DEFAULT_TIMESCALE_HEIGHT}px;">
             <div class="ruler-gap"></div>
             <div class="ruler-viewport" @pointerdown=${this._pointer.onPointerDown}>
               <div
@@ -5857,7 +5858,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                   .meterEntries=${this._meterEntries}
                   .ppqn=${this.ppqn}
                   .totalWidth=${this._totalWidth}
-                  .rulerHeight=${RULER_HEIGHT}
+                  .rulerHeight=${DEFAULT_TIMESCALE_HEIGHT}
                   .visibleStart=${this._viewport.visibleStart}
                   .visibleEnd=${this._viewport.visibleEnd}
                 ></daw-ruler>

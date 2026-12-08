@@ -20,6 +20,7 @@ import {
   isValidBarGap,
   isValidBarWidth,
   readableText,
+  shownValue,
 } from '@waveform-playlist/core';
 import { warnOnce } from './partWarnings';
 
@@ -130,7 +131,7 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions waveHeight> must be whole pixels from 1 to ${MAX_PIXELS}: ${String(givenWaveHeight)} ` +
+          `<WaveformViewOptions waveHeight> must be whole pixels from 1 to ${MAX_PIXELS}: ${shownValue(givenWaveHeight)} ` +
             `is replaced by ${DEFAULT_WAVE_HEIGHT}.`
         );
       }
@@ -143,7 +144,7 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions barWidth> must be a finite number of pixels above 0: ${String(barWidth)} ` +
+          `<WaveformViewOptions barWidth> must be a finite number of pixels above 0: ${shownValue(barWidth)} ` +
             `is replaced by ${DEFAULT_BAR_WIDTH}.`
         );
       }
@@ -156,7 +157,7 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions barGap> must be a finite number of pixels, 0 or more: ${String(barGap)} ` +
+          `<WaveformViewOptions barGap> must be a finite number of pixels, 0 or more: ${shownValue(barGap)} ` +
             `is replaced by ${DEFAULT_BAR_GAP}.`
         );
       }
@@ -174,7 +175,7 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
           `<WaveformViewOptions progressBarWidth> must be a finite number of pixels above 0: ` +
-            `${String(progressBarWidth)} is replaced by the bar and its gap, ${barAndGap}. ` +
+            `${shownValue(progressBarWidth)} is replaced by the bar and its gap, ${barAndGap}. ` +
             'Leave <WaveformPlayhead> out to draw no playhead.'
         );
       }
@@ -189,7 +190,7 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions untitledTrack> must be a string: ${String(givenUntitled)} ` +
+          `<WaveformViewOptions untitledTrack> must be a string: ${shownValue(givenUntitled)} ` +
             `is replaced by ${DEFAULT_TRACK_CONTROL_TEXT.untitledTrack}.`
         );
       }

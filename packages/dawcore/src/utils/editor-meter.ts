@@ -4,7 +4,7 @@
  * fits the meter, and what the meter becomes under an adapter's ppqn. Pure;
  * `<daw-editor>`'s setters and `_buildEngine` call it and do the warning.
  */
-import { meterEntriesProblem, meterProblem } from '@waveform-playlist/core';
+import { meterEntriesProblem, meterProblem, shownValue } from '@waveform-playlist/core';
 import type { MeterEntry } from '@waveform-playlist/core';
 
 export type TimeSignature = readonly [number, number];
@@ -13,12 +13,6 @@ export const DEFAULT_TIME_SIGNATURE: TimeSignature = Object.freeze([4, 4] as con
 
 /** A value read from the page: the value to keep, or why it is refused. */
 export type MeterRead<T> = { value: T } | { problem: string };
-
-/** How a refused value is named in a warning. */
-export function shownValue(value: unknown): string {
-  if (Array.isArray(value)) return '[' + value.map((part) => String(part)).join(', ') + ']';
-  return String(value);
-}
 
 /** A `timeSignature` set from the page: `null` and `undefined` are removal (4/4). */
 export function readTimeSignature(given: unknown, ppqn: number): MeterRead<TimeSignature> {

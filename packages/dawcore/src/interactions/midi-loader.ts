@@ -10,7 +10,7 @@
 import type { MidiLoadOptions, MidiLoadResult } from '@dawcore/midi';
 import type { EditorCallOptions, TrackConfig } from '../types';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { assertTimeLimit, refuseSignalAsOptions } from '@waveform-playlist/core';
+import { assertTimeLimit, refuseSignalAsOptions, shownValue } from '@waveform-playlist/core';
 import { installCommand } from '../utils/install-command';
 import { reasonOf } from './abort';
 
@@ -65,7 +65,7 @@ export async function loadMidiImpl(
   if (!Number.isFinite(startTime) || startTime < 0) {
     throw new RangeError(
       'loadMidi: startTime must be a non-negative finite number (got ' +
-        String(options.startTime) +
+        shownValue(options.startTime) +
         ')'
     );
   }

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import type { DawRulerElement } from '../elements/daw-ruler';
+import { DEFAULT_TIMESCALE_HEIGHT } from '@waveform-playlist/core';
 
 beforeAll(async () => {
   // Register all elements before template cloning (happy-dom 20 upgrades
@@ -95,6 +96,17 @@ describe('<daw-editor> frozen-panes layout', () => {
     const sr = editor.shadowRoot!;
     expect(sr.querySelector('.header-row .ruler-viewport .ruler-content daw-ruler')).not.toBeNull();
     expect(sr.querySelector('.timeline daw-ruler')).toBeNull();
+    editor.remove();
+  });
+
+  it("draws the band and the ruler at core's timescale height, as React's strip", async () => {
+    const editor = await makeEditor(1, { timescale: '' });
+    const sr = editor.shadowRoot!;
+    const ruler = sr.querySelector('daw-ruler') as DawRulerElement;
+    expect(ruler.rulerHeight).toBe(DEFAULT_TIMESCALE_HEIGHT);
+    expect((sr.querySelector('.header-row') as HTMLElement).style.height).toBe(
+      `${DEFAULT_TIMESCALE_HEIGHT}px`
+    );
     editor.remove();
   });
 

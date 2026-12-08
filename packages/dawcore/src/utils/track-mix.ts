@@ -3,7 +3,7 @@
  * The arrangement owns the mix of every track it holds; until a track enters
  * it, the editor holds the values the track will start with (the seed).
  */
-import { isDecidedPanLaw } from '@waveform-playlist/core';
+import { isDecidedPanLaw, shownValue } from '@waveform-playlist/core';
 import type { ClipTrack, PanLaw } from '@waveform-playlist/core';
 import type { TrackMixerValues } from '@waveform-playlist/engine';
 
@@ -29,7 +29,7 @@ export function declaredPanLaw(value: unknown): PanLaw {
     return toPanLaw(value);
   }
   console.warn(
-    '[dawcore] <daw-track pan-law> must be "mono", "stereo" or "auto", got ' + JSON.stringify(value)
+    '[dawcore] <daw-track pan-law> must be "mono", "stereo" or "auto", got ' + shownValue(value)
   );
   return 'auto';
 }

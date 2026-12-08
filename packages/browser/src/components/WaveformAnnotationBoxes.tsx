@@ -6,6 +6,7 @@ import {
   DEFAULT_ANNOTATION_WIDGET_LABEL,
   MAX_PIXELS,
   drawnPixels,
+  shownValue,
 } from '@waveform-playlist/core';
 import { useTheme, type WaveformTheme } from '@waveform-playlist/ui-components';
 import {
@@ -177,7 +178,7 @@ function resolveRowHeight(height: number): number {
   try {
     if (process.env.NODE_ENV !== 'production') {
       warnOnce(
-        `<WaveformAnnotationBoxes height> must be whole pixels from 1 to ${MAX_PIXELS}: ${String(height)} ` +
+        `<WaveformAnnotationBoxes height> must be whole pixels from 1 to ${MAX_PIXELS}: ${shownValue(height)} ` +
           `is replaced by ${DEFAULT_ANNOTATION_LANE_HEIGHT}.`
       );
     }

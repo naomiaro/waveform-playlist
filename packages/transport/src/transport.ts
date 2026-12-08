@@ -4,6 +4,7 @@ import {
   trackPanLaw,
   type PanLaw,
   type PlayoutTrack,
+  shownValue,
 } from '@waveform-playlist/core';
 import type {
   Tick,
@@ -137,7 +138,7 @@ export class Transport {
     if (!(Number.isFinite(audioContext.sampleRate) && audioContext.sampleRate > 0)) {
       throw new Error(
         '[waveform-playlist] Transport: the AudioContext must report a positive finite sampleRate, got ' +
-          audioContext.sampleRate
+          shownValue(audioContext.sampleRate)
       );
     }
 
@@ -965,7 +966,7 @@ export class Transport {
     if (!(Number.isFinite(sampleRate) && sampleRate > 0)) {
       throw new Error(
         '[waveform-playlist] Transport: options.sampleRate must be a positive finite number, got ' +
-          sampleRate
+          shownValue(sampleRate)
       );
     }
     // Core's rule checks the ppqn first, then the meter at it.
@@ -975,12 +976,14 @@ export class Transport {
     }
     if (!isValidTempo(tempo)) {
       throw new Error(
-        '[waveform-playlist] Transport: tempo must be a finite number above 0, got ' + tempo
+        '[waveform-playlist] Transport: tempo must be a finite number above 0, got ' +
+          shownValue(tempo)
       );
     }
     if (lookahead <= 0) {
       throw new Error(
-        '[waveform-playlist] Transport: schedulerLookahead must be positive, got ' + lookahead
+        '[waveform-playlist] Transport: schedulerLookahead must be positive, got ' +
+          shownValue(lookahead)
       );
     }
     if (!(timerIntervalMs > 0) || timerIntervalMs >= lookahead * 1000) {
@@ -988,7 +991,7 @@ export class Transport {
         '[waveform-playlist] Transport: timerIntervalMs must be positive and shorter than the lookahead (' +
           lookahead * 1000 +
           ' ms), got ' +
-          timerIntervalMs
+          shownValue(timerIntervalMs)
       );
     }
   }
@@ -1222,7 +1225,12 @@ export class Transport {
 function assertFiniteSeconds(method: string, name: string, value: number): void {
   if (!Number.isFinite(value)) {
     throw new Error(
-      '[waveform-playlist] Transport.' + method + ': ' + name + ' must be finite, got ' + value
+      '[waveform-playlist] Transport.' +
+        method +
+        ': ' +
+        name +
+        ' must be finite, got ' +
+        shownValue(value)
     );
   }
 }

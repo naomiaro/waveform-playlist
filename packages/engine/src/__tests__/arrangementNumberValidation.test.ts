@@ -897,3 +897,52 @@ describe('a loaded clip holds at least one unit of the clip-time grid, within th
     expect(arrangement.getTracks()[0].clips).toHaveLength(2);
   });
 });
+
+describe('a refused string is named as a string, not as the number it holds (#1156)', () => {
+  const S = (text: string) => `got the string "${text}"`;
+
+  it('a loaded clip fade, a track index and a tempo', () => {
+    const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+    expect(() =>
+      arrangement.updateTrack('A', (t) => ({
+        ...t,
+        clips: [makeClip('c1', { fadeIn: 'x' as unknown as AudioClip['fadeIn'] })],
+      }))
+    ).toThrow(S('x'));
+    expect(() => arrangement.addTrack(makeTrack('B'), { index: '1' as never })).toThrow(S('1'));
+    expect(() => new EditorEngine({ bpm: '120' as never, sampleRate: SAMPLE_RATE })).toThrow(
+      S('120')
+    );
+  });
+
+  it("the adapter's ppqn", () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    new EditorEngine({
+      adapter: { ...recordingAdapter(), ppqn: '480' as never },
+      sampleRate: SAMPLE_RATE,
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('adapter ppqn the string "480" is not a whole number')
+    );
+    warn.mockRestore();
+  });
+
+  it.each([
+    ['fadeIn', 'x', 'fadeIn must be an object with a finite duration >= 0, got the string "x"'],
+    [
+      'fadeIn',
+      { duration: '1' },
+      'fadeIn.duration must be a finite number >= 0, got the string "1"',
+    ],
+    ['offset', '1', 'offset must be a finite number of seconds >= 0, got the string "1"'],
+    ['duration', '2', 'duration must be a positive, finite number of seconds, got the string "2"'],
+    ['gain', '1', 'gain must be a finite number >= 0, got the string "1"'],
+  ])('a loading clip whose %s is %j', (field, value, message) => {
+    const buf = { sampleRate: SAMPLE_RATE, length: 48000, duration: 1, numberOfChannels: 1 };
+    const res = resolveLoadingClip(
+      { id: 'l1', src: '/a.wav', [field]: value } as unknown as LoadingClip,
+      buf as AudioBuffer
+    );
+    expect('unusable' in res && res.unusable).toBe(`clip "l1": ${message}`);
+  });
+});

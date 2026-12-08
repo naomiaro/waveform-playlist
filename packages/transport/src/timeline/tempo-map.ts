@@ -1,4 +1,4 @@
-import { isValidPpqn, isValidTempo } from '@waveform-playlist/core';
+import { isValidPpqn, isValidTempo, shownValue } from '@waveform-playlist/core';
 import type { Tick, TempoEntry, TempoInterpolation } from '../types';
 
 const CURVE_EPSILON = 1e-15;
@@ -65,7 +65,9 @@ function curveNormalizedAt(x: number, slope: number): number {
 
 function assertFiniteInput(what: string, value: number): void {
   if (!Number.isFinite(value)) {
-    throw new Error('[waveform-playlist] TempoMap: ' + what + ' must be finite, got ' + value);
+    throw new Error(
+      '[waveform-playlist] TempoMap: ' + what + ' must be finite, got ' + shownValue(value)
+    );
   }
 }
 
@@ -118,7 +120,10 @@ function sealEntries(entries: readonly TempoEntry[]): readonly TempoEntry[] {
 function validateTick(what: string, tick: number): void {
   if (!Number.isFinite(tick) || tick < 0 || !Number.isInteger(tick)) {
     throw new Error(
-      '[waveform-playlist] TempoMap: ' + what + ' tick must be a non-negative integer, got ' + tick
+      '[waveform-playlist] TempoMap: ' +
+        what +
+        ' tick must be a non-negative integer, got ' +
+        shownValue(tick)
     );
   }
 }
@@ -149,7 +154,8 @@ export class TempoMap {
   ) {
     if (!isValidPpqn(ppqn)) {
       throw new Error(
-        '[waveform-playlist] TempoMap: ppqn must be a whole number from 1 to 2^53 - 1, got ' + ppqn
+        '[waveform-playlist] TempoMap: ppqn must be a whole number from 1 to 2^53 - 1, got ' +
+          shownValue(ppqn)
       );
     }
     this._ppqn = ppqn;
@@ -174,7 +180,7 @@ export class TempoMap {
   private static _validateBpm(bpm: number): void {
     if (!isValidTempo(bpm)) {
       throw new Error(
-        '[waveform-playlist] TempoMap: bpm must be a finite positive number, got ' + bpm
+        '[waveform-playlist] TempoMap: bpm must be a finite positive number, got ' + shownValue(bpm)
       );
     }
   }
@@ -207,7 +213,8 @@ export class TempoMap {
       const s = requested.slope;
       if (!Number.isFinite(s) || s <= 0 || s >= 1) {
         throw new Error(
-          '[waveform-playlist] TempoMap: curve slope must be between 0 and 1 (exclusive), got ' + s
+          '[waveform-playlist] TempoMap: curve slope must be between 0 and 1 (exclusive), got ' +
+            shownValue(s)
         );
       }
     }

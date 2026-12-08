@@ -89,7 +89,7 @@ describe('WaveformViewInfoContext', () => {
       sampleRate: 48000,
       samplesPerPixel: 1000,
       waveHeight: 80,
-      timeScaleHeight: 15,
+      timeScaleHeight: 30,
       barWidth: 1,
       barGap: 0,
       roundedBars: false,

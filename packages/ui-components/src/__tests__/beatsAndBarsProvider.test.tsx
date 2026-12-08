@@ -68,6 +68,14 @@ describe('BeatsAndBarsProvider', () => {
     }
   );
 
+  it('names a numeric string bpm as a string, not as the number it holds (#1156)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    seenWith('120' as unknown as number, [4, 4]);
+    expect(String(warn.mock.calls[0][0])).toContain(
+      'bpm must be a finite number above 0, got the string "120"'
+    );
+  });
+
   it('warns once per bad value, and not for a good one', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { view, Probe } = seenWith(0, [4, 4]);

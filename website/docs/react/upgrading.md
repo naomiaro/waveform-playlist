@@ -552,25 +552,27 @@ grep -rnE 'barWidth|barGap' src
 
 ## A negative `barGap` is 0, sizes are whole pixels, and the annotation row is 32 px, as in `<daw-editor>`
 
-**Packages:** `@waveform-playlist/browser` (`<WaveformViewOptions>`, `<WaveformAnnotationBoxes>`), `@waveform-playlist/annotations` (`AnnotationBoxesWrapper`).
+**Packages:** `@waveform-playlist/browser` (`<WaveformViewOptions>`, `<WaveformAnnotationBoxes>`, `<WaveformTimescale>`), `@waveform-playlist/annotations` (`AnnotationBoxesWrapper`), `@waveform-playlist/ui-components` (`WaveformViewInfoContext`).
 
 The two editors draw with one set of rules from core (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`) and one set of defaults. A value that cannot be drawn is replaced by its default, with one development warning per message, as before.
 
-| Option                                                                                      | Before                                                                                                                                                                           | After                                                                                                   |
-| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `barGap` below 0                                                                            | drawn as given when `barWidth + barGap` stayed at 1 or more (`barWidth={3} barGap={-1.5}`: the bars overlapped, the playhead's default width 1.5), else raised to `1 - barWidth` | 0 (`barWidth={3} barGap={-1.5}`: the playhead's default width 3)                                        |
-| `barWidth + barGap` under 1 with a gap of 0 or more (`barWidth={0.5}`)                      | the gap raised to `1 - barWidth` (0.5)                                                                                                                                           | the gap kept; the bars still step one pixel (core's `barStep`); the playhead's default width is still 1 |
-| `waveHeight` with a fraction                                                                | drawn as given (80.9, or 0.5)                                                                                                                                                    | cut to whole pixels: 80.9 draws 80; below 1 once cut (0.5), or above 2147483647, draws 80               |
-| `Infinity` for `waveHeight`, `barWidth`, `barGap`, `progressBarWidth`                       | used                                                                                                                                                                             | the default (80, 1, 0, `barWidth + barGap` with a minimum of 1)                                         |
-| `<WaveformAnnotationBoxes>` without `height`, and `AnnotationBoxesWrapper` without `height` | 30 px                                                                                                                                                                            | 32 px (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`)                                                         |
-| `<WaveformAnnotationBoxes height>` with a fraction                                          | drawn as given                                                                                                                                                                   | cut to whole pixels; below 1 once cut, or above 2147483647, draws 32                                    |
+| Option                                                                                                                       | Before                                                                                                                                                                           | After                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `barGap` below 0                                                                                                             | drawn as given when `barWidth + barGap` stayed at 1 or more (`barWidth={3} barGap={-1.5}`: the bars overlapped, the playhead's default width 1.5), else raised to `1 - barWidth` | 0 (`barWidth={3} barGap={-1.5}`: the playhead's default width 3)                                                              |
+| `barWidth + barGap` under 1 with a gap of 0 or more (`barWidth={0.5}`)                                                       | the gap raised to `1 - barWidth` (0.5)                                                                                                                                           | the gap kept; the bars still step one pixel (core's `barStep`); the playhead's default width is still 1                       |
+| `waveHeight` with a fraction                                                                                                 | drawn as given (80.9, or 0.5)                                                                                                                                                    | cut to whole pixels: 80.9 draws 80; below 1 once cut (0.5), or above 2147483647, draws 80                                     |
+| `Infinity` for `waveHeight`, `barWidth`, `barGap`, `progressBarWidth`, `<WaveformTimescale height>`                          | used                                                                                                                                                                             | the default (80, 1, 0, `barWidth + barGap` with a minimum of 1, 30)                                                           |
+| `<WaveformAnnotationBoxes>` without `height`, and `AnnotationBoxesWrapper` without `height`                                  | 30 px                                                                                                                                                                            | 32 px (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`)                                                                               |
+| `<WaveformAnnotationBoxes height>` with a fraction                                                                           | drawn as given                                                                                                                                                                   | cut to whole pixels; below 1 once cut, or above 2147483647, draws 32                                                          |
+| `<WaveformTimescale height>` with a fraction                                                                                 | drawn as given (44.8, or 0.5)                                                                                                                                                    | cut to whole pixels: 44.8 draws 44; below 1 once cut (0.5), or above 2147483647, draws 30 (core's `DEFAULT_TIMESCALE_HEIGHT`) |
+| `useWaveformViewInfo().timeScaleHeight` with no root above (a `TimeScale` or `SmartScale` of ui-components drawn on its own) | 15                                                                                                                                                                               | 30, the strip's height in both editors (core's `DEFAULT_TIMESCALE_HEIGHT`)                                                    |
 
 The ready-made views (`<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />`) draw the 32 px row too.
 
 **Find:**
 
 ```bash
-grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|AnnotationBoxesWrapper|<Waveform[ />]|WaveformEditor|MediaElementWaveform' src
+grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|AnnotationBoxesWrapper|WaveformTimescale|TimeScale|SmartScale|timeScaleHeight|useWaveformViewInfo|<Waveform[ />]|WaveformEditor|MediaElementWaveform' src
 ```
 
 **Replace with:** a `barGap` of 0 or more, and whole pixels for the heights. To keep the 30 px annotation row, write it:
@@ -583,7 +585,36 @@ grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|A
 <WaveformAnnotationBoxes height={30} />
 ```
 
-Tests or screenshots that measure the annotation row, or the track rows of a fractional `waveHeight`, take the new heights.
+Tests or screenshots that measure the annotation row, the timescale strip of a fractional `height`, a `TimeScale` drawn without a root, or the track rows of a fractional `waveHeight`, take the new heights.
+
+## Error messages name a refused string as a string
+
+**Packages:** `@waveform-playlist/engine`, `core`, `@waveform-playlist/browser` (`setMasterVolume`, the `samplesPerPixel` and `playbackRate` props, the view parts' warnings), `@dawcore/midi` (`loadMidiTracks`), `@dawcore/transport`.
+
+A message that refuses a value names it with core's `shownValue`: a number as itself, a string as a string, `null` and `undefined` as themselves, an array by its parts, anything else by its type. A numeric string read as the number it holds looked like a valid number being refused. Which values are refused, and the error classes, are unchanged.
+
+| Call                                                              | Before                                         | After                                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------- |
+| `arrangement.reorderTrack('a', '0')`                              | `toIndex must be an integer, got 0`            | `toIndex must be an integer, got the string "0"`            |
+| `setMasterVolume('0.5')`                                          | `volume must be a finite number >= 0, got 0.5` | `volume must be a finite number >= 0, got the string "0.5"` |
+| `<MediaElementProvider samplesPerPixel="512">` (plain JavaScript) | `samplesPerPixel "512" is invalid`             | `samplesPerPixel the string "512" is invalid`               |
+| an object (`reorderTrack('a', {})`)                               | `got [object Object]`                          | `got a value of type object`                                |
+
+**Find:** code or tests that match the text of these messages:
+
+```bash
+grep -rnE "must be (an integer|a finite|a positive|a whole|>|above|between|.mono. or)|is invalid|got (\[object Object\]|[^ '\"\`/)]+)['\"\`/]" src
+```
+
+**Replace with:** the new text, or a match on the start of the message (the rule), which is unchanged:
+
+```ts
+// Before
+expect(() => arrangement.reorderTrack('a', '0')).toThrow('got 0');
+
+// After
+expect(() => arrangement.reorderTrack('a', '0')).toThrow('toIndex must be an integer');
+```
 
 ## `BeatsAndBarsProvider` checks its tempo and meter, and its value has `hasTempo`
 

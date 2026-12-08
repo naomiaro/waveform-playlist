@@ -7,6 +7,7 @@
  * is the default without a warning. Whether a valid value is one of the
  * provider's zoom levels is not decided here.
  */
+import { shownValue } from '@waveform-playlist/core';
 
 /** The zoom a provider starts at when it is given none. */
 export const DEFAULT_SAMPLES_PER_PIXEL_PROP = 1024;
@@ -15,11 +16,6 @@ export const DEFAULT_SAMPLES_PER_PIXEL_PROP = 1024;
 // provider reads its prop on every render.
 const warned = new Set<string>();
 
-/** The value as the warning shows it: text in quotes, anything else as `String` gives it. */
-function shown(given: unknown): string {
-  return typeof given === 'string' ? '"' + given + '"' : String(given);
-}
-
 export function drawnSamplesPerPixel(
   given: unknown,
   provider: 'WebAudioProvider' | 'MediaElementProvider'
@@ -27,7 +23,7 @@ export function drawnSamplesPerPixel(
   if (given == null) return DEFAULT_SAMPLES_PER_PIXEL_PROP;
   if (typeof given === 'number' && Number.isFinite(given) && given > 0) return given;
   const message =
-    `[waveform-playlist] <${provider}> samplesPerPixel ${shown(given)} is invalid — ` +
+    `[waveform-playlist] <${provider}> samplesPerPixel ${shownValue(given)} is invalid — ` +
     `${DEFAULT_SAMPLES_PER_PIXEL_PROP} is used`;
   if (!warned.has(message)) {
     warned.add(message);

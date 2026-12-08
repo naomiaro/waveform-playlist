@@ -38,7 +38,7 @@ const WARNINGS = [
   'untitledTrack> must be a string: ',
   // waveformParts
   '<WaveformTimescale> is drawn among the tracks',
-  '<WaveformTimescale height> must be a positive number of pixels',
+  '<WaveformTimescale height> must be whole pixels from 1 to ',
   '<WaveformTrackControls width> must be a positive number of pixels',
   'inside a waveform root does nothing for that root',
   'A waveform root has more than one <WaveformTrackControls>',

@@ -6,6 +6,7 @@ import {
   computeTimeTicks,
   getVisibleChunkIndices,
   initialVisibleRange,
+  DEFAULT_TIMESCALE_HEIGHT,
 } from '@waveform-playlist/core';
 import type { MeterEntry, TickType } from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
@@ -40,7 +41,7 @@ export class DawRulerElement extends LitElement {
   @property({ type: Number, attribute: false }) samplesPerPixel = 1024;
   @property({ type: Number, attribute: false }) sampleRate = 48000;
   @property({ type: Number, attribute: false }) duration = 0;
-  @property({ type: Number, attribute: false }) rulerHeight = 30;
+  @property({ type: Number, attribute: false }) rulerHeight = DEFAULT_TIMESCALE_HEIGHT;
   @property({ type: String, attribute: false }) scaleMode: 'temporal' | 'beats' = 'temporal';
   @property({ type: Number, attribute: false }) ticksPerPixel = 4;
   @property({ attribute: false }) meterEntries: readonly MeterEntry[] = [

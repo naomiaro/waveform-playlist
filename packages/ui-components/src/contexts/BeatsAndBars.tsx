@@ -3,6 +3,7 @@ import {
   PPQN,
   isValidTempo,
   meterProblem,
+  shownValue,
   ticksPerBeat,
   ticksPerBar,
 } from '@waveform-playlist/core';
@@ -37,7 +38,7 @@ const BeatsAndBarsContext = createContext<BeatsAndBarsContextValue | null>(null)
 
 /** Why `bpm` and `timeSignature` make no tempo, or `null` when they make one. */
 function tempoProblem(bpm: number, numerator: number, denominator: number): string | null {
-  if (!isValidTempo(bpm)) return `bpm must be a finite number above 0, got ${String(bpm)}`;
+  if (!isValidTempo(bpm)) return `bpm must be a finite number above 0, got ${shownValue(bpm)}`;
   const meter = meterProblem(numerator, denominator, PPQN);
   return meter === null ? null : `timeSignature: ${meter}`;
 }

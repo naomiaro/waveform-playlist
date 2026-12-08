@@ -38,6 +38,19 @@ describe('<daw-spectrogram>', () => {
     warn.mockRestore();
   });
 
+  it('names a refused string as a string in its warnings (#1156)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const el = document.createElement('daw-spectrogram') as any;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    el.samplesPerPixel = '512';
+    el.sampleRate = '48000';
+    expect(warn.mock.calls.map((c) => c[0])).toEqual([
+      '[dawcore] daw-spectrogram samplesPerPixel the string "512" is invalid — ignored',
+      '[dawcore] daw-spectrogram sampleRate the string "48000" is invalid — ignored',
+    ]);
+    warn.mockRestore();
+  });
+
   it('rejects invalid sampleRate values', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const el = document.createElement('daw-spectrogram') as any;

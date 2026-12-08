@@ -1,4 +1,5 @@
 import { isDecidedPanLaw, type DecidedPanLaw } from './panLaw';
+import { shownValue } from './shownValue';
 
 const PREFIX = '[waveform-playlist] ';
 
@@ -9,7 +10,7 @@ const PREFIX = '[waveform-playlist] ';
 function assertDecidedPanLaw(panLaw: unknown, context: string): asserts panLaw is DecidedPanLaw {
   if (!isDecidedPanLaw(panLaw)) {
     throw new TypeError(
-      `${PREFIX}${context}: panLaw must be 'mono' or 'stereo', got ${JSON.stringify(panLaw) ?? String(panLaw)}`
+      `${PREFIX}${context}: panLaw must be 'mono' or 'stereo', got ${shownValue(panLaw)}`
     );
   }
 }

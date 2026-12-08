@@ -57,4 +57,5 @@ export * from './rootFontSize';
 export * from './forcedColors';
 export * from './peakBars';
 export * from './drawnSizes';
+export * from './shownValue';
 export * from './trackControlText';

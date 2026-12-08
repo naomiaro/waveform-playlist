@@ -1,3 +1,4 @@
+import { shownValue } from './shownValue';
 /**
  * Canonical spectrogram canvas-ID contract.
  *
@@ -90,7 +91,7 @@ export function buildSpectrogramCanvasId(parts: SpectrogramCanvasIdParts): strin
   if (viewNumber === undefined) return base;
   if (!Number.isSafeInteger(viewNumber) || viewNumber < 1) {
     throw new TypeError(
-      `[waveform-playlist] a spectrogram canvas view number is a safe integer of 1 or more; got ${String(viewNumber)}`
+      `[waveform-playlist] a spectrogram canvas view number is a safe integer of 1 or more; got ${shownValue(viewNumber)}`
     );
   }
   return `${base}@${viewNumber}`;

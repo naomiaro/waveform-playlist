@@ -3,6 +3,7 @@ import {
   SPECTROGRAM_DEFAULTS,
   DEFAULT_SPECTROGRAM_COLOR_MAP,
   MAX_CANVAS_WIDTH,
+  shownValue,
 } from '@waveform-playlist/core';
 import { createSpectrogramWorkerPool, SpectrogramAbortError } from '../worker';
 import type { SpectrogramWorkerApi } from '../worker';
@@ -247,7 +248,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     if (this.disposed) return;
     if (!Number.isFinite(dpr) || dpr <= 0) {
       console.warn(
-        '[dawcore-spectrogram] setDevicePixelRatio: invalid value ' + dpr + ' — ignored'
+        '[dawcore-spectrogram] setDevicePixelRatio: invalid value ' + shownValue(dpr) + ' — ignored'
       );
       return;
     }

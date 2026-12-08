@@ -1,9 +1,9 @@
 /**
  * The sizes both editors draw a waveform and an annotation lane with: which
  * numbers can be drawn, and the default drawn in place of one that cannot.
- * React's `<WaveformViewOptions>` and `<WaveformAnnotationBoxes height>`, and
- * dawcore's `wave-height`, `bar-width`, `bar-gap` and
- * `<daw-annotation-track height>`, read these. Each editor reads its own
+ * React's `<WaveformViewOptions>`, `<WaveformAnnotationBoxes height>` and
+ * `<WaveformTimescale height>`, and dawcore's `wave-height`, `bar-width`,
+ * `bar-gap`, `<daw-annotation-track height>` and its ruler, read these. Each editor reads its own
  * input (dawcore reads attribute text by HTML's rules first) and gives its
  * own warning; the rule and the default are these.
  */
@@ -20,6 +20,9 @@ export const DEFAULT_BAR_GAP = 0;
 /** Height in pixels of an annotation lane, when none is given. */
 export const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
 
+/** Height in pixels of the timescale strip (dawcore's ruler), when none is given. */
+export const DEFAULT_TIMESCALE_HEIGHT = 30;
+
 /**
  * The largest whole number of pixels: above it `<canvas height>` falls back
  * to its default (a reflected `unsigned long`). It also keeps a reflected
@@ -31,7 +34,7 @@ export const MAX_PIXELS = 2147483647;
  * The whole pixels a height means, or `null` when it cannot be drawn: a
  * finite number is cut to whole pixels (as a native `unsigned long` property
  * does) and must then be from 1 to {@link MAX_PIXELS}. For a waveform's
- * height and an annotation lane's height.
+ * height, an annotation lane's height and the timescale strip's height.
  */
 export function drawnPixels(value: number): number | null {
   // No finiteness test: `Math.trunc` keeps NaN (every comparison below is

@@ -8,20 +8,13 @@
  * numbers stay whole.
  */
 import type { MeterEntry } from './meterDetection';
+import { shownValue } from '../shownValue';
 
 /** The largest numerator and denominator a meter may have. */
 const MAX_METER_PART = 32;
 
 function isPowerOfTwo(value: number): boolean {
   return Number.isInteger(value) && value > 0 && (value & (value - 1)) === 0;
-}
-
-/** How a refused value is named: a number as itself, anything else with its type. */
-function shown(value: unknown): string {
-  if (typeof value === 'number') return String(value);
-  if (typeof value === 'string') return `the string ${JSON.stringify(value)}`;
-  if (value === null || value === undefined) return String(value);
-  return `a value of type ${typeof value}`;
 }
 
 /**
@@ -49,7 +42,7 @@ export function isValidPpqn(ppqn: unknown): boolean {
 export function ppqnProblem(ppqn: unknown): string | null {
   return isValidPpqn(ppqn)
     ? null
-    : `ppqn must be a whole number from 1 to 2^53 - 1, got ${shown(ppqn)}`;
+    : `ppqn must be a whole number from 1 to 2^53 - 1, got ${shownValue(ppqn)}`;
 }
 
 /**
@@ -70,14 +63,14 @@ export function meterProblem(
     numerator < 1 ||
     numerator > MAX_METER_PART
   ) {
-    return `numerator must be a whole number from 1 to ${MAX_METER_PART}, got ${shown(numerator)}`;
+    return `numerator must be a whole number from 1 to ${MAX_METER_PART}, got ${shownValue(numerator)}`;
   }
   if (
     typeof denominator !== 'number' ||
     !isPowerOfTwo(denominator) ||
     denominator > MAX_METER_PART
   ) {
-    return `denominator must be a power of 2 from 1 to ${MAX_METER_PART}, got ${shown(denominator)}`;
+    return `denominator must be a power of 2 from 1 to ${MAX_METER_PART}, got ${shownValue(denominator)}`;
   }
   if (!Number.isInteger((ppqn * 4) / denominator)) {
     return `a beat at ppqn ${ppqn} with denominator ${denominator} is not a whole number of ticks`;
@@ -93,7 +86,7 @@ function entryProblem(entry: unknown, index: number, ppqn: number): string | nul
   if (typeof entry !== 'object' || entry === null) return `entry ${index} is not a meter entry`;
   const { tick, numerator, denominator } = entry as Record<string, unknown>;
   if (typeof tick !== 'number' || !Number.isSafeInteger(tick) || tick < 0) {
-    return `entry ${index}: tick must be a whole number from 0 to 2^53 - 1, got ${shown(tick)}`;
+    return `entry ${index}: tick must be a whole number from 0 to 2^53 - 1, got ${shownValue(tick)}`;
   }
   const meter = meterProblem(numerator, denominator, ppqn);
   return meter === null ? null : `entry ${index}: ${meter}`;

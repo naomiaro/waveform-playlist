@@ -4,6 +4,7 @@ import {
   createEffectInstance,
   ensureEffectPrepared,
   getEffectDefinitions,
+  shownValue,
 } from '@waveform-playlist/core';
 import '../effects/effect-registry'; // registers the native-* built-ins
 import { loadWamModule, loadFaustModule } from '../effects/optional-modules';
@@ -88,10 +89,12 @@ export async function exportAudioImpl(
   const duration = options.duration ?? Math.max(0, host.duration - startTime);
   const channels = options.channels ?? 2;
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
-    throw new Error(PREFIX + 'exportAudio: invalid sampleRate ' + String(sampleRate));
+    throw new Error(PREFIX + 'exportAudio: invalid sampleRate ' + shownValue(sampleRate));
   }
   if (!Number.isFinite(duration) || duration <= 0) {
-    throw new Error(PREFIX + 'exportAudio: nothing to render (duration ' + String(duration) + ')');
+    throw new Error(
+      PREFIX + 'exportAudio: nothing to render (duration ' + shownValue(duration) + ')'
+    );
   }
 
   const ctx = new OfflineAudioContext({

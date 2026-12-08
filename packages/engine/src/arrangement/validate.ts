@@ -15,6 +15,7 @@ import {
   clipTimeUnits,
   isLoadingClip,
   isValidTempo,
+  shownValue,
 } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { trackClipSpans } from '../operations/clipOperations';
@@ -159,7 +160,7 @@ export function assertFiniteNumber(value: number, label: string, requirement: st
   // Number.isFinite does not convert, so a string, null or undefined is refused too.
   if (!Number.isFinite(value)) {
     throw new TypeError(
-      `[waveform-playlist] ${label} must be ${requirement}, got ${String(value)}`
+      `[waveform-playlist] ${label} must be ${requirement}, got ${shownValue(value)}`
     );
   }
 }
@@ -167,14 +168,16 @@ export function assertFiniteNumber(value: number, label: string, requirement: st
 /** A position in a list is a whole number: a fraction is not truncated, and no non-number is read as one. */
 export function assertInteger(value: number, label: string): void {
   if (!Number.isInteger(value)) {
-    throw new TypeError(`[waveform-playlist] ${label} must be an integer, got ${String(value)}`);
+    throw new TypeError(
+      `[waveform-playlist] ${label} must be an integer, got ${shownValue(value)}`
+    );
   }
 }
 
 export function assertPositiveFinite(value: number, label: string): void {
   assertFiniteNumber(value, label, 'a positive finite number');
   if (value <= 0) {
-    throw new RangeError(`[waveform-playlist] ${label} must be > 0, got ${String(value)}`);
+    throw new RangeError(`[waveform-playlist] ${label} must be > 0, got ${shownValue(value)}`);
   }
 }
 
@@ -186,13 +189,13 @@ export function assertPositiveFinite(value: number, label: string): void {
 export function assertValidTempo(bpm: number, label: string): void {
   if (isValidTempo(bpm)) return;
   assertFiniteNumber(bpm, label, 'a finite number above 0');
-  throw new RangeError(`[waveform-playlist] ${label} must be above 0, got ${String(bpm)}`);
+  throw new RangeError(`[waveform-playlist] ${label} must be above 0, got ${shownValue(bpm)}`);
 }
 
 export function assertNonNegative(value: number, label: string): void {
   assertFiniteNumber(value, label, 'a finite number >= 0');
   if (value < 0) {
-    throw new RangeError(`[waveform-playlist] ${label} must be >= 0, got ${String(value)}`);
+    throw new RangeError(`[waveform-playlist] ${label} must be >= 0, got ${shownValue(value)}`);
   }
 }
 
@@ -200,7 +203,7 @@ export function assertNonNegative(value: number, label: string): void {
 export function assertValidFade(fade: unknown, label: string): void {
   if (typeof fade !== 'object') {
     throw new TypeError(
-      `[waveform-playlist] ${label} must be an object with a finite duration >= 0, got ${String(fade)}`
+      `[waveform-playlist] ${label} must be an object with a finite duration >= 0, got ${shownValue(fade)}`
     );
   }
   assertNonNegative((fade as { duration: number }).duration, `${label}.duration`);
@@ -216,7 +219,7 @@ export function assertValidPan(pan: number, context: string): void {
   assertFiniteNumber(pan, `${context}: pan`, 'a finite number in [-1, 1]');
   if (pan < -1 || pan > 1) {
     throw new RangeError(
-      `[waveform-playlist] ${context}: pan must be between -1 and 1, got ${String(pan)}`
+      `[waveform-playlist] ${context}: pan must be between -1 and 1, got ${shownValue(pan)}`
     );
   }
 }
@@ -246,7 +249,7 @@ export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): 
   }
   if (clipDurationUnits(clip) < 1) {
     throw new RangeError(
-      `[waveform-playlist] ${prefix}: duration is too short, got ${String(clip.duration)}`
+      `[waveform-playlist] ${prefix}: duration is too short, got ${shownValue(clip.duration)}`
     );
   }
   if (clip.gain != null) assertNonNegative(clip.gain, `${prefix}: gain`);
