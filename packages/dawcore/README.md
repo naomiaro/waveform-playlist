@@ -763,12 +763,12 @@ grep -rn --exclude-dir=node_modules ppqn .
 
 ### `<daw-grid>` and `<daw-ruler>` draw nothing for a `ppqn` property that is not a whole number from 1 to 2^53 − 1
 
-A page that sets `ppqn` on a `<daw-grid>` or a `<daw-ruler>` itself, outside a `<daw-editor>`, gets no lines, stripes or ticks for a value core's `isValidPpqn` refuses (`0`, a negative or fractional number, `NaN`, an infinity). In 0.0.39 both drew at a fractional `ppqn` (`1.5`). Inside the editor nothing changes: the editor gives them only a `ppqn` it has accepted.
+A page that sets `ppqn` on a `<daw-grid>` or a `<daw-ruler>` itself, outside a `<daw-editor>`, gets no lines, stripes or ticks for a value core's `isValidPpqn` refuses (`0`, a negative or fractional number, `NaN`, an infinity, a whole number above 2^53 − 1). In 0.0.39 both drew at a fractional `ppqn` (`1.5`) and at a whole one above 2^53 − 1. Inside the editor nothing changes: the editor gives them only a `ppqn` it has accepted.
 
 **Find:**
 
 ```bash
-grep -rnE 'daw-(grid|ruler)' --exclude-dir=node_modules .
+grep -rnE '(^|[^-])daw-(grid|ruler)([^a-z-]|$)' --exclude-dir=node_modules .
 ```
 
 **Replace with:** a whole number of ticks per quarter note, the `ppqn` of the editor or adapter the element is drawn for.

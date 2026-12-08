@@ -10,4 +10,4 @@ The snaps and the beats ruler judge their `ppqn` with `isValidPpqn` (a whole num
 - `computeMusicalTicks` returns no ticks, and `ticksToBarBeat` returns `{ bar: 1, beat: 1 }`.
 - `<daw-grid>` draws no lines or stripes, and `<daw-ruler>` no ticks, for a `ppqn` property it refuses (`<daw-editor>` gives them only a valid one).
 
-Before, a fractional `ppqn` (1.5, 0.5) gave a grid at that `ppqn` in all of them. `NaN` gave `NaN` from `snapToTicks`, `snapTickToGrid` and `ticksToBarBeat`, and `snapToTicks` gave a negative or infinite size for a negative or infinite `ppqn`. Conversions that take a `ppqn` (`ticksPerBeat`, `ticksToSamples`, `constantTempo`, …) do not judge it.
+Before, a fractional `ppqn` (1.5, 0.5) and a whole one above 2^53 - 1 gave a grid at that `ppqn` in all of them (at `2 ** 53`, `snapTickToGrid` moved a tick to 0). `NaN` gave `NaN` from `snapToTicks`, `snapTickToGrid` and `ticksToBarBeat`, an infinite `ppqn` gave `NaN` from `snapTickToGrid`, and `snapToTicks` gave a negative or infinite size for a negative or infinite `ppqn`. Conversions that take a `ppqn` (`ticksPerBeat`, `ticksToSamples`, `constantTempo`, …) do not judge it.

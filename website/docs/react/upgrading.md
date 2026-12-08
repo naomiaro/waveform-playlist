@@ -464,7 +464,7 @@ Code that compared a tick's `pixel` with a fraction, or added two ranges' result
 
 **Package:** `@waveform-playlist/core`.
 
-This affects you if you call `snapToTicks`, `snapTickToGrid` or `ticksToBarBeat` with a `ppqn` of your own. They judge it with `isValidPpqn`, the rule of the engine, the transport, dawcore and the Tone.js adapter, and a `ppqn` it refuses (`0`, a negative or fractional number, `NaN`, an infinity, a whole number above 2^53 − 1) gives no grid: `snapToTicks` returns 0, `snapTickToGrid` returns the tick unchanged, and `ticksToBarBeat` returns `{ bar: 1, beat: 1 }`. Before, a fractional `ppqn` (`1.5`) gave a grid at that `ppqn`, and `NaN` gave `NaN` (`snapToTicks`, `snapTickToGrid`, and both fields of `ticksToBarBeat`); `snapToTicks` also returned a negative or infinite size for a negative or infinite `ppqn`. The new `snapTick`, `snapTickLine`, `snapSample` and `snapSampleToBeats` follow the same rule, as `computeMusicalTicks` does (the entry above).
+This affects you if you call `snapToTicks`, `snapTickToGrid` or `ticksToBarBeat` with a `ppqn` of your own. They judge it with `isValidPpqn`, the rule of the engine, the transport, dawcore and the Tone.js adapter, and a `ppqn` it refuses (`0`, a negative or fractional number, `NaN`, an infinity, a whole number above 2^53 − 1) gives no grid: `snapToTicks` returns 0, `snapTickToGrid` returns the tick unchanged, and `ticksToBarBeat` returns `{ bar: 1, beat: 1 }`. Before, a fractional `ppqn` (`1.5`) and a whole one above 2^53 − 1 gave a grid at that `ppqn` (at `2 ** 53`, `snapTickToGrid` moved a tick to 0); `NaN` gave `NaN` (`snapToTicks`, `snapTickToGrid`, and both fields of `ticksToBarBeat`), and an infinite `ppqn` gave `NaN` from `snapTickToGrid`; `snapToTicks` also returned a negative or infinite size for a negative or infinite `ppqn`. The new `snapTick`, `snapTickLine` and `snapSampleToBeats` follow the same rule, as `computeMusicalTicks` does (the entry above), and so does `snapSample` with a musical value or `'smart'` in beats mode (a time value does not use the `ppqn`).
 
 **Find:**
 
@@ -472,15 +472,14 @@ This affects you if you call `snapToTicks`, `snapTickToGrid` or `ticksToBarBeat`
 grep -rnwE 'snapToTicks|snapTickToGrid|ticksToBarBeat' src
 ```
 
-**Replace with:** a whole number of ticks per quarter note. Check a `ppqn` from outside your code with `isValidPpqn` before you pass it:
+**Replace with:** a whole number of ticks per quarter note (`isValidPpqn` tells you whether a value from outside your code is one):
 
 ```ts
 // Before
 const line = snapTickToGrid(tick, 'beat', meterEntries, 480.5);
 
 // After
-import { isValidPpqn, snapTickToGrid } from '@waveform-playlist/core';
-const line = isValidPpqn(ppqn) ? snapTickToGrid(tick, 'beat', meterEntries, ppqn) : tick;
+const line = snapTickToGrid(tick, 'beat', meterEntries, 480);
 ```
 
 ## The rulers draw new ticks and labels
