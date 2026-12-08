@@ -1,6 +1,7 @@
 /**
  * Shared annotation types used across waveform-playlist packages
  */
+import type { AnnotationShortcutMap } from '../annotations/shortcuts';
 
 /**
  * Base annotation data structure
@@ -33,6 +34,12 @@ export interface AnnotationListOptions {
   editable?: boolean;
   linkEndpoints?: boolean;
   isContinuousPlay?: boolean;
+  /**
+   * Other keys for the annotation actions, one binding per action
+   * (`{ moveStartEarlier: { key: ',' } }`), read by the lane and the list
+   * alike. A remapped action has that binding in place of its default keys.
+   */
+  shortcuts?: AnnotationShortcutMap | null;
 }
 
 /**
@@ -86,4 +93,10 @@ export interface RenderAnnotationItemProps {
   onClick: () => void;
   /** The list's own formatter, `formatAnnotationTime`: `m:ss.mmm`, `h:mm:ss.mmm` from an hour. */
   formatTime: (seconds: number) => string;
+  /**
+   * The `tabIndex` for the row's own fields and buttons: -1 while the row is
+   * one stop of the list (the grid pattern), 0 once F2 has moved focus into
+   * the row. Give it to every focusable element of a custom row.
+   */
+  fieldTabIndex: 0 | -1;
 }
