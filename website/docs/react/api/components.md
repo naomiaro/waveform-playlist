@@ -753,7 +753,7 @@ The panel fills the slot. An element rendered beside it in the normal flow is th
 
 ### TrackName
 
-The track's name on one line, cut off with an ellipsis; the untitled word (`<WaveformTrackControls untitledTrack>`, default `Untitled`) for a track whose name is empty or only whitespace. No props. The element has the attribute `data-track-name`.
+The track's name, trimmed, on one line, cut off with an ellipsis; the untitled word (`<WaveformTrackControls untitledTrack>`, default `Untitled`) for a track whose name is empty or only whitespace. No props. The element has the attribute `data-track-name`.
 
 ### TrackMuteButton and TrackSoloButton
 

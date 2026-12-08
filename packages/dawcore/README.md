@@ -1126,17 +1126,19 @@ grep -rnE --exclude-dir=node_modules '<daw-(editor|player)|waveHeight|wave-heigh
 <daw-editor id="editor" wave-height="128"></daw-editor>
 ```
 
-### `<daw-time-display>` is a `timer`; an empty or blank text from the app, and a track name of only whitespace, give the default (#1109)
+### `<daw-time-display>` is a `timer`; an empty or blank text from the app, and a track or clip name of only whitespace, give the default (#1109)
 
 The readout's `<span>` has `role="timer"` (it was `role="status"` with `aria-live="off"`), as the React editor's `AudioPosition`: a timer is not live, so the time is still read when asked for and not at every frame. Its name is still `Playback time`.
 
-A text function that returns an empty string or one of only whitespace now gives its English default, with no warning, as the React editor's pieces do: every function of `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` and the four formatters; a label function such as `muteLabel` goes on to the next step of the spoken-name order) and a slider's own `formatValue` and `formatValueText`. Before, the text was used as given: a button with an empty name, an empty readout, an empty `aria-valuetext`. A track whose name is only whitespace is shown and spoken as `untitledTrack` (it was drawn blank: `Mute,    `), in the strip, the linked elements and the clip header. The English texts of the track controls are `@waveform-playlist/core`'s `DEFAULT_TRACK_CONTROL_TEXT`, which the React editor speaks too.
+A text function that returns an empty string or one of only whitespace now gives its English default, with no warning, as the React editor's pieces do: every function of `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` and the four formatters; a label function such as `muteLabel` goes on to the next step of the spoken-name order) and a slider's own `formatValue` and `formatValueText`; so does a `label` attribute that is empty or only whitespace. Before, the text was used as given: a button with an empty name, an empty readout, an empty `aria-valuetext`. Every such text, and a track's name, is now trimmed. A track whose name is only whitespace is shown and spoken as `untitledTrack` (it was drawn blank: `Mute,    `), in the strip, the linked elements and the clip header, and a clip whose name is only whitespace has its track's name in its header (it was blank). The English texts of the track controls are `@waveform-playlist/core`'s `DEFAULT_TRACK_CONTROL_TEXT`, which the React editor speaks too.
 
 **Find:**
 
 ```bash
 grep -rnE --exclude-dir=node_modules "getByRole\\(['\"]status|role=\"?status|trackControlStrings|formatValue" .
 ```
+
+A blank name or `label` that comes from data (a project file, a form) has nothing to grep for: it now shows the default, with nothing to change.
 
 **Replace with:** a test that found the readout by its role finds the timer:
 

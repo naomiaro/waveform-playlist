@@ -4196,11 +4196,11 @@ function callTextFunction<A>(
   arg: A,
   onProblem: (detail: string) => void
 ): string | undefined;
-/** The text, or undefined when it is empty or only whitespace (nothing to read):
- *  both editors then use their default. */
+/** The text, trimmed, or undefined when it is empty or only whitespace (nothing to
+ *  read): both editors then use their default. */
 function readableText(text: string | undefined): string | undefined;
-/** A track's shown and spoken name: its name, or `untitled` for one that is empty,
- *  only whitespace, or not a string. */
+/** A track's shown and spoken name: its name, trimmed, or `untitled` for one that
+ *  is empty, only whitespace, or not a string. */
 function shownTrackName(name: unknown, untitled: string): string;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'

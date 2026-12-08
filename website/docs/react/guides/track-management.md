@@ -244,7 +244,7 @@ import {
   useMixer,
   useTimeline,
 } from '@waveform-playlist/browser';
-import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
+import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT, shownTrackName } from '@waveform-playlist/core';
 
 // A component per slider, so that each has its own gesture. The name says
 // which track; the spoken value is a percentage.
@@ -289,17 +289,19 @@ function MixerStrip() {
       {tracks.map((track, i) => {
         // Every track has its entry, also while its audio loads.
         const state = trackStates[i];
+        // The name as the panel shows it: Untitled for an empty or blank one.
+        const name = shownTrackName(state.name, DEFAULT_TRACK_CONTROL_TEXT.untitledTrack);
         return (
           <div key={track.id}>
-            <span>{state.name}</span>
+            <span>{name}</span>
             <button
               aria-pressed={state.muted}
-              aria-label={`Mute, ${state.name}`}
+              aria-label={`Mute, ${name}`}
               onClick={() => setTrackMute(track.id, !state.muted)}
             >
               Mute
             </button>
-            <VolumeSlider trackId={track.id} trackName={state.name} volume={state.volume} />
+            <VolumeSlider trackId={track.id} trackName={name} volume={state.volume} />
           </div>
         );
       })}

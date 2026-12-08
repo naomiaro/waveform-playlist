@@ -104,6 +104,9 @@ describe.each(MODES)('<daw-remove-track-button> linked by %s', (mode) => {
     el.label = 'Delete';
     await redrawn(el);
     expect(nameOf(el)).toBe('Delete');
+    el.label = '   ';
+    await redrawn(el);
+    expect(nameOf(el)).toBe('Remove track Kick');
     el.label = '';
     editor.trackControlStrings = { removeTrack: (n: string) => 'Supprimer ' + n };
     await redrawn(el);

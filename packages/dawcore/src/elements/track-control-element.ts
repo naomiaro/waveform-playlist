@@ -8,7 +8,11 @@
  */
 import { LitElement } from 'lit';
 import { property } from 'lit/decorators.js';
-import { DEFAULT_TRACK_CONTROL_TEXT, trackControlName } from '@waveform-playlist/core';
+import {
+  DEFAULT_TRACK_CONTROL_TEXT,
+  readableText,
+  trackControlName,
+} from '@waveform-playlist/core';
 import type { TrackConfig } from '../types';
 import type { TrackControlKey } from './track-control-strings';
 import { TrackLinkedElement } from './track-linked-element';
@@ -71,13 +75,14 @@ export abstract class TrackControlElement extends TrackLinkedElement {
   }
 
   /**
-   * The spoken name: `label`; else `${content}, ${track}`; else the app's
+   * The spoken name: `label` (when not blank); else `${content}, ${track}`; else the app's
    * label function; else `${app word}, ${track}` when the app gave the word;
    * else English (`Mute, Kick`). A track with an empty name is spoken as
    * `untitledTrack` (`Mute, Untitled`); with no track, the word alone.
    */
   protected _spokenName(key: TrackControlKey): string {
-    if (this.label) return this.label;
+    const label = readableText(this.label);
+    if (label) return label;
     const strings = this._strings;
     const trackName = this._trackName;
     const join = (word: string) => trackControlName(word, trackName);

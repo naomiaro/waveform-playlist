@@ -181,6 +181,20 @@ describe('what is drawn for a nameless track', () => {
     expect(header?.textContent).toBe('Untitled');
   });
 
+  it('a clip named only whitespace: the header text is the track name (#1109)', async () => {
+    const editor = (await mountEditor()) as any;
+    editor.setAttribute('clip-headers', '');
+    const id = await editor.addTrack({ name: 'Vocals', midi: { notes: NOTES } });
+    await tick(2);
+    await editor.updateComplete;
+    const clipId = editor.shadowRoot.querySelector('[data-clip-id]').dataset.clipId;
+    editor.updateClip(id, clipId, { name: '   ' });
+    await tick(2);
+    await editor.updateComplete;
+    const header = editor.shadowRoot.querySelector('.clip-header span');
+    expect(header?.textContent).toBe('Vocals');
+  });
+
   it("a clip with no name on a nameless track: the header text is the app's word", async () => {
     const editor = (await mountEditor()) as any;
     editor.setAttribute('clip-headers', '');
@@ -222,6 +236,21 @@ describe('what is drawn for a nameless track', () => {
     await editor.updateComplete;
     const header = editor.shadowRoot.querySelector('.clip-container.placeholder .clip-header span');
     expect(header?.textContent).toBe('Untitled');
+  });
+
+  it('a loading clip named only whitespace: the placeholder header is the track name (#1109)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {}))
+    );
+    const editor = (await mountEditor({
+      html: '<daw-track name="Vocals"><daw-clip name="   " src="/a.wav" duration="1"></daw-clip></daw-track>',
+      before: (e) => e.setAttribute('clip-headers', ''),
+    })) as any;
+    await tick(2);
+    await editor.updateComplete;
+    const header = editor.shadowRoot.querySelector('.clip-container.placeholder .clip-header span');
+    expect(header?.textContent).toBe('Vocals');
   });
 
   it("a nameless <daw-track> waiting to enter: a linked name draws the app's word", async () => {

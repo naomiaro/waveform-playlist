@@ -183,11 +183,11 @@ describe("the app's texts", () => {
         <TrackMuteButton>
           <>Stumm</>
         </TrackMuteButton>
-        <TrackSoloButton>{['So', 'lo']}</TrackSoloButton>
+        <TrackSoloButton>{['Ein', 'zeln']}</TrackSoloButton>
       </WaveformTrackControls>
     );
     expect(await screen.findByRole('button', { name: 'Stumm, Vocals' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Solo, Vocals' }).textContent).toBe('Solo');
+    expect(screen.getByRole('button', { name: 'Einzeln, Vocals' }).textContent).toBe('Einzeln');
     cleanup();
     mountControls(
       <WaveformTrackControls>
@@ -226,6 +226,40 @@ describe("the app's texts", () => {
     ).toHaveLength(1);
     // With a label the name is the app's: nothing to warn about.
     expect(messages.some((m) => m.includes('<TrackSoloButton>'))).toBe(false);
+  });
+
+  it('a blank label beside a visible word that is not text warns too', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mountControls(
+      <WaveformTrackControls>
+        <TrackMuteButton label={() => ' '}>
+          <svg />
+        </TrackMuteButton>
+      </WaveformTrackControls>
+    );
+    expect(await screen.findByRole('button', { name: 'Mute, Vocals' })).toBeTruthy();
+    const messages = warn.mock.calls.map((call) => String(call[0]));
+    expect(
+      messages.filter((m) => m.includes('children of <TrackMuteButton> is not text'))
+    ).toHaveLength(1);
+  });
+
+  it('trims a track name and an app text, as dawcore does', async () => {
+    mountControls(
+      <WaveformTrackControls>
+        <TrackName />
+        <TrackMuteButton label={(name) => ` Stumm, ${name} `} />
+        <TrackSoloButton />
+      </WaveformTrackControls>,
+      [makeTrack('a', { name: ' Vox ' })]
+    );
+    // Read the attribute: a computed name collapses the spaces either way.
+    const mute = await screen.findByRole('button', { name: 'Stumm, Vox' });
+    expect(mute.getAttribute('aria-label')).toBe('Stumm, Vox');
+    expect(screen.getByRole('button', { name: 'Solo, Vox' }).getAttribute('aria-label')).toBe(
+      'Solo, Vox'
+    );
+    expect(document.querySelector('[data-track-name]')?.textContent).toBe('Vox');
   });
 
   it('the default pieces warn about nothing', async () => {

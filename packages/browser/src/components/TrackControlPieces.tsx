@@ -109,9 +109,9 @@ function spokenName(
   piece: string
 ): string {
   const fromLabel = appText(label, trackName, piece, 'label');
-  if (fromLabel) return fromLabel.trim();
+  if (fromLabel) return fromLabel;
   const text = textOf(children);
-  if (text === undefined && label === undefined) {
+  if (text === undefined) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
@@ -124,7 +124,7 @@ function spokenName(
       // No `process` (no bundler): a production page.
     }
   }
-  const word = (text !== undefined ? readableText(text) : undefined)?.trim() ?? englishWord;
+  const word = (text !== undefined ? readableText(text) : undefined) ?? englishWord;
   return trackControlName(word, trackName);
 }
 

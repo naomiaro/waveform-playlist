@@ -92,9 +92,9 @@ describe('track control text', () => {
     expect(problems).toEqual(['returned number, not a string', 'threw (Error: boom)']);
   });
 
-  it('reads an empty or whitespace text as no text', () => {
+  it('trims a text, and reads an empty or whitespace one as no text', () => {
     expect(readableText('Mute')).toBe('Mute');
-    expect(readableText(' Mute ')).toBe(' Mute ');
+    expect(readableText(' Mute ')).toBe('Mute');
     expect(readableText('')).toBeUndefined();
     expect(readableText('  \t\n')).toBeUndefined();
     expect(readableText(undefined)).toBeUndefined();
@@ -102,6 +102,7 @@ describe('track control text', () => {
 
   it('shows the untitled word for a track whose name is empty, blank or not a string', () => {
     expect(shownTrackName('Vocals', 'Untitled')).toBe('Vocals');
+    expect(shownTrackName(' Vox ', 'Untitled')).toBe('Vox');
     expect(shownTrackName('', 'Untitled')).toBe('Untitled');
     expect(shownTrackName('   ', 'Sans titre')).toBe('Sans titre');
     expect(shownTrackName(0, 'Untitled')).toBe('Untitled');
