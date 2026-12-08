@@ -1,7 +1,13 @@
-import { useCallback } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { usePlaybackControls, useIsPlaying } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from './usePlayFromSelectionOrCursor';
-import { DEFAULT_PLAYBACK_SHORTCUTS, bindShortcuts, remapBindings } from '@waveform-playlist/core';
+import {
+  DEFAULT_PLAYBACK_SHORTCUTS,
+  bindShortcuts,
+  matchesKeyBinding,
+  registerShortcutsFirst,
+  remapBindings,
+} from '@waveform-playlist/core';
 import type { KeyboardShortcut, PlaybackShortcutMap } from '@waveform-playlist/core';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
@@ -114,14 +120,12 @@ export const usePlaybackShortcuts = (
 
   // The default playback shortcuts: core's bindings, the same keys as
   // <daw-keyboard-shortcuts playback>.
-  const defaultShortcuts = bindShortcuts(
-    remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts),
-    {
-      playPause: { action: togglePlayPause, description: 'Play/Pause' },
-      stop: { action: stopPlayback, description: 'Stop' },
-      rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
-    }
-  );
+  const playbackBindings = remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts);
+  const defaultShortcuts = bindShortcuts(playbackBindings, {
+    playPause: { action: togglePlayPause, description: 'Play/Pause' },
+    stop: { action: stopPlayback, description: 'Stop' },
+    rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
+  });
 
   // Override shortcuts if provided. Otherwise the additional ones come first:
   // the first match runs, so an additional shortcut on a default's own
@@ -133,6 +137,24 @@ export const usePlaybackShortcuts = (
     shortcuts: activeShortcuts,
     enabled,
   });
+
+  // A focused annotation lane or list asks before it acts on a key (#723):
+  // the app's own shortcuts go first, and so does Stop while playing, as
+  // with <KeyboardShortcuts> (which calls this hook with `enabled: false` and
+  // registers its own check). Read through a ref written in a layout effect,
+  // so a key pressed right after a commit sees that render.
+  const takesFirstRef = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  useLayoutEffect(() => {
+    takesFirstRef.current = (event) =>
+      overrideShortcuts
+        ? overrideShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut))
+        : additionalShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut)) ||
+          (isPlaying && playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
+  });
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    return registerShortcutsFirst((event) => takesFirstRef.current(event));
+  }, [enabled]);
 
   return {
     rewindToStart,

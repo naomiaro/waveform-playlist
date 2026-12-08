@@ -107,6 +107,7 @@ import { AnnotationList } from '../components/AnnotationList';
 import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
 import { SelectionTimeInputs } from '../components/ContextualControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
+import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import { resetPartWarnings } from '../components/partWarnings';
 import { WaveformExtentContext } from '../components/waveformLayoutContext';
 
@@ -1186,6 +1187,63 @@ describe('a key press in the lane runs one action: an annotation key that applie
     pressOn(lane(container), { key: 'Escape' });
     expect(adapterStop).not.toHaveBeenCalled();
     expect(probe.playing.isPlaying).toBe(true);
+    expect(probe.active.activeAnnotationId).toBeNull();
+  });
+
+  // An app that builds its keys from the hook, without <KeyboardShortcuts>,
+  // gets the same order: Stop while playing goes before the lane's Escape.
+  it('playing with usePlaybackShortcuts alone: the first Escape in the lane stops and keeps the selection', async () => {
+    const PlaybackKeys: React.FC = () => {
+      usePlaybackShortcuts();
+      return null;
+    };
+    const { container } = await mount(
+      'WebAudioProvider',
+      <>
+        <PlaybackKeys />
+        {LANE}
+      </>
+    );
+    await startPlaying();
+    pressOn(lane(container), { key: 'Escape' });
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(false));
+    expect(probe.active.activeAnnotationId).toBe('n1');
+  });
+
+  it("usePlaybackShortcuts with its own list: the app's key goes before the lane's", async () => {
+    const mine = vi.fn();
+    const PlaybackKeys: React.FC = () => {
+      usePlaybackShortcuts({ shortcuts: [{ key: 'ArrowRight', action: mine }] });
+      return null;
+    };
+    const { container } = await mount(
+      'WebAudioProvider',
+      <>
+        <PlaybackKeys />
+        {LANE}
+      </>
+    );
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    pressOn(lane(container), { key: 'ArrowRight' });
+    expect(mine).toHaveBeenCalledTimes(1);
+    expect(probe.active.activeAnnotationId).toBe('n1');
+  });
+
+  it('usePlaybackShortcuts with enabled false takes no key from the lane', async () => {
+    const PlaybackKeys: React.FC = () => {
+      usePlaybackShortcuts({ enabled: false });
+      return null;
+    };
+    const { container } = await mount(
+      'WebAudioProvider',
+      <>
+        <PlaybackKeys />
+        {LANE}
+      </>
+    );
+    await startPlaying();
+    pressOn(lane(container), { key: 'Escape' });
+    expect(adapterStop).not.toHaveBeenCalled();
     expect(probe.active.activeAnnotationId).toBeNull();
   });
 

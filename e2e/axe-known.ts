@@ -60,7 +60,7 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'aria-command-name',
     issue: 1112,
-    what: 'dnd-kit draggable with role="button" and no name (clip containers, trim handles, annotation handles)',
+    what: 'dnd-kit draggable with role="button" and no name (clip containers, trim handles)',
     selectors: [DND_KIT_DRAGGABLE],
     pages: [
       '/examples/annotations',
@@ -140,9 +140,9 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'target-size',
     issue: 1111,
-    what: 'dnd-kit drag targets: annotation handles 8×30 px, clip headers 22 px high',
+    what: 'dnd-kit drag targets: clip headers 22 px high',
     selectors: [DND_KIT_DRAGGABLE],
-    pages: ['/examples/annotations', '/examples/custom-drag-setup', '/examples/mobile-annotations'],
+    pages: ['/examples/custom-drag-setup'],
   },
   {
     rule: 'target-size',
@@ -208,15 +208,6 @@ export const KNOWN: readonly KnownViolation[] = [
     what: "a view's scroll container (WaveformFrame's ScrollArea) with no focusable control in it",
     selectors: ['[data-scroll-container]'],
     pages: ['/examples/multiple-views', '/examples/recording'],
-  },
-  {
-    rule: 'scrollable-region-focusable',
-    issue: 1122,
-    what: 'AnnotationText list',
-    // The container has no attribute of its own: it is the div whose rows hold the
-    // id label (AnnotationItem > AnnotationHeader > AnnotationInfo > AnnotationIdLabel).
-    selectors: ['div:has(> div > div > div > span[contenteditable])'],
-    pages: ['/examples/media-element-annotations'],
   },
 
   // React example pages and the docs site (#1121)
@@ -429,14 +420,7 @@ export const KNOWN: readonly KnownViolation[] = [
     issue: 1122,
     what: "daw-editor's scroll area with nothing focusable in it",
     selectors: ['.scroll-area'],
-    pages: ['/examples/wc-multiclip', 'beat-map-grid.html', 'beats-grid.html', 'sonnet.html'],
-  },
-  {
-    rule: 'scrollable-region-focusable',
-    issue: 1122,
-    what: 'daw-annotation-list',
-    selectors: ['daw-annotation-list'],
-    pages: ['sonnet.html'],
+    pages: ['/examples/wc-multiclip', 'beat-map-grid.html'],
   },
 
   // dawcore example pages (#1121)

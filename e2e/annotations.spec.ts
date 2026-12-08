@@ -127,11 +127,16 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     });
 
     test('annotation boundaries are draggable', async ({ page }) => {
-      // Check for draggable boundary handles (aria-roledescription attribute)
-      const draggableHandles = page.locator('[aria-roledescription="draggable"]');
-      const count = await draggableHandles.count();
-      // Each annotation has 2 draggable handles (start and end)
-      expect(count).toBeGreaterThan(0);
+      // Each annotation has two edge handles (start and end); the page starts
+      // with Editable on.
+      const options = page
+        .getByRole('listbox', { name: 'Annotations', exact: true })
+        .getByRole('option');
+      await expect(async () => {
+        const boxes = await options.count();
+        expect(boxes).toBeGreaterThan(0);
+        await expect(page.locator('[data-scroll-container] [data-edge]')).toHaveCount(boxes * 2);
+      }).toPass();
     });
   });
 
@@ -147,16 +152,13 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       const labelBox = await label.boundingBox();
       expect(labelBox).toBeTruthy();
       const centre = labelBox!.x + labelBox!.width / 2;
-      const boxes = await container
-        .locator('[aria-roledescription="draggable"]')
-        .evaluateAll((elements) =>
-          elements.map((element) => {
-            const rect = element.getBoundingClientRect();
-            return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, height: rect.height };
-          })
-        );
-      // A clip is a draggable too, and much taller than a handle.
-      const edges = boxes.filter((b) => b.height < 60 && b.x > centre).sort((a, b) => a.x - b.x);
+      const boxes = await container.locator('[data-edge]').evaluateAll((elements) =>
+        elements.map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, height: rect.height };
+        })
+      );
+      const edges = boxes.filter((b) => b.x > centre).sort((a, b) => a.x - b.x);
       expect(edges.length).toBeGreaterThan(0);
       return edges[0];
     };
@@ -179,9 +181,7 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     };
 
     test.beforeEach(async ({ page }) => {
-      await expect(
-        page.locator('[data-scroll-container] [aria-roledescription="draggable"]')
-      ).toHaveCount(31);
+      await expect(page.locator('[data-scroll-container] [data-edge]')).toHaveCount(30);
     });
 
     test('the list and the linked neighbour follow the drag, and keep it on release', async ({
@@ -393,9 +393,11 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     });
 
     test('A key adds annotation at playhead', async ({ page }) => {
-      // Count annotations before
-      const annotationsBefore =
-        (await page.locator('[aria-roledescription="draggable"]').count()) / 2;
+      const boxes = page
+        .getByRole('listbox', { name: 'Annotations', exact: true })
+        .getByRole('option');
+      await expect(boxes.first()).toBeVisible();
+      const annotationsBefore = await boxes.count();
 
       // Move playhead to a position with space for new annotation
       await page.getByRole('button', { name: 'Play' }).click();
@@ -406,10 +408,8 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       await page.keyboard.press('a');
       await page.waitForTimeout(100);
 
-      // Should have one more annotation
-      const annotationsAfter =
-        (await page.locator('[aria-roledescription="draggable"]').count()) / 2;
-      expect(annotationsAfter).toBeGreaterThanOrEqual(annotationsBefore);
+      // One more annotation.
+      await expect(boxes).toHaveCount(annotationsBefore + 1);
     });
   });
 

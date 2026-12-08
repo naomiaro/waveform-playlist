@@ -134,13 +134,13 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
   });
 
   test('Editable adds drag handles to both edges of every box', async ({ page }) => {
-    const handles = page.locator('[data-scroll-container] [aria-roledescription="draggable"]');
-    // The clip itself is a draggable too.
-    await expect(handles).toHaveCount(1);
+    const handles = page.locator('[data-scroll-container] [data-edge]');
+    await expect(page.locator('[data-scroll-container] canvas').first()).toBeVisible();
+    await expect(handles).toHaveCount(0);
 
     await page.getByRole('checkbox', { name: 'Editable Annotations', exact: true }).check();
 
-    await expect(handles).toHaveCount(31);
+    await expect(handles).toHaveCount(30);
   });
 
   // The file is 44100 Hz. The drag once converted pixels to seconds with
@@ -148,8 +148,8 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
   test('a dragged box edge follows the pointer', async ({ page }) => {
     await page.getByRole('checkbox', { name: 'Editable Annotations', exact: true }).check();
     const container = page.locator('[data-scroll-container]');
-    const handles = container.locator('[aria-roledescription="draggable"]');
-    await expect(handles).toHaveCount(31);
+    const handles = container.locator('[data-edge]');
+    await expect(handles).toHaveCount(30);
     const label = container.getByText('4', { exact: true });
     await expect(label).toBeVisible();
 
@@ -164,7 +164,6 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
           return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, height: rect.height };
         })
       );
-      // The clip is a draggable too, and much taller than a handle.
       const edges = boxes.filter((b) => b.height < 60 && b.x > centre).sort((a, b) => a.x - b.x);
       expect(edges.length).toBeGreaterThan(0);
       return edges[0];
@@ -193,8 +192,8 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
   }) => {
     await page.getByRole('checkbox', { name: 'Editable Annotations', exact: true }).check();
     const container = page.locator('[data-scroll-container]');
-    const handles = container.locator('[aria-roledescription="draggable"]');
-    await expect(handles).toHaveCount(31);
+    const handles = container.locator('[data-edge]');
+    await expect(handles).toHaveCount(30);
     const label = container.getByText('4', { exact: true });
     await expect(label).toBeVisible();
 

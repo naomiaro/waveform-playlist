@@ -894,7 +894,7 @@ The annotation keys acted on the whole page once `<KeyboardShortcuts annotations
 | Escape with focus anywhere, stopped, an annotation selected: deselect | Escape on the page is Stop only; it deselects while focus is in the boxes or the list |
 | an arrow key with focus anywhere: select the next annotation | the arrow keys act in the boxes and the list only; `Tab` to them first |
 
-While `<KeyboardShortcuts>` is mounted, its `additionalShortcuts` and (with `playback`) Stop while playing still go before the annotation keys: in the boxes or the list, the first Escape of a playing editor stops it and keeps the selection, the next one deselects. `<KeyboardShortcuts>` and `usePlaybackShortcuts()` now work under `MediaElementProvider` too (they threw there): the playback keys and `additionalShortcuts` act, `clipSplitting` and `undo` do nothing.
+While `<KeyboardShortcuts>` is mounted, its `additionalShortcuts` and (with `playback`) Stop while playing still go before the annotation keys (so do the keys of `usePlaybackShortcuts()` used on its own): in the boxes or the list, the first Escape of a playing editor stops it and keeps the selection, the next one deselects. `<KeyboardShortcuts>` and `usePlaybackShortcuts()` now work under `MediaElementProvider` too (they threw there): the playback keys and `additionalShortcuts` act, `clipSplitting` and `undo` do nothing.
 
 What a leftover does: `annotations` or `annotationShortcuts` on `<KeyboardShortcuts>` is a TypeScript error; from JavaScript the prop is ignored, so a remap given there no longer applies and the default keys act in the widgets.
 
@@ -1064,7 +1064,7 @@ The markup changes so a screen reader announces the two widgets and their items:
 | A row's fields and action buttons | in the Tab order | `tabIndex={-1}` until F2 moves focus into the row |
 | The focus ring of a row | the active colour, 2 px outside the row | the theme's `textColor`, 2 px inside the row (the list scrolls and clipped a ring outside it); `Highlight` in forced colours |
 | A box (`AnnotationBox`) | a `<div>` with `aria-current` while it plays | `role="option"` with `aria-selected`, `aria-label` (its label and its time range, `Intro 0:01.000–0:03.500`), `data-annotation-id`, a roving `tabIndex` and an outline when focused |
-| A box's edge handles | dnd-kit made each one a `button` and a Tab stop | not focusable, `role="none"`, `aria-hidden="true"` |
+| A box's edge handles | dnd-kit made each one a `button` and a Tab stop, with `aria-roledescription="draggable"` | not focusable, `role="none"`, `aria-hidden="true"`, no `aria-roledescription`; `data-edge="start"` or `data-edge="end"`, as in `<daw-editor>` |
 | The row of boxes (`AnnotationBoxesWrapper`) | a `<div>` | the element holding the boxes is `role="listbox"`, `aria-orientation="horizontal"`, named by `aria-label` |
 
 A custom row gets `fieldTabIndex` (`-1`, or `0` once F2 has moved focus into the row): give it to each of its buttons and fields, or they stay Tab stops of their own. `RenderAnnotationItemProps.fieldTabIndex` is a required field, so code that builds the object (a test that calls your row function) adds it.
@@ -1077,7 +1077,7 @@ A custom annotation integration (an object given to `AnnotationIntegrationContex
 grep -rnE --exclude-dir=node_modules "aria-current|RenderAnnotationItemProps|AnnotationOptionsContextValue|AnnotationIntegrationContext|renderAnnotationItem" .
 ```
 
-It finds styles and tests that read `aria-current` on a list row, custom rows, and the types that gained a field. Look also at CSS of yours that selects a row as a direct child of the list (`> div`), and at tests that count the buttons of the lane (the handles are no longer buttons).
+It finds styles and tests that read `aria-current` on a list row, custom rows, and the types that gained a field. Look also at CSS of yours that selects a row as a direct child of the list (`> div`), and at tests that count the buttons of the lane or find the handles by `[aria-roledescription="draggable"]` (the handles are no longer buttons; select them by `[data-edge]`).
 
 **Replace with:**
 

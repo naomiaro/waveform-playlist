@@ -256,6 +256,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
         <ResizeHandle
           ref={leftRef}
           {...HANDLE_OUT_OF_THE_WIDGET}
+          data-edge="start"
           $position="left"
           $isDragging={isLeftDragging}
           onClick={handleHandleClick}
@@ -265,6 +266,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
         <ResizeHandle
           ref={rightRef}
           {...HANDLE_OUT_OF_THE_WIDGET}
+          data-edge="end"
           $position="right"
           $isDragging={isRightDragging}
           onClick={handleHandleClick}
