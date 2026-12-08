@@ -150,6 +150,11 @@ describe('<WaveformAnnotationBoxes height> (#975)', () => {
     expect(heightWarnings).toHaveLength(0);
   });
 
+  it('names a height that is not a number as a string (#1156)', async () => {
+    const { heightWarnings } = await mount('tall' as unknown as number);
+    expect(String(heightWarnings[0]?.[0])).toContain('the string "tall" is replaced by 32');
+  });
+
   it('draws the height given', async () => {
     const { heightWarnings } = await mount(48);
     expect(wrapperHeights[wrapperHeights.length - 1]).toBe(48);

@@ -9,7 +9,7 @@
  */
 
 import type { ClipTrack, DecidedPanLaw } from '@waveform-playlist/core';
-import { isValidPpqn } from '@waveform-playlist/core';
+import { isValidPpqn, shownValue } from '@waveform-playlist/core';
 import { AdapterSync } from './adapterSync';
 import type { TracksChange } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
@@ -126,12 +126,12 @@ export class EditorEngine {
     this._ppqn = validAdapterPpqn ?? validOptionPpqn ?? DEFAULT_PPQN;
     if (adapterPpqn != null && validAdapterPpqn === undefined) {
       console.warn(
-        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${String(adapterPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
+        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${shownValue(adapterPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
       );
     }
     if (optionPpqn != null && validOptionPpqn === undefined) {
       console.warn(
-        `[waveform-playlist/engine] EditorEngine: ppqn ${String(optionPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
+        `[waveform-playlist/engine] EditorEngine: ppqn ${shownValue(optionPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
       );
     }
 

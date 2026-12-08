@@ -45,6 +45,33 @@ describe('shownValue', () => {
     expect(shownValue(cyclic)).toBe('[1, a value of type object]');
   });
 
+  it('does not throw for an array it cannot read: names it by its type', () => {
+    const ownSlice = Object.assign([1, 2], { slice: 5 });
+    class BadSpecies extends Array {
+      static get [Symbol.species](): never {
+        throw new Error('species');
+      }
+    }
+    const throwingGetter = [1];
+    Object.defineProperty(throwingGetter, 0, {
+      get() {
+        throw new Error('getter');
+      },
+    });
+    const trap = new Proxy([1], {
+      get() {
+        throw new Error('trap');
+      },
+    });
+    const revocable = Proxy.revocable([1], {});
+    revocable.revoke();
+    expect(shownValue(ownSlice)).toBe('[1, 2]');
+    expect(shownValue(BadSpecies.from([1, 2]))).toBe('[1, 2]');
+    expect(shownValue(throwingGetter)).toBe('a value of type object');
+    expect(shownValue(trap)).toBe('a value of type object');
+    expect(shownValue(revocable.proxy)).toBe('a value of type object');
+  });
+
   it('shows the first 10 parts of a longer array', () => {
     const many = Array.from({ length: 12 }, (_, i) => i);
     expect(shownValue(many)).toBe('[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, … 2 more]');

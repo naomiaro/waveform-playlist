@@ -1,3 +1,5 @@
+import { shownValue } from '@waveform-playlist/core';
+
 const PREFIX = '[waveform-playlist] ';
 
 /** One slider's metadata for the generic parameter panel. */
@@ -174,9 +176,9 @@ function isUsableParam(param: ParameterPanelParam): boolean {
         'createParameterPanel: skipping parameter "' +
         param.id +
         '" — invalid range [' +
-        String(param.min) +
+        shownValue(param.min) +
         ', ' +
-        String(param.max) +
+        shownValue(param.max) +
         ']'
     );
     return false;

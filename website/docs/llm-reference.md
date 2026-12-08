@@ -4834,7 +4834,8 @@ function isSnapTo(value: unknown): value is SnapTo;
 
 /** How a message names a value it refuses, in every package: a number as itself (`0`, `NaN`),
  *  a string as a string (`the string "0"`), null and undefined as themselves, an array by its
- *  first 10 parts (`[4, the string "6"]`, a nested array by its type), anything else by its
+ *  first 10 parts, then `… N more` (`[4, the string "6"]`; a nested array, or one that cannot be
+ *  read, by its type), anything else by its
  *  type (`a value of type object`). Never throws. */
 function shownValue(value: unknown): string;
 

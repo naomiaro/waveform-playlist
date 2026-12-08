@@ -65,8 +65,8 @@ describe('DawEditorElement', () => {
       el.snapTo = true as never;
       const messages = warn.mock.calls.map((call) => String(call[0]));
       expect(messages).toEqual([
-        '[dawcore] daw-editor: snap-to "nope" is not a snap value; snapping is off.',
-        '[dawcore] daw-editor: snap-to "true" is not a snap value; snapping is off.',
+        '[dawcore] daw-editor: snap-to the string "nope" is not a snap value; snapping is off.',
+        '[dawcore] daw-editor: snap-to a value of type boolean is not a snap value; snapping is off.',
       ]);
       warn.mockRestore();
     });

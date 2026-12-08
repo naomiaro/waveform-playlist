@@ -9,6 +9,7 @@ import {
   timeRulerSteps,
   type SampleSnapGrid,
   type SnapTo,
+  shownValue,
 } from '@waveform-playlist/core';
 import { useBeatsAndBars, type BeatsAndBarsContextValue } from '@waveform-playlist/ui-components';
 import { useAudioSettings, useZoom } from '../contexts/providerContexts';
@@ -97,7 +98,7 @@ export function useSnapFunction(
   // StrictMode's second run of the effect).
   const warned = useRef(new Set<string>());
   const { problem } = resolved;
-  const shown = typeof value === 'function' ? '' : String(value);
+  const shown = typeof value === 'function' ? '' : shownValue(value);
   useEffect(() => {
     if (problem == null) return;
     const key = `${problem}:${shown}`;
@@ -107,8 +108,8 @@ export function useSnapFunction(
       if (process.env.NODE_ENV !== 'production') {
         console.warn(
           problem === 'unknown'
-            ? `useSnapFunction: "${shown}" is not a snap value (core's SnapTo); snapping is off. A boolean snap was replaced by a SnapTo value: see the upgrade guide.`
-            : `useSnapFunction: "${shown}" is a musical snap value and needs a BeatsAndBarsProvider for its tempo, above the ClipInteractionProvider (or the useSnapFunction caller); snapping is off.`
+            ? `useSnapFunction: ${shown} is not a snap value (core's SnapTo); snapping is off. A boolean snap was replaced by a SnapTo value: see the upgrade guide.`
+            : `useSnapFunction: ${shown} is a musical snap value and needs a BeatsAndBarsProvider for its tempo, above the ClipInteractionProvider (or the useSnapFunction caller); snapping is off.`
         );
       }
     } catch {

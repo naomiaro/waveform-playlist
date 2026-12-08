@@ -77,7 +77,7 @@ export class Clock {
     if (!(Number.isFinite(rate) && rate > 0)) {
       throw new Error(
         '[waveform-playlist] Clock: audioContext.sampleRate must be a positive finite number, got ' +
-          rate
+          shownValue(rate)
       );
     }
     this._audioContext = audioContext;

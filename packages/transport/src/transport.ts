@@ -138,7 +138,7 @@ export class Transport {
     if (!(Number.isFinite(audioContext.sampleRate) && audioContext.sampleRate > 0)) {
       throw new Error(
         '[waveform-playlist] Transport: the AudioContext must report a positive finite sampleRate, got ' +
-          audioContext.sampleRate
+          shownValue(audioContext.sampleRate)
       );
     }
 

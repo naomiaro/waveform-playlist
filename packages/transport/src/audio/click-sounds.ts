@@ -1,3 +1,5 @@
+import { shownValue } from '@waveform-playlist/core';
+
 export interface ClickSoundOptions {
   /** Frequency for accent click (beat 1). Default: 1000 Hz */
   accentFrequency?: number;
@@ -39,9 +41,9 @@ export function createDefaultClickSounds(
   if (accentFreq <= 0 || normalFreq <= 0) {
     console.warn(
       '[waveform-playlist] createDefaultClickSounds: frequency must be positive, got accent=' +
-        accentFreq +
+        shownValue(accentFreq) +
         ' normal=' +
-        normalFreq
+        shownValue(normalFreq)
     );
   }
 

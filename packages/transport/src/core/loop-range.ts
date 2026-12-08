@@ -26,9 +26,9 @@ export function assertValidLoopRange(
         ': non-finite ' +
         unit +
         ' values (' +
-        start +
+        shownValue(start) +
         ', ' +
-        end +
+        shownValue(end) +
         ')'
     );
   }
@@ -53,11 +53,11 @@ export function assertValidLoopRange(
         ': start ' +
         unit +
         ' (' +
-        start +
+        shownValue(start) +
         ') must be less than end ' +
         unit +
         ' (' +
-        end +
+        shownValue(end) +
         ')'
     );
   }

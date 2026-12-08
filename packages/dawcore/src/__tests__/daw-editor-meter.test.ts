@@ -304,7 +304,7 @@ describe("the adapter's ppqn", () => {
     expect(meterEditor.timeSignature).toEqual([7, 8]);
     const dawcore = texts(warn).filter((text) => text.startsWith('[dawcore]'));
     expect(dawcore).toEqual([
-      "[dawcore] the adapter's ppqn 480 is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 960",
+      '[dawcore] the adapter\'s ppqn the string "480" is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 960',
     ]);
   });
 });

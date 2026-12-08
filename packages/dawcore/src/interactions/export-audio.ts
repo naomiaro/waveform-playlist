@@ -92,7 +92,9 @@ export async function exportAudioImpl(
     throw new Error(PREFIX + 'exportAudio: invalid sampleRate ' + shownValue(sampleRate));
   }
   if (!Number.isFinite(duration) || duration <= 0) {
-    throw new Error(PREFIX + 'exportAudio: nothing to render (duration ' + String(duration) + ')');
+    throw new Error(
+      PREFIX + 'exportAudio: nothing to render (duration ' + shownValue(duration) + ')'
+    );
   }
 
   const ctx = new OfflineAudioContext({

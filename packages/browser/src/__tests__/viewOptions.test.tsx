@@ -612,6 +612,25 @@ describe('WaveformViewOptions (#689)', () => {
       expect(messages.some((m) => m.includes('the string "2" is replaced by 1'))).toBe(true);
     });
 
+    it.each([
+      ['waveHeight', 'tall', 'the string "tall" is replaced by 80'],
+      ['barGap', '1', 'the string "1" is replaced by 0'],
+      ['progressBarWidth', '2', 'the string "2" is replaced by the bar and its gap'],
+      ['untitledTrack', true, 'a value of type boolean is replaced by'],
+    ] as const)('%s of %j is named with shownValue (#1156)', async (name, value, text) => {
+      const { warn } = await mount(() => (
+        <WaveformViewOptions {...{ [name]: value }}>
+          <Root>
+            <InfoProbe />
+          </Root>
+        </WaveformViewOptions>
+      ));
+      const messages = warn.mock.calls.map((call) => String(call[0]));
+      expect(
+        messages.some((m) => m.includes(`<WaveformViewOptions ${name}>`) && m.includes(text))
+      ).toBe(true);
+    });
+
     it('a playhead width that cannot be drawn is the bar and its gap, at least 1', async () => {
       await mount(() => (
         <WaveformViewOptions barWidth={0.5} progressBarWidth={0}>
@@ -945,6 +964,24 @@ describe('the timescale strip has a height option (#689)', () => {
       ).toBe(1);
     }
   );
+
+  it('a height that is not a number is named as a string (#1156)', async () => {
+    const { warn } = await mountMultitrack(() => (
+      <WaveformRoot>
+        <WaveformTimescale height={'tall' as unknown as number} />
+        <WaveformTracks />
+        <InfoProbe />
+      </WaveformRoot>
+    ));
+    expect(stripHeight()).toBe(30);
+    expect(
+      warn.mock.calls.some((call) =>
+        String(call[0]).includes(
+          '<WaveformTimescale height> must be whole pixels from 1 to 2147483647: the string "tall" is replaced by 30'
+        )
+      )
+    ).toBe(true);
+  });
 
   it('the first timescale part says how tall the strip is, also after a loop region', async () => {
     await mountMultitrack(() => (

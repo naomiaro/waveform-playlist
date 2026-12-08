@@ -1098,6 +1098,16 @@ describe('development warnings for a part that is not where it can work', () => 
     expect(warned(warn, 'more than one <WaveformTrackControls>')).toBe(true);
   });
 
+  it('a width given as a string is named as a string (#1156)', async () => {
+    const { warn } = await mountMultitrack(() => (
+      <WaveformRoot>
+        <WaveformTrackControls width={'0' as unknown as number} />
+        <WaveformTracks />
+      </WaveformRoot>
+    ));
+    expect(warned(warn, 'with the string "0" no controls column is drawn')).toBe(true);
+  });
+
   it.each([0, -20, Number.NaN])(
     'a controls column of width %s: warned and not drawn',
     async (width) => {

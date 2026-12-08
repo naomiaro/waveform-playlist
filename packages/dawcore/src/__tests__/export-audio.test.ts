@@ -158,6 +158,15 @@ afterEach(() => {
 });
 
 describe('exportAudioImpl', () => {
+  it("names a refused sampleRate or duration with core's shownValue (#1156)", async () => {
+    await expect(exportAudioImpl(makeHost(), { sampleRate: '48000' as never })).rejects.toThrow(
+      'invalid sampleRate the string "48000"'
+    );
+    await expect(exportAudioImpl(makeHost(), { duration: '5' as never })).rejects.toThrow(
+      'nothing to render (duration the string "5")'
+    );
+  });
+
   it('renders through an OfflineAudioContext sized from options and host', async () => {
     const host = makeHost();
     const buffer = await exportAudioImpl(host, { sampleRate: 44100, channels: 1, duration: 2 });

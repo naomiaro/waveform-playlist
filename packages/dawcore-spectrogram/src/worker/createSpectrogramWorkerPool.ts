@@ -1,4 +1,4 @@
-import { parseSpectrogramCanvasId } from '@waveform-playlist/core';
+import { parseSpectrogramCanvasId, shownValue } from '@waveform-playlist/core';
 import {
   createSpectrogramWorker,
   SpectrogramAbortError,
@@ -146,7 +146,7 @@ export function createSpectrogramWorkerPool(
     if (!Number.isInteger(channelIndex) || channelIndex < 0 || channelIndex >= MAX_POOL_CHANNELS) {
       throw new Error(
         '[dawcore-spectrogram] invalid channel index ' +
-          channelIndex +
+          shownValue(channelIndex) +
           ' (expected an integer in 0..' +
           (MAX_POOL_CHANNELS - 1) +
           ')'

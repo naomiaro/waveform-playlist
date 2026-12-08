@@ -183,6 +183,15 @@ describe('a refused value is named as what it is (#1156)', () => {
     engine.dispose();
   });
 
+  it("EditorEngine's ppqn warnings name a refused string as a string", () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    new EditorEngine({ ppqn: '960' as never, sampleRate: 48000 });
+    expect(warn).toHaveBeenCalledWith(
+      '[waveform-playlist/engine] EditorEngine: ppqn the string "960" is not a whole number from 1 to 2^53 - 1; ignoring it, using 960'
+    );
+    warn.mockRestore();
+  });
+
   it('setTrackPanLaw names a refused law as a string', () => {
     expect(() => three().setTrackPanLaw('A', 'Stereo' as never)).toThrow(
       `panLaw must be 'mono' or 'stereo', got the string "Stereo"`

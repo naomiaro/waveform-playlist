@@ -106,10 +106,16 @@ function isValidSubdivision(subdivision: GridSubdivision): boolean {
 }
 
 function describeSubdivision(subdivision: unknown): string {
-  if (typeof subdivision === 'object' && subdivision !== null) {
-    return JSON.stringify(subdivision);
+  // An object is shown by its fields, which say what is wrong with it; a
+  // value JSON cannot write (a cycle, a BigInt) by its type.
+  if (typeof subdivision === 'object' && subdivision !== null && !Array.isArray(subdivision)) {
+    try {
+      return JSON.stringify(subdivision);
+    } catch {
+      return shownValue(subdivision);
+    }
   }
-  return String(subdivision);
+  return shownValue(subdivision);
 }
 
 function pickLine(mode: QuantizeMode, tick: number, previous: number, next: number): number {
@@ -139,7 +145,7 @@ function validateQuantizeInput(
   if (!MODES.includes(mode)) {
     throw new Error(
       "[waveform-playlist] quantizeTick: mode must be 'nearest', 'next' or 'previous', got " +
-        String(mode)
+        shownValue(mode)
     );
   }
   if (!Number.isFinite(strength) || strength < 0 || strength > 1) {

@@ -13,16 +13,25 @@ function shownPart(value: unknown): string {
  * How an error message or a warning names a value it refuses, in every
  * package: a number as itself (`0`, `NaN`), a string as a string (`the string
  * "0"`), `null` and `undefined` as themselves, an array by its parts (`[4, the
- * string "6"]`: the first 10, and a nested array by its type), and anything
- * else by its type (`a value of type object`), never by its contents. A
- * string that holds a number (`input.value`, `dataset`) is then not read as
- * that number, and an object neither prints `[object Object]` nor throws (one
- * without a prototype has no `toString`).
+ * string "6"]`: the first 10, then `… N more`; a nested array, or one that
+ * cannot be read, by its type), and anything else by its type (`a value of
+ * type object`), never by its contents. A string that holds a number
+ * (`input.value`, `dataset`) is then not read as that number, and the call
+ * never throws (an object without a prototype has no `toString`; an array
+ * can have a throwing getter or be a revoked Proxy).
  */
 export function shownValue(value: unknown): string {
-  if (!Array.isArray(value)) return shownPart(value);
-  // Array.from, not map: a hole is named `undefined`, not left out.
-  const parts = Array.from(value.slice(0, MAX_SHOWN_PARTS), shownPart);
-  const more = value.length - parts.length;
-  return '[' + parts.join(', ') + (more > 0 ? `, … ${more} more` : '') + ']';
+  // An array is read by index, not with slice or map (an own `slice`, a
+  // throwing `Symbol.species`), and one that throws while it is read (a
+  // getter, a Proxy, a revoked Proxy) is named by its type.
+  try {
+    if (!Array.isArray(value)) return shownPart(value);
+    const shown = Math.min(value.length, MAX_SHOWN_PARTS);
+    const parts: string[] = [];
+    for (let i = 0; i < shown; i++) parts.push(shownPart(value[i]));
+    const more = value.length - shown;
+    return '[' + parts.join(', ') + (more > 0 ? `, … ${more} more` : '') + ']';
+  } catch {
+    return 'a value of type object';
+  }
 }
