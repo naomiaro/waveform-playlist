@@ -328,6 +328,8 @@ The provider is rendered after the track is in because the playlist's [ready](#r
 
 `loadWaveformData` rejects when the file cannot be read, and the `catch` above then adds the track without peaks. That includes a request that stops arriving: no response, or no new bytes, for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`. A download that keeps arriving is never cut off. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time, and `signal` to abort the fetch: `loadWaveformData(url, { signal, stallTimeout: 10_000 })`. A response that is not ok rejects with `Failed to fetch <url>: <status>`.
 
+At most two peaks files are fetched at once on the page; a call beyond that waits for one to end, and its 30 seconds start when its fetch does. On a server that speaks HTTP/1.1 a browser opens about six connections to it, so peaks files that hang cannot take every connection from the audio.
+
 When `waveformData` is provided:
 
 1. The library uses BBC peaks instead of computing from audio

@@ -14,7 +14,7 @@ waveform-playlist builds browser-based audio editing applications. Use the React
 - Time-synchronized annotations with drag editing
 - Recording with live waveform preview and VU level metering (input and output)
 - WAV export with offline rendering
-- BBC audiowaveform support for instant rendering of large files (`loadWaveformData(url, { signal, stallTimeout })` from `@waveform-playlist/browser`; a peaks file that receives no data for 30 s rejects with an `Error` named `'TimeoutError'`)
+- BBC audiowaveform support for instant rendering of large files (`loadWaveformData(url, { signal, stallTimeout })` from `@waveform-playlist/browser`; a peaks file that receives no data for 30 s rejects with an `Error` named `'TimeoutError'`; at most two peaks files are fetched at once on the page)
 - Sample rate hint for pre-computed peaks matching (`sampleRate` prop on provider)
 - Theming via styled-components
 
