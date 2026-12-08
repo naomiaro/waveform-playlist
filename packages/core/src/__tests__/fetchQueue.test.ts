@@ -64,6 +64,23 @@ describe('createFetchQueue', () => {
     await expect(third).resolves.toBe(3);
   });
 
+  it('removes its abort listener when a waiting call starts (a long-lived signal collects none)', async () => {
+    const queue = createFetchQueue(1);
+    const { end, task } = makeTasks();
+    const signal = new AbortController().signal;
+    const add = vi.spyOn(signal, 'addEventListener');
+    const remove = vi.spyOn(signal, 'removeEventListener');
+    const runs = [1, 2, 3].map((id) => queue.run(task(id), signal));
+    expect(add).toHaveBeenCalledTimes(2); // the two waiting calls
+    for (const id of [1, 2, 3]) {
+      end(id);
+      await runs[id - 1];
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(remove.mock.calls.map(([, l]) => l)).toEqual(add.mock.calls.map(([, l]) => l));
+  });
+
   it('rejects at once for a signal already aborted', async () => {
     const queue = createFetchQueue(1);
     const fn = vi.fn(async () => 1);

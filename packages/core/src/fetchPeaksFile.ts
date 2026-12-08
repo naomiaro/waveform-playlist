@@ -22,8 +22,9 @@ function isBinaryPeaksFile(src: string): boolean {
 }
 
 /**
- * How many peaks files are fetched at once, for the whole page (#1151). On an
- * HTTP/1.1 host a browser opens about six connections, and a peaks file that
+ * How many peaks files are fetched at once, for the whole page (#1151; one
+ * queue per copy of core). A browser opens only a few connections to an
+ * HTTP/1.1 host (Chromium at most six, in our runs), and a peaks file that
  * never arrives holds one until its stall limit: with no limit, peaks files
  * that hang take every connection and the audio waits behind them. Two leave
  * the rest to the audio. A peaks file is small, so the queue is short.

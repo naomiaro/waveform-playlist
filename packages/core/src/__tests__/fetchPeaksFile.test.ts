@@ -6,8 +6,12 @@ const originalFetch = globalThis.fetch;
 const heldAnswers: Array<() => void> = [];
 afterEach(async () => {
   vi.useRealTimers();
-  while (heldAnswers.length > 0) heldAnswers.shift()!();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // Answering two starts the next two waiting, whose answers arrive in the
+  // tick after: drain until none is left.
+  do {
+    while (heldAnswers.length > 0) heldAnswers.shift()!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  } while (heldAnswers.length > 0);
   globalThis.fetch = originalFetch;
 });
 
@@ -89,6 +93,14 @@ describe('fetchPeaksFile', () => {
     fetchPeaksFile('/a.json', { stallTimeout: 500 }).catch((e: unknown) => (error = e));
     await vi.advanceTimersByTimeAsync(500);
     expect(error).toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it('takes null options, and a null stallTimeout, as not given (plain JavaScript)', async () => {
+    respondWith(new Uint8Array([1]));
+    const fromNull = fetchPeaksFile('/p/a.dat', null as unknown as undefined);
+    await expect(fromNull).resolves.toBeInstanceOf(ArrayBuffer);
+    const nullLimit = fetchPeaksFile('/p/a.dat', { stallTimeout: null as unknown as undefined });
+    await expect(nullLimit).resolves.toBeInstanceOf(ArrayBuffer);
   });
 
   it('rejects a wrong stallTimeout at once, also when the queue is full', async () => {
