@@ -11,7 +11,7 @@ Already written elsewhere, not repeated here:
 
 ## Declaring an element
 
-- **Module-level helpers go above the `@customElement` decorator.** Anything inserted between the decorator and the element class takes the decorator: a class gives a confusing `TS1238` ("Unable to resolve signature of class decorator"), a `const` gives `TS1206` ("Decorators are not valid here"); both at compile time, neither at runtime.
+- **Module-level helpers go above the `@customElement` decorator.** Nothing may stand between the decorator and the element class: a class there takes the decorator and gives a confusing `TS1238` ("Unable to resolve signature of class decorator"), a `const` gives `TS1206` ("Decorators are not valid here"); both at compile time, neither at runtime.
 - **`closest()` does not cross a shadow boundary.** An element rendered inside `<daw-editor>`'s shadow root (`<daw-spectrogram>`, `<daw-waveform>`, `<daw-piano-roll>`) gets `null` from `this.closest('daw-editor')`; it finds the editor with `(this.getRootNode() as ShadowRoot).host`, falling back to `host.closest('daw-editor')` for deeper nesting (`<daw-spectrogram>`'s `_findHostEditor()`). A light-DOM child of the editor (`<daw-keyboard-shortcuts>`) can use `closest()`.
 
 ## Updates
@@ -44,4 +44,4 @@ Already written elsewhere, not repeated here:
 
 - **Drive frames by hand for deterministic tests.** Replace `requestAnimationFrame` only after the element is set up (`connectedCallback` and controllers schedule real frames; replacing it earlier stalls the setup). Keep an id-to-callback map so `cancelAnimationFrame` works, and step one frame at a time: `const stepFrame = () => { const cbs = [...pending.values()]; pending.clear(); cbs.forEach((cb) => cb(performance.now())); }`.
 - **Playwright's CSS and role locators reach into open shadow roots** (`getByRole`, `getByLabel`, label-wrapped inputs included); XPath does not. Prefer role and label locators to structural CSS.
-- **Lit's development warnings fail nothing.** The change-in-update warning ("scheduled an update … after an update completed") prints in vitest output (Lit's development build loads there) and in a page's console, but no test, typecheck or lint fails on it. Read the output after changing an `updated()`.
+- **Lit's development warnings rarely fail anything.** The change-in-update warning ("scheduled an update … after an update completed") goes to `console.warn` in vitest (Lit's development build loads there) and in a page's console. No typecheck or lint sees it, and a test fails on it only when it asserts on `console.warn`. Lit prints each warning text once per page or test file, and the text names the element, so the same element name does not warn a second time. Read the output after changing an `updated()`.
