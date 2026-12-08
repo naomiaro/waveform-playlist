@@ -4818,11 +4818,11 @@ const SNAP_TO_VALUES: readonly SnapTo[]; // 'off', 'smart', 'bar', 'beat', '1/2'
 function isSnapTo(value: unknown): value is SnapTo;
 
 /** True for a tempo that can be played: a finite number of beats per minute above 0. */
-function isValidTempo(bpm: unknown): bpm is number;
+function isValidTempo(bpm: unknown): boolean;
 
 /** True for a ppqn (ticks per quarter note): a whole number from 1 to 2^53 - 1.
  *  The one ppqn rule of both editors, the engine, `@dawcore/transport` and the Tone.js adapter. */
-function isValidPpqn(ppqn: unknown): ppqn is number;
+function isValidPpqn(ppqn: unknown): boolean;
 
 /** Why `ppqn` is not a ppqn ("ppqn must be a whole number from 1 to 2^53 - 1, got …"),
  *  or `null` when it is one; a value that is not a number is named with its type.

@@ -48,6 +48,19 @@ describe('isValidPpqn', () => {
   });
 });
 
+describe('isValidTempo and isValidPpqn are booleans, not type guards', () => {
+  it('leaves a number a number where the check is false (checked by the package typecheck)', () => {
+    const describeTempo = (bpm: number) =>
+      isValidTempo(bpm) ? 'ok' : `bad tempo: ${bpm.toFixed(1)}`;
+    const describePpqn = (ppqn: number) =>
+      isValidPpqn(ppqn) ? 'ok' : `bad ppqn: ${ppqn.toFixed(1)}`;
+    expect(describeTempo(0)).toBe('bad tempo: 0.0');
+    expect(describeTempo(120)).toBe('ok');
+    expect(describePpqn(1.5)).toBe('bad ppqn: 1.5');
+    expect(describePpqn(960)).toBe('ok');
+  });
+});
+
 describe('ppqnProblem', () => {
   it('is null for a ppqn isValidPpqn accepts', () => {
     for (const ppqn of VALID_PPQNS) expect(ppqnProblem(ppqn)).toBeNull();
