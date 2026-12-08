@@ -191,6 +191,18 @@ matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
   dawcore's is a number spec with a `rule`), so also grep the value's name next
   to `throw`, `warn` and `return null`.
 
+- for a validity rule, the looser checks of the same value and the functions
+  with none: a copy is often weaker than the rule, not a rewording of it
+  (`positive(ppqn)`, `ppqn <= 0`, `isPositiveFinite(ppqn)` beside
+  `isValidPpqn`), and a function that only computes with the value has no
+  check at all (`snapToTicks` made a grid size from a fractional ppqn). Grep
+  the value's name next to the generic checks, case-insensitive so that
+  `isPositiveFinite(` matches too:
+  `git grep -niE '(positive|finite)[a-z]*\(ppqn|ppqn *(<=|<|>) *0' -- packages`.
+  Then RUN every public function that takes the value with an input only the
+  rule refuses (ppqn 1.5): one that still gives a result (a grid, a line, a
+  size) has a copy of its own, written or missing.
+
 An empty result for something both editors plainly do means the search is
 wrong, not that the twin is missing.
 
