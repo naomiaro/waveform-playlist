@@ -43,7 +43,7 @@ export default function MultiClipExamplePage(): React.ReactElement {
             <li>Drag clips to reposition on timeline</li>
             <li>Real-time collision detection</li>
             <li>Trim clips by dragging boundaries</li>
-            <li>Visual clip headers with track names</li>
+            <li>Visual clip headers with clip names</li>
           </ul>
 
           <h3>Keyboard Shortcuts</h3>

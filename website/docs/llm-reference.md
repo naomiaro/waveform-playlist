@@ -3736,7 +3736,7 @@ Rules:
 - `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview` are children of `WaveformTracks` and draw nothing elsewhere. One `WaveformTracks` per root, as the root's own child.
 - The timescale strip (30 px, or the `height` of the first `WaveformTimescale`) exists when the root has a `WaveformTimescale` or a `WaveformLoopRegion`; the controls column exists when it has a `WaveformTrackControls`.
 - A child of a root that is not a part is drawn in the scrolling tracks area, in order.
-- Under `MediaElementProvider`: `WaveformLoopRegion` throws, `WaveformTrackControls` draws nothing as a child of the root (wrapped in a component it throws), `WaveformClipHeaders` shows the track's `name` (`Untitled` without one) and nothing supports dragging the clip.
+- Under `MediaElementProvider`: `WaveformLoopRegion` throws, `WaveformTrackControls` draws nothing as a child of the root (wrapped in a component it throws), `WaveformClipHeaders` shows the track's `name` (the untitled word without one) and nothing supports dragging the clip.
 - `WaveformTimescale`, `WaveformLoopRegion`, `WaveformTrackControls`, `WaveformTracks` and `WaveformAnnotationBoxes` throw outside a root. `WaveformSelection` and `WaveformPlayhead` draw wherever they are rendered under a provider.
 - Switch a part with `{flag ? <Part /> : null}`; a list of changing length remounts later parts unless they have keys.
 - The time ruler and the controls column are not provider props and not in `useAudioSettings()`: they exist when their parts are rendered.

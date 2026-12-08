@@ -66,6 +66,28 @@ const [snap, setSnap] = useState<SnapTo>('beat');
 
 Before, `snapTo="off"` with `snap` snapped to the timescale grid; the entry on snap values below says what to write for that.
 
+## Rename first: `Clip`, `ClipHeader` and `ClipHeaderPresentational` take `name`, not `trackName`
+
+**Packages:** `@waveform-playlist/ui-components`.
+
+The header's text is the prop `name`. The browser package passes the clip's name, else its track's, else the untitled word (the entry [A clip header shows the clip's name, then its track's, then `Untitled`](#a-clip-header-shows-the-clips-name-then-its-tracks-then-untitled)). Left as `trackName` in plain JavaScript, the prop is ignored and the header is blank.
+
+**Find:**
+
+```bash
+grep -rnE '<(Clip|ClipHeader|ClipHeaderPresentational)\b' src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+<Clip clipId="c1" trackIndex={0} clipIndex={0} trackName="Vocals" /* … */ />
+
+// After
+<Clip clipId="c1" trackIndex={0} clipIndex={0} name="Vocals" /* … */ />
+```
+
 ## `calculateViewportBounds`, `getVisibleChunkIndices` and `shouldUpdateViewport` are imported from `@waveform-playlist/core`
 
 **Packages:** `@waveform-playlist/engine` (removed there), `@waveform-playlist/core` (added there).
@@ -915,14 +937,15 @@ expect(useTrack().name).toBe('Untitled');
 
 A clip header showed its track's name for every clip, and nothing for a track with an empty name. It now shows the clip's `name`, else its track's name, else the untitled word, as `<daw-editor clip-headers>` does. A name that is empty or only whitespace counts as none, and a name is trimmed. The word is `<WaveformViewOptions untitledTrack>` (default `Untitled`), the one the track controls use too.
 
-| Clip and track                                   | Before   | After      |
-| ------------------------------------------------ | -------- | ---------- |
-| clip named `Take 2` on track `Vocals`            | `Vocals` | `Take 2`   |
-| unnamed clip on track `Vocals`                   | `Vocals` | `Vocals`   |
-| unnamed clip on a track with an empty name       | blank    | `Untitled` |
-| `MediaElementProvider`, a `track` with no `name` | `Track`  | `Untitled` |
+| Clip and track                                   | Before   | After        |
+| ------------------------------------------------ | -------- | ------------ |
+| clip named `Take 2` on track `Vocals`            | `Vocals` | `Take 2`     |
+| unnamed clip on track `Vocals`                   | `Vocals` | `Vocals`     |
+| unnamed clip on a track with an empty name       | blank    | `Untitled`   |
+| `MediaElementProvider`, a `track` with no `name` | `Track`  | `Untitled`   |
+| a split half of the clip `Vocals`                | `Vocals` | `Vocals (1)` |
 
-`audioTrack()` gives its clip the track's name, so its headers do not change. A clip with a `name` of its own (`createClipFromSeconds({ name })`, a clip object you build) shows that name, and so does a take recorded with `useIntegratedRecording`, which is named `Recording` and the time it was saved (#1179).
+`audioTrack()` and `loadMidiTracks` give a track's clip the track's name, so its header reads the same when it loads, with two changes after it: a split names the halves after the clip, `Vocals (1)` and `Vocals (2)`, and each header now shows that (it showed `Vocals` on both); and a track renamed with `arrangement.updateTrack` keeps its clip's old name in the header (it followed the track). `<daw-editor>` draws both the same way. A clip with a `name` of its own (`createClipFromSeconds({ name })`, a clip object you build) shows that name, and so does a take recorded with `useIntegratedRecording`, which is named `Recording` and the time it was saved (#1179).
 
 **Find:**
 
@@ -940,28 +963,6 @@ expect(screen.getByTitle('Vocals')).toBeTruthy(); // the header of the clip "Tak
 
 // After
 expect(screen.getByTitle('Take 2')).toBeTruthy();
-```
-
-## `Clip`, `ClipHeader` and `ClipHeaderPresentational` take `name`, not `trackName`
-
-**Packages:** `@waveform-playlist/ui-components`.
-
-The header's text is the prop `name`. The browser package passes the clip's name, else its track's, else the untitled word (the entry above). Left as `trackName` in plain JavaScript, the prop is ignored and the header is blank.
-
-**Find:**
-
-```bash
-grep -rnE '<(Clip|ClipHeader|ClipHeaderPresentational)\b' src
-```
-
-**Replace with:**
-
-```tsx
-// Before
-<Clip clipId="c1" trackIndex={0} clipIndex={0} trackName="Vocals" /* … */ />
-
-// After
-<Clip clipId="c1" trackIndex={0} clipIndex={0} name="Vocals" /* … */ />
 ```
 
 ## The annotation keys belong to the boxes and the list: `<KeyboardShortcuts>` loses `annotations` and `annotationShortcuts`

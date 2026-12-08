@@ -287,6 +287,12 @@ const drawn = (attribute: string, fallback: number, rule: NumberRule): DrawnNumb
 const SAMPLES_PER_PIXEL = drawn('samples-per-pixel', 1024, POSITIVE);
 const TICKS_PER_PIXEL = drawn('ticks-per-pixel', 24, POSITIVE);
 const CLIP_HEADER_HEIGHT = drawn('clip-header-height', 20, POSITIVE_PIXELS);
+
+/**
+ * The name in a clip's header, with the whole name as its tooltip: a long one
+ * is cut with an ellipsis. React's `ClipHeader` draws it the same way (#1168).
+ */
+const clipHeaderName = (name: string) => html`<span title=${name}>${name}</span>`;
 /** The tempo and the tick resolution place clips and tick-based annotations in
  *  time: an invalid value is refused, so a typo moves nothing (#980). */
 const BPM: DataNumberSpec = {
@@ -5702,13 +5708,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     >
       ${hdrH > 0
         ? html`<div class="clip-header">
-            <span
-              >${shownClipName(
+            ${clipHeaderName(
+              shownClipName(
                 clip.name,
                 row.descriptor?.name,
                 this._trackControlStrings().untitledTrack
-              )}</span
-            >
+              )
+            )}
           </div>`
         : ''}
       ${(peakData?.data ?? []).map(
@@ -6034,13 +6040,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                               data-track-id=${t.trackId}
                               ?data-interactive=${this.interactiveClips}
                             >
-                              <span
-                                >${shownClipName(
-                                  clip.name,
-                                  t.descriptor?.name,
-                                  strings.untitledTrack
-                                )}</span
-                              >
+                              ${clipHeaderName(
+                                shownClipName(clip.name, t.descriptor?.name, strings.untitledTrack)
+                              )}
                             </div>`
                           : ''}
                         ${t.descriptor?.kind === 'midi'

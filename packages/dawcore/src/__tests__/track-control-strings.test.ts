@@ -180,6 +180,19 @@ describe('resolveTrackControlStrings', () => {
     expect(String(warn.mock.calls[0][0])).toMatch(/formatPan.*bad 0\.1/);
   });
 
+  it('null is "not given", as in the React editor: the default, no warning (#1168)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = resolveTrackControlStrings(
+      { mute: null, untitledTrack: null, muteLabel: null, formatPan: null } as never,
+      target()
+    );
+    expect(r.mute).toBe('M');
+    expect(r.untitledTrack).toBe('Untitled');
+    expect(r.formatPan(0)).toBe('C');
+    expect([...r.supplied]).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('an empty word is not supplied', () => {
     const r = resolveTrackControlStrings({ mute: '', solo: '  ' }, target());
     expect(r.mute).toBe('M');

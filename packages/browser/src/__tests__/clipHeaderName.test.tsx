@@ -139,6 +139,40 @@ describe('<WaveformViewOptions untitledTrack>', () => {
     expect(screen.getByRole('button', { name: 'Mute, Sans titre' })).toBeTruthy();
   });
 
+  it('is trimmed', async () => {
+    mount(
+      makeTrack(''),
+      <WaveformViewOptions untitledTrack="  Sans titre ">{VIEW}</WaveformViewOptions>
+    );
+    expect(await headerText()).toBe('Sans titre');
+    expect(screen.getByRole('button', { name: 'Mute, Sans titre' })).toBeTruthy();
+  });
+
+  it('a new word after mount reaches the clip headers and the track controls', async () => {
+    const view = mount(
+      makeTrack(''),
+      <WaveformViewOptions untitledTrack="Sans titre">{VIEW}</WaveformViewOptions>
+    );
+    expect(await headerText()).toBe('Sans titre');
+    await act(async () => {
+      view.update({
+        children: <WaveformViewOptions untitledTrack="Ohne Titel">{VIEW}</WaveformViewOptions>,
+      });
+    });
+    expect(await headerText()).toBe('Ohne Titel');
+    expect(screen.getByRole('button', { name: 'Mute, Ohne Titel' })).toBeTruthy();
+  });
+
+  it('null is "not given": Untitled, with no warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mount(
+      makeTrack(''),
+      <WaveformViewOptions untitledTrack={null as unknown as string}>{VIEW}</WaveformViewOptions>
+    );
+    expect(await headerText()).toBe('Untitled');
+    expect(warn.mock.calls.map(String).filter((m) => m.includes('untitledTrack'))).toEqual([]);
+  });
+
   it('keeps Untitled for an empty or blank word, with no warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mount(makeTrack(''), <WaveformViewOptions untitledTrack="  ">{VIEW}</WaveformViewOptions>);

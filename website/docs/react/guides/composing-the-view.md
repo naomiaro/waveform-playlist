@@ -201,18 +201,19 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 </WebAudioProvider>;
 ```
 
-| Prop               | Default                         | Is                                             |
-| ------------------ | ------------------------------- | ---------------------------------------------- |
-| `waveHeight`       | `80`                            | height in pixels of one channel of a track     |
-| `barWidth`         | `1`                             | width in pixels of a waveform bar              |
-| `barGap`           | `0`                             | space in pixels between two bars               |
-| `roundedBars`      | `false`                         | bars with rounded caps (radius `barWidth / 2`) |
-| `progressBarWidth` | `barWidth + barGap`, at least 1 | width in pixels of the playhead line           |
+| Prop               | Default                         | Is                                                                                                                          |
+| ------------------ | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `waveHeight`       | `80`                            | height in pixels of one channel of a track                                                                                  |
+| `barWidth`         | `1`                             | width in pixels of a waveform bar                                                                                           |
+| `barGap`           | `0`                             | space in pixels between two bars                                                                                            |
+| `roundedBars`      | `false`                         | bars with rounded caps (radius `barWidth / 2`)                                                                              |
+| `progressBarWidth` | `barWidth + barGap`, at least 1 | width in pixels of the playhead line                                                                                        |
+| `untitledTrack`    | `Untitled`                      | the name shown for a track whose name is empty or only whitespace, in its controls and in the header of a clip with no name |
 
 - It works under either provider, and it may sit **above** the provider, also above several: one element styles every player on a page.
 - It goes above a root, not inside one: a root reads the options above itself. Written among a root's children it does nothing for that root (and the parts inside it are not recognised), with one warning in development.
 - A prop that is left out is taken from the `<WaveformViewOptions>` above, then from the defaults. `0` and `false` count as values. Nest one to change a single option for part of the tree. A nested one cannot return an option to its default: write the value.
-- Values that cannot be drawn are corrected, each with one warning in development, by the rules `<daw-editor>` draws with (core's): a `waveHeight` is cut to whole pixels, and one that is then not from 1 to 2147483647 is replaced by the default; a `barWidth` that is not a finite number above 0 is replaced by the default; a `barGap` that is not a finite number of 0 or more is replaced by 0; a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (at least 1).
+- Values that cannot be drawn are corrected, each with one warning in development, by the rules `<daw-editor>` draws with (core's): a `waveHeight` is cut to whole pixels, and one that is then not from 1 to 2147483647 is replaced by the default; a `barWidth` that is not a finite number above 0 is replaced by the default; a `barGap` that is not a finite number of 0 or more is replaced by 0; a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (at least 1). An `untitledTrack` is trimmed; an empty or blank one keeps `Untitled`, and one that is not a string keeps it with a warning in development.
 - `mono` and `theme` are provider props. The provider computes the peaks with `mono`; the theme is also read by controls outside a view.
 - The length of the timeline is not an option. `WaveformRoot` always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, and at least to the end of the furthest annotation. `MediaElementWaveformRoot` is as long as its audio.
 
@@ -386,7 +387,7 @@ The root recognises a part by the type of the element, and so does `<WaveformTra
 - `<WaveformRoot>` needs `WebAudioProvider`; `<MediaElementWaveformRoot>` needs `MediaElementProvider`. Each throws under the other.
 - `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformRecordingPreview>` need `WebAudioProvider`. Under `MediaElementProvider` the loop region throws ("useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it"); the track controls draw nothing as a child of the root, and throw the same kind of message when wrapped in a component; the recording preview throws once a take runs into the player's track.
 - `<WaveformAnnotationBoxes>` and `<AnnotationList>` work under both providers.
-- `<WaveformClipHeaders>` under `MediaElementProvider` shows the track's `name` in the header (`Untitled` without one). Nothing under that provider supports dragging the clip: leave clip interaction off above it.
+- `<WaveformClipHeaders>` under `MediaElementProvider` shows the track's `name` in the header (the untitled word without one). Nothing under that provider supports dragging the clip: leave clip interaction off above it.
 
 ### Development Warnings
 

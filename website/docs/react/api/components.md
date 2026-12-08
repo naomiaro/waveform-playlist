@@ -209,7 +209,7 @@ Under `MediaElementWaveformRoot` it draws nothing.
 | `gainScaled` | `boolean`   | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height), so clips levelled with clip gain look the way they sound. Draw-time only: peaks are not regenerated |
 | `children`   | `ReactNode` | -       | `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`. Nothing else is rendered from here                                                                              |
 
-`WaveformClipHeaders`, `WaveformFades` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. A header shows the clip's `name`, else its track's name, else the untitled word (`<WaveformViewOptions untitledTrack>`, default `Untitled`), as `<daw-editor clip-headers>` does; a name that is empty or only whitespace counts as none. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementProvider` the header shows the track's `name` (`Untitled` without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
+`WaveformClipHeaders`, `WaveformFades` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. A header shows the clip's `name`, else its track's name, else the untitled word (`<WaveformViewOptions untitledTrack>`, default `Untitled`), as `<daw-editor clip-headers>` does; a name that is empty or only whitespace counts as none. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementProvider` the header shows the track's `name` (the untitled word without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
 
 ```tsx
 <WaveformTracks gainScaled>
@@ -307,7 +307,7 @@ The type is `WaveformViewOptionsProps`.
 
 These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (whole pixels from 1 to core's `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
 
-An `untitledTrack` that is empty or only whitespace keeps `Untitled`; one that is not a string keeps it, with a warning in development. It is the word `<daw-editor>` takes as `trackControlStrings.untitledTrack`.
+An `untitledTrack` that is empty or only whitespace keeps `Untitled`; one that is not a string keeps it, with a warning in development. It is the word `<daw-editor>` takes as `trackControlStrings.untitledTrack`, which resolves it the same way (dawcore's warning is not limited to development).
 
 `null` for an option means "left out".
 

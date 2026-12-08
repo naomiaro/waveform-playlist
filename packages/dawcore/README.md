@@ -1222,6 +1222,30 @@ page.getByRole('timer', { name: 'Playback time' });
 
 In forced colours (a high-contrast theme) the track and the thumb of `<daw-volume-slider>` and `<daw-pan-slider>` were painted in the page colour, so the sliders could not be seen. They now draw the track in `GrayText` and the thumb in `CanvasText` with a `Canvas` ring (`@waveform-playlist/core`'s `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the focused thumb's ring in `Highlight`, as the React editor's sliders do. Nothing to change in a page.
 
+### `editor.loadMidi()` names each clip after its track; `null` in `trackControlStrings` is not given (#1168)
+
+`editor.loadMidi()` gives each track's clip the track's name, as `@dawcore/midi`'s `loadMidiTracks` does in the React editor (the clip had no name). The header reads the same when it loads. A split names the halves after the clip, so the halves of a clip on the track `Piano` now read `Piano (1)` and `Piano (2)` (both read `Piano`), and a track renamed afterwards keeps its clip's name in the header (it followed the track).
+
+A `null` word, function or `untitledTrack` in `trackControlStrings` now counts as not given: the default, with no warning (it warned that the value is not a string or not a function), as in the React editor.
+
+The name in a clip header has the whole name as its tooltip (`title`), as in the React editor.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "loadMidi|clip-header" .
+```
+
+**Replace with:** a test that expected both halves of a split MIDI clip to read the track's name expects the halves' names:
+
+```js
+// Before
+await expect(editor.locator('.clip-header span', { hasText: /^Piano$/ })).toHaveCount(2);
+
+// After
+await expect(editor.locator('.clip-header span', { hasText: /^Piano \((1|2)\)$/ })).toHaveCount(2);
+```
+
 ### From 0.0.38 to 0.0.39
 
 The changes between 0.0.38 and 0.0.39. Do the renames of the first entry before the others (the rest of this part uses the new names), then install the new peers.

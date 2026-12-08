@@ -127,6 +127,9 @@ export async function loadMidiImpl(
           kind: 'midi',
           clips: [
             {
+              // Named after its track, as `loadMidiTracks` names it: a
+              // split names the halves after the clip (#1168).
+              name: t.name,
               midiNotes: t.notes,
               midiChannel: t.channel,
               midiProgram: t.programNumber,

@@ -115,7 +115,8 @@ const isDrawableWidth = (value: number) => Number.isFinite(value) && value > 0;
  * number of 0 or more; a playhead width that is not a finite number above 0
  * becomes the bar and its gap (at least 1). An untitled word that is not a
  * string is replaced by the default with a warning, and an empty or blank one
- * without (core's `readableText`), as `<daw-editor>`'s `trackControlStrings` do.
+ * without (core's `readableText`); `null` is not given. `<daw-editor>`'s
+ * `trackControlStrings.untitledTrack` resolves the same way.
  */
 export function useResolvedViewOptions(): ResolvedViewOptions {
   const options = use(WaveformViewOptionsContext);
