@@ -65,6 +65,7 @@
     "shared-peak-bars-core",
     "shared-peak-bars-dawcore",
     "shared-peak-bars-ui-components",
+    "snap-beats-ppqn-rule-core",
     "snap-values-browser",
     "snap-values-core",
     "snap-values-dawcore",
