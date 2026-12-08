@@ -123,3 +123,27 @@ export function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter
   if (entered && event.key === 'Escape') return 'leave';
   return null;
 }
+
+/**
+ * Where focus goes when the annotation that has it is removed, in both
+ * editors (maintainer): the next annotation, in the order before the removal,
+ * that is still there; else the nearest one before it that is still there.
+ * `null` when none is left, or when `removedId` was not in `before` or is
+ * still in `after`.
+ */
+export function annotationIdAfterRemoval(
+  before: readonly string[],
+  after: readonly string[],
+  removedId: string
+): string | null {
+  const left = new Set(after);
+  const index = before.indexOf(removedId);
+  if (index < 0 || left.has(removedId)) return null;
+  for (let i = index + 1; i < before.length; i++) {
+    if (left.has(before[i])) return before[i];
+  }
+  for (let i = index - 1; i >= 0; i--) {
+    if (left.has(before[i])) return before[i];
+  }
+  return null;
+}

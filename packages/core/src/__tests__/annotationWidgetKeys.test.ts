@@ -5,6 +5,7 @@ import {
   annotationIndexAfter,
   annotationBoxName,
   annotationRowKey,
+  annotationIdAfterRemoval,
   DEFAULT_ANNOTATION_WIDGET_LABEL,
 } from '../annotations/widgetKeys';
 import { DEFAULT_ANNOTATION_SHORTCUTS } from '../annotations/shortcuts';
@@ -176,5 +177,26 @@ describe('annotationRowKey', () => {
 describe('DEFAULT_ANNOTATION_WIDGET_LABEL', () => {
   it('is the English name of the lane and the list', () => {
     expect(DEFAULT_ANNOTATION_WIDGET_LABEL).toBe('Annotations');
+  });
+});
+
+describe('annotationIdAfterRemoval', () => {
+  it('is the next annotation that is still there', () => {
+    expect(annotationIdAfterRemoval(['a', 'b', 'c'], ['a', 'c'], 'b')).toBe('c');
+  });
+
+  it('skips the next ones removed with it', () => {
+    expect(annotationIdAfterRemoval(['a', 'b', 'c', 'd'], ['a', 'd'], 'b')).toBe('d');
+  });
+
+  it('is the nearest before it when nothing after it is left', () => {
+    expect(annotationIdAfterRemoval(['a', 'b', 'c'], ['a', 'b'], 'c')).toBe('b');
+    expect(annotationIdAfterRemoval(['a', 'b', 'c'], ['a'], 'b')).toBe('a');
+  });
+
+  it('is null when none is left, or the id was not there or is still there', () => {
+    expect(annotationIdAfterRemoval(['a'], [], 'a')).toBeNull();
+    expect(annotationIdAfterRemoval(['a', 'b'], ['a', 'b'], 'x')).toBeNull();
+    expect(annotationIdAfterRemoval(['a', 'b'], ['a', 'b'], 'a')).toBeNull();
   });
 });
