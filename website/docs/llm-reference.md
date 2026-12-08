@@ -1401,8 +1401,8 @@ interface AnnotationTextProps {
 //     that takes focus, with role="option", aria-selected={isActive} and
 //     data-annotation-id={annotationId}.
 //   AnnotationBoxesWrapperIntegrationProps: widgetProps?: { role: 'listbox';
-//     'aria-orientation': 'horizontal'; 'aria-label': string; onKeyDown }, spread onto the
-//     element that holds the boxes.
+//     'aria-orientation': 'horizontal'; 'aria-label': string; onKeyDown; onFocus }, spread onto
+//     the element that holds the boxes.
 //   AnnotationTextIntegrationProps: gridProps and tabStopId, as AnnotationTextProps above.
 // AnnotationBox (annotations package) takes the same tabIndex (default -1) and
 // accessibleName; its edge handles are out of the Tab order and the accessibility tree
@@ -1956,6 +1956,10 @@ function useAnnotationKeyboardControls(options: {
 }): {
   /** The widget's key handler; one identity for the hook's life. */
   onKeyDown: (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => void;
+  /** For the same element: tells the hook it is the widget, so that when the focused annotation
+   *  is removed focus moves to the next one (else the previous), which becomes the Tab stop, and
+   *  a renamed one keeps focus. Without it focus is not moved. One identity. */
+  onFocus: (event: React.FocusEvent<HTMLElement>) => void;
   /** The Tab stop: the selected annotation, else the one selected last (while it is in the
    *  list), else the first; null without annotations. */
   tabStopId: string | null;
@@ -3217,6 +3221,20 @@ function annotationBoxName(label: string, start: number, end: number): string;
 // The list's row keys (the grid pattern, not remappable): F2 on a row → 'enter' (focus into its
 // fields and buttons), Escape inside an entered row → 'leave'. Any modifier held: null.
 function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'leave' | null;
+// Where focus goes when the annotations change while focus is on focusedId, in both editors:
+// renamed (old id → new id, as a store reports it) keeps focus under the new id; a removed one
+// passes it to the next annotation of `before` still in `after`, else the nearest before it.
+// null when the annotation is still there or none is left.
+interface AnnotationFocusTarget {
+  id: string;
+  removed: boolean;
+} // removed: becomes the Tab stop
+function annotationFocusAfterChange(
+  focusedId: string,
+  before: readonly string[],
+  after: readonly string[],
+  renamed?: ReadonlyMap<string, string>
+): AnnotationFocusTarget | null;
 // Who takes a key press before the annotation keys: a mounted <KeyboardShortcuts> (its
 // additionalShortcuts, and with playback Stop while playing), usePlaybackShortcuts while
 // enabled, and <daw-keyboard-shortcuts> register a check.

@@ -227,13 +227,15 @@ export interface AnnotationTextProps {
   renderAnnotationItem?: (props: RenderAnnotationItemProps) => React.ReactNode;
   /**
    * The list's grid attributes and key handler (#723): `role`,
-   * `aria-label` and `onKeyDown`, which gets the keys pressed on a row.
+   * `aria-label`, `onKeyDown`, which gets the keys pressed on a row, and
+   * `onFocus`, called for every focus inside the list.
    * Without them the rows still take focus, and only F2 and Escape work.
    */
   gridProps?: {
     role: 'grid';
     'aria-label': string;
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+    onFocus?: (event: React.FocusEvent<HTMLElement>) => void;
   };
   /** The annotation whose row is the list's Tab stop. Default: the first. */
   tabStopId?: string | null;
@@ -576,16 +578,21 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   // The text an editable field showed when focus entered it: Escape puts it back.
   const fieldTextRef = useRef<{ field: HTMLElement; text: string } | null>(null);
 
-  const handleFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement;
-    const cell = cellOf(target);
-    if (!cell) return;
-    setEnteredId(cell === target ? null : (cell.dataset.annotationId ?? null));
-    fieldTextRef.current =
-      target.getAttribute('contenteditable') === 'true'
-        ? { field: target, text: target.textContent ?? '' }
-        : null;
-  }, []);
+  const gridFocus = gridProps?.onFocus;
+  const handleFocus = useCallback(
+    (event: React.FocusEvent<HTMLElement>) => {
+      gridFocus?.(event);
+      const target = event.target as HTMLElement;
+      const cell = cellOf(target);
+      if (!cell) return;
+      setEnteredId(cell === target ? null : (cell.dataset.annotationId ?? null));
+      fieldTextRef.current =
+        target.getAttribute('contenteditable') === 'true'
+          ? { field: target, text: target.textContent ?? '' }
+          : null;
+    },
+    [gridFocus]
+  );
 
   const handleBlur = useCallback((event: React.FocusEvent<HTMLElement>) => {
     const next = event.relatedTarget as Element | null;

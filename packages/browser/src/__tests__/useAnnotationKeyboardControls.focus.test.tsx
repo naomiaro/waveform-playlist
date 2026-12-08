@@ -120,3 +120,90 @@ describe('useAnnotationKeyboardControls: the focused item', () => {
     expect(document.activeElement).toBe(getByTestId('list-a'));
   });
 });
+
+// Focus after the focused annotation is removed (#723, maintainer): the next
+// annotation still there, else the previous, which becomes the Tab stop; a
+// rename keeps focus; focus elsewhere on the page is not taken.
+const StoreWidget: React.FC<{ store: AnnotationStore }> = ({ store }) => {
+  const annotations = React.useSyncExternalStore(store.subscribe, store.getAnnotations);
+  const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
+    store,
+    activeAnnotationId: null,
+    onActiveAnnotationChange: () => {},
+    duration: 10,
+    linkEndpoints: false,
+    samplesPerPixel: 1000,
+    sampleRate: 44100,
+  });
+  return (
+    <div role="listbox" aria-label="lane" onKeyDown={onKeyDown} onFocus={onFocus}>
+      {annotations.map((a) => (
+        <div
+          key={a.id}
+          role="option"
+          aria-selected={false}
+          data-annotation-id={a.id}
+          data-testid={'item-' + a.id}
+          tabIndex={a.id === tabStopId ? 0 : -1}
+        >
+          {a.id}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+function mountStore() {
+  const store = createAnnotationStore(ANNOTATIONS);
+  const view = render(
+    <>
+      <button>elsewhere</button>
+      <StoreWidget store={store} />
+    </>
+  );
+  const without = (...ids: string[]) =>
+    act(() => store.set(store.getAnnotations().filter((a) => !ids.includes(a.id))));
+  return { ...view, store, without };
+}
+
+describe('useAnnotationKeyboardControls: focus after a removal', () => {
+  it('moves focus to the next annotation, which becomes the Tab stop', () => {
+    const { getByTestId, without } = mountStore();
+    act(() => getByTestId('item-b').focus());
+    without('b');
+    expect(document.activeElement).toBe(getByTestId('item-c'));
+    expect(getByTestId('item-c').tabIndex).toBe(0);
+    expect(getByTestId('item-a').tabIndex).toBe(-1);
+  });
+
+  it('moves focus to the previous annotation when the last one is removed', () => {
+    const { getByTestId, without } = mountStore();
+    act(() => getByTestId('item-d').focus());
+    without('d');
+    expect(document.activeElement).toBe(getByTestId('item-c'));
+    expect(getByTestId('item-c').tabIndex).toBe(0);
+  });
+
+  it('does not take focus from elsewhere on the page', () => {
+    const { getByTestId, getByText, without } = mountStore();
+    act(() => getByTestId('item-b').focus());
+    const button = getByText('elsewhere');
+    act(() => button.focus());
+    without('b');
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('keeps focus on a renamed annotation', () => {
+    const { getByTestId, store } = mountStore();
+    act(() => getByTestId('item-b').focus());
+    act(() => store.rename!('b', 'b2'));
+    expect(document.activeElement).toBe(getByTestId('item-b2'));
+  });
+
+  it('moves nothing when no annotation is left', () => {
+    const { getByTestId, without } = mountStore();
+    act(() => getByTestId('item-b').focus());
+    without('a', 'b', 'c', 'd');
+    expect(document.activeElement).toBe(document.body);
+  });
+});

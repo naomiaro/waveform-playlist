@@ -124,26 +124,44 @@ export function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter
   return null;
 }
 
+/** Where focus goes after a change of the annotations: see {@link annotationFocusAfterChange}. */
+export interface AnnotationFocusTarget {
+  /** The annotation that takes focus. */
+  id: string;
+  /** The focused annotation was removed: the target becomes the widget's Tab stop. */
+  removed: boolean;
+}
+
+const NO_RENAMES: ReadonlyMap<string, string> = new Map();
+
 /**
- * Where focus goes when the annotation that has it is removed, in both
- * editors (maintainer): the next annotation, in the order before the removal,
- * that is still there; else the nearest one before it that is still there.
- * `null` when none is left, or when `removedId` was not in `before` or is
- * still in `after`.
+ * Where focus goes in an annotation widget when the annotations change while
+ * focus is on `focusedId`, in both editors (maintainer): a renamed annotation
+ * keeps focus under its new id (`renamed`: old id to new id, as an
+ * annotation store reports it); a removed one passes it to the next
+ * annotation, in the order `before` the change, that is still there, else to
+ * the nearest one before it that is still there. `null` when focus stays:
+ * the annotation is still there, or none is left.
  */
-export function annotationIdAfterRemoval(
+export function annotationFocusAfterChange(
+  focusedId: string,
   before: readonly string[],
   after: readonly string[],
-  removedId: string
-): string | null {
+  renamed: ReadonlyMap<string, string> = NO_RENAMES
+): AnnotationFocusTarget | null {
+  const newId = renamed.get(focusedId);
+  if (newId !== undefined) return { id: newId, removed: false };
   const left = new Set(after);
-  const index = before.indexOf(removedId);
-  if (index < 0 || left.has(removedId)) return null;
-  for (let i = index + 1; i < before.length; i++) {
-    if (left.has(before[i])) return before[i];
+  if (left.has(focusedId)) return null;
+  // Others renamed in the same change are found under their new ids.
+  const order = before.map((id) => renamed.get(id) ?? id);
+  const index = before.indexOf(focusedId);
+  if (index < 0) return null;
+  for (let i = index + 1; i < order.length; i++) {
+    if (left.has(order[i])) return { id: order[i], removed: true };
   }
   for (let i = index - 1; i >= 0; i--) {
-    if (left.has(before[i])) return before[i];
+    if (left.has(order[i])) return { id: order[i], removed: true };
   }
   return null;
 }

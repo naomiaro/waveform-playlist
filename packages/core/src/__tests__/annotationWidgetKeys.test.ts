@@ -5,7 +5,7 @@ import {
   annotationIndexAfter,
   annotationBoxName,
   annotationRowKey,
-  annotationIdAfterRemoval,
+  annotationFocusAfterChange,
   DEFAULT_ANNOTATION_WIDGET_LABEL,
 } from '../annotations/widgetKeys';
 import { DEFAULT_ANNOTATION_SHORTCUTS } from '../annotations/shortcuts';
@@ -180,23 +180,40 @@ describe('DEFAULT_ANNOTATION_WIDGET_LABEL', () => {
   });
 });
 
-describe('annotationIdAfterRemoval', () => {
+describe('annotationFocusAfterChange', () => {
+  const removed = (id: string) => ({ id, removed: true });
+
   it('is the next annotation that is still there', () => {
-    expect(annotationIdAfterRemoval(['a', 'b', 'c'], ['a', 'c'], 'b')).toBe('c');
+    expect(annotationFocusAfterChange('b', ['a', 'b', 'c'], ['a', 'c'])).toEqual(removed('c'));
   });
 
   it('skips the next ones removed with it', () => {
-    expect(annotationIdAfterRemoval(['a', 'b', 'c', 'd'], ['a', 'd'], 'b')).toBe('d');
+    expect(annotationFocusAfterChange('b', ['a', 'b', 'c', 'd'], ['a', 'd'])).toEqual(removed('d'));
   });
 
   it('is the nearest before it when nothing after it is left', () => {
-    expect(annotationIdAfterRemoval(['a', 'b', 'c'], ['a', 'b'], 'c')).toBe('b');
-    expect(annotationIdAfterRemoval(['a', 'b', 'c'], ['a'], 'b')).toBe('a');
+    expect(annotationFocusAfterChange('c', ['a', 'b', 'c'], ['a', 'b'])).toEqual(removed('b'));
+    expect(annotationFocusAfterChange('b', ['a', 'b', 'c'], ['a'])).toEqual(removed('a'));
   });
 
   it('is null when none is left, or the id was not there or is still there', () => {
-    expect(annotationIdAfterRemoval(['a'], [], 'a')).toBeNull();
-    expect(annotationIdAfterRemoval(['a', 'b'], ['a', 'b'], 'x')).toBeNull();
-    expect(annotationIdAfterRemoval(['a', 'b'], ['a', 'b'], 'a')).toBeNull();
+    expect(annotationFocusAfterChange('a', ['a'], [])).toBeNull();
+    expect(annotationFocusAfterChange('x', ['a', 'b'], ['a', 'b'])).toBeNull();
+    expect(annotationFocusAfterChange('a', ['a', 'b'], ['a', 'b'])).toBeNull();
+  });
+
+  it('keeps focus on a renamed annotation, under its new id', () => {
+    const renamed = new Map([['b', 'b2']]);
+    expect(annotationFocusAfterChange('b', ['a', 'b'], ['a', 'b2'], renamed)).toEqual({
+      id: 'b2',
+      removed: false,
+    });
+  });
+
+  it('finds a neighbour renamed in the same change under its new id', () => {
+    const renamed = new Map([['c', 'c2']]);
+    expect(annotationFocusAfterChange('b', ['a', 'b', 'c'], ['a', 'c2'], renamed)).toEqual(
+      removed('c2')
+    );
   });
 });

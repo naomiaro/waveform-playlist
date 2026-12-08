@@ -118,7 +118,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   });
 
   // The lane is a listbox (#723): its keys act while one of its boxes has focus.
-  const { onKeyDown, tabStopId } = useAnnotationKeyboardControls({
+  const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
     store: annotationStore,
     activeAnnotationId,
     onActiveAnnotationChange: setActiveAnnotationId,
@@ -135,8 +135,9 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
       'aria-orientation': 'horizontal' as const,
       'aria-label': ariaLabel,
       onKeyDown,
+      onFocus,
     }),
-    [ariaLabel, onKeyDown]
+    [ariaLabel, onKeyDown, onFocus]
   );
 
   // Nothing to draw: mount no drag provider either.

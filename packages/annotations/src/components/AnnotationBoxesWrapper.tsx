@@ -32,7 +32,7 @@ export interface AnnotationBoxesWrapperProps {
   /**
    * The lane's listbox attributes and key handler (#723), spread onto the
    * element that holds the boxes: `role`, `aria-orientation`, `aria-label`,
-   * `onKeyDown`.
+   * `onKeyDown`, `onFocus`.
    */
   widgetProps?: React.HTMLAttributes<HTMLDivElement>;
 }

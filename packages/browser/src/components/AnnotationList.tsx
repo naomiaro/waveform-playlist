@@ -97,7 +97,7 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
   // The list is a grid (#723): its keys act while one of its rows has focus.
   // An end stops where the lane's edge drag stops it.
   const edgeEnd = useAnnotationEdgeEnd();
-  const { onKeyDown, tabStopId } = useAnnotationKeyboardControls({
+  const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
     store: annotationStore,
     activeAnnotationId,
     onActiveAnnotationChange: setActiveAnnotationId,
@@ -109,8 +109,8 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
     onPlay: playAnnotation,
   });
   const gridProps = useMemo(
-    () => ({ role: 'grid' as const, 'aria-label': ariaLabel, onKeyDown }),
-    [ariaLabel, onKeyDown]
+    () => ({ role: 'grid' as const, 'aria-label': ariaLabel, onKeyDown, onFocus }),
+    [ariaLabel, onKeyDown, onFocus]
   );
 
   if (annotations.length === 0) return null;

@@ -9,6 +9,7 @@ import {
 import type React from 'react';
 import {
   DEFAULT_ANNOTATION_SHORTCUTS,
+  annotationFocusAfterChange,
   annotationIndexAfter,
   annotationWidgetAction,
   changedTickBasedAnnotation,
@@ -119,7 +120,9 @@ interface UseAnnotationKeyboardControlsOptions {
 /**
  * The keys of an annotation widget (#723): a lane or a list of annotations
  * that takes focus. The hook installs no listener: give the returned
- * `onKeyDown` to the widget's element, and `tabIndex={0}` to the item whose
+ * `onKeyDown` and `onFocus` to the widget's element (with `onFocus`, focus
+ * moves to the next annotation, else the previous, when the focused one is
+ * removed, and stays on a renamed one), and `tabIndex={0}` to the item whose
  * annotation id is the returned `tabStopId` (`-1` to the others), with the
  * id in its `data-annotation-id` attribute. A key moves the selection, and
  * focus moves to the item it selects. The library's lane
@@ -150,7 +153,7 @@ interface UseAnnotationKeyboardControlsOptions {
  * @example
  * ```tsx
  * const { annotationStore, setActiveAnnotationId, playAnnotation } = usePlaybackControls();
- * const { onKeyDown, tabStopId } = useAnnotationKeyboardControls({
+ * const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
  *   store: annotationStore,
  *   activeAnnotationId,
  *   onActiveAnnotationChange: setActiveAnnotationId,
@@ -158,7 +161,7 @@ interface UseAnnotationKeyboardControlsOptions {
  *   linkEndpoints,
  *   onPlay: playAnnotation,
  * });
- * <div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown}>
+ * <div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown} onFocus={onFocus}>
  *   {annotations.map((a) => (
  *     <div key={a.id} role="option" data-annotation-id={a.id}
  *       aria-selected={a.id === activeAnnotationId}
@@ -563,6 +566,51 @@ export function useAnnotationKeyboardControls({
   // Handed out with one identity: it reads the latest handler, written in a
   // layout effect so a key pressed right after a commit sees that render. A
   // selection change then gives the widget no new prop.
+  // Focus after a change of the annotations (#723, maintainer): a renamed
+  // annotation keeps focus under its new id; when the focused one is removed,
+  // focus moves to the next still there, else the previous (core's
+  // `annotationFocusAfterChange`), and that one becomes the Tab stop. The
+  // store tells its listeners before React draws the change, while focus is
+  // still on the old item: only focus inside this widget counts, so focus
+  // elsewhere on the page is never taken. The focus itself is given after the
+  // commit that draws the target. `onFocus` tells the hook which element is
+  // its widget.
+  const widgetRef = useRef<HTMLElement | null>(null);
+  const onFocus = useCallback((event: React.FocusEvent<HTMLElement>) => {
+    widgetRef.current = event.currentTarget;
+  }, []);
+  const drawnIdsRef = useRef<readonly string[]>([]);
+  const setTabStopMemory = tabStopOwner ? tabStopOwner.setLastId : setOwnLastSelectedId;
+  const setTabStopMemoryRef = useRef(setTabStopMemory);
+  const changeFocusRef = useRef<{ widget: HTMLElement; id: string } | null>(null);
+  useLayoutEffect(() => {
+    drawnIdsRef.current = annotations.map((a) => a.id);
+    setTabStopMemoryRef.current = setTabStopMemory;
+    const request = changeFocusRef.current;
+    if (!request) return;
+    changeFocusRef.current = null;
+    focusItem(request.widget, request.id);
+  });
+  useLayoutEffect(() => {
+    if (!store) return;
+    return store.subscribe((change) => {
+      const widget = widgetRef.current;
+      const active = widget?.ownerDocument.activeElement ?? null;
+      const focusedId = widget && active ? itemIdOf(active, widget) : null;
+      if (!widget || focusedId === null) return;
+      const after = store.getAnnotations().map((a) => a.id);
+      const target = annotationFocusAfterChange(
+        focusedId,
+        drawnIdsRef.current,
+        after,
+        change?.renamed
+      );
+      if (!target) return;
+      if (target.removed) setTabStopMemoryRef.current(target.id);
+      changeFocusRef.current = { widget, id: target.id };
+    });
+  }, [store]);
+
   const handleKeyDownRef = useRef(handleKeyDown);
   useLayoutEffect(() => {
     handleKeyDownRef.current = handleKeyDown;
@@ -584,6 +632,7 @@ export function useAnnotationKeyboardControls({
     playActiveAnnotation,
     shortcuts,
     onKeyDown,
+    onFocus,
     tabStopId,
   };
 }

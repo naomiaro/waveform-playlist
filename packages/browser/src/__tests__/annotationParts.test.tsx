@@ -1370,3 +1370,18 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
     });
   }
 );
+
+describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
+  '%s: the widgets learn where focus is',
+  (kind) => {
+    it("the list's grid props carry the hook's onFocus", async () => {
+      await mount(kind, <AnnotationList />);
+      expect(typeof lastList().gridProps?.onFocus).toBe('function');
+    });
+
+    it("the lane's widget props carry the hook's onFocus", async () => {
+      await mount(kind, view(kind, <WaveformAnnotationBoxes />));
+      expect(typeof lastWrapper().widgetProps?.onFocus).toBe('function');
+    });
+  }
+);

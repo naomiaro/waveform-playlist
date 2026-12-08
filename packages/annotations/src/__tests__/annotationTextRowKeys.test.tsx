@@ -19,18 +19,23 @@ const list = (): AnnotationData[] => [
 
 afterEach(() => cleanup());
 
-function mount(store: AnnotationStore, onGridKey = vi.fn()) {
+function mount(store: AnnotationStore, onGridKey = vi.fn(), onGridFocus = vi.fn()) {
   const view = render(
     <AnnotationText
       annotations={store.getAnnotations()}
       editable
       store={store}
       tabStopId="a"
-      gridProps={{ role: 'grid', 'aria-label': 'Annotations', onKeyDown: onGridKey }}
+      gridProps={{
+        role: 'grid',
+        'aria-label': 'Annotations',
+        onKeyDown: onGridKey,
+        onFocus: onGridFocus,
+      }}
     />
   );
   const cells = () => Array.from(view.container.querySelectorAll<HTMLElement>('[role="gridcell"]'));
-  return { ...view, cells, onGridKey };
+  return { ...view, cells, onGridKey, onGridFocus };
 }
 
 describe('AnnotationText row keys', () => {
@@ -110,5 +115,13 @@ describe('AnnotationText row keys', () => {
     act(() => cell.focus());
     fireEvent.keyDown(cell, { key: 'ArrowDown' });
     expect(onGridKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives every focus inside the list to the grid's onFocus, a field's too", () => {
+    const { cells, getByText, onGridFocus } = mount(createAnnotationStore(list()));
+    act(() => cells()[1].focus());
+    expect(onGridFocus).toHaveBeenCalledTimes(1);
+    act(() => getByText('first').focus());
+    expect(onGridFocus).toHaveBeenCalledTimes(2);
   });
 });

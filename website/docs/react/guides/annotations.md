@@ -600,6 +600,7 @@ import { useAnnotationKeyboardControls } from '@waveform-playlist/browser';
 
 const {
   onKeyDown, // (event) => void: the widget's key handler; keeps its identity
+  onFocus, // (event) => void: for the same element; focus moves on when the focused annotation is removed
   tabStopId, // string | null: the annotation whose item takes tabIndex 0
   moveStartBoundary, // (delta: number) => void
   moveEndBoundary, // (delta: number) => void
@@ -629,7 +630,7 @@ const {
 
 ```tsx
 // annotations: useAnnotations().annotations
-<div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown}>
+<div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown} onFocus={onFocus}>
   {annotations.map((a) => (
     <div
       key={a.id}

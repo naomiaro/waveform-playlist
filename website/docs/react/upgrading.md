@@ -987,7 +987,7 @@ The first command finds the apps whose users moved edges with the keys of `<Keyb
 
 **Packages:** `@waveform-playlist/browser`.
 
-The hook listened on the window. Now it is the key handler of a widget: it returns `onKeyDown` (one identity for the hook's life), to give to the element that holds the items, and `tabStopId`, the annotation whose item takes `tabIndex={0}` (`-1` for the others); each item carries its id in `data-annotation-id`, and a navigation key moves focus to the item it selects. The options change:
+The hook listened on the window. Now it is the key handler of a widget: it returns `onKeyDown` (one identity for the hook's life) and `onFocus`, to give to the element that holds the items (with `onFocus`, focus moves to the next annotation, else the previous, when the focused one is removed), and `tabStopId`, the annotation whose item takes `tabIndex={0}` (`-1` for the others); each item carries its id in `data-annotation-id`, and a navigation key moves focus to the item it selects. The options change:
 
 | Before                                                                         | After                                                                                              |
 | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
@@ -1029,7 +1029,7 @@ const { annotationStore, setActiveAnnotationId, playAnnotation } = usePlaybackCo
 const { annotations } = useAnnotations();
 const { editable, linkEndpoints, shortcuts } = useAnnotationOptions();
 const { activeAnnotationId } = useActiveAnnotation();
-const { onKeyDown, tabStopId } = useAnnotationKeyboardControls({
+const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
   store: annotationStore,
   activeAnnotationId,
   onActiveAnnotationChange: setActiveAnnotationId,
@@ -1040,7 +1040,7 @@ const { onKeyDown, tabStopId } = useAnnotationKeyboardControls({
   onPlay: playAnnotation,
 });
 return (
-  <div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown}>
+  <div role="listbox" aria-label="Annotations" onKeyDown={onKeyDown} onFocus={onFocus}>
     {annotations.map((a) => (
       <div
         key={a.id}

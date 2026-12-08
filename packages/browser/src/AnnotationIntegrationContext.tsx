@@ -32,7 +32,9 @@ export interface AnnotationTextIntegrationProps {
   renderAnnotationItem?: (props: RenderAnnotationItemProps) => React.ReactNode;
   /**
    * The list is a grid (#723): put these on the element that holds the rows;
-   * its `onKeyDown` gets the keys pressed on a row (not in a row's field).
+   * its `onKeyDown` gets the keys pressed on a row (not in a row's field),
+   * and its `onFocus` every focus inside the list (it moves focus on when the
+   * focused annotation is removed).
    * Each row is a `row` holding one `gridcell`, the element that takes focus,
    * with `aria-selected` and `data-annotation-id`.
    */
@@ -40,6 +42,7 @@ export interface AnnotationTextIntegrationProps {
     role: 'grid';
     'aria-label': string;
     onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+    onFocus: (event: React.FocusEvent<HTMLElement>) => void;
   };
   /** The annotation whose row is the list's Tab stop (`tabIndex` 0; the others -1). */
   tabStopId?: string | null;
@@ -75,13 +78,15 @@ export interface AnnotationBoxIntegrationProps {
 
 /**
  * What makes the lane a listbox (#723). Spread it onto the element that
- * holds the boxes; its `onKeyDown` handles the lane's keys.
+ * holds the boxes; its `onKeyDown` handles the lane's keys, and its
+ * `onFocus` moves focus on when the focused annotation is removed.
  */
 export interface AnnotationLaneWidgetProps {
   role: 'listbox';
   'aria-orientation': 'horizontal';
   'aria-label': string;
   onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+  onFocus: (event: React.FocusEvent<HTMLElement>) => void;
 }
 
 /**
