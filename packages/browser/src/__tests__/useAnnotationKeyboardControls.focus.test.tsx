@@ -610,4 +610,19 @@ describe('useAnnotationKeyboardControls: a widget mounted after the provider', (
     act(() => emit(withoutB, [['c2', 'c']]));
     expect(view.getByTestId('item-c').tabIndex).toBe(0);
   });
+
+  it('a notification without renames also ends the record of a write', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<LateHost store={store} shown={false} />);
+    view.rerender(<LateHost store={store} shown />);
+    act(() => view.getByTestId('item-b').focus());
+    const withoutB = ANNOTATIONS.filter((x) => x.id !== 'b');
+    act(() => emit(withoutB));
+    act(() => view.getByText('elsewhere').focus());
+    act(() => emit(withoutB.map((x) => (x.id === 'c' ? { ...x, id: 'c2' } : x))));
+    act(() => hostSelect('c2'));
+    act(() => hostSelect(null));
+    act(() => emit(withoutB, [['c2', 'c']]));
+    expect(view.getByTestId('item-c').tabIndex).toBe(0);
+  });
 });
