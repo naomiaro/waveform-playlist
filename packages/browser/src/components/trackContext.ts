@@ -24,7 +24,7 @@ export interface TrackContextValue {
 
   /**
    * The track's name, or the untitled word (`<WaveformTrackControls untitledTrack>`,
-   * default `Untitled`) when its name is empty. Shown and spoken by the
+   * default `Untitled`) when its name is empty or only whitespace. Shown and spoken by the
    * built-in pieces.
    */
   name: string;

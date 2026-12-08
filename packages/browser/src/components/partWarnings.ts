@@ -15,7 +15,11 @@
  */
 const warned = new Set<string>();
 
-export function warnOnce(message: string): void {
+/**
+ * `key` names what is warned about when the message carries a detail that
+ * changes from call to call (the error a function threw): one warning per key.
+ */
+export function warnOnce(message: string, key: string = message): void {
   // Each caller tests this too, so a bundler drops its message; this one keeps a
   // caller that does not out of production builds.
   try {
@@ -24,8 +28,8 @@ export function warnOnce(message: string): void {
     // No `process` (no bundler): a production page.
     return;
   }
-  if (warned.has(message)) return;
-  warned.add(message);
+  if (warned.has(key)) return;
+  warned.add(key);
   console.warn('[waveform-playlist] ' + message);
 }
 

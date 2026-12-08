@@ -189,15 +189,19 @@ describe('resolveTrackControlStrings', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('a button name function that returns an empty string gives the default, with no warning (#1109)', () => {
+  it('a function that returns an empty or blank text gives the default, with no warning (#1109)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const r = resolveTrackControlStrings(
       {
         removeTrack: () => '',
-        moveTrackUp: () => '',
+        moveTrackUp: () => '  ',
         moveTrackDown: () => '',
-        dragToReorder: () => '',
-        formatPanText: () => '',
+        dragToReorder: () => '\t',
+        formatVolume: () => '',
+        formatPan: () => ' ',
+        formatVolumeText: () => '',
+        formatPanText: () => '  ',
+        muteLabel: () => '   ',
       },
       target()
     );
@@ -205,8 +209,12 @@ describe('resolveTrackControlStrings', () => {
     expect(r.moveTrackUp('Kick')).toBe('Move track up Kick');
     expect(r.moveTrackDown('Kick')).toBe('Move track down Kick');
     expect(r.dragToReorder('Kick')).toBe('Drag to reorder track Kick');
-    // A value format keeps an empty string: it is the app's text.
-    expect(r.formatPanText(0)).toBe('');
+    expect(r.formatVolume(0.75)).toBe('75%');
+    expect(r.formatPan(-0.3)).toBe('L30');
+    expect(r.formatVolumeText(0.75)).toBe('75%');
+    expect(r.formatPanText(0)).toBe('Centre');
+    // A label falls back to '', which the spoken-name order reads as not supplied.
+    expect(r.muteLabel!('Kick')).toBe('');
     expect(warn).not.toHaveBeenCalled();
   });
 

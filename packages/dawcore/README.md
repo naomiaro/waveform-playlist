@@ -1126,16 +1126,16 @@ grep -rnE --exclude-dir=node_modules '<daw-(editor|player)|waveHeight|wave-heigh
 <daw-editor id="editor" wave-height="128"></daw-editor>
 ```
 
-### `<daw-time-display>` is a `timer`, and an empty name for a track button gives its default (#1109)
+### `<daw-time-display>` is a `timer`; an empty or blank text from the app, and a track name of only whitespace, give the default (#1109)
 
 The readout's `<span>` has `role="timer"` (it was `role="status"` with `aria-live="off"`), as the React editor's `AudioPosition`: a timer is not live, so the time is still read when asked for and not at every frame. Its name is still `Playback time`.
 
-A `trackControlStrings.removeTrack`, `moveTrackUp`, `moveTrackDown` or `dragToReorder` function that returns `''` gave the button an empty name; it now gives the English default, as the React editor's pieces do. The English texts of the track controls are `@waveform-playlist/core`'s `DEFAULT_TRACK_CONTROL_TEXT`, which the React editor speaks too.
+A text function that returns an empty string or one of only whitespace now gives its English default, with no warning, as the React editor's pieces do: every function of `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` and the four formatters; a label function such as `muteLabel` goes on to the next step of the spoken-name order) and a slider's own `formatValue` and `formatValueText`. Before, the text was used as given: a button with an empty name, an empty readout, an empty `aria-valuetext`. A track whose name is only whitespace is shown and spoken as `untitledTrack` (it was drawn blank: `Mute,    `), in the strip, the linked elements and the clip header. The English texts of the track controls are `@waveform-playlist/core`'s `DEFAULT_TRACK_CONTROL_TEXT`, which the React editor speaks too.
 
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "getByRole\\(['\"]status|role=\"?status|removeTrack|moveTrackUp|moveTrackDown|dragToReorder" .
+grep -rnE --exclude-dir=node_modules "getByRole\\(['\"]status|role=\"?status|trackControlStrings|formatValue" .
 ```
 
 **Replace with:** a test that found the readout by its role finds the timer:
@@ -1150,7 +1150,7 @@ page.getByRole('timer', { name: 'Playback time' });
 
 ### The volume and pan sliders are drawn in forced colours (#1149)
 
-In forced colours (a high-contrast theme) the track and the thumb of `<daw-volume-slider>` and `<daw-pan-slider>` were painted in the page colour, so the sliders could not be seen. They now draw the track in `GrayText` and the thumb in `CanvasText` with a `Canvas` ring (`@waveform-playlist/core`'s `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), as the React editor's sliders do. Nothing to change in a page.
+In forced colours (a high-contrast theme) the track and the thumb of `<daw-volume-slider>` and `<daw-pan-slider>` were painted in the page colour, so the sliders could not be seen. They now draw the track in `GrayText` and the thumb in `CanvasText` with a `Canvas` ring (`@waveform-playlist/core`'s `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the focused thumb's ring in `Highlight`, as the React editor's sliders do. Nothing to change in a page.
 
 ### From 0.0.38 to 0.0.39
 

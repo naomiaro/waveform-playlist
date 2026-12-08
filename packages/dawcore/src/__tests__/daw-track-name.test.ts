@@ -105,6 +105,13 @@ describe.each(MODES)('<daw-track-name> linked by %s', (mode) => {
     expect(shown(el)).toBe('Sans titre');
   });
 
+  it('draws untitledTrack for a name of only whitespace, as the React editor does (#1109)', async () => {
+    const editor = await kickEditor();
+    editor.updateTrack(kickId(editor), { name: '   ' });
+    const el = await name(editor);
+    expect(shown(el)).toBe('Untitled');
+  });
+
   it('draws nothing and is :state(unlinked) when unlinked', async () => {
     await kickEditor();
     const el = await place(button('daw-track-name', mode === 'for' ? { for: 'nope' } : {}));

@@ -828,15 +828,15 @@ Every track's controls had the same names, so a screen reader's list of controls
 | `<TrackReorderGrip />` | `Move track up`, `Drag to reorder track`, `Move track down` | `Move track up Vocals`, `Drag to reorder track Vocals`, `Move track down Vocals` | |
 | `<AudioPosition />` | `Audio position` on an element with no role | the same name on a `timer` (`role="timer"`, not live) | |
 
-Every word can be supplied by the app: `children` (the visible word) and `label` on the two buttons, `label` and `formatValueText` on the sliders, `label` on `<TrackRemoveButton>`, `moveUpLabel`, `moveDownLabel` and `dragLabel` on `<TrackReorderGrip />`, and `aria-label` on `<AudioPosition />` (see [Track Controls](/docs/react/api/components#track-controls)). In ui-components, `ReorderRail` takes `moveUpLabel`, `moveDownLabel` and `gripLabel`, and `CloseButton` takes `aria-label` (`title` defaults to it), all with the old English words as defaults.
+Every word can be supplied by the app: `children` (the visible word) and `label` on the two buttons, `label` and `formatValueText` on the sliders, `label` on `<TrackRemoveButton>`, `moveUpLabel`, `moveDownLabel` and `dragLabel` on `<TrackReorderGrip />`, and `aria-label` on `<AudioPosition />` (see [Track Controls](/docs/react/api/components#track-controls)). In ui-components, `ReorderRail` takes `moveUpLabel`, `moveDownLabel` and `gripLabel`, and `CloseButton` takes `aria-label` (its default is the `title` when one is given, as the name was before, else `Remove track`; the `title` defaults to the name), all with the old English words as defaults.
 
 **Find:** tests and selectors that name a control by its old, exact name:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "(name|aria-label|title)[:=] ?['\"](Mute|Solo|Volume|Pan|Remove track|Move track (up|down)|Drag to reorder track)['\"]" .
+grep -rnE --exclude-dir=node_modules "(name|aria-label|title)[:=] ?['\"](Mute|Solo|Volume|Pan|Remove track|Move track (up|down)|Drag to reorder track)['\"]|(AccessibleName|ByLabelText|ByTitle)\\(['\"](Mute|Solo|Volume|Pan|Remove track|Move track (up|down)|Drag to reorder track)['\"]" .
 ```
 
-A Testing Library or Playwright query without `exact` matches a part of the name and keeps working; `exact: true`, an `[aria-label="Volume"]` selector and a `toHaveAccessibleName('Mute')` do not.
+Testing Library compares the whole name by default, so `getByRole('button', { name: 'Mute' })`, `getByLabelText('Volume')` and `getByTitle('Remove track')` stop matching, as do `toHaveAccessibleName('Mute')` and an `[aria-label="Volume"]` selector. A Playwright `getByRole` without `exact` matches a part of the name and keeps working; with `exact: true` it does not.
 
 **Replace with:** the name with the track, or a pattern for the start of it:
 
@@ -850,11 +850,20 @@ page.getByRole('slider', { name: 'Volume, Vocals', exact: true });
 document.querySelector('input[aria-label^="Volume, "]');
 ```
 
+```ts
+// Before (Testing Library)
+screen.getByRole('button', { name: 'Mute' });
+
+// After
+screen.getByRole('button', { name: 'Mute, Vocals' });
+screen.getAllByRole('button', { name: /^Mute, / });
+```
+
 ## A track with an empty name is `Untitled`, not `Track N`
 
 **Packages:** `@waveform-playlist/browser` (`useTrack().name`, `<TrackName />` and the names of the pieces).
 
-A track whose name is empty was shown as `Track N`, N its position from 1, a name that changed when the track moved. It is now `Untitled`, as in `<daw-editor>`, and the pieces speak it (`Mute, Untitled`). `<WaveformTrackControls untitledTrack>` gives the word for another language. A track named in its config is not affected.
+A track whose name is empty was shown as `Track N`, N its position from 1, a name that changed when the track moved, and one of only spaces was shown blank. Both are now `Untitled`, as in `<daw-editor>`, and the pieces speak it (`Mute, Untitled`). `<WaveformTrackControls untitledTrack>` gives the word for another language. A track named in its config is not affected.
 
 **Find:**
 
@@ -3067,7 +3076,7 @@ function MyTrackPanel() {
 </WaveformTrackControls>
 ```
 
-`useTrack()` always returns a value: `name` is "Track N" (N is the position, from 1) for a track without a name. While a track's audio is still loading, its panel is drawn and works: the values are the arrangement's mix for the track and a value set then is kept, so a panel needs no loading case (the `if (!state) return null` of the "Before" goes). While a take is recorded onto the track, `isRecording` is true: the built-in mute button is unavailable then (`aria-disabled="true"`), and a mute control of your own can do the same. The props a panel took from the closure of `renderTrackControls` (a callback, a manager object) are props of the element among the children now; keep them stable (see the behaviour table).
+`useTrack()` always returns a value: `name` is "Track N" (N is the position, from 1) for a track without a name (from the next major `Untitled`: see [A track with an empty name is `Untitled`, not `Track N`](#a-track-with-an-empty-name-is-untitled-not-track-n)). While a track's audio is still loading, its panel is drawn and works: the values are the arrangement's mix for the track and a value set then is kept, so a panel needs no loading case (the `if (!state) return null` of the "Before" goes). While a take is recorded onto the track, `isRecording` is true: the built-in mute button is unavailable then (`aria-disabled="true"`), and a mute control of your own can do the same. The props a panel took from the closure of `renderTrackControls` (a callback, a manager object) are props of the element among the children now; keep them stable (see the behaviour table).
 
 Where the panel was the default one rebuilt by hand with one change, compose it from the pieces:
 

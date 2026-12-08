@@ -1982,9 +1982,8 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 **`<daw-time-display>`:**
 
-- `role="status"`
+- `role="timer"` — not live: not announced every frame; screen reader users query on demand (the React editor's `AudioPosition` is the same)
 - `aria-label="Playback time"`
-- `aria-live="off"` — not announced every frame; screen reader users query on demand
 
 **`<daw-vu-meter>`:**
 

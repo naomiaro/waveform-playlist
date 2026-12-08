@@ -13,6 +13,8 @@ import {
   createMixerGesture,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  callTextFunction,
+  readableText,
 } from '@waveform-playlist/core';
 import type { MixerGesture } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
@@ -145,6 +147,13 @@ export abstract class TrackSliderElement extends TrackControlElement {
         border: 2px solid Canvas;
         box-shadow: none;
       }
+      /* The focused thumb's ring is Highlight, as in the React editor. */
+      input[type='range']:focus::-webkit-slider-thumb {
+        border-color: Highlight;
+      }
+      input[type='range']:focus::-moz-range-thumb {
+        border-color: Highlight;
+      }
     }
   `;
 
@@ -202,7 +211,8 @@ export abstract class TrackSliderElement extends TrackControlElement {
   /**
    * An app formatter, guarded: not a function, a throw or a non-string
    * gives the English default, warned once per value set (a render never
-   * breaks).
+   * breaks); an empty or blank text gives it too, with no warning (core's
+   * `callTextFunction` and `readableText`, as the React editor's sliders).
    */
   private _format(name: string, fn: unknown, value: number, fallback: Formatter): string {
     const warn = (detail: string) => {
@@ -214,14 +224,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
       warn('is not a function');
       return fallback(value);
     }
-    try {
-      const out = fn(value);
-      if (typeof out === 'string') return out;
-      warn('returned ' + typeof out + ', not a string');
-    } catch (err) {
-      warn('threw (' + String(err) + ')');
-    }
-    return fallback(value);
+    return readableText(callTextFunction(fn as Formatter, value, warn)) ?? fallback(value);
   }
 
   private _problem(name: string, detail: string): string {

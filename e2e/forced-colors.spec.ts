@@ -13,7 +13,7 @@
  * colours are resolved in the page (a probe element per system colour), so
  * the test holds in either palette.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 const REACT_TAGS = { tag: ['@react', '@accessibility'] };
 const WEBCOMPONENTS_TAGS = { tag: ['@webcomponents', '@accessibility'] };
@@ -334,5 +334,95 @@ test.describe('Forced colours: dawcore sliders', WEBCOMPONENTS_TAGS, () => {
         expect(thumb, `${tag} thumb`).toBeGreaterThan(MIN_SLIDER_PIXELS);
       }
     });
+  }
+});
+
+/**
+ * The focused thumb's ring is Highlight in forced colours, in both editors
+ * (#1109 review). Chromium paints Highlight at an alpha below 1 in its
+ * emulation, so the ring's colour depends on what is under it: the thumb's
+ * CanvasText. The colour to count is read from a reference element painted
+ * the same way (a Highlight border over a CanvasText background); the
+ * unfocused slider has none of it.
+ */
+async function ringColour(page: Page): Promise<string> {
+  await page.evaluate(() => {
+    const el = document.createElement('div');
+    el.id = 'ring-colour-reference';
+    el.style.cssText =
+      'position:fixed;left:0;top:0;width:20px;height:20px;box-sizing:border-box;' +
+      'forced-color-adjust:none;background:CanvasText;border:8px solid Highlight;' +
+      'z-index:2147483647';
+    document.body.append(el);
+  });
+  const png = await page.screenshot({ clip: { x: 2, y: 2, width: 1, height: 1 } });
+  await page.evaluate(() => document.getElementById('ring-colour-reference')?.remove());
+  return page.evaluate(
+    async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      return `${r},${g},${b}`;
+    },
+    `data:image/png;base64,${png.toString('base64')}`
+  );
+}
+
+/** Enough pixels of the ring's colour to be a ring (about 40 are drawn around a 12 px thumb). */
+const MIN_RING_PIXELS = 20;
+
+async function expectFocusRing(page: Page, slider: Locator, what: string) {
+  const highlight = await ringColour(page);
+  const box = (await slider.boundingBox())!;
+  const [before] = await sliderPixels(page, box, [highlight]);
+  await slider.focus();
+  await expect
+    .poll(async () => (await sliderPixels(page, box, [highlight]))[0], { message: what })
+    .toBeGreaterThan(before + MIN_RING_PIXELS);
+}
+
+test.describe('Forced colours: focused slider thumbs', () => {
+  for (const scheme of SCHEMES) {
+    test(
+      `React: the track sliders and the master volume ring the focused thumb in Highlight, ${scheme} palette`,
+      REACT_TAGS,
+      async ({ page, baseURL }) => {
+        await forcedPage(page, scheme);
+        await page.goto(`${baseURL}/examples/beats-and-bars`);
+        await expect(page.locator('[data-waveform-state="ready"]')).toBeVisible({
+          timeout: 60_000,
+        });
+        await expectFocusRing(
+          page,
+          page.getByRole('slider', { name: /^Volume, / }).first(),
+          'track volume'
+        );
+        await expectFocusRing(
+          page,
+          page.getByRole('slider', { name: 'Master Volume' }),
+          'master volume'
+        );
+      }
+    );
+
+    test(
+      `dawcore: <daw-volume-slider> rings the focused thumb in Highlight, ${scheme} palette`,
+      WEBCOMPONENTS_TAGS,
+      async ({ page }) => {
+        await forcedPage(page, scheme);
+        await openDawcore(page, 'mixer.html');
+        await expectFocusRing(
+          page,
+          page.locator('daw-volume-slider').first().locator('input'),
+          'daw-volume-slider'
+        );
+      }
+    );
   }
 });

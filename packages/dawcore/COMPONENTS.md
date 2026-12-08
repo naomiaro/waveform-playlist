@@ -462,21 +462,21 @@ A readout formatter given without its text formatter, on the element or in the s
 4. the word the app gave in `trackControlStrings` and the track's name: `{ mute: 'Stumm' }` alone speaks `Stumm, Vocals`;
 5. English: `Mute, Vocals`, `Solo, Vocals`, `Volume, Vocals`, `Pan, Vocals` (never `M, Vocals`).
 
-A track with an empty name is named with the `untitledTrack` word (`Mute, Untitled`; a label function is called with it). With no track (unlinked, or linked to a track that was removed) each is the word alone, and no label function is called. `label` is a fixed string: rewrite it when the track is renamed. Mute's and Solo's `title` (tooltip) is the spoken name, for sighted users of a one-letter button; Chromium also exposes it as the button's description, the same words as its name (accessibility tree, 2026-11-29).
+A track whose name is empty or only whitespace is named with the `untitledTrack` word (`Mute, Untitled`; a label function is called with it). With no track (unlinked, or linked to a track that was removed) each is the word alone, and no label function is called. `label` is a fixed string: rewrite it when the track is renamed. Mute's and Solo's `title` (tooltip) is the spoken name, for sighted users of a one-letter button; Chromium also exposes it as the button's description, the same words as its name (accessibility tree, 2026-11-29).
 
 **`editor.trackControlStrings`** (`DawTrackControlStrings`; English for each key left out):
 
-| Key | Type | English |
-| --- | --- | --- |
-| `volume`, `pan` | `string` | `Volume`, `Pan` |
-| `mute`, `solo` | `string` | `M`, `S` |
-| `muteLabel`, `soloLabel`, `volumeLabel`, `panLabel` | `(trackName) => string`, optional | none: the spoken-name order above |
-| `formatVolume`, `formatPan` | `(value) => string` | `100%`; `C` / `L30` / `R30` |
-| `formatVolumeText`, `formatPanText` | `(value) => string` | `100%`; `Centre` / `Left 30` / `Right 30` |
-| `untitledTrack` | `string` | `Untitled`: shown and spoken for a track with an empty name |
-| `removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` | `(trackName) => string` | `Remove track <name>`, `Move track up <name>`, `Move track down <name>`, `Drag to reorder track <name>` |
+| Key                                                            | Type                              | English                                                                                                 |
+| -------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `volume`, `pan`                                                | `string`                          | `Volume`, `Pan`                                                                                         |
+| `mute`, `solo`                                                 | `string`                          | `M`, `S`                                                                                                |
+| `muteLabel`, `soloLabel`, `volumeLabel`, `panLabel`            | `(trackName) => string`, optional | none: the spoken-name order above                                                                       |
+| `formatVolume`, `formatPan`                                    | `(value) => string`               | `100%`; `C` / `L30` / `R30`                                                                             |
+| `formatVolumeText`, `formatPanText`                            | `(value) => string`               | `100%`; `Centre` / `Left 30` / `Right 30`                                                               |
+| `untitledTrack`                                                | `string`                          | `Untitled`: shown and spoken for a track whose name is empty or only whitespace                         |
+| `removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` | `(trackName) => string`           | `Remove track <name>`, `Move track up <name>`, `Move track down <name>`, `Drag to reorder track <name>` |
 
-A function that throws or returns no string falls back to its English default, with one warning for that function (a label function goes on to step 4). `removeTrack`, `moveTrackUp`, `moveTrackDown` and `dragToReorder` returning an empty string give their default too, with no warning: a button needs a name. The same holds for an element's `formatValue` and `formatValueText`, and for a value there that is not a function (a falsy value counts as unset). A word that is empty or only spaces counts as not given. A track declared, added or renamed (`updateTrack`, `trackEl.name`) with no name stores an empty name (`trackEl.name` and `editor.tracks[i].name` read `''`); a name that is not a string (`0`, `false`) is stored as `''` too (`editor.tracks[i].name` reads `''`). The elements and the clip header show `untitledTrack` for it. Warnings and error messages, which are for developers, keep the English `Untitled`.
+A function that throws or returns no string falls back to its English default, with one warning for that function (a label function goes on to step 4). A function that returns an empty string or one of only whitespace gives its default too, with no warning (a label function goes on to step 4), as the React editor's pieces do: a button needs a name, and a blank value is read as nothing. The same holds for an element's `formatValue` and `formatValueText` (one warning per function given for a throw, a value that is not a string, or a value there that is not a function; a falsy value counts as unset). A word that is empty or only spaces counts as not given. A track declared, added or renamed (`updateTrack`, `trackEl.name`) with no name stores an empty name (`trackEl.name` and `editor.tracks[i].name` read `''`); a name that is not a string (`0`, `false`) is stored as `''` too (`editor.tracks[i].name` reads `''`). The elements and the clip header show `untitledTrack` for it. Warnings and error messages, which are for developers, keep the English `Untitled`.
 
 **Attributes and properties** (each element):
 

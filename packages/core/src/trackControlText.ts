@@ -70,6 +70,24 @@ export const DEFAULT_TRACK_CONTROL_TEXT: TrackControlText = Object.freeze({
 });
 
 /**
+ * A text an app gave, or `undefined` when it gives nothing to read: empty, or
+ * only whitespace, which a screen reader skips as a name (a blank
+ * `aria-label` falls back to the element's content). The caller uses its
+ * default instead, as both editors do for every text of the track controls.
+ */
+export function readableText(text: string | undefined): string | undefined {
+  return text !== undefined && text.trim() !== '' ? text : undefined;
+}
+
+/**
+ * The name drawn and spoken for a track: its name, or `untitled` when the
+ * name is empty or only whitespace (or, from plain JavaScript, not a string).
+ */
+export function shownTrackName(name: unknown, untitled: string): string {
+  return (typeof name === 'string' ? readableText(name) : undefined) ?? untitled;
+}
+
+/**
  * The spoken name of a mix control: its word, then the track's name
  * (`Mute, Vocals`); the word alone when `trackName` is empty (a control
  * linked to no track). Pass the untitled word for a track with an empty name.

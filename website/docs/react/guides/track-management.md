@@ -97,7 +97,7 @@ import { ButtonGroup, Controls, Header } from '@waveform-playlist/ui-components'
 
 | Piece | Draws |
 | --- | --- |
-| `<TrackName />` | the track's name on one line; `Untitled` for a track whose name is empty (`<WaveformTrackControls untitledTrack>`) |
+| `<TrackName />` | the track's name on one line; `Untitled` for a track whose name is empty or only whitespace (`<WaveformTrackControls untitledTrack>`) |
 | `<TrackMuteButton />`, `<TrackSoloButton />` | the two toggle buttons |
 | `<TrackVolumeSlider />` | the volume, 0 to 1 |
 | `<TrackPanSlider />` | the pan, -1 (left) to 1 (right) |
@@ -127,6 +127,7 @@ A component among the children reads its track with `useTrack()`: the id, the na
 import { useEffect, useRef, useState } from 'react';
 import { WaveformTrackControls, useTrack } from '@waveform-playlist/browser';
 import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
+import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 
 const text = DEFAULT_TRACK_CONTROL_TEXT;
 
@@ -156,12 +157,11 @@ function CustomTrackControls() {
           during a take, and unavailable: a click would set the track's own
           mute from the take's mute. */}
       <button
+        ref={stopUnavailableClicks}
         aria-pressed={muted}
         aria-label={`Mute, ${name}`}
         aria-disabled={isRecording || undefined}
-        onClick={() => {
-          if (!isRecording) setMuted(!muted);
-        }}
+        onClick={() => setMuted(!muted)}
       >
         Mute
       </button>
@@ -203,7 +203,7 @@ Five things to know:
 
 - **Size.** Each track has a slot in the column: as wide as the column (the `width` of the part) and as tall as the track's row, with `overflow: hidden`, so a panel taller than the row is cut off. A mono track's row is `waveHeight` tall (80 px by default), plus the clip header's height when the view has `<WaveformClipHeaders />`; the panel above has four lines of controls and does not fit in that, so set a larger `waveHeight` with `<WaveformViewOptions>` (128, say) or lay the controls out in fewer lines. Fill the slot with `height: 100%`. Do not compute the row height yourself: it depends on the number of channels (also of a take being recorded) and on the clip headers.
 - **Selection.** A click anywhere in a slot selects the track, in your own panel too. A control of yours that must not select calls `event.stopPropagation()` in its click handler. `useTrack().isSelected` says whether the track is the selected one.
-- **Loading and recording.** The values are the arrangement's mix, also while the track's audio loads, and the actions work then: there is nothing to disable for loading (`isLoading` is removed). While a take is recorded onto the track, `useTrack().isRecording` is true: the take plays the track muted and `muted` is true, while its own mute is left as it is. A mute button that toggles from `muted` would set the track's own mute from the take's mute, so make it unavailable then (`aria-disabled="true"`, which keeps focus, and a click that does nothing).
+- **Loading and recording.** The values are the arrangement's mix, also while the track's audio loads, and the actions work then: there is nothing to disable for loading (`isLoading` is removed). While a take is recorded onto the track, `useTrack().isRecording` is true: the take plays the track muted and `muted` is true, while its own mute is left as it is. A mute button that toggles from `muted` would set the track's own mute from the take's mute, so make it unavailable then: `aria-disabled="true"`, which keeps focus, with ui-components' `stopUnavailableClicks` as its `ref`, which stops the click before React sees it (a click handler that only returns early still lets the click reach the slot, which selects the track).
 - **Undo.** Each mixer action is an undo step. A slider passes one `gesture` id per drag, as above, or every move is a step of its own; see [Undo of Mixer Moves](#undo-of-mixer-moves).
 - **Where it works.** `useTrack()` and the pieces work only among the children of `<WaveformTrackControls>`. Anywhere else they throw. For a mixer elsewhere on the page see [Mixer State Outside the Panel](#mixer-state-outside-the-panel).
 
@@ -244,10 +244,19 @@ import {
   useMixer,
   useTimeline,
 } from '@waveform-playlist/browser';
-import { createMixerGesture } from '@waveform-playlist/core';
+import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 
-// A component per slider, so that each has its own gesture.
-function VolumeSlider({ trackId, volume }: { trackId: string; volume: number }) {
+// A component per slider, so that each has its own gesture. The name says
+// which track; the spoken value is a percentage.
+function VolumeSlider({
+  trackId,
+  trackName,
+  volume,
+}: {
+  trackId: string;
+  trackName: string;
+  volume: number;
+}) {
   const { setTrackVolume } = useEditorControls();
   const [gesture] = useState(createMixerGesture);
   const ref = useRef<HTMLInputElement>(null);
@@ -263,7 +272,8 @@ function VolumeSlider({ trackId, volume }: { trackId: string; volume: number }) 
       max="1"
       step="0.01"
       value={volume}
-      aria-label="Volume"
+      aria-label={`Volume, ${trackName}`}
+      aria-valuetext={DEFAULT_TRACK_CONTROL_TEXT.formatVolumeText(volume)}
       onChange={(e) => setTrackVolume(trackId, parseFloat(e.target.value), { gesture: gesture.id })}
     />
   );
@@ -282,10 +292,14 @@ function MixerStrip() {
         return (
           <div key={track.id}>
             <span>{state.name}</span>
-            <button onClick={() => setTrackMute(track.id, !state.muted)}>
-              {state.muted ? 'Unmute' : 'Mute'}
+            <button
+              aria-pressed={state.muted}
+              aria-label={`Mute, ${state.name}`}
+              onClick={() => setTrackMute(track.id, !state.muted)}
+            >
+              Mute
             </button>
-            <VolumeSlider trackId={track.id} volume={state.volume} />
+            <VolumeSlider trackId={track.id} trackName={state.name} volume={state.volume} />
           </div>
         );
       })}

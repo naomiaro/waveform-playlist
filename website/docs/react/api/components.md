@@ -187,7 +187,7 @@ The strip exists when a root has a `WaveformTimescale` or a `WaveformLoopRegion`
 |------|------|---------|-------------|
 | `width` | `number` | `200` | Width of the controls column in pixels. The root reads it from the element, so it must be on the part itself |
 | `children` | `ReactNode` | `<DefaultTrackControls />` | The control panel of ONE track. The part renders it once per track, each copy inside that track's context, which `useTrack()` and the [pieces](#track-controls) read |
-| `untitledTrack` | `string` | `'Untitled'` | The name shown and spoken for a track whose name is empty, by every piece (`useTrack().name`): `Untitled`, `Mute, Untitled`. An empty word, or one of only spaces, keeps the default |
+| `untitledTrack` | `string` | `'Untitled'` | The name shown and spoken for a track whose name is empty or only whitespace, by every piece (`useTrack().name`): `Untitled`, `Mute, Untitled`. An empty word, or one of only spaces, keeps the default |
 
 ```tsx
 <WaveformTrackControls width={180}>
@@ -728,7 +728,7 @@ import {
 } from '@waveform-playlist/browser';
 ```
 
-Each control is named with its track, after the word it shows: `Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`, so a screen reader's list of controls and a voice-control command ("click Mute") tell the tracks apart; the sliders speak their value (`75%`, `Left 30`, `Centre`). A track with an empty name is `Untitled` (`<WaveformTrackControls untitledTrack>`). Every word can be supplied by the app: the visible word is `children`, a spoken name built from the track's name is a `label` function, a spoken value a `formatValueText` function. A function that throws or returns no string falls back to the English default, with one warning in development; a name function that returns an empty string does too, with no warning. The English defaults are core's `DEFAULT_TRACK_CONTROL_TEXT`, which dawcore's track controls speak too.
+Each control is named with its track, after the word it shows: `Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`, so a screen reader's list of controls and a voice-control command ("click Mute") tell the tracks apart; the sliders speak their value (`75%`, `Left 30`, `Centre`). A track whose name is empty or only whitespace is `Untitled` (`<WaveformTrackControls untitledTrack>`). Every word can be supplied by the app: the visible word is `children`, a spoken name built from the track's name is a `label` function, a spoken value a `formatValueText` function. A function that throws or returns something that is not a string falls back to the English default, with one development warning per piece and prop; one that returns an empty or blank string falls back too, with no warning. The English defaults are core's `DEFAULT_TRACK_CONTROL_TEXT`, which dawcore's track controls speak too.
 
 The pieces work while a track's audio is still loading: the values are the arrangement's mix, and a change made then is kept. While a take is recorded onto a track (`useTrack().isRecording`), its mute button is unavailable (`aria-disabled="true"`) and shown pressed: the take plays the track muted, while its own mute is left as it is. Every change the pieces make is an undo step: a click on mute or solo is one, and a drag of `<TrackVolumeSlider />` or `<TrackPanSlider />`, or a held arrow key on it, is one.
 
@@ -753,7 +753,7 @@ The panel fills the slot. An element rendered beside it in the normal flow is th
 
 ### TrackName
 
-The track's name on one line, cut off with an ellipsis; the untitled word (`<WaveformTrackControls untitledTrack>`, default `Untitled`) for a track whose name is empty. No props. The element has the attribute `data-track-name`.
+The track's name on one line, cut off with an ellipsis; the untitled word (`<WaveformTrackControls untitledTrack>`, default `Untitled`) for a track whose name is empty or only whitespace. No props. The element has the attribute `data-track-name`.
 
 ### TrackMuteButton and TrackSoloButton
 
@@ -761,7 +761,7 @@ Toggle buttons showing "Mute" and "Solo", with `aria-pressed`, named with the tr
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `children` | `ReactNode` | `'Mute'` / `'Solo'` | The visible word. Spoken before the track's name when it is text (`Stumm, Vocals`); content that is not text is spoken as the English word |
+| `children` | `ReactNode` | `'Mute'` / `'Solo'` | The visible word. Spoken before the track's name when it is text: a string, a number, or an array or fragment of them (`Stumm, Vocals`). Other content (an icon, a translation component) is spoken as the English word: give `label` with it (one development warning without) |
 | `label` | `(trackName: string) => string` | the word, a comma and the track's name | The spoken name. Keep the visible word in it, at the start, for voice control |
 
 ```tsx
@@ -1012,7 +1012,7 @@ function FullFeaturedPlaylist() {
 
 ## Styling Components
 
-The transport, loop, zoom and export buttons take a `className` (no `style`); the track buttons (`TrackMuteButton`, `TrackSoloButton`, `TrackMenuButton`) take no props:
+The transport, loop, zoom and export buttons take a `className` (no `style`); `TrackMenuButton` takes no props, and `TrackMuteButton` and `TrackSoloButton` take only their words (`children`, `label`; see [Track Controls](#trackmutebutton-and-tracksolobutton)):
 
 ```tsx
 <PlayPauseButton className="my-play-button" />

@@ -148,6 +148,11 @@ describe('a track with an empty name', () => {
     expect(screen.getByText('Sans titre')).toBeTruthy();
   });
 
+  it('is Untitled for a name of only whitespace', async () => {
+    mountControls(PIECES, [makeTrack('a', { name: '   ' })]);
+    expect(await screen.findByRole('button', { name: 'Mute, Untitled' })).toBeTruthy();
+  });
+
   it('keeps Untitled for an empty or blank word', async () => {
     mountControls(
       <WaveformTrackControls untitledTrack="  ">
@@ -172,26 +177,88 @@ describe("the app's texts", () => {
     expect(screen.getByRole('button', { name: 'Solo!, Vocals' })).toBeTruthy();
   });
 
-  it('a visible word that is not text is spoken as the English word', async () => {
+  it('a visible word of text in a fragment, an array or a number is spoken', async () => {
+    mountControls(
+      <WaveformTrackControls>
+        <TrackMuteButton>
+          <>Stumm</>
+        </TrackMuteButton>
+        <TrackSoloButton>{['So', 'lo']}</TrackSoloButton>
+      </WaveformTrackControls>
+    );
+    expect(await screen.findByRole('button', { name: 'Stumm, Vocals' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Solo, Vocals' }).textContent).toBe('Solo');
+    cleanup();
+    mountControls(
+      <WaveformTrackControls>
+        <TrackSoloButton>{0}</TrackSoloButton>
+      </WaveformTrackControls>
+    );
+    expect(await screen.findByRole('button', { name: '0, Vocals' })).toBeTruthy();
+  });
+
+  it('a blank visible word is spoken as the English word', async () => {
+    mountControls(
+      <WaveformTrackControls>
+        <TrackMuteButton>{'   '}</TrackMuteButton>
+      </WaveformTrackControls>
+    );
+    expect(await screen.findByRole('button', { name: 'Mute, Vocals' })).toBeTruthy();
+  });
+
+  it('a visible word that is not text is spoken as the English word, with one warning without a label', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mountControls(
       <WaveformTrackControls>
         <TrackMuteButton>
           <svg data-testid="icon" />
         </TrackMuteButton>
-      </WaveformTrackControls>
+        <TrackSoloButton label={(name) => `Solo, ${name}`}>
+          <svg />
+        </TrackSoloButton>
+      </WaveformTrackControls>,
+      [makeTrack('a'), makeTrack('b')]
     );
     expect(await screen.findByRole('button', { name: 'Mute, Vocals' })).toBeTruthy();
+    const messages = warn.mock.calls.map((call) => String(call[0]));
+    expect(
+      messages.filter((m) => m.includes('children of <TrackMuteButton> is not text'))
+    ).toHaveLength(1);
+    // With a label the name is the app's: nothing to warn about.
+    expect(messages.some((m) => m.includes('<TrackSoloButton>'))).toBe(false);
+  });
+
+  it('the default pieces warn about nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mountControls(
+      <WaveformTrackControls>
+        <TrackName />
+        <TrackMuteButton />
+        <TrackSoloButton />
+        <TrackVolumeSlider />
+        <TrackPanSlider />
+        <TrackRemoveButton onRemove={() => {}} />
+        <TrackReorderGrip />
+      </WaveformTrackControls>
+    );
+    await screen.findByRole('button', { name: 'Mute, Vocals' });
+    const messages = warn.mock.calls.map((call) => String(call[0]));
+    expect(messages.filter((m) => m.includes('track control'))).toEqual([]);
   });
 
   it('a label replaces the spoken name, and a format the spoken value', async () => {
     mountControls(
       <WaveformTrackControls>
         <TrackMuteButton label={(name) => `Couper ${name}`} />
+        <TrackSoloButton label={(name) => `Isoler ${name}`} />
         <TrackVolumeSlider
           label={(name) => `Lautstärke ${name}`}
           formatValueText={(v) => `${v * 10} sur 10`}
         />
-        <TrackPanSlider formatValueText={(v) => (v === 0 ? 'Mitte' : String(v))} />
+        <TrackPanSlider
+          label={(name) => `Panorama ${name}`}
+          formatValueText={(v) => (v === 0 ? 'Mitte' : String(v))}
+        />
         <TrackRemoveButton onRemove={() => {}} label={(name) => `Supprimer ${name}`} />
         <TrackReorderGrip
           moveUpLabel={(name) => `Monter ${name}`}
@@ -201,12 +268,13 @@ describe("the app's texts", () => {
       </WaveformTrackControls>
     );
     expect(await screen.findByRole('button', { name: 'Couper Vocals' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Isoler Vocals' })).toBeTruthy();
     expect(
       screen.getByRole('slider', { name: 'Lautstärke Vocals' }).getAttribute('aria-valuetext')
     ).toBe('10 sur 10');
-    expect(screen.getByRole('slider', { name: 'Pan, Vocals' }).getAttribute('aria-valuetext')).toBe(
-      'Mitte'
-    );
+    expect(
+      screen.getByRole('slider', { name: 'Panorama Vocals' }).getAttribute('aria-valuetext')
+    ).toBe('Mitte');
     expect(screen.getByRole('button', { name: 'Supprimer Vocals' }).getAttribute('title')).toBe(
       'Supprimer Vocals'
     );
@@ -226,22 +294,55 @@ describe("the app's texts", () => {
         />
         <TrackSoloButton label={() => ''} />
         <TrackVolumeSlider formatValueText={() => 42 as unknown as string} />
+        <TrackPanSlider label={() => '   '} formatValueText={() => ''} />
         <TrackRemoveButton onRemove={() => {}} label={() => ''} />
+        <TrackReorderGrip moveUpLabel={() => ''} moveDownLabel={() => ' '} dragLabel={() => ''} />
       </WaveformTrackControls>
     );
     expect(await screen.findByRole('button', { name: 'Mute, Vocals' })).toBeTruthy();
-    // An empty name names nothing: the default, with no warning.
+    // An empty or blank text names nothing: the default, with no warning.
     expect(screen.getByRole('button', { name: 'Solo, Vocals' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Remove track Vocals' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Move track up Vocals' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Move track down Vocals' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Drag to reorder track Vocals' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'Pan, Vocals' }).getAttribute('aria-valuetext')).toBe(
+      'Centre'
+    );
     expect(
       screen.getByRole('slider', { name: 'Volume, Vocals' }).getAttribute('aria-valuetext')
     ).toBe('100%');
     const messages = warn.mock.calls.map((call) => String(call[0]));
-    expect(messages.filter((m) => m.includes('label threw (Error: boom)'))).toHaveLength(1);
     expect(
-      messages.filter((m) => m.includes('formatValueText returned number, not a string'))
+      messages.filter((m) => m.includes('label of <TrackMuteButton> threw (Error: boom)'))
     ).toHaveLength(1);
-    expect(messages.some((m) => m.includes('label returned'))).toBe(false);
+    expect(
+      messages.filter((m) =>
+        m.includes('formatValueText of <TrackVolumeSlider> returned number, not a string')
+      )
+    ).toHaveLength(1);
+    expect(messages.filter((m) => m.includes('track control prop'))).toHaveLength(2);
+  });
+
+  it('warns once per piece and prop, whatever the detail; each piece for itself', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mountControls(
+      <WaveformTrackControls>
+        <TrackMuteButton
+          label={(name) => {
+            throw new Error('no ' + name);
+          }}
+        />
+        <TrackSoloButton label={() => 1 as unknown as string} />
+        <TrackVolumeSlider label={() => 1 as unknown as string} />
+      </WaveformTrackControls>,
+      [makeTrack('a'), makeTrack('b')]
+    );
+    await screen.findByRole('button', { name: 'Mute, Drums' });
+    const messages = warn.mock.calls.map((call) => String(call[0]));
+    expect(messages.filter((m) => m.includes('<TrackMuteButton>'))).toHaveLength(1);
+    expect(messages.filter((m) => m.includes('<TrackSoloButton>'))).toHaveLength(1);
+    expect(messages.filter((m) => m.includes('<TrackVolumeSlider>'))).toHaveLength(1);
   });
 });
 

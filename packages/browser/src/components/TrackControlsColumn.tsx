@@ -1,5 +1,5 @@
 import React, { use, useMemo, useRef, useState, type ReactNode } from 'react';
-import { DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
+import { DEFAULT_TRACK_CONTROL_TEXT, readableText, shownTrackName } from '@waveform-playlist/core';
 import type { DecidedPanLaw, PanLaw, RenderMode, TrackKind } from '@waveform-playlist/core';
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
 import { warnMisplacedPart } from './partWarnings';
@@ -162,7 +162,7 @@ function TrackControlsSlotImpl({
       id: trackId,
       kind,
       index,
-      name: name || untitledTrack,
+      name: shownTrackName(name, untitledTrack),
       muted,
       soloed,
       volume,
@@ -246,9 +246,8 @@ const TrackControlsSlot = React.memo(TrackControlsSlotImpl);
  */
 function WaveformTrackControlsImpl({ children, untitledTrack }: WaveformTrackControlsProps) {
   const untitled =
-    typeof untitledTrack === 'string' && untitledTrack.trim() !== ''
-      ? untitledTrack
-      : DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
+    (typeof untitledTrack === 'string' ? readableText(untitledTrack) : undefined) ??
+    DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
   const {
     rows: tracks,
     renderModeById,

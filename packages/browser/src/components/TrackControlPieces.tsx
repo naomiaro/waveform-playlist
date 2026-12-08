@@ -4,11 +4,20 @@
  * and is drawn by being rendered among the children of
  * `<WaveformTrackControls>`.
  */
-import React, { use, useEffect, useRef, useState, type ReactNode } from 'react';
+import React, {
+  Fragment,
+  isValidElement,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   callTextFunction,
   createMixerGesture,
   DEFAULT_TRACK_CONTROL_TEXT,
+  readableText,
   trackControlName,
 } from '@waveform-playlist/core';
 import {
@@ -30,53 +39,110 @@ import { warnOnce } from './partWarnings';
 type TextFunction<A> = (arg: A) => string;
 
 /**
- * The app's text function's string, or `undefined` when there is no function,
- * or it throws or returns something that is not a string (core's
- * `callTextFunction`; warned once per prop in development). The caller falls
- * back to its default, as dawcore's track controls do.
+ * The app's text function's text, or `undefined` when there is no function,
+ * when it throws or returns something that is not a string (core's
+ * `callTextFunction`; one development warning per piece and prop, whatever
+ * the detail), and when the text is empty or only whitespace (core's
+ * `readableText`; no warning). The caller falls back to its default, as
+ * dawcore's track controls do.
  */
-function appText<A>(fn: TextFunction<A> | undefined, arg: A, prop: string): string | undefined {
+function appText<A>(
+  fn: TextFunction<A> | undefined,
+  arg: A,
+  piece: string,
+  prop: string
+): string | undefined {
   if (typeof fn !== 'function') return undefined;
-  return callTextFunction(fn, arg, (detail) => {
-    try {
-      if (process.env.NODE_ENV !== 'production') {
-        warnOnce(`The track control prop ${prop} ${detail}; the default is used.`);
+  return readableText(
+    callTextFunction(fn, arg, (detail) => {
+      try {
+        if (process.env.NODE_ENV !== 'production') {
+          warnOnce(
+            `The track control prop ${prop} of <${piece}> ${detail}; the default is used.`,
+            `track-control-text:${piece}:${prop}`
+          );
+        }
+      } catch {
+        // No `process` (no bundler): a production page.
       }
-    } catch {
-      // No `process` (no bundler): a production page.
+    })
+  );
+}
+
+/**
+ * The text a visible word renders as, when it is only text: a string or a
+ * number, or an array or fragment of them (`{['Stu', 'mm']}`, `<>Stumm</>`);
+ * `null`, `undefined` and booleans render nothing. `undefined` for anything
+ * else (an element such as an icon or a translation component).
+ */
+function textOf(node: ReactNode): string | undefined {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) {
+    let text = '';
+    for (const child of node) {
+      const part = textOf(child as ReactNode);
+      if (part === undefined) return undefined;
+      text += part;
     }
-  });
+    return text;
+  }
+  if (isValidElement<{ children?: ReactNode }>(node) && node.type === Fragment) {
+    return textOf(node.props.children);
+  }
+  return undefined;
 }
 
 /**
  * A mix control's spoken name: the app's `label` (when it gives a text that
- * is not empty), else its visible word when that is text, else the English
+ * is not blank), else its visible word when that is text, else the English
  * word, followed by the track's name (`Mute, Vocals`; core's
- * `trackControlName`, the order dawcore's controls speak in).
+ * `trackControlName`, the order dawcore's controls speak in). A visible word
+ * that is not text with no `label` warns once in development: the spoken
+ * name then starts with the English word, not the one shown.
  */
 function spokenName(
   label: TextFunction<string> | undefined,
   children: ReactNode,
   englishWord: string,
   trackName: string,
-  prop: string
+  piece: string
 ): string {
-  const fromLabel = appText(label, trackName, prop);
-  if (fromLabel) return fromLabel;
-  const word =
-    typeof children === 'string' && children.trim() !== '' ? children.trim() : englishWord;
+  const fromLabel = appText(label, trackName, piece, 'label');
+  if (fromLabel) return fromLabel.trim();
+  const text = textOf(children);
+  if (text === undefined && label === undefined) {
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `The track control prop children of <${piece}> is not text, so the spoken name ` +
+            `starts with "${englishWord}"; pass label to name it with the word it shows.`,
+          `track-control-text:${piece}:children`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+  }
+  const word = (text !== undefined ? readableText(text) : undefined)?.trim() ?? englishWord;
   return trackControlName(word, trackName);
 }
 
 export interface TrackToggleButtonProps {
-  /** The visible word. Default `Mute` (`<TrackMuteButton>`) or `Solo` (`<TrackSoloButton>`). */
+  /**
+   * The visible word. Default `Mute` (`<TrackMuteButton>`) or `Solo`
+   * (`<TrackSoloButton>`). Text (a string, a number, or an array or fragment
+   * of them) is also spoken, before the track's name; other content (an icon,
+   * a translation component) is spoken as the English word, so give `label`
+   * with it (one development warning without).
+   */
   children?: ReactNode;
   /**
    * The spoken name, from the track's name. Default: the visible word when
    * it is text (else the English word), a comma and the track's name:
    * `Mute, Vocals`. Keep the visible word in it, at the start, for voice
    * control ("click Mute"). A function that throws or returns no string, or
-   * an empty one, gives the default.
+   * an empty or blank one, gives the default.
    */
   label?: (trackName: string) => string;
 }
@@ -85,14 +151,15 @@ export interface TrackSliderProps {
   /**
    * The spoken name, from the track's name. Default `Volume, Vocals`
    * (`<TrackVolumeSlider>`) or `Pan, Vocals` (`<TrackPanSlider>`). A function
-   * that throws or returns no string, or an empty one, gives the default.
+   * that throws or returns no string, or an empty or blank one, gives the
+   * default.
    */
   label?: (trackName: string) => string;
   /**
    * The spoken value (`aria-valuetext`), from the slider's value. Default
    * `75%` for the volume (0 to 1), `Left 30`, `Centre` or `Right 30` for the
-   * pan (-1 to 1). A function that throws or returns no string gives the
-   * default.
+   * pan (-1 to 1). A function that throws or returns no string, or an empty
+   * or blank one, gives the default.
    */
   formatValueText?: (value: number) => string;
 }
@@ -133,7 +200,13 @@ export const TrackMuteButton: React.FC<TrackToggleButtonProps> = ({
       $variant={muted ? 'danger' : 'outline'}
       aria-pressed={muted}
       aria-disabled={isRecording || undefined}
-      aria-label={spokenName(label, children, DEFAULT_TRACK_CONTROL_TEXT.mute, name, 'label')}
+      aria-label={spokenName(
+        label,
+        children,
+        DEFAULT_TRACK_CONTROL_TEXT.mute,
+        name,
+        'TrackMuteButton'
+      )}
       ref={stopUnavailableClicks}
       onClick={() => setMuted(!muted)}
     >
@@ -152,7 +225,13 @@ export const TrackSoloButton: React.FC<TrackToggleButtonProps> = ({
     <Button
       $variant={soloed ? 'info' : 'outline'}
       aria-pressed={soloed}
-      aria-label={spokenName(label, children, DEFAULT_TRACK_CONTROL_TEXT.solo, name, 'label')}
+      aria-label={spokenName(
+        label,
+        children,
+        DEFAULT_TRACK_CONTROL_TEXT.solo,
+        name,
+        'TrackSoloButton'
+      )}
       onClick={() => setSoloed(!soloed)}
     >
       {children}
@@ -188,9 +267,15 @@ export const TrackVolumeSlider: React.FC<TrackSliderProps> = ({ label, formatVal
         step="0.01"
         ref={ref}
         value={volume}
-        aria-label={spokenName(label, null, DEFAULT_TRACK_CONTROL_TEXT.volume, name, 'label')}
+        aria-label={spokenName(
+          label,
+          null,
+          DEFAULT_TRACK_CONTROL_TEXT.volume,
+          name,
+          'TrackVolumeSlider'
+        )}
         aria-valuetext={
-          appText(formatValueText, volume, 'formatValueText') ??
+          appText(formatValueText, volume, 'TrackVolumeSlider', 'formatValueText') ??
           DEFAULT_TRACK_CONTROL_TEXT.formatVolumeText(volume)
         }
         onChange={(e) => setVolume(parseFloat(e.target.value), { gesture: gesture.id })}
@@ -216,9 +301,9 @@ export const TrackPanSlider: React.FC<TrackSliderProps> = ({ label, formatValueT
         step="0.01"
         ref={ref}
         value={pan}
-        aria-label={spokenName(label, null, DEFAULT_TRACK_CONTROL_TEXT.pan, name, 'label')}
+        aria-label={spokenName(label, null, DEFAULT_TRACK_CONTROL_TEXT.pan, name, 'TrackPanSlider')}
         aria-valuetext={
-          appText(formatValueText, pan, 'formatValueText') ??
+          appText(formatValueText, pan, 'TrackPanSlider', 'formatValueText') ??
           DEFAULT_TRACK_CONTROL_TEXT.formatPanText(pan)
         }
         onChange={(e) => setPan(parseFloat(e.target.value), { gesture: gesture.id })}
@@ -257,7 +342,7 @@ export interface TrackRemoveButtonProps {
   /**
    * The button's name and tooltip, from the track's name. Default
    * `Remove track Vocals`. A function that throws or returns no string, or
-   * an empty one, gives the default.
+   * an empty or blank one, gives the default.
    */
   label?: (trackName: string) => string;
 }
@@ -272,7 +357,9 @@ const REMOVE_ANCHOR_STYLE = { position: 'absolute', left: 1, top: 1 } as const;
  */
 export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, label }) => {
   const { id, name } = useTrack();
-  const text = appText(label, name, 'label') || DEFAULT_TRACK_CONTROL_TEXT.removeTrack(name);
+  const text =
+    appText(label, name, 'TrackRemoveButton', 'label') ??
+    DEFAULT_TRACK_CONTROL_TEXT.removeTrack(name);
   return (
     <span style={REMOVE_ANCHOR_STYLE}>
       <CloseButton
@@ -306,7 +393,7 @@ export interface TrackReorderGripProps {
 /**
  * A drag grip with a move-up and a move-down button, at the right edge of the
  * track's slot. Each label function that throws or returns no string, or an
- * empty one, gives its default. The buttons work with no other setup; dragging needs a
+ * empty or blank one, gives its default. The buttons work with no other setup; dragging needs a
  * `ClipInteractionProvider` above the view. The default panel makes room for
  * it. Neither the grip nor the buttons select the track.
  */
@@ -321,14 +408,16 @@ export const TrackReorderGrip: React.FC<TrackReorderGripProps> = ({
     <span data-track-reorder-grip="" style={GRIP_ANCHOR_STYLE}>
       <ReorderRail
         moveUpLabel={
-          appText(moveUpLabel, name, 'moveUpLabel') || DEFAULT_TRACK_CONTROL_TEXT.moveTrackUp(name)
+          appText(moveUpLabel, name, 'TrackReorderGrip', 'moveUpLabel') ??
+          DEFAULT_TRACK_CONTROL_TEXT.moveTrackUp(name)
         }
         moveDownLabel={
-          appText(moveDownLabel, name, 'moveDownLabel') ||
+          appText(moveDownLabel, name, 'TrackReorderGrip', 'moveDownLabel') ??
           DEFAULT_TRACK_CONTROL_TEXT.moveTrackDown(name)
         }
         gripLabel={
-          appText(dragLabel, name, 'dragLabel') || DEFAULT_TRACK_CONTROL_TEXT.dragToReorder(name)
+          appText(dragLabel, name, 'TrackReorderGrip', 'dragLabel') ??
+          DEFAULT_TRACK_CONTROL_TEXT.dragToReorder(name)
         }
         gripRef={handleRef as React.Ref<HTMLButtonElement>}
         onGripClick={(e) => e.stopPropagation()}

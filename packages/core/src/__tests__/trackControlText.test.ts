@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   callTextFunction,
   DEFAULT_TRACK_CONTROL_TEXT as t,
+  readableText,
+  shownTrackName,
   trackControlName,
 } from '../trackControlText';
 import * as core from '../index';
@@ -90,7 +92,25 @@ describe('track control text', () => {
     expect(problems).toEqual(['returned number, not a string', 'threw (Error: boom)']);
   });
 
+  it('reads an empty or whitespace text as no text', () => {
+    expect(readableText('Mute')).toBe('Mute');
+    expect(readableText(' Mute ')).toBe(' Mute ');
+    expect(readableText('')).toBeUndefined();
+    expect(readableText('  \t\n')).toBeUndefined();
+    expect(readableText(undefined)).toBeUndefined();
+  });
+
+  it('shows the untitled word for a track whose name is empty, blank or not a string', () => {
+    expect(shownTrackName('Vocals', 'Untitled')).toBe('Vocals');
+    expect(shownTrackName('', 'Untitled')).toBe('Untitled');
+    expect(shownTrackName('   ', 'Sans titre')).toBe('Sans titre');
+    expect(shownTrackName(0, 'Untitled')).toBe('Untitled');
+    expect(shownTrackName(null, 'Untitled')).toBe('Untitled');
+  });
+
   it('is exported from the package entry', () => {
+    expect(core.readableText).toBe(readableText);
+    expect(core.shownTrackName).toBe(shownTrackName);
     expect(core.callTextFunction).toBe(callTextFunction);
     expect(core.DEFAULT_TRACK_CONTROL_TEXT).toBe(t);
     expect(core.trackControlName).toBe(trackControlName);

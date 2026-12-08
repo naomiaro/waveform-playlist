@@ -1,4 +1,8 @@
-import { callTextFunction, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
+import {
+  callTextFunction,
+  DEFAULT_TRACK_CONTROL_TEXT,
+  readableText,
+} from '@waveform-playlist/core';
 import { warnOnce } from '../utils/transport-capability';
 
 /**
@@ -103,7 +107,9 @@ function problem(key: string, detail: string): string {
 /**
  * Wrap an app function so a throw or a value that is not a string gives
  * `fallback(arg)` instead, with one warning per wrapped function (the first
- * problem's text; a drag would otherwise warn at every value).
+ * problem's text; a drag would otherwise warn at every value). An empty or
+ * blank text gives `fallback(arg)` too, with no warning (core's
+ * `readableText`), as in the React editor (#1109).
  */
 function guarded<A>(
   key: string,
@@ -117,13 +123,13 @@ function guarded<A>(
     warned = true;
     warnOnce(warnTarget, problem(key, detail));
   };
-  return (arg: A) => callTextFunction(fn, arg, warn) ?? fallback(arg);
+  return (arg: A) => readableText(callTextFunction(fn, arg, warn)) ?? fallback(arg);
 }
 
 /**
  * The app's object over the defaults. Each function is wrapped to fall back
  * to its default (one warning on `warnTarget`) when it throws or returns no
- * string; a label function (`muteLabel`, ...) falls back to `''`, which the
+ * string, and (no warning) when it returns an empty or blank one; a label function (`muteLabel`, ...) falls back to `''`, which the
  * spoken-name order reads as "not supplied". Records which visible words the
  * app supplied, and bakes in the spoken-value rule: a readout formatter
  * given without its text formatter is spoken as well.
@@ -139,7 +145,7 @@ export function resolveTrackControlStrings(
     const word = given[key];
     if (word === undefined) continue;
     // An empty word is no word: the default stays, and nothing is supplied.
-    if (typeof word === 'string' && word.trim() === '') continue;
+    if (typeof word === 'string' && readableText(word) === undefined) continue;
     if (typeof word === 'string') {
       resolved[key] = word;
       supplied.add(key);
@@ -149,7 +155,7 @@ export function resolveTrackControlStrings(
   if (untitled !== undefined) {
     if (typeof untitled === 'string') {
       // An empty word is no word: the default stays.
-      if (untitled.trim() !== '') resolved.untitledTrack = untitled;
+      if (readableText(untitled) !== undefined) resolved.untitledTrack = untitled;
     } else warnOnce(warnTarget, problem('untitledTrack', 'is not a string'));
   }
   const fnOf = (key: string): Fn | undefined => {
@@ -167,12 +173,7 @@ export function resolveTrackControlStrings(
     const fn = fnOf(key) as ((arg: never) => string) | undefined;
     if (!fn) continue;
     const fallback = DEFAULT_TRACK_CONTROL_STRINGS[key] as (arg: never) => string;
-    const wrapped = guarded(key, fn, fallback, warnTarget);
-    // A button's name that is empty names nothing: the default, as in React (#1109).
-    const isName = (BUTTON_KEYS as readonly string[]).includes(key);
-    (resolved as unknown as Record<string, unknown>)[key] = isName
-      ? (arg: never) => wrapped(arg) || fallback(arg)
-      : wrapped;
+    (resolved as unknown as Record<string, unknown>)[key] = guarded(key, fn, fallback, warnTarget);
   }
   for (const [textKey, readoutKey] of Object.entries(TEXT_OF) as [
     keyof typeof TEXT_OF,

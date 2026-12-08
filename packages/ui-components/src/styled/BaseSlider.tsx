@@ -111,5 +111,16 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
     &::-moz-range-track {
       background: ${FORCED_SYSTEM_COLORS.sliderTrack};
     }
+
+    /* The focused thumb: a Highlight ring in place of the theme's faint shadow. */
+    &:focus::-webkit-slider-thumb {
+      border-color: Highlight;
+      box-shadow: none;
+    }
+
+    &:focus::-moz-range-thumb {
+      border-color: Highlight;
+      box-shadow: none;
+    }
   }
 `;
