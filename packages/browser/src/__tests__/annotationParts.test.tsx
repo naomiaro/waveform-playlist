@@ -1383,6 +1383,15 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
 describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   '%s: the Tab stop after a deselect',
   (kind) => {
+    it('the annotation selected last keeps the Tab stop when it is renamed', async () => {
+      const { rerender, store } = await mount(kind, null);
+      act(() => probe.controls.setActiveAnnotationId('n2'));
+      act(() => probe.controls.setActiveAnnotationId(null));
+      act(() => store.rename!('n2', 'n2b'));
+      rerender(<AnnotationList />);
+      expect(lastList().tabStopId).toBe('n2b');
+    });
+
     it('a list mounted after a deselect has its Tab stop on the annotation selected last', async () => {
       const { rerender } = await mount(kind, null);
       act(() => probe.controls.setActiveAnnotationId('n2'));

@@ -285,6 +285,16 @@ describe('useAnnotationKeyboardControls: the Tab stop memory after a rename', ()
   });
 });
 
+describe('useAnnotationKeyboardControls: the memory outside a provider', () => {
+  it('follows a rename made while focus is outside the widget', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} activeAnnotationId="c" />);
+    view.rerender(<StoreWidget store={store} activeAnnotationId={null} />);
+    act(() => store.rename!('c', 'c2'));
+    expect(view.getByTestId('item-c2').tabIndex).toBe(0);
+  });
+});
+
 describe('useAnnotationKeyboardControls: one batch per commit', () => {
   it('a change after a drawn batch starts from where focus is now', () => {
     const { getByTestId, store, without } = mountStore();

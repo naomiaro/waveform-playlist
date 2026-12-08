@@ -242,6 +242,8 @@ export function useAnnotationState({
       const renamed = change?.renamed;
       if (!renamed || renamed.size === 0) return;
       setRequest((r) => renameRequest(r, renamed));
+      // The widgets' Tab stop memory follows its annotation too.
+      setLastTabStopId((last) => (last === null ? null : (renamed.get(last) ?? last)));
     });
   }, [annotationStore]);
 

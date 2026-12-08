@@ -584,6 +584,7 @@ export function useAnnotationKeyboardControls({
   const lastSelectedIdRef = useRef(lastSelectedId);
   const setTabStopMemory = tabStopOwner ? tabStopOwner.setLastId : setOwnLastSelectedId;
   const setTabStopMemoryRef = useRef(setTabStopMemory);
+  const ownsMemoryRef = useRef(tabStopOwner === null);
   const changeFocusRef = useRef<{ widget: HTMLElement; id: string } | null>(null);
   // The store changes since the last commit (one batch, before React draws):
   // the item focused when the batch began, the order drawn then with every
@@ -599,6 +600,7 @@ export function useAnnotationKeyboardControls({
     drawnIdsRef.current = annotations.map((a) => a.id);
     lastSelectedIdRef.current = lastSelectedId;
     setTabStopMemoryRef.current = setTabStopMemory;
+    ownsMemoryRef.current = tabStopOwner === null;
     batchRef.current = null;
     const request = changeFocusRef.current;
     if (!request) return;
@@ -608,6 +610,12 @@ export function useAnnotationKeyboardControls({
   useLayoutEffect(() => {
     if (!store) return;
     return store.subscribe((change) => {
+      // Outside a provider this hook owns the memory: it follows a rename
+      // wherever focus is (the provider does the same for its own).
+      const renamedIds = change?.renamed;
+      if (ownsMemoryRef.current && renamedIds && renamedIds.size > 0) {
+        setOwnLastSelectedId((last) => (last === null ? null : (renamedIds.get(last) ?? last)));
+      }
       let batch = batchRef.current;
       if (!batch) {
         const widget = widgetRef.current;
