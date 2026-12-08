@@ -117,6 +117,8 @@ describe('snapSampleToBeats', () => {
     ['sampleRate negative', { sampleRate: -48000 }],
     ['ppqn 0', { ppqn: 0 }],
     ['ppqn NaN', { ppqn: NaN }],
+    ['ppqn 1.5', { ppqn: 1.5 }],
+    ['ppqn 0.5', { ppqn: 0.5 }],
     ['ppqn negative', { ppqn: -1 }],
     ['meterEntries not an array', { meterEntries: undefined as unknown as never[] }],
   ])('returns the position for %s', (_name, override) => {

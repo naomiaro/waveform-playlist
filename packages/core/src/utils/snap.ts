@@ -4,7 +4,7 @@ import { meterSegmentsInRange, snapTickToGrid, type MeterEntry, type SnapTo } fr
 import { isMusicalSnap, isSnapTo } from './snapValues';
 import { timeRulerSteps, type RulerStep } from './timeRuler';
 import { rulerTickSample, stepHasWholeSamples } from './rulerTickSample';
-import { isValidTempo } from './tempoMeterRules';
+import { isValidPpqn, isValidTempo } from './tempoMeterRules';
 
 function positive(value: number): boolean {
   return Number.isFinite(value) && value > 0;
@@ -39,9 +39,9 @@ export function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate:
  * position goes to ticks without rounding, so a position just under a
  * midpoint between two lines goes to the earlier one. `ppqn` defaults to `PPQN`
  * (192), the PPQN of the React editor's beats mode. A value that is not
- * musical returns `samplePos`, and so does a `bpm`, `sampleRate` or `ppqn` that
- * is not a finite number above 0, or `meterEntries` that is not an array. A
- * zero result is `+0`, never `-0`.
+ * musical returns `samplePos`, and so does a `bpm` or `sampleRate` that is not
+ * a finite number above 0, a `ppqn` that `isValidPpqn` refuses, or
+ * `meterEntries` that is not an array. A zero result is `+0`, never `-0`.
  */
 export function snapSampleToBeats(
   samplePos: number,
@@ -58,7 +58,7 @@ export function snapSampleToBeats(
   if (
     !isValidTempo(bpm) ||
     !positive(sampleRate) ||
-    !positive(ppqn) ||
+    !isValidPpqn(ppqn) ||
     !Array.isArray(meterEntries)
   ) {
     return samplePos;

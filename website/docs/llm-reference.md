@@ -4895,9 +4895,9 @@ function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate: number
  * position goes to ticks without rounding, so a position just under a
  * midpoint between two lines goes to the earlier one. `ppqn` defaults to `PPQN`
  * (192), the PPQN of the React editor's beats mode. A value that is not
- * musical returns `samplePos`, and so does a `bpm`, `sampleRate` or `ppqn` that
- * is not a finite number above 0, or `meterEntries` that is not an array. A
- * zero result is `+0`, never `-0`.
+ * musical returns `samplePos`, and so does a `bpm` or `sampleRate` that is not
+ * a finite number above 0, a `ppqn` that `isValidPpqn` refuses, or
+ * `meterEntries` that is not an array. A zero result is `+0`, never `-0`.
  */
 function snapSampleToBeats(
   samplePos: number,
