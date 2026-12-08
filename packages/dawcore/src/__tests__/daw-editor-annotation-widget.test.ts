@@ -399,9 +399,10 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
         track.clearSelection();
         await settle();
         box(2).focus();
-        el('b').id = 'b2';
-        read();
+        // The focused one's rename begins the batch; the remembered one's comes later in it.
         el('c').id = 'c2';
+        read();
+        el('b').id = 'b2';
         await settle();
         expect(focusedBox()?.dataset.annotationId).toBe('c2');
         expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
@@ -434,6 +435,31 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
         expect(focusedBox()?.dataset.annotationId).toBe('a2');
       });
 
+      it('node reuse while focus is in the lane: the memory keeps the id still listed', async () => {
+        const d = document.createElement('daw-annotation');
+        d.id = 'd';
+        d.setAttribute('start', '8');
+        d.setAttribute('end', '9');
+        track.appendChild(d);
+        track.activeAnnotationId = 'b';
+        track.clearSelection();
+        await settle();
+        box(3).focus();
+        // A framework drops "a" by reusing nodes: renamed {a→b, b→c}.
+        const [n1, n2, n3] = ['a', 'b', 'c'].map(el);
+        n1.id = 'b';
+        n1.setAttribute('start', '3');
+        n1.setAttribute('end', '5.5');
+        n2.id = 'c';
+        n2.setAttribute('end', '7');
+        n2.setAttribute('start', '6');
+        n3.remove();
+        await settle();
+        expect(boxes().map((x) => x.dataset.annotationId)).toEqual(['b', 'c', 'd']);
+        expect(focusedBox()?.dataset.annotationId).toBe('d');
+        expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+      });
+
       it('removed and put back: focus stays, the Tab stop memory as it was', async () => {
         track.activeAnnotationId = 'a';
         track.clearSelection();
@@ -459,21 +485,6 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
       expect(focusedBox()).toBeNull();
       expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
       expect(box(2).dataset.annotationId).toBe('c2');
-    });
-
-    it('two ids swapped while focus is in the lane: the memory follows its annotation once', async () => {
-      track.activeAnnotationId = 'a';
-      track.clearSelection();
-      await settle();
-      box(2).focus();
-      const first = track.querySelector('daw-annotation[id="a"]')!;
-      const second = track.querySelector('daw-annotation[id="b"]')!;
-      first.id = 'b';
-      second.id = 'a';
-      await settle();
-      // The first annotation, now "b", is still the Tab stop.
-      expect(box(0).dataset.annotationId).toBe('b');
-      expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
     });
 
     it('a rename of the focused annotation leaves the Tab stop where it was', async () => {
