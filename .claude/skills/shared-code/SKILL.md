@@ -141,6 +141,12 @@ Before writing, and again in review of the final diff:
 - **A literal that states a rule:** a key name, a default (`30`, `0.1`,
   `1024`), a threshold, a list of accepted values, an error message's
   condition. Rules are shared; a literal that only styles one view is not.
+- **A default restated in a destructuring or a property initializer**
+  (`waveHeight = 80` in a component's props, `waveHeight = 128` on a Lit
+  element's property): a public low-level part (ui-components' `Channel`, a
+  dawcore inner element such as `<daw-waveform>`) keeps its own copy of a
+  default the editors resolve elsewhere. Grep the value next to the prop
+  name in every package, and import core's constant there too.
 - **A function with no framework in its body** inside a React hook or a Lit
   element: no hook call, no `this`, no DOM of the component. It goes to core,
   or to its feature's `@dawcore/<feature>` package ("Core by default"),
@@ -221,8 +227,9 @@ wrong, not that the twin is missing.
   same thing are two implementations by design. Share what they compute, not
   what they render.
 - Nothing a user or an app can observe stays separate: two defaults that
-  differ (dawcore's `<daw-annotation-track height>` 32, React's 30) are made
-  one by "The two editors always match" above.
+  differ are made one by "The two editors always match" above (the
+  annotation lane height, dawcore's 32 and React's 30, became core's
+  `DEFAULT_ANNOTATION_LANE_HEIGHT`).
 - Descriptions and other drawn text: each editor passes its own (skill
   `translatable-strings`).
 

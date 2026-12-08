@@ -45,7 +45,7 @@ describe('DawPianoRollElement', () => {
     const el = document.createElement('daw-piano-roll') as any;
     expect(el.midiNotes).toEqual([]);
     expect(el.length).toBe(0);
-    expect(el.waveHeight).toBe(128);
+    expect(el.waveHeight).toBe(80);
     expect(el.samplesPerPixel).toBe(1024);
     expect(el.sampleRate).toBe(48000);
     expect(el.clipOffsetSeconds).toBe(0);

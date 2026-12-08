@@ -487,7 +487,7 @@ Core orchestrator. Attributes:
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `samples-per-pixel` | number | `1024` | Zoom level (clamped to the pre-computed peaks floor when one is active) |
-| `wave-height` | number | `128` | Height of each channel's waveform in pixels (a track's row is this times its channel count, plus `clip-header-height` with `clip-headers`) |
+| `wave-height` | number | `80` | Height of each channel's waveform in pixels (a track's row is this times its channel count, plus `clip-header-height` with `clip-headers`) |
 | `timescale` | boolean | `false` | Show time ruler |
 | `clip-headers` | boolean | `false` | Show clip name headers |
 | `clip-header-height` | number | `20` | Clip header height in pixels |
@@ -601,7 +601,7 @@ Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id
 
 Standalone single-track player — see [Single-Track Player](#single-track-player). No `adapter`/`AudioContext`/`EditorEngine`; wraps `@waveform-playlist/media-element-playout`.
 
-Attributes: `src`, `peaks-src`, `wave-height` (default `128`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`, clamped `0.25`–`4`; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
+Attributes: `src`, `peaks-src`, `wave-height` (default `80`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`, clamped `0.25`–`4`; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
 Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`).
 
@@ -674,7 +674,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -1106,6 +1106,26 @@ grep -rnE --exclude-dir=node_modules 'bar-width|bar-gap|barWidth|barGap' .
 
 **Replace with:** a whole `bar-width` plus `bar-gap` keeps the bars where they were. Tests or screenshots that check bar positions or heights take the new ones.
 
+### `wave-height` defaults to 80, as in the React editor (#1161)
+
+`<daw-editor>` and `<daw-player>` draw each channel 80 px high when `wave-height` is not set, or is invalid (it was 128), the default of the React editor's `<WaveformViewOptions waveHeight>`. Both editors take the default and the valid range (whole pixels from 1 to 2147483647) from `@waveform-playlist/core` (`DEFAULT_WAVE_HEIGHT`, `MAX_PIXELS`). The `waveHeight` property of `<daw-waveform>`, `<daw-piano-roll>` and `<daw-spectrogram>` defaults to 80 too. `bar-width`, `bar-gap` and `<daw-annotation-track height>` are unchanged: the React editor now takes their rules.
+
+**Find:** editors and players without `wave-height`, and tests or screenshots that measure track rows:
+
+```bash
+grep -rnE --exclude-dir=node_modules '<daw-(editor|player)|waveHeight|wave-height' .
+```
+
+**Replace with:** to keep the old rows, set the attribute:
+
+```html
+<!-- Before -->
+<daw-editor id="editor"></daw-editor>
+
+<!-- After -->
+<daw-editor id="editor" wave-height="128"></daw-editor>
+```
+
 ### From 0.0.38 to 0.0.39
 
 The changes between 0.0.38 and 0.0.39. Do the renames of the first entry before the others (the rest of this part uses the new names), then install the new peers.
@@ -1442,7 +1462,7 @@ Until now most number attributes handed on whatever `Number()` made of the text:
 | `<daw-annotation>` `start`, `end`, `start-tick`, `end-tick`; `<daw-clip>` `midi-channel`, `midi-program` | refused with a warning, but `""` was taken as 0, and for the ticks and MIDI values `"+5"`, `" 5"` and `"1e1"` (10) were taken | refused too |
 | `<daw-editor>` `bpm`, `ppqn` | ignored without a warning; the value stayed after removal too | ignored with a warning; `ppqn` takes a whole number only; removal sets `120` / `960` |
 
-The refused attributes (the last three rows) take only text that is all a number, as `<input type=range>` does: `" 96"`, `"96bpm"`, `"0x60"`, `"1.5s"` and `"2,5"` are refused (`Number()` read `" 96"` and `"0x60"` as 96 before), and `"480.5"` or `"1e2"` for a tick, a MIDI value or `ppqn`. A property set follows the same rules (`trackEl.volume = NaN` is refused; `editor.waveHeight = NaN` draws 128); `undefined` set from code is refused for these values (`clipEl.start = undefined` gave a loaded clip a `NaN` start), and `null` asks for the default, as removing the attribute does.
+The refused attributes (the last three rows) take only text that is all a number, as `<input type=range>` does: `" 96"`, `"96bpm"`, `"0x60"`, `"1.5s"` and `"2,5"` are refused (`Number()` read `" 96"` and `"0x60"` as 96 before), and `"480.5"` or `"1e2"` for a tick, a MIDI value or `ppqn`. A property set follows the same rules (`trackEl.volume = NaN` is refused; `editor.waveHeight = NaN` draws the default); `undefined` set from code is refused for these values (`clipEl.start = undefined` gave a loaded clip a `NaN` start), and `null` asks for the default, as removing the attribute does.
 
 `editor.addTrack`, `updateTrack`, `addClip` and `updateClip` check the same numbers: a field that is invalid is left out with a warning, and the other fields apply (an added track or clip takes the default for it). Before, they passed any value on (read: `updateTrack(id, { volume: 'abc' })` wrote it into the mix).
 

@@ -40,7 +40,7 @@ import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 | `WaveformClipHeaders` | a header on every clip | none | either |
 | `WaveformFades` | each clip's fade-in and fade-out curves | none | either |
 | `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WebAudioProvider` |
-| `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` (pixels, default 30) | either |
+| `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` (whole pixels, default 32) | either |
 | `WaveformSelection` | the highlighted selection | none | either |
 | `WaveformPlayhead` | the playhead | `renderPlayhead` | either |
 
@@ -207,12 +207,12 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 | `barWidth` | `1` | width in pixels of a waveform bar |
 | `barGap` | `0` | space in pixels between two bars |
 | `roundedBars` | `false` | bars with rounded caps (radius `barWidth / 2`) |
-| `progressBarWidth` | `barWidth + barGap` | width in pixels of the playhead line |
+| `progressBarWidth` | `barWidth + barGap`, at least 1 | width in pixels of the playhead line |
 
 - It works under either provider, and it may sit **above** the provider, also above several: one element styles every player on a page.
 - It goes above a root, not inside one: a root reads the options above itself. Written among a root's children it does nothing for that root (and the parts inside it are not recognised), with one warning in development.
 - A prop that is left out is taken from the `<WaveformViewOptions>` above, then from the defaults. `0` and `false` count as values. Nest one to change a single option for part of the tree. A nested one cannot return an option to its default: write the value.
-- Values that cannot be drawn are corrected, each with one warning in development: a `waveHeight` or `barWidth` that is not above 0 is replaced by the default; a `barGap` that is `NaN` is replaced by 0; a `barGap` that would put the next bar less than one pixel on is raised until the step is one pixel; a `progressBarWidth` that is not above 0 is replaced by `barWidth + barGap`.
+- Values that cannot be drawn are corrected, each with one warning in development, by the rules `<daw-editor>` draws with (core's): a `waveHeight` is cut to whole pixels, and one that is then not from 1 to 2147483647 is replaced by the default; a `barWidth` that is not a finite number above 0 is replaced by the default; a `barGap` that is not a finite number of 0 or more is replaced by 0; a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (at least 1).
 - `mono` and `theme` are provider props. The provider computes the peaks with `mono`; the theme is also read by controls outside a view.
 - The length of the timeline is not an option. `WaveformRoot` always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, and at least to the end of the furthest annotation. `MediaElementWaveformRoot` is as long as its audio.
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// #975: a height that cannot be drawn (not a finite number above 0) is
+// #975, #1162: a height that cannot be drawn (not whole pixels from 1, core's drawnPixels) is
 // replaced by the default, with one development warning, as
 // `<WaveformViewOptions waveHeight>` is.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
@@ -13,10 +13,8 @@ import {
   AnnotationIntegrationContext,
   type AnnotationIntegration,
 } from '../AnnotationIntegrationContext';
-import {
-  WaveformAnnotationBoxes,
-  DEFAULT_ANNOTATION_BOXES_HEIGHT,
-} from '../components/WaveformAnnotationBoxes';
+import { DEFAULT_ANNOTATION_LANE_HEIGHT } from '@waveform-playlist/core';
+import { WaveformAnnotationBoxes } from '../components/WaveformAnnotationBoxes';
 import { WaveformExtentContext } from '../components/waveformLayoutContext';
 import { resetPartWarnings } from '../components/partWarnings';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
@@ -147,8 +145,8 @@ afterEach(async () => {
 describe('<WaveformAnnotationBoxes height> (#975)', () => {
   it('draws the default height when none is given, without a warning', async () => {
     const { heightWarnings } = await mount();
-    expect(wrapperHeights[wrapperHeights.length - 1]).toBe(DEFAULT_ANNOTATION_BOXES_HEIGHT);
-    expect(DEFAULT_ANNOTATION_BOXES_HEIGHT).toBe(30);
+    expect(wrapperHeights[wrapperHeights.length - 1]).toBe(DEFAULT_ANNOTATION_LANE_HEIGHT);
+    expect(DEFAULT_ANNOTATION_LANE_HEIGHT).toBe(32);
     expect(heightWarnings).toHaveLength(0);
   });
 
@@ -158,12 +156,18 @@ describe('<WaveformAnnotationBoxes height> (#975)', () => {
     expect(heightWarnings).toHaveLength(0);
   });
 
-  const INVALID: number[] = [0, -4, NaN, Infinity];
+  it('cuts a height to whole pixels, as <daw-annotation-track height> does', async () => {
+    const { heightWarnings } = await mount(48.9);
+    expect(wrapperHeights[wrapperHeights.length - 1]).toBe(48);
+    expect(heightWarnings).toHaveLength(0);
+  });
+
+  const INVALID: number[] = [0, 0.5, -4, NaN, Infinity, 2147483648];
   it.each(INVALID)('draws the default and warns once for height=%s', async (height) => {
     const { heightWarnings } = await mount(height);
     expect(wrapperHeights.length).toBeGreaterThan(0);
-    expect(new Set(wrapperHeights)).toEqual(new Set([DEFAULT_ANNOTATION_BOXES_HEIGHT]));
+    expect(new Set(wrapperHeights)).toEqual(new Set([DEFAULT_ANNOTATION_LANE_HEIGHT]));
     expect(heightWarnings).toHaveLength(1);
-    expect(String(heightWarnings[0][0])).toContain(String(DEFAULT_ANNOTATION_BOXES_HEIGHT));
+    expect(String(heightWarnings[0][0])).toContain(String(DEFAULT_ANNOTATION_LANE_HEIGHT));
   });
 });

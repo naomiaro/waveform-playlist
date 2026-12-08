@@ -1,6 +1,7 @@
 import React, { use } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
+import { DEFAULT_ANNOTATION_LANE_HEIGHT, MAX_PIXELS, drawnPixels } from '@waveform-playlist/core';
 import { useTheme, type WaveformTheme } from '@waveform-playlist/ui-components';
 import {
   useActiveAnnotation,
@@ -23,9 +24,6 @@ import { useWaveformExtent } from './waveformLayoutContext';
 /** An edge moves along time only. */
 const HORIZONTAL_ONLY = [RestrictToHorizontalAxis];
 
-/** Height in pixels of the row of annotation boxes when `height` is not given. */
-export const DEFAULT_ANNOTATION_BOXES_HEIGHT = 30;
-
 export interface WaveformAnnotationBoxesProps {
   /**
    * The label of a box, from the annotation and its index. Default: the
@@ -34,9 +32,11 @@ export interface WaveformAnnotationBoxesProps {
    */
   getLabel?: GetAnnotationBoxLabelFn;
   /**
-   * Height of the row in pixels. Default: 30. A value that is not a finite
-   * number above 0 is replaced by 30, with a development warning (once per
-   * value).
+   * Height of the row in pixels. Default: 32 (core's
+   * `DEFAULT_ANNOTATION_LANE_HEIGHT`, as `<daw-annotation-track height>`).
+   * It is cut to whole pixels; a value that is then not from 1 to
+   * `MAX_PIXELS` (or is not finite) is replaced by 32, with a development
+   * warning (once per value).
    */
   height?: number;
 }
@@ -62,7 +62,7 @@ export interface WaveformAnnotationBoxesProps {
  */
 export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBoxes({
   getLabel,
-  height = DEFAULT_ANNOTATION_BOXES_HEIGHT,
+  height = DEFAULT_ANNOTATION_LANE_HEIGHT,
 }: WaveformAnnotationBoxesProps) {
   const rowHeight = resolveRowHeight(height);
   // An edge is not held to the audio: annotations may mark what is not
@@ -121,18 +121,19 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   );
 });
 
-/** The height the row is drawn at: the one given, or the default with a warning. */
+/** The height the row is drawn at: the one given in whole pixels, or the default with a warning. */
 function resolveRowHeight(height: number): number {
-  if (Number.isFinite(height) && height > 0) return height;
+  const pixels = drawnPixels(height);
+  if (pixels !== null) return pixels;
   try {
     if (process.env.NODE_ENV !== 'production') {
       warnOnce(
-        `<WaveformAnnotationBoxes height> must be a finite number of pixels above 0: ${String(height)} ` +
-          `is replaced by ${DEFAULT_ANNOTATION_BOXES_HEIGHT}.`
+        `<WaveformAnnotationBoxes height> must be whole pixels from 1 to ${MAX_PIXELS}: ${String(height)} ` +
+          `is replaced by ${DEFAULT_ANNOTATION_LANE_HEIGHT}.`
       );
     }
   } catch {
     // No `process` (no bundler): a production page.
   }
-  return DEFAULT_ANNOTATION_BOXES_HEIGHT;
+  return DEFAULT_ANNOTATION_LANE_HEIGHT;
 }

@@ -122,6 +122,28 @@ import type { WaveformDrawMode } from '@waveform-playlist/ui-components';
 import type { WaveformDrawMode } from '@waveform-playlist/core';
 ```
 
+## `DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH` and `DEFAULT_BAR_GAP` are imported from `@waveform-playlist/core`
+
+**Packages:** `@waveform-playlist/ui-components` (removed there), `@waveform-playlist/core` (added there).
+
+The defaults both editors draw with are in core, next to the rules for what can be drawn (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`) and the annotation row's default, `DEFAULT_ANNOTATION_LANE_HEIGHT`. The values are the same: 80, 1, 0.
+
+**Find:**
+
+```bash
+grep -rnwE 'DEFAULT_WAVE_HEIGHT|DEFAULT_BAR_WIDTH|DEFAULT_BAR_GAP' src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/ui-components';
+
+// After
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
+```
+
 ## `getScaleInfo` is removed: the time ruler's steps are core's `timeRulerSteps`
 
 **Package:** `@waveform-playlist/ui-components`.
@@ -483,6 +505,41 @@ grep -rnE 'barWidth|barGap' src
 ```
 
 **Replace with:** a whole `barWidth + barGap` keeps the bars where they were. For tests, core's `barStep(barWidth, barGap)` and `calculateBarRects` give the step and the rectangles the editors draw.
+
+## A negative `barGap` is 0, sizes are whole pixels, and the annotation row is 32 px, as in `<daw-editor>`
+
+**Packages:** `@waveform-playlist/browser` (`<WaveformViewOptions>`, `<WaveformAnnotationBoxes>`), `@waveform-playlist/annotations` (`AnnotationBoxesWrapper`).
+
+The two editors draw with one set of rules from core (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`) and one set of defaults. A value that cannot be drawn is replaced by its default, with one development warning per message, as before.
+
+| Option | Before | After |
+| --- | --- | --- |
+| `barGap` below 0 | drawn as given when `barWidth + barGap` stayed at 1 or more (`barWidth={3} barGap={-1.5}`: the bars overlapped, the playhead's default width 1.5), else raised to `1 - barWidth` | 0 (`barWidth={3} barGap={-1.5}`: the playhead's default width 3) |
+| `barWidth + barGap` under 1 with a gap of 0 or more (`barWidth={0.5}`) | the gap raised to `1 - barWidth` (0.5) | the gap kept; the bars still step one pixel (core's `barStep`); the playhead's default width is still 1 |
+| `waveHeight` with a fraction | drawn as given (80.9, or 0.5) | cut to whole pixels: 80.9 draws 80; below 1 once cut (0.5), or above 2147483647, draws 80 |
+| `Infinity` for `waveHeight`, `barWidth`, `barGap`, `progressBarWidth` | used | the default (80, 1, 0, `barWidth + barGap` with a minimum of 1) |
+| `<WaveformAnnotationBoxes>` without `height`, and `AnnotationBoxesWrapper` without `height` | 30 px | 32 px (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`) |
+| `<WaveformAnnotationBoxes height>` with a fraction | drawn as given | cut to whole pixels; below 1 once cut, or above 2147483647, draws 32 |
+
+The ready-made views (`<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />`) draw the 32 px row too.
+
+**Find:**
+
+```bash
+grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|AnnotationBoxesWrapper|<Waveform[ />]|WaveformEditor|MediaElementWaveform' src
+```
+
+**Replace with:** a `barGap` of 0 or more, and whole pixels for the heights. To keep the 30 px annotation row, write it:
+
+```tsx
+// Before
+<WaveformAnnotationBoxes />
+
+// After
+<WaveformAnnotationBoxes height={30} />
+```
+
+Tests or screenshots that measure the annotation row, or the track rows of a fractional `waveHeight`, take the new heights.
 
 ## `BeatsAndBarsProvider` checks its tempo and meter, and its value has `hasTempo`
 

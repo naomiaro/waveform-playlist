@@ -361,7 +361,7 @@ A Stop, a `seekTo` or a `setSelection` (and `setCurrentTime` from `useEditorCont
 
 ## The Two Components
 
-The ready-made views (`<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />`) take `className` only. They draw the boxes and the list with their defaults: a box is labelled with the annotation's id, the row is 30 px high, the list is at most 200 px high and has no action buttons. To give either one an option, compose the view from its parts:
+The ready-made views (`<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />`) take `className` only. They draw the boxes and the list with their defaults: a box is labelled with the annotation's id, the row is 32 px high, the list is at most 200 px high and has no action buttons. To give either one an option, compose the view from its parts:
 
 ```tsx
 import {
@@ -401,7 +401,7 @@ The row of annotation boxes. It is a part of the view: a child of `WaveformRoot`
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `getLabel` | `(annotation: AnnotationData, index: number) => string` | the annotation's id | The label of a box. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box. |
-| `height` | `number` | `30` | Height of the row in pixels. |
+| `height` | `number` | `32` | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`). |
 
 A click on a box selects its annotation and plays it from its start. The box of the selected annotation has the active look; the box the playhead is in while playing has `aria-current="true"` and, when it is not the selected one, a lighter look.
 
@@ -739,7 +739,7 @@ import { AnnotationBox } from '@waveform-playlist/annotations';
 
 ### AnnotationBoxesWrapper
 
-The positioned container for a row of boxes. Props: `height` (default 30), `width`, `className`.
+The positioned container for a row of boxes. Props: `height` (default 32, core's `DEFAULT_ANNOTATION_LANE_HEIGHT`), `width`, `className`.
 
 ```tsx
 import { AnnotationBoxesWrapper, AnnotationBox } from '@waveform-playlist/annotations';

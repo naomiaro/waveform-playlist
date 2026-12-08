@@ -6,6 +6,7 @@ import {
   resolveAnnotationShortcuts,
   matchesKeyBinding,
   keyBelongsToFocusedControl,
+  DEFAULT_ANNOTATION_LANE_HEIGHT,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
@@ -21,11 +22,7 @@ import { copyAnnotation } from '../annotations/track-patch';
 import { boundaryKeyWrite, editorConverters } from '../annotations/boundary-keys';
 import { editorNotDefinedYet, hostEditorOf, missingEditorText } from '../utils/host-editor';
 import { takenBeforeAnnotationKeys } from '../interactions/shortcuts-first';
-import {
-  ANNOTATION_LANE_HEIGHT,
-  annotationLaneHeight,
-  isValidAnnotationLaneHeight,
-} from '../utils/annotation-lane-height';
+import { annotationLaneHeight, isValidAnnotationLaneHeight } from '../utils/annotation-lane-height';
 
 /** The properties the editor draws in this track's lane and spacer row: a
  *  change to one after the track connected asks the editor to redraw. */
@@ -105,7 +102,7 @@ export class DawAnnotationTrackElement extends LitElement {
   })
   get height(): number {
     return this._givenHeight == null
-      ? ANNOTATION_LANE_HEIGHT
+      ? DEFAULT_ANNOTATION_LANE_HEIGHT
       : annotationLaneHeight(this._givenHeight);
   }
 
@@ -454,7 +451,7 @@ export class DawAnnotationTrackElement extends LitElement {
       '[dawcore] daw-annotation-track: height "' +
         (Object.is(given, -0) ? '-0' : String(given)) +
         '" is not a whole number of pixels from 1 to 2147483647; the lane is drawn ' +
-        ANNOTATION_LANE_HEIGHT +
+        DEFAULT_ANNOTATION_LANE_HEIGHT +
         ' px high'
     );
   }

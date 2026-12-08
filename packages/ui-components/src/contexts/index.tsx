@@ -1,12 +1,6 @@
 import { BeatsAndBarsProvider, useBeatsAndBars } from './BeatsAndBars';
 import { useDevicePixelRatio, DevicePixelRatioProvider } from './DevicePixelRatio';
-import {
-  useWaveformViewInfo,
-  WaveformViewInfoContext,
-  DEFAULT_WAVE_HEIGHT,
-  DEFAULT_BAR_WIDTH,
-  DEFAULT_BAR_GAP,
-} from './WaveformViewInfo';
+import { useWaveformViewInfo, WaveformViewInfoContext } from './WaveformViewInfo';
 export type { WaveformViewInfo } from './WaveformViewInfo';
 import { useTheme } from './Theme';
 import {
@@ -31,9 +25,6 @@ export {
   useWaveformViewInfo,
   useTheme,
   WaveformViewInfoContext,
-  DEFAULT_WAVE_HEIGHT,
-  DEFAULT_BAR_WIDTH,
-  DEFAULT_BAR_GAP,
   useScrollViewport,
   useScrollViewportSelector,
   useVisibleChunkIndices,

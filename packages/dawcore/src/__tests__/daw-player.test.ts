@@ -29,9 +29,9 @@ describe('DawPlayerElement — scaffold', () => {
     expect(el.shadowRoot).toBeTruthy();
   });
 
-  it('defaults: waveHeight 128, timescale false, mono false, barWidth 1, barGap 0, rate 1', () => {
+  it('defaults: waveHeight 80, timescale false, mono false, barWidth 1, barGap 0, rate 1', () => {
     const el = makePlayer();
-    expect(el.waveHeight).toBe(128);
+    expect(el.waveHeight).toBe(80);
     expect(el.timescale).toBe(false);
     expect(el.mono).toBe(false);
     expect(el.barWidth).toBe(1);

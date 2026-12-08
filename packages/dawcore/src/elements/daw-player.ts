@@ -1,4 +1,5 @@
 import { LitElement, html, css, type PropertyValues } from 'lit';
+import { DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH, DEFAULT_BAR_GAP } from '@waveform-playlist/core';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
@@ -48,7 +49,7 @@ export class DawPlayerElement extends LitElement {
     this._waveHeight = drawnNumber(given, WAVEFORM.waveHeight);
     this.requestUpdate('waveHeight', old);
   }
-  private _waveHeight = 128;
+  private _waveHeight = DEFAULT_WAVE_HEIGHT;
   @property({ type: Boolean }) timescale = false;
   @property({ type: Boolean }) mono = false;
   @property({ attribute: 'bar-width', noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -60,7 +61,7 @@ export class DawPlayerElement extends LitElement {
     this._barWidth = drawnNumber(given, WAVEFORM.barWidth);
     this.requestUpdate('barWidth', old);
   }
-  private _barWidth = 1;
+  private _barWidth = DEFAULT_BAR_WIDTH;
   @property({ attribute: 'bar-gap', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get barGap(): number {
     return this._barGap;
@@ -70,7 +71,7 @@ export class DawPlayerElement extends LitElement {
     this._barGap = drawnNumber(given, WAVEFORM.barGap);
     this.requestUpdate('barGap', old);
   }
-  private _barGap = 0;
+  private _barGap = DEFAULT_BAR_GAP;
   @property({ type: Boolean, attribute: 'rounded-bars' }) roundedBars = false;
 
   /** Playback speed, 1 by default. Text that is not a number, and `NaN`, play
