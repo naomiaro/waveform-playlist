@@ -508,6 +508,23 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
         expect(focusedId()).toBe('a2');
       });
 
+      it('renamed, then replaced by a new element with the old id: nothing moves', async () => {
+        track.activeAnnotationId = 'b';
+        track.clearSelection();
+        await settle();
+        cell(1).focus();
+        const b = el('b');
+        b.id = 'b2';
+        read();
+        const clone = b.cloneNode(true) as HTMLElement;
+        clone.id = 'b';
+        b.replaceWith(clone);
+        read();
+        await settle();
+        expect(focusedId()).toBe('b');
+        expect(cells().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+      });
+
       it('removed and put back: focus stays, the Tab stop memory as it was', async () => {
         track.activeAnnotationId = 'a';
         track.clearSelection();

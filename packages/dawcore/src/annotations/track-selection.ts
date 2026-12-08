@@ -73,12 +73,26 @@ export class TrackSelection {
     // selection's rule below: only when its id has left the list.
     const last = this.lastId;
     if (last !== null && !next.some((a) => a.id === last)) this.lastId = renamed.get(last) ?? last;
+    this.memoryBefore = last;
     let id = this.id;
     if (id !== null && !next.some((a) => a.id === id)) id = renamed.get(id) ?? null;
     if (id === null && carriedSelected.length > 0) id = carriedSelected[0];
     const changed = id !== this.id;
     this.id = id;
     return changed;
+  }
+
+  /** The memory before the last change: the last `settle`'s, or the memory after a change with no settle (`noSettle`). */
+  private memoryBefore: string | null = null;
+
+  /** The Tab stop memory before the change the track is reporting now (#723). */
+  get rememberedBeforeChange(): string | null {
+    return this.memoryBefore;
+  }
+
+  /** A change made without `settle` (a removal after a move): it renames nothing. */
+  noSettle(): void {
+    this.memoryBefore = this.lastId;
   }
 
   /** Put back after a failed commit (no event: nothing was announced). */

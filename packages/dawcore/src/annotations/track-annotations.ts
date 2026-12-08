@@ -194,6 +194,11 @@ export class TrackAnnotations extends TrackFlush {
     return this.selection.remembered;
   }
 
+  /** The Tab stop memory before the change the track is reporting now, read from its `onIdsChanged`. */
+  get tabStopMemoryBeforeChange(): string | null {
+    return this.selection.rememberedBeforeChange;
+  }
+
   /** The widgets' Tab stop memory is set, the selection unchanged (`TrackSelection.rememberTabStop`). */
   rememberTabStop(id: string | null): void {
     this.selection.rememberTabStop(id);

@@ -460,6 +460,47 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
         expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
       });
 
+      it('renamed, then replaced by a new element with the old id: nothing moves', async () => {
+        track.activeAnnotationId = 'b';
+        track.clearSelection();
+        await settle();
+        box(1).focus();
+        const b = el('b');
+        b.id = 'b2';
+        read();
+        const clone = b.cloneNode(true) as HTMLElement;
+        clone.id = 'b';
+        b.replaceWith(clone);
+        read();
+        await settle();
+        expect(boxes().map((x) => x.dataset.annotationId)).toEqual(['a', 'b', 'c']);
+        expect(focusedBox()?.dataset.annotationId).toBe('b');
+        expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+      });
+
+      it('moved to another track and back: the memory as it was before the batch', async () => {
+        const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+        editor.appendChild(other);
+        track.activeAnnotationId = 'b';
+        track.clearSelection();
+        await settle();
+        // In one task: a rename made while focus is elsewhere, then focus in the
+        // lane and a move out and back (the move's removal is reported by removeIds).
+        el('b').id = 'b2';
+        read();
+        box(2).focus();
+        const c = el('c');
+        other.appendChild(c);
+        void other.annotations;
+        read();
+        track.appendChild(c);
+        read();
+        await settle();
+        expect(boxes().map((x) => x.dataset.annotationId)).toEqual(['a', 'b2', 'c']);
+        expect(focusedBox()?.dataset.annotationId).toBe('c');
+        expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+      });
+
       it('removed and put back: focus stays, the Tab stop memory as it was', async () => {
         track.activeAnnotationId = 'a';
         track.clearSelection();

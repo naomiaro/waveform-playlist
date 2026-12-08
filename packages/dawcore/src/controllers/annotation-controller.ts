@@ -307,7 +307,9 @@ export class AnnotationController implements ReactiveController {
     const owner = trackOwner(track);
     const held = this._focusBatches.get(track);
     const lane = held?.lane ?? this._focusedLaneOf(track);
-    const batch = held?.batch ?? (lane ? this._beginBatch(lane, owner.tabStopMemory) : null);
+    const batch =
+      held?.batch ??
+      (lane ? this._beginBatch(lane, owner.tabStopMemory, owner.tabStopMemoryBeforeChange) : null);
     if (!lane || !batch) return;
     const decided = decideFocus(
       batch,
@@ -332,7 +334,11 @@ export class AnnotationController implements ReactiveController {
   }
 
   /** A batch from the lane as drawn, with focus on its focused box. */
-  private _beginBatch(lane: HTMLElement, memory: string | null): FocusBatch | null {
+  private _beginBatch(
+    lane: HTMLElement,
+    memory: string | null,
+    startMemory: string | null
+  ): FocusBatch | null {
     const focused = this._host.shadowRoot?.activeElement as HTMLElement | null;
     const id = focused?.closest<HTMLElement>('.annotation-box')?.dataset.annotationId;
     if (id === undefined) return null;
@@ -340,10 +346,14 @@ export class AnnotationController implements ReactiveController {
       lane.querySelectorAll<HTMLElement>('.annotation-box'),
       (el) => el.dataset.annotationId ?? ''
     );
-    return beginFocusBatch(drawn, id, memory);
+    return beginFocusBatch(drawn, id, memory, startMemory);
   }
 
-  /** The lanes are drawn: each batch gives its focus, and ends. */
+  /**
+   * The lanes are drawn: each batch gives its focus, and ends. A batch that
+   * changed nothing has no focus to give (`decideFocus`): the focused box
+   * stays, as its key is the same id.
+   */
   hostUpdated(): void {
     if (this._focusBatches.size === 0) return;
     const batches = this._focusBatches;

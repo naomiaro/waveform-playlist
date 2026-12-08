@@ -280,7 +280,9 @@ export class DawAnnotationListElement extends LitElement {
     const track = this._watchedTrack;
     const owner = track ? ownerForHost(track) : undefined;
     if (!owner) return;
-    const batch = this._focusBatch?.batch ?? this._beginBatch(owner.tabStopMemory);
+    const batch =
+      this._focusBatch?.batch ??
+      this._beginBatch(owner.tabStopMemory, owner.tabStopMemoryBeforeChange);
     if (!batch) return;
     const decided = decideFocus(
       batch,
@@ -292,7 +294,7 @@ export class DawAnnotationListElement extends LitElement {
   }
 
   /** A batch from the rows as drawn, with focus in one of them; null otherwise. */
-  private _beginBatch(memory: string | null): FocusBatch | null {
+  private _beginBatch(memory: string | null, startMemory: string | null): FocusBatch | null {
     const focused = this.shadowRoot?.activeElement;
     const row = focused instanceof HTMLElement ? focused.closest('.annotation-row') : null;
     const id = row?.querySelector<HTMLElement>('.annotation-row-text')?.dataset.id;
@@ -301,7 +303,7 @@ export class DawAnnotationListElement extends LitElement {
       this.shadowRoot?.querySelectorAll<HTMLElement>('.annotation-row-text') ?? [],
       (el) => el.dataset.id ?? ''
     );
-    return beginFocusBatch(drawn, id, memory);
+    return beginFocusBatch(drawn, id, memory, startMemory);
   }
 
   /** The track's annotations; empty for no track or one not upgraded yet. */

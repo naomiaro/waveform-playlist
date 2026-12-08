@@ -350,6 +350,34 @@ describe('useAnnotationKeyboardControls: a batch React does not draw', () => {
     expect(getByTestId('item-c').tabIndex).toBe(0);
   });
 
+  it('a rename undone in the same batch moves nothing', () => {
+    const { getByTestId, store } = mountStore();
+    act(() => getByTestId('item-b').focus());
+    const drawn = store.getAnnotations();
+    act(() => {
+      store.rename('b', 'b2');
+      store.set(drawn);
+    });
+    expect(document.activeElement).toBe(getByTestId('item-b'));
+    expect(getByTestId('item-a').tabIndex).toBe(0);
+    expect(getByTestId('item-c').tabIndex).toBe(-1);
+  });
+
+  it('a removal undone in the same batch after an earlier draw leaves nothing behind', () => {
+    const { getByTestId, store, without } = mountStore();
+    without('a');
+    act(() => getByTestId('item-b').focus());
+    const drawn = store.getAnnotations();
+    act(() => {
+      store.set(drawn.filter((x) => x.id !== 'b'));
+      store.set(drawn);
+    });
+    act(() => getByTestId('item-d').focus());
+    without('d');
+    expect(document.activeElement).toBe(getByTestId('item-c'));
+    expect(getByTestId('item-c').tabIndex).toBe(0);
+  });
+
   it('a store that reports a change that changes nothing leaves nothing behind', () => {
     const { store, emit } = appStore(ANNOTATIONS);
     const view = render(<StoreWidget store={store} />);
@@ -440,6 +468,21 @@ describe('useAnnotationKeyboardControls: the provider memory and chained renames
     });
     // The remembered annotation (the first) is now named c.
     expect(view.getByTestId('item-c').tabIndex).toBe(0);
+    expect(document.activeElement).toBe(view.getByTestId('item-b'));
+  });
+});
+
+describe('useAnnotationKeyboardControls: a batch that ends on what is drawn', () => {
+  it('drops the focus an earlier change of the batch asked for', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<ProviderHost store={store} />);
+    act(() => view.getByTestId('item-b').focus());
+    act(() => {
+      emit(ANNOTATIONS.filter((x) => x.id !== 'b'));
+      emit(ANNOTATIONS);
+    });
+    // Any later commit: the removal's request (focus c) must not land.
+    act(() => hostSelect('d'));
     expect(document.activeElement).toBe(view.getByTestId('item-b'));
   });
 });

@@ -604,6 +604,8 @@ export function useAnnotationKeyboardControls({
     focusedIndex: number;
     order: readonly string[];
     memory: string | null;
+    /** The memory when the batch began, in the drawn ids. */
+    startMemory: string | null;
     /** A change of the batch moved the memory (a removal). */
     memoryMoved: boolean;
   } | null>(null);
@@ -629,6 +631,24 @@ export function useAnnotationKeyboardControls({
       if (ownsMemoryRef.current && renamedIds && renamedIds.size > 0) {
         setOwnLastSelectedId((last) => (last === null ? null : (renamedIds.get(last) ?? last)));
       }
+      const renamed = change?.renamed;
+      const owned = !ownsMemoryRef.current;
+      // The store holds what is drawn: the batch, taken as one change, changed
+      // nothing, and React draws nothing. Nothing moves: the memory is what it
+      // was when the batch began, and the batch ends here.
+      if (store.getAnnotations() === drawnAnnotationsRef.current) {
+        const ended = batchRef.current;
+        batchRef.current = null;
+        changeFocusRef.current = null;
+        if (ended) {
+          setTabStopMemoryRef.current(
+            owned && ended.startMemory !== null
+              ? idBeforeRenames(ended.startMemory, renamed)
+              : ended.startMemory
+          );
+        }
+        return;
+      }
       let batch = batchRef.current;
       if (!batch) {
         const widget = widgetRef.current;
@@ -641,10 +661,10 @@ export function useAnnotationKeyboardControls({
           focusedIndex,
           order: drawnIdsRef.current,
           memory: lastSelectedIdRef.current,
+          startMemory: lastSelectedIdRef.current,
           memoryMoved: false,
         };
       }
-      const renamed = change?.renamed;
       const memoryBefore = batch.memory;
       if (renamed && renamed.size > 0) {
         const rename = (id: string) => renamed.get(id) ?? id;
@@ -672,7 +692,6 @@ export function useAnnotationKeyboardControls({
       // itself, after this listener: it is given the id from before them, so
       // a rename is applied once. The hook's own memory (no provider) has had
       // them applied at the top of this listener.
-      const owned = !ownsMemoryRef.current;
       if (moved) {
         setTabStopMemoryRef.current(owned ? idBeforeRenames(moved.id, renamed) : moved.id);
         batch = { ...batch, memoryMoved: true };
@@ -681,14 +700,7 @@ export function useAnnotationKeyboardControls({
         batch = { ...batch, memoryMoved: false };
       }
       changeFocusRef.current = targetId === null ? null : { widget: batch.widget, id: targetId };
-      // The store holds what is drawn: React draws nothing, so the batch ends
-      // here and leaves nothing for the next change.
-      if (store.getAnnotations() === drawnAnnotationsRef.current) {
-        batchRef.current = null;
-        changeFocusRef.current = null;
-      } else {
-        batchRef.current = batch;
-      }
+      batchRef.current = batch;
     });
   }, [store]);
 

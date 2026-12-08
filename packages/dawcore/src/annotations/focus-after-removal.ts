@@ -22,21 +22,37 @@ export interface FocusBatch {
   readonly drawnId: string;
   readonly order: readonly string[];
   readonly memory: string | null;
+  /** The order drawn when the batch began, renames not applied. */
+  readonly drawn: readonly string[];
+  /** The Tab stop memory before the batch's first change. */
+  readonly startMemory: string | null;
 }
 
 /**
  * A batch begins at the first change after a draw, with focus on `focusedId`;
  * null when it is not drawn. `memory` is the track's Tab stop memory as that
- * change left it (`TrackSelection.settle` has already renamed it).
+ * change left it (`TrackSelection.settle` has already renamed it),
+ * `startMemory` the memory before it.
  */
 export function beginFocusBatch(
   drawn: readonly string[],
   focusedId: string,
-  memory: string | null
+  memory: string | null,
+  startMemory: string | null
 ): FocusBatch | null {
   const focusedIndex = drawn.indexOf(focusedId);
   if (focusedIndex < 0) return null;
-  return { focusedIndex, drawnId: focusedId, order: drawn, memory };
+  return { focusedIndex, drawnId: focusedId, order: drawn, memory, drawn, startMemory };
+}
+
+/**
+ * A batch counts as one change, from what was drawn to what the track holds:
+ * when the ids listed now are the ids drawn when it began, in the same order,
+ * nothing moved (a rename put back, an element replaced by one with the same
+ * id), whatever its earlier steps decided.
+ */
+export function batchChangedNothing(batch: FocusBatch, now: readonly string[]): boolean {
+  return now.length === batch.drawn.length && now.every((id, i) => id === batch.drawn[i]);
 }
 
 /** A change of the annotations with no rename or removal (an entry, a move of times). */
@@ -58,7 +74,9 @@ export interface FocusDecision {
  * annotation focused when the batch began, under its id now, decides. Removed:
  * its neighbour (core's rule) takes focus and the Tab stop memory. Still there
  * under a new id: it keeps focus. Otherwise focus is not moved and the memory
- * is the batch's. `after` is the ids the track holds now.
+ * is the batch's. When the ids now are the ids drawn when the batch began
+ * (`batchChangedNothing`), nothing moves and the memory is the one before the
+ * batch. `after` is the ids the track holds now.
  */
 export function decideFocus(
   batch: FocusBatch,
@@ -77,6 +95,9 @@ export function decideFocus(
               ? batch.memory
               : rename(batch.memory),
         };
+  // The batch so far changed nothing (one change from what was drawn): no move, the memory as it began.
+  if (batchChangedNothing(batch, after))
+    return { batch: next, focus: null, memory: batch.startMemory };
   const focusedNow = next.order[next.focusedIndex];
   const moved = annotationFocusAfterChange(focusedNow, next.order, after);
   if (moved) return { batch: next, focus: moved.id, memory: moved.id };
