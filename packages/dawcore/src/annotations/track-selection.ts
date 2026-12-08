@@ -69,6 +69,9 @@ export class TrackSelection {
     renamed: ReadonlyMap<string, string>,
     carriedSelected: readonly string[]
   ): boolean {
+    // The Tab stop memory follows a true rename wherever focus is (#723).
+    const last = this.lastId;
+    if (last !== null) this.lastId = renamed.get(last) ?? last;
     let id = this.id;
     if (id !== null && !next.some((a) => a.id === id)) id = renamed.get(id) ?? null;
     if (id === null && carriedSelected.length > 0) id = carriedSelected[0];

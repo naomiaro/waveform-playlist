@@ -524,6 +524,17 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
       });
     });
 
+    it('a rename with focus outside the list: the Tab stop memory follows it', async () => {
+      track.activeAnnotationId = 'c';
+      track.clearSelection();
+      await settle();
+      track.querySelector('daw-annotation[id="c"]')!.id = 'c2';
+      await settle();
+      expect(focused()).toBeNull();
+      expect(cells().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+      expect(cell(2).querySelector<HTMLElement>('.annotation-row-text')!.dataset.id).toBe('c2');
+    });
+
     it('a rename of the focused annotation leaves the Tab stop where it was', async () => {
       track.activeAnnotationId = 'a';
       track.clearSelection();

@@ -450,6 +450,32 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
       });
     });
 
+    it('a rename with focus outside the lane: the Tab stop memory follows it', async () => {
+      track.activeAnnotationId = 'c';
+      track.clearSelection();
+      await settle();
+      track.querySelector('daw-annotation[id="c"]')!.id = 'c2';
+      await settle();
+      expect(focusedBox()).toBeNull();
+      expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+      expect(box(2).dataset.annotationId).toBe('c2');
+    });
+
+    it('two ids swapped while focus is in the lane: the memory follows its annotation once', async () => {
+      track.activeAnnotationId = 'a';
+      track.clearSelection();
+      await settle();
+      box(2).focus();
+      const first = track.querySelector('daw-annotation[id="a"]')!;
+      const second = track.querySelector('daw-annotation[id="b"]')!;
+      first.id = 'b';
+      second.id = 'a';
+      await settle();
+      // The first annotation, now "b", is still the Tab stop.
+      expect(box(0).dataset.annotationId).toBe('b');
+      expect(boxes().map((x) => x.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    });
+
     it('a rename of the focused annotation leaves the Tab stop where it was', async () => {
       track.activeAnnotationId = 'a';
       track.clearSelection();

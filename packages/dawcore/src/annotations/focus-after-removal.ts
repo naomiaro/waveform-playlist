@@ -24,15 +24,23 @@ export interface FocusBatch {
   readonly memory: string | null;
 }
 
-/** A batch begins at the first change after a draw, with focus on `focusedId`; null when it is not drawn. */
+/**
+ * A batch begins at the first change after a draw, with focus on `focusedId`;
+ * null when it is not drawn. `memory` is the track's Tab stop memory as the
+ * change left it: the track has already moved it through the change's renames
+ * (`TrackSelection.settle`), so it is taken back to its id before the change,
+ * and `decideFocus` applies the renames once.
+ */
 export function beginFocusBatch(
   drawn: readonly string[],
   focusedId: string,
-  memory: string | null
+  memory: string | null,
+  change: IdsChange
 ): FocusBatch | null {
   const focusedIndex = drawn.indexOf(focusedId);
   if (focusedIndex < 0) return null;
-  return { focusedIndex, drawnId: focusedId, order: drawn, memory };
+  const before = [...change.renamed].find(([, to]) => to === memory)?.[0];
+  return { focusedIndex, drawnId: focusedId, order: drawn, memory: before ?? memory };
 }
 
 /** A change of the annotations with no rename or removal (an entry, a move of times). */
