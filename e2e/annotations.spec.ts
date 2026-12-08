@@ -399,17 +399,23 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       await expect(boxes.first()).toBeVisible();
       const annotationsBefore = await boxes.count();
 
-      // Move playhead to a position with space for new annotation
-      await page.getByRole('button', { name: 'Play' }).click();
-      await page.waitForTimeout(500);
-      await page.getByRole('button', { name: 'Stop' }).click();
+      // The page's annotations fill the timeline, so A finds no gap until one
+      // is made: unlink the endpoints, then move the first annotation's end
+      // 0.6 s earlier with the boundary key (10 ms a press; the page needs
+      // 0.5 s for a new annotation).
+      await page.getByRole('checkbox', { name: 'Link Endpoints', exact: true }).uncheck();
+      await boxes.first().focus();
+      await page.keyboard.press('Home');
+      await expect(boxes.first()).toHaveAttribute('aria-selected', 'true');
+      for (let i = 0; i < 60; i++) await page.keyboard.press('Shift+BracketLeft');
 
-      // Press A to add annotation
+      // The playhead is at 0; A adds in the next gap after it. The lane does
+      // not take A, so it reaches the page's own listener.
       await page.keyboard.press('a');
-      await page.waitForTimeout(100);
 
-      // One more annotation.
       await expect(boxes).toHaveCount(annotationsBefore + 1);
+      // The page labels a box with its id; the new one fills the gap.
+      await expect(boxes.nth(1)).toHaveAccessibleName(/^annotation_\d+ 0:02\.080–0:02\.680$/);
     });
   });
 
