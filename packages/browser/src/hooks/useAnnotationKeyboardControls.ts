@@ -45,15 +45,6 @@ function itemIdOf(target: EventTarget | null, widget: HTMLElement): string | nul
   return item && widget.contains(item) ? (item.dataset.annotationId ?? null) : null;
 }
 
-/** The id a change's renames turned into `id` (itself when none did). */
-function idBeforeRenames(id: string, renamed: ReadonlyMap<string, string> | undefined): string {
-  if (!renamed) return id;
-  for (const [from, to] of renamed) {
-    if (to === id) return from;
-  }
-  return id;
-}
-
 /** Focuses the widget's item for `id`; the hook scrolls the views itself. */
 function focusItem(widget: HTMLElement, id: string): void {
   for (const item of widget.querySelectorAll<HTMLElement>('[data-annotation-id]')) {
@@ -632,7 +623,6 @@ export function useAnnotationKeyboardControls({
         setOwnLastSelectedId((last) => (last === null ? null : (renamedIds.get(last) ?? last)));
       }
       const renamed = change?.renamed;
-      const owned = !ownsMemoryRef.current;
       // The store holds what is drawn: the batch, taken as one change, changed
       // nothing, and React draws nothing. Nothing moves: the memory is what it
       // was when the batch began, and the batch ends here.
@@ -640,13 +630,7 @@ export function useAnnotationKeyboardControls({
         const ended = batchRef.current;
         batchRef.current = null;
         changeFocusRef.current = null;
-        if (ended) {
-          setTabStopMemoryRef.current(
-            owned && ended.startMemory !== null
-              ? idBeforeRenames(ended.startMemory, renamed)
-              : ended.startMemory
-          );
-        }
+        if (ended) setTabStopMemoryRef.current(ended.startMemory);
         return;
       }
       let batch = batchRef.current;
@@ -665,7 +649,6 @@ export function useAnnotationKeyboardControls({
           memoryMoved: false,
         };
       }
-      const memoryBefore = batch.memory;
       if (renamed && renamed.size > 0) {
         const rename = (id: string) => renamed.get(id) ?? id;
         batch = {
@@ -688,15 +671,15 @@ export function useAnnotationKeyboardControls({
           : null;
       const targetId = moved ? moved.id : renamedTo;
       // The memory is written only when a removal moves it, or to put it back
-      // after one. A provider applies this change's renames to its memory
-      // itself, after this listener: it is given the id from before them, so
-      // a rename is applied once. The hook's own memory (no provider) has had
-      // them applied at the top of this listener.
+      // after one, always as an id from after this change: a provider's own
+      // rename of its memory skips a change a widget has written for (its
+      // listener may run before or after this one), and the hook's own
+      // memory (no provider) has had the renames applied at the top.
       if (moved) {
-        setTabStopMemoryRef.current(owned ? idBeforeRenames(moved.id, renamed) : moved.id);
+        setTabStopMemoryRef.current(moved.id);
         batch = { ...batch, memoryMoved: true };
       } else if (batch.memoryMoved) {
-        setTabStopMemoryRef.current(owned ? memoryBefore : batch.memory);
+        setTabStopMemoryRef.current(batch.memory);
         batch = { ...batch, memoryMoved: false };
       }
       changeFocusRef.current = targetId === null ? null : { widget: batch.widget, id: targetId };

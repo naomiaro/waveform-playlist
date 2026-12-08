@@ -230,6 +230,9 @@ export function useAnnotationState({
     );
   }
 
+  // The store state the Tab stop memory was last written for (a widget's
+  // write is an id from after that change).
+  const memoryWrittenForRef = useRef<readonly AnnotationData[] | null>(null);
   // A rename the store reports moves the selection with the annotation. A
   // layout effect, so the subscription to a new store is made before any
   // passive effect of the tree runs (a child's effect that renames in it).
@@ -242,7 +245,12 @@ export function useAnnotationState({
       const renamed = change?.renamed;
       if (!renamed || renamed.size === 0) return;
       setRequest((r) => renameRequest(r, renamed));
-      // The widgets' Tab stop memory follows its annotation too.
+      // The widgets' Tab stop memory follows its annotation too, unless a
+      // widget's listener has already written it for this change (an id
+      // from after the change). Listener order depends on when each
+      // subscribed: written first, it is kept here; written after, the
+      // plain write lands after this update and wins.
+      if (memoryWrittenForRef.current === annotationStore.getAnnotations()) return;
       setLastTabStopId((last) => (last === null ? null : (renamed.get(last) ?? last)));
     });
   }, [annotationStore]);
@@ -300,9 +308,16 @@ export function useAnnotationState({
   if (activeAnnotationId !== null && activeAnnotationId !== lastTabStopId) {
     setLastTabStopId(activeAnnotationId);
   }
+  const setLastId = useCallback(
+    (id: string | null) => {
+      memoryWrittenForRef.current = annotationStore?.getAnnotations() ?? null;
+      setLastTabStopId(id);
+    },
+    [annotationStore]
+  );
   const annotationTabStopValue = useMemo(
-    () => ({ lastId: lastTabStopId, setLastId: setLastTabStopId }),
-    [lastTabStopId]
+    () => ({ lastId: lastTabStopId, setLastId }),
+    [lastTabStopId, setLastId]
   );
 
   const [continuousPlay, setContinuousPlayState] = useFollowedOption(

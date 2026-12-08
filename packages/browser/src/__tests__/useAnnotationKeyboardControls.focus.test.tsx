@@ -521,3 +521,57 @@ describe('useAnnotationKeyboardControls: a batch that ends on what is drawn', ()
     expect(view.getByTestId('item-a').tabIndex).toBe(0);
   });
 });
+
+// A widget the app renders after the provider subscribes after it, so the
+// provider's store listener runs first: the result must not depend on that.
+const LateHost: React.FC<{ store: AnnotationStore; shown: boolean }> = ({ store, shown }) => {
+  const state = useAnnotationState({ annotationStore: store, annotationList: {} } as never);
+  hostSelect = state.setActiveAnnotationId;
+  return (
+    <AnnotationTabStopContext value={state.annotationTabStopValue}>
+      <button>elsewhere</button>
+      {shown && (
+        <StoreWidget
+          store={store}
+          activeAnnotationId={state.activeAnnotationValue.activeAnnotationId}
+        />
+      )}
+    </AnnotationTabStopContext>
+  );
+};
+
+describe('useAnnotationKeyboardControls: a widget mounted after the provider', () => {
+  it('the focused one removed while its neighbour is renamed', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<LateHost store={store} shown={false} />);
+    view.rerender(<LateHost store={store} shown />);
+    act(() => view.getByTestId('item-b').focus());
+    const next = ANNOTATIONS.filter((x) => x.id !== 'b').map((x) =>
+      x.id === 'c' ? { ...x, id: 'c2' } : x
+    );
+    act(() => emit(next, [['c', 'c2']]));
+    expect(document.activeElement).toBe(view.getByTestId('item-c2'));
+    expect(view.getByTestId('item-c2').tabIndex).toBe(0);
+  });
+
+  it('a rename undone in the same batch puts the memory back', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<LateHost store={store} shown={false} />);
+    view.rerender(<LateHost store={store} shown />);
+    act(() => hostSelect('a'));
+    act(() => hostSelect(null));
+    act(() => view.getByTestId('item-c').focus());
+    const swap: [string, string][] = [
+      ['a', 'b'],
+      ['b', 'a'],
+    ];
+    const swapped = ANNOTATIONS.map((x) =>
+      x.id === 'a' ? { ...x, id: 'b' } : x.id === 'b' ? { ...x, id: 'a' } : x
+    );
+    act(() => {
+      emit(swapped, swap);
+      emit(ANNOTATIONS, swap);
+    });
+    expect(view.getByTestId('item-a').tabIndex).toBe(0);
+  });
+});
