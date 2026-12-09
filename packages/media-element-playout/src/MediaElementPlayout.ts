@@ -1,4 +1,4 @@
-import { isPositiveFinite, shownValue } from '@waveform-playlist/core';
+import { DEFAULT_SAMPLE_RATE, isPositiveFinite, shownValue } from '@waveform-playlist/core';
 import {
   MediaElementTrack,
   type MediaElementTrackOptions,
@@ -370,8 +370,8 @@ export class MediaElementPlayout {
 
   get sampleRate(): number {
     // HTMLAudioElement doesn't expose sample rate directly
-    // Return a common default - peaks will have the actual sample rate
-    return this.track?.peaks?.sample_rate ?? 44100;
+    // Core's default; peaks carry the actual sample rate
+    return this.track?.peaks?.sample_rate ?? DEFAULT_SAMPLE_RATE;
   }
 
   /**

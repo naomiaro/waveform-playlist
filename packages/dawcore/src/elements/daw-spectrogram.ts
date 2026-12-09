@@ -10,6 +10,7 @@ import {
   DEFAULT_WAVE_HEIGHT,
   shownValue,
   DEFAULT_SAMPLES_PER_PIXEL,
+  DEFAULT_SAMPLE_RATE,
   POSITIVE_RULE,
   numberUnder,
 } from '@waveform-playlist/core';
@@ -77,7 +78,7 @@ export class DawSpectrogramElement extends LitElement {
     this._sampleRate = value;
     this.requestUpdate('sampleRate', old);
   }
-  private _sampleRate = 44100;
+  private _sampleRate = DEFAULT_SAMPLE_RATE;
 
   @property({ type: Number, attribute: false }) clipOffsetSeconds = 0;
   @property({ type: Number, attribute: false }) originX = 0;

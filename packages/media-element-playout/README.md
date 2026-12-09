@@ -4,7 +4,7 @@ A lightweight, HTMLMediaElement-based playout engine for waveform-playlist with 
 
 ## Features
 
-- **Pitch-preserving playback rate** (0.25x - 4.0x) - uses browser's built-in time-stretching
+- **Pitch-preserving playback rate** (any rate the audio element plays) - uses browser's built-in time-stretching
 - **Pre-computed peaks** - no AudioBuffer decoding required, instant visualization
 - **Lightweight** - no Tone.js dependency
 - **Simple API** - designed for single-track playback use cases

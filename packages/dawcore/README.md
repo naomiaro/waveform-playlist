@@ -427,7 +427,7 @@ During a take the editor shows the live preview with full clip chrome (header la
   player.addEventListener('daw-timeupdate', (e) => console.log(e.detail.time));
 
   player.play();
-  player.setPlaybackRate(1.5); // pitch-preserving, 0.25x-4x
+  player.setPlaybackRate(1.5); // pitch-preserving; the audio element decides which rates play
 </script>
 ```
 
@@ -744,14 +744,15 @@ grep -rnE --exclude-dir=node_modules '(accent|normal)Frequency' .
 
 ### `<daw-player>` clamps no playback rate: the audio element decides
 
-`playback-rate` and `playbackRate` (the attribute, the property and `setPlaybackRate()`) hand any finite number to the audio element, which decides which rates it plays (`HTMLMediaElement.playbackRate`). In our runs (Playwright's headless Chromium, Firefox and WebKit) Chromium took 0 and 0.0625 to 16, Firefox 0 and every number above 0, and WebKit negative rates too. A rate the element refuses keeps the rate that plays, with a warning, `[waveform-playlist] The audio element refuses playbackRate 20 (…) — it stays at 1.5`, and `playbackRate` reads the rate that plays. Before the audio is set, the rate is kept for it, and reads back as 1 if the element refuses it then.
+`playback-rate` and `playbackRate` (the attribute, the property and `setPlaybackRate()`, text read by HTML's float rules) hand any finite number to the audio element, which decides which rates it plays (`HTMLMediaElement.playbackRate`). In our runs (Playwright's headless Chromium, Firefox and WebKit) Chromium took 0 and 0.0625 to 16, Firefox 0 and every number above 0, and WebKit negative rates too. A rate the element refuses keeps the rate that plays, with a warning, `[waveform-playlist] The audio element refuses playbackRate 20 (…) — it stays at 1.5`, and `playbackRate` reads the rate that plays. Before the audio is set, the rate is kept for it, and reads back as 1 if the element refuses it then.
 
-| Value                                               | Before                          | After                                               |
-| --------------------------------------------------- | ------------------------------- | --------------------------------------------------- |
-| below 0.25 or above 4 (`8`, `0.1`)                  | clamped to 4 or 0.25, a warning | played, when the element takes it                   |
-| a rate the element refuses (`20`, `-1` in Chromium) | clamped to 4 or 0.25, a warning | the rate that plays is kept, with the warning above |
-| `0`                                                 | 0.25, a warning                 | 0: the media stays where it is while playing        |
-| text that is no number, `NaN`, infinite             | 1, a warning                    | unchanged                                           |
+| Value                                                                     | Before                          | After                                                          |
+| ------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------- |
+| below 0.25 or above 4 (`8`, `0.1`)                                        | clamped to 4 or 0.25, a warning | played, when the element takes it                              |
+| a rate the element refuses (`20`, `-1` in Chromium)                       | clamped to 4 or 0.25, a warning | the rate that plays is kept, with the warning above            |
+| `0`                                                                       | 0.25, a warning                 | 0: the media stays where it is while playing                   |
+| text that is no number, `NaN`, infinite, as the attribute or the property | 1, a warning                    | unchanged                                                      |
+| the same given to `setPlaybackRate()`                                     | 1, a warning                    | the speed stays, with a warning (as React's `setPlaybackRate`) |
 
 **Find:**
 

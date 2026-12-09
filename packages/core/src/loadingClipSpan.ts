@@ -28,8 +28,10 @@ function isTime(value: number | null | undefined): boolean {
 /**
  * The length in seconds pre-computed peaks cover, or `undefined` when they are
  * missing or cannot be used: a sample rate that is not a finite number above 0,
- * or a duration that is not a finite number of 0 or more. Both editors decide
- * with it whether a clip's `waveformData` can be drawn before its audio loads.
+ * or a duration that is not a finite number of 0 or more. `loadingClipSpan`
+ * reads a loading clip's length with it, and browser's placeholder records
+ * decide with it whether a clip's `waveformData` can be drawn before its
+ * audio loads.
  */
 export function waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined {
   if (!data) return undefined;

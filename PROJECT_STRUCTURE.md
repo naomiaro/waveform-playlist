@@ -111,7 +111,7 @@ waveform-playlist/
   - `peakBars.ts` — the waveform bar drawing of both editors (ui-components' `Channel`, dawcore's `<daw-waveform>`; both piano rolls draw their notes through `addBarToPath`): `barStep` (the step from bar to bar: `barWidth + barGap` rounded up, at least 1), `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects` (a bar over its peaks' real range), `addBarToPath` (a rounded rectangle, square without `ctx.roundRect`), `calculateFirstBarPosition`, `WaveformDrawMode`
   - `drawnSizes.ts` — the sizes both editors draw with and their defaults (`DEFAULT_WAVE_HEIGHT` 80, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0, `DEFAULT_ANNOTATION_LANE_HEIGHT` 32, `DEFAULT_TIMESCALE_HEIGHT` 30, `MAX_PIXELS`) and the rules for what can be drawn (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`, and `WHOLE_PIXELS_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `PLAYBACK_RATE_RULE` for `numberUnder`): React's `useResolvedViewOptions` and `<WaveformAnnotationBoxes>`, dawcore's waveform number specs and lane height; the timescale height is read by React's `<WaveformTimescale>` and `WaveformViewInfoContext`, dawcore's ruler band and `<daw-ruler>`
   - `htmlNumbers.ts` — how both editors read a number given as text: HTML's parsers (lenient and strict) and `numberUnder(given, rule)`; dawcore's number attributes and React's size options read through it
-  - `positiveFinite.ts` — `isPositiveFinite`, the finite-and-above-0 check every package that depends on core calls (the worklets and the spectrogram worker keep their own: no core at run time there)
+  - `positiveFinite.ts` — `isPositiveFinite`, the finite-and-above-0 check every package that depends on core calls (the worklets and the spectrogram worker keep their own: no core at run time there; transport's tempo-ramp curve checks a different rule, above 0 and below 1)
   - `viewDefaults.ts` — the view both editors start with: `DEFAULT_SAMPLES_PER_PIXEL`, `DEFAULT_ZOOM_LEVELS`, `DEFAULT_SAMPLE_RATE`
   - `shownValue.ts` — `shownValue(value)`: how every package's error messages and warnings name a refused value (a number as itself, a string as a string, an array by its first 10 parts then `… N more` (a nested array, or one that cannot be read, by its type), anything else by its type; never throws)
   - `forcedColors.ts` — `FORCED_COLORS_QUERY` and `FORCED_SYSTEM_COLORS`: the system colour each part of both editors takes in forced colours (the canvases draw in it; the playhead, selection and loop region elements opt out of forcing and use it; React's SVG fades take it from a stylesheet rule). Each editor keeps its own subscription: ui-components' `useForcedColors`, dawcore's `ForcedColorsController`
@@ -479,7 +479,7 @@ interface AudioClip {
 - **Use Cases:**
   - Large audio files - streams without downloading entire file
   - Pre-computed peaks - use [audiowaveform](https://github.com/bbc/audiowaveform) server-side
-  - Playback rate control - 0.25x to 4.0x with pitch preservation
+  - Playback rate control - any rate the audio element plays, with pitch preservation
   - Single-track playback - simpler API, smaller bundle
   - Lightweight single-track players — backs `<daw-player>` in `@dawcore/components`
 - **Features:**

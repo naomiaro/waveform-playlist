@@ -145,7 +145,21 @@ describe('the MediaElement provider and a NaN time or speed', () => {
 
     act(() => probe.rate.setPlaybackRate(NaN));
     expect(probe.rate.playbackRate).toBe(1.5);
-    expect(mediaElement.created[0].setPlaybackRate).toHaveBeenLastCalledWith(NaN);
+    // Not a number: the player is not told, as `<daw-player>`'s setPlaybackRate().
+    expect(mediaElement.created[0].setPlaybackRate).toHaveBeenLastCalledWith(1.5);
+  });
+
+  it("reads a speed given as text by HTML's float rules, and keeps the speed for other text", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(ui());
+    await waitFor(() => expect(mediaElement.created[0]?.setPlaybackRate).toBeDefined());
+    act(() => probe.rate.setPlaybackRate('1.5' as unknown as number));
+    expect(probe.rate.playbackRate).toBe(1.5);
+    expect(mediaElement.created[0].setPlaybackRate).toHaveBeenLastCalledWith(1.5);
+    act(() => probe.rate.setPlaybackRate('abc' as unknown as number));
+    act(() => probe.rate.setPlaybackRate('' as unknown as number));
+    expect(probe.rate.playbackRate).toBe(1.5);
+    expect(mediaElement.created[0].setPlaybackRate).toHaveBeenCalledTimes(1);
   });
 
   it('a speed that is not finite, before there is a player, is ignored with a warning', async () => {

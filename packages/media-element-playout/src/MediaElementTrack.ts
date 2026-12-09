@@ -402,13 +402,20 @@ export class MediaElementTrack {
     this.applyPlaybackRate(rate);
   }
 
-  /** Hands a rate to the element; on a refusal, keeps the current rate and warns. */
+  /**
+   * Hands a rate to the element and keeps the rate it reads back (the
+   * element converts what it is given: text from plain JavaScript becomes a
+   * number); on a refusal, keeps the current rate and warns.
+   */
   private applyPlaybackRate(rate: number): void {
     try {
       this.audioElement.playbackRate = rate;
-      this._playbackRate = rate;
+      this._playbackRate = this.audioElement.playbackRate;
     } catch (error) {
-      const reason = error instanceof Error ? error.message : shownValue(error);
+      // An error from another realm (an element of an iframe) is not
+      // `instanceof Error` here: read its message by shape.
+      const message = (error as { message?: unknown } | null)?.message;
+      const reason = typeof message === 'string' ? message : shownValue(error);
       console.warn(
         '[waveform-playlist] The audio element refuses playbackRate ' +
           shownValue(rate) +

@@ -52,7 +52,9 @@ class ChromiumRateElement extends MockAudioElement {
     let rate = 1;
     Object.defineProperty(this, 'playbackRate', {
       get: () => rate,
-      set: (next: number) => {
+      set: (given: unknown) => {
+        // WebIDL's `double`: the value is converted to a number first.
+        const next = Number(given);
         if (!Number.isFinite(next)) throw new TypeError('not finite');
         if (next !== 0 && (next < 0.0625 || next > 16)) {
           throw new DOMException('unsupported', 'NotSupportedError');
@@ -107,6 +109,24 @@ describe('the audio element decides which rates play', () => {
     expect(warnings()[0]).toContain('playbackRate 32');
   });
 
+  it("keeps a page's element at its own rate when the element refuses the rate it is built with", () => {
+    const element = new ChromiumRateElement('page.mp3');
+    element.playbackRate = 1.5;
+    const track = new MediaElementTrack({
+      source: element as unknown as HTMLAudioElement,
+      playbackRate: 32,
+    });
+    expect(track.playbackRate).toBe(1.5);
+    expect(warnings()[0]).toContain('stays at 1.5');
+  });
+
+  it('keeps the number the element reads back, not the value it was given', () => {
+    withChromiumElement();
+    const track = new MediaElementTrack({ source: 'test.mp3' });
+    track.setPlaybackRate('1.5' as unknown as number);
+    expect(track.playbackRate).toBe(1.5);
+  });
+
   it('keeps a rate the element took across a source swap', () => {
     withChromiumElement();
     const track = new MediaElementTrack({ source: 'test.mp3', playbackRate: 8 });
@@ -142,6 +162,17 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
     expect(playout.playbackRate).toBe(6);
     playout.addTrack({ source: 'test.mp3' });
     expect(playout.playbackRate).toBe(6);
+  });
+
+  it('keeps 0 and negative rates set before its track for the track to take or refuse', () => {
+    withChromiumElement();
+    const playout = new MediaElementPlayout();
+    playout.setPlaybackRate(-1);
+    expect(playout.playbackRate).toBe(-1);
+    playout.setPlaybackRate(0);
+    expect(playout.playbackRate).toBe(0);
+    playout.addTrack({ source: 'test.mp3' });
+    expect(playout.playbackRate).toBe(0);
   });
 
   it('schedules no stop for a bounded play at a rate of 0, where time does not advance', () => {

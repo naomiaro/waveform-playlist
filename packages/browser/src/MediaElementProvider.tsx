@@ -78,7 +78,12 @@ import {
   type ZoomContextValue,
   type SelectionContextValue,
 } from './contexts/providerContexts';
-import { isPositiveFinite, shownValue } from '@waveform-playlist/core';
+import {
+  PLAYBACK_RATE_RULE,
+  isPositiveFinite,
+  numberUnder,
+  shownValue,
+} from '@waveform-playlist/core';
 
 // The one row of the view is always drawn as selected. One object, so the
 // context value never changes.
@@ -184,7 +189,7 @@ export interface MediaElementProviderProps {
  *
  * A simplified playlist provider for single-track playback using HTMLAudioElement.
  * Key features:
- * - Pitch-preserving playback rate (0.5x - 2.0x)
+ * - Pitch-preserving playback rate (any rate the audio element plays)
  * - Pre-computed peaks visualization (no AudioBuffer needed)
  * - Simpler API than full WebAudioProvider
  *
@@ -508,7 +513,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       try {
         const playout = await resolveMediaElementPlayout({
           createPlayout,
-          playbackRate: initialPlaybackRate,
+          // The speed it should play: the prop's, or the one chosen since
+          // (the layout effect above has written a new prop value already).
+          playbackRate: playbackRateRef.current,
           preservesPitch,
         });
         if (cancelled) {
@@ -589,11 +596,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playoutRef.current = playout;
         // The speed the provider shows (`usePlaybackRate()`, the speed
         // select) is the prop's, or the one chosen since the prop last
-        // changed. The player is told it when it plays another (a custom
-        // `createPlayout` is not given the prop), and then shows the speed
-        // the audio element took: it may have refused one (#1185).
+        // changed. The bundled engine was created at it; a custom
+        // `createPlayout` is called with no arguments and is told it here.
+        // Then the provider shows the speed the audio element took: it may
+        // have refused one (#1185). The bundled engine is not told again,
+        // which would repeat a refusal and its warning.
         const speed = playbackRateRef.current;
-        if (!Object.is(speed, playout.playbackRate)) {
+        if (createPlayout && !Object.is(speed, playout.playbackRate)) {
           playout.setPlaybackRate(speed);
         }
         const played = playout.playbackRate;
@@ -1028,26 +1037,28 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     [playEndsWithAnnotationRef, annotationPlayPausedRef]
   );
 
-  const setPlaybackRate = useCallback((rate: number) => {
-    // The audio element decides which rates it plays (#1185): the player is
-    // given the rate, and the provider shows the one that plays (a refused
-    // rate keeps the one it had, with the player's warning). With no player
-    // yet, a finite rate is kept for it; one that is not finite (NaN,
-    // Infinity, `undefined` from plain JavaScript) is no speed and is
-    // ignored, with a warning, as the element would refuse it.
-    const playout = playoutRef.current;
-    let next: number;
-    if (playout) {
-      playout.setPlaybackRate(rate);
-      next = playout.playbackRate;
-    } else if (Number.isFinite(rate)) {
-      next = rate;
-    } else {
+  const setPlaybackRate = useCallback((given: number) => {
+    // Read with core's PLAYBACK_RATE_RULE, as `<daw-player>`'s
+    // `setPlaybackRate()` reads it: any finite number, text by HTML's float
+    // rules. What is not a number (NaN, the infinities, `undefined` or other
+    // text from plain JavaScript) keeps the speed, with a warning, as the
+    // audio element keeps its rate when it refuses one. A number goes to the
+    // player, whose audio element decides which rates it plays (#1185); the
+    // provider shows the speed that plays. With no player yet it is kept for
+    // the next one.
+    const rate = numberUnder(given, PLAYBACK_RATE_RULE);
+    if (rate === null) {
       console.warn(
-        `[waveform-playlist] setPlaybackRate(${shownValue(rate)}): not a finite number — ` +
+        `[waveform-playlist] setPlaybackRate(${shownValue(given)}): not a finite number — ` +
           `the speed stays at ${playbackRateRef.current}`
       );
       return;
+    }
+    const playout = playoutRef.current;
+    let next = rate;
+    if (playout) {
+      playout.setPlaybackRate(rate);
+      next = playout.playbackRate;
     }
     playbackRateRef.current = next;
     setPlaybackRateState(next);

@@ -5,6 +5,8 @@ import {
   DEFAULT_BAR_GAP,
   DEFAULT_SAMPLE_RATE,
   PLAYBACK_RATE_RULE,
+  numberUnder,
+  shownValue,
 } from '@waveform-playlist/core';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -336,7 +338,23 @@ export class DawPlayerElement extends LitElement {
       this._dispatch('daw-timeupdate', { time: this._engine.getCurrentTime() });
     }
   }
-  setPlaybackRate(rate: number): void {
+  /** Sets the speed, as React's `usePlaybackRate().setPlaybackRate` does: any
+   *  finite number (text by HTML's float rules) goes to the audio element;
+   *  what is not a number keeps the speed, with a warning, as the element
+   *  keeps its rate when it refuses one. (The attribute and the property
+   *  play such a value at 1, as an invalid number attribute draws its
+   *  default.) */
+  setPlaybackRate(given: number | string): void {
+    const rate = numberUnder(given, PLAYBACK_RATE_RULE);
+    if (rate === null) {
+      console.warn(
+        '[dawcore] <daw-player> setPlaybackRate(' +
+          shownValue(given) +
+          '): not a finite number — the speed stays at ' +
+          this._playbackRate
+      );
+      return;
+    }
     this.playbackRate = rate; // the setter hands it to the engine and reads back the rate that plays
   }
   setVolume(volume: number): void {

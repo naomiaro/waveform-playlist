@@ -15,7 +15,7 @@ A simplified playlist provider for single-track playback using `HTMLAudioElement
 | Tracks        | Single track (`track` prop)                                                               | Multiple tracks (an `arrangement`, the `arrangement` prop) |
 | Audio engine  | HTMLAudioElement                                                                          | Tone.js / Web Audio API                                    |
 | Waveform data | Pre-computed (`WaveformDataObject`)                                                       | Decoded from AudioBuffer                                   |
-| Playback rate | Pitch-preserving (0.5x - 2.0x)                                                            | Not built-in                                               |
+| Playback rate | Pitch-preserving, any rate the audio element plays                                        | Not built-in                                               |
 | Editing       | View only                                                                                 | Drag, trim, split                                          |
 | Effects       | Via Tone.js bridge (see [guide](/docs/react/guides/media-element-playout#tonejs-effects)) | 20 built-in Tone.js effects                                |
 
@@ -233,10 +233,11 @@ interface PlaybackRateContextValue {
    *  provider's `playbackRate` prop (one that is not a finite number plays at
    *  1), as the audio element took it. */
   playbackRate: number;
-  /** Hands the rate to the audio element, which decides which rates it plays
-   *  (`HTMLMediaElement.playbackRate`): a rate it refuses keeps the speed that
-   *  plays, with a warning. With no player yet, a rate that is not a finite
-   *  number (NaN, `undefined`) is ignored, with a warning. Stable identity. */
+  /** Any finite number (text by HTML's float rules) goes to the audio element,
+   *  which decides which rates it plays (`HTMLMediaElement.playbackRate`): a
+   *  rate it refuses keeps the speed that plays, with a warning. What is not a
+   *  number (NaN, the infinities, `undefined`) keeps the speed, with a
+   *  warning. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```

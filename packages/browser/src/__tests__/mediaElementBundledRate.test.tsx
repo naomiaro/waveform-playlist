@@ -106,16 +106,25 @@ describe('the bundled engine and the playbackRate prop', () => {
     expect(engine.created[1].setPlaybackRate).not.toHaveBeenCalled();
   });
 
-  it("a replaced player is told the user's speed, which differs from the prop it was created at", async () => {
+  it("a replaced player is created at the user's speed and is not told it again", async () => {
     const view = render(ui(1));
     await waitFor(() => expect(engine.created[0]?.addTrack).toHaveBeenCalled());
     act(() => rate.setPlaybackRate(1.5));
     expect(engine.created[0].setPlaybackRate).toHaveBeenLastCalledWith(1.5);
     view.rerender(ui(1, RENAMED));
     await waitFor(() => expect(engine.created[1]?.addTrack).toHaveBeenCalled());
+    expect(engine.created[1].createdAt).toBe(1.5);
+    expect(engine.created[1].setPlaybackRate).not.toHaveBeenCalled();
+  });
+
+  it('a refused prop is not told again, and a replaced player is created at the speed that plays', async () => {
+    const view = render(ui(32));
+    await waitFor(() => expect(engine.created[0]?.addTrack).toHaveBeenCalled());
+    await waitFor(() => expect(rate.playbackRate).toBe(1));
+    expect(engine.created[0].setPlaybackRate).not.toHaveBeenCalled();
+    view.rerender(ui(32, RENAMED));
+    await waitFor(() => expect(engine.created[1]?.addTrack).toHaveBeenCalled());
     expect(engine.created[1].createdAt).toBe(1);
-    expect(engine.created[1].setPlaybackRate).toHaveBeenCalledTimes(1);
-    expect(engine.created[1].setPlaybackRate).toHaveBeenCalledWith(1.5);
   });
 
   it('shows the speed the player plays at when its element refuses the prop', async () => {

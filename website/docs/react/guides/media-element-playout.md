@@ -13,7 +13,7 @@ Choose `MediaElementProvider` over `WebAudioProvider` when you need:
 
 - **Large audio files** — streams audio without downloading the entire file first
 - **Pre-computed peaks** — use [audiowaveform](https://github.com/bbc/audiowaveform) to generate peaks server-side
-- **Playback rate control** — 0.5x to 2.0x speed with pitch preservation
+- **Playback rate control** — any speed the audio element plays, with pitch preservation
 - **Single-track playback** — simpler API, smaller bundle (no Tone.js)
 
 Use `WebAudioProvider` (Tone.js) when you need multi-track mixing, sample-accurate timing, or recording. For audio effects, the MediaElement provider supports bridging into Tone.js — see [Web Audio Routing](#web-audio-routing) below.

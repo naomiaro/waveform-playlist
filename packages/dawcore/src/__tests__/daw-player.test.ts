@@ -979,6 +979,20 @@ describe('DawPlayerElement — the audio element decides the rate (#1185)', () =
     expect(String(warn.mock.calls[warn.mock.calls.length - 1]?.[0])).toContain('playbackRate 20');
   });
 
+  it('setPlaybackRate() keeps the speed for what is not a number, as React does; the property plays it at 1', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = loaded();
+    await el.updateComplete;
+    el.setPlaybackRate(2);
+    for (const given of [Number.NaN, Infinity, 'abc', '']) el.setPlaybackRate(given as number);
+    expect(el.playbackRate).toBe(2);
+    expect(warn).toHaveBeenCalledTimes(4);
+    el.setPlaybackRate('1.5');
+    expect(el.playbackRate).toBe(1.5);
+    el.playbackRate = Number.NaN;
+    expect(el.playbackRate).toBe(1);
+  });
+
   it('reads 1 when the element refuses the rate set before its audio', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = makePlayer();

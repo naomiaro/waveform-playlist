@@ -754,10 +754,11 @@ interface PlaybackRateContextValue {
    *  provider's `playbackRate` prop (one that is not a finite number plays at
    *  1), as the audio element took it. */
   playbackRate: number;
-  /** Hands the rate to the audio element, which decides which rates it plays
-   *  (`HTMLMediaElement.playbackRate`): a rate it refuses keeps the speed that
-   *  plays, with a warning. With no player yet, a rate that is not a finite
-   *  number (NaN, `undefined`) is ignored, with a warning. Stable identity. */
+  /** Any finite number (text by HTML's float rules) goes to the audio element,
+   *  which decides which rates it plays (`HTMLMediaElement.playbackRate`): a
+   *  rate it refuses keeps the speed that plays, with a warning. What is not a
+   *  number (NaN, the infinities, `undefined`) keeps the speed, with a
+   *  warning. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```

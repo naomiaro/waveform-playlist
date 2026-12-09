@@ -115,12 +115,12 @@ describe('MediaElementTrack with peaks omitted', () => {
 });
 
 describe('MediaElementPlayout with peaks omitted', () => {
-  it('addTrack() works and sampleRate returns the 44100 default', () => {
+  it("addTrack() works and sampleRate returns core's default, 48000", () => {
     const playout = new MediaElementPlayout();
     const el = new MockAudioElement();
     playout.addTrack({ source: asAudioElement(el) });
     expect(() => playout.sampleRate).not.toThrow();
-    expect(playout.sampleRate).toBe(44100);
+    expect(playout.sampleRate).toBe(48000);
   });
 
   it('play()/pause()/seekTo() drive the underlying track', () => {
