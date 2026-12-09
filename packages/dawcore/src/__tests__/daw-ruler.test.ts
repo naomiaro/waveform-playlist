@@ -307,19 +307,13 @@ describe('<daw-ruler> ticks', () => {
     expect(ticksAt(strokes, 46.5)).toMatchObject([{ from: [46.5, 32], to: [46.5, 28] }]);
   });
 
-  it('draws a 1 px line across the middle of every chunk in the ruler colour', async () => {
+  it('draws only vertical ticks, no line across the ruler', async () => {
     const { strokes } = mockCanvasContext();
     // 60 s at 1024 samples per pixel is 2813 px: chunks 0 and 1 are visible.
     await mountRuler({ duration: 60, visibleStart: 0, visibleEnd: 1500, rulerHeight: 30 });
-    const middles = segmentsWhere(strokes, (seg) => seg.from[1] === 15.5 && seg.to[1] === 15.5);
-    expect(middles.map((m) => [m.from[0], m.to[0]])).toEqual([
-      [0, 1000],
-      [0, 1000],
-    ]);
-    for (const m of middles) {
-      expect(m.strokeStyle).toBe('#c49a6c');
-      expect(m.globalAlpha).toBe(1);
-    }
+    const all = segmentsWhere(strokes, () => true);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.filter((seg) => seg.from[0] !== seg.to[0])).toEqual([]);
   });
 
   it('draws minor ticks in the ruler colour at 60 % when no minor colour is set', async () => {
@@ -346,20 +340,18 @@ describe('<daw-ruler> ticks', () => {
     }
   });
 
-  it('in forced colours draws every tier and the middle line in CanvasText, solid', async () => {
+  it('in forced colours draws every tier in CanvasText, solid', async () => {
     forcedColors(true);
     const { strokes } = mockCanvasContext();
     await mountRuler(
       { duration: 60, visibleStart: 0, visibleEnd: 900 },
       { '--daw-ruler-color': '#123456', '--daw-ruler-minor-tick-color': '#abcdef' }
     );
-    // The middle line, the major at 0, the minorMinor at 46 and the minor at 234.
+    // The major at 0, the minorMinor at 46 and the minor at 234.
     expect(ticksAt(strokes, 0.5)).toMatchObject([{ strokeStyle: 'CanvasText', globalAlpha: 1 }]);
     for (const x of [46.5, 234.5]) {
       expect(ticksAt(strokes, x)).toMatchObject([{ strokeStyle: 'CanvasText', globalAlpha: 1 }]);
     }
-    const middles = segmentsWhere(strokes, (seg) => seg.from[1] === 15.5 && seg.to[1] === 15.5);
-    expect(middles).toMatchObject([{ strokeStyle: 'CanvasText', globalAlpha: 1 }]);
   });
 
   it('redraws in CanvasText when forced colours turn on, and in its colours when they turn off', async () => {

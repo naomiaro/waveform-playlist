@@ -95,9 +95,8 @@ type Story = StoryObj<typeof TimeScaleWithTheme>;
  * TimeScale is a pure tick renderer. It receives the width and two functions
  * of the chunk index: the ticks of that chunk (pixel and tier) and its label
  * elements. It doesn't know about seconds, BPM, or time signatures. Major
- * ticks are full height, minor a quarter, minorMinor an eighth; a line runs
- * across the middle. Use SmartScale stories to see temporal and beats & bars
- * modes in action.
+ * ticks are full height, minor a quarter, minorMinor an eighth. Use SmartScale
+ * stories to see temporal and beats & bars modes in action.
  */
 export const Default: Story = {
   args: buildTickProps(800, [

@@ -9,8 +9,8 @@
  * background. A tick is a column that differs from the background in the
  * ruler's lower rows: a major tick also crosses the rows above a minor tick's
  * quarter height, a minorMinor tick does not reach the rows a minor tick
- * reaches. A label's colour is the pixel inside its box (above the middle
- * line, off any tick) with the most contrast against the background, the
+ * reaches. A label's colour is the pixel inside its box (in the upper half
+ * of the ruler, off any tick) with the most contrast against the background, the
  * core of a glyph's stroke.
  *
  * WCAG 1.4.11 asks 3:1 for the ticks and 1.4.3 asks 4.5:1 for the labels.
@@ -224,12 +224,12 @@ async function measureRuler(page: Page, geometry: RulerGeometry): Promise<Measur
       const h = img.height;
       // Rows from the top of the canvases: the bottom row a tick of every
       // tier reaches, a row only a minor or major tick reaches, and a row
-      // above every minor tick (a quarter of the height) and below the
-      // middle line, which only a major tick crosses.
+      // above every minor tick (a quarter of the height), and the last row of
+      // the upper half, which only a major tick reaches.
       const bottomRow = h - 3;
       const minorRow = h - 6;
       const majorRow = Math.floor((h * 3) / 4) - 4;
-      const middleRow = Math.floor(h / 2);
+      const halfRow = Math.floor(h / 2);
 
       // The background: the most frequent colour of the major row.
       const counts = new Map<string, number>();
@@ -264,7 +264,7 @@ async function measureRuler(page: Page, geometry: RulerGeometry): Promise<Measur
         const x0 = Math.max(0, Math.ceil(label.x - clip.x));
         const x1 = Math.min(img.width, Math.floor(label.x + label.width - clip.x));
         const y0 = Math.max(0, Math.ceil(label.y - clip.y));
-        const y1 = Math.min(middleRow - 1, Math.floor(label.y + label.height - clip.y));
+        const y1 = Math.min(halfRow - 1, Math.floor(label.y + label.height - clip.y));
         let best: Rgb | null = null;
         let bestRatio = 0;
         for (let y = y0; y < y1; y++) {

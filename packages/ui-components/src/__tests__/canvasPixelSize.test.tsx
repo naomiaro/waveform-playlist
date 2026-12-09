@@ -213,7 +213,7 @@ describe('canvas sizes in device pixels are whole numbers (#998)', () => {
       // px at 1.5, which divided by 1.5 would reach past pixel 1001.
       setDevicePixelRatio(1.5);
       render(scale([1000, 1001]));
-      // The full-height ticks (the middle line is 1 px high).
+      // The full-height ticks.
       const ticks = fillRects.get(1)?.filter(([, , , h]) => h === 15);
       expect(ticks?.map(([x]) => x)).toEqual([0]);
     });

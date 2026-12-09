@@ -73,7 +73,7 @@ export interface WaveformTheme {
   selectedTrackBackground: string;
 
   // Timescale colors
-  /** Major ticks, the middle line and major labels of the timescale. */
+  /** Major ticks and major labels of the timescale. */
   timeColor: string;
   /** Minor and finest ticks of the timescale. Unset: `timeColor` at 60 % opacity. */
   timeMinorTickColor?: string;
@@ -102,6 +102,7 @@ export interface WaveformTheme {
   fadeOverlayColor: string;
 
   // UI component colors
+  /** The background of the annotation text box, under its `textColor` and `textColorMuted` text, and the hover text of an unpressed track-control button (Mute, Solo), drawn on a `textColor` fill. Keep it opaque. */
   backgroundColor: string;
   surfaceColor: string;
   borderColor: string;

@@ -207,7 +207,6 @@ export class DawRulerElement extends LitElement {
     const minorTickColor = forced
       ? FORCED_TICK_COLOR
       : style.getPropertyValue('--daw-ruler-minor-tick-color').trim();
-    const middleY = Math.floor(this.rulerHeight / 2) + 0.5;
 
     for (const canvas of canvases) {
       const ctx = canvas.getContext('2d');
@@ -223,13 +222,9 @@ export class DawRulerElement extends LitElement {
       scaleToCanvas(ctx, canvas, canvasWidth, this.rulerHeight);
       ctx.lineWidth = 1;
 
-      // The middle line and the major ticks, in the ruler colour.
+      // The major ticks, in the ruler colour.
       ctx.globalAlpha = 1;
       ctx.strokeStyle = rulerColor;
-      ctx.beginPath();
-      ctx.moveTo(0, middleY);
-      ctx.lineTo(canvasWidth, middleY);
-      ctx.stroke();
       this._strokeTicks(ctx, chunkTicks, chunkLeft, (type) => type === 'major');
 
       // Minor and minorMinor ticks: their own colour, else the ruler colour

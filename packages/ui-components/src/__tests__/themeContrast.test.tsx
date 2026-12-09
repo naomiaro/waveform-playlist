@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The built-in themes meet WCAG 2.2 AA for the pairs #1110 found under it:
+// The built-in themes meet WCAG 2.2 AA for the pairs of colours they draw:
 // text at 4.5:1 (1.4.3 Contrast (Minimum)), a slider thumb at 3:1 against
 // what is next to it (1.4.11 Non-text Contrast). Each pair is the colour a
 // component draws and the colour it is drawn on.
@@ -56,6 +56,10 @@ describe.each(THEMES)('the %s theme', (_name, theme) => {
     expect(contrast(theme.buttonText, theme.buttonHoverBackground)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('the hover text of an unpressed track-control button (backgroundColor on textColor) is 4.5:1', () => {
+    expect(contrast(theme.backgroundColor, theme.textColor)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('an input placeholder is 4.5:1 on the input', () => {
     expect(contrast(theme.inputPlaceholder, theme.inputBackground)).toBeGreaterThanOrEqual(4.5);
   });
@@ -106,6 +110,36 @@ describe('colours written outside the theme', () => {
 });
 
 describe('components draw the theme keys the pairs above check', () => {
+  it.each(THEMES)(
+    "an unpressed Mute or Solo button (TrackControls' outline variant) draws its hover text in backgroundColor on textColor (%s theme)",
+    (_name, theme) => {
+      const { getByRole } = render(
+        <ThemeProvider theme={theme}>
+          <Button $variant="outline">Mute</Button>
+        </ThemeProvider>
+      );
+      // jsdom applies no :hover: read this button's hover rule from the style
+      // text (the style elements keep the rules of earlier tests' buttons).
+      const css = Array.from(document.querySelectorAll('style'))
+        .map((style) => style.textContent ?? '')
+        .join('\n');
+      const classes = Array.from(getByRole('button', { name: 'Mute' }).classList);
+      const rule = classes
+        .map(
+          (name) =>
+            css.match(
+              new RegExp(`\\.${name}:hover:not\\(\\[aria-disabled=['"]true['"]\\]\\)\\{([^}]*)\\}`)
+            )?.[1]
+        )
+        .find((found) => found !== undefined);
+      expect(rule).toBeDefined();
+      const text = rule!.match(/(?:^|;)color:([^;]*)/)?.[1].trim();
+      const fill = rule!.match(/background-color:([^;]*)/)?.[1].trim();
+      expect([text, fill]).toEqual([theme.backgroundColor, theme.textColor]);
+      expect(contrast(text!, fill!)).toBeGreaterThanOrEqual(4.5);
+    }
+  );
+
   /**
    * The `background-image` styled-components wrote for a BaseSelect rendered
    * with `theme` (none: no provider), outside the forced-colours rule. Read
