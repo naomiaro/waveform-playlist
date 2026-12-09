@@ -4147,7 +4147,7 @@ interface TimeScaleProps {
 // Theme keys of the timescale (WaveformTheme, from @waveform-playlist/ui-components)
 interface WaveformTheme {
   // …
-  /** Major ticks, the middle line and major labels of the timescale. */
+  /** Major ticks and major labels of the timescale. */
   timeColor: string;
   /** Minor and finest ticks of the timescale. Unset: `timeColor` at 60 % opacity. */
   timeMinorTickColor?: string;
@@ -4433,7 +4433,7 @@ const FORCED_COLORS_QUERY: '(forced-colors: active)';
 const FORCED_SYSTEM_COLORS: {
   readonly waveform: 'CanvasText'; // the bars, solid; a selected track's too; the played part is not shaded
   readonly pianoRollNote: 'CanvasText'; // the notes, solid (no velocity)
-  readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats, and its middle line
+  readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats
   readonly gridLine: 'GrayText'; // <daw-grid>: major lines solid, the others dashed, no stripes
   readonly fade: 'GrayText'; // React's FadeOverlay: a see-through fill and a solid 1 px line along the curve
   readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)

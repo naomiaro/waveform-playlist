@@ -73,8 +73,10 @@ export const Button = styled.button.attrs({
         background-color: transparent;
         border: 1px solid ${props.theme.borderColor};
 
+        /* Inverted: the theme's text and background colours swap, so the
+           text keeps the contrast the theme gives its text */
         &:hover:not([aria-disabled='true']) {
-          color: #fff;
+          color: ${props.theme.backgroundColor};
           background-color: ${props.theme.textColor};
           border-color: ${props.theme.textColor};
         }

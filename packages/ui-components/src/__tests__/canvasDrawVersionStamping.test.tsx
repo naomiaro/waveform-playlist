@@ -238,9 +238,8 @@ const chunkLabels =
 
 // The default view's timescale is core's DEFAULT_TIMESCALE_HEIGHT (30 px): a
 // major tick is that high, a minor a quarter, a minorMinor an eighth, all from
-// the bottom; the middle line is the row at half the height, floored.
+// the bottom.
 const H = DEFAULT_TIMESCALE_HEIGHT;
-const MIDDLE = Math.floor(H / 2);
 
 describe('TimeScale', () => {
   beforeEach(() => {
@@ -258,11 +257,10 @@ describe('TimeScale', () => {
   const chunkTicks = byChunk(TICKS);
   const renderLabels = chunkLabels();
 
-  /** The tick marks of a chunk: every fill but the middle line. */
-  const tickRects = (i: number) =>
-    log.get(i)!.fillRects.filter(([, y, w, h]) => !(y === MIDDLE && h === 1 && w > 1));
+  /** Every fill of a chunk. */
+  const tickRects = (i: number) => log.get(i)!.fillRects;
 
-  it('draws each tick in its own chunk, at the chunk-local x, at the height of its tier', () => {
+  it('draws each tick in its own chunk, at the chunk-local x, at the height of its tier, and nothing else', () => {
     visibleChunks = [0, 1, 2];
     render(
       <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
@@ -277,16 +275,6 @@ describe('TimeScale', () => {
       [250, H - H / 8, 1, H / 8],
     ]);
     expect(tickRects(2)).toEqual([[999, H - H / 4, 1, H / 4]]);
-  });
-
-  it('draws a line across the middle of each chunk', () => {
-    visibleChunks = [0, 2];
-    render(
-      <StyledTimeScale widthX={2500} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
-    );
-    expect(log.get(0)!.fillRects).toContainEqual([0, MIDDLE, 1000, 1]);
-    // The last chunk is 500 px wide.
-    expect(log.get(2)!.fillRects).toContainEqual([0, MIDDLE, 500, 1]);
   });
 
   it('asks for the ticks and the labels of the visible chunks only', () => {
@@ -391,17 +379,15 @@ describe('TimeScale', () => {
     expect(clears()).toEqual({ 0: 2 });
   });
 
-  it('draws majors and the middle line in timeColor, minors in it at 60 % when timeMinorTickColor is unset', () => {
+  it('draws majors in timeColor, minors in it at 60 % when timeMinorTickColor is unset', () => {
     visibleChunks = [0];
     render(
       <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
     );
     const fills = log.get(0)!.fills;
     const major = fills.find(({ rect }) => rect[0] === 0 && rect[3] === H)!;
-    const middle = fills.find(({ rect }) => rect[2] === 1000)!;
     const minor = fills.find(({ rect }) => rect[0] === 500)!;
     expect(major).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 1 });
-    expect(middle).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 1 });
     expect(minor).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 0.6 });
   });
 
@@ -419,7 +405,7 @@ describe('TimeScale', () => {
     expect(major).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 1 });
   });
 
-  it('in forced colours draws every tier and the middle line in CanvasText, solid', () => {
+  it('in forced colours draws every tier in CanvasText, solid', () => {
     forcedColors(true);
     visibleChunks = [0, 1];
     render(
@@ -428,8 +414,8 @@ describe('TimeScale', () => {
       </ThemeProvider>
     );
     const fills = [...log.get(0)!.fills, ...log.get(1)!.fills];
-    // Two middle lines, two majors, a minor and a minorMinor.
-    expect(fills).toHaveLength(6);
+    // Two majors, a minor and a minorMinor.
+    expect(fills).toHaveLength(4);
     for (const fill of fills) {
       expect(fill).toMatchObject({ fillStyle: 'CanvasText', globalAlpha: 1 });
     }
@@ -457,7 +443,7 @@ describe('TimeScale', () => {
     expect(minorFill()).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 0.6 });
   });
 
-  it('puts the labels after the canvases, so their text paints above the middle line', () => {
+  it('puts the labels after the canvases, so their text paints above the ticks', () => {
     visibleChunks = [0, 1];
     const { container } = render(
       <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />

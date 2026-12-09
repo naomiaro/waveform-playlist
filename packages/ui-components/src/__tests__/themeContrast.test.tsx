@@ -103,6 +103,35 @@ describe('colours written outside the theme', () => {
       expect(contrast(fill, theme.surfaceColor)).toBeGreaterThanOrEqual(3);
     }
   );
+
+  it.each(THEMES)(
+    "an unpressed Mute or Solo button (TrackControls' outline variant) has text at 4.5:1 on its hover fill (%s theme)",
+    (_name, theme) => {
+      const { getByRole } = render(
+        <ThemeProvider theme={theme}>
+          <Button $variant="outline">Mute</Button>
+        </ThemeProvider>
+      );
+      // jsdom applies no :hover: read this button's hover rule from the style
+      // text (the style elements keep the rules of earlier tests' buttons).
+      const css = Array.from(document.querySelectorAll('style'))
+        .map((style) => style.textContent ?? '')
+        .join('\n');
+      const classes = Array.from(getByRole('button', { name: 'Mute' }).classList);
+      const rule = classes
+        .map(
+          (name) =>
+            css.match(
+              new RegExp(`\\.${name}:hover:not\\(\\[aria-disabled=['"]true['"]\\]\\)\\{([^}]*)\\}`)
+            )?.[1]
+        )
+        .find((found) => found !== undefined);
+      expect(rule).toBeDefined();
+      const text = rule!.match(/(?:^|;)color:([^;]*)/)?.[1].trim();
+      const fill = rule!.match(/background-color:([^;]*)/)?.[1].trim();
+      expect(contrast(text!, fill!)).toBeGreaterThanOrEqual(4.5);
+    }
+  );
 });
 
 describe('components draw the theme keys the pairs above check', () => {

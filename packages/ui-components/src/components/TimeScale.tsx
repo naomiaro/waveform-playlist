@@ -121,7 +121,6 @@ export const TimeScale: FunctionComponent<TimeScaleProps> = (props) => {
   // Draw the visible chunks. visibleChunkIndices changes only when chunks
   // mount or unmount, not on every scroll pixel.
   useLayoutEffect(() => {
-    const middleY = Math.floor(timeScaleHeight / 2);
     for (const [chunkIdx, canvas] of canvasMapRef.current.entries()) {
       if (canvas.dataset.drawVersion === drawVersion) continue;
       const ctx = canvas.getContext('2d');
@@ -137,10 +136,9 @@ export const TimeScale: FunctionComponent<TimeScaleProps> = (props) => {
       ctx.imageSmoothingEnabled = false;
       scaleToCanvas(ctx, canvas, chunkWidth, timeScaleHeight);
 
-      // The middle line and the major ticks, in the time colour.
+      // The major ticks, in the time colour.
       ctx.globalAlpha = 1;
       ctx.fillStyle = forcedColors ? FORCED_TICK_COLOR : timeColor;
-      ctx.fillRect(0, middleY, chunkWidth, 1);
       fillTicks(ctx, ticks, chunkLeft, chunkRight, timeScaleHeight, (t) => t === 'major');
 
       // Minor and minorMinor ticks: their own colour, else the time colour
@@ -167,8 +165,7 @@ export const TimeScale: FunctionComponent<TimeScaleProps> = (props) => {
   return (
     // Visual only, the labels included (an app's renderTick output too), as a
     // ruler canvas is: a screen reader's virtual cursor does not read them.
-    // The labels come after the canvases so their text paints above the
-    // middle line.
+    // The labels come after the canvases so their text paints above the ticks.
     <TimeScaleScroll $cssWidth={widthX} $timeScaleHeight={timeScaleHeight} aria-hidden="true">
       {visibleChunkIndices.map((i) => {
         const chunkLeft = i * MAX_CANVAS_WIDTH;
