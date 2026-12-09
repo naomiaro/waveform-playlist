@@ -29,7 +29,6 @@ function flushRaf() {
 }
 
 beforeAll(async () => {
-  await import('../elements/daw-grid');
   await import('../elements/daw-ruler');
   await import('../elements/daw-waveform');
   await import('../elements/daw-piano-roll');
@@ -83,16 +82,6 @@ function widths(el: HTMLElement) {
 }
 
 const CASES: Array<[string, Record<string, unknown>]> = [
-  [
-    'daw-grid',
-    {
-      scaleMode: 'beats',
-      length: 1001,
-      height: 100,
-      ticksPerPixel: 4,
-      meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
-    },
-  ],
   ['daw-ruler', { scaleMode: 'beats', totalWidth: 1001, rulerHeight: 100 }],
   ['daw-waveform', { length: 1001, waveHeight: 100 }],
   ['daw-piano-roll', { length: 1001, waveHeight: 100 }],
@@ -111,17 +100,8 @@ describe('the canvas elements follow a change of the device pixel ratio (#998)',
     });
   }
 
-  it('daw-grid in time mode re-renders its canvases at the new ratio', async () => {
-    const el = await mount('daw-grid', { length: 1001, height: 100 });
-    expect(widths(el)).toEqual([1000, 1]);
-
-    changeRatio(1.5);
-    await el.updateComplete;
-    expect(widths(el)).toEqual([1500, 2]);
-  });
-
   it('an element that reconnects after a ratio change renders at the new ratio', async () => {
-    const el = await mount('daw-grid', CASES[0][1]);
+    const el = await mount('daw-ruler', CASES[0][1]);
     el.remove(); // nothing listens while it is out of the page
 
     changeRatio(2);
@@ -131,7 +111,7 @@ describe('the canvas elements follow a change of the device pixel ratio (#998)',
   });
 
   it('an element that reconnects at the same ratio does not render again', async () => {
-    const el = await mount('daw-grid', CASES[0][1]);
+    const el = await mount('daw-ruler', CASES[0][1]);
     el.remove();
     document.body.appendChild(el); // what a keyed list does when it moves an item
     expect(el.isUpdatePending).toBe(false);

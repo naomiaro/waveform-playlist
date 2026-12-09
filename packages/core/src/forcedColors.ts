@@ -23,7 +23,7 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  * - `pianoRollNote`: the notes of a MIDI clip, solid (velocity is not shown).
  * - `rulerTick`: every tier of the ruler's ticks, time or beats.
  * - `gridLine`: the grid's lines, both modes, major solid and minor
- *   dashed ({@link FORCED_GRID_MINOR_DASH}); the beat stripes are not drawn.
+ *   dashed; the beat stripes are not drawn.
  * - `fade`: React's fade overlays (`FadeOverlay`; dawcore draws no fades), a
  *   see-through fill of this colour over the faded part and a solid 1 px
  *   line along the fade curve.
@@ -58,6 +58,3 @@ export const FORCED_SYSTEM_COLORS = Object.freeze({
   sliderThumb: 'CanvasText',
   focusRing: 'Highlight',
 } as const);
-
-/** The dash of the grid's minor lines in forced colours: 3 px on, 3 px off. */
-export const FORCED_GRID_MINOR_DASH: readonly number[] = Object.freeze([3, 3]);

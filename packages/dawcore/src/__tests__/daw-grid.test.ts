@@ -1,69 +1,52 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { computeTimeTicks, FORCED_GRID_MINOR_DASH } from '@waveform-playlist/core';
+import { computeTimeTicks, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import type { DawGridElement } from '../elements/daw-grid';
-import { forcedColors, restoreMatchMedia } from './helpers/forced-colors';
 import { labelCharWidth } from '../utils/ruler-label-width';
+import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 
+let DawGrid: typeof DawGridElement;
 beforeAll(async () => {
-  await import('../elements/daw-grid');
+  DawGrid = (await import('../elements/daw-grid')).DawGridElement;
 });
 
-/**
- * What the grid drew: each stroked path with its style, each filled rectangle
- * with its fill, and the line dash each path was stroked with (in the order of
- * `strokes`).
- */
-function recordingContext() {
-  const strokes: Array<{ strokeStyle: string; xs: number[] }> = [];
-  const fills: Array<{ fillStyle: string; x: number; width: number }> = [];
-  const dashes: number[][] = [];
-  let dash: number[] = [];
-  let xs: number[] = [];
-  const ctx = {
-    strokeStyle: '#000000',
-    fillStyle: '#000000',
-    lineWidth: 1,
-    resetTransform: vi.fn(),
-    setTransform: vi.fn(),
-    scale: vi.fn(),
-    clearRect: vi.fn(),
-    fillRect: (x: number, _y: number, width: number) => {
-      fills.push({ fillStyle: ctx.fillStyle, x, width });
-    },
-    beginPath: () => {
-      xs = [];
-    },
-    moveTo: (x: number) => {
-      xs.push(x);
-    },
-    lineTo: (x: number) => {
-      xs.push(x);
-    },
-    setLineDash: (segments: number[]) => {
-      dash = [...segments];
-    },
-    stroke: () => {
-      strokes.push({ strokeStyle: ctx.strokeStyle, xs });
-      dashes.push(dash);
-    },
-  };
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-    () => ctx as unknown as CanvasRenderingContext2D
-  );
-  return { strokes, fills, dashes };
-}
-
-async function mountGrid(
-  props: Partial<DawGridElement>,
-  cssVars: Record<string, string> = {}
-): Promise<DawGridElement> {
+async function mountGrid(props: Partial<DawGridElement>): Promise<DawGridElement> {
   const el = document.createElement('daw-grid') as DawGridElement;
-  for (const [name, value] of Object.entries(cssVars)) el.style.setProperty(name, value);
   Object.assign(el, { height: 100, ...props });
   document.body.appendChild(el);
   await el.updateComplete;
   return el;
 }
+
+const chunksOf = (el: DawGridElement) => [
+  ...el.shadowRoot!.querySelectorAll<HTMLElement>('.chunk'),
+];
+const px = (el: HTMLElement, prop: 'left' | 'width') => parseFloat(el.style[prop]);
+
+/** Every line as `[timeline pixel, 'major' | 'minor']`, in DOM order. */
+function lines(el: DawGridElement): Array<[number, string]> {
+  return chunksOf(el).flatMap((chunk) =>
+    [...chunk.querySelectorAll<HTMLElement>('.line')].map((line): [number, string] => [
+      px(chunk, 'left') + px(line, 'left'),
+      line.classList.contains('major') ? 'major' : 'minor',
+    ])
+  );
+}
+
+/** Every stripe as `[chunk index, chunk-local start, width]`, in DOM order. */
+function stripes(el: DawGridElement): Array<[number, number, number]> {
+  return chunksOf(el).flatMap((chunk) =>
+    [...chunk.querySelectorAll<HTMLElement>('.stripe')].map((s): [number, number, number] => [
+      Number(chunk.dataset.index),
+      px(s, 'left'),
+      px(s, 'width'),
+    ])
+  );
+}
+
+const kindOf = (type: string) => (type === 'major' ? 'major' : 'minor');
+
+/** The element's styles as one line of text. */
+const styleText = () => String(DawGrid.styles).replace(/\s+/g, ' ');
 
 /** 960 ppqn at 9.6 ticks per pixel: 100 px a quarter-note beat. */
 const AT_100_PX = {
@@ -78,7 +61,6 @@ const AT_100_PX = {
 afterEach(() => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
-  restoreMatchMedia();
 });
 
 describe('DawGridElement', () => {
@@ -93,34 +75,20 @@ describe('DawGridElement', () => {
     document.body.removeChild(el);
   });
 
-  it('renders canvas chunks when length > 0', async () => {
-    const el = document.createElement('daw-grid');
-    el.length = 2000;
-    el.height = 100;
-    el.ticksPerPixel = 4;
-    el.meterEntries = [{ tick: 0, numerator: 4, denominator: 4 }];
-    document.body.appendChild(el);
-
-    // Wait for Lit update cycle.
-    await el.updateComplete;
-
-    const canvases = el.shadowRoot?.querySelectorAll('canvas');
-    expect(canvases?.length).toBeGreaterThan(0);
-
-    document.body.removeChild(el);
+  it('renders chunks of lines when length > 0', async () => {
+    const el = await mountGrid({
+      scaleMode: 'beats',
+      length: 2000,
+      ticksPerPixel: 4,
+      meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
+    });
+    expect(chunksOf(el).length).toBeGreaterThan(0);
+    expect(lines(el).length).toBeGreaterThan(0);
   });
 
-  it('renders no canvases when length is 0', async () => {
-    const el = document.createElement('daw-grid');
-    el.length = 0;
-    document.body.appendChild(el);
-
-    await el.updateComplete;
-
-    const canvases = el.shadowRoot?.querySelectorAll('canvas');
-    expect(canvases?.length).toBe(0);
-
-    document.body.removeChild(el);
+  it('renders no chunks when length is 0', async () => {
+    const el = await mountGrid({ length: 0 });
+    expect(chunksOf(el)).toHaveLength(0);
   });
 
   it('has expected default property values', () => {
@@ -134,40 +102,32 @@ describe('DawGridElement', () => {
     expect(el.height).toBe(200);
   });
 
-  it('renders 2 chunks for 1500px content', async () => {
-    const el = document.createElement('daw-grid');
-    el.length = 1500;
-    el.height = 100;
-    el.ticksPerPixel = 4;
-    document.body.appendChild(el);
-
-    await el.updateComplete;
-
-    const canvases = el.shadowRoot?.querySelectorAll('canvas');
-    // 1500px with 1000px chunks → 2 chunks
-    expect(canvases?.length).toBe(2);
-
-    document.body.removeChild(el);
+  it('renders 2 chunks for 1500px content, the last ending at the width', async () => {
+    const el = await mountGrid({ scaleMode: 'beats', length: 1500, ticksPerPixel: 4 });
+    const chunks = chunksOf(el);
+    expect(chunks).toHaveLength(2);
+    expect([px(chunks[1], 'left'), px(chunks[1], 'width')]).toEqual([1000, 500]);
+    expect(lines(el).every(([p]) => p < 1500)).toBe(true);
   });
 
   it('respects visibleStart/visibleEnd for virtual scrolling', async () => {
-    const el = document.createElement('daw-grid');
-    el.length = 5000;
-    el.height = 100;
-    el.ticksPerPixel = 4;
-    // Only show the second 1000px chunk
-    el.visibleStart = 1000;
-    el.visibleEnd = 2000;
-    document.body.appendChild(el);
+    const el = await mountGrid({
+      scaleMode: 'beats',
+      length: 5000,
+      ticksPerPixel: 4,
+      visibleStart: 1000,
+      visibleEnd: 2000,
+    });
+    const chunks = chunksOf(el);
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].dataset.index).toBe('1');
+    expect(px(chunks[0], 'left')).toBe(1000);
+  });
 
-    await el.updateComplete;
-
-    const canvases = el.shadowRoot?.querySelectorAll('canvas');
-    // Only chunk index 1 (1000–2000px) should be rendered
-    expect(canvases?.length).toBe(1);
-    expect((canvases?.[0] as HTMLElement).dataset.index).toBe('1');
-
-    document.body.removeChild(el);
+  it('is hidden from assistive technology and lets the pointer through', async () => {
+    const el = await mountGrid(AT_100_PX);
+    expect(el.shadowRoot!.querySelector('.container')!.getAttribute('aria-hidden')).toBe('true');
+    expect(styleText()).toMatch(/:host \{[^}]*pointer-events: none/);
   });
 });
 
@@ -179,206 +139,177 @@ describe('<daw-grid> time mode', () => {
     visibleStart: 0,
     visibleEnd: 1000,
   };
+  const timeTicks = (width: number, startPixel: number, endPixel: number) =>
+    computeTimeTicks({
+      samplesPerPixel: 1000,
+      sampleRate: 48000,
+      width,
+      startPixel,
+      endPixel,
+      labelCharWidth: labelCharWidth(),
+    });
 
   it('defaults to time mode', () => {
     expect(document.createElement('daw-grid').scaleMode).toBe('temporal');
   });
 
-  it('draws a line at every computeTimeTicks pixel in time mode, and no stripes', async () => {
-    const { strokes, fills } = recordingContext();
-    await mountGrid(TIME, { '--daw-grid-highlight': 'rgb(3, 3, 3)' });
-    const expected = computeTimeTicks({
-      samplesPerPixel: 1000,
-      sampleRate: 48000,
-      width: 2000,
-      startPixel: 0,
-      endPixel: 1000,
-      labelCharWidth: labelCharWidth(),
-    }).map((t) => t.pixel + 0.5);
-    expect(expected.length).toBeGreaterThan(0);
-    expect(strokes.map((s) => s.xs[0])).toEqual(expected);
-    expect(fills.filter((f) => f.fillStyle === 'rgb(3, 3, 3)')).toEqual([]);
-  });
-
-  it('dashes minor lines with the core dash in forced colours', async () => {
-    forcedColors(true);
-    const { strokes, dashes } = recordingContext();
-    await mountGrid(TIME);
-    const ticks = computeTimeTicks({
-      samplesPerPixel: 1000,
-      sampleRate: 48000,
-      width: 2000,
-      startPixel: 0,
-      endPixel: 1000,
-      labelCharWidth: labelCharWidth(),
-    });
-    expect(ticks.some((t) => t.type !== 'major')).toBe(true);
-    expect(ticks.some((t) => t.type === 'major')).toBe(true);
-    const minor = FORCED_GRID_MINOR_DASH.join();
-    ticks.forEach((t, i) => {
-      expect(strokes[i].xs[0]).toBe(t.pixel + 0.5);
-      expect(dashes[i].join()).toBe(t.type === 'major' ? '' : minor);
-    });
+  it("draws a line at every one of the ruler's computeTimeTicks pixels, and no stripes", async () => {
+    const el = await mountGrid(TIME);
+    const expected = timeTicks(2000, 0, 1000);
+    expect(expected.some((t) => t.type === 'major')).toBe(true);
+    expect(expected.some((t) => t.type !== 'major')).toBe(true);
+    expect(lines(el)).toEqual(expected.map((t) => [t.pixel, kindOf(t.type)]));
+    expect(stripes(el)).toEqual([]);
   });
 
   it('draws the visible chunk only, in time mode', async () => {
-    const { strokes } = recordingContext();
-    await mountGrid({ ...TIME, length: 2500, visibleStart: 1000, visibleEnd: 2000 });
-    const expected = computeTimeTicks({
-      samplesPerPixel: 1000,
-      sampleRate: 48000,
-      width: 2500,
-      startPixel: 1000,
-      endPixel: 2000,
-      labelCharWidth: labelCharWidth(),
-    }).map((t) => t.pixel - 1000 + 0.5);
+    const el = await mountGrid({ ...TIME, length: 2500, visibleStart: 1000, visibleEnd: 2000 });
+    const expected = timeTicks(2500, 1000, 2000);
     expect(expected.length).toBeGreaterThan(0);
-    expect(strokes.map((s) => s.xs[0])).toEqual(expected);
+    expect(lines(el)).toEqual(expected.map((t) => [t.pixel, kindOf(t.type)]));
   });
 
   it('redraws when scaleMode changes', async () => {
-    const { strokes } = recordingContext();
     const el = await mountGrid({ ...TIME, scaleMode: 'beats', ticksPerPixel: 9.6, ppqn: 960 });
-    const before = strokes.length;
     el.scaleMode = 'temporal';
     await el.updateComplete;
-    const expected = computeTimeTicks({
-      samplesPerPixel: 1000,
-      sampleRate: 48000,
-      width: 2000,
-      startPixel: 0,
-      endPixel: 1000,
-      labelCharWidth: labelCharWidth(),
-    }).map((t) => t.pixel + 0.5);
-    expect(strokes.slice(before).map((s) => s.xs[0])).toEqual(expected);
+    expect(lines(el)).toEqual(timeTicks(2000, 0, 1000).map((t) => [t.pixel, kindOf(t.type)]));
   });
 
   it('far zoomed out in beats mode: no stripes, a finite number of lines, no throw', async () => {
-    const { strokes, fills } = recordingContext();
-    await mountGrid(
-      { ...AT_100_PX, ticksPerPixel: 1e9 },
-      { '--daw-grid-highlight': 'rgb(3, 3, 3)' }
-    );
-    expect(fills.filter((f) => f.fillStyle === 'rgb(3, 3, 3)')).toEqual([]);
-    expect(strokes.length).toBeLessThanOrEqual(1000);
+    const el = await mountGrid({ ...AT_100_PX, ticksPerPixel: 1e9 });
+    expect(stripes(el)).toEqual([]);
+    const all = lines(el);
+    expect(all.length).toBeLessThanOrEqual(1000);
+    for (const [p] of all) expect(Number.isFinite(p)).toBe(true);
   });
 });
 
 describe('<daw-grid> lines and stripes', () => {
-  const colours = {
-    '--daw-grid-major-line': 'rgb(1, 1, 1)',
-    '--daw-grid-minor-line': 'rgb(2, 2, 2)',
-    '--daw-grid-highlight': 'rgb(3, 3, 3)',
-  };
-
-  it('strokes a line at every ruler tick, minorMinor included', async () => {
-    const { strokes } = recordingContext();
-    await mountGrid(AT_100_PX, colours);
+  it("draws a line at every one of the ruler's ticks, minorMinor included", async () => {
+    const el = await mountGrid(AT_100_PX);
+    const ruler = getCachedMusicalTicks({
+      meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
+      ticksPerPixel: 9.6,
+      ppqn: 960,
+      startPixel: 0,
+      endPixel: 1000,
+      labelCharWidth: labelCharWidth(),
+    }).ticks;
+    expect(lines(el)).toEqual(ruler.map((t) => [t.pixel, kindOf(t.type)]));
     // At 100 px a beat the finest ticks are quarter beats: 25 px apart.
-    const at = (x: number) => strokes.filter((s) => s.xs.includes(x + 0.5));
-    expect(at(25)).toEqual([{ strokeStyle: 'rgb(2, 2, 2)', xs: [25.5, 25.5] }]);
-    expect(at(100)).toEqual([{ strokeStyle: 'rgb(2, 2, 2)', xs: [100.5, 100.5] }]);
-    expect(at(400)).toEqual([{ strokeStyle: 'rgb(1, 1, 1)', xs: [400.5, 400.5] }]);
-    expect(strokes).toHaveLength(40);
+    const at = (x: number) => lines(el).filter(([p]) => p === x);
+    expect(at(25)).toEqual([[25, 'minor']]);
+    expect(at(100)).toEqual([[100, 'minor']]);
+    expect(at(400)).toEqual([[400, 'major']]);
+    expect(lines(el)).toHaveLength(40);
   });
 
-  it('fills every other beat in --daw-grid-highlight, not --daw-grid-bar-highlight', async () => {
-    const { fills } = recordingContext();
-    await mountGrid(AT_100_PX, { ...colours, '--daw-grid-bar-highlight': 'rgb(9, 9, 9)' });
-    expect(fills).toEqual(
-      [0, 200, 400, 600, 800].map((x) => ({ fillStyle: 'rgb(3, 3, 3)', x, width: 100 }))
-    );
-  });
-
-  it('draws the default colours when no variable is set', async () => {
-    const { strokes, fills } = recordingContext();
-    await mountGrid(AT_100_PX);
-    expect(fills[0].fillStyle).toBe('rgba(255,255,255,0.02)');
-    expect(strokes.find((s) => s.xs[0] === 0.5)?.strokeStyle).toBe('rgba(255,255,255,0.1)');
-    expect(strokes.find((s) => s.xs[0] === 25.5)?.strokeStyle).toBe('rgba(255,255,255,0.06)');
+  it('stripes every other beat, under the lines', async () => {
+    const el = await mountGrid(AT_100_PX);
+    expect(stripes(el)).toEqual([0, 200, 400, 600, 800].map((x) => [0, x, 100]));
+    const chunk = chunksOf(el)[0];
+    const kinds = [...chunk.children].map((c) => c.className.split(' ')[0]);
+    expect(kinds.lastIndexOf('stripe')).toBeLessThan(kinds.indexOf('line'));
   });
 
   it('draws 4/4 lines and stripes for an empty meter list', async () => {
-    const { strokes, fills } = recordingContext();
-    await mountGrid({ ...AT_100_PX, meterEntries: [] }, colours);
-    expect(fills.map((f) => f.x)).toEqual([0, 200, 400, 600, 800]);
-    expect(strokes.filter((s) => s.strokeStyle === 'rgb(1, 1, 1)').map((s) => s.xs[0])).toEqual([
-      0.5, 400.5, 800.5,
-    ]);
+    const el = await mountGrid({ ...AT_100_PX, meterEntries: [] });
+    expect(stripes(el).map(([, x]) => x)).toEqual([0, 200, 400, 600, 800]);
+    expect(
+      lines(el)
+        .filter(([, k]) => k === 'major')
+        .map(([p]) => p)
+    ).toEqual([0, 400, 800]);
   });
 
-  it('draws the visible chunk only, with the stripe that reaches into it', async () => {
-    const { strokes, fills } = recordingContext();
+  it('draws the visible chunk only, with the stripe that reaches into it cut at the edge', async () => {
     // 2.4 ticks per pixel: 400 px a beat. Only chunk 1 (1000 to 2000 px) is visible.
-    await mountGrid(
-      {
-        scaleMode: 'beats',
-        ppqn: 960,
-        ticksPerPixel: 2.4,
-        length: 3000,
-        visibleStart: 1000,
-        visibleEnd: 2000,
-      },
-      colours
-    );
-    // Beat 2 (800 to 1200 px) starts in chunk 0; beat 4 starts at 1600 px.
-    expect(fills).toEqual([
-      { fillStyle: 'rgb(3, 3, 3)', x: -200, width: 400 },
-      { fillStyle: 'rgb(3, 3, 3)', x: 600, width: 400 },
+    const el = await mountGrid({
+      scaleMode: 'beats',
+      ppqn: 960,
+      ticksPerPixel: 2.4,
+      length: 3000,
+      visibleStart: 1000,
+      visibleEnd: 2000,
+    });
+    // Beat 2 (800 to 1200 px) starts in chunk 0; beat 4 runs from 1600 to 2000 px.
+    expect(stripes(el)).toEqual([
+      [1, 0, 200],
+      [1, 600, 400],
     ]);
-    // An eighth of a beat is 50 px: 20 lines from 1000 px, chunk-local 0 to 950.
-    expect(strokes.map((s) => s.xs[0])).toEqual(Array.from({ length: 20 }, (_, i) => i * 50 + 0.5));
+    // An eighth of a beat is 50 px: 20 lines from 1000 px.
+    expect(lines(el).map(([p]) => p)).toEqual(Array.from({ length: 20 }, (_, i) => 1000 + i * 50));
   });
 });
 
-// #1140: a canvas keeps its own colours in forced colours, and the grid's
-// default lines are white at 6 to 10 % opacity: gone on the forced white. In
-// forced colours the lines are drawn in GrayText, major solid and minor
-// dashed (the difference is a shape, not a colour), and the stripes, a tint
-// no system colour has, are not drawn.
-describe('<daw-grid> in forced colours', () => {
-  const colours = {
-    '--daw-grid-major-line': 'rgb(1, 1, 1)',
-    '--daw-grid-minor-line': 'rgb(2, 2, 2)',
-    '--daw-grid-highlight': 'rgb(3, 3, 3)',
-  };
-
-  it('draws major lines solid and the others dashed, all in GrayText, and no stripes', async () => {
-    forcedColors(true);
-    const { strokes, fills, dashes } = recordingContext();
-    await mountGrid(AT_100_PX, colours);
-    expect(fills).toEqual([]);
-    expect(strokes).toHaveLength(40);
-    for (const stroke of strokes) expect(stroke.strokeStyle).toBe('GrayText');
-    const dashAt = (x: number) => dashes[strokes.findIndex((s) => s.xs[0] === x + 0.5)];
-    // Bars at 0 and 400 px; a beat at 100, a quarter beat at 25.
-    expect(dashAt(0)).toEqual([]);
-    expect(dashAt(400)).toEqual([]);
-    expect(dashAt(100).length).toBeGreaterThan(0);
-    expect(dashAt(25)).toEqual(dashAt(100));
+describe('<daw-grid> colours', () => {
+  it('reads the colours from the custom properties, with their defaults', () => {
+    const css = styleText();
+    expect(css).toMatch(
+      /\.line \{[^}]*border-left: 1px solid var\(--daw-grid-minor-line, rgba\(255, 255, 255, 0\.06\)\)/
+    );
+    expect(css).toMatch(
+      /\.line\.major \{[^}]*border-left-color: var\(--daw-grid-major-line, rgba\(255, 255, 255, 0\.1\)\)/
+    );
+    expect(css).toMatch(
+      /\.stripe \{[^}]*background: var\(--daw-grid-highlight, rgba\(255, 255, 255, 0\.02\)\)/
+    );
+    expect(css).not.toContain('--daw-grid-bar-highlight');
   });
 
-  it('draws solid lines again after forced colours turn off', async () => {
-    const setForced = forcedColors(true);
-    const { strokes, fills, dashes } = recordingContext();
-    const el = await mountGrid(AT_100_PX, colours);
-    const forcedStrokes = strokes.length;
-
-    setForced(false);
-    await el.updateComplete;
-    const after = strokes.slice(forcedStrokes);
-    expect(after).toHaveLength(40);
-    expect(after.find((s) => s.xs[0] === 25.5)?.strokeStyle).toBe('rgb(2, 2, 2)');
-    expect(dashes.slice(forcedStrokes).every((d) => d.length === 0)).toBe(true);
-    expect(fills.map((f) => f.fillStyle)).toEqual(Array(5).fill('rgb(3, 3, 3)'));
+  it('keeps the colours out of inline styles, where they would beat the forced-colours rule', async () => {
+    const el = await mountGrid(AT_100_PX);
+    const els = el.shadowRoot!.querySelectorAll('.line, .stripe');
+    expect(els.length).toBeGreaterThan(0);
+    for (const e of els) {
+      expect(e.getAttribute('style') ?? '').not.toMatch(/color|border|background/);
+    }
   });
 
-  it('redraws in GrayText when forced colours turn on', async () => {
-    const setForced = forcedColors(false);
-    const { strokes } = recordingContext();
-    const el = await mountGrid(AT_100_PX, colours);
-    setForced(true);
+  // In forced colours the default lines (white at 6 to 10 % opacity) are gone
+  // on the forced white. The grid opts out of forcing and draws every line in
+  // GrayText, major solid and minor dashed (a shape, not a colour), and no
+  // stripes, a tint no system colour has.
+  it('forced colours: GrayText lines, minor dashed, major solid, no stripes', () => {
+    const css = styleText();
+    const media = css.slice(css.indexOf('@media (forced-colors: active)'));
+    expect(media).toMatch(/:host \{ forced-color-adjust: none; \}/);
+    expect(media).toMatch(
+      new RegExp(`\\.line \\{ border-left: 1px dashed ${FORCED_SYSTEM_COLORS.gridLine}; \\}`)
+    );
+    expect(media).toMatch(/\.line\.major \{ border-left-style: solid; \}/);
+    expect(media).toMatch(/\.stripe \{ display: none; \}/);
+  });
+});
+
+describe('<daw-grid> rebuilds a chunk only when its lines change', () => {
+  type Spyable = { _renderChunk: (left: number, right: number) => unknown };
+
+  it('a re-render with the same inputs, a new height or a scroll in the same chunk rebuilds nothing', async () => {
+    const el = await mountGrid({ ...AT_100_PX, length: 3000 });
+    const build = vi.spyOn(el as unknown as Spyable, '_renderChunk');
+    el.height = 150;
+    el.meterEntries = [{ tick: 0, numerator: 4, denominator: 4 }];
+    el.visibleStart = 10;
     await el.updateComplete;
-    expect(strokes.slice(40).map((s) => s.strokeStyle)).toEqual(Array(40).fill('GrayText'));
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  it('a scroll that brings a chunk in builds that chunk only', async () => {
+    const el = await mountGrid({ ...AT_100_PX, length: 3000 });
+    const build = vi.spyOn(el as unknown as Spyable, '_renderChunk');
+    el.visibleEnd = 2000;
+    await el.updateComplete;
+    expect(build.mock.calls).toEqual([[1000, 2000]]);
+  });
+
+  it('a zoom rebuilds the visible chunks', async () => {
+    const el = await mountGrid({ ...AT_100_PX, length: 3000 });
+    const build = vi.spyOn(el as unknown as Spyable, '_renderChunk');
+    el.ticksPerPixel = 4.8;
+    await el.updateComplete;
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(lines(el).find(([p]) => p === 200)).toEqual([200, 'minor']);
   });
 });
