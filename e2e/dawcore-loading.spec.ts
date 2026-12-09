@@ -113,8 +113,13 @@ test.describe('dawcore loading through the arrangement (#848)', { tag: '@webcomp
     await page.route('**/held.opus', async (route) => {
       held++;
       await released;
-      const response = await route.fetch({ url: new URL(KICK, BASE).href });
-      await route.fulfill({ response }).catch(() => {});
+      // The test may end while this answers: a "Test ended" here is not a failure.
+      try {
+        const response = await route.fetch({ url: new URL(KICK, BASE).href });
+        await route.fulfill({ response });
+      } catch {
+        /* the page or the test is gone */
+      }
     });
     await page.evaluate(() => {
       document
@@ -154,6 +159,7 @@ test.describe('dawcore loading through the arrangement (#848)', { tag: '@webcomp
     await expect.poll(drawn).not.toBeNull();
     expect(await drawn()).toEqual({ header: 1, name: 'Held', body: 0.5 });
     release();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
   test('a track whose audio failed stays, drawn failed, and retryTrack loads it', async ({
