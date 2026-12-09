@@ -10,7 +10,11 @@ export const VIEWPORT_OVERSCAN = 1.5;
 /** Smallest scroll change, in pixels, that recomputes the visible range. */
 export const VIEWPORT_SCROLL_THRESHOLD = 100;
 
-const DEFAULT_WINDOW_WIDTH = 1024;
+/**
+ * The window width assumed where there is no `window`: a server render, and
+ * the render that hydrates it, which must draw the same chunks.
+ */
+export const SERVER_WINDOW_WIDTH = 1024;
 
 /**
  * The visible region with an overscan buffer on both sides, so chunks are
@@ -39,10 +43,10 @@ export function shouldUpdateViewport(
 
 /**
  * The container width assumed before the first measurement: `window.innerWidth`,
- * 1024 where there is no `window`.
+ * {@link SERVER_WINDOW_WIDTH} where there is no `window`.
  */
 export function initialViewportWidth(): number {
-  return typeof window !== 'undefined' ? window.innerWidth : DEFAULT_WINDOW_WIDTH;
+  return typeof window !== 'undefined' ? window.innerWidth : SERVER_WINDOW_WIDTH;
 }
 
 /**

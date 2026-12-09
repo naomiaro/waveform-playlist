@@ -128,7 +128,7 @@ The browser forces the colours of elements in forced colours, never what a canva
 
 **Clip coordinate space:** `ClipViewportOriginProvider` in `src/contexts/ClipViewportOrigin.tsx` supplies the clip's pixel `left` offset to descendant `Channel`/`SpectrogramChannel` components. Wrapped around `ChannelsWrapper` in `Clip.tsx`. Defaults to `0` for non-clip consumers (e.g., `TimeScale`).
 
-**Without a provider:** `useScrollViewport()` returns `null`, and `useVisibleChunkIndices` uses core's `initialVisibleRange()`, the first 2.5 window widths from pixel 0: a view drawn without a `ScrollViewportProvider` draws that much and no more. A server render (and the hydrating render) uses the first 2.5 × 1024 px, with or without a provider, so the two agree. No component draws every chunk.
+**Without a provider:** `useScrollViewport()` returns `null`, and `useVisibleChunkIndices` uses core's `initialVisibleRange()`, the first 2.5 window widths from pixel 0: a view drawn without a `ScrollViewportProvider` draws that much and no more. A server render (and the hydrating render) uses the first 2.5 × core's `SERVER_WINDOW_WIDTH` (1024) px, with or without a provider, so the two agree. No component draws every chunk.
 
 **Overscan buffer contract:** The 1.5× container-width buffer in `ViewportStore` (`ScrollViewport.tsx`, read through `ScrollViewportProvider`) is core's `VIEWPORT_OVERSCAN`, which `classifyChunkTiers()` in the spectrogram package (`spectrogram-helpers.ts`, called by `SpectrogramProvider`) reads too, so the two cannot drift.
 

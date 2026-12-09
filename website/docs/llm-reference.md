@@ -4380,9 +4380,11 @@ function shouldUpdateViewport(
 
 /**
  * The container width assumed before the first measurement: `window.innerWidth`,
- * 1024 where there is no `window`.
+ * SERVER_WINDOW_WIDTH where there is no `window`.
  */
 function initialViewportWidth(): number;
+/** The window width where there is no `window` (a server render and the render that hydrates it). */
+const SERVER_WINDOW_WIDTH = 1024;
 
 /**
  * The visible range before the first scroll measurement: from 0 to the window
