@@ -25,12 +25,18 @@ const Container = styled.div.attrs<ContainerWithHeaderProps>((props) => ({
 interface ChannelContainerProps {
   readonly $backgroundColor?: string;
   readonly $isSelected?: boolean;
+  readonly $selectedBackgroundColor?: string;
 }
 const ChannelContainer = styled.div<ChannelContainerProps>`
   position: relative;
   background: ${(props) => {
     if (props.$isSelected) {
-      return props.theme.selectedTrackBackground || props.$backgroundColor || 'transparent';
+      return (
+        props.$selectedBackgroundColor ||
+        props.theme.selectedTrackBackground ||
+        props.$backgroundColor ||
+        'transparent'
+      );
     }
     return props.$backgroundColor || 'transparent';
   }};
@@ -47,6 +53,7 @@ export interface TrackProps {
   onClick?: () => void; // Called when track is clicked (for track selection)
   trackId?: string; // Track ID for identifying which track was clicked
   isSelected?: boolean; // Whether this track is currently selected (for visual feedback)
+  selectedBackgroundColor?: string; // Background of a selected track, instead of theme.selectedTrackBackground
 }
 
 export const Track: FunctionComponent<TrackProps> = ({
@@ -59,6 +66,7 @@ export const Track: FunctionComponent<TrackProps> = ({
   onClick,
   trackId,
   isSelected = false,
+  selectedBackgroundColor,
 }) => {
   const { waveHeight } = useWaveformViewInfo();
   return (
@@ -72,6 +80,7 @@ export const Track: FunctionComponent<TrackProps> = ({
       <ChannelContainer
         $backgroundColor={backgroundColor}
         $isSelected={isSelected}
+        $selectedBackgroundColor={selectedBackgroundColor}
         onClick={onClick}
         data-track-id={trackId}
       >
