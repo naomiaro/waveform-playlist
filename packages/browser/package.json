@@ -1,6 +1,6 @@
 {
   "name": "@waveform-playlist/browser",
-  "version": "18.0.0-next.17",
+  "version": "18.0.0-next.18",
   "description": "Browser bundle for waveform-playlist with React",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
