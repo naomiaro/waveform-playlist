@@ -117,9 +117,10 @@ The table has one row per line below. A line that does not apply says why.
   cannot follow a theme written in CSS variables. `BaseSelect` draws its arrow
   with gradients and opts out in forced colours, redrawing the arrow in
   `CanvasText`. Inside such an opt-out block, restate every state the base
-  rule colours (`:focus`, `:disabled`): a plain declaration in the block loses
-  to the base `:focus` rule's higher specificity, and with
-  `forced-color-adjust: none` the theme's colour then shows. Check each state
+  rule styles. `:focus` colours the border: a plain declaration in the block
+  loses to the base `:focus` rule's higher specificity, and with
+  `forced-color-adjust: none` the theme's colour then shows. `:disabled` dims
+  with `opacity`, where forced colours want `GrayText` at full opacity. Check each state
   under `emulateMedia({ forcedColors: 'active' })` (`e2e/forced-colors.spec.ts`,
   "Forced colours: React select").
 - **An element whose background is the mark** (a playhead line, a selection
