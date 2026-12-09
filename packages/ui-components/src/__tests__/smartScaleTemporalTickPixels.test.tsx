@@ -273,3 +273,19 @@ describe('SmartScale with numbers out of range', () => {
     expect(labels).toContain('1');
   });
 });
+
+describe('a width that is not a finite number above 0 is an empty scale', () => {
+  it.each([Infinity, Number.NaN, -1000])(
+    'draws 0 px wide for a duration of %s ms',
+    (durationMs) => {
+      const { container } = render(
+        <ThemeProvider theme={defaultTheme}>
+          <WaveformViewInfoContext value={baseInfo}>
+            <SmartScale durationMs={durationMs} />
+          </WaveformViewInfoContext>
+        </ThemeProvider>
+      );
+      expect((container.firstElementChild as HTMLElement).style.width).toBe('0px');
+    }
+  );
+});

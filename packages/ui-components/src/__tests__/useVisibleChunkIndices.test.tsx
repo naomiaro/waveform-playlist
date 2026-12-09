@@ -3,6 +3,7 @@ import { renderHook } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useVisibleChunkIndices, ScrollViewportProvider } from '../contexts/ScrollViewport';
+import { initialVisibleRange, SERVER_WINDOW_WIDTH } from '@waveform-playlist/core';
 
 // Mock a scroll container element with configurable scrollLeft and clientWidth
 function createMockContainer(scrollLeft: number, clientWidth: number): HTMLElement {
@@ -125,6 +126,26 @@ describe('useVisibleChunkIndices', () => {
         );
       });
       expect(rendered).toEqual(['0,1,2', '0,1,2']);
+    });
+
+    it("the server's window is core's SERVER_WINDOW_WIDTH, with and without a provider", async () => {
+      // The module is loaded with a window of 400 px, so a range read from the
+      // window when the module loads (jsdom's default is 1024) fails too.
+      // 1 px chunks: the count is the range's end, so 1000 (2500 chunks) and
+      // core's 1024 (2560) differ.
+      Object.defineProperty(window, 'innerWidth', { value: 400, configurable: true });
+      vi.resetModules();
+      const fresh = await import('../contexts/ScrollViewport');
+      const Count = () => <>{fresh.useVisibleChunkIndices(10_000, 1).length}</>;
+      const expected = String(Math.ceil(initialVisibleRange(SERVER_WINDOW_WIDTH).visibleEnd));
+      expect(renderToString(<Count />)).toBe(expected);
+      expect(
+        renderToString(
+          <fresh.ScrollViewportProvider containerRef={{ current: null }}>
+            <Count />
+          </fresh.ScrollViewportProvider>
+        )
+      ).toBe(expected);
     });
   });
 

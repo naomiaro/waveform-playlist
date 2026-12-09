@@ -2,6 +2,8 @@
  * Time format utilities for displaying and parsing audio timestamps
  */
 
+import { isPositiveFinite } from '@waveform-playlist/core';
+
 export type TimeFormat =
   | 'seconds'
   | 'thousandths'
@@ -12,7 +14,7 @@ export type TimeFormat =
 
 /** Seconds as `formatTime` prints them: a negative, `NaN` or infinite time is 0. */
 function printable(seconds: number): number {
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  return isPositiveFinite(seconds) ? seconds : 0;
 }
 
 /** A whole number in plain digits: `String()` switches to exponent notation at 1e21. */

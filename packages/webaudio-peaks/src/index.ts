@@ -1,3 +1,4 @@
+import { DEFAULT_SAMPLES_PER_PIXEL } from '@waveform-playlist/core';
 import type { Peaks, Bits, PeakData } from '@waveform-playlist/core';
 
 /**
@@ -97,7 +98,7 @@ export function makeMono(channelPeaks: Peaks[], bits: Bits): Peaks[] {
  * Extract peaks from an AudioBuffer or Float32Array for waveform visualization
  *
  * @param source - AudioBuffer or Float32Array to extract peaks from
- * @param samplesPerPixel - Number of audio samples per peak (default: 1000)
+ * @param samplesPerPixel - Number of audio samples per peak (default: core's `DEFAULT_SAMPLES_PER_PIXEL`, 1024)
  * @param isMono - Whether to merge channels to mono (default: true)
  * @param cueIn - Start index for peak extraction (default: 0)
  * @param cueOut - End index for peak extraction (default: source.length)
@@ -106,7 +107,7 @@ export function makeMono(channelPeaks: Peaks[], bits: Bits): Peaks[] {
  */
 export default function extractPeaksFromBuffer(
   source: AudioBuffer | Float32Array,
-  samplesPerPixel: number = 1000,
+  samplesPerPixel: number = DEFAULT_SAMPLES_PER_PIXEL,
   isMono: boolean = true,
   cueIn: number = 0,
   cueOut?: number,

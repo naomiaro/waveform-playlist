@@ -6,6 +6,7 @@ import {
   useIsPlaying,
   usePlaybackRefs,
 } from '../contexts/providerContexts';
+import { isPositiveFinite } from '@waveform-playlist/core';
 
 /**
  * What the multitrack view is drawn to past its audio (#851): the timeline
@@ -32,7 +33,7 @@ function createReachStore(): ReachStore {
     },
     read: () => state,
     set(field, seconds) {
-      const value = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+      const value = isPositiveFinite(seconds) ? seconds : 0;
       if (state[field] === value) return;
       state = { ...state, [field]: value };
       listeners.forEach((listener) => listener());

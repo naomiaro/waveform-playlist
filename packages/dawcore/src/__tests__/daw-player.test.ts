@@ -50,14 +50,14 @@ describe('DawPlayerElement — scaffold', () => {
     expect(el.barWidth).toBe(2);
   });
 
-  it('clamps playback-rate into 0.25–4.0 with a warning', () => {
+  it('does not clamp playback-rate: the audio element decides (#1185)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = makePlayer();
     el.playbackRate = 8;
-    expect(el.playbackRate).toBe(4.0);
+    expect(el.playbackRate).toBe(8);
     el.playbackRate = 0.1;
-    expect(el.playbackRate).toBe(0.25);
-    expect(warn).toHaveBeenCalled();
+    expect(el.playbackRate).toBe(0.1);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 
@@ -928,5 +928,92 @@ describe('DawPlayerElement — wave 4 review hardening', () => {
       await el.updateComplete;
       expect(calls).toEqual(['a.dat', 'a.dat']);
     });
+  });
+});
+
+/** Takes the rates Chromium took in our runs (0, and 0.0625 to 16) and throws for the rest. */
+class ChromiumRateAudio extends MockAudio {
+  constructor(source?: string) {
+    super(source);
+    let rate = 1;
+    Object.defineProperty(this, 'playbackRate', {
+      get: () => rate,
+      set: (next: number) => {
+        if (!Number.isFinite(next)) throw new TypeError('not finite');
+        if (next !== 0 && (next < 0.0625 || next > 16)) {
+          throw new DOMException('unsupported', 'NotSupportedError');
+        }
+        rate = next;
+      },
+    });
+  }
+}
+
+describe('DawPlayerElement — the audio element decides the rate (#1185)', () => {
+  let OriginalAudio: typeof Audio;
+  beforeAll(() => {
+    OriginalAudio = globalThis.Audio;
+    // @ts-expect-error test double
+    globalThis.Audio = ChromiumRateAudio;
+  });
+  afterAll(() => {
+    globalThis.Audio = OriginalAudio;
+  });
+
+  function loaded(): DawPlayerElement {
+    const el = makePlayer();
+    el.src = 'episode.mp3';
+    return el;
+  }
+
+  it('plays at a rate the element takes, and keeps the one that plays when it refuses one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = loaded();
+    await el.updateComplete;
+    el.playbackRate = 8;
+    expect(el.playbackRate).toBe(8);
+    expect(el.audioElement!.playbackRate).toBe(8);
+    el.setPlaybackRate(20);
+    expect(el.playbackRate).toBe(8);
+    expect(el.audioElement!.playbackRate).toBe(8);
+    expect(String(warn.mock.calls[warn.mock.calls.length - 1]?.[0])).toContain('playbackRate 20');
+  });
+
+  it('setPlaybackRate() keeps the speed for what is not a number, as React does; the property plays it at 1', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = loaded();
+    await el.updateComplete;
+    el.setPlaybackRate(2);
+    for (const given of [Number.NaN, Infinity, 'abc', '']) el.setPlaybackRate(given as number);
+    expect(el.playbackRate).toBe(2);
+    expect(warn).toHaveBeenCalledTimes(4);
+    el.setPlaybackRate('1.5');
+    expect(el.playbackRate).toBe(1.5);
+    el.playbackRate = Number.NaN;
+    expect(el.playbackRate).toBe(1);
+  });
+
+  it('reads 1 when the element refuses the rate set before its audio', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = makePlayer();
+    el.setAttribute('playback-rate', '32');
+    expect(el.playbackRate).toBe(32);
+    el.src = 'episode.mp3';
+    await el.updateComplete;
+    expect(el.playbackRate).toBe(1);
+  });
+
+  it('keeps the rate across a new src and a reconnect', async () => {
+    const el = loaded();
+    await el.updateComplete;
+    el.playbackRate = 3;
+    el.src = 'other.mp3';
+    await el.updateComplete;
+    expect(el.audioElement!.playbackRate).toBe(3);
+    el.remove();
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(el.playbackRate).toBe(3);
+    expect(el.audioElement!.playbackRate).toBe(3);
   });
 });

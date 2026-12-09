@@ -3,6 +3,8 @@
  * exported from the package entry.
  */
 
+import { isPositiveFinite } from '../positiveFinite';
+
 /** Width of one label character in pixels at the default font size (11.2 px). */
 const DEFAULT_LABEL_CHAR_WIDTH = 7;
 
@@ -14,9 +16,7 @@ const MAX_STRIDE_TURNS = 1024;
 
 /** The label character width to use: the given one when it is a finite number above 0, else 7. */
 export function resolveLabelCharWidth(charWidth: number | undefined): number {
-  return charWidth !== undefined && Number.isFinite(charWidth) && charWidth > 0
-    ? charWidth
-    : DEFAULT_LABEL_CHAR_WIDTH;
+  return isPositiveFinite(charWidth) ? charWidth : DEFAULT_LABEL_CHAR_WIDTH;
 }
 
 /** A label's estimated width in pixels, from its own text. */

@@ -1,7 +1,11 @@
 // #848 PR 2: the editor owns an arrangement from construction and builds its
 // engine as soon as it is connected with an adapter.
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import { createTrack } from '@waveform-playlist/core';
+import {
+  createTrack,
+  DEFAULT_SAMPLES_PER_PIXEL,
+  DEFAULT_ZOOM_LEVELS,
+} from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import {
   makeFakeAdapter,
@@ -50,6 +54,27 @@ describe('daw-editor: the arrangement and the engine', () => {
     editor.adapter = fake.adapter as any;
     expect(editor.engine).not.toBeNull();
     expect(editor.engine!.getState().sampleRate).toBe(44100);
+  });
+
+  it("the engine steps through core's zoom levels, with the editor's own zoom among them", async () => {
+    const editor = await mountEditor({ adapter: null });
+    editor.adapter = makeFakeAdapter({ sampleRate: 48000 }).adapter as unknown as PlayoutAdapter;
+    const atDefault = editor.engine!.getState();
+    expect(atDefault.samplesPerPixel).toBe(DEFAULT_SAMPLES_PER_PIXEL);
+    expect(atDefault.zoomIndex).toBe(DEFAULT_ZOOM_LEVELS.indexOf(DEFAULT_SAMPLES_PER_PIXEL));
+    expect([atDefault.canZoomIn, atDefault.canZoomOut]).toEqual([true, true]);
+    editor.engine!.zoomOut();
+    expect(editor.engine!.getState().samplesPerPixel).toBe(
+      DEFAULT_ZOOM_LEVELS[DEFAULT_ZOOM_LEVELS.indexOf(DEFAULT_SAMPLES_PER_PIXEL) + 1]
+    );
+
+    // A zoom that is not one of core's levels is added to them, in order.
+    const between = await mountEditor({ adapter: null });
+    between.samplesPerPixel = 3000;
+    between.adapter = makeFakeAdapter({ sampleRate: 48000 }).adapter as unknown as PlayoutAdapter;
+    expect(between.engine!.getState().zoomIndex).toBe(
+      DEFAULT_ZOOM_LEVELS.filter((level) => level < 3000).length
+    );
   });
 
   it('an adapter set before connect builds the engine at connect', () => {

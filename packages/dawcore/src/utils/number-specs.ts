@@ -9,8 +9,8 @@ import {
   requestedNumber,
   strictIntegerFrom,
   type DataNumberSpec,
-  type NumberRule,
 } from './html-numbers';
+import type { NumberRule } from '@waveform-playlist/core';
 
 const spec = (
   element: string,

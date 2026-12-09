@@ -21,7 +21,7 @@
  *
  * requestAnimationFrame is never used — it belongs to UI position updates.
  */
-import { shownValue } from '@waveform-playlist/core';
+import { shownValue, isPositiveFinite } from '@waveform-playlist/core';
 
 /** Tick cadence. 25 ms gives 8× headroom under the scheduler's default
  *  200 ms lookahead; a Worker message every 25 ms is negligible load. */
@@ -96,7 +96,7 @@ export class Timer {
 
   constructor(onTick: () => void, options: TimerOptions = {}) {
     const intervalMs = options.intervalMs ?? DEFAULT_TIMER_INTERVAL_MS;
-    if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
+    if (!isPositiveFinite(intervalMs)) {
       throw new Error(
         '[waveform-playlist] Timer: intervalMs must be a positive number, got ' +
           shownValue(intervalMs)

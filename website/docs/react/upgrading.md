@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v17 to the next major
 
-The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `playout` and `ui-components`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
+The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `playout`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
 
 ## Rename first: the snap value is `snap`, a value of core's `SnapTo`
 
@@ -587,18 +587,80 @@ grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|A
 
 Tests or screenshots that measure the annotation row, the timescale strip of a fractional `height`, a `TimeScale` drawn without a root, or the track rows of a fractional `waveHeight`, take the new heights.
 
+## A size given as text is read as `<daw-editor>` reads it, and a part drawn alone starts at 1024 samples per pixel
+
+**Packages:** `@waveform-playlist/browser` (`<WaveformViewOptions>`, `<WaveformTimescale>`, `<WaveformAnnotationBoxes>`, both providers), `@waveform-playlist/ui-components` (`WaveformViewInfoContext`), `@waveform-playlist/webaudio-peaks`.
+
+A size given as text, from plain JavaScript, is read by HTML's rules, as `<daw-editor>` reads its attributes and properties (core's `numberUnder`). A height takes the integer rules of `<canvas height>`: the leading digits, so `'40px'` is 40, `'64.9'` is 64 and `'1e2'` is 1. The other sizes take the float rules: `'1.5px'` is 1.5 and `'1e2'` is 100. Text that does not start with a number the option takes is replaced by the default, with a warning. The default zoom is one value in core, `DEFAULT_SAMPLES_PER_PIXEL` (1024), also where no provider is above.
+
+In v17 some of this text was kept as text. The view then joined it where it adds sizes: `barWidth: '2'` gave a default playhead of `'2' + 0`, 20 px, and `<WaveformTimescale height="40">` a gap of `'40' + 1` above the tracks.
+
+| Value                                                                                                                                        | v17                                                                                                                       | Now                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `waveHeight`, `barWidth` or `progressBarWidth` as the text of a number (`'40'`, `'1e2'`)                                                     | kept as text                                                                                                              | the number: `'40'` is 40; `waveHeight: '1e2'` is **1**, `barWidth: '1e2'` is 100 |
+| the same options as other text (`'40px'`, `'wide'`)                                                                                          | the default, with a warning                                                                                               | `'40px'` is 40; `'wide'` is the default, with a warning                          |
+| `barGap` as text                                                                                                                             | kept as text, unchecked (`'wide'` became `1 - barWidth` through the step check, with its warning: 0 with the default bar) | `'2'` and `'2px'` are 2, `'0'` is 0; `'wide'` is 0, with a warning               |
+| `<WaveformTimescale height>` as the text of a number (`'40'`)                                                                                | kept as text                                                                                                              | 40                                                                               |
+| `<WaveformTimescale height>` as other text (`'40px'`)                                                                                        | 30, with a warning                                                                                                        | 40 (`'wide'`: 30, with a warning)                                                |
+| `<WaveformAnnotationBoxes height>` as text (`'48'`, `'48px'`)                                                                                | the default, with a warning                                                                                               | 48                                                                               |
+| `samplesPerPixel` (either provider) or `playbackRate` (`MediaElementProvider`) as text (`'512'`, `'1.5'`)                                    | 1024 or 1, with a warning                                                                                                 | 512, 1.5, no warning                                                             |
+| `useWaveformViewInfo().samplesPerPixel` with no root above (ui-components' `SmartScale`, or `SmartChannel` drawing a piano roll, on its own) | 1000                                                                                                                      | 1024, the zoom both editors start at: `SmartScale` draws about 2% narrower       |
+| `extractPeaksFromBuffer(source)` (webaudio-peaks) without `samplesPerPixel`                                                                  | one peak per 1000 samples                                                                                                 | one peak per 1024 samples                                                        |
+
+**Find:**
+
+```bash
+grep -rnE "(waveHeight|barWidth|barGap|progressBarWidth|samplesPerPixel|playbackRate|height) *[=:] *\{? *['\"\`]|SmartScale|SmartChannel|useWaveformViewInfo|webaudio-peaks" src
+```
+
+**Replace with:** a number, which TypeScript asks for anyway, keeps the size you meant. A part of ui-components drawn on its own keeps the old scale with a context of its own, and `extractPeaksFromBuffer` keeps its old peaks with the argument written out:
+
+```tsx
+<WaveformViewInfoContext value={{ ...useWaveformViewInfo(), samplesPerPixel: 1000 }}>
+  <SmartScale durationMs={30000} />
+</WaveformViewInfoContext>;
+
+extractPeaksFromBuffer(source, 1000);
+```
+
+## The audio element decides the playback rate: nothing is clamped
+
+**Packages:** `@waveform-playlist/browser` (`MediaElementProvider`'s `playbackRate` prop, `usePlaybackRate()`), `@waveform-playlist/media-element-playout` (`MediaElementTrack`, `MediaElementPlayout`).
+
+A rate is handed to the audio element, which decides which rates it plays (`HTMLMediaElement.playbackRate`). `setPlaybackRate` from `usePlaybackRate()` reads its input as the prop does (any finite number, text by HTML's float rules); what is not a number keeps the speed, with a warning, as `<daw-player>`'s `setPlaybackRate()` does. In our runs (Playwright's headless Chromium, Firefox and WebKit) Chromium took 0 and 0.0625 to 16, Firefox 0 and every number above 0, and WebKit negative rates too. A rate the element refuses keeps the rate that plays, with a console warning, `[waveform-playlist] The audio element refuses playbackRate 20 (…) — it stays at 1.5`, and `usePlaybackRate().playbackRate` and `MediaElementPlayout.playbackRate` report the rate that plays.
+
+| Value                                                                      | v17                                                                                                                                                                          | Now                                                                                                      |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `setPlaybackRate(3)` from `usePlaybackRate()`                              | 2 (clamped to 0.5–2)                                                                                                                                                         | 3                                                                                                        |
+| `setPlaybackRate(20)`                                                      | 2                                                                                                                                                                            | 20 where the element takes it; otherwise the speed stays, with a warning                                 |
+| `setPlaybackRate(Infinity)`                                                | 2                                                                                                                                                                            | not a finite number: the speed stays, with a warning                                                     |
+| `setPlaybackRate` given text, `null` or `undefined` from plain JavaScript  | numeric text played as its number (`'1.5'`), other text (`'1.5px'`, `'abc'`) and `undefined` ignored with no warning, `null` played at 0.5                                   | text by HTML's float rules (`'1.5px'` is 1.5); what is not a number keeps the speed, with a warning      |
+| the `playbackRate` prop at `0` or below                                    | 1, with a warning                                                                                                                                                            | handed to the element: `0` holds the media where it is; a negative rate plays where the element takes it |
+| the prop at a rate the element refuses (`32` or `0.05` in Chromium)        | handed to the element unchecked: building the player threw `NotSupportedError`, the provider reported it through `onError`, and there was no player (`isReady` stayed false) | the rate the element had (1), with a warning                                                             |
+| `setPlaybackRate(8)` of `MediaElementTrack` or `MediaElementPlayout`       | 4 (clamped to 0.25–4)                                                                                                                                                        | 8                                                                                                        |
+| `setPlaybackRate(NaN)` of `MediaElementTrack` or `MediaElementPlayout`     | threw `TypeError` (the element refused it), and `playbackRate` read `NaN`                                                                                                    | the rate that plays is kept, with a warning                                                              |
+| `MediaElementPlayout.play(when, offset, duration)` at a rate of 0 or below | a stop after `duration / rate` (at once)                                                                                                                                     | no stop: the end is never reached going forward                                                          |
+
+**Find:**
+
+```bash
+grep -rnE "setPlaybackRate|playbackRate" src
+```
+
+**Replace with:** the rate you mean. To keep v17's range, clamp before handing it on: `setPlaybackRate(Math.min(2, Math.max(0.5, rate)))`.
+
 ## Error messages name a refused string as a string
 
 **Packages:** `@waveform-playlist/engine`, `core`, `@waveform-playlist/browser` (`setMasterVolume`, the `samplesPerPixel` and `playbackRate` props, the view parts' warnings), `@dawcore/midi` (`loadMidiTracks`), `@dawcore/transport`.
 
 A message that refuses a value names it with core's `shownValue`: a number as itself, a string as a string, `null` and `undefined` as themselves, an array by its parts, anything else by its type. A numeric string read as the number it holds looked like a valid number being refused. Which values are refused, and the error classes, are unchanged.
 
-| Call                                                              | Before                                         | After                                                       |
-| ----------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------- |
-| `arrangement.reorderTrack('a', '0')`                              | `toIndex must be an integer, got 0`            | `toIndex must be an integer, got the string "0"`            |
-| `setMasterVolume('0.5')`                                          | `volume must be a finite number >= 0, got 0.5` | `volume must be a finite number >= 0, got the string "0.5"` |
-| `<MediaElementProvider samplesPerPixel="512">` (plain JavaScript) | `samplesPerPixel "512" is invalid`             | `samplesPerPixel the string "512" is invalid`               |
-| an object (`reorderTrack('a', {})`)                               | `got [object Object]`                          | `got a value of type object`                                |
+| Call                                                               | Before                                         | After                                                       |
+| ------------------------------------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------- |
+| `arrangement.reorderTrack('a', '0')`                               | `toIndex must be an integer, got 0`            | `toIndex must be an integer, got the string "0"`            |
+| `setMasterVolume('0.5')`                                           | `volume must be a finite number >= 0, got 0.5` | `volume must be a finite number >= 0, got the string "0.5"` |
+| `<MediaElementProvider samplesPerPixel="wide">` (plain JavaScript) | `samplesPerPixel "wide" is invalid`            | `samplesPerPixel the string "wide" is invalid`              |
+| an object (`reorderTrack('a', {})`)                                | `got [object Object]`                          | `got a value of type object`                                |
 
 **Find:** code or tests that match the text of these messages:
 

@@ -15,11 +15,9 @@ import {
   getVisibleChunkIndices,
   initialViewportWidth,
   initialVisibleRange,
+  SERVER_WINDOW_WIDTH,
   shouldUpdateViewport,
 } from '@waveform-playlist/core';
-
-/** Window width assumed where there is no window: a server render, and the render that hydrates it. */
-const SERVER_WINDOW_WIDTH = 1024;
 
 export interface ScrollViewport {
   scrollLeft: number;

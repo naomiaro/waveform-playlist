@@ -47,7 +47,7 @@ Default export. Extracts peaks from an `AudioBuffer` or a `Float32Array`.
 ```typescript
 function extractPeaksFromBuffer(
   source: AudioBuffer | Float32Array,
-  samplesPerPixel?: number, // samples per peak pair (default: 1000)
+  samplesPerPixel?: number, // samples per peak pair (default: 1024, core's DEFAULT_SAMPLES_PER_PIXEL)
   isMono?: boolean, // merge multi-channel input to mono (default: true)
   cueIn?: number, // start sample index (default: 0)
   cueOut?: number, // end sample index (default: source.length)

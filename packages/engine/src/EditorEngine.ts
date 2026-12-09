@@ -9,7 +9,13 @@
  */
 
 import type { ClipTrack, DecidedPanLaw } from '@waveform-playlist/core';
-import { isValidPpqn, shownValue } from '@waveform-playlist/core';
+import {
+  DEFAULT_SAMPLE_RATE,
+  DEFAULT_SAMPLES_PER_PIXEL,
+  DEFAULT_ZOOM_LEVELS,
+  isValidPpqn,
+  shownValue,
+} from '@waveform-playlist/core';
 import { AdapterSync } from './adapterSync';
 import type { TracksChange } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
@@ -31,9 +37,6 @@ import type {
   EngineDisposeOptions,
 } from './types';
 
-const DEFAULT_SAMPLE_RATE = 48000;
-const DEFAULT_SAMPLES_PER_PIXEL = 1024;
-const DEFAULT_ZOOM_LEVELS = [256, 512, 1024, 2048, 4096, 8192];
 const DEFAULT_PPQN = 960;
 
 /** The ppqn when it is one (core's rule: a whole number from 1 to 2^53 - 1), else `undefined`. */

@@ -7,8 +7,10 @@
 //   and the animation loop stopped: the UI showed a playing state for audio
 //   that was not playing.
 // - `seekTo(NaN)` put NaN into the time refs, into the state and into the
-//   engine; `setPlaybackRate(NaN)` put NaN into the speed. NaN is not a
-//   position and not a speed: it is ignored. Infinity is not: it is clamped.
+//   engine: NaN is not a position, it is ignored; Infinity is the end.
+//   `setPlaybackRate(NaN)` put NaN into the speed: the player's audio element
+//   refuses it now (#1185), and the speed shown is the one that plays.
+//   The fake refuses what is not finite, as every element did in our runs.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
@@ -22,7 +24,10 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 }
 
 const mediaElement = vi.hoisted(() => ({
+  // While set, a new player waits for it (a test that needs no player yet).
+  gate: null as Promise<void> | null,
   created: [] as Array<{
+    builtAt: number;
     setPlaybackRate: ReturnType<typeof vi.fn>;
     seekTo: ReturnType<typeof vi.fn>;
     play: ReturnType<typeof vi.fn>;
@@ -30,10 +35,17 @@ const mediaElement = vi.hoisted(() => ({
 }));
 
 // Stands in for the bundled engine: no `createPlayout` is passed below, so the
-// provider asks this module for a player.
+// provider asks this module for a player, built at the speed it reads then.
 vi.mock('../playout/resolveMediaElementPlayout', () => ({
-  resolveMediaElementPlayout: async () => {
+  resolveMediaElementPlayout: async (options: { playbackRate?: () => number }) => {
+    if (mediaElement.gate) await mediaElement.gate;
+    const builtAt = options.playbackRate?.() ?? 1;
     const fake = {
+      builtAt,
+      rate: Number.isFinite(builtAt) ? builtAt : 1,
+      get playbackRate() {
+        return fake.rate;
+      },
       addTrack: vi.fn(),
       getTrack: () => undefined,
       setOnPlaybackComplete() {},
@@ -43,7 +55,9 @@ vi.mock('../playout/resolveMediaElementPlayout', () => ({
       pause: vi.fn(),
       stop: vi.fn(),
       seekTo: vi.fn(),
-      setPlaybackRate: vi.fn(),
+      setPlaybackRate: vi.fn((rate: number) => {
+        if (Number.isFinite(rate)) fake.rate = rate;
+      }),
       getCurrentTime: () => 0,
       dispose: vi.fn(),
     };
@@ -88,6 +102,7 @@ afterEach(async () => {
     cleanup();
   });
   mediaElement.created.length = 0;
+  mediaElement.gate = null;
   vi.restoreAllMocks();
 });
 
@@ -133,7 +148,56 @@ describe('the MediaElement provider and a NaN time or speed', () => {
 
     act(() => probe.rate.setPlaybackRate(NaN));
     expect(probe.rate.playbackRate).toBe(1.5);
+    // Not a number: the player is not told, as `<daw-player>`'s setPlaybackRate().
     expect(mediaElement.created[0].setPlaybackRate).toHaveBeenLastCalledWith(1.5);
+  });
+
+  it("reads a speed given as text by HTML's float rules, and keeps the speed for other text", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(ui());
+    await waitFor(() => expect(mediaElement.created[0]?.setPlaybackRate).toBeDefined());
+    act(() => probe.rate.setPlaybackRate('1.5' as unknown as number));
+    expect(probe.rate.playbackRate).toBe(1.5);
+    expect(mediaElement.created[0].setPlaybackRate).toHaveBeenLastCalledWith(1.5);
+    act(() => probe.rate.setPlaybackRate('abc' as unknown as number));
+    act(() => probe.rate.setPlaybackRate('' as unknown as number));
+    expect(probe.rate.playbackRate).toBe(1.5);
+    expect(mediaElement.created[0].setPlaybackRate).toHaveBeenCalledTimes(1);
+  });
+
+  it('a speed that is not finite, before there is a player, is ignored with a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let release!: () => void;
+    mediaElement.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    render(ui());
+    expect(mediaElement.created).toHaveLength(0);
+    act(() => probe.rate.setPlaybackRate(Infinity));
+    expect(probe.rate.playbackRate).toBe(1);
+    expect(warn.mock.calls.some(([m]) => String(m).includes('setPlaybackRate(Infinity)'))).toBe(
+      true
+    );
+    mediaElement.gate = null;
+    await act(async () => release());
+    await waitFor(() => expect(mediaElement.created[0]?.setPlaybackRate).toBeDefined());
+    expect(probe.rate.playbackRate).toBe(1);
+    warn.mockRestore();
+  });
+
+  it('a speed chosen while the player loads is the one it is built at', async () => {
+    let release!: () => void;
+    mediaElement.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    render(ui());
+    act(() => probe.rate.setPlaybackRate(1.5));
+    mediaElement.gate = null;
+    await act(async () => release());
+    await waitFor(() => expect(mediaElement.created[0]?.setPlaybackRate).toBeDefined());
+    expect(mediaElement.created[0].builtAt).toBe(1.5);
+    expect(mediaElement.created[0].setPlaybackRate).not.toHaveBeenCalled();
+    expect(probe.rate.playbackRate).toBe(1.5);
   });
 
   it('a seek to Infinity still means the end of the audio', async () => {
@@ -159,7 +223,6 @@ describe('the MediaElement provider and a NaN time or speed', () => {
     expect(probe.currentTime).toBe(2);
     expect(probe.rate.playbackRate).toBe(1.5);
     expect(mediaElement.created[0].seekTo).toHaveBeenLastCalledWith(2);
-    expect(mediaElement.created[0].setPlaybackRate).toHaveBeenLastCalledWith(1.5);
   });
 
   it('a play from a time that is not a finite number, or to a NaN end, plays nothing (#954)', async () => {
@@ -189,8 +252,8 @@ describe('the playbackRate prop of the MediaElement provider (#954)', () => {
       </MediaElementProvider>
     );
 
-  it('plays at 1, with one warning, when it is not a finite number above 0', () => {
-    for (const given of [0, -1, Number.NaN, Infinity, '1.5']) {
+  it('plays at 1, with one warning, when it is not a finite number', () => {
+    for (const given of [Number.NaN, Infinity, 'abc', '']) {
       resetPlaybackRateWarnings();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const view = mount(given);
@@ -210,6 +273,21 @@ describe('the playbackRate prop of the MediaElement provider (#954)', () => {
     }
   });
 
+  it("reads text by HTML's float rules, as <daw-player playback-rate> does, without a warning", () => {
+    for (const [given, expected] of [
+      ['1.5', 1.5],
+      ['0.75x', 0.75],
+    ] as const) {
+      resetPlaybackRateWarnings();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mount(given);
+      expect(rate.playbackRate, given).toBe(expected);
+      expect(warn.mock.calls.filter(([m]) => String(m).includes('playbackRate'))).toHaveLength(0);
+      cleanup();
+      warn.mockRestore();
+    }
+  });
+
   it('is the default without a warning when it is not given, and used as given when valid', () => {
     resetPlaybackRateWarnings();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -218,6 +296,13 @@ describe('the playbackRate prop of the MediaElement provider (#954)', () => {
     cleanup();
     mount(2.5);
     expect(rate.playbackRate).toBe(2.5);
+    cleanup();
+    // 0 and below are handed on: the audio element decides (#1185).
+    mount(0);
+    expect(rate.playbackRate).toBe(0);
+    cleanup();
+    mount('-1');
+    expect(rate.playbackRate).toBe(-1);
     expect(warn.mock.calls.filter(([m]) => String(m).includes('playbackRate'))).toHaveLength(0);
   });
 });

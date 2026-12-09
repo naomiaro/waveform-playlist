@@ -1,5 +1,13 @@
 import { LitElement, html, css, type PropertyValues } from 'lit';
-import { DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH, DEFAULT_BAR_GAP } from '@waveform-playlist/core';
+import {
+  DEFAULT_WAVE_HEIGHT,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_BAR_GAP,
+  DEFAULT_SAMPLE_RATE,
+  PLAYBACK_RATE_RULE,
+  numberUnder,
+  shownValue,
+} from '@waveform-playlist/core';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
@@ -16,15 +24,13 @@ import './daw-waveform';
 import './daw-playhead';
 import './daw-ruler';
 
-const MIN_RATE = 0.25;
-const MAX_RATE = 4.0;
 const WAVEFORM = waveformNumbers('daw-player');
-/** Any number is a rate (one outside MIN_RATE–MAX_RATE is clamped); text that is none plays at 1. */
+/** Any finite number is a rate, for the audio element to take or refuse; text that is none plays at 1. */
 const PLAYBACK_RATE: DrawnNumberSpec = {
   element: 'daw-player',
   attribute: 'playback-rate',
   fallback: 1,
-  rule: { kind: 'float', isValid: () => true },
+  rule: PLAYBACK_RATE_RULE,
 };
 
 /**
@@ -74,29 +80,19 @@ export class DawPlayerElement extends LitElement {
   private _barGap = DEFAULT_BAR_GAP;
   @property({ type: Boolean, attribute: 'rounded-bars' }) roundedBars = false;
 
-  /** Playback speed, 1 by default. Text that is not a number, and `NaN`, play
-   *  at 1 with a warning; a number outside 0.25–4 is clamped there, with a
-   *  warning (as `<input type=range>` clamps to its min and max). */
+  /** Playback speed, 1 by default. Any finite number is handed to the audio
+   *  element, which decides which rates it plays (`HTMLMediaElement.playbackRate`):
+   *  a rate it refuses keeps the rate that plays, with a warning, and this
+   *  property reads the rate that plays. Text that is not a number, `NaN` and
+   *  the infinities play at 1, with a warning. */
   @property({ attribute: 'playback-rate', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get playbackRate(): number {
     return this._playbackRate;
   }
   set playbackRate(given: number | string | null) {
-    const value = drawnNumber(given, PLAYBACK_RATE);
-    if (value < MIN_RATE || value > MAX_RATE) {
-      console.warn(
-        '[dawcore] <daw-player> playback-rate ' +
-          value +
-          ' out of range ' +
-          MIN_RATE +
-          '–' +
-          MAX_RATE +
-          ' — clamping'
-      );
-    }
-    const clamped = Math.max(MIN_RATE, Math.min(MAX_RATE, value));
     const old = this._playbackRate;
-    this._playbackRate = clamped;
+    this._engine.setPlaybackRate(drawnNumber(given, PLAYBACK_RATE));
+    this._playbackRate = this._engine.playbackRate;
     this.requestUpdate('playbackRate', old);
   }
   private _playbackRate = 1;
@@ -113,7 +109,7 @@ export class DawPlayerElement extends LitElement {
   private _peaksSettled = false;
   private _waveformData: import('waveform-data').default | null = null;
   @state() private _channelPeaks: Peaks[] = [];
-  private _sampleRate = 48000;
+  private _sampleRate = DEFAULT_SAMPLE_RATE;
   private _resizeObserver: ResizeObserver | null = null;
 
   static styles = css`
@@ -142,7 +138,7 @@ export class DawPlayerElement extends LitElement {
       // disconnects and reconnects synchronously, and updated() only reloads
       // on a src CHANGE. Rebuild here or the player never plays again.
       const volume = this._engine.masterVolume;
-      this._engine = new MediaElementPlayout();
+      this._engine = new MediaElementPlayout({ playbackRate: this._playbackRate });
       this._engine.setMasterVolume(volume);
       this._engineDisposed = false;
       this._trackId = null;
@@ -209,7 +205,6 @@ export class DawPlayerElement extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     if (changed.has('src')) this._loadSource();
-    if (changed.has('playbackRate')) this._engine.setPlaybackRate(this._playbackRate);
     if (changed.has('peaksSrc')) this._loadPeaks();
     // Only `mono` changes the derived peaks; `wave-height` only affects display
     // height, which render() reads directly (recomputing peaks for it is wasteful
@@ -304,7 +299,9 @@ export class DawPlayerElement extends LitElement {
     this._playedSinceStop = false;
     const track = this._engine.setSource({ source: this.src });
     this._trackId = track.id;
-    this._engine.setPlaybackRate(this._playbackRate);
+    // The new track was built at the engine's rate; its element may have
+    // refused it (#1185): read the rate that plays.
+    this._playbackRate = this._engine.playbackRate;
     // The new audio starts at 0. Not _updatePlayhead(): the new duration is
     // not known until its metadata arrives.
     this._playhead?.setPosition(0);
@@ -341,8 +338,24 @@ export class DawPlayerElement extends LitElement {
       this._dispatch('daw-timeupdate', { time: this._engine.getCurrentTime() });
     }
   }
-  setPlaybackRate(rate: number): void {
-    this.playbackRate = rate; // setter clamps + requestUpdate triggers engine forward
+  /** Sets the speed, as React's `usePlaybackRate().setPlaybackRate` does: any
+   *  finite number (text by HTML's float rules) goes to the audio element;
+   *  what is not a number keeps the speed, with a warning, as the element
+   *  keeps its rate when it refuses one. (The attribute and the property
+   *  play such a value at 1, as an invalid number attribute draws its
+   *  default.) */
+  setPlaybackRate(given: number | string): void {
+    const rate = numberUnder(given, PLAYBACK_RATE_RULE);
+    if (rate === null) {
+      console.warn(
+        '[dawcore] <daw-player> setPlaybackRate(' +
+          shownValue(given) +
+          '): not a finite number — the speed stays at ' +
+          this._playbackRate
+      );
+      return;
+    }
+    this.playbackRate = rate; // the setter hands it to the engine and reads back the rate that plays
   }
   setVolume(volume: number): void {
     this._engine.setMasterVolume(volume);

@@ -6,6 +6,7 @@
 import type { TickType } from './musicalTicks';
 import { estimateLabelWidth, labelStride, resolveLabelCharWidth } from './rulerLabels';
 import { rulerTickSample, stepHasWholeSamples } from './rulerTickSample';
+import { isPositiveFinite } from '../positiveFinite';
 
 /** A step of `num / den` seconds, a reduced fraction of positive integers. */
 export interface RulerStep {
@@ -113,10 +114,6 @@ const TIME_RULER_ROWS: readonly TimeRulerRow[] = [
   row(24 / 3600, step(86400), step(21600), step(3600), 0),
   row(24 / 21600, step(604800), step(86400), step(21600), 0),
 ];
-
-function isPositiveFinite(value: number): boolean {
-  return Number.isFinite(value) && value > 0;
-}
 
 /**
  * Below the last row (or where no row's minorMinor is one sample or more):

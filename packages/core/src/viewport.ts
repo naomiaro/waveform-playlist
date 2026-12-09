@@ -4,13 +4,19 @@
  * bounded by the visible range, never by the total width.
  */
 
+import { isPositiveFinite } from './positiveFinite';
+
 /** How many container widths the visible range is widened by on each side. */
 export const VIEWPORT_OVERSCAN = 1.5;
 
 /** Smallest scroll change, in pixels, that recomputes the visible range. */
 export const VIEWPORT_SCROLL_THRESHOLD = 100;
 
-const DEFAULT_WINDOW_WIDTH = 1024;
+/**
+ * The window width assumed where there is no `window`: a server render, and
+ * the render that hydrates it, which must draw the same chunks.
+ */
+export const SERVER_WINDOW_WIDTH = 1024;
 
 /**
  * The visible region with an overscan buffer on both sides, so chunks are
@@ -39,10 +45,10 @@ export function shouldUpdateViewport(
 
 /**
  * The container width assumed before the first measurement: `window.innerWidth`,
- * 1024 where there is no `window`.
+ * {@link SERVER_WINDOW_WIDTH} where there is no `window`.
  */
 export function initialViewportWidth(): number {
-  return typeof window !== 'undefined' ? window.innerWidth : DEFAULT_WINDOW_WIDTH;
+  return typeof window !== 'undefined' ? window.innerWidth : SERVER_WINDOW_WIDTH;
 }
 
 /**
@@ -74,13 +80,11 @@ export function visibleChunkRange(
   originX = 0
 ): { first: number; last: number } | null {
   if (
-    !Number.isFinite(totalWidth) ||
-    !Number.isFinite(chunkWidth) ||
+    !isPositiveFinite(totalWidth) ||
+    !isPositiveFinite(chunkWidth) ||
     !Number.isFinite(visibleStart) ||
     !Number.isFinite(visibleEnd) ||
-    !Number.isFinite(originX) ||
-    !(totalWidth > 0) ||
-    !(chunkWidth > 0)
+    !Number.isFinite(originX)
   ) {
     return null;
   }

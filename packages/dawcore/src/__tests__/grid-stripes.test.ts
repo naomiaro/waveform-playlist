@@ -6,6 +6,21 @@ const FOUR_FOUR = [{ tick: 0, numerator: 4, denominator: 4 }];
 const AT_100_PX = { ppqn: 960, ticksPerPixel: 9.6 };
 
 describe('stripeRanges', () => {
+  it.each([0, -9.6, Number.NaN, Infinity])(
+    'draws nothing at a zoom of %s ticks per pixel',
+    (zoom) => {
+      expect(
+        stripeRanges({
+          ppqn: 960,
+          ticksPerPixel: zoom,
+          meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
+          startPixel: 0,
+          endPixel: 800,
+        })
+      ).toEqual([]);
+    }
+  );
+
   it('stripes every other beat of 4/4', () => {
     expect(
       stripeRanges({ ...AT_100_PX, meterEntries: FOUR_FOUR, startPixel: 0, endPixel: 800 })

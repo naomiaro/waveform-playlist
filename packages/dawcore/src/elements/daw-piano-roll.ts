@@ -9,25 +9,28 @@ import {
   getVisibleChunkIndices,
   initialVisibleRange,
   DEFAULT_WAVE_HEIGHT,
+  DEFAULT_SAMPLE_RATE,
+  DEFAULT_SAMPLES_PER_PIXEL,
+  POSITIVE_RULE,
 } from '@waveform-playlist/core';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
-import { ATTRIBUTE_TEXT, POSITIVE, drawnNumber } from '../utils/html-numbers';
+import { ATTRIBUTE_TEXT, drawnNumber } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
 /** Drawn numbers (#980): an invalid value draws the default, with a warning. */
 const SAMPLES_PER_PIXEL: DrawnNumberSpec = {
   element: 'daw-piano-roll',
   attribute: 'samples-per-pixel',
-  fallback: 1024,
-  rule: POSITIVE,
+  fallback: DEFAULT_SAMPLES_PER_PIXEL,
+  rule: POSITIVE_RULE,
 };
 const SAMPLE_RATE: DrawnNumberSpec = {
   element: 'daw-piano-roll',
   attribute: 'sample-rate',
-  fallback: 48000,
-  rule: POSITIVE,
+  fallback: DEFAULT_SAMPLE_RATE,
+  rule: POSITIVE_RULE,
 };
 
 /** Layout/data properties that require a full redraw when changed. */
@@ -59,7 +62,7 @@ export class DawPianoRollElement extends LitElement {
     this._samplesPerPixel = drawnNumber(given, SAMPLES_PER_PIXEL);
     this.requestUpdate('samplesPerPixel', old);
   }
-  private _samplesPerPixel = 1024;
+  private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
 
   @property({ attribute: 'sample-rate', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get sampleRate(): number {
@@ -70,7 +73,7 @@ export class DawPianoRollElement extends LitElement {
     this._sampleRate = drawnNumber(given, SAMPLE_RATE);
     this.requestUpdate('sampleRate', old);
   }
-  private _sampleRate = 48000;
+  private _sampleRate = DEFAULT_SAMPLE_RATE;
   @property({ type: Number, attribute: false }) clipOffsetSeconds = 0;
   /** Visible viewport start in pixels (relative to timeline origin). */
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;

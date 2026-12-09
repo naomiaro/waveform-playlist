@@ -15,10 +15,12 @@ import {
   DEFAULT_BAR_WIDTH,
   DEFAULT_TRACK_CONTROL_TEXT,
   DEFAULT_WAVE_HEIGHT,
+  BAR_GAP_RULE,
+  BAR_WIDTH_RULE,
   MAX_PIXELS,
+  POSITIVE_RULE,
   drawnPixels,
-  isValidBarGap,
-  isValidBarWidth,
+  numberUnder,
   readableText,
   shownValue,
 } from '@waveform-playlist/core';
@@ -100,16 +102,15 @@ export interface ResolvedViewOptions {
   untitledTrack: string;
 }
 
-/** A playhead width that can be drawn: a finite number above 0. */
-const isDrawableWidth = (value: number) => Number.isFinite(value) && value > 0;
-
 /**
  * INTERNAL: the options a root draws with. Called by the two roots only; what
  * is drawn below a root reads the resolved values from ui-components'
  * `WaveformViewInfoContext`, where the root publishes them once (memoized there).
  *
  * The rules and defaults are core's, the ones `<daw-editor>` draws with
- * (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`). A value that cannot be
+ * (`drawnPixels`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `POSITIVE_RULE`), and a
+ * string is read by HTML's rules as `<daw-editor>` reads its attributes
+ * (`"40px"` is 40; core's `numberUnder`). A value that cannot be
  * drawn is replaced by its default, with one development warning per
  * message: a row height is cut to whole pixels and must then be from 1 to
  * `MAX_PIXELS`; a bar width must be a finite number above 0; a gap a finite
@@ -122,8 +123,8 @@ const isDrawableWidth = (value: number) => Number.isFinite(value) && value > 0;
 export function useResolvedViewOptions(): ResolvedViewOptions {
   const options = use(WaveformViewOptionsContext);
   const givenWaveHeight = options.waveHeight ?? DEFAULT_WAVE_HEIGHT;
-  let barWidth = options.barWidth ?? DEFAULT_BAR_WIDTH;
-  let barGap = options.barGap ?? DEFAULT_BAR_GAP;
+  const givenBarWidth = options.barWidth ?? DEFAULT_BAR_WIDTH;
+  const givenBarGap = options.barGap ?? DEFAULT_BAR_GAP;
   const roundedBars = options.roundedBars ?? false;
 
   let waveHeight = drawnPixels(givenWaveHeight);
@@ -140,11 +141,12 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     }
     waveHeight = DEFAULT_WAVE_HEIGHT;
   }
-  if (!isValidBarWidth(barWidth)) {
+  let barWidth = numberUnder(givenBarWidth, BAR_WIDTH_RULE);
+  if (barWidth === null) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions barWidth> must be a finite number of pixels above 0: ${shownValue(barWidth)} ` +
+          `<WaveformViewOptions barWidth> must be a finite number of pixels above 0: ${shownValue(givenBarWidth)} ` +
             `is replaced by ${DEFAULT_BAR_WIDTH}.`
         );
       }
@@ -153,11 +155,12 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     }
     barWidth = DEFAULT_BAR_WIDTH;
   }
-  if (!isValidBarGap(barGap)) {
+  let barGap = numberUnder(givenBarGap, BAR_GAP_RULE);
+  if (barGap === null) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions barGap> must be a finite number of pixels, 0 or more: ${shownValue(barGap)} ` +
+          `<WaveformViewOptions barGap> must be a finite number of pixels, 0 or more: ${shownValue(givenBarGap)} ` +
             `is replaced by ${DEFAULT_BAR_GAP}.`
         );
       }
@@ -169,13 +172,15 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
   // As wide as a bar and its gap, at least one pixel (the bars step at least
   // one pixel too, core's barStep), unless a width is given.
   const barAndGap = Math.max(1, barWidth + barGap);
-  let progressBarWidth = options.progressBarWidth ?? barAndGap;
-  if (!isDrawableWidth(progressBarWidth)) {
+  const givenProgressBarWidth = options.progressBarWidth;
+  let progressBarWidth =
+    givenProgressBarWidth == null ? barAndGap : numberUnder(givenProgressBarWidth, POSITIVE_RULE);
+  if (progressBarWidth === null) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
           `<WaveformViewOptions progressBarWidth> must be a finite number of pixels above 0: ` +
-            `${shownValue(progressBarWidth)} is replaced by the bar and its gap, ${barAndGap}. ` +
+            `${shownValue(givenProgressBarWidth)} is replaced by the bar and its gap, ${barAndGap}. ` +
             'Leave <WaveformPlayhead> out to draw no playhead.'
         );
       }

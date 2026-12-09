@@ -1,4 +1,9 @@
-import { isValidPpqn, meterSegmentsInRange, ticksPerBeat } from '@waveform-playlist/core';
+import {
+  isPositiveFinite,
+  isValidPpqn,
+  meterSegmentsInRange,
+  ticksPerBeat,
+} from '@waveform-playlist/core';
 import type { MeterEntry } from '@waveform-playlist/core';
 
 /** Stripes are drawn from this many pixels a beat (inclusive). */
@@ -38,10 +43,6 @@ interface StripeWindow {
   startTick: number;
   endTick: number;
   pixelOf: (tick: number) => number;
-}
-
-function isPositiveFinite(value: number): boolean {
-  return Number.isFinite(value) && value > 0;
 }
 
 /**

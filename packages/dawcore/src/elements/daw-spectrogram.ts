@@ -9,6 +9,10 @@ import {
   buildSpectrogramCanvasId,
   DEFAULT_WAVE_HEIGHT,
   shownValue,
+  DEFAULT_SAMPLES_PER_PIXEL,
+  DEFAULT_SAMPLE_RATE,
+  POSITIVE_RULE,
+  numberUnder,
 } from '@waveform-playlist/core';
 import { canvasPixels } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
@@ -42,10 +46,13 @@ export class DawSpectrogramElement extends LitElement {
   get samplesPerPixel(): number {
     return this._samplesPerPixel;
   }
-  set samplesPerPixel(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
+  // A number above 0, text read by HTML's float rules as the editor's
+  // `samples-per-pixel` reads it ('512' is 512); anything else is ignored.
+  set samplesPerPixel(given: number | string) {
+    const value = numberUnder(given, POSITIVE_RULE);
+    if (value === null) {
       console.warn(
-        '[dawcore] daw-spectrogram samplesPerPixel ' + shownValue(value) + ' is invalid — ignored'
+        '[dawcore] daw-spectrogram samplesPerPixel ' + shownValue(given) + ' is invalid — ignored'
       );
       return;
     }
@@ -53,16 +60,17 @@ export class DawSpectrogramElement extends LitElement {
     this._samplesPerPixel = value;
     this.requestUpdate('samplesPerPixel', old);
   }
-  private _samplesPerPixel = 1024;
+  private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
 
   @property({ type: Number, attribute: false, noAccessor: true })
   get sampleRate(): number {
     return this._sampleRate;
   }
-  set sampleRate(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
+  set sampleRate(given: number | string) {
+    const value = numberUnder(given, POSITIVE_RULE);
+    if (value === null) {
       console.warn(
-        '[dawcore] daw-spectrogram sampleRate ' + shownValue(value) + ' is invalid — ignored'
+        '[dawcore] daw-spectrogram sampleRate ' + shownValue(given) + ' is invalid — ignored'
       );
       return;
     }
@@ -70,7 +78,7 @@ export class DawSpectrogramElement extends LitElement {
     this._sampleRate = value;
     this.requestUpdate('sampleRate', old);
   }
-  private _sampleRate = 44100;
+  private _sampleRate = DEFAULT_SAMPLE_RATE;
 
   @property({ type: Number, attribute: false }) clipOffsetSeconds = 0;
   @property({ type: Number, attribute: false }) originX = 0;

@@ -1,3 +1,4 @@
+import { DEFAULT_SAMPLE_RATE, isPositiveFinite, shownValue } from '@waveform-playlist/core';
 import {
   MediaElementTrack,
   type MediaElementTrackOptions,
@@ -7,7 +8,7 @@ import {
 export interface MediaElementPlayoutOptions {
   /** Initial master volume (0.0 to 1.0) */
   masterVolume?: number;
-  /** Initial playback rate (0.25 to 4.0) */
+  /** Initial playback rate (default 1); the audio element decides which rates it plays */
   playbackRate?: number;
   /** Whether to preserve pitch when changing playback rate (default: true).
    *  Set to false when using an external pitch processor like SoundTouch. */
@@ -79,6 +80,8 @@ export class MediaElementPlayout {
       playbackRate: this._playbackRate,
       preservesPitch: this._preservesPitch,
     });
+    // The element may have refused the rate: report the one it plays at.
+    this._playbackRate = this.track.playbackRate;
 
     // Set up stop callback
     this.track.setOnStopCallback(() => {
@@ -164,7 +167,9 @@ export class MediaElementPlayout {
     this.track.play(startPosition);
 
     // If duration is specified, schedule stop
-    if (duration !== undefined) {
+    // At a rate of 0 (paused in place) or below (backwards, where an element
+    // takes it) the end is never reached going forward: no stop is scheduled.
+    if (duration !== undefined && isPositiveFinite(this._playbackRate)) {
       const adjustedDuration = duration / this._playbackRate;
       setTimeout(() => {
         if (this._isPlaying) {
@@ -237,13 +242,27 @@ export class MediaElementPlayout {
   }
 
   /**
-   * Set playback rate (0.25 to 4.0, pitch preserved).
+   * Set the playback rate. The track's audio element decides which rates it
+   * plays: a rate it refuses keeps the current one, with a warning. Before a
+   * track exists, a finite rate is kept for the next track (which may still
+   * refuse it); one that is not finite is ignored with a warning.
    */
   setPlaybackRate(rate: number): void {
-    this._playbackRate = Math.max(0.25, Math.min(4.0, rate));
     if (this.track) {
-      this.track.setPlaybackRate(this._playbackRate);
+      this.track.setPlaybackRate(rate);
+      this._playbackRate = this.track.playbackRate;
+      return;
     }
+    if (!Number.isFinite(rate)) {
+      console.warn(
+        '[waveform-playlist] MediaElementPlayout: playbackRate ' +
+          shownValue(rate) +
+          ' is not a finite number — it stays at ' +
+          this._playbackRate
+      );
+      return;
+    }
+    this._playbackRate = rate;
   }
 
   /**
@@ -351,8 +370,8 @@ export class MediaElementPlayout {
 
   get sampleRate(): number {
     // HTMLAudioElement doesn't expose sample rate directly
-    // Return a common default - peaks will have the actual sample rate
-    return this.track?.peaks?.sample_rate ?? 44100;
+    // Core's default; peaks carry the actual sample rate
+    return this.track?.peaks?.sample_rate ?? DEFAULT_SAMPLE_RATE;
   }
 
   /**

@@ -1,13 +1,13 @@
 /**
  * The `playbackRate` prop of `MediaElementProvider`.
  *
- * A speed that cannot be played at (not a finite number above 0) plays at the
- * default with one warning, as an invalid `samplesPerPixel` draws the default
- * (`samplesPerPixelProp.ts`). Not given (`undefined`, `null`) is the default
- * without a warning. A valid value is used as given: the prop is not clamped
- * to the 0.5–2 of `setPlaybackRate`.
+ * Read with core's `PLAYBACK_RATE_RULE`, as `<daw-player playback-rate>` reads
+ * it: any finite number, text by HTML's float rules (`"1.5"` is 1.5). What is
+ * not a number plays at the default with one warning. Not given (`undefined`,
+ * `null`) is the default without a warning. Which rates play is the audio
+ * element's decision: the player warns about a rate it refuses (#1185).
  */
-import { shownValue } from '@waveform-playlist/core';
+import { PLAYBACK_RATE_RULE, numberUnder, shownValue } from '@waveform-playlist/core';
 
 /** The speed the provider plays at when it is given none. */
 export const DEFAULT_PLAYBACK_RATE_PROP = 1;
@@ -18,7 +18,8 @@ const warned = new Set<string>();
 
 export function playableRate(given: unknown): number {
   if (given == null) return DEFAULT_PLAYBACK_RATE_PROP;
-  if (typeof given === 'number' && Number.isFinite(given) && given > 0) return given;
+  const value = numberUnder(given, PLAYBACK_RATE_RULE);
+  if (value !== null) return value;
   const message =
     `[waveform-playlist] <MediaElementProvider> playbackRate ${shownValue(given)} is invalid — ` +
     `${DEFAULT_PLAYBACK_RATE_PROP} is used`;

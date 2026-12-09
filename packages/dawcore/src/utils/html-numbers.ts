@@ -15,101 +15,19 @@
  */
 
 import {
+  BAR_GAP_RULE,
+  BAR_WIDTH_RULE,
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
   DEFAULT_WAVE_HEIGHT,
-  MAX_PIXELS,
-  isValidBarGap,
-  isValidBarWidth,
+  WHOLE_PIXELS_RULE,
+  numberUnder,
   shownValue,
+  type NumberRule,
 } from '@waveform-playlist/core';
 
-/**
- * HTML's rules for parsing integers, as `<canvas height>` reads its attribute:
- * leading ASCII whitespace, an optional sign, then the leading digits; the
- * rest is ignored ("40px" is 40, "12.5" is 12, "1e2" is 1). Null when no digit
- * follows.
- */
-export function parseHtmlInteger(text: string): number | null {
-  const match = /^[\t\n\f\r ]*([+-]?)(\d+)/.exec(text);
-  if (match === null) return null;
-  const value = Number(match[2]);
-  return match[1] === '-' ? -value : value;
-}
-
-/**
- * HTML's rules for parsing floating-point number values, as `<meter value>`
- * reads its attribute: leading ASCII whitespace, an optional sign, digits with
- * an optional fraction (".5" too), an optional exponent; the rest is ignored
- * ("40px" is 40, "1e2" is 100, "1e" is 1, "1.e5" is 100000). Null when no number starts the
- * text, or when it is too large for a double.
- */
-export function parseHtmlFloat(text: string): number | null {
-  // `\d+\.?\d*`: a dot with no digit after it ends the number ("5." is 5),
-  // and an exponent may follow it ("1.e5" is 100000): the spec's fraction step
-  // goes on to the exponent.
-  const match = /^[\t\n\f\r ]*([+-]?)(\d+\.?\d*|\.\d+)(?:[eE]([+-]?\d+))?/.exec(text);
-  if (match === null) return null;
-  const value = Number((match[1] === '-' ? '-' : '') + match[2] + (match[3] ? 'e' + match[3] : ''));
-  return Number.isFinite(value) ? value : null;
-}
-
-/**
- * A valid floating-point number, as `<input type=range value>` takes it: an
- * optional `-`, digits with an optional fraction (".5" too), an optional
- * exponent, and nothing else ("12o", "2,5", " 5", "+5" and "5." are none).
- * Null for anything else, and for a number too large for a double. This is
- * the spec's rule; Chromium's number input also takes "1.e5" (a reviewer's
- * run on #986), which the spec does not.
- */
-export function parseStrictFloat(text: string): number | null {
-  if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;
-  const value = Number(text);
-  return Number.isFinite(value) ? value : null;
-}
-
-/** A valid integer: an optional `-` and digits, nothing else ("480.5" is none). */
-export function parseStrictInteger(text: string): number | null {
-  return /^-?\d+$/.test(text) ? Number(text) : null;
-}
-
-/** How a number attribute is read and which numbers the element can use. */
-export interface NumberRule {
-  /** `'integer'`: HTML's integer rules, and a number set from code is cut to
-   *  whole (as a native `unsigned long` property). `'float'`: HTML's float rules. */
-  readonly kind: 'integer' | 'float';
-  /** Strict: text must be all a number (`<input type=range>`; {@link
-   *  parseStrictFloat}, {@link parseStrictInteger}), and an `'integer'` number
-   *  set from code must be whole. For data values, so a typo after the digits
-   *  ("12o") is refused instead of read as 12 (#980). */
-  readonly strict?: boolean;
-  readonly isValid: (value: number) => boolean;
-}
-
-function parseText(text: string, rule: NumberRule): number | null {
-  if (rule.kind === 'integer')
-    return rule.strict ? parseStrictInteger(text) : parseHtmlInteger(text);
-  return rule.strict ? parseStrictFloat(text) : parseHtmlFloat(text);
-}
-
-/**
- * The number a given value means under the rule: text is read by the rule's
- * HTML parser (a string set from code too, as the attribute is), a finite
- * number is taken as it is (cut to whole for `'integer'`). Null for anything
- * else and for a number the rule does not take.
- */
-export function numberUnder(given: unknown, rule: NumberRule): number | null {
-  let value: number | null = null;
-  if (typeof given === 'string') {
-    value = parseText(given, rule);
-  } else if (typeof given === 'number' && Number.isFinite(given)) {
-    if (rule.kind === 'float') value = given;
-    else if (!rule.strict) value = Math.trunc(given);
-    else if (Number.isInteger(given)) value = given;
-  }
-  if (value === null || !rule.isValid(value)) return null;
-  return value === 0 ? 0 : value; // -0 ("-0", Math.trunc(-0.5)) is 0, as the spec's conversion gives
-}
+// The HTML parsers, `numberUnder` and the drawn sizes' rules are core's, so
+// React's size options read a string as these attributes do (#1183).
 
 interface NumberSpec {
   /** The element's tag name, for the warning. */
@@ -178,21 +96,6 @@ export const ATTRIBUTE_TEXT = {
   toAttribute: (value: unknown): string => String(value),
 };
 
-/** Whole pixels from 1 to core's `MAX_PIXELS`: core's `drawnPixels` for a value already cut to whole. */
-export const POSITIVE_PIXELS: NumberRule = {
-  kind: 'integer',
-  isValid: (n) => n >= 1 && n <= MAX_PIXELS,
-};
-
-/** A finite number above 0, read by HTML's float rules. */
-export const POSITIVE: NumberRule = { kind: 'float', isValid: (n) => n > 0 };
-
-/** A bar width, read by HTML's float rules: core's `isValidBarWidth`, as React's `barWidth`. */
-const BAR_WIDTH: NumberRule = { kind: 'float', isValid: isValidBarWidth };
-
-/** A bar gap, read by HTML's float rules: core's `isValidBarGap`, as React's `barGap`. */
-const BAR_GAP: NumberRule = { kind: 'float', isValid: isValidBarGap };
-
 /** Data: text that is all a number of 0 or more. */
 export const STRICT_NON_NEGATIVE: NumberRule = {
   kind: 'float',
@@ -217,9 +120,14 @@ export function waveformNumbers(element: string): {
       element,
       attribute: 'wave-height',
       fallback: DEFAULT_WAVE_HEIGHT,
-      rule: POSITIVE_PIXELS,
+      rule: WHOLE_PIXELS_RULE,
     },
-    barWidth: { element, attribute: 'bar-width', fallback: DEFAULT_BAR_WIDTH, rule: BAR_WIDTH },
-    barGap: { element, attribute: 'bar-gap', fallback: DEFAULT_BAR_GAP, rule: BAR_GAP },
+    barWidth: {
+      element,
+      attribute: 'bar-width',
+      fallback: DEFAULT_BAR_WIDTH,
+      rule: BAR_WIDTH_RULE,
+    },
+    barGap: { element, attribute: 'bar-gap', fallback: DEFAULT_BAR_GAP, rule: BAR_GAP_RULE },
   };
 }

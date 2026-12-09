@@ -104,9 +104,8 @@ describe("the transport's messages name a refused string as a string", () => {
       accentFrequency: '0' as never,
       normalFrequency: '-1' as never,
     });
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(`got accent=${S('0')} normal=${S('-1')}`)
-    );
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`got ${S('0')}`));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`got ${S('-1')}`));
     warn.mockRestore();
   });
 

@@ -4,6 +4,7 @@
  * and dawcore's `<daw-annotation-list>`.
  */
 import { formatRulerTime } from '../utils/timeRuler';
+import { isPositiveFinite } from '../positiveFinite';
 
 /**
  * `m:ss.mmm` below an hour and `h:mm:ss.mmm` from an hour, with hours that
@@ -13,5 +14,5 @@ import { formatRulerTime } from '../utils/timeRuler';
  * annotation store refuses, is `0:00.000`.
  */
 export function formatAnnotationTime(seconds: number): string {
-  return formatRulerTime(Number.isFinite(seconds) && seconds > 0 ? seconds : 0, 3);
+  return formatRulerTime(isPositiveFinite(seconds) ? seconds : 0, 3);
 }

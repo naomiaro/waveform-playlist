@@ -119,6 +119,9 @@ function createFakePlayout() {
     setPlaybackRate: vi.fn((rate: number) => {
       fake.rate = rate;
     }),
+    get playbackRate() {
+      return fake.rate;
+    },
     getCurrentTime: () => fake.time,
     dispose: vi.fn(),
   };

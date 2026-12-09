@@ -1,4 +1,9 @@
-import { createPanStage, scheduleClipFades, trackPanLaw } from '@waveform-playlist/core';
+import {
+  createPanStage,
+  scheduleClipFades,
+  trackPanLaw,
+  isPositiveFinite,
+} from '@waveform-playlist/core';
 import type { Fade, PanLaw } from '@waveform-playlist/core';
 import {
   createEffectInstance,
@@ -88,10 +93,10 @@ export async function exportAudioImpl(
   const startTime = options.startTime ?? 0;
   const duration = options.duration ?? Math.max(0, host.duration - startTime);
   const channels = options.channels ?? 2;
-  if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
+  if (!isPositiveFinite(sampleRate)) {
     throw new Error(PREFIX + 'exportAudio: invalid sampleRate ' + shownValue(sampleRate));
   }
-  if (!Number.isFinite(duration) || duration <= 0) {
+  if (!isPositiveFinite(duration)) {
     throw new Error(
       PREFIX + 'exportAudio: nothing to render (duration ' + shownValue(duration) + ')'
     );

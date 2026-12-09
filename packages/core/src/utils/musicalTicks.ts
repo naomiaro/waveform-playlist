@@ -3,6 +3,7 @@ import { segmentTicks, type BeatRange, type BeatSegment } from './beatRuler';
 import type { MeterEntry } from './meterDetection';
 import { resolveLabelCharWidth } from './rulerLabels';
 import { isValidPpqn } from './tempoMeterRules';
+import { isPositiveFinite } from '../positiveFinite';
 
 export type { MeterEntry } from './meterDetection';
 
@@ -188,7 +189,7 @@ function segmentBars(entries: readonly MeterEntry[], index: number, ppqn: number
   const meter = entries[index];
   const barTicks = ticksPerBar([meter.numerator, meter.denominator], ppqn);
   const bars = Math.floor((next.tick - meter.tick) / barTicks);
-  return Number.isFinite(bars) && bars > 0 ? bars : 0;
+  return isPositiveFinite(bars) ? bars : 0;
 }
 
 /**
@@ -271,10 +272,6 @@ export function meterSegmentsInRange(
     });
   }
   return segments;
-}
-
-function isPositiveFinite(value: number): boolean {
-  return Number.isFinite(value) && value > 0;
 }
 
 /**

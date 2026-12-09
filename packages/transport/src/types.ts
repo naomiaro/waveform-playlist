@@ -48,9 +48,9 @@ export interface TransportOptions {
   /** Scheduling tick cadence in milliseconds (a Worker setTimeout loop).
    *  Must be shorter than the lookahead. Default: 25 */
   timerIntervalMs?: number;
-  /** Accent click frequency in Hz. Default: 1000 */
+  /** Accent click frequency in Hz. Default: 1000. One that is not a finite number above 0 makes the default click, with a warning. */
   accentFrequency?: number;
-  /** Normal click frequency in Hz. Default: 800 */
+  /** Normal click frequency in Hz. Default: 800. One that is not a finite number above 0 makes the default click, with a warning. */
   normalFrequency?: number;
 }
 

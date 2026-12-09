@@ -1,9 +1,6 @@
 import { useState, useCallback, useRef, startTransition, type RefObject } from 'react';
 import type { EditorEngine } from '@waveform-playlist/engine';
 
-/** The levels zoom steps through when the provider is given none. */
-export const DEFAULT_ZOOM_LEVELS: readonly number[] = [256, 512, 1024, 2048, 4096, 8192];
-
 /**
  * Where the zoom is in the levels. A place, not only a level: the levels are
  * the app's array, which may hold a level twice or in any order, and zoom

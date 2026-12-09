@@ -1,4 +1,4 @@
-import { shownValue } from '@waveform-playlist/core';
+import { shownValue, isPositiveFinite } from '@waveform-playlist/core';
 
 const PREFIX = '[waveform-playlist] ';
 
@@ -159,7 +159,7 @@ function toPanelParam(key: string, raw: unknown): ParameterPanelParam | null {
     min,
     max,
     ...(typeof r.label === 'string' && r.label.length > 0 ? { label: r.label } : {}),
-    ...(isFiniteNumber(r.discreteStep) && r.discreteStep > 0 ? { step: r.discreteStep } : {}),
+    ...(isPositiveFinite(r.discreteStep) ? { step: r.discreteStep } : {}),
     ...(isFiniteNumber(r.defaultValue) ? { value: r.defaultValue } : {}),
     ...(typeof r.units === 'string' && r.units.length > 0 ? { unit: r.units } : {}),
   };
@@ -217,7 +217,7 @@ function createParamRow(
   slider.setAttribute('data-param-id', param.id);
   slider.min = String(param.min);
   slider.max = String(param.max);
-  slider.step = isFiniteNumber(param.step) && param.step > 0 ? String(param.step) : 'any';
+  slider.step = isPositiveFinite(param.step) ? String(param.step) : 'any';
   const initial = clamp(
     isFiniteNumber(param.value) ? param.value : param.min,
     param.min,

@@ -6,6 +6,7 @@
  */
 import type { MusicalTick, TickType } from './musicalTicks';
 import { estimateLabelWidth, labelStride } from './rulerLabels';
+import { isPositiveFinite } from '../positiveFinite';
 
 /** The tick tiers of one zoom in one meter. */
 export interface BeatRulerSteps {
@@ -54,10 +55,6 @@ const FINE_ROWS: readonly FineRow[] = [
   { min: 48, stepBeats: 1 / 2, minorBeats: 1 },
   { min: 12, stepBeats: 1, minorBeats: 0 },
 ];
-
-function isPositiveFinite(value: number): boolean {
-  return Number.isFinite(value) && value > 0;
-}
 
 /**
  * The smallest power of two `k` from `first` with `k * unitPx >= 12`, or 0 when

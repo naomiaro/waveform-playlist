@@ -4,6 +4,7 @@ import {
   DEFAULT_SPECTROGRAM_COLOR_MAP,
   MAX_CANVAS_WIDTH,
   shownValue,
+  isPositiveFinite,
 } from '@waveform-playlist/core';
 import { createSpectrogramWorkerPool, SpectrogramAbortError } from '../worker';
 import type { SpectrogramWorkerApi } from '../worker';
@@ -213,8 +214,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       !Number.isFinite(state.visibleEndPx) ||
       !Number.isFinite(state.bufferStartPx) ||
       !Number.isFinite(state.bufferEndPx) ||
-      !Number.isFinite(state.samplesPerPixel) ||
-      state.samplesPerPixel <= 0 ||
+      !isPositiveFinite(state.samplesPerPixel) ||
       state.visibleStartPx > state.visibleEndPx ||
       state.bufferStartPx > state.bufferEndPx
     ) {
@@ -246,7 +246,7 @@ export class SpectrogramOrchestrator extends EventTarget {
 
   setDevicePixelRatio(dpr: number): void {
     if (this.disposed) return;
-    if (!Number.isFinite(dpr) || dpr <= 0) {
+    if (!isPositiveFinite(dpr)) {
       console.warn(
         '[dawcore-spectrogram] setDevicePixelRatio: invalid value ' + shownValue(dpr) + ' — ignored'
       );

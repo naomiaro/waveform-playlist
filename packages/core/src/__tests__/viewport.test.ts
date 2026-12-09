@@ -3,6 +3,7 @@ import {
   calculateViewportBounds,
   getVisibleChunkIndices,
   initialViewportWidth,
+  SERVER_WINDOW_WIDTH,
   initialVisibleRange,
   shouldUpdateViewport,
   visibleChunkRange,
@@ -132,7 +133,8 @@ describe('initialVisibleRange', () => {
 describe('initialViewportWidth', () => {
   it('is 1024 where there is no window', () => {
     expect(typeof window).toBe('undefined');
-    expect(initialViewportWidth()).toBe(1024);
+    expect(SERVER_WINDOW_WIDTH).toBe(1024);
+    expect(initialViewportWidth()).toBe(SERVER_WINDOW_WIDTH);
     expect(initialVisibleRange()).toEqual({ visibleStart: 0, visibleEnd: 2560 });
   });
 });

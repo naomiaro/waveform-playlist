@@ -22,6 +22,7 @@ import {
   clipTimeUnits,
   createClipFromSeconds,
   fitClipToSource,
+  isPositiveFinite,
   shownValue,
 } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
@@ -82,7 +83,7 @@ function fieldProblem(loading: LoadingClip): string | null {
     return `offset must be a finite number of seconds >= 0, got ${shownValue(loading.offset)}`;
   }
   const duration = givenDuration(loading);
-  if (duration !== undefined && !(Number.isFinite(duration) && duration > 0)) {
+  if (duration !== undefined && !isPositiveFinite(duration)) {
     return `duration must be a positive, finite number of seconds, got ${shownValue(duration)}`;
   }
   if (loading.gain != null && !isNonNegative(loading.gain)) {
@@ -128,7 +129,7 @@ function convert(
   buffer: AudioBuffer
 ): AudioClip | string | typeof NOTHING_LEFT {
   const rate = buffer?.sampleRate;
-  if (!(Number.isFinite(rate) && rate > 0 && buffer.length >= 1)) {
+  if (!(isPositiveFinite(rate) && buffer.length >= 1)) {
     return 'the decoded buffer is empty or has no usable sample rate';
   }
   const problem = fieldProblem(loading);

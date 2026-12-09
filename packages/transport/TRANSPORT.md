@@ -286,7 +286,7 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
 
 **Dedicated tick space:** The count-in scheduler operates in its own coordinate system starting at tick 0, with a dedicated `TempoMap` locked to the BPM at the play position and a dedicated `MeterMap` locked to the meter at the play position. Both prevent multi-tempo/multi-meter sessions from misinterpreting count-in ticks as main-timeline positions.
 
-**Default click sounds:** `createDefaultClickSounds()` synthesizes sine wave AudioBuffers with exponential decay (accent: 1000 Hz/40ms, normal: 800 Hz/30ms). Loaded in the constructor — both MetronomePlayer and CountInPlayer use them out of the box. `setMetronomeClickSounds()` overrides both.
+**Default click sounds:** `createDefaultClickSounds()` synthesizes sine wave AudioBuffers with exponential decay (accent: 1000 Hz/40ms, normal: 800 Hz/30ms); an `accentFrequency` or `normalFrequency` option that is not a finite number above 0 makes the default click, with a warning. Loaded in the constructor — both MetronomePlayer and CountInPlayer use them out of the box. `setMetronomeClickSounds()` overrides both.
 
 ### Count-In Lifecycle
 

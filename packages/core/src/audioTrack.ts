@@ -10,6 +10,7 @@ import {
 } from './clipTime';
 import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
 import { shownValue } from './shownValue';
+import { isPositiveFinite } from './positiveFinite';
 import type {
   AudioClip,
   ClipSource,
@@ -68,7 +69,7 @@ function checkOptions(options: AudioTrackOptions): void {
   checkNonNegative('start', options.start);
   checkNonNegative('offset', options.offset);
   const { duration } = options;
-  if (duration !== undefined && !(Number.isFinite(duration) && duration > 0)) {
+  if (duration !== undefined && !isPositiveFinite(duration)) {
     throw new Error('audioTrack: duration must be a positive finite number of seconds');
   }
 }

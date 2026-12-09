@@ -5,6 +5,7 @@ import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstr
 import {
   annotationProblemMessage,
   changedTickBasedAnnotation,
+  DEFAULT_SAMPLE_RATE,
   applyAnnotationBounds,
   isTickBasedAnnotation,
   updateAnnotationBoundaries,
@@ -185,8 +186,8 @@ function shownDuringDrag(drag: DragState): readonly AnnotationData[] {
 export function useAnnotationDragHandlers({
   store,
   samplesPerPixel,
-  // Default mirrors the engine default; the providers always pass the real rate from context (#510).
-  sampleRate = 48000,
+  // Core's default, the engine's too; the providers always pass the real rate from context (#510).
+  sampleRate = DEFAULT_SAMPLE_RATE,
   duration,
   linkEndpoints,
   preview,

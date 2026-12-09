@@ -205,7 +205,11 @@ matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
   check at all (`snapToTicks` made a grid size from a fractional ppqn). Grep
   the value's name next to the generic checks, case-insensitive so that
   `isPositiveFinite(` matches too:
-  `git grep -niE '(positive|finite)[a-z]*\(ppqn|ppqn *(<=|<|>) *0' -- packages`.
+  `git grep -niE '(positive|finite)[a-z]*\(ppqn|ppqn *(<=|>=|<|>) *0' -- packages`.
+  Copies are also negated (`!(sampleRate > 0)`) and split over lines
+  (`Number.isFinite(data.duration) &&` with `data.duration >= 0` on the
+  next): grep the value's name next to `> 0` and `>= 0` and read each hit's
+  whole condition.
   Then RUN every public function that takes the value with an input only the
   rule refuses (ppqn 1.5): one that still gives a result (a grid, a line, a
   size) has a copy of its own, written or missing.

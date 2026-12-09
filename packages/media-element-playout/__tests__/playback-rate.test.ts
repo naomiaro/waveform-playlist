@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { MediaElementTrack } from '../src/MediaElementTrack';
+import { MediaElementPlayout } from '../src/MediaElementPlayout';
 
 /**
  * Minimal MockAudioElement harness — same pattern as player-mode.test.ts.
@@ -38,24 +39,156 @@ afterEach(() => {
   delete (globalThis as unknown as { Audio?: unknown }).Audio;
 });
 
-describe('setPlaybackRate clamp (0.25–4.0)', () => {
-  it('allows rates down to 0.25', () => {
+/**
+ * An element that takes the rates Chromium takes (measured: 0, and 0.0625 to
+ * 16) and throws as Chromium does for the rest: NotSupportedError for a
+ * number it cannot play, TypeError for one that is not finite.
+ */
+class ChromiumRateElement extends MockAudioElement {
+  constructor(src = '') {
+    super(src);
+    // The base class's `playbackRate` field is an own property: replace it
+    // with an accessor that refuses as Chromium does.
+    let rate = 1;
+    Object.defineProperty(this, 'playbackRate', {
+      get: () => rate,
+      set: (given: unknown) => {
+        // WebIDL's `double`: the value is converted to a number first.
+        const next = Number(given);
+        if (!Number.isFinite(next)) throw new TypeError('not finite');
+        if (next !== 0 && (next < 0.0625 || next > 16)) {
+          throw new DOMException('unsupported', 'NotSupportedError');
+        }
+        rate = next;
+      },
+    });
+  }
+}
+
+function withChromiumElement() {
+  (globalThis as unknown as { Audio: unknown }).Audio = ChromiumRateElement;
+}
+
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  warn.mockRestore();
+});
+
+const warnings = () => warn.mock.calls.map((call) => String(call[0]));
+
+describe('the audio element decides which rates play', () => {
+  it.each([0, 0.0625, 0.1, 4, 8, 16])('plays at %s when the element takes it', (rate) => {
+    withChromiumElement();
     const track = new MediaElementTrack({ source: 'test.mp3' });
-    track.setPlaybackRate(0.25);
-    expect(track.playbackRate).toBe(0.25);
+    track.setPlaybackRate(rate);
+    expect(track.playbackRate).toBe(rate);
+    expect(warnings()).toHaveLength(0);
   });
 
-  it('allows rates up to 4.0', () => {
-    const track = new MediaElementTrack({ source: 'test.mp3' });
-    track.setPlaybackRate(4.0);
-    expect(track.playbackRate).toBe(4.0);
+  it.each([-1, 0.01, 20, Number.NaN, Infinity])(
+    'keeps the rate it plays at when the element refuses %s, with a warning naming it',
+    (rate) => {
+      withChromiumElement();
+      const track = new MediaElementTrack({ source: 'test.mp3' });
+      track.setPlaybackRate(2);
+      track.setPlaybackRate(rate);
+      expect(track.playbackRate).toBe(2);
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toContain(`playbackRate ${String(rate)}`);
+      expect(warnings()[0]).toContain('stays at 2');
+    }
+  );
+
+  it('starts at 1, with a warning, when the element refuses the rate it is built with', () => {
+    withChromiumElement();
+    const track = new MediaElementTrack({ source: 'test.mp3', playbackRate: 32 });
+    expect(track.playbackRate).toBe(1);
+    expect(warnings()[0]).toContain('playbackRate 32');
   });
 
-  it('clamps below 0.25 up to 0.25 and above 4.0 down to 4.0', () => {
+  it("keeps a page's element at its own rate when the element refuses the rate it is built with", () => {
+    const element = new ChromiumRateElement('page.mp3');
+    element.playbackRate = 1.5;
+    const track = new MediaElementTrack({
+      source: element as unknown as HTMLAudioElement,
+      playbackRate: 32,
+    });
+    expect(track.playbackRate).toBe(1.5);
+    expect(warnings()[0]).toContain('stays at 1.5');
+  });
+
+  it('keeps the number the element reads back, not the value it was given', () => {
+    withChromiumElement();
     const track = new MediaElementTrack({ source: 'test.mp3' });
-    track.setPlaybackRate(0.1);
-    expect(track.playbackRate).toBe(0.25);
-    track.setPlaybackRate(8);
-    expect(track.playbackRate).toBe(4.0);
+    track.setPlaybackRate('1.5' as unknown as number);
+    expect(track.playbackRate).toBe(1.5);
+  });
+
+  it('keeps a rate the element took across a source swap', () => {
+    withChromiumElement();
+    const track = new MediaElementTrack({ source: 'test.mp3', playbackRate: 8 });
+    track.load('other.mp3');
+    expect(track.playbackRate).toBe(8);
+  });
+});
+
+describe('MediaElementPlayout passes the rate to its track and reports what plays', () => {
+  it('reports the rate the element took, and keeps it when the element refuses one', () => {
+    withChromiumElement();
+    const playout = new MediaElementPlayout({ playbackRate: 3 });
+    playout.addTrack({ source: 'test.mp3' });
+    expect(playout.playbackRate).toBe(3);
+    playout.setPlaybackRate(12);
+    expect(playout.playbackRate).toBe(12);
+    playout.setPlaybackRate(-2);
+    expect(playout.playbackRate).toBe(12);
+  });
+
+  it('reports 1 when the element refuses the rate it was built with', () => {
+    withChromiumElement();
+    const playout = new MediaElementPlayout({ playbackRate: 50 });
+    playout.addTrack({ source: 'test.mp3' });
+    expect(playout.playbackRate).toBe(1);
+  });
+
+  it('keeps a rate set before its track for the track, and ignores one that is not finite', () => {
+    withChromiumElement();
+    const playout = new MediaElementPlayout();
+    playout.setPlaybackRate(6);
+    playout.setPlaybackRate(Number.NaN);
+    expect(playout.playbackRate).toBe(6);
+    playout.addTrack({ source: 'test.mp3' });
+    expect(playout.playbackRate).toBe(6);
+  });
+
+  it('keeps 0 and negative rates set before its track for the track to take or refuse', () => {
+    withChromiumElement();
+    const playout = new MediaElementPlayout();
+    playout.setPlaybackRate(-1);
+    expect(playout.playbackRate).toBe(-1);
+    playout.setPlaybackRate(0);
+    expect(playout.playbackRate).toBe(0);
+    playout.addTrack({ source: 'test.mp3' });
+    expect(playout.playbackRate).toBe(0);
+  });
+
+  it('schedules no stop for a bounded play at a rate of 0, where time does not advance', () => {
+    vi.useFakeTimers();
+    try {
+      withChromiumElement();
+      const playout = new MediaElementPlayout();
+      playout.addTrack({ source: 'test.mp3' });
+      playout.setPlaybackRate(0);
+      const done = vi.fn();
+      playout.setOnPlaybackComplete(done);
+      playout.play(undefined, 0, 2);
+      vi.advanceTimersByTime(60_000);
+      expect(done).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

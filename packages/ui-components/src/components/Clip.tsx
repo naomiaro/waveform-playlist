@@ -5,7 +5,7 @@ import { Feedback } from '@dnd-kit/dom';
 import { ClipHeader } from './ClipHeader';
 import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
-import { clipPixelWidth, type Fade } from '@waveform-playlist/core';
+import { DEFAULT_SAMPLE_RATE, clipPixelWidth, type Fade } from '@waveform-playlist/core';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
 import type { WaveformTheme } from '../wfpl-theme';
 
@@ -174,7 +174,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
   trackId,
   fadeIn,
   fadeOut,
-  sampleRate = 44100,
+  sampleRate = DEFAULT_SAMPLE_RATE,
   showFades = false,
   touchOptimized = false,
   isPlaceholder = false,

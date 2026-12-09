@@ -36,7 +36,7 @@ interface WebAudioProviderProps {
   /** Draw and analyse every track as one channel. A provider option, not a
    *  view option: the provider computes the peaks with it. */
   mono?: boolean; // Default: false
-  samplesPerPixel?: number; // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Not a finite number above 0: 1024 with one warning
+  samplesPerPixel?: number; // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: 1024 with one warning
   zoomLevels?: number[];
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
   theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }
@@ -135,8 +135,8 @@ interface MediaElementProviderProps {
   track: MediaElementTrackConfig;
   children: ReactNode;
   audioContext?: AudioContext; // Enables Web Audio routing (fades, effects)
-  samplesPerPixel?: number; // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Not a finite number above 0: drawn as 1024 with one warning
-  playbackRate?: number; // Default: 1 (also for undefined/null). Not clamped by the provider (setPlaybackRate clamps to 0.5–2.0). Not a finite number above 0: plays at 1 with one console warning
+  samplesPerPixel?: number; // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: drawn as 1024 with one warning
+  playbackRate?: number; // Default: 1 (also for undefined/null). Any finite number goes to the audio element, which decides which rates play (a refused one keeps the rate that plays, with a warning). Text is read by HTML's float rules ('1.5' is 1.5). Not a finite number: plays at 1 with one console warning
   preservesPitch?: boolean; // Default: true (set false for external pitch processor)
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
   theme?: Partial<WaveformTheme>;
@@ -750,11 +750,15 @@ Each throws under `WebAudioProvider`, also when that provider is nested inside a
 ```typescript
 /** The playback speed and its setter (#688). Changes when the speed does. */
 interface PlaybackRateContextValue {
-  /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
-   *  prop (not clamped; one that is not a finite number above 0 plays at 1). */
+  /** The speed that plays: the one `setPlaybackRate` set last, or the
+   *  provider's `playbackRate` prop (one that is not a finite number plays at
+   *  1), as the audio element took it. */
   playbackRate: number;
-  /** Clamped to 0.5–2; a value that does not convert to a number (NaN,
-   *  `undefined`) is ignored. Stable identity. */
+  /** Any finite number (text by HTML's float rules) goes to the audio element,
+   *  which decides which rates it plays (`HTMLMediaElement.playbackRate`): a
+   *  rate it refuses keeps the speed that plays, with a warning. What is not a
+   *  number (NaN, the infinities, `undefined`) keeps the speed, with a
+   *  warning. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```
@@ -923,6 +927,9 @@ isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip;  // True for 
 // is at or past CLIP_TIME_LIMIT_SECONDS). Null for a start that is not usable or is at or past the limit.
 interface LoadingClipSpan { start: number; end: number | null }
 loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null;
+// The seconds pre-computed peaks cover: undefined without peaks, for a sample_rate that is not a finite
+// number above 0, or a duration that is not a finite number of 0 or more.
+waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
 
 // Punch-in replace over a track that can hold loading clips (rangeStart, rangeEnd in seconds).
 // Keeps the order of the list. A loading clip's tail left with less than a grid unit of its peaks after its
@@ -3782,7 +3789,7 @@ interface WaveformViewOptionsProps {
 
 - A prop left out is inherited from the `<WaveformViewOptions>` above (`??`, so `0` and `false` are values), then from the defaults. A nested one cannot return an option to its default: write the value (`progressBarWidth={7}` outside and `barWidth={4}` inside leaves the playhead 7 px).
 - It goes ABOVE a root. A root reads the options above itself, so one written among a root's children does nothing for that root, the parts inside it are not recognised, and a development build warns once.
-- Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (80) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes `barWidth + barGap`, at least 1 (leave `<WaveformPlayhead>` out to draw no playhead). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`) and a playhead of 1; the gap is not raised. `null` means not given.
+- Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (80) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes `barWidth + barGap`, at least 1 (leave `<WaveformPlayhead>` out to draw no playhead). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`) and a playhead of 1; the gap is not raised. `null` means not given. Text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `'40px'` is 40 (core's `numberUnder`; `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>` too).
 - Inside a root, the resolved values are read with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
 - The multitrack view (`<Waveform />`, `<WaveformEditor />`, `WaveformRoot`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width (core's `endlessTimelineEnd`), and to the end of the furthest annotation. The `<MediaElementWaveform />` timeline is as long as its audio.
 - Two roots under one provider share zoom, selection and playback and may differ in view options. Each registers its scrolling element with the provider (`usePlaybackControls().getScrollContainers()` lists them): automatic scroll centres the playhead in every view, a zoom keeps each view anchored on its own (the pointer anchors only the view under it), and a spectrogram track draws in every view. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine, not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
@@ -3808,7 +3815,7 @@ type WaveformViewInfo = {
 const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContext)
 // DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH, DEFAULT_BAR_GAP and DEFAULT_TIMESCALE_HEIGHT are core's (drawnSizes.ts).
 // Without a root above, WaveformViewInfoContext's default applies: sampleRate 48000,
-// samplesPerPixel 1000, waveHeight 80, timeScaleHeight 30, barWidth 1, barGap 0,
+// samplesPerPixel 1024, waveHeight 80, timeScaleHeight 30, barWidth 1, barGap 0,
 // roundedBars false, progressBarWidth 1.
 // Removed (#689): controls, zoomLevels. A <WaveformViewInfoContext value={…}> of your own must give this shape.
 // Theme key spectrogramBackgroundColor (optional, '#000' without it): the background of the area a
@@ -4380,9 +4387,11 @@ function shouldUpdateViewport(
 
 /**
  * The container width assumed before the first measurement: `window.innerWidth`,
- * 1024 where there is no `window`.
+ * SERVER_WINDOW_WIDTH where there is no `window`.
  */
 function initialViewportWidth(): number;
+/** The window width where there is no `window` (a server render and the render that hydrates it). */
+const SERVER_WINDOW_WIDTH = 1024;
 
 /**
  * The visible range before the first scroll measurement: from 0 to the window
@@ -4563,12 +4572,43 @@ const DEFAULT_TIMESCALE_HEIGHT = 30; // the timescale strip (dawcore's ruler)
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 
-/** A finite number cut to whole pixels, from 1 to MAX_PIXELS; null when it cannot be drawn. */
-function drawnPixels(value: number): number | null;
+/** A finite number cut to whole pixels, or text read by HTML's integer rules ('40px' is 40),
+ *  from 1 to MAX_PIXELS; null when it cannot be drawn. */
+function drawnPixels(value: unknown): number | null;
 /** A finite number above 0. */
 function isValidBarWidth(value: number): boolean;
 /** A finite number of 0 or more (a negative gap would overlap the bars). */
 function isValidBarGap(value: number): boolean;
+
+/** How a given number is read and which numbers are taken. */
+interface NumberRule {
+  readonly kind: 'integer' | 'float'; // HTML's integer or float rules; 'integer' cuts a number to whole
+  readonly strict?: boolean; // text must be all a number (as <input type=range>); an 'integer' number must be whole
+  readonly isValid: (value: number) => boolean;
+}
+const WHOLE_PIXELS_RULE: NumberRule; // integer, from 1 to MAX_PIXELS: a height
+const POSITIVE_RULE: NumberRule; // float, above 0: a zoom, a width
+const PLAYBACK_RATE_RULE: NumberRule; // float, any finite number: a playback rate (the audio element decides which rates play)
+const BAR_WIDTH_RULE: NumberRule; // float, isValidBarWidth
+const BAR_GAP_RULE: NumberRule; // float, isValidBarGap
+/** Text by the rule's parser, a finite number as it is (cut to whole for 'integer'); null for anything else
+ *  or a number the rule does not take. Both editors read given sizes with it. -0 is 0. */
+function numberUnder(given: unknown, rule: NumberRule): number | null;
+/** HTML's rules, as native elements read their attributes: leading whitespace, a sign, the leading number. */
+function parseHtmlInteger(text: string): number | null; // "40px" 40, "12.5" 12, "1e2" 1
+function parseHtmlFloat(text: string): number | null; // "40px" 40, "1e2" 100, ".5" 0.5
+/** Text that is all a number, as <input type=range value> takes it. */
+function parseStrictInteger(text: string): number | null; // "480" 480, "480.5" null
+function parseStrictFloat(text: string): number | null; // "-5" -5, "12o" null, " 5" null
+
+/** A finite number above 0 (a type guard; a numeric string is not). */
+function isPositiveFinite(value: unknown): value is number;
+
+// The view both editors start with (engine, both providers, <daw-editor> and its inner
+// elements, useRecording, WaveformViewInfoContext's fallback, webaudio-peaks).
+const DEFAULT_SAMPLES_PER_PIXEL = 1024;
+const DEFAULT_ZOOM_LEVELS: readonly number[]; // [256, 512, 1024, 2048, 4096, 8192], frozen
+const DEFAULT_SAMPLE_RATE = 48000; // assumed until an audio context gives its own
 
 /**
  * Inclusive indices of the chunks that intersect [visibleStart, visibleEnd).

@@ -177,7 +177,7 @@ Implements `SchedulerListener<MetronomeEvent>`. Receives integer ticks directly 
 
 **One-Shot Completion (No Silence):** `_finishCountIn()` does NOT call `_countInPlayer.silence()`. Same pattern as MetronomePlayer's `onPositionJump()` no-op — clicks are short one-shots (~40ms) that finish naturally. Calling `silence()` kills clicks scheduled in the lookahead window that haven't played yet.
 
-**Default Click Sounds:** `createDefaultClickSounds(audioContext, { accentFrequency?, normalFrequency? })` synthesizes sine wave AudioBuffers with exponential decay. Called in constructor — MetronomePlayer has default sounds without an explicit `setMetronomeClickSounds()`. `setMetronomeClickSounds()` overrides both metronome and count-in sounds.
+**Default Click Sounds:** `createDefaultClickSounds(audioContext, { accentFrequency?, normalFrequency? })` synthesizes sine wave AudioBuffers with exponential decay. A frequency that is not a finite number above 0 (core's `isPositiveFinite`) makes the default click (1000 / 800 Hz) with a warning (`clickFrequency`; the constructor names the option, `Transport: options.accentFrequency`), so a bad option never costs the Transport. Called in constructor — MetronomePlayer has default sounds without an explicit `setMetronomeClickSounds()`. `setMetronomeClickSounds()` overrides both metronome and count-in sounds.
 
 **Edge Cases:**
 
