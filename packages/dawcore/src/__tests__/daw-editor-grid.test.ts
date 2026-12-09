@@ -159,7 +159,7 @@ describe('<daw-editor> grid', () => {
   it('the selected row takes --daw-grid-selected-row-background over the grid', async () => {
     const editor = await makeEditor(2, { grid: '' });
     expect(styleText(editor)).toMatch(
-      /\.timeline\.grid-drawn\s+\.track-row\.selected\s*\{\s*background:\s*var\(--daw-grid-selected-row-background,\s*rgba\(99, 199, 95, 0\.08\)\)/
+      /\.timeline\.grid-drawn\s+\.track-row\[data-track-drag-source\]\s*\{\s*background:\s*var\(--daw-grid-selected-row-background,\s*rgba\(99, 199, 95, 0\.08\)\)/
     );
     const ids = probe(editor)
       ._getOrderedTracks()
@@ -173,6 +173,14 @@ describe('<daw-editor> grid', () => {
     selected = [...editor.shadowRoot!.querySelectorAll('.track-row.selected')];
     expect(selected).toHaveLength(1);
     expect(selected[0]).toBe(editor.shadowRoot!.querySelectorAll('.track-row')[0]);
+    editor.remove();
+  });
+
+  it('a track being dragged keeps its tint over the grid', async () => {
+    const editor = await makeEditor(1, { grid: '' });
+    expect(styleText(editor)).toMatch(
+      /\.timeline\.grid-drawn\s+\.track-row\.selected,\s*\.timeline\.grid-drawn\s+\.track-row\[data-track-drag-source\]\s*\{/
+    );
     editor.remove();
   });
 

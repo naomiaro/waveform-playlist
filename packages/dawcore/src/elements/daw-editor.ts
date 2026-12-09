@@ -1,5 +1,6 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type {
   ArrangementTrack,
@@ -1584,7 +1585,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       .timeline.grid-drawn .track-row {
         background: transparent;
       }
-      .timeline.grid-drawn .track-row.selected {
+      .timeline.grid-drawn .track-row.selected,
+      .timeline.grid-drawn .track-row[data-track-drag-source] {
         background: var(--daw-grid-selected-row-background, rgba(99, 199, 95, 0.08));
       }
       .timeline.grid-drawn .clip-container {
@@ -5912,9 +5914,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         </div>
         <div class="scroll-area">
           <div
-            class="timeline ${this._dragOver ? 'drag-over' : ''} ${this._gridDrawn
-              ? 'grid-drawn'
-              : ''}"
+            class=${classMap({
+              timeline: true,
+              'drag-over': this._dragOver,
+              'grid-drawn': this._gridDrawn,
+            })}
             style="width: ${this._totalWidth > 0 ? this._totalWidth + 'px' : '100%'};"
             data-playing=${this._isPlaying}
             @pointerdown=${this._pointer.onPointerDown}
