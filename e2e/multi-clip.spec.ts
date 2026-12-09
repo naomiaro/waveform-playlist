@@ -1118,6 +1118,35 @@ test.describe('Multi-Clip Example — while files are loading', { tag: '@react' 
     await stop.click();
   });
 
+  test('a loading clip dims its body and keeps its header at full opacity (#1110)', async ({
+    page,
+    baseURL,
+  }) => {
+    const hold = await holdAudio(page, [BASS_AUDIO]);
+    await page.goto(`${baseURL}/examples/multi-clip`);
+    await expectRowLoaded(page, KICK_ROW);
+    await expect.poll(() => hold.held()).toBe(1);
+    const placeholder = row(page, BASS_ROW).locator('[data-clip-placeholder="true"]');
+    await expect(placeholder).toHaveCount(1);
+    const drawn = await placeholder.evaluate((clip) => {
+      // The opacity a part is drawn at: its own times every ancestor's.
+      const effective = (el: Element) => {
+        let opacity = 1;
+        for (let at: Element | null = el; at; at = at.parentElement) {
+          opacity *= Number(getComputedStyle(at).opacity);
+        }
+        return opacity;
+      };
+      const [header, body] = Array.from(clip.children);
+      return { header: effective(header), name: header.textContent, body: effective(body) };
+    });
+    expect(drawn.name).not.toBe('');
+    expect(drawn.header).toBe(1);
+    expect(drawn.body).toBe(0.5);
+    hold.release();
+    await expectRowLoaded(page, BASS_ROW);
+  });
+
   test('undo after an arrival keeps the arrived clip', async ({ page, baseURL }) => {
     const hold = await holdAudio(page, [BASS_AUDIO]);
     await page.goto(`${baseURL}/examples/multi-clip`);

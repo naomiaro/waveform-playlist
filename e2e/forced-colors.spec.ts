@@ -316,6 +316,74 @@ test.describe('Forced colours: React sliders', REACT_TAGS, () => {
   }
 });
 
+/**
+ * #1110: BaseSelect draws its arrow with gradients in the theme's text colour
+ * (an image could not follow a var() theme), and forced colours drop a
+ * background image that is not a url(): the select opts out and draws the
+ * arrow in CanvasText. Counted on a screenshot of the arrow's area, inside the
+ * border and right of the text (BaseSelectSmall's 1.75rem right padding; the
+ * arrow is 10 x 5 px, its right edge 0.75rem + 1px inside the border).
+ */
+const MIN_ARROW_PIXELS = 8;
+
+test.describe('Forced colours: React select', REACT_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`a select and its arrow take system colours, focused and disabled, ${scheme} palette`, async ({
+      page,
+      baseURL,
+    }) => {
+      await forcedPage(page, scheme);
+      await page.goto(`${baseURL}/examples/beats-and-bars`);
+      const select = page.getByRole('combobox', { name: 'Scale', exact: true });
+      await expect(select).toBeVisible({ timeout: 60_000 });
+      await select.scrollIntoViewIfNeeded();
+      const box = (await select.boundingBox())!;
+      const area = { x: box.x + box.width - 26, y: box.y + 3, width: 16, height: box.height - 6 };
+      // sliderPixels screenshots the box it is given with 8 px around it.
+      const inner = {
+        x: area.x + 8,
+        y: area.y + 8,
+        width: area.width - 16,
+        height: area.height - 16,
+      };
+      const [arrow] = await sliderPixels(page, inner, [
+        rgbOf(await systemColor(page, 'CanvasText')),
+      ]);
+      expect(arrow).toBeGreaterThan(MIN_ARROW_PIXELS);
+
+      // Focused: a CanvasText border and a Highlight outline, no theme colour.
+      const [canvasText, highlight, grayText] = await Promise.all(
+        ['CanvasText', 'Highlight', 'GrayText'].map((kw) => systemColor(page, kw))
+      );
+      await select.focus();
+      await expect
+        .poll(() =>
+          select.evaluate((el) => {
+            const style = getComputedStyle(el);
+            return [style.borderTopColor, style.outlineColor, style.outlineStyle];
+          })
+        )
+        .toEqual([canvasText, highlight, 'solid']);
+
+      // Disabled (set here; the page has no disabled select): GrayText, as a native control.
+      await select.evaluate((el) => {
+        (el as HTMLSelectElement).blur();
+        (el as HTMLSelectElement).disabled = true;
+      });
+      await expect
+        .poll(() =>
+          select.evaluate((el) => {
+            const style = getComputedStyle(el);
+            return [style.color, style.borderTopColor, style.opacity];
+          })
+        )
+        .toEqual([grayText, grayText, '1']);
+      const [disabledArrow] = await sliderPixels(page, inner, [rgbOf(grayText)]);
+      expect(disabledArrow).toBeGreaterThan(MIN_ARROW_PIXELS);
+    });
+  }
+});
+
 test.describe('Forced colours: dawcore sliders', WEBCOMPONENTS_TAGS, () => {
   for (const scheme of SCHEMES) {
     test(`<daw-volume-slider> and <daw-pan-slider> draw their track and thumb, ${scheme} palette`, async ({

@@ -560,3 +560,29 @@ describe('SpectrogramSettingsModal: Apply changes only what was edited (#814)', 
     expect(style.borderColor).toBe('rgb(7, 8, 9)');
   });
 });
+
+describe('SpectrogramSettingsModal — primary button colour (#1110)', () => {
+  it('falls back to #0070e0 (white text 4.8:1) when the theme has no buttonBackground', () => {
+    renderModal();
+    const apply = screen.getByRole('button', { name: 'Apply' });
+    expect(getComputedStyle(apply).backgroundColor).toBe('rgb(0, 112, 224)');
+    expect(getComputedStyle(apply).color).toBe('rgb(255, 255, 255)');
+  });
+
+  it("takes the theme's buttonBackground", () => {
+    render(
+      <ThemeProvider theme={{ buttonBackground: '#123456' }}>
+        <SpectrogramSettingsModal
+          open
+          onClose={vi.fn()}
+          config={baseConfig}
+          colorMap="magma"
+          onApply={vi.fn()}
+        />
+      </ThemeProvider>
+    );
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Apply' })).backgroundColor).toBe(
+      'rgb(18, 52, 86)'
+    );
+  });
+});

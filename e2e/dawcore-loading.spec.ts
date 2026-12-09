@@ -102,6 +102,66 @@ test.describe('dawcore loading through the arrangement (#848)', { tag: '@webcomp
     await expect.poll(() => volumeOf(page, 'Kick')).toBe(1);
   });
 
+  test('a loading clip dims its body and keeps its header at full opacity (#1110)', async ({
+    page,
+  }) => {
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = 0;
+    await page.route('**/held.opus', async (route) => {
+      held++;
+      await released;
+      // The test may end while this answers: a "Test ended" here is not a failure.
+      try {
+        const response = await route.fetch({ url: new URL(KICK, BASE).href });
+        await route.fulfill({ response });
+      } catch {
+        /* the page or the test is gone */
+      }
+    });
+    await page.evaluate(() => {
+      document
+        .querySelector('daw-editor')!
+        .insertAdjacentHTML(
+          'beforeend',
+          '<daw-track name="Held"><daw-clip src="/held.opus" duration="3"></daw-clip></daw-track>'
+        );
+    });
+    await expect.poll(() => held).toBeGreaterThan(0);
+    const drawn = () =>
+      page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
+        const clip = editor.shadowRoot?.querySelector('.clip-container.placeholder:not(.failed)');
+        if (!clip) return null;
+        // The opacity a part is drawn at: its own times every ancestor's,
+        // across the shadow boundary.
+        const effective = (el: Element) => {
+          let opacity = 1;
+          let at: Element | null = el;
+          while (at) {
+            opacity *= Number(getComputedStyle(at).opacity);
+            const root = at.parentNode;
+            at = root instanceof ShadowRoot ? root.host : at.parentElement;
+          }
+          return opacity;
+        };
+        const header = clip.querySelector(':scope > .clip-header');
+        const body = clip.querySelector(':scope > .placeholder-body');
+        if (!header || !body) throw new Error('the loading clip has no header or no body');
+        return {
+          header: effective(header),
+          name: header.textContent?.trim(),
+          body: effective(body),
+        };
+      });
+    await expect.poll(drawn).not.toBeNull();
+    expect(await drawn()).toEqual({ header: 1, name: 'Held', body: 0.5 });
+    release();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
   test('a track whose audio failed stays, drawn failed, and retryTrack loads it', async ({
     page,
   }) => {
@@ -144,6 +204,22 @@ test.describe('dawcore loading through the arrangement (#848)', { tag: '@webcomp
         id
       );
     await expect.poll(() => failedBox(trackId)).toBe(true);
+    // A failed clip is not dimmed, and only the container's failed tint shows (#1110).
+    const failedBody = await page.evaluate((id) => {
+      const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
+      const box = editor.shadowRoot?.querySelector(
+        `.track-row[data-track-id="${id}"] .clip-container.placeholder.failed`
+      );
+      const body = box?.querySelector(':scope > .placeholder-body');
+      if (!box || !body) throw new Error('the failed clip has no body');
+      const style = getComputedStyle(body);
+      return {
+        container: getComputedStyle(box).opacity,
+        body: style.opacity,
+        background: style.backgroundColor,
+      };
+    }, trackId);
+    expect(failedBody).toEqual({ container: '1', body: '1', background: 'rgba(0, 0, 0, 0)' });
 
     serve = true;
     const ready = page.evaluate(

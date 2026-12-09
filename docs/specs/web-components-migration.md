@@ -858,7 +858,7 @@ daw-editor {
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
   --daw-min-height: 200px; /* Min scroll-area height for empty editor / drop zone */
-  --daw-placeholder-clip-opacity: 0.5; /* A clip whose audio is still loading */
+  --daw-placeholder-clip-opacity: 0.5; /* The body of a clip whose audio is still loading; its header is not dimmed */
   --daw-clip-failed-color: #e06c75; /* Outline and tint of a clip whose audio failed */
   --daw-spectrogram-background: #000;
   /* Annotation lane */

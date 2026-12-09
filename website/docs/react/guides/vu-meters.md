@@ -68,22 +68,22 @@ import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
 <SegmentedVUMeter levels={[leftLevel, rightLevel]} peakLevels={[leftPeak, rightPeak]} />
 ```
 
-| Prop              | Type                         | Default      | Description                                                                                                                         |
-| ----------------- | ---------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `meter`           | `MeterSource`                | —            | A live meter from `useMicrophoneLevel`, `useOutputMeter` or `useIntegratedRecording`. Takes precedence over `levels` / `peakLevels` |
-| `levels`          | `number[]`                   | —            | Per-channel levels (0–1), for a meter driven by props                                                                               |
-| `peakLevels`      | `number[]`                   | —            | Per-channel peak levels (0–1), used with `levels`                                                                                   |
-| `channelLabels`   | `string[]`                   | Auto         | Labels per channel (auto: M, L/R, 1/2/3...)                                                                                         |
-| `orientation`     | `'vertical' \| 'horizontal'` | `'vertical'` | Meter orientation                                                                                                                   |
-| `segmentCount`    | `number`                     | `24`         | Number of LED segments                                                                                                              |
-| `dBRange`         | `[number, number]`           | `[-50, 5]`   | dB scale range (supports above 0 dB for output meters)                                                                              |
-| `hideScale`       | `boolean`                    | `false`      | Hide the dB scale labels                                                                                                            |
-| `colorStops`      | `ColorStop[]`                | Built-in     | Custom color scheme                                                                                                                 |
-| `segmentWidth`    | `number`                     | `20`         | Segment width in pixels                                                                                                             |
-| `segmentHeight`   | `number`                     | `8`          | Segment height in pixels                                                                                                            |
-| `segmentGap`      | `number`                     | `2`          | Gap between segments in pixels                                                                                                      |
-| `coloredInactive` | `boolean`                    | `false`      | Show inactive segments in dimmed color instead of flat dark                                                                         |
-| `labelColor`      | `string`                     | `'#888'`     | Color for scale labels and channel labels                                                                                           |
+| Prop              | Type                         | Default                                             | Description                                                                                                                         |
+| ----------------- | ---------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `meter`           | `MeterSource`                | —                                                   | A live meter from `useMicrophoneLevel`, `useOutputMeter` or `useIntegratedRecording`. Takes precedence over `levels` / `peakLevels` |
+| `levels`          | `number[]`                   | —                                                   | Per-channel levels (0–1), for a meter driven by props                                                                               |
+| `peakLevels`      | `number[]`                   | —                                                   | Per-channel peak levels (0–1), used with `levels`                                                                                   |
+| `channelLabels`   | `string[]`                   | Auto                                                | Labels per channel (auto: M, L/R, 1/2/3...)                                                                                         |
+| `orientation`     | `'vertical' \| 'horizontal'` | `'vertical'`                                        | Meter orientation                                                                                                                   |
+| `segmentCount`    | `number`                     | `24`                                                | Number of LED segments                                                                                                              |
+| `dBRange`         | `[number, number]`           | `[-50, 5]`                                          | dB scale range (supports above 0 dB for output meters)                                                                              |
+| `hideScale`       | `boolean`                    | `false`                                             | Hide the dB scale labels                                                                                                            |
+| `colorStops`      | `ColorStop[]`                | Built-in                                            | Custom color scheme                                                                                                                 |
+| `segmentWidth`    | `number`                     | `20`                                                | Segment width in pixels                                                                                                             |
+| `segmentHeight`   | `number`                     | `8`                                                 | Segment height in pixels                                                                                                            |
+| `segmentGap`      | `number`                     | `2`                                                 | Gap between segments in pixels                                                                                                      |
+| `coloredInactive` | `boolean`                    | `false`                                             | Show inactive segments in dimmed color instead of flat dark                                                                         |
+| `labelColor`      | `string`                     | the theme's `textColorMuted` (`#666` with no theme) | Color for scale labels and channel labels; pass it on a dark page without a theme                                                   |
 
 ## Input Metering
 

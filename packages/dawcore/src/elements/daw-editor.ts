@@ -5685,7 +5685,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * A clip still loading: a placeholder box where its length is known, with
    * its `.dat` peaks when they came, drawn failed when its source failed. Its
-   * header carries no clip id, so it cannot be dragged.
+   * header carries no clip id, so it cannot be dragged. Only the body below
+   * the header is dimmed: the header is text, and dimmed it falls under
+   * 4.5:1 (#1110).
    */
   private _renderPlaceholder(
     clip: LoadingClip,
@@ -5727,21 +5729,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             )}
           </div>`
         : ''}
-      ${(peakData?.data ?? []).map(
-        (chPeaks, chIdx) =>
-          html`<daw-waveform
-            style="position:absolute;left:0;top:${hdrH + chIdx * chH}px;"
-            .peaks=${chPeaks}
-            .length=${peakData?.length ?? width}
-            .waveHeight=${chH}
-            .barWidth=${this.barWidth}
-            .barGap=${this.barGap}
-            .roundedBars=${this.roundedBars}
-            .visibleStart=${this._viewport.visibleStart}
-            .visibleEnd=${this._viewport.visibleEnd}
-            .originX=${left}
-          ></daw-waveform>`
-      )}
+      <div class="placeholder-body" style="top:${hdrH}px;">
+        ${(peakData?.data ?? []).map(
+          (chPeaks, chIdx) =>
+            html`<daw-waveform
+              style="position:absolute;left:0;top:${chIdx * chH}px;"
+              .peaks=${chPeaks}
+              .length=${peakData?.length ?? width}
+              .waveHeight=${chH}
+              .barWidth=${this.barWidth}
+              .barGap=${this.barGap}
+              .roundedBars=${this.roundedBars}
+              .visibleStart=${this._viewport.visibleStart}
+              .visibleEnd=${this._viewport.visibleEnd}
+              .originX=${left}
+            ></daw-waveform>`
+        )}
+      </div>
     </div>`;
   }
 

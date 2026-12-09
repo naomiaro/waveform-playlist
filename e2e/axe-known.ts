@@ -18,7 +18,7 @@
  * alternative found on only some pages is an entry of its own.
  *
  * An entry names a kind of failure on a page, not each element: another
- * nameless dnd-kit draggable, or another button in the theme's #0091ff, on
+ * nameless dnd-kit draggable, or another element with a listed colour pair, on
  * a page the entry names passes. That is the same defect, and the issue's
  * fix removes all of them; counting elements would fail whenever a page gains
  * a track. Keep selectors as narrow as the defect, so a different cause on
@@ -161,44 +161,6 @@ export const KNOWN: readonly KnownViolation[] = [
       'button[aria-label^="Move track down "]',
     ],
     pages: ['/examples/stem-tracks'],
-  },
-
-  // React: theme colours (#1110)
-  {
-    rule: 'color-contrast',
-    issue: 1110,
-    what: 'control buttons, white on #0091ff (3.23:1): the light theme, and the styling page in both',
-    colors: [{ fg: '#ffffff', bg: '#0091ff' }],
-    pages: [
-      '/examples/annotations',
-      '/examples/beats-and-bars',
-      '/examples/custom-drag-setup',
-      '/examples/effects',
-      '/examples/fades',
-      '/examples/media-element',
-      '/examples/media-element-annotations',
-      '/examples/midi',
-      '/examples/midi-split',
-      '/examples/minimal',
-      '/examples/mir-spectrogram',
-      '/examples/mobile-annotations',
-      '/examples/mobile-multi-clip',
-      '/examples/multi-clip',
-      '/examples/multiple-views',
-      '/examples/recording',
-      '/examples/stem-tracks',
-      '/examples/stereo',
-      '/examples/styling',
-      '/examples/wam-effects',
-      '/examples/waveform-data',
-    ],
-  },
-  {
-    rule: 'color-contrast',
-    issue: 1110,
-    what: "SegmentedVUMeter's default label colour #888 on white (3.54:1)",
-    colors: [{ fg: '#888888', bg: '#ffffff' }],
-    pages: ['/examples/recording'],
   },
 
   // React: scroll areas with nothing focusable (#1122)

@@ -28,17 +28,25 @@ export const clipStyles = css`
     position: absolute;
     overflow: hidden;
   }
-  /* A clip whose audio is still loading (#848). */
-  .clip-container.placeholder {
+  /* A clip whose audio is still loading (#848): its body is dimmed, its
+     header is not (text dimmed with it falls under 4.5:1, #1110). */
+  .clip-container.placeholder .placeholder-body {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
     opacity: var(--daw-placeholder-clip-opacity, 0.5);
     background: color-mix(in srgb, var(--daw-wave-color, #c49a6c) 35%, transparent);
   }
   /* A clip whose audio failed to load: it stays, like a broken <img>. */
   .clip-container.placeholder.failed {
-    opacity: 1;
     background: color-mix(in srgb, var(--daw-clip-failed-color, #e06c75) 15%, transparent);
     outline: 2px dashed var(--daw-clip-failed-color, #e06c75);
     outline-offset: -2px;
+  }
+  .clip-container.placeholder.failed .placeholder-body {
+    opacity: 1;
+    background: none;
   }
   .clip-header {
     position: relative;

@@ -1,4 +1,19 @@
 import styled from 'styled-components';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+
+/**
+ * The select's arrow: a downward triangle 10 px wide and 5 px high, its right
+ * edge 1 px left of the padding's 0.75rem, drawn as two half-squares in
+ * `color`. Gradients, not an SVG image: an image is a document of its own,
+ * where a theme colour written as `var(--x)` or `currentColor` does not
+ * resolve. The 1 px soft edge antialiases the diagonal at any position.
+ */
+function arrowImage(color: string): string {
+  const edge = `transparent calc(50% - 0.5px), ${color} calc(50% + 0.5px)`;
+  return `linear-gradient(45deg, ${edge}), linear-gradient(-45deg, ${edge})`;
+}
+
+const ARROW_SIZE = '5px 5px';
 
 /**
  * BaseSelect - A styled select component that uses theme values
@@ -16,9 +31,13 @@ export const BaseSelect = styled.select`
   outline: none;
   cursor: pointer;
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23666' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+  /* currentColor (the select's text colour) when there is no theme */
+  background-image: ${(props) => arrowImage(props.theme.inputText || 'currentColor')};
   background-repeat: no-repeat;
-  background-position: right 0.75rem center;
+  background-size: ${ARROW_SIZE}, ${ARROW_SIZE};
+  background-position:
+    right calc(0.75rem + 6px) center,
+    right calc(0.75rem + 1px) center;
   transition:
     border-color 0.15s ease-in-out,
     box-shadow 0.15s ease-in-out;
@@ -37,6 +56,37 @@ export const BaseSelect = styled.select`
   option {
     color: ${(props) => props.theme.inputText};
     background-color: ${(props) => props.theme.inputBackground};
+  }
+
+  /* Forced colours drop a background image that is not a url(), so the arrow
+     would be gone: the select opts out and draws itself, its arrow and its
+     options in system colours, an outline in core's focus-ring colour on
+     focus, and GrayText when disabled, as a native control does. */
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    color: CanvasText;
+    background-color: Canvas;
+    border-color: CanvasText;
+    background-image: ${arrowImage('CanvasText')};
+
+    &:focus {
+      border-color: CanvasText;
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
+      outline-offset: 1px;
+      box-shadow: none;
+    }
+
+    &:disabled {
+      color: GrayText;
+      border-color: GrayText;
+      background-image: ${arrowImage('GrayText')};
+      opacity: 1;
+    }
+
+    option {
+      color: CanvasText;
+      background-color: Canvas;
+    }
   }
 `;
 

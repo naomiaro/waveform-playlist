@@ -55,8 +55,9 @@ export interface ClipPlaceholderBodyProps {
  * still loading and nothing gives its waveform): a box over the clip's whole
  * channel area, the clip's width and the height below its header, in the
  * colour of the waveform's bars, with nothing drawn in it. Rendered as a child
- * of `Clip` (with `isPlaceholder`), which dims it with the rest of the clip;
- * it sets no opacity itself. Carries `data-clip-placeholder-body="true"`.
+ * of `Clip` (with `isPlaceholder`), which dims the clip's body, this box with
+ * it (not the header); it sets no opacity itself. Carries
+ * `data-clip-placeholder-body="true"`.
  */
 export const ClipPlaceholderBody: FunctionComponent<ClipPlaceholderBodyProps> = ({
   isSelected = false,

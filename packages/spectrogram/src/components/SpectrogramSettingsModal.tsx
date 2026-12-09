@@ -108,7 +108,7 @@ const ModalButton = styled.button<{ $primary?: boolean }>`
   border-radius: 4px;
   cursor: pointer;
   font-size: 0.85rem;
-  background: ${(p) => (p.$primary ? (p.theme.buttonBackground ?? '#0091ff') : 'transparent')};
+  background: ${(p) => (p.$primary ? (p.theme.buttonBackground ?? '#0070e0') : 'transparent')};
   color: ${(p) => (p.$primary ? (p.theme.buttonText ?? '#fff') : 'inherit')};
   ${(p) => (p.$primary && p.theme.buttonBorder ? `border-color: ${p.theme.buttonBorder};` : '')}
 

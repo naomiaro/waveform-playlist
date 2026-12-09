@@ -8,7 +8,7 @@ import styled from 'styled-components';
  */
 export const BaseControlButton = styled.button`
   padding: 0.5rem 1rem;
-  background: ${(props) => props.theme.buttonBackground || '#007bff'};
+  background: ${(props) => props.theme.buttonBackground || '#0070e0'};
   color: ${(props) => props.theme.buttonText || 'white'};
   border: none;
   border-radius: ${(props) => props.theme.borderRadius};
@@ -19,12 +19,12 @@ export const BaseControlButton = styled.button`
   transition: background-color 0.15s ease-in-out;
 
   &:hover:not(:disabled):not([aria-disabled='true']) {
-    background: ${(props) => props.theme.buttonHoverBackground || '#0056b3'};
+    background: ${(props) => props.theme.buttonHoverBackground || '#005bb5'};
   }
 
   &:focus {
     outline: none;
-    box-shadow: 0 0 0 2px ${(props) => props.theme.buttonBackground || '#007bff'}66;
+    box-shadow: 0 0 0 2px ${(props) => props.theme.buttonBackground || '#0070e0'}66;
   }
 
   &:disabled,

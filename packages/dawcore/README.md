@@ -480,7 +480,7 @@ daw-editor {
   --daw-controls-text: #e0d4c8;
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
-  --daw-placeholder-clip-opacity: 0.5; /* a clip whose audio is still loading */
+  --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
   --daw-clip-failed-color: #e06c75; /* the outline and tint of a clip whose audio failed */
   --daw-controls-width: 180px;
   --daw-min-height: 200px;
@@ -702,6 +702,18 @@ grep -n '"@waveform-playlist/core"' package.json
 ```bash
 npm install @dawcore/components@next @waveform-playlist/core@next
 ```
+
+### A loading clip dims its body only
+
+A clip whose audio is still loading dims its body (the box and its `.dat` peaks, `.placeholder-body` in the editor's shadow root) by `--daw-placeholder-clip-opacity` (0.5 by default). Its header keeps full opacity: before, the whole clip was dimmed, header included, and its name fell under the 4.5:1 that WCAG 1.4.3 asks for text. The property's value means the same; only the part it applies to changed. The box's `--daw-wave-color` tint starts below the header too: the header of a loading clip sits on the track background, as a loaded clip's does. A clip whose audio failed is drawn as before.
+
+**Find:** tests or screenshots that read the opacity of a loading clip:
+
+```bash
+grep -rnE "clip-container\.placeholder|placeholder-clip-opacity" --exclude-dir=node_modules .
+```
+
+**Replace with:** read the opacity on `.clip-container.placeholder > .placeholder-body`, not on the container.
 
 ### The "is invalid" warnings name a refused string as a string
 

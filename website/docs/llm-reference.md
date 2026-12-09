@@ -1005,7 +1005,7 @@ interface ClipPeaks {
   /** The clip's linear gain — drawn into the waveform under `<WaveformTracks gainScaled>`. */
   gain?: number;
   /** True for the record of a clip whose audio is still loading (WebAudioProvider, #812):
-   *  drawn dimmed (theme placeholderClipOpacity, default 0.5) without drag or trim handles,
+   *  its body drawn dimmed (theme placeholderClipOpacity, default 0.5; the header is not) without drag or trim handles,
    *  container carries data-clip-placeholder="true". There is NO clip for it in
    *  useTimeline().tracks: find a record by clipId, never by position. Required. */
   isPlaceholder: boolean;
@@ -3042,7 +3042,7 @@ interface SegmentedVUMeterProps {
   segmentHeight?: number;
   segmentGap?: number;
   coloredInactive?: boolean;
-  labelColor?: string;
+  labelColor?: string; // default: the theme's textColorMuted, '#666' with no theme
   className?: string;
 }
 ```
@@ -3820,7 +3820,7 @@ const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContex
 // Removed (#689): controls, zoomLevels. A <WaveformViewInfoContext value={…}> of your own must give this shape.
 // Theme key spectrogramBackgroundColor (optional, '#000' without it): the background of the area a
 // spectrogram is drawn in; it shows until the spectrogram has been drawn and where a chunk is not mounted.
-// Theme key placeholderClipOpacity (optional, 0.5 without it or with a value that is not a number from 0 to 1): the opacity of a Clip with isPlaceholder, header included.
+// Theme key placeholderClipOpacity (optional, 0.5 without it or with a value that is not a number from 0 to 1): the opacity of the body (the channels) of a Clip with isPlaceholder; the header keeps full opacity.
 interface ClipPlaceholderBodyProps {
   isSelected?: boolean; // the selected bar colour (selectedWaveFillColor). Default false
 }

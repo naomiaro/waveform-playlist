@@ -176,7 +176,8 @@ export const PlaceholderWithPeaks: Story = {
 
 // A placeholder with no peaks to draw (only its `duration` is known): its
 // body, a box over the clip's channel area in the bar colour, dimmed with the
-// rest of the clip. The browser package draws it this way.
+// clip's body (the header keeps full opacity). The browser package draws it
+// this way.
 export const PlaceholderWithoutPeaks: Story = {
   args: {
     clipId: 'clip-1',

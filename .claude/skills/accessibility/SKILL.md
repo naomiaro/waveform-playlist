@@ -110,6 +110,19 @@ The table has one row per line below. A line that does not apply says why.
   Chromium a canvas `fillStyle` of `CanvasText` or `GrayText` resolves to the
   forced palette (`AccentColor` does not). Measure it by sampling the
   canvas's pixels under `emulateMedia({ forcedColors: 'active' })`.
+- **A decoration drawn as a `background-image` that is not a `url()`** (a
+  gradient, such as `BaseSelect`'s arrow) is dropped in forced colours: its
+  computed value is `none`. An SVG data-URL image is kept, but it is a
+  document of its own, where `var()` and `currentColor` do not resolve, so it
+  cannot follow a theme written in CSS variables. `BaseSelect` draws its arrow
+  with gradients and opts out in forced colours, redrawing the arrow in
+  `CanvasText`. Inside such an opt-out block, restate every state the base
+  rule styles. `:focus` colours the border: a plain declaration in the block
+  loses to the base `:focus` rule's higher specificity, and with
+  `forced-color-adjust: none` the theme's colour then shows. `:disabled` dims
+  with `opacity`, where forced colours want `GrayText` at full opacity. Check each state
+  under `emulateMedia({ forcedColors: 'active' })` (`e2e/forced-colors.spec.ts`,
+  "Forced colours: React select").
 - **An element whose background is the mark** (a playhead line, a selection
   or loop shade) disappears in forced colours: the browser gives its
   background the page colour and keeps only the author's alpha. Opt it out

@@ -71,14 +71,14 @@ const lightTheme = {
   inputBackground: '#ffffff',
   inputBorder: '#ccc',
   inputText: '#333',
-  inputPlaceholder: '#999',
+  inputPlaceholder: '#767676',
   inputFocusBorder: '#0066cc',
-  buttonBackground: '#0091ff',
+  buttonBackground: '#0070e0',
   buttonText: '#ffffff',
-  buttonBorder: '#0081e6',
-  buttonHoverBackground: '#0081e6',
+  buttonBorder: '#005bb5',
+  buttonHoverBackground: '#005bb5',
   sliderTrackColor: '#ddd',
-  sliderThumbColor: '#daa520',
+  sliderThumbColor: '#946800',
   annotationBoxBackground: 'rgba(255, 255, 255, 0.85)',
   annotationBoxActiveBackground: 'rgba(255, 255, 255, 0.95)',
   annotationBoxHoverBackground: 'rgba(255, 255, 255, 0.98)',
@@ -135,7 +135,7 @@ const dark = {
   inputBackground: '#2d2d2d',
   inputBorder: '#555',
   inputText: '#e0e0e0',
-  inputPlaceholder: '#777',
+  inputPlaceholder: '#999',
   inputFocusBorder: '#4A9EFF',
   buttonBackground: '#63C75F',
   buttonText: '#0a0a0f',
@@ -315,7 +315,7 @@ function OceanThemedPlaylist() {
 
 ## Full Theme Type Definition
 
-From `packages/ui-components/src/wfpl-theme.ts`. `WaveformColor` is a string or a gradient (see [Gradient Colors](#gradient-colors)). The optional keys have a fallback in the component that reads them: `spectrogramBackgroundColor` is the background of the area a spectrogram is drawn in. It is what shows until the spectrogram has been drawn and where a part of it is not mounted; a drawn spectrogram is opaque and covers it. It is `#000` in both built-in themes and when the key is missing. `placeholderClipOpacity` is the opacity of a `Clip` drawn with `isPlaceholder` (a clip whose audio is still loading), the whole clip including its header; neither built-in theme sets it, and it is 0.5 when the key is missing or is not a number from 0 to 1. No provider produces a placeholder clip yet, so it shows only where an app renders `Clip` with that prop itself. `timeMinorTickColor` and `timeMinorLabelColor` colour the timescale's minor ticks and labels; neither built-in theme sets them, and when a key is missing the timescale draws them in `timeColor` faded (ticks at 60 % opacity, labels at 75 %). Set them for solid colours, for example where the faded colour does not have enough contrast with `timescaleBackgroundColor`. In forced colours (a high-contrast theme) the timescale's ticks are drawn in the system text colour and its labels are not faded, whatever the theme says.
+From `packages/ui-components/src/wfpl-theme.ts`. `WaveformColor` is a string or a gradient (see [Gradient Colors](#gradient-colors)). The optional keys have a fallback in the component that reads them: `spectrogramBackgroundColor` is the background of the area a spectrogram is drawn in. It is what shows until the spectrogram has been drawn and where a part of it is not mounted; a drawn spectrogram is opaque and covers it. It is `#000` in both built-in themes and when the key is missing. `placeholderClipOpacity` is the opacity of the body of a `Clip` drawn with `isPlaceholder` (a clip whose audio is still loading): its channels, not its header, which stays at full opacity so its name keeps the contrast of a loaded clip's; neither built-in theme sets it, and it is 0.5 when the key is missing or is not a number from 0 to 1. `WebAudioProvider` draws a placeholder for a clip still loading that has a `duration` or `waveformData` ([Loading Audio](./loading-audio.md)). `timeMinorTickColor` and `timeMinorLabelColor` colour the timescale's minor ticks and labels; neither built-in theme sets them, and when a key is missing the timescale draws them in `timeColor` faded (ticks at 60 % opacity, labels at 75 %). Set them for solid colours, for example where the faded colour does not have enough contrast with `timescaleBackgroundColor`. In forced colours (a high-contrast theme) the timescale's ticks are drawn in the system text colour and its labels are not faded, whatever the theme says.
 
 ```typescript
 import type { WaveformDrawMode } from '@waveform-playlist/core'; // 'inverted' | 'normal'
@@ -432,9 +432,10 @@ interface WaveformTheme {
   spectrogramBackgroundColor?: string;
 
   /**
-   * Opacity (0 to 1) of a clip whose audio is still loading (`Clip` with
-   * `isPlaceholder`), header included. Optional; without it, or with a value
-   * that is not a number from 0 to 1, the opacity is 0.5.
+   * Opacity (0 to 1) of the body of a clip whose audio is still loading
+   * (`Clip` with `isPlaceholder`); its header keeps full opacity. Optional;
+   * without it, or with a value that is not a number from 0 to 1, the
+   * opacity is 0.5.
    */
   placeholderClipOpacity?: number;
 
