@@ -27,6 +27,9 @@ export const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
 /** Height in pixels of the timescale strip (dawcore's ruler), when none is given. */
 export const DEFAULT_TIMESCALE_HEIGHT = 30;
 
+/** Height in pixels of the tracks area when no track is loaded, when none is given. */
+export const DEFAULT_EMPTY_TRACKS_HEIGHT = 200;
+
 /**
  * The largest whole number of pixels: above it `<canvas height>` falls back
  * to its default (a reflected `unsigned long`). It also keeps a reflected

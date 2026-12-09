@@ -1,17 +1,15 @@
-import {
-  isPositiveFinite,
-  isValidPpqn,
-  meterSegmentsInRange,
-  ticksPerBeat,
-} from '@waveform-playlist/core';
-import type { MeterEntry } from '@waveform-playlist/core';
+import { isPositiveFinite } from './positiveFinite';
+import { isValidPpqn } from './utils/tempoMeterRules';
+import { meterSegmentsInRange } from './utils/musicalTicks';
+import { ticksPerBeat } from './utils/beatsAndBars';
+import type { MeterEntry } from './utils/meterDetection';
 
 /** Stripes are drawn from this many pixels a beat (inclusive). */
 const MIN_STRIPE_PIXELS_PER_BEAT = 12;
 /** Stripes are drawn below this many pixels a beat (exclusive). */
 const MAX_STRIPE_PIXELS_PER_BEAT = 512;
 
-export interface StripeRangeParams {
+export interface BeatStripeRangeParams {
   meterEntries: readonly MeterEntry[];
   ticksPerPixel: number;
   ppqn: number;
@@ -24,7 +22,7 @@ export interface StripeRangeParams {
 }
 
 /** A striped beat, `[start, end)` in pixels. */
-export interface StripeRange {
+export interface BeatStripeRange {
   start: number;
   end: number;
 }
@@ -51,7 +49,11 @@ interface StripeWindow {
  * segment's end. The first is the even beat at or before the range's start,
  * computed, not walked to.
  */
-function segmentStripes(segment: StripeSegment, window: StripeWindow, out: StripeRange[]): void {
+function segmentStripes(
+  segment: StripeSegment,
+  window: StripeWindow,
+  out: BeatStripeRange[]
+): void {
   const { startPixel, endPixel } = window;
   const segmentEnd = Math.min(segment.end, window.endTick);
   const firstBeat = Math.max(
@@ -73,7 +75,7 @@ function segmentStripes(segment: StripeSegment, window: StripeWindow, out: Strip
 }
 
 /**
- * The beats `<daw-grid>` stripes in `[startPixel, endPixel)`: every other beat
+ * The grid's beat stripes in `[startPixel, endPixel)`: every other beat
  * of each meter segment, counted from the segment's first beat, as pixel ranges
  * sorted by start. A stripe that starts before the range and reaches into it is
  * included. A segment gets stripes only when its beat is 12 px or more and
@@ -84,7 +86,7 @@ function segmentStripes(segment: StripeSegment, window: StripeWindow, out: Strip
  * finite number above 0, `ppqn` is one `isValidPpqn` refuses, or a bound is not
  * a finite number.
  */
-export function stripeRanges(params: StripeRangeParams): StripeRange[] {
+export function beatStripeRanges(params: BeatStripeRangeParams): BeatStripeRange[] {
   const { ticksPerPixel, ppqn, startPixel, endPixel } = params;
   if (
     !isPositiveFinite(ticksPerPixel) ||
@@ -103,7 +105,7 @@ export function stripeRanges(params: StripeRangeParams): StripeRange[] {
     endTick: (endPixel + 1) * ticksPerPixel,
     pixelOf: params.pixelOf ?? ((tick) => Math.round(tick / ticksPerPixel)),
   };
-  const out: StripeRange[] = [];
+  const out: BeatStripeRange[] = [];
   // One turn per meter entry in view (core's segments, as the ruler reads them).
   for (const { meter, start, end } of meterSegmentsInRange(
     params.meterEntries,

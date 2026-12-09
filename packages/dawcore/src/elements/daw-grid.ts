@@ -1,8 +1,9 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { MusicalTick, MeterEntry } from '@waveform-playlist/core';
+import type { MusicalTick, MeterEntry, BeatStripeRange } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
+  beatStripeRanges,
   FORCED_SYSTEM_COLORS,
   getVisibleChunkIndices,
   initialVisibleRange,
@@ -10,7 +11,6 @@ import {
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { RootFontSizeController } from '../controllers/root-font-size-controller';
-import { stripeRanges, type StripeRange } from '../utils/grid-stripes';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
@@ -78,7 +78,7 @@ export class DawGridElement extends LitElement {
   /** The ticks of the visible chunks, sorted by pixel. */
   private _ticks: MusicalTick[] = [];
   /** The striped beats reaching into the visible chunks. */
-  private _stripes: StripeRange[] = [];
+  private _stripes: BeatStripeRange[] = [];
 
   static styles = css`
     :host {
@@ -119,7 +119,7 @@ export class DawGridElement extends LitElement {
       endPixel: Math.min(this.length, (last + 1) * MAX_CANVAS_WIDTH),
     };
     this._ticks = getCachedMusicalTicks({ ...range, labelCharWidth: labelCharWidth() }).ticks;
-    this._stripes = stripeRanges(range);
+    this._stripes = beatStripeRanges(range);
   }
 
   render() {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '../forcedColors';
+import { FORCED_COLORS_QUERY, FORCED_GRID_MINOR_DASH, FORCED_SYSTEM_COLORS } from '../forcedColors';
 import * as core from '../index';
 
 describe('forced colours', () => {
@@ -30,5 +30,11 @@ describe('forced colours', () => {
   it('is exported from the package entry', () => {
     expect(core.FORCED_COLORS_QUERY).toBe(FORCED_COLORS_QUERY);
     expect(core.FORCED_SYSTEM_COLORS).toBe(FORCED_SYSTEM_COLORS);
+  });
+
+  it("dashes the grid's minor lines 3 on, 3 off, and cannot be changed", () => {
+    expect(FORCED_GRID_MINOR_DASH).toEqual([3, 3]);
+    expect(Object.isFrozen(FORCED_GRID_MINOR_DASH)).toBe(true);
+    expect(core.FORCED_GRID_MINOR_DASH).toBe(FORCED_GRID_MINOR_DASH);
   });
 });
