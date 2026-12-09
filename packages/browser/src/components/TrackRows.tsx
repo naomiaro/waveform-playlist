@@ -7,18 +7,22 @@ import React, {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { warnMisplacedPart } from './partWarnings';
+import { warnMisplacedPart, warnOnce } from './partWarnings';
 import {
   Track as TrackComponent,
   Clip,
   ClipPlaceholderBody,
+  SmartGrid,
   SpectrogramLabels,
+  defaultTheme,
+  useBeatsAndBars,
   useTheme,
   useWaveformViewInfo,
   waveformColorToCss,
   type WaveformTheme,
 } from '@waveform-playlist/ui-components';
 import {
+  isGridDrawn,
   resolveRecordingOffsetSamples,
   shownClipName,
   type Peaks,
@@ -32,12 +36,14 @@ import {
   useAudioSettings,
   useZoom,
   useSelectedRow,
+  useUnderMediaElementProvider,
 } from '../contexts/providerContexts';
 import {
   SpectrogramIntegrationContext,
   type SpectrogramIntegration,
 } from '../SpectrogramIntegrationContext';
 import {
+  EmptyTracksHeightContext,
   RootSeesRecordingPreviewContext,
   UntitledTrackContext,
   WaveformViewIdentityContext,
@@ -320,6 +326,8 @@ interface TrackRowProps extends RowDisplayOptions {
   /** Set only for a spectrogram track whose config asks for labels. */
   spectrogramConfig: SpectrogramConfig | undefined;
   frequencyScaleFn: FrequencyScaleFn | undefined;
+  /** The grid is drawn under the rows: the row is transparent so its lines show. */
+  gridDrawn: boolean;
 }
 
 /**
@@ -349,8 +357,19 @@ const TrackRow = React.memo(function TrackRow({
   samplesPerPixel,
   sampleRate,
   showClipHeaders,
+  gridDrawn,
 }: TrackRowProps) {
   const theme = useTheme() as WaveformTheme;
+  // Over the grid a row has no background of its own, and the selected one a
+  // tint the lines show through.
+  const backgroundColor = gridDrawn
+    ? 'transparent'
+    : kind === 'midi'
+      ? theme.pianoRollBackgroundColor || '#1a1a2e'
+      : waveformColorToCss(theme.waveOutlineColor);
+  const selectedBackgroundColor = gridDrawn
+    ? (theme.gridSelectedTrackBackground ?? defaultTheme.gridSelectedTrackBackground)
+    : undefined;
 
   return (
     <TrackRowPositioner
@@ -364,15 +383,12 @@ const TrackRow = React.memo(function TrackRow({
     >
       <TrackComponent
         numChannels={numChannels}
-        backgroundColor={
-          kind === 'midi'
-            ? theme.pianoRollBackgroundColor || '#1a1a2e'
-            : waveformColorToCss(theme.waveOutlineColor)
-        }
+        backgroundColor={backgroundColor}
         width={width}
         hasClipHeaders={showClipHeaders}
         trackId={trackId}
         isSelected={isSelected}
+        selectedBackgroundColor={selectedBackgroundColor}
       >
         {renderMode !== 'waveform' && spectrogramConfig?.labels && frequencyScaleFn && (
           <SpectrogramLabels
@@ -461,6 +477,23 @@ export const WaveformFades: React.FC = () => {
   return null;
 };
 
+/**
+ * Marker: the timeline grid is drawn under the rows, at the ruler's ticks (the
+ * beats in beats mode, where it needs a tempo). The rows are transparent over
+ * it. Nothing under `MediaElementProvider`, whose one clip fills the row.
+ * Renders nothing itself.
+ */
+export const WaveformGrid: React.FC = () => {
+  try {
+    if (process.env.NODE_ENV !== 'production') {
+      warnMisplacedPart(MARKER_OUTSIDE_TRACKS('WaveformGrid'));
+    }
+  } catch {
+    // No `process` (no bundler): a production page.
+  }
+  return null;
+};
+
 export interface WaveformRecordingPreviewProps {
   recordingState: WaveformRecordingState;
 }
@@ -483,6 +516,7 @@ export const WaveformRecordingPreview: React.FC<WaveformRecordingPreviewProps> =
 export interface TracksMarkers {
   showClipHeaders: boolean;
   showFades: boolean;
+  showGrid: boolean;
   recordingState: WaveformRecordingState | undefined;
 }
 
@@ -494,6 +528,7 @@ export function scanTracksParts(children: ReactNode): TracksMarkers {
   const found: TracksMarkers = {
     showClipHeaders: false,
     showFades: false,
+    showGrid: false,
     recordingState: undefined,
   };
   const visit = (node: ReactNode) => {
@@ -501,6 +536,7 @@ export function scanTracksParts(children: ReactNode): TracksMarkers {
       if (!React.isValidElement(child)) return;
       if (child.type === WaveformClipHeaders) found.showClipHeaders = true;
       else if (child.type === WaveformFades) found.showFades = true;
+      else if (child.type === WaveformGrid) found.showGrid = true;
       else if (child.type === WaveformRecordingPreview) {
         found.recordingState = (child.props as WaveformRecordingPreviewProps).recordingState;
       } else if (child.type === React.Fragment) {
@@ -509,8 +545,8 @@ export function scanTracksParts(children: ReactNode): TracksMarkers {
         try {
           if (process.env.NODE_ENV !== 'production') {
             warnMisplacedPart(
-              '<WaveformTracks> ignores a child that is not <WaveformClipHeaders>, <WaveformFades> or ' +
-                '<WaveformRecordingPreview>. A marker wrapped in another component is not seen: ' +
+              '<WaveformTracks> ignores a child that is not <WaveformClipHeaders>, <WaveformFades>, ' +
+                '<WaveformGrid> or <WaveformRecordingPreview>. A marker wrapped in another component is not seen: ' +
                 'render it directly (a fragment is fine).'
             );
           }
@@ -529,7 +565,8 @@ export interface WaveformTracksProps {
   gainScaled?: boolean;
   /**
    * `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`: markers that
-   * switch a per-clip part on. Nothing else is rendered from here.
+   * switch a per-clip part on; `WaveformGrid`: the timeline grid under the rows.
+   * Nothing else is rendered from here.
    */
   children?: ReactNode;
 }
@@ -553,7 +590,7 @@ export interface WaveformTracksProps {
  */
 export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = false, children }) => {
   const rows = useWaveformRows('The tracks');
-  const { tracksFullWidth: width } = useWaveformExtent('The tracks');
+  const { tracksFullWidth: width, displayDuration } = useWaveformExtent('The tracks');
   const { selectedTrackId } = useSelectedRow();
   const { sampleRate, mono } = useAudioSettings();
   // Published by the root from `<WaveformViewOptions>` (#689).
@@ -561,6 +598,9 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
   const { samplesPerPixel } = useZoom();
   const spectrogram = use(SpectrogramIntegrationContext);
   const rootSeesRecordingPreview = use(RootSeesRecordingPreviewContext);
+  const emptyTracksHeight = use(EmptyTracksHeightContext);
+  const beats = useBeatsAndBars();
+  const underMediaElement = useUnderMediaElementProvider();
   const scanned = scanTracksParts(children);
   const { showFades, recordingState } = scanned;
   const {
@@ -601,6 +641,27 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
       // No `process` (no bundler): a production page.
     }
   }
+  if (scanned.showGrid && underMediaElement) {
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          '<WaveformGrid> draws nothing under MediaElementProvider: its one clip fills the row.'
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+  }
+  // Time mode without a BeatsAndBarsProvider: the grid follows the time ruler.
+  const gridDrawn =
+    scanned.showGrid &&
+    !underMediaElement &&
+    isGridDrawn({
+      scaleMode: beats?.scaleMode ?? 'temporal',
+      hasTempo: beats?.hasTempo ?? false,
+    });
+  // The empty tracks area has a height of its own, grid or not.
+  const layoutHeight = rowList.length > 0 ? trackLayout.totalHeight : emptyTracksHeight;
   const { selectTrack } = rows;
   const registerSpectrogramCanvas = spectrogram?.registerSpectrogramCanvas;
   const unregisterSpectrogramCanvas = spectrogram?.unregisterSpectrogramCanvas;
@@ -617,7 +678,10 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
 
   return (
     <ClipDisplayContext value={clipDisplay}>
-      <TracksLayout $height={trackLayout.totalHeight}>
+      <TracksLayout $height={layoutHeight}>
+        {gridDrawn && (
+          <SmartGrid durationMs={displayDuration * 1000} width={width} height={layoutHeight} />
+        )}
         {peaksDataArray.map((trackClipPeaks, trackIndex) => {
           const track = rowList[trackIndex];
           if (!track) return null;
@@ -649,6 +713,7 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
               samplesPerPixel={samplesPerPixel}
               sampleRate={sampleRate}
               showClipHeaders={rows.showClipHeaders}
+              gridDrawn={gridDrawn}
             />
           );
         })}

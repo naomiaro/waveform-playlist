@@ -9,7 +9,7 @@
  * does not render them.
  */
 import { createContext, use } from 'react';
-import { DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
+import { DEFAULT_EMPTY_TRACKS_HEIGHT, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 import type { RenderMode, TrackKind } from '@waveform-playlist/core';
 import type { TrackClipPeaks } from '../WebAudioProvider';
 import type { TrackLayout } from '../utils/trackOrderPreview';
@@ -88,6 +88,13 @@ export const RootSeesRecordingPreviewContext = createContext(false);
  * A string, so the value changes only when the word does.
  */
 export const UntitledTrackContext = createContext<string>(DEFAULT_TRACK_CONTROL_TEXT.untitledTrack);
+
+/**
+ * How tall the tracks area is while there is no track
+ * (`<WaveformViewOptions emptyTracksHeight>`, resolved by the root): read by
+ * the tracks part. A number, so the value changes only when the height does.
+ */
+export const EmptyTracksHeightContext = createContext<number>(DEFAULT_EMPTY_TRACKS_HEIGHT);
 
 /**
  * Which view a part is drawn in, under a provider with several (#803): the

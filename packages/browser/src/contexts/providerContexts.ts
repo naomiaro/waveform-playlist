@@ -813,6 +813,16 @@ export const useAudioEnd = (): number => {
 };
 
 /**
+ * INTERNAL (not exported from the package): whether the nearest provider is
+ * `MediaElementProvider`, which blocks the engine refs slot (`BLOCKED`).
+ * Read from that slot and not from the player's track value: the engine refs
+ * never change under either provider, while the track value changes with
+ * loading (`isReady`, the peaks), and the tracks part that reads this would
+ * render with it.
+ */
+export const useUnderMediaElementProvider = (): boolean => use(EngineRefsContext) === BLOCKED;
+
+/**
  * INTERNAL (not exported from the package): how far an annotation's end may
  * be moved, in seconds, under either provider: the end of the player's audio
  * under `MediaElementProvider`, no end under `WebAudioProvider` (the

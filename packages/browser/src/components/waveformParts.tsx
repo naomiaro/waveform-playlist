@@ -45,6 +45,7 @@ export {
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
+  WaveformGrid,
   WaveformRecordingPreview,
   scanTracksParts,
 } from './TrackRows';
@@ -144,7 +145,12 @@ export function sortWaveformParts(children: ReactNode): SortedWaveformParts {
     timescale: [],
     controls: [],
     content: [],
-    tracksOptions: { showClipHeaders: false, showFades: false, recordingState: undefined },
+    tracksOptions: {
+      showClipHeaders: false,
+      showFades: false,
+      showGrid: false,
+      recordingState: undefined,
+    },
     controlsWidth: 0,
     timescaleHeight: 0,
   };

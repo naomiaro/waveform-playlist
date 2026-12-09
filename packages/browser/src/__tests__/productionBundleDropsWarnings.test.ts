@@ -21,11 +21,12 @@ const WARNINGS = [
   'player has one track and no mixer',
   // TrackControlsColumn
   'not in the controls column',
-  // TrackRows: the three markers, an unknown child, two disagreements
+  // TrackRows: the four markers, an unknown child, two disagreements, the grid under MediaElement
   'does nothing here: it must be a child of <WaveformTracks>',
   'ignores a child that is not <WaveformClipHeaders>',
   'and its root disagree about <WaveformClipHeaders>',
   'and its root disagree about <WaveformRecordingPreview>',
+  'draws nothing under MediaElementProvider: its one clip fills the row',
   // VisualizationOverlays
   '<WaveformLoopRegion> is drawn among the tracks',
   // WaveformAnnotationBoxes
@@ -36,6 +37,7 @@ const WARNINGS = [
   'barGap> must be a finite number of pixels, 0 or more',
   'progressBarWidth> must be a finite number of pixels above 0',
   'untitledTrack> must be a string: ',
+  'emptyTracksHeight> must be whole pixels from 0 to',
   // waveformParts
   '<WaveformTimescale> is drawn among the tracks',
   '<WaveformTimescale height> must be whole pixels from 1 to ',
