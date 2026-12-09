@@ -60,7 +60,8 @@ export const BaseSelect = styled.select`
 
   /* Forced colours drop a background image that is not a url(), so the arrow
      would be gone: the select opts out and draws itself, its arrow and its
-     options in system colours, with core's focus-ring colour on focus. */
+     options in system colours, an outline in core's focus-ring colour on
+     focus, and GrayText when disabled, as a native control does. */
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     color: CanvasText;
@@ -69,9 +70,17 @@ export const BaseSelect = styled.select`
     background-image: ${arrowImage('CanvasText')};
 
     &:focus {
+      border-color: CanvasText;
       outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
       outline-offset: 1px;
       box-shadow: none;
+    }
+
+    &:disabled {
+      color: GrayText;
+      border-color: GrayText;
+      background-image: ${arrowImage('GrayText')};
+      opacity: 1;
     }
 
     option {

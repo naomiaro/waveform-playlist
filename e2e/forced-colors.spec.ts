@@ -322,7 +322,7 @@ test.describe('Forced colours: React sliders', REACT_TAGS, () => {
  * background image that is not a url(): the select opts out and draws the
  * arrow in CanvasText. Counted on a screenshot of the arrow's area, inside the
  * border and right of the text (BaseSelectSmall's 1.75rem right padding; the
- * arrow is 10 x 5 px, its right edge 0.75rem + 1px from the select's).
+ * arrow is 10 x 5 px, its right edge 0.75rem + 1px inside the border).
  */
 const MIN_ARROW_PIXELS = 8;
 
@@ -346,6 +346,34 @@ test.describe('Forced colours: React select', REACT_TAGS, () => {
         [rgbOf(await systemColor(page, 'CanvasText'))]
       );
       expect(arrow).toBeGreaterThan(MIN_ARROW_PIXELS);
+
+      // Focused: a CanvasText border and a Highlight outline, no theme colour.
+      const [canvasText, highlight, grayText] = await Promise.all(
+        ['CanvasText', 'Highlight', 'GrayText'].map((kw) => systemColor(page, kw))
+      );
+      await select.focus();
+      await expect
+        .poll(() =>
+          select.evaluate((el) => {
+            const style = getComputedStyle(el);
+            return [style.borderTopColor, style.outlineColor, style.outlineStyle];
+          })
+        )
+        .toEqual([canvasText, highlight, 'solid']);
+
+      // Disabled (set here; the page has no disabled select): GrayText, as a native control.
+      await select.evaluate((el) => {
+        (el as HTMLSelectElement).blur();
+        (el as HTMLSelectElement).disabled = true;
+      });
+      await expect
+        .poll(() =>
+          select.evaluate((el) => {
+            const style = getComputedStyle(el);
+            return [style.color, style.borderTopColor, style.opacity];
+          })
+        )
+        .toEqual([grayText, grayText, '1']);
     });
   }
 });
