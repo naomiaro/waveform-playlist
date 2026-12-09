@@ -328,7 +328,7 @@ const MIN_ARROW_PIXELS = 8;
 
 test.describe('Forced colours: React select', REACT_TAGS, () => {
   for (const scheme of SCHEMES) {
-    test(`a select's arrow is drawn in CanvasText, ${scheme} palette`, async ({
+    test(`a select and its arrow take system colours, focused and disabled, ${scheme} palette`, async ({
       page,
       baseURL,
     }) => {
@@ -340,11 +340,15 @@ test.describe('Forced colours: React select', REACT_TAGS, () => {
       const box = (await select.boundingBox())!;
       const area = { x: box.x + box.width - 26, y: box.y + 3, width: 16, height: box.height - 6 };
       // sliderPixels screenshots the box it is given with 8 px around it.
-      const [arrow] = await sliderPixels(
-        page,
-        { x: area.x + 8, y: area.y + 8, width: area.width - 16, height: area.height - 16 },
-        [rgbOf(await systemColor(page, 'CanvasText'))]
-      );
+      const inner = {
+        x: area.x + 8,
+        y: area.y + 8,
+        width: area.width - 16,
+        height: area.height - 16,
+      };
+      const [arrow] = await sliderPixels(page, inner, [
+        rgbOf(await systemColor(page, 'CanvasText')),
+      ]);
       expect(arrow).toBeGreaterThan(MIN_ARROW_PIXELS);
 
       // Focused: a CanvasText border and a Highlight outline, no theme colour.
@@ -374,6 +378,8 @@ test.describe('Forced colours: React select', REACT_TAGS, () => {
           })
         )
         .toEqual([grayText, grayText, '1']);
+      const [disabledArrow] = await sliderPixels(page, inner, [rgbOf(grayText)]);
+      expect(disabledArrow).toBeGreaterThan(MIN_ARROW_PIXELS);
     });
   }
 });

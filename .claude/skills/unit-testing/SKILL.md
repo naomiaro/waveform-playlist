@@ -54,6 +54,8 @@ Run from the package directory, in a subshell: `(cd packages/<pkg> && npx vitest
 - **`toEqual` compares DOM elements with `isEqualNode`:** two empty divs are equal, so an order assertion over a list of elements passes in any order. Compare identity, element by element (`expectSame` in `scrollContainerRegistry.test.tsx`).
 - **To check that every intermediate state is valid, render between two calls with `flushSync` inside `act`.** React flushes updates made in the commit phase (ref callbacks) after the commit, so `act` alone renders only the end state; the forced render is a stricter test than React's own order, not a copy of it.
 
+- **jsdom's CSS parser drops a `linear-gradient` whose stops mix a colour and `calc()`** (the computed `background-image` is `""`), and jsdom applies no `:hover`. Read the declaration from the style text styled-components injected (`arrowOf` in ui-components' `themeContrast.test.tsx`), or the `CSSStyleRule` whose selector has `:hover` and one of the element's classes. Rules inside `@media (forced-colors: active)`: `__tests__/helpers/forcedColorsRules.ts`.
+
 ## What a test proves
 
 - **A mock of a platform setter: a class field on the base mock shadows an accessor on a subclass,** since the field is an own property set by the base constructor (test files here are outside the tsconfig `include` and compile with define semantics; in `src` the same classes use assignment, and the subclass setter runs). Define the accessor with `Object.defineProperty(this, …)` in the subclass's constructor. Convert the input as the platform does (`HTMLMediaElement.playbackRate` is a WebIDL `double`: `Number(given)`), or a test that sets `'1.5'` reads back a string the real element never holds.
