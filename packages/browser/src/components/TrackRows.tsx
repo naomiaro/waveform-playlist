@@ -670,13 +670,11 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
     }
   }
   // Time mode without a BeatsAndBarsProvider: the grid follows the time ruler.
-  const gridDrawn =
-    scanned.showGrid &&
-    !underMediaElement &&
-    isGridDrawn({
-      scaleMode: beats?.scaleMode ?? 'temporal',
-      hasTempo: beats?.hasTempo ?? false,
-    });
+  const gridDrawn = isGridDrawn({
+    requested: scanned.showGrid && !underMediaElement,
+    scaleMode: beats?.scaleMode ?? 'temporal',
+    hasTempo: beats?.hasTempo ?? false,
+  });
   // The empty tracks area has a height of its own, grid or not.
   const layoutHeight = rowList.length > 0 ? trackLayout.totalHeight : emptyTracksHeight;
   const { selectTrack } = rows;

@@ -1765,7 +1765,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /** The grid is requested and the scale mode draws one (dawcore's tempo is always valid). */
   private get _gridDrawn(): boolean {
-    return this.grid && isGridDrawn({ scaleMode: this.scaleMode, hasTempo: true });
+    return isGridDrawn({ requested: this.grid, scaleMode: this.scaleMode, hasTempo: true });
   }
   private get _totalWidth(): number {
     const endlessEnd = this._endlessEnd();
