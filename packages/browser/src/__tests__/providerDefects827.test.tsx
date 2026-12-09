@@ -27,6 +27,7 @@ const mediaElement = vi.hoisted(() => ({
   // While set, a new player waits for it (a test that needs no player yet).
   gate: null as Promise<void> | null,
   created: [] as Array<{
+    builtAt: number;
     setPlaybackRate: ReturnType<typeof vi.fn>;
     seekTo: ReturnType<typeof vi.fn>;
     play: ReturnType<typeof vi.fn>;
@@ -34,12 +35,14 @@ const mediaElement = vi.hoisted(() => ({
 }));
 
 // Stands in for the bundled engine: no `createPlayout` is passed below, so the
-// provider asks this module for a player.
+// provider asks this module for a player, built at the speed it reads then.
 vi.mock('../playout/resolveMediaElementPlayout', () => ({
-  resolveMediaElementPlayout: async () => {
+  resolveMediaElementPlayout: async (options: { playbackRate?: () => number }) => {
     if (mediaElement.gate) await mediaElement.gate;
+    const builtAt = options.playbackRate?.() ?? 1;
     const fake = {
-      rate: 1,
+      builtAt,
+      rate: Number.isFinite(builtAt) ? builtAt : 1,
       get playbackRate() {
         return fake.rate;
       },
@@ -182,7 +185,7 @@ describe('the MediaElement provider and a NaN time or speed', () => {
     warn.mockRestore();
   });
 
-  it('a speed chosen while the player loads reaches the player', async () => {
+  it('a speed chosen while the player loads is the one it is built at', async () => {
     let release!: () => void;
     mediaElement.gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -192,9 +195,8 @@ describe('the MediaElement provider and a NaN time or speed', () => {
     mediaElement.gate = null;
     await act(async () => release());
     await waitFor(() => expect(mediaElement.created[0]?.setPlaybackRate).toBeDefined());
-    await waitFor(() =>
-      expect(mediaElement.created[0].setPlaybackRate).toHaveBeenLastCalledWith(1.5)
-    );
+    expect(mediaElement.created[0].builtAt).toBe(1.5);
+    expect(mediaElement.created[0].setPlaybackRate).not.toHaveBeenCalled();
     expect(probe.rate.playbackRate).toBe(1.5);
   });
 

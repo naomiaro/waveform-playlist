@@ -606,8 +606,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // element at the speed it has when `src` is set), and is told the
         // speed again only when one was chosen after that (telling it the
         // same speed would repeat a refusal and its warning). A custom
-        // `createPlayout` is called with no arguments and is told it here. Then the provider shows the speed
-        // the audio element took: it may have refused one (#1185).
+        // `createPlayout` is called with no arguments and is told it here.
+        // Then the provider shows the speed the audio element took: it may
+        // have refused one (#1185).
         const speed = playbackRateRef.current;
         const tell = createPlayout
           ? !Object.is(speed, playout.playbackRate)

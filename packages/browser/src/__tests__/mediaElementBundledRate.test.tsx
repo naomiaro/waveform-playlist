@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 //
 // The bundled MediaElement engine is CREATED at the speed the provider has
-// when the engine is built (the prop's, or one chosen while it loaded). A
-// custom player is told a speed only when it differs from the one it plays at, and the provider shows the speed the player reports: the audio
-// element decides which rates play (#1185). The fake refuses as Chromium did
+// when the engine is built (the prop's, or one chosen while it loaded), and
+// is told a speed again only when it changed after that. A custom player is
+// told a speed when it differs from the one it plays at. The provider shows
+// the speed the player reports: the audio element decides which rates play
+// (#1185). The fake refuses as Chromium did
 // in our runs: above 16, and what is not finite.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
