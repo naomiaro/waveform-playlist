@@ -69,11 +69,13 @@ function sizes(el: HTMLElement) {
 }
 
 const GRID = {
+  scaleMode: 'beats',
   length: 1001,
   height: 101,
   ticksPerPixel: 4,
   meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
 };
+const GRID_TIME = { length: 1001, height: 101, samplesPerPixel: 1024, sampleRate: 48000 };
 const RULER = { scaleMode: 'beats', totalWidth: 1001, rulerHeight: 101 };
 const WAVE = { length: 1001, waveHeight: 101 };
 
@@ -145,6 +147,10 @@ describe('canvas sizes in device pixels are whole numbers (#998)', () => {
         expect(sizes(await mount('daw-grid', GRID))).toEqual(EXPECTED[ratio]);
       });
 
+      it('daw-grid in time mode', async () => {
+        expect(sizes(await mount('daw-grid', GRID_TIME))).toEqual(EXPECTED[ratio]);
+      });
+
       it('daw-ruler', async () => {
         expect(sizes(await mount('daw-ruler', RULER))).toEqual(EXPECTED[ratio]);
       });
@@ -191,6 +197,12 @@ describe('a drawing fills the rounded bitmap (#998)', () => {
   it('daw-grid', async () => {
     const log = recordContexts();
     await mount('daw-grid', GRID);
+    expect(log.scales.get(1)?.[0]).toEqual(LAST);
+  });
+
+  it('daw-grid in time mode', async () => {
+    const log = recordContexts();
+    await mount('daw-grid', GRID_TIME);
     expect(log.scales.get(1)?.[0]).toEqual(LAST);
   });
 

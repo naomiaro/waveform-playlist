@@ -86,6 +86,7 @@ const CASES: Array<[string, Record<string, unknown>]> = [
   [
     'daw-grid',
     {
+      scaleMode: 'beats',
       length: 1001,
       height: 100,
       ticksPerPixel: 4,
@@ -109,6 +110,15 @@ describe('the canvas elements follow a change of the device pixel ratio (#998)',
       expect(widths(el)).toEqual([1500, 2]);
     });
   }
+
+  it('daw-grid in time mode re-renders its canvases at the new ratio', async () => {
+    const el = await mount('daw-grid', { length: 1001, height: 100 });
+    expect(widths(el)).toEqual([1000, 1]);
+
+    changeRatio(1.5);
+    await el.updateComplete;
+    expect(widths(el)).toEqual([1500, 2]);
+  });
 
   it('an element that reconnects after a ratio change renders at the new ratio', async () => {
     const el = await mount('daw-grid', CASES[0][1]);

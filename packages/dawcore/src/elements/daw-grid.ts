@@ -1,10 +1,14 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { MusicalTick, MeterEntry, BeatStripeRange } from '@waveform-playlist/core';
+import type { MusicalTick, MeterEntry, BeatStripeRange, TimeTick } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
-  beatStripeRanges,
+  DEFAULT_SAMPLE_RATE,
+  DEFAULT_SAMPLES_PER_PIXEL,
+  FORCED_GRID_MINOR_DASH,
   FORCED_SYSTEM_COLORS,
+  beatStripeRanges,
+  computeTimeTicks,
   getVisibleChunkIndices,
   initialVisibleRange,
 } from '@waveform-playlist/core';
@@ -18,22 +22,20 @@ import { ForcedColorsController } from '../controllers/forced-colors-controller'
 const DEFAULT_HIGHLIGHT = 'rgba(255,255,255,0.02)';
 const DEFAULT_MAJOR_LINE = 'rgba(255,255,255,0.1)';
 const DEFAULT_MINOR_LINE = 'rgba(255,255,255,0.06)';
-/**
- * The dash of a minor line in forced colours, in CSS pixels: every line is in
- * one system colour there, so a minor line differs from a major one by its
- * shape.
- */
-const FORCED_MINOR_DASH = [3, 3];
 const SOLID: number[] = [];
 
 /**
- * `<daw-grid>` draws the beats grid behind the tracks, following `<daw-ruler>`:
+ * `<daw-grid>` draws the grid behind the tracks, following `<daw-ruler>`, in
+ * the ruler's two modes (`scaleMode`):
  *
  *   - **Lines** at every ruler tick in the visible chunks, full height: major
- *     ticks (bar lines, or every few bars when zoomed out) in the major colour,
- *     minor and minorMinor ticks in the minor colour.
- *   - **Stripes** on every other beat, counted from each meter segment's first
- *     beat, in segments whose beat is 12 px or more and under 512 px.
+ *     ticks (bar lines, or every few bars when zoomed out; the labelled time
+ *     ticks in time mode) in the major colour, the other ticks in the minor
+ *     colour. Time mode reads `samplesPerPixel` and `sampleRate`; beats mode
+ *     reads `ticksPerPixel`, `ppqn` and `meterEntries`.
+ *   - **Stripes** (beats mode only) on every other beat, counted from each
+ *     meter segment's first beat, in segments whose beat is 12 px or more and
+ *     under 512 px.
  *
  * Uses chunked 1000px canvases with virtual scrolling (same as daw-waveform).
  * The ticks come from the same range and parameters as the ruler's, so both
@@ -63,6 +65,9 @@ export class DawGridElement extends LitElement {
     new RootFontSizeController(this);
   }
 
+  @property({ type: String, attribute: false }) scaleMode: 'temporal' | 'beats' = 'temporal';
+  @property({ type: Number, attribute: false }) samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
+  @property({ type: Number, attribute: false }) sampleRate = DEFAULT_SAMPLE_RATE;
   @property({ type: Number, attribute: false }) ticksPerPixel = 24;
   @property({ attribute: false }) meterEntries: readonly MeterEntry[] = [
     { tick: 0, numerator: 4, denominator: 4 },
@@ -76,7 +81,7 @@ export class DawGridElement extends LitElement {
   /** Indices of the visible chunks. */
   private _chunks: number[] = [];
   /** The ticks of the visible chunks, sorted by pixel. */
-  private _ticks: MusicalTick[] = [];
+  private _ticks: Array<MusicalTick | TimeTick> = [];
   /** The striped beats reaching into the visible chunks. */
   private _stripes: BeatStripeRange[] = [];
 
@@ -111,12 +116,26 @@ export class DawGridElement extends LitElement {
     // The range `<daw-ruler>` asks for: the visible chunks, end at the width.
     const first = this._chunks[0];
     const last = this._chunks[this._chunks.length - 1];
+    const startPixel = first * MAX_CANVAS_WIDTH;
+    const endPixel = Math.min(this.length, (last + 1) * MAX_CANVAS_WIDTH);
+    if (this.scaleMode === 'temporal') {
+      this._ticks = computeTimeTicks({
+        samplesPerPixel: this.samplesPerPixel,
+        sampleRate: this.sampleRate,
+        width: this.length,
+        startPixel,
+        endPixel,
+        labelCharWidth: labelCharWidth(),
+      });
+      this._stripes = [];
+      return;
+    }
     const range = {
       meterEntries: this.meterEntries,
       ticksPerPixel: this.ticksPerPixel,
       ppqn: this.ppqn,
-      startPixel: first * MAX_CANVAS_WIDTH,
-      endPixel: Math.min(this.length, (last + 1) * MAX_CANVAS_WIDTH),
+      startPixel,
+      endPixel,
     };
     this._ticks = getCachedMusicalTicks({ ...range, labelCharWidth: labelCharWidth() }).ticks;
     this._stripes = beatStripeRanges(range);
@@ -162,7 +181,7 @@ export class DawGridElement extends LitElement {
     const minorLine = forced
       ? FORCED_SYSTEM_COLORS.gridLine
       : style.getPropertyValue('--daw-grid-minor-line').trim() || DEFAULT_MINOR_LINE;
-    const minorDash = forced ? FORCED_MINOR_DASH : SOLID;
+    const minorDash = forced ? FORCED_GRID_MINOR_DASH : SOLID;
 
     for (const canvas of canvases) {
       const ctx = canvas.getContext('2d');
@@ -190,7 +209,7 @@ export class DawGridElement extends LitElement {
         const major = tick.type === 'major';
         ctx.strokeStyle = major ? majorLine : minorLine;
         // Set for every line: the context keeps its dash from the last draw.
-        ctx.setLineDash(major ? SOLID : minorDash);
+        ctx.setLineDash(major ? SOLID : [...minorDash]);
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, this.height);

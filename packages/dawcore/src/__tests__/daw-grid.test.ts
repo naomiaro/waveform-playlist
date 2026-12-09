@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { computeTimeTicks, FORCED_GRID_MINOR_DASH } from '@waveform-playlist/core';
 import type { DawGridElement } from '../elements/daw-grid';
 import { forcedColors, restoreMatchMedia } from './helpers/forced-colors';
+import { labelCharWidth } from '../utils/ruler-label-width';
 
 beforeAll(async () => {
   await import('../elements/daw-grid');
@@ -65,6 +67,7 @@ async function mountGrid(
 
 /** 960 ppqn at 9.6 ticks per pixel: 100 px a quarter-note beat. */
 const AT_100_PX = {
+  scaleMode: 'beats' as const,
   ppqn: 960,
   ticksPerPixel: 9.6,
   length: 1000,
@@ -168,6 +171,70 @@ describe('DawGridElement', () => {
   });
 });
 
+describe('<daw-grid> time mode', () => {
+  const TIME = {
+    samplesPerPixel: 1000,
+    sampleRate: 48000,
+    length: 2000,
+    visibleStart: 0,
+    visibleEnd: 1000,
+  };
+
+  it('defaults to time mode', () => {
+    expect(document.createElement('daw-grid').scaleMode).toBe('temporal');
+  });
+
+  it('draws a line at every computeTimeTicks pixel in time mode, and no stripes', async () => {
+    const { strokes, fills } = recordingContext();
+    await mountGrid(TIME, { '--daw-grid-highlight': 'rgb(3, 3, 3)' });
+    const expected = computeTimeTicks({
+      samplesPerPixel: 1000,
+      sampleRate: 48000,
+      width: 2000,
+      startPixel: 0,
+      endPixel: 1000,
+      labelCharWidth: labelCharWidth(),
+    }).map((t) => t.pixel + 0.5);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(strokes.map((s) => s.xs[0])).toEqual(expected);
+    expect(fills.filter((f) => f.fillStyle === 'rgb(3, 3, 3)')).toEqual([]);
+  });
+
+  it('dashes minor lines with the core dash in forced colours', async () => {
+    forcedColors(true);
+    const { dashes } = recordingContext();
+    await mountGrid(TIME);
+    expect(dashes.some((d) => d.join() === FORCED_GRID_MINOR_DASH.join())).toBe(true);
+  });
+
+  it('redraws when scaleMode changes', async () => {
+    const { strokes } = recordingContext();
+    const el = await mountGrid({ ...TIME, scaleMode: 'beats', ticksPerPixel: 9.6, ppqn: 960 });
+    const before = strokes.length;
+    el.scaleMode = 'temporal';
+    await el.updateComplete;
+    const expected = computeTimeTicks({
+      samplesPerPixel: 1000,
+      sampleRate: 48000,
+      width: 2000,
+      startPixel: 0,
+      endPixel: 1000,
+      labelCharWidth: labelCharWidth(),
+    }).map((t) => t.pixel + 0.5);
+    expect(strokes.slice(before).map((s) => s.xs[0])).toEqual(expected);
+  });
+
+  it('far zoomed out in beats mode: no stripes, a finite number of lines, no throw', async () => {
+    const { strokes, fills } = recordingContext();
+    await mountGrid(
+      { ...AT_100_PX, ticksPerPixel: 1e9 },
+      { '--daw-grid-highlight': 'rgb(3, 3, 3)' }
+    );
+    expect(fills.filter((f) => f.fillStyle === 'rgb(3, 3, 3)')).toEqual([]);
+    expect(strokes.length).toBeLessThanOrEqual(1000);
+  });
+});
+
 describe('<daw-grid> lines and stripes', () => {
   const colours = {
     '--daw-grid-major-line': 'rgb(1, 1, 1)',
@@ -215,7 +282,14 @@ describe('<daw-grid> lines and stripes', () => {
     const { strokes, fills } = recordingContext();
     // 2.4 ticks per pixel: 400 px a beat. Only chunk 1 (1000 to 2000 px) is visible.
     await mountGrid(
-      { ppqn: 960, ticksPerPixel: 2.4, length: 3000, visibleStart: 1000, visibleEnd: 2000 },
+      {
+        scaleMode: 'beats',
+        ppqn: 960,
+        ticksPerPixel: 2.4,
+        length: 3000,
+        visibleStart: 1000,
+        visibleEnd: 2000,
+      },
       colours
     );
     // Beat 2 (800 to 1200 px) starts in chunk 0; beat 4 starts at 1600 px.

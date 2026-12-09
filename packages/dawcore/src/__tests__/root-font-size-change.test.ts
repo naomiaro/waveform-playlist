@@ -120,6 +120,7 @@ describe('<daw-grid> follows a change of the root font size', () => {
   it('updates on a change, so it asks for the ticks with the new label width', async () => {
     const el = document.createElement('daw-grid') as DawGridElement;
     Object.assign(el, {
+      scaleMode: 'beats',
       height: 100,
       ppqn: 960,
       ticksPerPixel: 9.6,

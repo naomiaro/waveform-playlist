@@ -5919,6 +5919,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             ${this.scaleMode === 'beats'
               ? html`<daw-grid
                   style="top: ${this._annotations.totalLaneHeight}px;"
+                  .scaleMode=${this.scaleMode}
                   .ticksPerPixel=${this.ticksPerPixel}
                   .meterEntries=${this._meterEntries}
                   .ppqn=${this.ppqn}
