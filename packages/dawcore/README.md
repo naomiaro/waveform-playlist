@@ -707,14 +707,14 @@ npm install @dawcore/components@next @waveform-playlist/core@next
 
 A warning for a number attribute or property the editor refuses, the warnings of `seekTo`, `timeFormat`, `addTrack`'s `kind`, the adapter's `ppqn` and `<daw-track pan-law>`, and the errors of `loadMidi` and `exportAudio`, name the value with `@waveform-playlist/core`'s `shownValue`, as the engine's and React's messages do: a string as a string, an array by its parts, anything else that is not a number, a string, `null` or `undefined` by its type. Which values are refused is unchanged.
 
-| Value                                           | Before                                                        | After                                                                    |
-| ----------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `bar-gap="abc"`                                 | `[dawcore] <daw-editor> bar-gap "abc" is invalid — 0 is used` | `[dawcore] <daw-editor> bar-gap the string "abc" is invalid — 0 is used` |
-| `editor.updateTrack(id, { volume: {} })`        | `… volume [object Object] is invalid — ignored`               | `… volume a value of type object is invalid — ignored`                   |
-| `<daw-spectrogram>`'s `samplesPerPixel = '512'` | `… samplesPerPixel 512 is invalid — ignored`                  | `… samplesPerPixel the string "512" is invalid — ignored`                |
-| `editor.loadMidi(url, { startTime: '2' })`      | `… startTime must be a non-negative finite number (got 2)`    | `… (got the string "2")`                                                 |
-| `editor.seekTo('2')`                            | `[dawcore] seekTo: ignoring non-finite time 2`                | `[dawcore] seekTo: ignoring non-finite time the string "2"`              |
-| `track.panLaw = 'Stereo'`                       | `… must be "mono", "stereo" or "auto", got "Stereo"`          | `… got the string "Stereo"`                                              |
+| Value                                            | Before                                                        | After                                                                    |
+| ------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `bar-gap="abc"`                                  | `[dawcore] <daw-editor> bar-gap "abc" is invalid — 0 is used` | `[dawcore] <daw-editor> bar-gap the string "abc" is invalid — 0 is used` |
+| `editor.updateTrack(id, { volume: {} })`         | `… volume [object Object] is invalid — ignored`               | `… volume a value of type object is invalid — ignored`                   |
+| `<daw-spectrogram>`'s `samplesPerPixel = 'wide'` | `… samplesPerPixel wide is invalid — ignored`                 | `… samplesPerPixel the string "wide" is invalid — ignored`               |
+| `editor.loadMidi(url, { startTime: '2' })`       | `… startTime must be a non-negative finite number (got 2)`    | `… (got the string "2")`                                                 |
+| `editor.seekTo('2')`                             | `[dawcore] seekTo: ignoring non-finite time 2`                | `[dawcore] seekTo: ignoring non-finite time the string "2"`              |
+| `track.panLaw = 'Stereo'`                        | `… must be "mono", "stereo" or "auto", got "Stereo"`          | `… got the string "Stereo"`                                              |
 
 **Find:** tests or log filters that match these warnings:
 
