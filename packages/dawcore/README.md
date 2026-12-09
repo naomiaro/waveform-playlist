@@ -616,7 +616,7 @@ Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id
 
 Standalone single-track player — see [Single-Track Player](#single-track-player). No `adapter`/`AudioContext`/`EditorEngine`; wraps `@waveform-playlist/media-element-playout`.
 
-Attributes: `src`, `peaks-src`, `wave-height` (default `80`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`, clamped `0.25`–`4`; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
+Attributes: `src`, `peaks-src`, `wave-height` (default `80`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`; any finite number goes to the audio element, which decides which rates play, and the property reads the rate that plays; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
 Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`).
 
@@ -689,7 +689,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the annotation widgets' keys with names 14.0.0-next.9 does not have (`annotationWidgetAction`, `annotationIndexAfter`, `annotationBoxName`, `annotationRowKey`, `DEFAULT_ANNOTATION_WIDGET_LABEL`, `registerShortcutsFirst`, `takenBeforeAnnotationKeys`, `FORCED_SYSTEM_COLORS.focusRing`), and the number readers and view defaults with names 14.0.0-next.15 does not have (`numberUnder`, `WHOLE_PIXELS_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `DEFAULT_SAMPLES_PER_PIXEL`, `DEFAULT_ZOOM_LEVELS`, `DEFAULT_SAMPLE_RATE`, `isPositiveFinite`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the annotation widgets' keys with names 14.0.0-next.9 does not have (`annotationWidgetAction`, `annotationIndexAfter`, `annotationBoxName`, `annotationRowKey`, `DEFAULT_ANNOTATION_WIDGET_LABEL`, `registerShortcutsFirst`, `takenBeforeAnnotationKeys`, `FORCED_SYSTEM_COLORS.focusRing`), and the number readers and view defaults with names 14.0.0-next.15 does not have (`numberUnder`, `WHOLE_PIXELS_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `PLAYBACK_RATE_RULE`, `DEFAULT_SAMPLES_PER_PIXEL`, `DEFAULT_ZOOM_LEVELS`, `DEFAULT_SAMPLE_RATE`, `isPositiveFinite`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -741,6 +741,25 @@ grep -rnE --exclude-dir=node_modules '(accent|normal)Frequency' .
 ```
 
 **Replace with:** a number of Hz above 0 (`accentFrequency: 440`), or leave the option out for the default.
+
+### `<daw-player>` clamps no playback rate: the audio element decides
+
+`playback-rate` and `playbackRate` (the attribute, the property and `setPlaybackRate()`) hand any finite number to the audio element, which decides which rates it plays (`HTMLMediaElement.playbackRate`). In our runs (Playwright's headless Chromium, Firefox and WebKit) Chromium took 0 and 0.0625 to 16, Firefox 0 and every number above 0, and WebKit negative rates too. A rate the element refuses keeps the rate that plays, with a warning, `[waveform-playlist] The audio element refuses playbackRate 20 (…) — it stays at 1.5`, and `playbackRate` reads the rate that plays. Before the audio is set, the rate is kept for it, and reads back as 1 if the element refuses it then.
+
+| Value                                               | Before                          | After                                               |
+| --------------------------------------------------- | ------------------------------- | --------------------------------------------------- |
+| below 0.25 or above 4 (`8`, `0.1`)                  | clamped to 4 or 0.25, a warning | played, when the element takes it                   |
+| a rate the element refuses (`20`, `-1` in Chromium) | clamped to 4 or 0.25, a warning | the rate that plays is kept, with the warning above |
+| `0`                                                 | 0.25, a warning                 | 0: the media stays where it is while playing        |
+| text that is no number, `NaN`, infinite             | 1, a warning                    | unchanged                                           |
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules 'playback-rate|playbackRate|setPlaybackRate' .
+```
+
+**Replace with:** the rate you mean. To keep the old range, clamp before setting it: `player.playbackRate = Math.min(4, Math.max(0.25, rate))`.
 
 ### `timeSignature`, `meterEntries` and `ppqn` refuse a meter that does not work, and the adapter's `ppqn` drops one
 

@@ -623,6 +623,30 @@ grep -rnE "(waveHeight|barWidth|barGap|progressBarWidth|samplesPerPixel|playback
 extractPeaksFromBuffer(source, 1000);
 ```
 
+## The audio element decides the playback rate: nothing is clamped
+
+**Packages:** `@waveform-playlist/browser` (`MediaElementProvider`'s `playbackRate` prop, `usePlaybackRate()`), `@waveform-playlist/media-element-playout` (`MediaElementTrack`, `MediaElementPlayout`).
+
+A rate is handed to the audio element, which decides which rates it plays (`HTMLMediaElement.playbackRate`). In our runs (Playwright's headless Chromium, Firefox and WebKit) Chromium took 0 and 0.0625 to 16, Firefox 0 and every number above 0, and WebKit negative rates too. A rate the element refuses keeps the rate that plays, with a console warning, `[waveform-playlist] The audio element refuses playbackRate 20 (…) — it stays at 1.5`, and `usePlaybackRate().playbackRate` and `MediaElementPlayout.playbackRate` report the rate that plays.
+
+| Value                                                                      | v17                                                                                                     | Now                                                                                                      |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `setPlaybackRate(3)` from `usePlaybackRate()`                              | 2 (clamped to 0.5–2)                                                                                    | 3                                                                                                        |
+| `setPlaybackRate(20)`                                                      | 2                                                                                                       | 20 where the element takes it; otherwise the speed stays, with a warning                                 |
+| `setPlaybackRate(Infinity)`                                                | 2                                                                                                       | the element refuses it: the speed stays, with a warning                                                  |
+| the `playbackRate` prop at `0` or below                                    | 1, with a warning                                                                                       | handed to the element: `0` holds the media where it is; a negative rate plays where the element takes it |
+| the prop above what the element takes (`32` in Chromium)                   | handed to the element unchecked, which threw while the player was built (read in v17's source, not run) | the rate the element had (1), with a warning                                                             |
+| `setPlaybackRate(8)` of `MediaElementTrack` or `MediaElementPlayout`       | 4 (clamped to 0.25–4)                                                                                   | 8                                                                                                        |
+| `MediaElementPlayout.play(when, offset, duration)` at a rate of 0 or below | a stop after `duration / rate` (at once)                                                                | no stop: the end is never reached going forward                                                          |
+
+**Find:**
+
+```bash
+grep -rnE "setPlaybackRate|playbackRate" src
+```
+
+**Replace with:** the rate you mean. To keep v17's range, clamp before handing it on: `setPlaybackRate(Math.min(2, Math.max(0.5, rate)))`.
+
 ## Error messages name a refused string as a string
 
 **Packages:** `@waveform-playlist/engine`, `core`, `@waveform-playlist/browser` (`setMasterVolume`, the `samplesPerPixel` and `playbackRate` props, the view parts' warnings), `@dawcore/midi` (`loadMidiTracks`), `@dawcore/transport`.

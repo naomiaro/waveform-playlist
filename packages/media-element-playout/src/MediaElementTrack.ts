@@ -1,5 +1,5 @@
 import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
-import { scheduleLiveClipFades } from '@waveform-playlist/core';
+import { scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
 
 /**
  * Extended HTMLAudioElement with vendor-prefixed preservesPitch properties.
@@ -23,7 +23,7 @@ export interface MediaElementTrackOptions {
   name?: string;
   /** Initial volume (0.0 to 1.0) */
   volume?: number;
-  /** Initial playback rate (0.25 to 4.0) */
+  /** Initial playback rate (default 1); the audio element decides which rates it plays */
   playbackRate?: number;
   /** Whether to preserve pitch when changing playback rate (default: true) */
   preservesPitch?: boolean;
@@ -120,7 +120,7 @@ export class MediaElementTrack {
     this._peaks = options.peaks ?? null;
     this._id = options.id ?? `track-${Date.now()}`;
     this._name = options.name ?? 'Track';
-    this._playbackRate = options.playbackRate ?? 1;
+    const initialRate = options.playbackRate ?? 1;
     this._volume = options.volume ?? 1;
     this._fadeIn = options.fadeIn;
     this._fadeOut = options.fadeOut;
@@ -136,7 +136,8 @@ export class MediaElementTrack {
 
     // Configure audio element
     this.audioElement.preload = 'auto';
-    this.audioElement.playbackRate = this._playbackRate;
+    this._playbackRate = this.audioElement.playbackRate;
+    this.applyPlaybackRate(initialRate);
 
     // Set pitch preservation (default: true).
     // When false, the browser won't apply its own pitch correction — useful
@@ -392,12 +393,31 @@ export class MediaElementTrack {
   }
 
   /**
-   * Set playback rate (0.25 to 4.0, pitch preserved)
+   * Set the playback rate. The audio element decides which rates it plays
+   * (`HTMLMediaElement.playbackRate`; pitch is preserved unless
+   * `preservesPitch` is false): a rate it refuses keeps the rate it plays at,
+   * with a warning.
    */
   setPlaybackRate(rate: number): void {
-    const clampedRate = Math.max(0.25, Math.min(4.0, rate));
-    this._playbackRate = clampedRate;
-    this.audioElement.playbackRate = clampedRate;
+    this.applyPlaybackRate(rate);
+  }
+
+  /** Hands a rate to the element; on a refusal, keeps the current rate and warns. */
+  private applyPlaybackRate(rate: number): void {
+    try {
+      this.audioElement.playbackRate = rate;
+      this._playbackRate = rate;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : shownValue(error);
+      console.warn(
+        '[waveform-playlist] The audio element refuses playbackRate ' +
+          shownValue(rate) +
+          ' (' +
+          reason +
+          ') — it stays at ' +
+          this._playbackRate
+      );
+    }
   }
 
   /**

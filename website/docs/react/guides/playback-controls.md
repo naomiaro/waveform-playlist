@@ -228,7 +228,7 @@ import { usePlaybackRate } from '@waveform-playlist/browser';
 
 function SpeedButtons() {
   const { playbackRate, setPlaybackRate } = usePlaybackRate();
-  // setPlaybackRate clamps to 0.5–2
+  // the audio element decides which rates play; a refused one keeps the current speed
   return <button onClick={() => setPlaybackRate(1.5)}>{playbackRate}×</button>;
 }
 ```

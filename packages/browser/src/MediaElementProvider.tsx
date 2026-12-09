@@ -78,7 +78,7 @@ import {
   type ZoomContextValue,
   type SelectionContextValue,
 } from './contexts/providerContexts';
-import { isPositiveFinite } from '@waveform-playlist/core';
+import { isPositiveFinite, shownValue } from '@waveform-playlist/core';
 
 // The one row of the view is always drawn as selected. One object, so the
 // context value never changes.
@@ -111,11 +111,14 @@ export interface MediaElementProviderProps {
    *  no zoom control under this provider, so the prop is the only place the
    *  level is set. */
   samplesPerPixel?: number;
-  /** Playback rate (default 1). Not clamped by the provider: the bundled
-   *  engine is created at it as given, while `setPlaybackRate` clamps to
-   *  0.5–2. A value that is not a finite number above 0 plays at 1, with a
-   *  warning. The user's `setPlaybackRate` overrides it; a later change of
-   *  this prop overrides that, until they choose again. */
+  /** Playback rate (default 1). Any finite number (text read by HTML's float
+   *  rules, as `<daw-player playback-rate>` reads it) is handed to the audio
+   *  element, which decides which rates it plays (`HTMLMediaElement.playbackRate`):
+   *  a rate it refuses plays at the rate it had, with a warning, and
+   *  `usePlaybackRate()` reports the rate that plays. A value that is not a
+   *  finite number plays at 1, with a warning. The user's `setPlaybackRate`
+   *  overrides it; a later change of this prop overrides that, until they
+   *  choose again. */
   playbackRate?: number;
   /** Whether to preserve pitch when changing playback rate (default: true).
    *  Set to false when using an external pitch processor like SoundTouch. */
@@ -586,13 +589,17 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playoutRef.current = playout;
         // The speed the provider shows (`usePlaybackRate()`, the speed
         // select) is the prop's, or the one chosen since the prop last
-        // changed. The bundled engine was created at the prop's speed, as
-        // given: it is told only a speed that differs (its setter clamps,
-        // its constructor does not, so repeating the prop could change it).
-        // A custom `createPlayout` is not given the speed: it is always told.
+        // changed. The player is told it when it plays another (a custom
+        // `createPlayout` is not given the prop), and then shows the speed
+        // the audio element took: it may have refused one (#1185).
         const speed = playbackRateRef.current;
-        if (createPlayout || !Object.is(speed, initialPlaybackRate)) {
+        if (!Object.is(speed, playout.playbackRate)) {
           playout.setPlaybackRate(speed);
+        }
+        const played = playout.playbackRate;
+        if (!Object.is(played, speed)) {
+          playbackRateRef.current = played;
+          setPlaybackRateState(played);
         }
         // The cursor may not be at 0: a position kept across a same-audio
         // replacement, or one stored by `seekTo` while there was no player (a
@@ -1022,17 +1029,28 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   );
 
   const setPlaybackRate = useCallback((rate: number) => {
-    // A rate that leaves the clamp NaN (NaN itself, or `undefined` from
-    // plain JavaScript) is not a speed: it would go into the ref, into the
-    // state and into the player. It is ignored (#954). An infinite rate is
-    // clamped to the upper bound like any other speed.
-    const clampedRate = Math.max(0.5, Math.min(2.0, rate));
-    if (Number.isNaN(clampedRate)) return;
-    playbackRateRef.current = clampedRate;
-    setPlaybackRateState(clampedRate);
-    if (playoutRef.current) {
-      playoutRef.current.setPlaybackRate(clampedRate);
+    // The audio element decides which rates it plays (#1185): the player is
+    // given the rate, and the provider shows the one that plays (a refused
+    // rate keeps the one it had, with the player's warning). With no player
+    // yet, a finite rate is kept for it; one that is not finite (NaN,
+    // Infinity, `undefined` from plain JavaScript) is no speed and is
+    // ignored, with a warning, as the element would refuse it.
+    const playout = playoutRef.current;
+    let next: number;
+    if (playout) {
+      playout.setPlaybackRate(rate);
+      next = playout.playbackRate;
+    } else if (Number.isFinite(rate)) {
+      next = rate;
+    } else {
+      console.warn(
+        `[waveform-playlist] setPlaybackRate(${shownValue(rate)}): not a finite number — ` +
+          `the speed stays at ${playbackRateRef.current}`
+      );
+      return;
     }
+    playbackRateRef.current = next;
+    setPlaybackRateState(next);
   }, []);
 
   // Context values. The shared ones are the same context objects the

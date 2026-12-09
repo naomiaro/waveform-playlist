@@ -67,8 +67,16 @@ export const WHOLE_PIXELS_RULE: NumberRule = {
   isValid: (n) => n >= 1 && n <= MAX_PIXELS,
 };
 
-/** A number above 0, read by HTML's float rules: a zoom, a rate. */
+/** A number above 0, read by HTML's float rules: a zoom, a width. */
 export const POSITIVE_RULE: NumberRule = { kind: 'float', isValid: (n) => n > 0 };
+
+/**
+ * A playback rate: any finite number, read by HTML's float rules. Which rates
+ * play is the audio element's decision (`HTMLMediaElement.playbackRate`: in
+ * our runs Chromium took 0 and 0.0625–16, Firefox 0 and every number above 0,
+ * WebKit negatives too), so the rule refuses only what is not a number.
+ */
+export const PLAYBACK_RATE_RULE: NumberRule = { kind: 'float', isValid: () => true };
 
 /** A bar width, read by HTML's float rules: {@link isValidBarWidth}. */
 export const BAR_WIDTH_RULE: NumberRule = { kind: 'float', isValid: isValidBarWidth };

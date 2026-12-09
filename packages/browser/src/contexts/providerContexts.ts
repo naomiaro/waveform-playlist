@@ -518,11 +518,14 @@ export interface RecordingTrackContextValue {
 
 /** The playback speed and its setter (#688). Changes when the speed does. */
 export interface PlaybackRateContextValue {
-  /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
-   *  prop (not clamped; one that is not a finite number above 0 plays at 1). */
+  /** The speed that plays: the one `setPlaybackRate` set last, or the
+   *  provider's `playbackRate` prop (one that is not a finite number plays at
+   *  1), as the audio element took it. */
   playbackRate: number;
-  /** Clamped to 0.5–2; a value that does not convert to a number (NaN,
-   *  `undefined`) is ignored. Stable identity. */
+  /** Hands the rate to the audio element, which decides which rates it plays
+   *  (`HTMLMediaElement.playbackRate`): a rate it refuses keeps the speed that
+   *  plays, with a warning. With no player yet, a rate that is not a finite
+   *  number (NaN, `undefined`) is ignored, with a warning. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 

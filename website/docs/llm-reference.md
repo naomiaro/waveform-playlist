@@ -136,7 +136,7 @@ interface MediaElementProviderProps {
   children: ReactNode;
   audioContext?: AudioContext; // Enables Web Audio routing (fades, effects)
   samplesPerPixel?: number; // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: drawn as 1024 with one warning
-  playbackRate?: number; // Default: 1 (also for undefined/null). Not clamped by the provider (setPlaybackRate clamps to 0.5–2.0). Text is read by HTML's float rules ('1.5' is 1.5). Not a number above 0: plays at 1 with one console warning
+  playbackRate?: number; // Default: 1 (also for undefined/null). Any finite number goes to the audio element, which decides which rates play (a refused one keeps the rate that plays, with a warning). Text is read by HTML's float rules ('1.5' is 1.5). Not a finite number: plays at 1 with one console warning
   preservesPitch?: boolean; // Default: true (set false for external pitch processor)
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
   theme?: Partial<WaveformTheme>;
@@ -750,11 +750,14 @@ Each throws under `WebAudioProvider`, also when that provider is nested inside a
 ```typescript
 /** The playback speed and its setter (#688). Changes when the speed does. */
 interface PlaybackRateContextValue {
-  /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
-   *  prop (not clamped; text read by HTML's float rules; one that is not a number above 0 plays at 1). */
+  /** The speed that plays: the one `setPlaybackRate` set last, or the
+   *  provider's `playbackRate` prop (one that is not a finite number plays at
+   *  1), as the audio element took it. */
   playbackRate: number;
-  /** Clamped to 0.5–2; a value that does not convert to a number (NaN,
-   *  `undefined`) is ignored. Stable identity. */
+  /** Hands the rate to the audio element, which decides which rates it plays
+   *  (`HTMLMediaElement.playbackRate`): a rate it refuses keeps the speed that
+   *  plays, with a warning. With no player yet, a rate that is not a finite
+   *  number (NaN, `undefined`) is ignored, with a warning. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```
@@ -4583,7 +4586,8 @@ interface NumberRule {
   readonly isValid: (value: number) => boolean;
 }
 const WHOLE_PIXELS_RULE: NumberRule; // integer, from 1 to MAX_PIXELS: a height
-const POSITIVE_RULE: NumberRule; // float, above 0: a zoom, a rate
+const POSITIVE_RULE: NumberRule; // float, above 0: a zoom, a width
+const PLAYBACK_RATE_RULE: NumberRule; // float, any finite number: a playback rate (the audio element decides which rates play)
 const BAR_WIDTH_RULE: NumberRule; // float, isValidBarWidth
 const BAR_GAP_RULE: NumberRule; // float, isValidBarGap
 /** Text by the rule's parser, a finite number as it is (cut to whole for 'integer'); null for anything else

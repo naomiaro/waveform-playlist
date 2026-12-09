@@ -22,10 +22,18 @@ describe('playableRate', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('refuses text that is not a speed above 0', () => {
+  it('passes any finite number on, for the audio element to take or refuse (#1185)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(playableRate('0')).toBe(1);
-    expect(playableRate('-1')).toBe(1);
+    expect(playableRate('0')).toBe(0);
+    expect(playableRate('-1')).toBe(-1);
+    expect(playableRate(32)).toBe(32);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('refuses what is not a finite number, with a warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(playableRate('Infinity')).toBe(1);
+    expect(playableRate(Number.NEGATIVE_INFINITY)).toBe(1);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });

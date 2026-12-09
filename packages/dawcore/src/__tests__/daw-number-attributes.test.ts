@@ -143,15 +143,17 @@ describe.each([
 );
 
 describe('<daw-player playback-rate>', () => {
-  it('text that is not a number plays at 1, a number outside 0.25-4 is clamped', async () => {
+  it('text that is not a number plays at 1; any finite number is handed to the audio element (#1185)', async () => {
     const warn = silence();
     const el = make('daw-player');
+    // No src: no audio element yet to refuse a rate, so each is kept for it.
     const cases: Array<[string, number]> = [
       ['1.5x', 1.5],
       ['abc', 1],
       ['', 1],
-      ['-5', 0.25],
-      ['12.5', 4],
+      ['-5', -5],
+      ['12.5', 12.5],
+      ['Infinity', 1],
     ];
     for (const [text, rate] of cases) {
       el.setAttribute('playback-rate', text);
@@ -159,7 +161,7 @@ describe('<daw-player playback-rate>', () => {
       expect(el.playbackRate).toBe(rate);
       expect(el.getAttribute('playback-rate')).toBe(text);
     }
-    expect(warn).toHaveBeenCalledTimes(4);
+    expect(warn).toHaveBeenCalledTimes(3);
   });
 });
 

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 //
-// #688, part 2 (third review). The bundled MediaElement engine is CREATED at
-// the `playbackRate` prop's speed, as given. The provider must not then tell
-// it that same speed through `setPlaybackRate`, which clamps (0.25 to 4): a
-// prop of 5 played at 5 before this change and must still. A new player is
-// told a speed only when it differs from the one it was created with.
+// The bundled MediaElement engine is CREATED at the `playbackRate` prop's
+// speed. A new player is told a speed only when it differs from the one it
+// plays at, and the provider shows the speed the player reports: the audio
+// element decides which rates play (#1185). The fake refuses as Chromium did
+// in our runs: above 16, and what is not finite.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
@@ -14,6 +14,7 @@ import WaveformData from 'waveform-data';
 const engine = vi.hoisted(() => ({
   created: [] as Array<{
     createdAt: number;
+    playbackRate: number;
     setPlaybackRate: ReturnType<typeof vi.fn>;
     addTrack: ReturnType<typeof vi.fn>;
   }>,
@@ -23,8 +24,14 @@ const engine = vi.hoisted(() => ({
 // provider asks this module for a player and gives it the prop's speed.
 vi.mock('../playout/resolveMediaElementPlayout', () => ({
   resolveMediaElementPlayout: async (options: { playbackRate?: number }) => {
+    const plays = (r: number) => Number.isFinite(r) && r <= 16;
+    const createdAt = options.playbackRate ?? 1;
+    let current = plays(createdAt) ? createdAt : 1;
     const fake = {
-      createdAt: options.playbackRate ?? 1,
+      createdAt,
+      get playbackRate() {
+        return current;
+      },
       addTrack: vi.fn(),
       getTrack: () => undefined,
       setOnPlaybackComplete() {},
@@ -34,7 +41,9 @@ vi.mock('../playout/resolveMediaElementPlayout', () => ({
       pause: vi.fn(),
       stop: vi.fn(),
       seekTo: vi.fn(),
-      setPlaybackRate: vi.fn(),
+      setPlaybackRate: vi.fn((r: number) => {
+        if (plays(r)) current = r;
+      }),
       getCurrentTime: () => 0,
       dispose: vi.fn(),
     };
@@ -80,7 +89,7 @@ const ui = (playbackRate: number, track = TRACK) => (
 );
 
 describe('the bundled engine and the playbackRate prop', () => {
-  it('is created at the prop as given and is not told it again, also outside the setter range', async () => {
+  it('is created at the prop as given and is not told it again, also outside the speed menu', async () => {
     render(ui(5));
     await waitFor(() => expect(engine.created[0]?.addTrack).toHaveBeenCalled());
     expect(engine.created[0].createdAt).toBe(5);
@@ -107,5 +116,21 @@ describe('the bundled engine and the playbackRate prop', () => {
     expect(engine.created[1].createdAt).toBe(1);
     expect(engine.created[1].setPlaybackRate).toHaveBeenCalledTimes(1);
     expect(engine.created[1].setPlaybackRate).toHaveBeenCalledWith(1.5);
+  });
+
+  it('shows the speed the player plays at when its element refuses the prop', async () => {
+    render(ui(32));
+    await waitFor(() => expect(engine.created[0]?.addTrack).toHaveBeenCalled());
+    await waitFor(() => expect(rate.playbackRate).toBe(1));
+  });
+
+  it("keeps the speed that plays when the player's element refuses a chosen one", async () => {
+    render(ui(1));
+    await waitFor(() => expect(engine.created[0]?.addTrack).toHaveBeenCalled());
+    act(() => rate.setPlaybackRate(8));
+    expect(rate.playbackRate).toBe(8);
+    act(() => rate.setPlaybackRate(20));
+    expect(engine.created[0].setPlaybackRate).toHaveBeenLastCalledWith(20);
+    expect(rate.playbackRate).toBe(8);
   });
 });

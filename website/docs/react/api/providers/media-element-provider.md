@@ -124,7 +124,7 @@ When provided, audio routes through a Web Audio graph enabling fades and effects
 **Type:** `number`
 **Default:** `1`
 
-The playback rate. The bundled engine is created at this speed as given; the provider does not clamp the prop (its `setPlaybackRate` clamps to 0.5–2, and ignores a value that does not convert to a number). Text is read by HTML's float rules, as `<daw-player playback-rate>` reads it (`'1.5'` is 1.5). A value that is not a number above 0 plays at 1, with one console warning; `undefined` and `null` are 1 without a warning. The user can change the speed with `setPlaybackRate` from `usePlaybackRate()` (the `PlaybackRateSelect` control); a later change of this prop replaces their choice, for the audio and for the value `usePlaybackRate()` returns, until they choose again. A player that replaces another plays at the current speed, with two exceptions: a child that sets a speed in a `useLayoutEffect` in the same commit as a change of this prop (the new player gets the prop's speed; use `useEffect`), and a `setPlaybackRate` call made while the provider is inside a hidden `<Activity>` after this prop changed while hidden (on reveal the player gets the prop's speed). A player from a custom `createPlayout` is not created with the speed: the provider calls its `setPlaybackRate` with the current speed when it arrives. Changing the prop recreates the player.
+The playback rate. Any finite number is handed to the audio element, which decides which rates it plays (`HTMLMediaElement.playbackRate`; in our runs Chromium took 0 and 0.0625 to 16, Firefox 0 and every number above 0, WebKit negative rates too): a rate it refuses keeps the rate that plays, with a console warning, and `usePlaybackRate()` returns the rate that plays. The provider clamps nothing, the prop or `setPlaybackRate`. Text is read by HTML's float rules, as `<daw-player playback-rate>` reads it (`'1.5'` is 1.5). A value that is not a finite number plays at 1, with one console warning; `undefined` and `null` are 1 without a warning. The user can change the speed with `setPlaybackRate` from `usePlaybackRate()` (the `PlaybackRateSelect` control); a later change of this prop replaces their choice, for the audio and for the value `usePlaybackRate()` returns, until they choose again. A player that replaces another plays at the current speed, with two exceptions: a child that sets a speed in a `useLayoutEffect` in the same commit as a change of this prop (the new player gets the prop's speed; use `useEffect`), and a `setPlaybackRate` call made while the provider is inside a hidden `<Activity>` after this prop changed while hidden (on reveal the player gets the prop's speed). A player from a custom `createPlayout` is not created with the speed: the provider calls its `setPlaybackRate` with the current speed when it arrives. Changing the prop recreates the player.
 
 #### `preservesPitch`
 
@@ -229,11 +229,14 @@ The playback speed and its setter.
 
 ```typescript
 interface PlaybackRateContextValue {
-  /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
-   *  prop (not clamped; one that is not a finite number above 0 plays at 1). */
+  /** The speed that plays: the one `setPlaybackRate` set last, or the
+   *  provider's `playbackRate` prop (one that is not a finite number plays at
+   *  1), as the audio element took it. */
   playbackRate: number;
-  /** Clamped to 0.5–2; a value that does not convert to a number (NaN,
-   *  `undefined`) is ignored. Stable identity. */
+  /** Hands the rate to the audio element, which decides which rates it plays
+   *  (`HTMLMediaElement.playbackRate`): a rate it refuses keeps the speed that
+   *  plays, with a warning. With no player yet, a rate that is not a finite
+   *  number (NaN, `undefined`) is ignored, with a warning. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```

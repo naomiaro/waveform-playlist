@@ -71,7 +71,7 @@ playout.dispose();
 ```typescript
 interface MediaElementPlayoutOptions {
   masterVolume?: number; // 0.0 to 1.0 (default: 1.0)
-  playbackRate?: number; // 0.25 to 4.0 (default: 1.0)
+  playbackRate?: number; // default 1.0; the audio element decides which rates play
 }
 
 class MediaElementPlayout {
@@ -102,7 +102,7 @@ class MediaElementPlayout {
 
   // Volume & Rate
   setMasterVolume(volume: number): void;
-  setPlaybackRate(rate: number): void; // 0.25 to 4.0, pitch preserved
+  setPlaybackRate(rate: number): void; // the audio element decides; a refused rate keeps the current one, with a warning
 
   // State
   readonly isPlaying: boolean;
