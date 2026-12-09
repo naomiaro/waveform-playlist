@@ -3,6 +3,7 @@ import { renderHook } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useVisibleChunkIndices, ScrollViewportProvider } from '../contexts/ScrollViewport';
+import { initialVisibleRange, SERVER_WINDOW_WIDTH } from '@waveform-playlist/core';
 
 // Mock a scroll container element with configurable scrollLeft and clientWidth
 function createMockContainer(scrollLeft: number, clientWidth: number): HTMLElement {
@@ -125,6 +126,22 @@ describe('useVisibleChunkIndices', () => {
         );
       });
       expect(rendered).toEqual(['0,1,2', '0,1,2']);
+    });
+
+    it("the server's window is core's SERVER_WINDOW_WIDTH, with and without a provider", () => {
+      // 1 px chunks: the count is the range's end, so a server width of 1000
+      // (2500 chunks) and core's 1024 (2560) differ.
+      const Count = () => <>{useVisibleChunkIndices(10_000, 1).length}</>;
+      const expected = String(Math.ceil(initialVisibleRange(SERVER_WINDOW_WIDTH).visibleEnd));
+      Object.defineProperty(window, 'innerWidth', { value: 400, configurable: true });
+      expect(renderToString(<Count />)).toBe(expected);
+      expect(
+        renderToString(
+          <ScrollViewportProvider containerRef={{ current: null }}>
+            <Count />
+          </ScrollViewportProvider>
+        )
+      ).toBe(expected);
     });
   });
 

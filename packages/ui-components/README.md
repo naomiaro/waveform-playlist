@@ -59,7 +59,7 @@ function PeakReadout({ meter }: { meter: MeterSource }) {
 
 ## The drawing context: `useWaveformViewInfo()`
 
-The drawing primitives (`Track`, `SmartChannel`, `SmartScale`, `TimeScale`) read what they need from the view they are drawn in through `WaveformViewInfoContext`. A root of `@waveform-playlist/browser` (`WaveformRoot`, `MediaElementWaveformRoot`) always publishes it for its view: the options of the `<WaveformViewOptions>` above it (the defaults for those not set), the provider's sample rate, the zoom and the height of the timescale strip. Only where there is no root above do the context's own defaults apply: `sampleRate` 48000, `samplesPerPixel` 1000, `waveHeight` 80, `timeScaleHeight` 30, `barWidth` 1, `barGap` 0, `roundedBars` false, `progressBarWidth` 1.
+The drawing primitives (`Track`, `SmartChannel`, `SmartScale`, `TimeScale`) read what they need from the view they are drawn in through `WaveformViewInfoContext`. A root of `@waveform-playlist/browser` (`WaveformRoot`, `MediaElementWaveformRoot`) always publishes it for its view: the options of the `<WaveformViewOptions>` above it (the defaults for those not set), the provider's sample rate, the zoom and the height of the timescale strip. Only where there is no root above do the context's own defaults apply: `sampleRate` 48000, `samplesPerPixel` 1024 (core's `DEFAULT_SAMPLE_RATE` and `DEFAULT_SAMPLES_PER_PIXEL`), `waveHeight` 80, `timeScaleHeight` 30, `barWidth` 1, `barGap` 0, `roundedBars` false, `progressBarWidth` 1.
 
 ```tsx
 import { useWaveformViewInfo, type WaveformViewInfo } from '@waveform-playlist/ui-components';

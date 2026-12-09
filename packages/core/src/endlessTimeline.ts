@@ -25,8 +25,10 @@
  * @param visible - the width of the view. With no width measured yet (0, or
  *   not a finite number above 0), the result is the reach itself.
  */
+
+import { isPositiveFinite } from './positiveFinite';
 export function endlessTimelineEnd(reach: number, visible: number): number {
-  const from = Number.isFinite(reach) && reach > 0 ? reach : 0;
-  if (!(Number.isFinite(visible) && visible > 0)) return from;
+  const from = isPositiveFinite(reach) ? reach : 0;
+  if (!isPositiveFinite(visible)) return from;
   return (Math.floor(from / visible) + 2) * visible;
 }

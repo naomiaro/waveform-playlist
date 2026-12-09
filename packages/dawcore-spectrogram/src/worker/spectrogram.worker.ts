@@ -18,6 +18,7 @@ import { fftMagnitudeDb } from '../computation/fft';
 import { getWindowFunction } from '../computation/windowFunctions';
 import { getFrequencyScale, type FrequencyScaleName } from '../computation/frequencyScales';
 import { pixelColumnToFrame, pixelRowToBin } from '../computation/renderGeometry';
+import { isPositiveFinite } from '@waveform-playlist/core';
 
 // --- Canvas registry ---
 const canvasRegistry = new Map<string, OffscreenCanvas>();
@@ -403,8 +404,7 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
   // would flip the axis silently.
   const nyquist = sampleRate / 2;
   let minF = Number.isFinite(minFrequency) && minFrequency >= 0 ? minFrequency : 0;
-  let maxF =
-    Number.isFinite(maxFrequency) && maxFrequency > 0 ? Math.min(maxFrequency, nyquist) : nyquist;
+  let maxF = isPositiveFinite(maxFrequency) ? Math.min(maxFrequency, nyquist) : nyquist;
   if (minF >= maxF) {
     console.warn(
       '[spectrogram-worker] invalid frequency band ' +

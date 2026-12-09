@@ -728,11 +728,11 @@ grep -rnE 'is invalid|(^|[^a-z])got |invalid (sampleRate|format)|non-finite time
 
 This is `@dawcore/transport`'s `Transport`, reached through `new NativePlayoutAdapter(audioContext, options)`. An `accentFrequency` or `normalFrequency` that is not a finite number above 0 makes the default click (1000 Hz accent, 800 Hz normal), with a warning that names the option: `[waveform-playlist] Transport: options.accentFrequency must be a finite number above 0 (Hz), got 0 — 1000 Hz is used`. The adapter is built as before.
 
-| Value                                                   | Before                                            | After                                     |
-| ------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------- |
-| `0` or a negative number                                | a warning, and the value used (0: a silent click) | the default click, with the warning above |
-| `NaN`, an infinity, text that is not a number (`'abc'`) | no warning; a click of `NaN` samples              | the default click, with the warning       |
-| a numeric string (`'440'`)                              | used as its number, no warning                    | the default click, with the warning       |
+| Value                                                  | Before                                            | After                                     |
+| ------------------------------------------------------ | ------------------------------------------------- | ----------------------------------------- |
+| `0` or a negative number (`-Infinity` too)             | a warning, and the value used (0: a silent click) | the default click, with the warning above |
+| `NaN`, `Infinity`, text that is not a number (`'abc'`) | no warning; a click of `NaN` samples              | the default click, with the warning       |
+| a numeric string (`'440'`)                             | used as its number, no warning                    | the default click, with the warning       |
 
 **Find:**
 

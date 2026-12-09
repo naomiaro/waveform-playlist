@@ -1,5 +1,5 @@
 import type { ContextFrame } from '../types';
-import { shownValue } from '@waveform-playlist/core';
+import { isPositiveFinite, shownValue } from '@waveform-playlist/core';
 
 /** Web Audio renders in blocks of 128 frames (the spec default; a context
  *  created with a non-default `renderSizeHint` renders in other block sizes),
@@ -74,7 +74,7 @@ export class Clock {
 
   constructor(audioContext: AudioContext) {
     const rate = audioContext.sampleRate;
-    if (!(Number.isFinite(rate) && rate > 0)) {
+    if (!isPositiveFinite(rate)) {
       throw new Error(
         '[waveform-playlist] Clock: audioContext.sampleRate must be a positive finite number, got ' +
           shownValue(rate)

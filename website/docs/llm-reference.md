@@ -136,7 +136,7 @@ interface MediaElementProviderProps {
   children: ReactNode;
   audioContext?: AudioContext; // Enables Web Audio routing (fades, effects)
   samplesPerPixel?: number; // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: drawn as 1024 with one warning
-  playbackRate?: number; // Default: 1 (also for undefined/null). Not clamped by the provider (setPlaybackRate clamps to 0.5–2.0). Not a finite number above 0: plays at 1 with one console warning
+  playbackRate?: number; // Default: 1 (also for undefined/null). Not clamped by the provider (setPlaybackRate clamps to 0.5–2.0). Text is read by HTML's float rules ('1.5' is 1.5). Not a number above 0: plays at 1 with one console warning
   preservesPitch?: boolean; // Default: true (set false for external pitch processor)
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
   theme?: Partial<WaveformTheme>;
@@ -751,7 +751,7 @@ Each throws under `WebAudioProvider`, also when that provider is nested inside a
 /** The playback speed and its setter (#688). Changes when the speed does. */
 interface PlaybackRateContextValue {
   /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
-   *  prop (not clamped; one that is not a finite number above 0 plays at 1). */
+   *  prop (not clamped; text read by HTML's float rules; one that is not a number above 0 plays at 1). */
   playbackRate: number;
   /** Clamped to 0.5–2; a value that does not convert to a number (NaN,
    *  `undefined`) is ignored. Stable identity. */
@@ -3808,7 +3808,7 @@ type WaveformViewInfo = {
 const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContext)
 // DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH, DEFAULT_BAR_GAP and DEFAULT_TIMESCALE_HEIGHT are core's (drawnSizes.ts).
 // Without a root above, WaveformViewInfoContext's default applies: sampleRate 48000,
-// samplesPerPixel 1000, waveHeight 80, timeScaleHeight 30, barWidth 1, barGap 0,
+// samplesPerPixel 1024, waveHeight 80, timeScaleHeight 30, barWidth 1, barGap 0,
 // roundedBars false, progressBarWidth 1.
 // Removed (#689): controls, zoomLevels. A <WaveformViewInfoContext value={…}> of your own must give this shape.
 // Theme key spectrogramBackgroundColor (optional, '#000' without it): the background of the area a

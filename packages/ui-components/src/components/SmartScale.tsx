@@ -12,6 +12,7 @@ import {
   PPQN,
   computeMusicalTicks,
   computeTimeTicks,
+  isPositiveFinite,
   secondsToPixels,
   ticksToSamples,
 } from '@waveform-playlist/core';
@@ -97,15 +98,14 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
   const rootFontPx = useRootFontSize();
   // A width that is not a finite number above 0 means the default here, not
   // core's fixed fallback.
-  const charWidth =
-    labelCharWidth !== undefined && Number.isFinite(labelCharWidth) && labelCharWidth > 0
-      ? labelCharWidth
-      : LABEL_CHAR_EM * LABEL_FONT_REM * rootFontPx;
+  const charWidth = isPositiveFinite(labelCharWidth)
+    ? labelCharWidth
+    : LABEL_CHAR_EM * LABEL_FONT_REM * rootFontPx;
 
   const rawWidth = secondsToPixels(duration / 1000, samplesPerPixel, sampleRate);
   // A width that is not finite (an endless duration or sample rate, a zoom of
   // 0, a value that is not a number) is an empty scale.
-  const widthX = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 0;
+  const widthX = isPositiveFinite(rawWidth) ? rawWidth : 0;
   const beats = beatsAndBars?.scaleMode === 'beats' ? beatsAndBars : null;
   const mode = beats ? 'beats' : 'temporal';
   const bpm = beats?.bpm ?? 0;

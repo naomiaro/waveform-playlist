@@ -9,6 +9,7 @@
 
 import type { LoadingClip, WaveformDataObject } from './types/clip';
 import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds, clipTimeUnits } from './clipTime';
+import { isPositiveFinite } from './positiveFinite';
 
 /** A loading clip's place on the timeline, in seconds. `end` is null when its length is not known yet. */
 export interface LoadingClipSpan {
@@ -56,7 +57,7 @@ export function loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null {
   if (!isTime(clip.offset)) return unknown;
   const offset = clip.offset ?? 0;
   const offsetUnits = clipTimeUnits(offset);
-  if (duration !== undefined && !(Number.isFinite(duration) && duration > 0)) return unknown;
+  if (duration !== undefined && !isPositiveFinite(duration)) return unknown;
 
   const fileSeconds = peaksSeconds(clip.waveformData);
   const rest = fileSeconds === undefined ? undefined : fileSeconds - offset;

@@ -6,6 +6,8 @@
  * is observed with a `ResizeObserver`: its width is the root font size.
  */
 
+import { isPositiveFinite } from './positiveFinite';
+
 /** Root font size used when the page's cannot be read, and without a `document`. */
 const DEFAULT_ROOT_FONT_PX = 16;
 
@@ -19,7 +21,7 @@ let observer: ResizeObserver | null = null;
 export function rootFontSizePx(): number {
   if (typeof document === 'undefined') return DEFAULT_ROOT_FONT_PX;
   const px = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return Number.isFinite(px) && px > 0 ? px : DEFAULT_ROOT_FONT_PX;
+  return isPositiveFinite(px) ? px : DEFAULT_ROOT_FONT_PX;
 }
 
 /** A hidden element, 1rem wide and no height, out of the page's flow. */

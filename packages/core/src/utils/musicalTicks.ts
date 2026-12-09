@@ -189,7 +189,7 @@ function segmentBars(entries: readonly MeterEntry[], index: number, ppqn: number
   const meter = entries[index];
   const barTicks = ticksPerBar([meter.numerator, meter.denominator], ppqn);
   const bars = Math.floor((next.tick - meter.tick) / barTicks);
-  return Number.isFinite(bars) && bars > 0 ? bars : 0;
+  return isPositiveFinite(bars) ? bars : 0;
 }
 
 /**

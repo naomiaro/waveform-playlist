@@ -9,6 +9,7 @@
  */
 import type { MeterEntry } from './meterDetection';
 import { shownValue } from '../shownValue';
+import { isPositiveFinite } from '../positiveFinite';
 
 /** The largest numerator and denominator a meter may have. */
 const MAX_METER_PART = 32;
@@ -23,7 +24,7 @@ function isPowerOfTwo(value: number): boolean {
  * number), and a guard would narrow a `number` to `never` where it is false.
  */
 export function isValidTempo(bpm: unknown): boolean {
-  return typeof bpm === 'number' && Number.isFinite(bpm) && bpm > 0;
+  return isPositiveFinite(bpm);
 }
 
 /**

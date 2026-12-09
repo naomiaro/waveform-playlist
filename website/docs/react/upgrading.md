@@ -591,21 +591,26 @@ Tests or screenshots that measure the annotation row, the timescale strip of a f
 
 **Packages:** `@waveform-playlist/browser` (`<WaveformViewOptions>`, `<WaveformTimescale>`, `<WaveformAnnotationBoxes>`, both providers), `@waveform-playlist/ui-components` (`WaveformViewInfoContext`), `@waveform-playlist/webaudio-peaks`.
 
-A size given as text, from plain JavaScript, is read by HTML's rules, as `<daw-editor>` reads its attributes and properties (core's `numberUnder`): a height by the integer rules of `<canvas height>`, the other sizes by the float rules. The default zoom is one value in core, `DEFAULT_SAMPLES_PER_PIXEL` (1024), also where no provider is above.
+A size given as text, from plain JavaScript, is read by HTML's rules, as `<daw-editor>` reads its attributes and properties (core's `numberUnder`). A height takes the integer rules of `<canvas height>`: the leading digits, so `'40px'` is 40, `'64.9'` is 64 and `'1e2'` is 1. The other sizes take the float rules: `'1.5px'` is 1.5 and `'1e2'` is 100. Text that does not start with a number the option takes is replaced by the default, with a warning. The default zoom is one value in core, `DEFAULT_SAMPLES_PER_PIXEL` (1024), also where no provider is above.
 
-| Value                                                                                                                                         | Before                      | After                                |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------ |
-| a height as text with more than digits (`waveHeight: '40px'`, `<WaveformTimescale height="40px">`, `<WaveformAnnotationBoxes height="48px">`) | the default, with a warning | 40 (48), no warning                  |
-| `barWidth`, `barGap` or `progressBarWidth` as text (`barWidth: '2'`)                                                                          | the default, with a warning | 2, no warning                        |
-| `samplesPerPixel` (either provider) or `playbackRate` (`MediaElementProvider`) as text (`'512'`, `'1.5'`)                                     | 1024 or 1, with a warning   | 512, 1.5, no warning                 |
-| text that does not start with a number the option takes (`'wide'`, `'0'`)                                                                     | the default, with a warning | the same                             |
-| `useWaveformViewInfo().samplesPerPixel` with no root above (a `TimeScale`, `SmartScale` or `Channel` of ui-components drawn on its own)       | 1000                        | 1024, the zoom both editors start at |
-| `extractPeaksFromBuffer(source)` (webaudio-peaks) without `samplesPerPixel`                                                                   | one peak per 1000 samples   | one peak per 1024 samples            |
+In v17 some of this text was kept as text. The view then joined it where it adds sizes: `barWidth: '2'` gave a default playhead of `'2' + 0`, 20 px, and `<WaveformTimescale height="40">` a gap of `'40' + 1` above the tracks.
+
+| Value                                                                                                                                        | v17                                                                                  | Now                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `waveHeight`, `barWidth` or `progressBarWidth` as the text of a number (`'40'`, `'1e2'`)                                                     | kept as text                                                                         | the number: `'40'` is 40; `waveHeight: '1e2'` is **1**, `barWidth: '1e2'` is 100 |
+| the same options as other text (`'40px'`, `'wide'`)                                                                                          | the default, with a warning                                                          | `'40px'` is 40; `'wide'` is the default, with a warning                          |
+| `barGap` as text                                                                                                                             | kept as text, unchecked (`'wide'` became 0 through the step check, with its warning) | `'2'` and `'2px'` are 2, `'0'` is 0; `'wide'` is 0, with a warning               |
+| `<WaveformTimescale height>` as the text of a number (`'40'`)                                                                                | kept as text                                                                         | 40                                                                               |
+| `<WaveformTimescale height>` as other text (`'40px'`)                                                                                        | 30, with a warning                                                                   | 40 (`'wide'`: 30, with a warning)                                                |
+| `<WaveformAnnotationBoxes height>` as text (`'48'`, `'48px'`)                                                                                | the default, with a warning                                                          | 48                                                                               |
+| `samplesPerPixel` (either provider) or `playbackRate` (`MediaElementProvider`) as text (`'512'`, `'1.5'`)                                    | 1024 or 1, with a warning                                                            | 512, 1.5, no warning                                                             |
+| `useWaveformViewInfo().samplesPerPixel` with no root above (ui-components' `SmartScale`, or `SmartChannel` drawing a piano roll, on its own) | 1000                                                                                 | 1024, the zoom both editors start at: `SmartScale` draws about 2% narrower       |
+| `extractPeaksFromBuffer(source)` (webaudio-peaks) without `samplesPerPixel`                                                                  | one peak per 1000 samples                                                            | one peak per 1024 samples                                                        |
 
 **Find:**
 
 ```bash
-grep -rnE "(waveHeight|barWidth|barGap|progressBarWidth|samplesPerPixel|playbackRate|height)[=:] *['\"]|TimeScale|SmartScale|useWaveformViewInfo|extractPeaksFromBuffer" src
+grep -rnE "(waveHeight|barWidth|barGap|progressBarWidth|samplesPerPixel|playbackRate|height) *[=:] *\{? *['\"\`]|SmartScale|SmartChannel|useWaveformViewInfo|webaudio-peaks" src
 ```
 
 **Replace with:** a number, which TypeScript asks for anyway, keeps the size you meant. A part of ui-components drawn on its own keeps the old scale with a context of its own, and `extractPeaksFromBuffer` keeps its old peaks with the argument written out:
@@ -624,12 +629,12 @@ extractPeaksFromBuffer(source, 1000);
 
 A message that refuses a value names it with core's `shownValue`: a number as itself, a string as a string, `null` and `undefined` as themselves, an array by its parts, anything else by its type. A numeric string read as the number it holds looked like a valid number being refused. Which values are refused, and the error classes, are unchanged.
 
-| Call                                                              | Before                                         | After                                                       |
-| ----------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------- |
-| `arrangement.reorderTrack('a', '0')`                              | `toIndex must be an integer, got 0`            | `toIndex must be an integer, got the string "0"`            |
-| `setMasterVolume('0.5')`                                          | `volume must be a finite number >= 0, got 0.5` | `volume must be a finite number >= 0, got the string "0.5"` |
-| `<MediaElementProvider samplesPerPixel="512">` (plain JavaScript) | `samplesPerPixel "512" is invalid`             | `samplesPerPixel the string "512" is invalid`               |
-| an object (`reorderTrack('a', {})`)                               | `got [object Object]`                          | `got a value of type object`                                |
+| Call                                                               | Before                                         | After                                                       |
+| ------------------------------------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------- |
+| `arrangement.reorderTrack('a', '0')`                               | `toIndex must be an integer, got 0`            | `toIndex must be an integer, got the string "0"`            |
+| `setMasterVolume('0.5')`                                           | `volume must be a finite number >= 0, got 0.5` | `volume must be a finite number >= 0, got the string "0.5"` |
+| `<MediaElementProvider samplesPerPixel="wide">` (plain JavaScript) | `samplesPerPixel "wide" is invalid`            | `samplesPerPixel the string "wide" is invalid`              |
+| an object (`reorderTrack('a', {})`)                                | `got [object Object]`                          | `got a value of type object`                                |
 
 **Find:** code or tests that match the text of these messages:
 

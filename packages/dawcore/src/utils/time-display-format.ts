@@ -4,6 +4,8 @@
  * web-components-migration spec ("Element Registry": hh:mm:ss.sss | hh:mm:ss
  * | seconds).
  */
+
+import { isPositiveFinite } from '@waveform-playlist/core';
 export type TimeDisplayFormat = 'hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds';
 
 export const TIME_DISPLAY_FORMATS: readonly TimeDisplayFormat[] = [
@@ -38,7 +40,7 @@ function clockFormat(totalSeconds: number, decimals: number): string {
 
 /** Format seconds for display. Non-finite or negative input renders as 0. */
 export function formatDisplayTime(seconds: number, format: TimeDisplayFormat): string {
-  const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  const safe = isPositiveFinite(seconds) ? seconds : 0;
   switch (format) {
     case 'seconds':
       // 'seconds' rounds via toFixed; clock formats truncate. Rounding is safe here since no minute-boundary overflow can occur in plain seconds.

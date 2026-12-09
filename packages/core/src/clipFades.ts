@@ -13,6 +13,7 @@
 
 import { EXPONENTIAL_FLOOR, scheduleFadePart } from './fades';
 import type { Fade, FadeType } from './types';
+import { isPositiveFinite } from './positiveFinite';
 
 /** What `scheduleClipFades` needs to know about one start of a clip's source. */
 export interface ClipFadeSchedule {
@@ -41,7 +42,7 @@ export interface ClipFadeSchedule {
 
 function fadeSeconds(fade: Fade | null | undefined): number {
   const duration = fade?.duration;
-  return typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? duration : 0;
+  return isPositiveFinite(duration) ? duration : 0;
 }
 
 /**

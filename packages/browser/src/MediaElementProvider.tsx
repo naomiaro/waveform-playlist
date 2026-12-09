@@ -78,6 +78,7 @@ import {
   type ZoomContextValue,
   type SelectionContextValue,
 } from './contexts/providerContexts';
+import { isPositiveFinite } from '@waveform-playlist/core';
 
 // The one row of the view is always drawn as selected. One object, so the
 // context value never changes.
@@ -200,7 +201,7 @@ export interface MediaElementProviderProps {
 function dataSamplesPerPixel(data: WaveformDataObject): number {
   try {
     const scale = data.scale;
-    return Number.isFinite(scale) && scale > 0 ? scale : 0;
+    return isPositiveFinite(scale) ? scale : 0;
   } catch {
     return 0;
   }

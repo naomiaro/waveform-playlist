@@ -4,7 +4,7 @@
  * context gives the real one. Engine's `EditorEngine`, browser's providers,
  * dawcore's `<daw-editor>` and its inner elements, recording's `useRecording`,
  * ui-components' `WaveformViewInfoContext` fallback and webaudio-peaks'
- * `extractPeaks` read these.
+ * `extractPeaksFromBuffer` read these.
  */
 
 /** Samples of audio per pixel (the zoom), when none is given. */
