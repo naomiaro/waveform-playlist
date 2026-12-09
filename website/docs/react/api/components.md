@@ -47,6 +47,7 @@ import {
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
+  WaveformGrid,
   WaveformRecordingPreview,
   WaveformAnnotationBoxes,
   WaveformSelection,
@@ -105,7 +106,7 @@ See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionopti
 
 ### WaveformEditor
 
-`Waveform` with clip headers and fade curves: its tracks part holds `<WaveformClipHeaders />` and `<WaveformFades />`. Same props as `Waveform` (`WaveformEditorProps`). Inside a `ClipInteractionProvider` the header is what a clip is dragged by, and the trim handles come with it.
+`Waveform` with clip headers and fade curves: its tracks part holds `<WaveformClipHeaders />` and `<WaveformFades />`, and no `<WaveformGrid />` (no ready-made composition draws the grid: [compose the view](/docs/react/guides/composing-the-view#a-composition) for one). Same props as `Waveform` (`WaveformEditorProps`). Inside a `ClipInteractionProvider` the header is what a clip is dragged by, and the trim handles come with it.
 
 ```tsx
 <ClipInteractionProvider>
@@ -162,9 +163,10 @@ A press on the tracks area starts the selection drag; under `WaveformRoot` it al
 | `WaveformTimescale`        | the time ruler, in a strip above the tracks                                | `renderTick`, `labelCharWidth`, `height`          | either             |
 | `WaveformLoopRegion`       | the draggable loop region, in the same strip; nothing while looping is off | none                                              | `WebAudioProvider` |
 | `WaveformTrackControls`    | the column of track controls, left of the scrolling area                   | `width`; children: the control panel of one track | `WebAudioProvider` |
-| `WaveformTracks`           | the track rows with their clips                                            | `gainScaled`; children: the three parts below     | either             |
+| `WaveformTracks`           | the track rows with their clips                                            | `gainScaled`; children: the four parts below      | either             |
 | `WaveformClipHeaders`      | a header on every clip                                                     | none                                              | either             |
 | `WaveformFades`            | each clip's fade-in and fade-out curves                                    | none                                              | either             |
+| `WaveformGrid`             | the timeline grid under the track rows, at the ruler's ticks               | none                                              | `WebAudioProvider` |
 | `WaveformRecordingPreview` | the take being recorded, in its track                                      | `recordingState`                                  | `WebAudioProvider` |
 | `WaveformAnnotationBoxes`  | the row of annotation boxes, with the drag of their edges and their keys   | `getLabel`, `height`, `aria-label`                | either             |
 | `WaveformSelection`        | the highlighted selection; nothing for a collapsed selection               | none                                              | either             |
@@ -207,9 +209,9 @@ Under `MediaElementWaveformRoot` it draws nothing.
 | Prop         | Type        | Default | Description                                                                                                                                                                         |
 | ------------ | ----------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `gainScaled` | `boolean`   | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height), so clips levelled with clip gain look the way they sound. Draw-time only: peaks are not regenerated |
-| `children`   | `ReactNode` | -       | `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`. Nothing else is rendered from here                                                                              |
+| `children`   | `ReactNode` | -       | `WaveformClipHeaders`, `WaveformFades`, `WaveformGrid`, `WaveformRecordingPreview`. Nothing else is rendered from here                                                              |
 
-`WaveformClipHeaders`, `WaveformFades` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. A header shows the clip's `name`, else its track's name, else the untitled word (`<WaveformViewOptions untitledTrack>`, default `Untitled`), as `<daw-editor clip-headers>` does; a name that is empty or only whitespace counts as none. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementProvider` the header shows the track's `name` (the untitled word without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
+`WaveformClipHeaders`, `WaveformFades`, `WaveformGrid` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. A header shows the clip's `name`, else its track's name, else the untitled word (`<WaveformViewOptions untitledTrack>`, default `Untitled`), as `<daw-editor clip-headers>` does; a name that is empty or only whitespace counts as none. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementProvider` the header shows the track's `name` (the untitled word without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
 
 ```tsx
 <WaveformTracks gainScaled>
@@ -217,6 +219,8 @@ Under `MediaElementWaveformRoot` it draws nothing.
   {showFades ? <WaveformFades /> : null}
 </WaveformTracks>
 ```
+
+`WaveformGrid` draws the timeline grid under the rows, as wide as the timeline and as tall as the rows (with no track, `<WaveformViewOptions emptyTracksHeight>`): a 1 px line at every tick of the ruler the view draws, the time ruler or, under a `BeatsAndBarsProvider` in beats mode, the beats ruler, with a stripe on every other beat where a beat is 12 px or more and under 512 px. Nothing while that provider has no tempo. While it is drawn each row is transparent, each clip keeps the colour its row has without the grid, and a selected row takes the theme's `gridSelectedTrackBackground`. Colours: `gridMajorLineColor`, `gridMinorLineColor`, `gridHighlightColor` ([Theming](/docs/react/guides/theming#the-timeline-grid)); in forced colours `GrayText` lines, the minor ones dashed, no stripes. It is `aria-hidden` and takes no pointer events. Under `MediaElementProvider` it draws nothing, with a development warning. `<daw-editor grid>` draws the same grid.
 
 #### WaveformRecordingPreview
 
@@ -270,15 +274,16 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 </WaveformViewOptions>;
 ```
 
-| Prop               | Type        | Default                         | Description                                                                                                                                                                                                      |
-| ------------------ | ----------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `waveHeight`       | `number`    | `80`                            | Height in pixels of one channel of a track                                                                                                                                                                       |
-| `barWidth`         | `number`    | `1`                             | Width in pixels of a waveform bar                                                                                                                                                                                |
-| `barGap`           | `number`    | `0`                             | Space in pixels between two bars                                                                                                                                                                                 |
-| `roundedBars`      | `boolean`   | `false`                         | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0                                                                                            |
-| `progressBarWidth` | `number`    | `barWidth + barGap`, at least 1 | Width in pixels of the playhead line                                                                                                                                                                             |
-| `untitledTrack`    | `string`    | `'Untitled'`                    | The word shown and spoken for a track whose name is empty or only whitespace: by every track control piece (`useTrack().name`: `Untitled`, `Mute, Untitled`) and in the header of a clip with no name of its own |
-| `children`         | `ReactNode` | -                               | The tree the options apply to                                                                                                                                                                                    |
+| Prop                | Type        | Default                         | Description                                                                                                                                                                                                             |
+| ------------------- | ----------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `waveHeight`        | `number`    | `80`                            | Height in pixels of one channel of a track                                                                                                                                                                              |
+| `barWidth`          | `number`    | `1`                             | Width in pixels of a waveform bar                                                                                                                                                                                       |
+| `barGap`            | `number`    | `0`                             | Space in pixels between two bars                                                                                                                                                                                        |
+| `roundedBars`       | `boolean`   | `false`                         | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0                                                                                                   |
+| `progressBarWidth`  | `number`    | `barWidth + barGap`, at least 1 | Width in pixels of the playhead line                                                                                                                                                                                    |
+| `untitledTrack`     | `string`    | `'Untitled'`                    | The word shown and spoken for a track whose name is empty or only whitespace: by every track control piece (`useTrack().name`: `Untitled`, `Mute, Untitled`) and in the header of a clip with no name of its own        |
+| `emptyTracksHeight` | `number`    | `200`                           | Height in pixels of the tracks area while the view has no track, with or without `<WaveformGrid />`; `0` draws no area (core's `DEFAULT_EMPTY_TRACKS_HEIGHT`, the default `min-height` of `<daw-editor>`'s scroll area) |
+| `children`          | `ReactNode` | -                               | The tree the options apply to                                                                                                                                                                                           |
 
 The type is `WaveformViewOptionsProps`.
 
@@ -303,7 +308,8 @@ The type is `WaveformViewOptionsProps`.
 - a `waveHeight` is cut to whole pixels (80.9 draws 80); one that is then below 1 or above 2147483647, or is not a finite number, is replaced by the default, 80;
 - a `barWidth` that is not a finite number above 0 (0, a negative number, `NaN`, `Infinity`) is replaced by the default, 1;
 - a `barGap` that is not a finite number of 0 or more (a negative number, `NaN`, `Infinity`) is replaced by the default, 0;
-- a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (as corrected, at least 1). To draw no playhead, leave `<WaveformPlayhead>` out.
+- a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (as corrected, at least 1). To draw no playhead, leave `<WaveformPlayhead>` out;
+- an `emptyTracksHeight` is cut to whole pixels; one that is then below 0 or above 2147483647, or is not a finite number, is replaced by the default, 200.
 
 A value given as text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `waveHeight="40px"` is 40 and `"64.9"` is 64 (the integer rules of `<canvas height>`), `barWidth="1.5px"` is 1.5 (the float rules); text that does not start with a number is replaced by the default, with the warning. The same holds for `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>`.
 

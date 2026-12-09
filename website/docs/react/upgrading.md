@@ -682,6 +682,34 @@ grep -rnE "(waveHeight|barWidth|barGap|progressBarWidth|samplesPerPixel|playback
 extractPeaksFromBuffer(source, 1000);
 ```
 
+## An empty view has a tracks area 200 px tall: `<WaveformViewOptions emptyTracksHeight>`
+
+**Packages:** `@waveform-playlist/browser` (`<Waveform />`, `<WaveformEditor />` and `<WaveformTracks>` under `WebAudioProvider`).
+
+A view with no track drew no tracks area: `<WaveformTracks>` was 0 px tall until the first track arrived. It is now `emptyTracksHeight` pixels tall while there is no track (200 by default, core's `DEFAULT_EMPTY_TRACKS_HEIGHT`), as `<daw-editor>`'s scroll area keeps a `min-height` of 200 px, whether or not the view draws the new timeline grid (`<WaveformGrid />` covers that area when it is there). A page that sized or positioned something below an empty view, or a screenshot of one, sees the view 200 px taller. The tracks area also carries a new attribute, `data-waveform-tracks`. The MediaElement view always has its one row and does not change.
+
+**Find:**
+
+```bash
+grep -rnwE --exclude-dir=node_modules 'Waveform|WaveformEditor|WaveformTracks|WaveformViewOptions' src
+```
+
+and, in tests and screenshots, the height of a view before its tracks load.
+
+**Replace with:** nothing to keep the new area; for the old look, `emptyTracksHeight={0}`:
+
+```tsx
+// Before
+<WaveformViewOptions waveHeight={100}>
+  <Waveform />
+</WaveformViewOptions>
+
+// After: an empty view with no tracks area, as before
+<WaveformViewOptions waveHeight={100} emptyTracksHeight={0}>
+  <Waveform />
+</WaveformViewOptions>
+```
+
 ## The audio element decides the playback rate: nothing is clamped
 
 **Packages:** `@waveform-playlist/browser` (`MediaElementProvider`'s `playbackRate` prop, `usePlaybackRate()`), `@waveform-playlist/media-element-playout` (`MediaElementTrack`, `MediaElementPlayout`).

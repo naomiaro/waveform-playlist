@@ -60,9 +60,10 @@ Read before changing `addTrack` / `removeTrack`, the file loader, track loading 
 
 ### Beats and bars, tempo, MIDI: `notes/tempo-and-midi.md`
 
-Read before changing the beats-and-bars grid, tempo handling or MIDI tracks.
+Read before changing the timeline grid, beats-and-bars mode, tempo handling or MIDI tracks.
 
 - Beats & Bars Grid Mode
+- The Timeline Grid (`grid`)
 - Variable Tempo
 - MIDI (Tone Adapter Path)
 
@@ -92,7 +93,7 @@ Read before writing or changing a test in `src/__tests__` (after the skill `unit
 ## Embedding Gotchas
 
 - **`:host { display: flex; flex-direction: column }`** on `<daw-editor>` is load-bearing — it stacks the ruler band (`.header-row`) over the body row (`.controls-viewport` + `.scroll-area`). Overriding `display` externally breaks the frozen-panes layout.
-- **Frozen-panes layout** — `.scroll-area` owns BOTH scroll axes. The ruler (`.ruler-content`) and controls column (`.controls-column`) live in clipped viewports synced via `translate3d` transforms by `ScrollSyncController` on every scroll event. Track rows (`.track-row`) and controls rows (`.controls-row`, the wrapper that holds the strip or a custom row) are both `box-sizing: border-box` with identical 1px bottom borders so their heights match exactly (the editor's strip is `height: 100%; border-bottom: 0` inside its row) — never reintroduce a content-box row or a `+1` height compensation (the beats grid height is the plain sum of `trackHeight`s).
+- **Frozen-panes layout** — `.scroll-area` owns BOTH scroll axes. The ruler (`.ruler-content`) and controls column (`.controls-column`) live in clipped viewports synced via `translate3d` transforms by `ScrollSyncController` on every scroll event. Track rows (`.track-row`) and controls rows (`.controls-row`, the wrapper that holds the strip or a custom row) are both `box-sizing: border-box` with identical 1px bottom borders so their heights match exactly (the editor's strip is `height: 100%; border-bottom: 0` inside its row) — never reintroduce a content-box row or a `+1` height compensation (the grid's height is the plain sum of `trackHeight`s).
 - **`daw-track-controls` requires an explicit height** — its `:host` uses `container-type: size` for compact modes (the `<daw-pan-slider>` hidden at container height ≤76px, the `<daw-volume-slider>` also hidden ≤60px; thresholds measure the content box, so an editor row of 89px hides pan and one of 73px or less hides both; run by hand in Chromium, WebKit and Firefox, no e2e test asserts it). Without an explicit height (the editor always sets one), size containment collapses the element to zero height.
 - **Manual slot assignment** — `<daw-editor>`'s shadow root is `slotAssignment: 'manual'` (`static shadowRootOptions`). After every render `_assignSlots()` (first thing in `updated()`) calls `assignEditorSlots` (`interactions/controls-rows.ts`): each custom row's `<slot data-track-id>` gets its `<daw-track>`; a `<daw-track>` with controls content and no custom row (waiting, detached, handed in) goes to the hidden slot (`<slot class="hidden-tracks">`, `display: none`; assigned to no slot, a `<daw-track>` drawn on the page and moved with `moveBefore()` into an editor where it waits keeps its old box in Chromium and is hit by `elementFromPoint`: the e2e test in `dawcore-controls-slot-moves.spec.ts`); every other Element and Text child goes to the trailing `<slot class="trailing">` (Comments are skipped: browsers throw for them). The two are found by class. A `slot` attribute on a direct child is ignored. Nothing is stored: the assignment is derived from the DOM each time. `assign()` slots only the host's own children, so a custom row needs its `<daw-track>` directly inside the editor (`_hasCustomRow` keeps the strip and warns once otherwise; no warning for an element no longer inside the editor, removed or moved out in the task of a render).
 - **`<daw-track>` has a shadow root** — one `<slot name="controls">`, nothing else, so a `<daw-track>`'s other content is not drawn. Its `slotchange` (bubbles, not composed: it never leaves the track's shadow root) calls `linkHostOf(this)?._controlsContentChanged()`, which requests a render; the editor reads `hasControlsContent(trackEl)` at render. A row is custom only while `_trackLinkState(id) === 'live'` (`_hasCustomRow`). The row CSS `.controls-row ::slotted(daw-track) { display: block; height: 100%; container-type: size }` makes the track the size container (a container inside the shadow tree does not match a page `@container` rule in WebKit: run by hand in WebKit 27.2, not in the test suite); not a `:host` rule on `<daw-track>`, which would make every track in the trailing slot a flex item of the editor.
@@ -165,7 +166,8 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 - `--daw-background` (default: `#1a1a2e`)
 - `--daw-track-background` (default: `#16213e`)
 - `--daw-ruler-color` / `--daw-ruler-background`; `--daw-ruler-minor-tick-color` (default: the ruler colour at 60 % opacity) and `--daw-ruler-minor-label-color` (default: the ruler colour at 75 %) for the minor ticks and labels
-- `--daw-grid-highlight`, `--daw-grid-major-line`, `--daw-grid-minor-line` — `<daw-grid>`'s beat stripes and lines
+- `--daw-grid-highlight`, `--daw-grid-major-line`, `--daw-grid-minor-line` — `<daw-grid>`'s beat stripes and lines (drawn with `<daw-editor grid>`)
+- `--daw-grid-selected-row-background` (default `rgba(99, 199, 95, 0.08)`, in the rule's `var()` fallback) — a selected (or reorder-dragged) row while the grid is drawn; `transparent` leaves the clips' tint only
 - `--daw-controls-background` / `--daw-controls-text`
 - `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`
 - `--daw-placeholder-clip-opacity` (default `0.5`) — the body of a clip whose audio is still loading (`.placeholder-body`, below the header, which keeps full opacity), drawn where its length is known (a box tinted with `--daw-wave-color`, its `.dat` peaks when they came); `--daw-clip-failed-color` (default `#e06c75`) — the dashed outline and tint of a clip whose audio failed

@@ -1,6 +1,6 @@
 ---
 sidebar_position: 12
-description: 'Display bar and beat markers, configure BPM and time signatures, and snap clips to a musical grid'
+description: 'Display bar and beat markers and a timeline grid, configure BPM and time signatures, and snap clips to a musical grid'
 ---
 
 # Beats & Bars
@@ -22,9 +22,45 @@ import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 </WebAudioProvider>;
 ```
 
-`<WaveformEditor />` is `<Waveform />` with clip headers and fade curves; both draw the timescale. When `BeatsAndBarsProvider` is present, the timescale automatically switches from temporal (minutes:seconds) to bar and beat markers.
+`<WaveformEditor />` is `<Waveform />` with clip headers and fade curves; both draw the timescale, and neither draws the [timeline grid](#the-timeline-grid). When `BeatsAndBarsProvider` is present, the timescale automatically switches from temporal (minutes:seconds) to bar and beat markers.
 
 The beats timescale adapts its ticks to the zoom: subdivisions down to 1/32 of a beat when zoomed in, beats, then a tick every few bars when zoomed out, restarting at every bar line. Bars are labelled with their number (thinned when zoomed out so labels never overlap), and beats with `bar.beat` (`2.3`) from 48 pixels a beat, where the label fits. Only the visible part of the timescale is computed and drawn.
+
+## The Timeline Grid
+
+`<WaveformGrid />` inside `<WaveformTracks>` draws a grid under the track rows. Under a `BeatsAndBarsProvider` in beats mode it draws a line at every tick of the beats ruler (bar lines in the major colour, beats and subdivisions in the minor one) and a stripe on every other beat, counted from the first beat of the timeline, where a beat is 12 pixels or more and under 512. The lines fall on the ruler's ticks: both are computed from the same tempo, meter and zoom. No ready-made composition draws it, so write the view out:
+
+```tsx
+import {
+  WebAudioProvider,
+  WaveformRoot,
+  WaveformTimescale,
+  WaveformTrackControls,
+  WaveformTracks,
+  WaveformClipHeaders,
+  WaveformGrid,
+  WaveformSelection,
+  WaveformPlayhead,
+} from '@waveform-playlist/browser';
+import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
+
+<WebAudioProvider arrangement={arrangement}>
+  <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
+    <WaveformRoot>
+      <WaveformTimescale />
+      <WaveformTrackControls />
+      <WaveformTracks>
+        <WaveformClipHeaders />
+        <WaveformGrid />
+      </WaveformTracks>
+      <WaveformSelection />
+      <WaveformPlayhead />
+    </WaveformRoot>
+  </BeatsAndBarsProvider>
+</WebAudioProvider>;
+```
+
+The grid works in time mode too: with `scaleMode="temporal"`, or without a `BeatsAndBarsProvider`, it draws a line at every tick of the time ruler and no stripes. While the provider has no tempo (a refused `bpm` or `timeSignature`, below) it draws nothing and the rows keep their own background. While it is drawn the rows are transparent and the clips solid, so the grid shows in the gaps between clips, and the selected track's row is tinted. Its colours are theme keys ([Theming](/docs/react/guides/theming#the-timeline-grid)), and [Composing the View](/docs/react/guides/composing-the-view#the-parts) has the rest of what it does. `<daw-editor grid>` draws the same grid in the web components.
 
 ## Provider Props
 
@@ -159,6 +195,6 @@ The `SmartScale` component (used internally by `Waveform`) checks for `BeatsAndB
 
 ## See Also
 
-- [Beats & Bars Example](/examples/beats-and-bars) — Interactive demo with BPM, time signature, and snap controls
+- [Beats & Bars Example](/examples/beats-and-bars) — Interactive demo with BPM, time signature, snap and grid controls
 - [Loading Audio](/docs/react/guides/loading-audio) — Placeholders while audio loads, pre-computed peaks
 - [Track Management](/docs/react/guides/track-management) — Drag and trim clips

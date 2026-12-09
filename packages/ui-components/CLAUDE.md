@@ -66,7 +66,7 @@ The theme stays on the providers: it is not an option of one view, the controls 
 
 **Theme Properties:** `selectedWaveOutlineColor`, `selectedTrackControlsBackground`, `selectedClipHeaderBackgroundColor`
 
-**Pattern:** `isSelected` prop flows: Waveform → Track → Clip → ClipHeader and SmartChannel. Selection shown via background colors, no borders.
+**Pattern:** `isSelected` prop flows: Waveform → Track → Clip → ClipHeader and SmartChannel. Selection shown via background colors, no borders. `Track`'s optional `selectedBackgroundColor` replaces `theme.selectedTrackBackground` for a selected row (browser passes `gridSelectedTrackBackground` while the grid is drawn); `Clip`'s optional `backgroundColor` fills the whole clip box (browser sets it while the grid is drawn, so clips stay solid over the lines).
 
 ## SpectrogramChannel Hook Stability
 
@@ -213,7 +213,7 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 - **Virtual Scrolling Chunk Offsets** (spectrogram package, `SpectrogramProvider`) - Its canvas registry may contain non-consecutive chunks (e.g., chunks 50-55). Use `extractChunkNumber(canvasId)` (`spectrogram-helpers.ts`) to get the real chunk index — never compute offsets by summing widths from array index 0.
 - **Multi-Channel Rendering Fairness** (spectrogram package, `SpectrogramProvider`) - Render visible chunks for ALL channels before background batches. Sequential per-channel rendering causes channel starvation when generation aborts interrupt background work.
 
-## Timescale (Time and Beats Rulers)
+## Timescale and Grid (Time and Beats Rulers)
 
 **Architecture:** `TimeScale` is a tick renderer per chunk: `widthX`, `chunkTicks(chunkIndex)` (the `RulerTick`s, `{ pixel, type }`, of one 1000 px chunk) and `renderChunkLabels(chunkIndex)`. It draws each tick from the bottom at the height of its tier (major full, minor a quarter, minorMinor an eighth): major ticks in `timeColor`, the others in `timeMinorTickColor`, else `timeColor` at 60 % opacity; in forced colours (`useForcedColors`, followed while it changes) every tier in `CanvasText`, solid, since the browser forces the colours of elements but not what a canvas draws. The whole timescale, labels included, is `aria-hidden`. `SmartScale` is the presentation layer: it builds `chunkTicks` from core's rulers and the labels (`RulerLabel`, or the app's `renderTick`).
 
@@ -223,6 +223,8 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 - **Beats & bars:** `computeMusicalTicks` with PPQN 192 (the transport's) and one meter entry, and a `pixelOf` that puts a tick at the pixel a clip starting at it is drawn at (`Math.floor(ticksToSamples(tick) / samplesPerPixel)`).
 
 **Label spacing:** core thins the labels by their width, a character width times the label's length; `SmartScale` passes 0.625 × the label font (0.75rem) at the root font size, followed by `useRootFontSize` (core's `observeRootFontSize` in `useSyncExternalStore`; 16 px on the server and in the hydrating render), or its `labelCharWidth` prop. Labels sit 2 px right of their tick at the top, a major label bold, minor labels in `timeMinorLabelColor`, else `timeColor` at 75 % opacity.
+
+**The grid (`SmartGrid`):** the timeline grid browser's `<WaveformGrid />` draws under the rows. Props `durationMs` (as `SmartScale`'s, so the ticks get the ruler's width), `width` (the drawn width, never wider) and `height`. Its ticks come from the hook `SmartScale` uses, `hooks/useRulerChunkTicks.ts` (`useRulerChunkTicks`, and `useBeatStripes` for core's `beatStripeRanges` with the same `pixelOf`): one computation, so the lines fall on the ruler's ticks; the label width only spaces labels and moves no tick, so the grid passes the default one and does not depend on `<WaveformTimescale labelCharWidth>`. A line at every tick, 1 CSS pixel (major in `gridMajorLineColor`, the others in `gridMinorLineColor`), and in beats mode with a tempo a stripe on every other beat where a beat is 12 px or more and under 512 px (`gridHighlightColor`). Each key falls back to `defaultTheme`'s value when the theme lacks it (all four keys are optional in `WaveformTheme`). Forced colours: `FORCED_SYSTEM_COLORS.gridLine`, minor lines dashed with `FORCED_GRID_MINOR_DASH`, no stripes. The box is `aria-hidden` and `pointer-events: none`. Draw-version stamped as `TimeScale` (ticks and stripes identity, width, height, ratio, colours, forced colours). Where it is drawn and what it does to the rows is browser's (`packages/browser/notes/view-parts.md`); ui-components gives `Track` `selectedBackgroundColor` and `Clip` `backgroundColor` for it.
 
 **Why integer PPQN math:** Millisecond-based modular arithmetic (`counter % marker === 0`) breaks with non-integer beat durations (e.g., 119 BPM = 504.20ms/beat — modulo never hits 0). Integer tick space avoids this entirely.
 
