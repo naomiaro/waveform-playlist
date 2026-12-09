@@ -923,6 +923,9 @@ isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip;  // True for 
 // is at or past CLIP_TIME_LIMIT_SECONDS). Null for a start that is not usable or is at or past the limit.
 interface LoadingClipSpan { start: number; end: number | null }
 loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null;
+// The seconds pre-computed peaks cover: undefined without peaks, for a sample_rate that is not a finite
+// number above 0, or a duration that is not a finite number of 0 or more.
+waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
 
 // Punch-in replace over a track that can hold loading clips (rangeStart, rangeEnd in seconds).
 // Keeps the order of the list. A loading clip's tail left with less than a grid unit of its peaks after its

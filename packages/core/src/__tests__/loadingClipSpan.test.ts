@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { loadingClipSpan } from '../loadingClipSpan';
+import { loadingClipSpan, waveformDataSeconds } from '../loadingClipSpan';
 import { clipTimeUnits } from '../clipTime';
 import type { LoadingClip, WaveformDataObject } from '../types/clip';
 
@@ -10,6 +10,32 @@ function peaks(durationSeconds: number, sampleRate = 44100): WaveformDataObject 
 function loading(fields: Partial<LoadingClip>): LoadingClip {
   return { id: 'x', src: 'x.mp3', ...fields };
 }
+
+describe('waveformDataSeconds', () => {
+  const peaks = (sample_rate: number, duration: number) =>
+    ({ sample_rate, duration }) as unknown as WaveformDataObject;
+
+  it('is the duration of peaks with a usable rate and length', () => {
+    expect(waveformDataSeconds(peaks(48000, 2.5))).toBe(2.5);
+    expect(waveformDataSeconds(peaks(48000, 0))).toBe(0);
+  });
+
+  it.each([
+    [0, 2],
+    [-48000, 2],
+    [Number.NaN, 2],
+    [Infinity, 2],
+    [48000, -1],
+    [48000, Number.NaN],
+    [48000, Infinity],
+  ])('is undefined for a rate of %s and a duration of %s', (rate, duration) => {
+    expect(waveformDataSeconds(peaks(rate, duration))).toBeUndefined();
+  });
+
+  it('is undefined without peaks', () => {
+    expect(waveformDataSeconds(undefined)).toBeUndefined();
+  });
+});
 
 describe('loadingClipSpan', () => {
   it('a start at or past 2^22 s is not usable, and an end there is unknown (#1066)', () => {

@@ -10,6 +10,7 @@ import {
   DEFAULT_WAVE_HEIGHT,
   shownValue,
   DEFAULT_SAMPLES_PER_PIXEL,
+  isPositiveFinite,
 } from '@waveform-playlist/core';
 import { canvasPixels } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
@@ -44,7 +45,7 @@ export class DawSpectrogramElement extends LitElement {
     return this._samplesPerPixel;
   }
   set samplesPerPixel(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
+    if (!isPositiveFinite(value)) {
       console.warn(
         '[dawcore] daw-spectrogram samplesPerPixel ' + shownValue(value) + ' is invalid — ignored'
       );
@@ -61,7 +62,7 @@ export class DawSpectrogramElement extends LitElement {
     return this._sampleRate;
   }
   set sampleRate(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
+    if (!isPositiveFinite(value)) {
       console.warn(
         '[dawcore] daw-spectrogram sampleRate ' + shownValue(value) + ' is invalid — ignored'
       );

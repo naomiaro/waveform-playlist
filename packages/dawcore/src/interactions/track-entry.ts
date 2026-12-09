@@ -12,6 +12,7 @@ import {
   createClipFromSeconds,
   createTrack,
   isDecidedPanLaw,
+  isPositiveFinite,
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
@@ -35,8 +36,7 @@ export function validMidiNotes(notes: MidiNoteData[]): MidiNoteData[] {
     const ok =
       Number.isFinite(n.time) &&
       n.time >= 0 &&
-      Number.isFinite(n.duration) &&
-      n.duration > 0 &&
+      isPositiveFinite(n.duration) &&
       Number.isInteger(n.midi) &&
       n.midi >= 0 &&
       n.midi <= 127 &&

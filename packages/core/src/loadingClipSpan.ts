@@ -25,14 +25,16 @@ function isTime(value: number | null | undefined): boolean {
   return value == null || (Number.isFinite(value) && value >= 0);
 }
 
-/** The length in seconds the peaks cover, or undefined when they are missing or not usable. */
-function peaksSeconds(data: WaveformDataObject | undefined): number | undefined {
+/**
+ * The length in seconds pre-computed peaks cover, or `undefined` when they are
+ * missing or cannot be used: a sample rate that is not a finite number above 0,
+ * or a duration that is not a finite number of 0 or more. Both editors decide
+ * with it whether a clip's `waveformData` can be drawn before its audio loads.
+ */
+export function waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined {
   if (!data) return undefined;
   const ok =
-    Number.isFinite(data.sample_rate) &&
-    data.sample_rate > 0 &&
-    Number.isFinite(data.duration) &&
-    data.duration >= 0;
+    isPositiveFinite(data.sample_rate) && Number.isFinite(data.duration) && data.duration >= 0;
   return ok ? data.duration : undefined;
 }
 
@@ -59,7 +61,7 @@ export function loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null {
   const offsetUnits = clipTimeUnits(offset);
   if (duration !== undefined && !isPositiveFinite(duration)) return unknown;
 
-  const fileSeconds = peaksSeconds(clip.waveformData);
+  const fileSeconds = waveformDataSeconds(clip.waveformData);
   const rest = fileSeconds === undefined ? undefined : fileSeconds - offset;
   const seconds =
     duration === undefined ? rest : rest === undefined ? duration : Math.min(duration, rest);

@@ -10,7 +10,12 @@
  * length, or when a time is not a usable number. Its sample positions and
  * `sampleRate` are at `contextSampleRate`, whatever the rate of the peaks.
  */
-import { clipSourceSamples, clipTimelineSamples, loadingClipSpan } from '@waveform-playlist/core';
+import {
+  clipSourceSamples,
+  clipTimelineSamples,
+  loadingClipSpan,
+  waveformDataSeconds,
+} from '@waveform-playlist/core';
 import type { LoadingClip } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
@@ -43,12 +48,7 @@ function sameOptions(a: PlaceholderPeaksOptions, b: PlaceholderPeaksOptions): bo
 function usableWaveformData(clip: LoadingClip): WaveformData | undefined {
   const data = clip.waveformData as WaveformData | undefined;
   if (!data) return undefined;
-  const ok =
-    Number.isFinite(data.sample_rate) &&
-    data.sample_rate > 0 &&
-    Number.isFinite(data.duration) &&
-    data.duration >= 0;
-  return ok ? data : undefined;
+  return waveformDataSeconds(data) === undefined ? undefined : data;
 }
 
 function build(

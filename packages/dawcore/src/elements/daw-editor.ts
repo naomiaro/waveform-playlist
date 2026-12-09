@@ -60,6 +60,7 @@ import {
   type NumberRule,
   POSITIVE_RULE,
   WHOLE_PIXELS_RULE,
+  isPositiveFinite,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -360,7 +361,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * render at the coarser scale: half/quarter width, misaligned against the
    * ruler and playhead. */
   _raiseZoomFloor(scale: number): void {
-    if (!Number.isFinite(scale) || scale <= 0) return;
+    if (!isPositiveFinite(scale)) return;
     if (scale > this._minSamplesPerPixel) {
       this._minSamplesPerPixel = scale;
     }

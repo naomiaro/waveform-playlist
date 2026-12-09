@@ -4,6 +4,8 @@
  * bounded by the visible range, never by the total width.
  */
 
+import { isPositiveFinite } from './positiveFinite';
+
 /** How many container widths the visible range is widened by on each side. */
 export const VIEWPORT_OVERSCAN = 1.5;
 
@@ -78,13 +80,11 @@ export function visibleChunkRange(
   originX = 0
 ): { first: number; last: number } | null {
   if (
-    !Number.isFinite(totalWidth) ||
-    !Number.isFinite(chunkWidth) ||
+    !isPositiveFinite(totalWidth) ||
+    !isPositiveFinite(chunkWidth) ||
     !Number.isFinite(visibleStart) ||
     !Number.isFinite(visibleEnd) ||
-    !Number.isFinite(originX) ||
-    !(totalWidth > 0) ||
-    !(chunkWidth > 0)
+    !Number.isFinite(originX)
   ) {
     return null;
   }

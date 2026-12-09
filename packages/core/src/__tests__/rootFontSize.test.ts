@@ -58,6 +58,14 @@ describe('rootFontSizePx', () => {
     document.documentElement.style.fontSize = '';
     expect(rootFontSizePx()).toBe(16);
   });
+
+  it.each(['Infinity', '0px', '-4px', 'NaN'])('is 16 for a computed size of %s', (fontSize) => {
+    const spy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockReturnValue({ fontSize } as CSSStyleDeclaration);
+    expect(rootFontSizePx()).toBe(16);
+    spy.mockRestore();
+  });
 });
 
 describe('observeRootFontSize', () => {
