@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The built-in themes meet WCAG 2.2 AA for the pairs #1110 found under it:
+// The built-in themes meet WCAG 2.2 AA for the pairs of colours they draw:
 // text at 4.5:1 (1.4.3 Contrast (Minimum)), a slider thumb at 3:1 against
 // what is next to it (1.4.11 Non-text Contrast). Each pair is the colour a
 // component draws and the colour it is drawn on.
