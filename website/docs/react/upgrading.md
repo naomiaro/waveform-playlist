@@ -686,7 +686,7 @@ extractPeaksFromBuffer(source, 1000);
 
 **Packages:** `@waveform-playlist/browser` (`<Waveform />`, `<WaveformEditor />` and `<WaveformTracks>` under `WebAudioProvider`).
 
-A view with no track drew no tracks area: `<WaveformTracks>` was 0 px tall until the first track arrived. It is now `emptyTracksHeight` pixels tall while there is no track (200 by default, core's `DEFAULT_EMPTY_TRACKS_HEIGHT`), as `<daw-editor>`'s scroll area keeps a `min-height` of 200 px, whether or not the view draws the new timeline grid (`<WaveformGrid />` covers that area when it is there). A page that sized or positioned something below an empty view, or a screenshot of one, sees the view 200 px taller. The tracks area also carries a new attribute, `data-waveform-tracks`. The MediaElement view always has its one row and does not change.
+A view with no track drew no tracks area: `<WaveformTracks>` was 0 px tall until the first track arrived. It is now `emptyTracksHeight` pixels tall while there is no track (200 by default, core's `DEFAULT_EMPTY_TRACKS_HEIGHT`), as `<daw-editor>`'s scroll area keeps a `min-height` of 200 px, whether or not the view draws the new timeline grid (`<WaveformGrid />` covers that area when it is there). A page that sized or positioned something below an empty view, or a screenshot of one, sees the view 200 px taller. The tracks area also carries a new attribute, `data-waveform-tracks` (and the grid's box, when the view draws `<WaveformGrid />`, `data-waveform-grid`). The MediaElement view always has its one row and does not change.
 
 **Find:**
 

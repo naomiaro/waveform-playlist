@@ -3585,11 +3585,14 @@ interface WaveformTracksProps {
 // WaveformGrid: the timeline grid under the rows (no ready-made composition has it; <daw-editor grid>
 // is the same grid). A 1 px line at every tick of the ruler the view draws: the time ruler, or under a
 // BeatsAndBarsProvider in beats mode the beats ruler, with a stripe on every other beat where a beat is
-// 12 px or more and under 512 px. Drawn when core's isGridDrawn({ scaleMode, hasTempo }) holds (time
-// mode always; beats mode with a tempo); nothing under MediaElementProvider (development warning).
+// 12 px or more and under 512 px. Drawn when core's isGridDrawn({ requested, scaleMode, hasTempo }) holds
+// (the part is there; time mode always, beats mode with a tempo); nothing under MediaElementProvider
+// (development warning).
 // While drawn: rows transparent, clips solid (each keeps its row's colour without the grid), a selected
 // row in theme.gridSelectedTrackBackground. As wide as the timeline, as tall as the rows (no track:
-// emptyTracksHeight). aria-hidden, no pointer events. Forced colours: GrayText lines, minor dashed, no stripes.
+// emptyTracksHeight). Its box carries data-waveform-grid (the first child of the tracks area,
+// data-waveform-tracks); lines and stripes are elements in it, for the visible part only. aria-hidden,
+// no pointer events. Forced colours: GrayText lines, minor dashed, no stripes.
 // A clip header shows the clip's name, else its track's name, else the untitled word
 // (<WaveformViewOptions untitledTrack>, default 'Untitled'), as <daw-editor clip-headers> does.
 
@@ -4193,7 +4196,7 @@ interface SmartGridProps {
   readonly durationMs: number;
   /** Width of the timeline in pixels: the grid is this wide, never wider. */
   readonly width: number;
-  /** Height of the grid in pixels. */
+  /** Height of the grid's box in pixels. */
   readonly height: number;
 }
 
@@ -4209,7 +4212,7 @@ interface WaveformTheme {
 }
 ```
 
-Lines are 1 CSS pixel. Stripes only in beats mode with a tempo, every other beat, where a beat is 12 px or more and under 512 px. In forced colours: `FORCED_SYSTEM_COLORS.gridLine`, the minor lines dashed with `FORCED_GRID_MINOR_DASH`, no stripes. The box is `aria-hidden`, `pointer-events: none`. A label character counts as 0.625 × the labels' font size, at the page's root font size, followed when only the text size changes (16 px in a server render and the render that hydrates it).
+Each line is an element 1 CSS pixel wide (a 0-wide element with a 1 px left border) at its tick's pixel, as tall as the box; each stripe an element under the lines. Only the visible 1000 px chunks are rendered, and a chunk is rebuilt only when its ticks change (a scroll or a root font-size change rebuilds none). Stripes only in beats mode with a tempo, every other beat, where a beat is 12 px or more and under 512 px. In forced colours (a stylesheet rule; the box opts out of forcing): `FORCED_SYSTEM_COLORS.gridLine`, the major lines solid and the others dashed, no stripes. The box carries `data-waveform-grid`, is `aria-hidden` and `pointer-events: none`.
 
 ---
 
@@ -4485,7 +4488,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly waveform: 'CanvasText'; // the bars, solid; a selected track's too; the played part is not shaded
   readonly pianoRollNote: 'CanvasText'; // the notes, solid (no velocity)
   readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats
-  readonly gridLine: 'GrayText'; // the grid, both modes (<daw-grid>, SmartGrid): major lines solid, the others dashed (FORCED_GRID_MINOR_DASH), no stripes
+  readonly gridLine: 'GrayText'; // the grid, both modes (<daw-grid>, SmartGrid): major lines solid, the others dashed, no stripes
   readonly fade: 'GrayText'; // React's FadeOverlay: a see-through fill and a solid 1 px line along the curve
   readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)
   readonly selection: 'Highlight'; // a see-through fill with solid 2 px edges
@@ -4494,8 +4497,6 @@ const FORCED_SYSTEM_COLORS: {
   readonly sliderThumb: 'CanvasText'; // its thumb, ringed 2 px with Canvas (CanvasText against GrayText can be under 3:1)
   readonly focusRing: 'Highlight'; // the outline of a focused annotation box or list row (#723)
 };
-/** Frozen. The dash of the grid's minor lines in forced colours: 3 px on, 3 px off. */
-const FORCED_GRID_MINOR_DASH: readonly number[]; // [3, 3]
 
 // Track control texts (trackControlText.ts): the English texts of a track's
 // controls, the same in both editors. React's pieces take them as defaults of
@@ -4915,9 +4916,14 @@ interface BeatStripeRange {
  * 0, `ppqn` is one `isValidPpqn` refuses, or a bound is not a finite number.
  */
 function beatStripeRanges(params: BeatStripeRangeParams): BeatStripeRange[];
-/** Whether the grid, when asked for, has anything to draw: `'temporal'` always,
- *  `'beats'` with a tempo. Rows are transparent and a selected row tinted only while true. */
-function isGridDrawn(state: { scaleMode: 'temporal' | 'beats'; hasTempo: boolean }): boolean;
+/** Whether the grid is drawn: it is asked for (`requested`, the editor's grid option) and the
+ *  ruler has ticks to follow (`'temporal'` always, `'beats'` with a tempo). Rows are transparent
+ *  and a selected row tinted only while true. */
+function isGridDrawn(state: {
+  requested: boolean;
+  scaleMode: 'temporal' | 'beats';
+  hasTempo: boolean;
+}): boolean;
 
 // Snaps (both editors snap with these: the React editor's clip moves and trims through
 // useSnapFunction, every dawcore snap site through snapTickLine, snapTick and snapSample)

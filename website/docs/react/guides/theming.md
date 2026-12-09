@@ -576,7 +576,7 @@ For scrolling playlists, prefer solid colors instead.
 
 ## Forced Colors (High Contrast)
 
-When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI, timescale and grid canvases, the playhead, the selection, the loop region and the fades in system colours of its own, and these theme keys are not read:
+When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI and timescale canvases, the grid's lines, the playhead, the selection, the loop region and the fades in system colours of its own, and these theme keys are not read:
 
 | Part            | In forced colours                                                                                                                                                   | Theme keys not read                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
