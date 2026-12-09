@@ -365,6 +365,7 @@ interface WaveformTheme {
   fadeOverlayColor: string;
 
   // UI component colors
+  /** The playlist's background, and the text of an unpressed track-control button (Mute, Solo) on hover, drawn on `textColor`: keep it opaque. */
   backgroundColor: string;
   surfaceColor: string;
   borderColor: string;

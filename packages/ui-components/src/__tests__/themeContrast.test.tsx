@@ -56,6 +56,10 @@ describe.each(THEMES)('the %s theme', (_name, theme) => {
     expect(contrast(theme.buttonText, theme.buttonHoverBackground)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('the hover text of an unpressed track-control button (backgroundColor on textColor) is 4.5:1', () => {
+    expect(contrast(theme.backgroundColor, theme.textColor)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('an input placeholder is 4.5:1 on the input', () => {
     expect(contrast(theme.inputPlaceholder, theme.inputBackground)).toBeGreaterThanOrEqual(4.5);
   });
@@ -103,9 +107,11 @@ describe('colours written outside the theme', () => {
       expect(contrast(fill, theme.surfaceColor)).toBeGreaterThanOrEqual(3);
     }
   );
+});
 
+describe('components draw the theme keys the pairs above check', () => {
   it.each(THEMES)(
-    "an unpressed Mute or Solo button (TrackControls' outline variant) has text at 4.5:1 on its hover fill (%s theme)",
+    "an unpressed Mute or Solo button (TrackControls' outline variant) draws its hover text in backgroundColor on textColor (%s theme)",
     (_name, theme) => {
       const { getByRole } = render(
         <ThemeProvider theme={theme}>
@@ -129,12 +135,11 @@ describe('colours written outside the theme', () => {
       expect(rule).toBeDefined();
       const text = rule!.match(/(?:^|;)color:([^;]*)/)?.[1].trim();
       const fill = rule!.match(/background-color:([^;]*)/)?.[1].trim();
+      expect([text, fill]).toEqual([theme.backgroundColor, theme.textColor]);
       expect(contrast(text!, fill!)).toBeGreaterThanOrEqual(4.5);
     }
   );
-});
 
-describe('components draw the theme keys the pairs above check', () => {
   /**
    * The `background-image` styled-components wrote for a BaseSelect rendered
    * with `theme` (none: no provider), outside the forced-colours rule. Read
