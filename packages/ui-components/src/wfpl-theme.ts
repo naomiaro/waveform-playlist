@@ -290,7 +290,7 @@ export const darkTheme: WaveformTheme = {
   gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
-  gridSelectedTrackBackground: 'rgba(255, 255, 255, 0.16)',
+  gridSelectedTrackBackground: 'rgba(255, 255, 255, 0.40)',
   timeColor: '#d8c0a8', // Warm amber for timescale text
   timescaleBackgroundColor: '#1a1612', // Dark warm brown background
   playheadColor: '#3a8838', // Darker Ampelmännchen green playhead

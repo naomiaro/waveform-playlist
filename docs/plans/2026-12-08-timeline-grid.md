@@ -185,7 +185,7 @@ it.each([
 
 - Produces: in `WaveformTheme`, optional `gridMajorLineColor?: string`, `gridMinorLineColor?: string`, `gridHighlightColor?: string`, `gridSelectedTrackBackground?: string`, each with a one-line doc comment (what it colours; `transparent` turns the stripes / the tint off). Starting values (tune in Task 7's screenshot check):
   - `defaultTheme` (white behind the grid): major `rgba(0, 0, 0, 0.14)`, minor `rgba(0, 0, 0, 0.07)`, highlight `rgba(0, 0, 0, 0.03)`, selected `rgba(0, 112, 224, 0.08)`.
-  - `darkTheme` (amber `#c49a6c` behind the grid): major `rgba(0, 0, 0, 0.24)`, minor `rgba(0, 0, 0, 0.12)`, highlight `rgba(0, 0, 0, 0.05)`, selected `rgba(255, 255, 255, 0.16)`.
+  - `darkTheme` (amber `#c49a6c` behind the grid): major `rgba(0, 0, 0, 0.24)`, minor `rgba(0, 0, 0, 0.12)`, highlight `rgba(0, 0, 0, 0.05)`, selected `rgba(255, 255, 255, 0.40)`.
 - Produces: `TrackProps.selectedBackgroundColor?: string`: when given, a selected track's background is it instead of `theme.selectedTrackBackground`.
 
 - [ ] **Step 1: Write the failing test** — render `<Track isSelected selectedBackgroundColor="rgba(1, 2, 3, 0.5)" backgroundColor="transparent">` under the default theme: the channel container's computed background is `rgba(1, 2, 3, 0.5)`; without the prop it is `selectedTrackBackground` (today's behaviour); not selected with the prop: `transparent`. And: `defaultTheme` and `darkTheme` each define all four keys as non-empty strings.

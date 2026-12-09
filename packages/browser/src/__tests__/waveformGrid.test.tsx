@@ -44,6 +44,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
 import { BeatsAndBarsProvider, defaultTheme } from '@waveform-playlist/ui-components';
 import { TestProvider } from './helpers/arrangementProvider';
 import { resetPartWarnings } from '../components/partWarnings';
+import type { WaveformRecordingState } from '../components/visualizationLayout';
 import {
   SpectrogramIntegrationContext,
   type SpectrogramIntegration,
@@ -55,6 +56,7 @@ import {
   Waveform,
   WaveformEditor,
   WaveformGrid,
+  WaveformRecordingPreview,
   WaveformRoot,
   WaveformTracks,
   WaveformViewOptions,
@@ -405,6 +407,44 @@ describe('<WaveformGrid />', () => {
     expect(rowBackground('t2')).toBe(tint);
     expect(clipBackground('t1')).toBe(clip);
     expect(clipBackground('t2')).toBe(selectedClip);
+  });
+
+  it("the live take's clip box is solid over the grid, and unset without it", async () => {
+    // One snapshot object: a new one per call would re-render without end.
+    const snapshot = { duration: 2, peaks: [new Int16Array(2000).fill(100)] };
+    const recording: WaveformRecordingState = {
+      isRecording: true,
+      trackId: 't1',
+      startSample: 0,
+      progress: {
+        subscribe: () => () => {},
+        getSnapshot: () => snapshot,
+      } as unknown as WaveformRecordingState['progress'],
+      bits: 16,
+    };
+    /** The take is drawn after the track's own clip: the row's last clip box. */
+    const takeBackground = () => {
+      const boxes = document.querySelectorAll(
+        '[data-track-row][data-track-id="t1"] [data-clip-container]'
+      );
+      expect(boxes).toHaveLength(2);
+      return getComputedStyle(boxes[1] as HTMLElement).backgroundColor;
+    };
+    const view = (withGrid: boolean) => () => (
+      <WaveformRoot>
+        <WaveformTracks>
+          {withGrid ? <WaveformGrid /> : null}
+          <WaveformRecordingPreview recordingState={recording} />
+        </WaveformTracks>
+      </WaveformRoot>
+    );
+    await mountMultitrack(view(true));
+    expect(rowBackground('t1')).toBe(TRANSPARENT);
+    expect(takeBackground()).toBe(computed(String(defaultTheme.waveOutlineColor)));
+    cleanup();
+
+    await mountMultitrack(view(false));
+    expect(takeBackground()).toBe(TRANSPARENT);
   });
 
   it('switching scaleMode redraws the grid and keeps the rows transparent', async () => {
