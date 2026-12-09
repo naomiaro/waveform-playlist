@@ -119,7 +119,10 @@ The table has one row per line below. A line that does not apply says why.
   `CanvasText`. Inside such an opt-out block, restate every state the base
   rule styles. `:focus` colours the border: a plain declaration in the block
   loses to the base `:focus` rule's higher specificity, and with
-  `forced-color-adjust: none` the theme's colour then shows. `:disabled` dims
+  `forced-color-adjust: none` the theme's colour then shows. The same for a
+  variant class: a forced `.line` rule loses to the base `.line.major` rule,
+  so the forced block restates each variant (`.line.major` with its own
+  `border-left`). `:disabled` dims
   with `opacity`, where forced colours want `GrayText` at full opacity. Check each state
   under `emulateMedia({ forcedColors: 'active' })` (`e2e/forced-colors.spec.ts`,
   "Forced colours: React select").
@@ -190,7 +193,12 @@ The table has one row per line below. A line that does not apply says why.
   shows `⌘`, which axe puts under review. It does not find a faint or
   missing focus ring, state shown by colour alone, drag without an
   alternative, missing announcements, focus lost after a removal, or ten
-  controls with one name. Automated tools find about 30% of issues (GDS
+  controls with one name. A known entry that stops reporting after a change
+  to the page's content is not a fix: axe skips `scrollable-region-focusable`
+  for a scroll area that holds only empty elements, so an empty editor whose
+  scroll area gained decorative elements (the timeline grid's lines) passes
+  while nothing in it is focusable yet. Take the page out of the entry and
+  write in the issue that the defect is still there. Automated tools find about 30% of issues (GDS
   study, cited in GOV.UK's accessibility strategy): a clean axe run is never
   the whole table.
 - **Not available to an agent**: speech output, voice control, Windows High
