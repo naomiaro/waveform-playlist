@@ -705,12 +705,12 @@ npm install @dawcore/components@next @waveform-playlist/core@next
 
 ### A loading clip dims its body only
 
-A clip whose audio is still loading dims its body (the box and its `.dat` peaks, `.placeholder-body` in the editor's shadow root) by `--daw-placeholder-clip-opacity` (0.5 by default). Its header keeps full opacity: before, the whole clip was dimmed, header included, and its name fell under the 4.5:1 that WCAG 1.4.3 asks for text. The property's value means the same; only the part it applies to changed. A clip whose audio failed is drawn as before.
+A clip whose audio is still loading dims its body (the box and its `.dat` peaks, `.placeholder-body` in the editor's shadow root) by `--daw-placeholder-clip-opacity` (0.5 by default). Its header keeps full opacity: before, the whole clip was dimmed, header included, and its name fell under the 4.5:1 that WCAG 1.4.3 asks for text. The property's value means the same; only the part it applies to changed. The box's `--daw-wave-color` tint starts below the header too: the header of a loading clip sits on the track background, as a loaded clip's does. A clip whose audio failed is drawn as before.
 
 **Find:** tests or screenshots that read the opacity of a loading clip:
 
 ```bash
-grep -rn "placeholder" .
+grep -rnE "clip-container\.placeholder|placeholder-clip-opacity" --exclude-dir=node_modules .
 ```
 
 **Replace with:** read the opacity on `.clip-container.placeholder > .placeholder-body`, not on the container.

@@ -545,11 +545,17 @@ A `Clip` drawn with `isPlaceholder` (a clip whose audio is still loading) dims i
 grep -rnE "data-clip-placeholder|placeholderClipOpacity" src
 ```
 
-**Replace with:** the body is the container's second child (after the header); a test reads its opacity there, and CSS that dimmed the whole container on purpose sets it again:
+**Replace with:** the body is the container's last child (`[data-clip-placeholder='true'] > :last-child`: a placeholder has no trim handles); a test reads its opacity there. To dim the whole clip again, header included, set the opacity on the container and `placeholderClipOpacity: 1` in the theme, since the two multiply (the header's name is then under 4.5:1 again):
+
+```tsx
+<WebAudioProvider arrangement={arrangement} theme={{ placeholderClipOpacity: 1 }}>
+  <WaveformEditor />
+</WebAudioProvider>
+```
 
 ```css
 [data-clip-placeholder='true'] {
-  opacity: 0.5; /* dims the header too: under 4.5:1 for its name */
+  opacity: 0.5;
 }
 ```
 
@@ -557,13 +563,13 @@ grep -rnE "data-clip-placeholder|placeholderClipOpacity" src
 
 **Packages:** `@waveform-playlist/ui-components`, `@waveform-playlist/spectrogram` (the settings dialog's primary button, which falls back to the light `buttonBackground`).
 
-Nothing to replace in code that uses the built-in themes; what changes is on screen, in screenshots and in tests that read these colours. Each pair now meets WCAG 2.2 AA: text 4.5:1 (1.4.3), a thumb or a pressed fill 3:1 against what is next to it (1.4.11).
+Nothing to replace in code that uses the built-in themes; what changes is on screen, in screenshots and in tests that read these colours. Each pair at rest now meets WCAG 2.2 AA: text 4.5:1 (1.4.3), a thumb or a pressed fill 3:1 against what is next to it (1.4.11). The pressed Solo's hover fill is 2.4:1 on the dark theme's surface, while the pointer is on it.
 
 | Where                                                          | Before                          | Now                                         |
 | -------------------------------------------------------------- | ------------------------------- | ------------------------------------------- |
 | light `buttonBackground` (Play, Zoom, Loop, Export…)           | `#0091ff`, white text 3.2:1     | `#0070e0`, 4.8:1                            |
 | light `buttonBorder`, `buttonHoverBackground`                  | `#0081e6`                       | `#005bb5`, white text 6.6:1                 |
-| light `sliderThumbColor` (track volume and pan)                | `#daa520`, 2.0:1 on the surface | `#946800`, 3.6:1 on the track               |
+| light `sliderThumbColor` (track volume and pan, master volume) | `#daa520`, 1.6:1 on the track   | `#946800`, 3.6:1 on the track               |
 | `inputPlaceholder`, light / dark                               | `#999` 2.8:1 / `#777` 3.1:1     | `#767676` 4.5:1 / `#999` 4.8:1              |
 | pressed Solo (`TrackControls` `Button`, `info` variant), hover | `#17a2b8` 3.0:1, `#138496`      | `#128293` 4.5:1, `#0f6f7f`                  |
 | `BaseSelect` arrow                                             | `#666`, 2.4:1 on the dark input | the theme's `inputText`                     |
@@ -573,8 +579,10 @@ Nothing to replace in code that uses the built-in themes; what changes is on scr
 **Find:** themes built on the light default that kept its button colours, screenshots, and tests that look for the old values:
 
 ```bash
-grep -rniE "0091ff|0081e6|daa520|17a2b8|labelColor" src
+grep -rniE "0091ff|0081e6|daa520|17a2b8|138496|007bff|0056b3" src
 ```
+
+A `SegmentedVUMeter` given no `labelColor` takes the theme's `textColorMuted`; with no theme at all its labels are `#666`, a colour for a light page (2.9:1 on `#1e1e1e`, where `#888` was 4.7:1): on a dark page without a theme, pass `labelColor`.
 
 **Replace with:** nothing for the built-in look. To keep an old colour, set the key in your theme; check its contrast first:
 

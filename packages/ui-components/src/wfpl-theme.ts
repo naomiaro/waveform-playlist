@@ -170,9 +170,10 @@ export interface WaveformTheme {
 
   /**
    * Opacity (0 to 1) of the body of a clip whose audio is still loading
-   * (`Clip` with `isPlaceholder`); its header keeps full opacity. Optional so that a complete theme
-   * object written before the key existed still type-checks; without it, or
-   * with a value that is not a number from 0 to 1, the opacity is 0.5.
+   * (`Clip` with `isPlaceholder`); its header keeps full opacity. Optional so
+   * that a complete theme object written before the key existed still
+   * type-checks; without it, or with a value that is not a number from 0 to
+   * 1, the opacity is 0.5.
    */
   placeholderClipOpacity?: number;
 
@@ -231,7 +232,8 @@ export const defaultTheme: WaveformTheme = {
 
   // Slider colors
   sliderTrackColor: '#ddd',
-  sliderThumbColor: '#946800', // dark goldenrod: 3:1 on the track and the selected row
+  // Dark goldenrod: 3:1 on the track, the focused track and the selected row
+  sliderThumbColor: '#946800',
 
   // Annotation colors
   annotationBoxBackground: 'rgba(255, 255, 255, 0.85)',

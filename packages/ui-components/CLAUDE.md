@@ -20,7 +20,7 @@
 2. Export `WaveformTheme` interface and `defaultTheme`
 3. Extend styled-components DefaultTheme via `src/styled.d.ts`
 4. Components access theme via `props.theme.propertyName` in styled components
-5. Colours come from the theme. The low-level parts that draw one thing take their colour as a prop (`Playhead`'s and `Selection`'s `color`, `Channel`'s `waveOutlineColor` / `waveFillColor`, `LoopRegionMarkers`' `markerColor` / `regionColor`, `PianoRollChannel`'s note colours); the component that renders them reads the theme and passes the value in (`SmartChannel` for the channels, the browser package for the selection and loop region; browser draws its own playhead, `AnimatedPlayhead`, in `theme.playheadColor`, and renders no `Playhead` of this package). `SegmentedVUMeter`'s `labelColor` is the exception: the app passes it, the theme has no key for it ("SegmentedVUMeter Theming" below)
+5. Colours come from the theme. The low-level parts that draw one thing take their colour as a prop (`Playhead`'s and `Selection`'s `color`, `Channel`'s `waveOutlineColor` / `waveFillColor`, `LoopRegionMarkers`' `markerColor` / `regionColor`, `PianoRollChannel`'s note colours); the component that renders them reads the theme and passes the value in (`SmartChannel` for the channels, the browser package for the selection and loop region; browser draws its own playhead, `AnimatedPlayhead`, in `theme.playheadColor`, and renders no `Playhead` of this package). `SegmentedVUMeter`'s labels take `labelColor` when the app passes it, else the theme's `textColorMuted` ("SegmentedVUMeter Theming" below)
 
 **Type Safety:** Use `Partial<WaveformTheme>` for theme props. Single source of truth in `wfpl-theme.ts`.
 
@@ -248,7 +248,7 @@ All three draggables in `Clip.tsx` include `startSample` and `durationSamples` i
 
 ## SegmentedVUMeter Theming
 
-**Decision:** Transparent background, no padding/border-radius — consumers control container styling. `labelColor` prop (not theme) controls scale/channel label color for light/dark mode. Inactive segments use `rgba(128, 128, 128, 0.2)` to work on any background. Use transient `$props` for color, not CSS variables.
+**Decision:** Transparent background, no padding/border-radius — consumers control container styling. Scale/channel labels: the `labelColor` prop wins; without it the theme's `textColorMuted`, and `#666` with no theme (a light-page colour: no grey is 4.5:1 on both white and a dark page). Inactive segments use `rgba(128, 128, 128, 0.2)` to work on any background. Use transient `$props` for color, not CSS variables.
 
 ## PlayheadProps
 

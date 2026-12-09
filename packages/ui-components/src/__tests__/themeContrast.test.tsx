@@ -12,6 +12,7 @@ import { ThemeProvider } from 'styled-components';
 import { Button } from '../components/TrackControls/Button';
 import { SegmentedVUMeter } from '../components/SegmentedVUMeter';
 import { BaseSelect } from '../styled/BaseSelect';
+import { BaseControlButton } from '../styled/BaseControlButton';
 import { defaultTheme, darkTheme, type WaveformTheme } from '../wfpl-theme';
 
 afterEach(cleanup);
@@ -73,6 +74,7 @@ describe.each(THEMES)('the %s theme', (_name, theme) => {
       theme.surfaceColor,
       theme.backgroundColor,
       theme.selectedTrackControlsBackground,
+      theme.inputBorder, // the track while the slider has focus
     ]) {
       expect(contrast(theme.sliderThumbColor, next), next).toBeGreaterThanOrEqual(3);
     }
@@ -104,7 +106,8 @@ describe('colours written outside the theme', () => {
 });
 
 describe('components draw the theme keys the pairs above check', () => {
-  it.each(THEMES)("BaseSelect's arrow is drawn in inputText (%s theme)", (_name, theme) => {
+  /** The `background-image` of a BaseSelect rendered with `theme`. */
+  function arrowOf(theme: WaveformTheme): string {
     const { getByRole } = render(
       <ThemeProvider theme={theme}>
         <BaseSelect aria-label="Rate">
@@ -112,8 +115,23 @@ describe('components draw the theme keys the pairs above check', () => {
         </BaseSelect>
       </ThemeProvider>
     );
-    const image = getComputedStyle(getByRole('combobox', { name: 'Rate' })).backgroundImage;
-    expect(image).toContain(`fill='${encodeURIComponent(theme.inputText)}'`);
+    return getComputedStyle(getByRole('combobox', { name: 'Rate' })).backgroundImage;
+  }
+
+  it.each(THEMES)("BaseSelect's arrow is drawn in inputText (%s theme)", (_name, theme) => {
+    const image = arrowOf(theme);
+    expect(image.match(/rgb\(\d+, \d+, \d+\) 50%/g)).toEqual([
+      `${rgbOf(theme.inputText)} 50%`,
+      `${rgbOf(theme.inputText)} 50%`,
+    ]);
+    expect(image).not.toContain('url(');
+  });
+
+  it("BaseSelect's arrow follows an inputText written as a CSS variable", () => {
+    // A gradient resolves var() in the page; an SVG image could not.
+    expect(arrowOf({ ...darkTheme, inputText: 'var(--app-input-text)' })).toContain(
+      'var(--app-input-text) 50%'
+    );
   });
 
   it.each(THEMES)(
@@ -129,6 +147,32 @@ describe('components draw the theme keys the pairs above check', () => {
       );
     }
   );
+
+  it("SegmentedVUMeter's labels follow a theme's own textColorMuted", () => {
+    const { getByText } = render(
+      <ThemeProvider theme={{ ...defaultTheme, textColorMuted: '#4a4a4a' }}>
+        <SegmentedVUMeter levels={[0.5]} channelLabels={['M']} />
+      </ThemeProvider>
+    );
+    expect(hexOf(getComputedStyle(getByText('M')).color)).toBe('#4a4a4a');
+  });
+
+  it("SegmentedVUMeter's labels are #666 (5.7:1 on white) with no theme and no labelColor", () => {
+    const { getByText } = render(<SegmentedVUMeter levels={[0.5]} channelLabels={['M']} />);
+    expect(hexOf(getComputedStyle(getByText('M')).color)).toBe('#666666');
+  });
+
+  it("BaseControlButton's colours with no theme colour give white text 4.5:1", () => {
+    const { getByRole } = render(
+      <ThemeProvider theme={{ ...defaultTheme, buttonBackground: '', buttonHoverBackground: '' }}>
+        <BaseControlButton>Play</BaseControlButton>
+      </ThemeProvider>
+    );
+    const style = getComputedStyle(getByRole('button', { name: 'Play' }));
+    expect(hexOf(style.backgroundColor)).toBe('#0070e0');
+    expect(contrast('#ffffff', hexOf(style.backgroundColor))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast('#ffffff', '#005bb5')).toBeGreaterThanOrEqual(4.5); // its hover fallback
+  });
 
   it("SegmentedVUMeter's labelColor wins over the theme", () => {
     const { getByText } = render(

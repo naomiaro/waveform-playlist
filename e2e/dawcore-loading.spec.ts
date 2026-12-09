@@ -204,6 +204,22 @@ test.describe('dawcore loading through the arrangement (#848)', { tag: '@webcomp
         id
       );
     await expect.poll(() => failedBox(trackId)).toBe(true);
+    // A failed clip is not dimmed, and only the container's failed tint shows (#1110).
+    const failedBody = await page.evaluate((id) => {
+      const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
+      const box = editor.shadowRoot?.querySelector(
+        `.track-row[data-track-id="${id}"] .clip-container.placeholder.failed`
+      );
+      const body = box?.querySelector(':scope > .placeholder-body');
+      if (!box || !body) throw new Error('the failed clip has no body');
+      const style = getComputedStyle(body);
+      return {
+        container: getComputedStyle(box).opacity,
+        body: style.opacity,
+        background: style.backgroundColor,
+      };
+    }, trackId);
+    expect(failedBody).toEqual({ container: '1', body: '1', background: 'rgba(0, 0, 0, 0)' });
 
     serve = true;
     const ready = page.evaluate(

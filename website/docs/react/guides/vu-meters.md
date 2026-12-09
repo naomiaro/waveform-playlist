@@ -83,7 +83,7 @@ import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
 | `segmentHeight`   | `number`                     | `8`                                                 | Segment height in pixels                                                                                                            |
 | `segmentGap`      | `number`                     | `2`                                                 | Gap between segments in pixels                                                                                                      |
 | `coloredInactive` | `boolean`                    | `false`                                             | Show inactive segments in dimmed color instead of flat dark                                                                         |
-| `labelColor`      | `string`                     | the theme's `textColorMuted` (`#666` with no theme) | Color for scale labels and channel labels                                                                                           |
+| `labelColor`      | `string`                     | the theme's `textColorMuted` (`#666` with no theme) | Color for scale labels and channel labels; pass it on a dark page without a theme                                                   |
 
 ## Input Metering
 

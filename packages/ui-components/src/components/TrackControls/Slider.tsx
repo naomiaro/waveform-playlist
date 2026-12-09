@@ -7,7 +7,7 @@ import { BaseSlider } from '../../styled/index';
  *
  * Extends BaseSlider with track-specific styling:
  * - Smaller thumb and track for compact layout
- * - Uses theme's sliderThumbColor (goldenrod by default)
+ * - Uses theme's sliderThumbColor (dark goldenrod by default)
  */
 export const Slider = styled(BaseSlider)`
   width: 75%;

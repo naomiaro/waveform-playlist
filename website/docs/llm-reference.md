@@ -1005,7 +1005,7 @@ interface ClipPeaks {
   /** The clip's linear gain — drawn into the waveform under `<WaveformTracks gainScaled>`. */
   gain?: number;
   /** True for the record of a clip whose audio is still loading (WebAudioProvider, #812):
-   *  drawn dimmed (theme placeholderClipOpacity, default 0.5) without drag or trim handles,
+   *  its body drawn dimmed (theme placeholderClipOpacity, default 0.5; the header is not) without drag or trim handles,
    *  container carries data-clip-placeholder="true". There is NO clip for it in
    *  useTimeline().tracks: find a record by clipId, never by position. Required. */
   isPlaceholder: boolean;
@@ -3042,7 +3042,7 @@ interface SegmentedVUMeterProps {
   segmentHeight?: number;
   segmentGap?: number;
   coloredInactive?: boolean;
-  labelColor?: string;
+  labelColor?: string; // default: the theme's textColorMuted, '#666' with no theme
   className?: string;
 }
 ```

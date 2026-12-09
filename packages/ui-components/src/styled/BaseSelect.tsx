@@ -1,10 +1,13 @@
 import styled from 'styled-components';
 
-/** The select's arrow, drawn in the select's text colour. */
-function arrowImage(color: string | undefined): string {
-  const fill = encodeURIComponent(color || '#333');
-  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='${fill}' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`;
-}
+/**
+ * The select's arrow: a downward triangle 10 px wide and 5 px high, its right
+ * edge 1 px left of the padding's 0.75rem, drawn as two half-squares in the
+ * select's text colour. Gradients, not an SVG image: an image is a document of
+ * its own, where a theme colour written as `var(--x)` or `currentColor` does
+ * not resolve.
+ */
+const ARROW_SIZE = '5px 5px';
 
 /**
  * BaseSelect - A styled select component that uses theme values
@@ -22,9 +25,14 @@ export const BaseSelect = styled.select`
   outline: none;
   cursor: pointer;
   appearance: none;
-  background-image: ${(props) => arrowImage(props.theme.inputText)};
+  background-image:
+    linear-gradient(45deg, transparent 50%, ${(props) => props.theme.inputText} 50%),
+    linear-gradient(-45deg, transparent 50%, ${(props) => props.theme.inputText} 50%);
   background-repeat: no-repeat;
-  background-position: right 0.75rem center;
+  background-size: ${ARROW_SIZE}, ${ARROW_SIZE};
+  background-position:
+    right calc(0.75rem + 6px) center,
+    right calc(0.75rem + 1px) center;
   transition:
     border-color 0.15s ease-in-out,
     box-shadow 0.15s ease-in-out;
