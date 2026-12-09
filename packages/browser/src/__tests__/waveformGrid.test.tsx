@@ -242,6 +242,13 @@ const rowBackground = (trackId: string) => {
   const channels = row?.firstElementChild?.firstElementChild as HTMLElement;
   return getComputedStyle(channels).backgroundColor;
 };
+/** The background of a clip's box (header and body) in a row. */
+const clipBackground = (trackId: string) => {
+  const clip = document.querySelector(
+    `[data-track-row][data-track-id="${trackId}"] [data-clip-container]`
+  ) as HTMLElement;
+  return getComputedStyle(clip).backgroundColor;
+};
 const warned = (warn: { mock: { calls: unknown[][] } }, text: string) =>
   warn.mock.calls.some((call) => String(call[0]).includes(text));
 
@@ -356,12 +363,23 @@ describe('<WaveformGrid />', () => {
     expect(rowBackground('t1')).toBe(TRANSPARENT);
     expect(rowBackground('s1')).toBe(TRANSPARENT);
     expect(rowBackground('m1')).toBe(TRANSPARENT);
+    // The clips stay solid over the grid, in the colour the row had.
+    const audioColor = computed(String(defaultTheme.waveOutlineColor));
+    const midiColor = computed(defaultTheme.pianoRollBackgroundColor);
+    expect(audioColor).not.toBe(TRANSPARENT);
+    expect(clipBackground('t1')).toBe(audioColor);
+    expect(clipBackground('s1')).toBe(audioColor);
+    expect(clipBackground('m1')).toBe(midiColor);
     cleanup();
 
     await mountMultitrack(view(false), tracks);
     expect(rowBackground('t1')).toBe(computed(String(defaultTheme.waveOutlineColor)));
     expect(rowBackground('s1')).toBe(computed(String(defaultTheme.waveOutlineColor)));
     expect(rowBackground('m1')).toBe(computed(defaultTheme.pianoRollBackgroundColor));
+    // Without the grid a clip box has no background of its own, as before.
+    expect(clipBackground('t1')).toBe(TRANSPARENT);
+    expect(clipBackground('s1')).toBe(TRANSPARENT);
+    expect(clipBackground('m1')).toBe(TRANSPARENT);
   });
 
   it('a selected row takes gridSelectedTrackBackground while the grid is drawn', async () => {
@@ -374,12 +392,19 @@ describe('<WaveformGrid />', () => {
     ));
     const tint = computed(defaultTheme.gridSelectedTrackBackground!);
     await act(async () => controls!.setSelectedTrackId('t1'));
+    // A selected row's clip keeps the look it has without the grid.
+    const selectedClip = computed(defaultTheme.selectedTrackBackground);
+    const clip = computed(String(defaultTheme.waveOutlineColor));
     expect(rowBackground('t1')).toBe(tint);
     expect(rowBackground('t2')).toBe(TRANSPARENT);
+    expect(clipBackground('t1')).toBe(selectedClip);
+    expect(clipBackground('t2')).toBe(clip);
 
     await act(async () => controls!.setSelectedTrackId('t2'));
     expect(rowBackground('t1')).toBe(TRANSPARENT);
     expect(rowBackground('t2')).toBe(tint);
+    expect(clipBackground('t1')).toBe(clip);
+    expect(clipBackground('t2')).toBe(selectedClip);
   });
 
   it('switching scaleMode redraws the grid and keeps the rows transparent', async () => {

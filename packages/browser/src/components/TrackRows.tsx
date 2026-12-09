@@ -93,6 +93,8 @@ interface ClipViewProps extends RowDisplayOptions {
   clipIndex: number;
   isSelected: boolean;
   renderMode: RenderMode;
+  /** The clip box's own background, set while the grid is drawn. */
+  backgroundColor: string | undefined;
 }
 
 /**
@@ -117,6 +119,7 @@ const ClipView = React.memo(function ClipView({
   samplesPerPixel,
   sampleRate,
   showClipHeaders,
+  backgroundColor,
 }: ClipViewProps) {
   // Always present: a clip is only ever rendered by the tracks part.
   const {
@@ -174,6 +177,7 @@ const ClipView = React.memo(function ClipView({
       showFades={showFades}
       touchOptimized={touchOptimized}
       onMouseDown={handleMouseDown}
+      backgroundColor={backgroundColor}
     >
       {drawsBody && <ClipPlaceholderBody isSelected={isSelected} />}
       {peaksData.data.map((channelPeaks: Peaks, channelIndex: number) => (
@@ -218,6 +222,8 @@ interface RecordingPreviewClipProps {
   sampleRate: number;
   showClipHeaders: boolean;
   mono: boolean;
+  /** The clip box's own background, set while the grid is drawn. */
+  backgroundColor: string | undefined;
 }
 
 /**
@@ -243,6 +249,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   sampleRate,
   showClipHeaders,
   mono,
+  backgroundColor,
 }) => {
   const { getLookAhead, getOutputLatency } = useEngineRefs();
   // `Clip` registers its draggables under the clip id. A generated id is one
@@ -289,6 +296,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
       disableHeaderDrag={true}
       isSelected={isSelected}
       trackId={trackId}
+      backgroundColor={backgroundColor}
     >
       {previewChannels.map((channelPeaks, chIdx) => (
         <ChannelWithProgress
@@ -360,15 +368,22 @@ const TrackRow = React.memo(function TrackRow({
   gridDrawn,
 }: TrackRowProps) {
   const theme = useTheme() as WaveformTheme;
-  // Over the grid a row has no background of its own, and the selected one a
-  // tint the lines show through.
-  const backgroundColor = gridDrawn
-    ? 'transparent'
-    : kind === 'midi'
+  const rowColor =
+    kind === 'midi'
       ? theme.pianoRollBackgroundColor || '#1a1a2e'
       : waveformColorToCss(theme.waveOutlineColor);
+  // Over the grid a row has no background of its own, and the selected one a
+  // tint the lines show through. Its clips stay solid: each clip box takes
+  // what the row would show without the grid (`Track`'s own choice for a
+  // selected row), so a clip looks the same with the grid as without it.
+  const backgroundColor = gridDrawn ? 'transparent' : rowColor;
   const selectedBackgroundColor = gridDrawn
     ? (theme.gridSelectedTrackBackground ?? defaultTheme.gridSelectedTrackBackground)
+    : undefined;
+  const clipBackgroundColor = gridDrawn
+    ? isSelected
+      ? theme.selectedTrackBackground || rowColor
+      : rowColor
     : undefined;
 
   return (
@@ -415,6 +430,7 @@ const TrackRow = React.memo(function TrackRow({
             samplesPerPixel={samplesPerPixel}
             sampleRate={sampleRate}
             showClipHeaders={showClipHeaders}
+            backgroundColor={clipBackgroundColor}
           />
         ))}
         {recordingState?.isRecording && (
@@ -429,6 +445,7 @@ const TrackRow = React.memo(function TrackRow({
             sampleRate={sampleRate}
             showClipHeaders={showClipHeaders}
             mono={mono}
+            backgroundColor={clipBackgroundColor}
           />
         )}
       </TrackComponent>
