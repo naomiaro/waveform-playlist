@@ -475,12 +475,8 @@ daw-editor {
   --daw-grid-highlight: rgba(255, 255, 255, 0.02); /* with grid, beats mode: every other beat */
   --daw-grid-major-line: rgba(255, 255, 255, 0.1); /* with grid */
   --daw-grid-minor-line: rgba(255, 255, 255, 0.06); /* with grid */
-  --daw-grid-selected-row-background: rgba(
-    99,
-    199,
-    95,
-    0.08
-  ); /* with grid: a selected track's row; transparent for none */
+  /* with grid: a selected track's row; transparent for none */
+  --daw-grid-selected-row-background: rgba(99, 199, 95, 0.08);
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-controls-background: #1a1a2e;
   --daw-controls-text: #e0d4c8;

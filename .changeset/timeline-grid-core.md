@@ -9,4 +9,4 @@ New: the rules of the timeline grid both editors draw (`<daw-editor grid>`, Reac
 - `FORCED_GRID_MINOR_DASH` (`[3, 3]`, frozen): the dash of the grid's minor lines in forced colours. `FORCED_SYSTEM_COLORS.gridLine` is documented as the grid's lines in both scale modes.
 - `DEFAULT_EMPTY_TRACKS_HEIGHT` (200): the height of the tracks area with no track, in both editors. `WHOLE_PIXELS_OR_ZERO_RULE`: whole pixels from 0 to `MAX_PIXELS`, for `numberUnder`.
 
-The notes of this release on `FORCED_SYSTEM_COLORS.gridLine`, the meter segments the grid stripes read and the grid's `ppqn` rule now name the grid in both scale modes.
+The notes of this release on `FORCED_SYSTEM_COLORS.gridLine` now name the grid of both editors in both scale modes, the note on the meter segments names `beatStripeRanges` among their readers, and the note on the `ppqn` rule says it applies to `<daw-grid>` and `<daw-ruler>` in beats mode.
