@@ -182,7 +182,7 @@ describe('<daw-editor> frozen-panes layout', () => {
   });
 
   it('sizes the beats grid as the exact sum of track heights (no +1), at top 0', async () => {
-    const editor = await makeEditor(2, { timescale: '', 'scale-mode': 'beats' });
+    const editor = await makeEditor(2, { timescale: '', 'scale-mode': 'beats', grid: '' });
     const sr = editor.shadowRoot!;
     const grid = sr.querySelector('daw-grid') as any;
     expect(grid).not.toBeNull();

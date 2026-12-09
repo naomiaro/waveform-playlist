@@ -70,7 +70,7 @@
 
   <script type="module">import '@dawcore/components';</script>
 
-  <daw-editor id="editor" scale-mode="beats" ticks-per-pixel="24" bpm="126" snap-to="smart"
+  <daw-editor id="editor" scale-mode="beats" grid ticks-per-pixel="24" bpm="126" snap-to="smart"
               samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips>
     <daw-annotation-track id="sections" name="Sections" editable link-endpoints box-label="none">
       <daw-annotation start-tick="0" end-tick="7680"></daw-annotation>
@@ -158,6 +158,8 @@
       <option value="beats" selected>Beats &amp; Bars</option>
       <option value="temporal">Temporal</option>
     </select>
+    <span class="separator"></span>
+    <label class="label"><input id="grid-toggle" type="checkbox" checked> Grid</label>
     <span class="separator"></span>
     <button id="zoom-in">+</button>
     <button id="zoom-out">&minus;</button>
@@ -264,6 +266,12 @@
       editor.scaleMode = e.target.value;
       updateZoomLabel();
       addLog('scale: ' + e.target.value);
+    });
+
+    // Grid toggle
+    document.getElementById('grid-toggle').addEventListener('change', (e) => {
+      editor.grid = e.target.checked;
+      addLog('grid: ' + e.target.checked);
     });
 
     // BPM control

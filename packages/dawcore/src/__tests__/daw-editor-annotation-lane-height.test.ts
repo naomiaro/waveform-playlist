@@ -147,7 +147,7 @@ describe('<daw-annotation-track height>', () => {
   });
 
   it('offsets the beats grid by the sum of the lane heights', async () => {
-    const editor = await makeEditor(1, { 'scale-mode': 'beats' });
+    const editor = await makeEditor(1, { 'scale-mode': 'beats', grid: '' });
     await addAnnotationTracks(editor, ['height="20"', '', 'height="60"']);
     const grid = editor.shadowRoot!.querySelector('daw-grid') as HTMLElement;
     expect(grid.style.top).toBe(20 + 32 + 60 + 'px');
@@ -156,7 +156,7 @@ describe('<daw-annotation-track height>', () => {
 
   it('counts an invalid lane as 32 in the beats-grid offset', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const editor = await makeEditor(1, { 'scale-mode': 'beats' });
+    const editor = await makeEditor(1, { 'scale-mode': 'beats', grid: '' });
     await addAnnotationTracks(editor, ['height="20"', 'height="abc"']);
     const grid = editor.shadowRoot!.querySelector('daw-grid') as HTMLElement;
     expect(grid.style.top).toBe(20 + 32 + 'px');
@@ -424,7 +424,7 @@ describe('the empty beats grid (#1054)', () => {
 
   it('is sized from the height the resize observer reported, not from a layout read at render', async () => {
     vi.stubGlobal('ResizeObserver', FakeResizeObserver);
-    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    const editor = await makeEditor(0, { 'scale-mode': 'beats', grid: '' });
     const [track] = await addAnnotationTracks(editor, ['']);
     // The viewport controller attaches to the scroll area on the next frame.
     await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -450,7 +450,7 @@ describe('the empty beats grid (#1054)', () => {
   it('reads the area itself until the controller has measured it', async () => {
     // The controller attaches and measures on the next frame: hold that frame back.
     vi.stubGlobal('requestAnimationFrame', vi.fn());
-    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    const editor = await makeEditor(0, { 'scale-mode': 'beats', grid: '' });
     // The first render has no scroll area to read yet.
     expect(gridHeight(editor)).toBe(200);
     setAreaHeight(editor, 400);
@@ -465,7 +465,7 @@ describe('the empty beats grid (#1054)', () => {
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
       frames.push(callback)
     );
-    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    const editor = await makeEditor(0, { 'scale-mode': 'beats', grid: '' });
     setAreaHeight(editor, 400);
     await addAnnotationTracks(editor, ['']);
     expect(gridHeight(editor)).toBe(400 - 32);
@@ -479,7 +479,7 @@ describe('the empty beats grid (#1054)', () => {
 
   it('reads the area itself again after a disconnect, until it is measured again', async () => {
     vi.stubGlobal('ResizeObserver', FakeResizeObserver);
-    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    const editor = await makeEditor(0, { 'scale-mode': 'beats', grid: '' });
     const [track] = await addAnnotationTracks(editor, ['']);
     await new Promise((resolve) => requestAnimationFrame(resolve));
     setAreaHeight(editor, 200);
@@ -507,6 +507,7 @@ describe('the empty beats grid (#1054)', () => {
     setAreaHeight(editor, 500);
     resized!();
     editor.setAttribute('scale-mode', 'beats');
+    editor.setAttribute('grid', '');
     await editor.updateComplete;
     expect(gridHeight(editor)).toBe(500 - 32);
     editor.remove();
