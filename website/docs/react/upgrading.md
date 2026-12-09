@@ -545,7 +545,7 @@ A `Clip` drawn with `isPlaceholder` (a clip whose audio is still loading) dims i
 grep -rnE "data-clip-placeholder|placeholderClipOpacity" src
 ```
 
-**Replace with:** the body is the container's last child (`[data-clip-placeholder='true'] > :last-child`: a placeholder has no trim handles); a test reads its opacity there. To dim the whole clip again, header included, set the opacity on the container and `placeholderClipOpacity: 1` in the theme, since the two multiply (the header's name is then under 4.5:1 again):
+**Replace with:** the body is the container's last child (`[data-clip-placeholder='true'] > :last-child`: a placeholder has no trim handles); a test reads its opacity there. To dim the whole clip again, header included, set the opacity on the container and `placeholderClipOpacity: 1` in the theme, since the two multiply (the header's name is then under 4.5:1 again). Write your own `placeholderClipOpacity` in the CSS if your theme set one, 0.5 otherwise:
 
 ```tsx
 <WebAudioProvider arrangement={arrangement} theme={{ placeholderClipOpacity: 1 }}>
@@ -565,16 +565,16 @@ grep -rnE "data-clip-placeholder|placeholderClipOpacity" src
 
 Nothing to replace in code that uses the built-in themes; what changes is on screen, in screenshots and in tests that read these colours. Each pair at rest now meets WCAG 2.2 AA: text 4.5:1 (1.4.3), a thumb or a pressed fill 3:1 against what is next to it (1.4.11). The pressed Solo's hover fill is 2.4:1 on the dark theme's surface, while the pointer is on it.
 
-| Where                                                          | Before                          | Now                                         |
-| -------------------------------------------------------------- | ------------------------------- | ------------------------------------------- |
-| light `buttonBackground` (Play, Zoom, Loop, Export…)           | `#0091ff`, white text 3.2:1     | `#0070e0`, 4.8:1                            |
-| light `buttonBorder`, `buttonHoverBackground`                  | `#0081e6`                       | `#005bb5`, white text 6.6:1                 |
-| light `sliderThumbColor` (track volume and pan, master volume) | `#daa520`, 1.6:1 on the track   | `#946800`, 3.6:1 on the track               |
-| `inputPlaceholder`, light / dark                               | `#999` 2.8:1 / `#777` 3.1:1     | `#767676` 4.5:1 / `#999` 4.8:1              |
-| pressed Solo (`TrackControls` `Button`, `info` variant), hover | `#17a2b8` 3.0:1, `#138496`      | `#128293` 4.5:1, `#0f6f7f`                  |
-| `BaseSelect` arrow                                             | `#666`, 2.4:1 on the dark input | the theme's `inputText`                     |
-| `SegmentedVUMeter` labels with no `labelColor`                 | `#888`, 3.5:1 on white          | the theme's `textColorMuted` (`#666` alone) |
-| `BaseControlButton` with no theme colour                       | `#007bff`, hover `#0056b3`      | `#0070e0`, hover `#005bb5`                  |
+| Where                                                          | Before                          | Now                                                                                                                   |
+| -------------------------------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| light `buttonBackground` (Play, Zoom, Loop, Export…)           | `#0091ff`, white text 3.2:1     | `#0070e0`, 4.8:1                                                                                                      |
+| light `buttonBorder`, `buttonHoverBackground`                  | `#0081e6`                       | `#005bb5`, white text 6.6:1                                                                                           |
+| light `sliderThumbColor` (track volume and pan, master volume) | `#daa520`, 1.6:1 on the track   | `#946800`, 3.6:1 on the track                                                                                         |
+| `inputPlaceholder`, light / dark                               | `#999` 2.8:1 / `#777` 3.1:1     | `#767676` 4.5:1 / `#999` 4.8:1                                                                                        |
+| pressed Solo (`TrackControls` `Button`, `info` variant), hover | `#17a2b8` 3.0:1, `#138496`      | `#128293` 4.5:1, `#0f6f7f`                                                                                            |
+| `BaseSelect` arrow                                             | `#666`, 2.4:1 on the dark input | the theme's `inputText` (a `var()` value too; the select's text colour with no theme; `CanvasText` in forced colours) |
+| `SegmentedVUMeter` labels with no `labelColor`                 | `#888`, 3.5:1 on white          | the theme's `textColorMuted` (`#666` alone)                                                                           |
+| `BaseControlButton` with no theme colour                       | `#007bff`, hover `#0056b3`      | `#0070e0`, hover `#005bb5`                                                                                            |
 
 **Find:** themes built on the light default that kept its button colours, screenshots, and tests that look for the old values:
 

@@ -248,7 +248,7 @@ All three draggables in `Clip.tsx` include `startSample` and `durationSamples` i
 
 ## SegmentedVUMeter Theming
 
-**Decision:** Transparent background, no padding/border-radius — consumers control container styling. Scale/channel labels: the `labelColor` prop wins; without it the theme's `textColorMuted`, and `#666` with no theme (a light-page colour: no grey is 4.5:1 on both white and a dark page). Inactive segments use `rgba(128, 128, 128, 0.2)` to work on any background. Use transient `$props` for color, not CSS variables.
+**Decision:** Transparent background, no padding/border-radius — consumers control container styling. Scale/channel labels: the `labelColor` prop wins; without it the theme's `textColorMuted`, and `#666` with no theme (a light-page colour: no grey is 4.5:1 on both white and the dark theme's `#1e1e1e`). Inactive segments use `rgba(128, 128, 128, 0.2)` to work on any background. Use transient `$props` for color, not CSS variables.
 
 ## PlayheadProps
 

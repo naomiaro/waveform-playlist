@@ -106,32 +106,64 @@ describe('colours written outside the theme', () => {
 });
 
 describe('components draw the theme keys the pairs above check', () => {
-  /** The `background-image` of a BaseSelect rendered with `theme`. */
-  function arrowOf(theme: WaveformTheme): string {
-    const { getByRole } = render(
-      <ThemeProvider theme={theme}>
-        <BaseSelect aria-label="Rate">
-          <option>1</option>
-        </BaseSelect>
-      </ThemeProvider>
+  /**
+   * The `background-image` styled-components wrote for a BaseSelect rendered
+   * with `theme` (none: no provider), outside the forced-colours rule. Read
+   * from the style sheet's text: jsdom's CSS parser drops a gradient whose
+   * stops mix a colour and calc(), which a browser draws.
+   */
+  function arrowOf(theme?: WaveformTheme): string {
+    const select = (
+      <BaseSelect aria-label="Rate">
+        <option>1</option>
+      </BaseSelect>
     );
-    return getComputedStyle(getByRole('combobox', { name: 'Rate' })).backgroundImage;
+    const { getByRole } = render(
+      theme ? <ThemeProvider theme={theme}>{select}</ThemeProvider> : select
+    );
+    const classes = Array.from(getByRole('combobox', { name: 'Rate' }).classList);
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+    for (const name of classes) {
+      const block = css.match(new RegExp(`\\.${name}\\{([^}]*)\\}`));
+      const image = block?.[1].match(/background-image:([^;]*);/);
+      if (image) return image[1];
+    }
+    throw new Error('no background-image written for the select');
+  }
+
+  /** The colour of each half of the arrow, as `#rrggbb` when it is an rgb() colour. */
+  function arrowColours(image: string): string[] {
+    const stops = image.matchAll(
+      /(rgb\([^)]*\)|#[0-9a-f]+|var\([^)]*\)|[a-z]+) calc\(50% \+ 0\.5px\)/gi
+    );
+    return Array.from(stops, ([, colour]) => (colour.startsWith('rgb') ? hexOf(colour) : colour));
   }
 
   it.each(THEMES)("BaseSelect's arrow is drawn in inputText (%s theme)", (_name, theme) => {
     const image = arrowOf(theme);
-    expect(image.match(/rgb\(\d+, \d+, \d+\) 50%/g)).toEqual([
-      `${rgbOf(theme.inputText)} 50%`,
-      `${rgbOf(theme.inputText)} 50%`,
+    const expected = hexOf(rgbOf(theme.inputText));
+    expect(arrowColours(image).map((c) => (c.startsWith('#') ? hexOf(rgbOf(c)) : c))).toEqual([
+      expected,
+      expected,
     ]);
     expect(image).not.toContain('url(');
   });
 
   it("BaseSelect's arrow follows an inputText written as a CSS variable", () => {
     // A gradient resolves var() in the page; an SVG image could not.
-    expect(arrowOf({ ...darkTheme, inputText: 'var(--app-input-text)' })).toContain(
-      'var(--app-input-text) 50%'
-    );
+    expect(arrowColours(arrowOf({ ...darkTheme, inputText: 'var(--app-input-text)' }))).toEqual([
+      'var(--app-input-text)',
+      'var(--app-input-text)',
+    ]);
+  });
+
+  it("BaseSelect's arrow is drawn in currentColor with no theme", () => {
+    expect(arrowColours(arrowOf()).map((c) => c.toLowerCase())).toEqual([
+      'currentcolor',
+      'currentcolor',
+    ]);
   });
 
   it.each(THEMES)(
@@ -171,7 +203,20 @@ describe('components draw the theme keys the pairs above check', () => {
     const style = getComputedStyle(getByRole('button', { name: 'Play' }));
     expect(hexOf(style.backgroundColor)).toBe('#0070e0');
     expect(contrast('#ffffff', hexOf(style.backgroundColor))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast('#ffffff', '#005bb5')).toBeGreaterThanOrEqual(4.5); // its hover fallback
+    // jsdom does not apply :hover; read the rule styled-components wrote.
+    const button = getByRole('button', { name: 'Play' });
+    const hover = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule)
+      .find(
+        (rule) =>
+          rule.selectorText.includes(':hover') &&
+          Array.from(button.classList).some((name) => rule.selectorText.includes(`.${name}`))
+      );
+    expect(hover?.style.background).toBeTruthy();
+    const hoverFill = hexOf(hover!.style.background);
+    expect(hoverFill).toBe('#005bb5');
+    expect(contrast('#ffffff', hoverFill)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("SegmentedVUMeter's labelColor wins over the theme", () => {
