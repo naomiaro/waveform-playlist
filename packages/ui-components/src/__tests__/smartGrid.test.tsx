@@ -1,11 +1,11 @@
-// SmartGrid draws a line at each of the ruler's tick pixels (the ticks come
-// from the hook SmartScale uses) and, in beats mode, stripes every other beat.
+// SmartGrid draws a 1 px line element at each of the ruler's tick pixels (the
+// ticks come from the hook SmartScale uses) and, in beats mode, a stripe
+// element on every other beat.
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render as rtlRender, cleanup, renderHook } from '@testing-library/react';
+import { render as rtlRender, cleanup, renderHook, act } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import {
-  FORCED_GRID_MINOR_DASH,
   FORCED_SYSTEM_COLORS,
   MAX_CANVAS_WIDTH,
   PPQN,
@@ -22,75 +22,50 @@ vi.mock('../contexts/ScrollViewport', async (importOriginal) => ({
   useVisibleChunkIndices: () => visibleChunks,
 }));
 
+// Counts the tick computations, to see when the grid rebuilds its lines.
+vi.mock('@waveform-playlist/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@waveform-playlist/core')>();
+  return {
+    ...actual,
+    computeTimeTicks: vi.fn(actual.computeTimeTicks),
+  };
+});
+
 import { SmartGrid } from '../components/SmartGrid';
 import { useRulerChunkTicks } from '../hooks/useRulerChunkTicks';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, type WaveformViewInfo } from '../contexts/WaveformViewInfo';
 import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
-import { forcedColors, removeMatchMedia } from './helpers/forcedColors';
 
-interface Stroke {
-  style: unknown;
-  dash: number[];
-  xs: number[];
-}
-interface ChunkLog {
-  clears: number;
-  strokes: Stroke[];
-  fills: Array<{ rect: [number, number, number, number]; style: unknown }>;
-}
-let log: Map<number, ChunkLog>;
+const timeTicksSpy = vi.mocked(computeTimeTicks);
 
-function chunkLog(canvas: HTMLCanvasElement): ChunkLog {
-  const index = Number(canvas.dataset.index);
-  let entry = log.get(index);
-  if (!entry) {
-    entry = { clears: 0, strokes: [], fills: [] };
-    log.set(index, entry);
+const observers: Array<{ callback: () => void; targets: Element[] }> = [];
+class RecordingResizeObserver {
+  private entry: { callback: () => void; targets: Element[] };
+  constructor(callback: () => void) {
+    this.entry = { callback, targets: [] };
+    observers.push(this.entry);
   }
-  return entry;
+  observe(target: Element) {
+    this.entry.targets.push(target);
+  }
+  disconnect() {
+    this.entry.targets = [];
+  }
+  unobserve() {}
 }
 
 beforeEach(() => {
-  log = new Map();
   visibleChunks = [0];
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
-    this: HTMLCanvasElement
-  ) {
-    const entry = chunkLog(this);
-    const state = { fillStyle: '' as unknown, strokeStyle: '' as unknown, lineWidth: 1 };
-    let dash: number[] = [];
-    let xs: number[] = [];
-    return Object.assign(state, {
-      resetTransform() {},
-      scale() {},
-      clearRect() {
-        entry.clears++;
-      },
-      setLineDash(d: number[]) {
-        dash = d;
-      },
-      beginPath() {
-        xs = [];
-      },
-      moveTo(x: number) {
-        xs.push(x);
-      },
-      lineTo() {},
-      stroke() {
-        entry.strokes.push({ style: state.strokeStyle, dash, xs });
-      },
-      fillRect(x: number, y: number, w: number, h: number) {
-        entry.fills.push({ rect: [x, y, w, h], style: state.fillStyle });
-      },
-    }) as unknown as CanvasRenderingContext2D;
-  } as unknown as HTMLCanvasElement['getContext']);
+  vi.stubGlobal('ResizeObserver', RecordingResizeObserver);
 });
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
-  removeMatchMedia();
+  document.documentElement.style.fontSize = '';
+  observers.length = 0;
+  vi.unstubAllGlobals();
+  timeTicksSpy.mockClear();
 });
 
 const baseInfo: WaveformViewInfo = {
@@ -141,15 +116,41 @@ function ui({
 }
 
 const render = (opts?: MountOptions) => rtlRender(ui(opts));
-const allXs = (chunk: number) =>
-  log
-    .get(chunk)!
-    .strokes.flatMap((s) => s.xs)
-    .sort((a, b) => a - b);
+
+const px = (el: Element, prop: 'left' | 'width') => parseFloat((el as HTMLElement).style[prop]);
+
+/** The timeline pixel and kind of every line, in DOM order. */
+function lines(container: HTMLElement): Array<[number, string]> {
+  return [...container.querySelectorAll('[data-grid-chunk]')].flatMap((chunk) =>
+    [...chunk.querySelectorAll('[data-grid-line]')].map((line): [number, string] => [
+      px(chunk, 'left') + px(line, 'left'),
+      line.getAttribute('data-grid-line')!,
+    ])
+  );
+}
+
+/** Every stripe as `[start, end]` timeline pixels, in DOM order. */
+function stripes(container: HTMLElement): Array<[number, number]> {
+  return [...container.querySelectorAll('[data-grid-chunk]')].flatMap((chunk) =>
+    [...chunk.querySelectorAll('[data-grid-stripe]')].map((s): [number, number] => {
+      const start = px(chunk, 'left') + px(s, 'left');
+      return [start, start + px(s, 'width')];
+    })
+  );
+}
+
+const kindOf = (type: string) => (type === 'major' ? 'major' : 'minor');
+
+/** The CSS text of every `@media (forced-colors: active)` block styled-components wrote. */
+function forcedColorsCss(): string {
+  const css = [...document.querySelectorAll('style')].map((s) => s.textContent ?? '').join('\n');
+  const blocks = css.match(/@media \(forced-colors: active\)\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g);
+  return (blocks ?? []).join('\n').replace(/\s+/g, ' ');
+}
 
 describe('SmartGrid', () => {
-  it('draws a line at each SmartScale tick pixel in time mode, no stripes', () => {
-    render();
+  it('draws a line at each SmartScale tick pixel in time mode, major and minor, no stripes', () => {
+    const { container } = render();
     const ticks = computeTimeTicks({
       samplesPerPixel: 1000,
       sampleRate: 48000,
@@ -158,13 +159,14 @@ describe('SmartGrid', () => {
       endPixel: 960,
       labelCharWidth: 7.5,
     });
-    expect(ticks.length).toBeGreaterThan(0);
-    expect(allXs(0)).toEqual(ticks.map((t) => t.pixel + 0.5).sort((a, b) => a - b));
-    expect(log.get(0)!.fills).toEqual([]);
+    expect(ticks.some((t) => t.type === 'major')).toBe(true);
+    expect(ticks.some((t) => t.type !== 'major')).toBe(true);
+    expect(lines(container)).toEqual(ticks.map((t) => [t.pixel, kindOf(t.type)]));
+    expect(stripes(container)).toEqual([]);
   });
 
   it('draws the beats ticks and every-other-beat stripes in beats mode', () => {
-    render({ beats: { bpm: 120 } });
+    const { container } = render({ beats: { bpm: 120 } });
     const pixelOf = (tick: number) => Math.floor(ticksToSamples(tick, 120, 48000) / 1000);
     const ticksPerPixel = (1000 * 120 * PPQN) / (60 * 48000);
     const meterEntries = [{ tick: 0, numerator: 4, denominator: 4 }];
@@ -177,8 +179,8 @@ describe('SmartGrid', () => {
       pixelOf,
       labelCharWidth: 7.5,
     }).ticks;
-    expect(allXs(0)).toEqual(ticks.map((t) => t.pixel + 0.5).sort((a, b) => a - b));
-    const stripes = beatStripeRanges({
+    expect(lines(container)).toEqual(ticks.map((t) => [t.pixel, kindOf(t.type)]));
+    const expected = beatStripeRanges({
       meterEntries,
       ticksPerPixel,
       ppqn: PPQN,
@@ -186,42 +188,70 @@ describe('SmartGrid', () => {
       endPixel: 960,
       pixelOf,
     });
-    expect(stripes.length).toBeGreaterThan(0);
-    expect(log.get(0)!.fills.map((f) => f.rect)).toEqual(
-      stripes.map((s) => [s.start, 0, s.end - s.start, 100])
-    );
+    expect(expected.length).toBeGreaterThan(0);
+    expect(stripes(container)).toEqual(expected.map((s) => [s.start, s.end]));
+  });
+
+  it("the lines are the ruler's ticks at any ruler label width, in both modes", () => {
+    for (const beats of [null, { bpm: 120 }]) {
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <WaveformViewInfoContext value={baseInfo}>
+          {beats ? (
+            <BeatsAndBarsProvider bpm={beats.bpm} timeSignature={[4, 4]} scaleMode="beats">
+              {children}
+            </BeatsAndBarsProvider>
+          ) : (
+            children
+          )}
+        </WaveformViewInfoContext>
+      );
+      // SmartScale with an app's label width of 11 px.
+      const { result } = renderHook(() => useRulerChunkTicks(960, 11), { wrapper });
+      const ruler = result.current.chunkTicks(0).map((t) => [t.pixel, kindOf(t.type)]);
+      const { container, unmount } = render({ beats });
+      expect(ruler.length).toBeGreaterThan(0);
+      expect(lines(container)).toEqual(ruler);
+      unmount();
+    }
   });
 
   it('draws nothing without a tempo', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    render({ beats: { bpm: 0 } });
+    const { container } = render({ beats: { bpm: 0 } });
     warn.mockRestore();
-    expect(log.get(0)?.strokes ?? []).toEqual([]);
-    expect(log.get(0)?.fills ?? []).toEqual([]);
+    expect(container.querySelector('[data-waveform-grid]')).not.toBeNull();
+    expect(lines(container)).toEqual([]);
+    expect(stripes(container)).toEqual([]);
   });
 
   it('far zoomed out: no stripes, finite lines, no throw', () => {
-    render({ info: { samplesPerPixel: 1e7 }, durationMs: 3_600_000, beats: { bpm: 120 } });
-    expect(allXs(0).length).toBeGreaterThan(0);
-    expect(log.get(0)?.fills ?? []).toEqual([]);
-    for (const x of allXs(0)) expect(Number.isFinite(x)).toBe(true);
+    const { container } = render({
+      info: { samplesPerPixel: 1e7 },
+      durationMs: 3_600_000,
+      beats: { bpm: 120 },
+    });
+    const all = lines(container);
+    expect(all.length).toBeGreaterThan(0);
+    for (const [pixel] of all) expect(Number.isFinite(pixel)).toBe(true);
+    expect(stripes(container)).toEqual([]);
   });
 
   it('a stripe across a chunk edge is cut at it in both chunks', () => {
     visibleChunks = [0, 1];
     // 100 bpm at 1000 samples per pixel: a beat is 28.8 px, and the even beat 34
     // runs from pixel 979 to 1008, across the edge at 1000.
-    render({ beats: { bpm: 100 }, durationMs: 60_000 });
-    const edge = MAX_CANVAS_WIDTH;
-    const fills0 = log.get(0)!.fills;
-    const last = fills0[fills0.length - 1].rect;
-    expect(last[0] + last[2]).toBe(edge);
-    expect(log.get(1)!.fills[0].rect[0]).toBe(0);
-    expect(log.get(1)!.fills[0].rect[2]).toBe(8);
+    const { container } = render({ beats: { bpm: 100 }, durationMs: 60_000 });
+    const chunk0 = container.querySelector('[data-grid-chunk="0"]')!;
+    const chunk1 = container.querySelector('[data-grid-chunk="1"]')!;
+    const last0 = [...chunk0.querySelectorAll('[data-grid-stripe]')].pop()!;
+    expect(px(last0, 'left') + px(last0, 'width')).toBe(MAX_CANVAS_WIDTH);
+    const first1 = chunk1.querySelector('[data-grid-stripe]')!;
+    expect(px(first1, 'left')).toBe(0);
+    expect(px(first1, 'width')).toBe(8);
   });
 
   it('draws no line at or past a width shorter than the ticks', () => {
-    render({ durationMs: 20000, width: 900 });
+    const { container } = render({ durationMs: 20000, width: 900 });
     const ticks = computeTimeTicks({
       samplesPerPixel: 1000,
       sampleRate: 48000,
@@ -230,103 +260,135 @@ describe('SmartGrid', () => {
       endPixel: 960,
       labelCharWidth: 7.5,
     }).filter((t) => t.pixel < 900);
-    const xs = allXs(0);
-    expect(xs.length).toBeGreaterThan(0);
-    expect(xs.every((x) => x < 900)).toBe(true);
-    expect(xs).toEqual(ticks.map((t) => t.pixel + 0.5).sort((a, b) => a - b));
+    const all = lines(container);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every(([pixel]) => pixel < 900)).toBe(true);
+    expect(all).toEqual(ticks.map((t) => [t.pixel, kindOf(t.type)]));
   });
 
-  it('label width does not move the ticks', () => {
-    for (const beats of [null, { bpm: 120 }]) {
-      const results = [3, 7.5, 30].map((labelWidth) => {
-        const wrapper = ({ children }: { children: React.ReactNode }) => (
-          <WaveformViewInfoContext value={baseInfo}>
-            {beats ? (
-              <BeatsAndBarsProvider bpm={beats.bpm} timeSignature={[4, 4]} scaleMode="beats">
-                {children}
-              </BeatsAndBarsProvider>
-            ) : (
-              children
-            )}
-          </WaveformViewInfoContext>
-        );
-        const { result } = renderHook(() => useRulerChunkTicks(960, labelWidth), { wrapper });
-        return result.current.chunkTicks(0).map((t) => [t.pixel, t.type]);
-      });
-      expect(results[0].length).toBeGreaterThan(0);
-      expect(results[1]).toEqual(results[0]);
-      expect(results[2]).toEqual(results[0]);
-    }
-  });
-
-  it('the canvas is never wider than width', () => {
+  it('the box and its chunk are never wider than width', () => {
     // 20.0208 s at 48 px/s is 961 px; the caller's timeline is 960.
     const durationMs = 20_021;
     expect(secondsToPixels(durationMs / 1000, 1000, 48000)).toBeGreaterThan(960);
     const { container } = render({ durationMs, width: 960 });
-    const canvas = container.querySelector('canvas')!;
-    expect(canvas.style.left).toBe('0px');
-    expect(canvas.style.width).toBe('960px');
+    const chunk = container.querySelector('[data-grid-chunk]')!;
+    expect(px(chunk, 'left')).toBe(0);
+    expect(px(chunk, 'width')).toBe(960);
     expect((container.querySelector('[data-waveform-grid]') as HTMLElement).style.width).toBe(
       '960px'
     );
   });
 
-  it('ends at width on the last of several chunks', () => {
+  it('ends at width on the last of several chunks, each chunk at its own left', () => {
     const width = MAX_CANVAS_WIDTH + 100;
     visibleChunks = [0, 1];
     const { container } = render({ durationMs: 1_000_000, width });
-    const last = container.querySelector('canvas[data-index="1"]') as HTMLCanvasElement;
-    expect(last.style.left).toBe(`${MAX_CANVAS_WIDTH}px`);
-    expect(last.style.width).toBe('100px');
+    const last = container.querySelector('[data-grid-chunk="1"]')!;
+    expect(px(last, 'left')).toBe(MAX_CANVAS_WIDTH);
+    expect(px(last, 'width')).toBe(100);
+    const inLast = [...last.querySelectorAll('[data-grid-line]')];
+    expect(inLast.length).toBeGreaterThan(0);
+    for (const line of inLast) {
+      expect(px(line, 'left')).toBeGreaterThanOrEqual(0);
+      expect(px(line, 'left')).toBeLessThan(100);
+    }
   });
 
-  it('falls back to the default theme for missing keys', () => {
+  it('only the visible chunks are rendered', () => {
+    visibleChunks = [2];
+    const { container } = render({ durationMs: 1_000_000, width: 5 * MAX_CANVAS_WIDTH });
+    const chunks = [...container.querySelectorAll('[data-grid-chunk]')];
+    expect(chunks.map((c) => c.getAttribute('data-grid-chunk'))).toEqual(['2']);
+    const all = lines(container);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every(([p]) => p >= 2000 && p < 3000)).toBe(true);
+  });
+
+  it('colours the lines from the theme, falling back to the default theme for missing keys', () => {
     const {
       gridMajorLineColor: _major,
       gridMinorLineColor: _minor,
       gridHighlightColor: _highlight,
       ...rest
     } = defaultTheme;
-    render({ theme: { ...rest, gridMajorLineColor: 'red' } });
-    const styles = log.get(0)!.strokes.map((s) => s.style);
-    expect(styles).toContain('red');
-    expect(styles).toContain(defaultTheme.gridMinorLineColor);
+    const { container } = render({ theme: { ...rest, gridMajorLineColor: 'rgb(255, 0, 0)' } });
+    const major = getComputedStyle(container.querySelector('[data-grid-line="major"]')!);
+    const minor = getComputedStyle(container.querySelector('[data-grid-line="minor"]')!);
+    expect(major.borderLeftColor).toBe('rgb(255, 0, 0)');
+    const expectedMinor = document.createElement('div');
+    expectedMinor.style.color = defaultTheme.gridMinorLineColor!;
+    expect(minor.borderLeftColor).toBe(expectedMinor.style.color);
+    expect(minor.borderLeftStyle).toBe('solid');
+    expect(minor.borderLeftWidth).toBe('1px');
+    expect(major.borderLeftWidth).toBe('1px');
   });
 
-  it('forced colours: GrayText lines, minor dashed, no stripes', () => {
-    forcedColors(true);
+  it('keeps the colours out of inline styles, where they would beat the forced-colours rule', () => {
+    const { container } = render({ beats: { bpm: 120 } });
+    const els = container.querySelectorAll('[data-grid-line], [data-grid-stripe]');
+    expect(els.length).toBeGreaterThan(0);
+    for (const el of els) {
+      expect(el.getAttribute('style') ?? '').not.toMatch(/color|border|background/);
+    }
+  });
+
+  it('forced colours: GrayText lines, minor dashed, major solid, no stripes', () => {
     render({ beats: { bpm: 120 } });
-    const { strokes, fills } = log.get(0)!;
-    expect(fills).toEqual([]);
-    expect(strokes.length).toBe(2);
-    for (const s of strokes) expect(s.style).toBe(FORCED_SYSTEM_COLORS.gridLine);
-    expect(strokes.some((s) => s.dash.length === 0)).toBe(true);
-    expect(strokes.some((s) => s.dash.join() === [...FORCED_GRID_MINOR_DASH].join())).toBe(true);
+    const css = forcedColorsCss();
+    expect(css).toMatch(/forced-color-adjust: ?none/);
+    expect(css).toMatch(
+      new RegExp(
+        `\\[data-grid-line\\] ?\\{ ?border-left: ?1px dashed ${FORCED_SYSTEM_COLORS.gridLine}`
+      )
+    );
+    expect(css).toMatch(/\[data-grid-line='major'\] ?\{ ?border-left-style: ?solid/);
+    expect(css).toMatch(/\[data-grid-stripe\] ?\{ ?display: ?none/);
   });
 
-  it('redraws a chunk only when an input changes', () => {
-    const { rerender } = rtlRender(ui());
-    expect(log.get(0)!.clears).toBe(1);
-    // A new array: the layout effect's deps change, so only the stamp skips the redraw.
+  it('a re-render with the same inputs, or a scroll that adds a chunk, rebuilds no chunk', () => {
+    const { container, rerender } = rtlRender(ui({ durationMs: 60_000 }));
+    expect(timeTicksSpy).toHaveBeenCalledTimes(1);
+    const firstLine = container.querySelector('[data-grid-chunk="0"] [data-grid-line]');
+    // A new array of the same chunks.
     visibleChunks = [0];
-    rerender(ui());
-    expect(log.get(0)!.clears).toBe(1);
-    rerender(ui({ height: 120 }));
-    expect(log.get(0)!.clears).toBe(2);
+    rerender(ui({ durationMs: 60_000 }));
+    expect(timeTicksSpy).toHaveBeenCalledTimes(1);
+    // A scroll that brings chunk 1 in computes chunk 1 only.
+    visibleChunks = [0, 1];
+    rerender(ui({ durationMs: 60_000 }));
+    expect(timeTicksSpy).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[data-grid-chunk="0"] [data-grid-line]')).toBe(firstLine);
+    // A new zoom does rebuild.
+    rerender(ui({ durationMs: 60_000, info: { samplesPerPixel: 500 } }));
+    expect(timeTicksSpy.mock.calls.length).toBeGreaterThan(2);
   });
 
-  it('is hidden from assistive technology', () => {
+  it('a root font-size change neither moves a line nor rebuilds the lines', () => {
+    document.documentElement.style.fontSize = '16px';
     const { container } = render();
-    const wrapper = container.querySelector('[data-waveform-grid]')!;
-    expect(wrapper.getAttribute('aria-hidden')).toBe('true');
+    const before = lines(container);
+    expect(before.length).toBeGreaterThan(0);
+    const calls = timeTicksSpy.mock.calls.length;
+    document.documentElement.style.fontSize = '32px';
+    act(() => {
+      for (const { callback, targets } of observers) if (targets.length > 0) callback();
+    });
+    expect(timeTicksSpy.mock.calls.length).toBe(calls);
+    expect(lines(container)).toEqual(before);
   });
 
-  it('renders no canvases without a height or a width', () => {
+  it('is hidden from assistive technology and lets the pointer through', () => {
+    const { container } = render();
+    const root = container.querySelector('[data-waveform-grid]')!;
+    expect(root.getAttribute('aria-hidden')).toBe('true');
+    expect(getComputedStyle(root).pointerEvents).toBe('none');
+  });
+
+  it('renders no chunks without a height or a width', () => {
     for (const opts of [{ height: 0 }, { width: 0 }]) {
       const { container, unmount } = render(opts);
       expect(container.querySelector('[data-waveform-grid]')).not.toBeNull();
-      expect(container.querySelectorAll('canvas').length).toBe(0);
+      expect(container.querySelectorAll('[data-grid-chunk]').length).toBe(0);
       unmount();
     }
   });

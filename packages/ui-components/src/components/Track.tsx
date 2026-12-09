@@ -31,11 +31,10 @@ const ChannelContainer = styled.div<ChannelContainerProps>`
   position: relative;
   background: ${(props) => {
     if (props.$isSelected) {
+      // A given selected colour wins as given, '' included.
       return (
-        props.$selectedBackgroundColor ||
-        props.theme.selectedTrackBackground ||
-        props.$backgroundColor ||
-        'transparent'
+        props.$selectedBackgroundColor ??
+        (props.theme.selectedTrackBackground || props.$backgroundColor || 'transparent')
       );
     }
     return props.$backgroundColor || 'transparent';

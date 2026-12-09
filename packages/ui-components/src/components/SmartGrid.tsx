@@ -1,21 +1,16 @@
-import React, { FunctionComponent, memo, use, useLayoutEffect } from 'react';
+import React, { FunctionComponent, memo, use, useMemo } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
-import { useDevicePixelRatio } from '../contexts/DevicePixelRatio';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
-import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
-import { useIdentityVersion } from '../hooks/useIdentityVersion';
-import { useForcedColors } from '../hooks/useForcedColors';
-import { useRootFontSize } from '../hooks/useRootFontSize';
-import { useBeatStripes, useRulerChunkTicks } from '../hooks/useRulerChunkTicks';
-import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
+import { useBeatStripes, useRulerChunkTicks, type LabelledTick } from '../hooks/useRulerChunkTicks';
 import { defaultTheme } from '../wfpl-theme';
 import {
-  FORCED_GRID_MINOR_DASH,
+  FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
   MAX_CANVAS_WIDTH,
   isPositiveFinite,
   secondsToPixels,
+  type BeatStripeRange,
 } from '@waveform-playlist/core';
 
 export interface SmartGridProps {
@@ -26,18 +21,31 @@ export interface SmartGridProps {
   readonly durationMs: number;
   /** Width of the timeline in pixels: the grid is this wide, never wider. */
   readonly width: number;
-  /** Height of the grid in pixels. */
+  /** Height of the grid's box in pixels. */
   readonly height: number;
 }
 
-/** The ruler's default label width: it only spaces labels, and the grid draws none. */
-const LABEL_CHAR_EM = 0.625;
-const LABEL_FONT_REM = 0.75;
+/**
+ * The label width the ticks are asked for with. It only spaces labels and
+ * never moves a tick or changes its type, and the grid draws no labels, so a
+ * constant keeps a root font-size change from rebuilding the grid.
+ */
+const GRID_LABEL_CHAR_WIDTH = 7.5;
 
 interface GridBoxProps {
   readonly $width: number;
   readonly $height: number;
+  readonly $major: string;
+  readonly $minor: string;
+  readonly $highlight: string;
 }
+
+/*
+ * Every line is a 0-wide element with a 1 px left border at its tick's pixel,
+ * solid in the normal colours; in forced colours the border is GrayText, and
+ * dashed for the minor lines. The colours are in this rule, never inline: an
+ * inline style would win over the forced-colours rule.
+ */
 const GridBox = styled.div.attrs<GridBoxProps>((props) => ({
   style: { width: `${props.$width}px`, height: `${props.$height}px` },
 }))<GridBoxProps>`
@@ -46,34 +54,96 @@ const GridBox = styled.div.attrs<GridBoxProps>((props) => ({
   left: 0;
   pointer-events: none;
   overflow: hidden;
+
+  & > [data-grid-chunk] {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+  & [data-grid-line],
+  & [data-grid-stripe] {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+  & [data-grid-line] {
+    width: 0;
+    border-left: 1px solid ${(props) => props.$minor};
+  }
+  & [data-grid-line='major'] {
+    border-left-color: ${(props) => props.$major};
+  }
+  & [data-grid-stripe] {
+    background: ${(props) => props.$highlight};
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    & [data-grid-line] {
+      border-left: 1px dashed ${FORCED_SYSTEM_COLORS.gridLine};
+    }
+    & [data-grid-line='major'] {
+      border-left-style: solid;
+    }
+    & [data-grid-stripe] {
+      display: none;
+    }
+  }
 `;
 
 interface GridChunkProps {
-  readonly $cssWidth: number;
-  readonly $height: number;
-  readonly $left: number;
+  readonly index: number;
+  /** Where the chunk ends: the timeline width or the next chunk. */
+  readonly right: number;
+  readonly chunkTicks: (chunkIndex: number) => ReadonlyArray<LabelledTick>;
+  readonly stripes: (chunkIndex: number) => ReadonlyArray<BeatStripeRange>;
 }
-const GridChunk = styled.canvas.attrs<GridChunkProps>((props) => ({
-  style: {
-    width: `${props.$cssWidth}px`,
-    height: `${props.$height}px`,
-    left: `${props.$left}px`,
-  },
-}))<GridChunkProps>`
-  position: absolute;
-  top: 0;
-`;
 
-/** Strokes the vertical lines of `pixels` (chunk-relative) as one path. */
-function strokeLines(ctx: CanvasRenderingContext2D, pixels: number[], height: number) {
-  if (pixels.length === 0) return;
-  ctx.beginPath();
-  for (const x of pixels) {
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, height);
-  }
-  ctx.stroke();
-}
+/**
+ * One 1000 px chunk of the grid, its lines and stripes at chunk-local pixels.
+ * Memoised on the tick and stripe functions, whose identity changes only with
+ * their inputs: a scroll that keeps a chunk visible does not rebuild it.
+ */
+const GridChunk = memo(function GridChunk({ index, right, chunkTicks, stripes }: GridChunkProps) {
+  const left = index * MAX_CANVAS_WIDTH;
+  const lines = useMemo(
+    () =>
+      chunkTicks(index)
+        .filter((t) => t.pixel >= left && t.pixel < right)
+        // Index keys: a zoom moves the same elements instead of replacing them.
+        .map((t, i) => (
+          <div
+            key={i}
+            data-grid-line={t.type === 'major' ? 'major' : 'minor'}
+            style={{ left: `${t.pixel - left}px` }}
+          />
+        )),
+    [chunkTicks, index, left, right]
+  );
+  const stripeElements = useMemo(
+    () =>
+      stripes(index).flatMap(({ start, end }, i) => {
+        // A stripe across a chunk edge is cut at it in both chunks.
+        const from = Math.max(start, left);
+        const to = Math.min(end, right);
+        if (!(to > from)) return [];
+        return [
+          <div
+            key={i}
+            data-grid-stripe=""
+            style={{ left: `${from - left}px`, width: `${to - from}px` }}
+          />,
+        ];
+      }),
+    [stripes, index, left, right]
+  );
+  return (
+    <div data-grid-chunk={index} style={{ left: `${left}px`, width: `${right - left}px` }}>
+      {stripeElements}
+      {lines}
+    </div>
+  );
+});
 
 const SmartGridImpl: FunctionComponent<SmartGridProps> = ({ durationMs, width, height }) => {
   const theme = useTheme() as Partial<typeof defaultTheme> | undefined;
@@ -81,97 +151,37 @@ const SmartGridImpl: FunctionComponent<SmartGridProps> = ({ durationMs, width, h
   const minorColor = theme?.gridMinorLineColor ?? defaultTheme.gridMinorLineColor!;
   const highlightColor = theme?.gridHighlightColor ?? defaultTheme.gridHighlightColor!;
   const { samplesPerPixel, sampleRate } = use(WaveformViewInfoContext);
-  const devicePixelRatio = useDevicePixelRatio();
-  const forcedColors = useForcedColors();
-  const rootFontPx = useRootFontSize();
-  const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
 
   const cssWidth = isPositiveFinite(width) ? width : 0;
   const cssHeight = isPositiveFinite(height) ? height : 0;
   const rawWidth = secondsToPixels(durationMs / 1000, samplesPerPixel, sampleRate);
   const tickWidth = isPositiveFinite(rawWidth) ? rawWidth : 0;
 
-  const { chunkTicks } = useRulerChunkTicks(tickWidth, LABEL_CHAR_EM * LABEL_FONT_REM * rootFontPx);
+  const { chunkTicks } = useRulerChunkTicks(tickWidth, GRID_LABEL_CHAR_WIDTH);
   const stripes = useBeatStripes(tickWidth);
   const visibleChunkIndices = useVisibleChunkIndices(cssWidth, MAX_CANVAS_WIDTH);
 
-  const ticksVersion = useIdentityVersion(chunkTicks);
-  const stripesVersion = useIdentityVersion(stripes);
-  const drawVersion = `${ticksVersion}-${stripesVersion}-${cssWidth}-${cssHeight}-${devicePixelRatio}-${majorColor}-${minorColor}-${highlightColor}-${forcedColors}`;
-
-  useLayoutEffect(() => {
-    for (const [chunkIdx, canvas] of canvasMapRef.current.entries()) {
-      if (canvas.dataset.drawVersion === drawVersion) continue;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) continue;
-
-      const chunkLeft = chunkIdx * MAX_CANVAS_WIDTH;
-      const chunkRight = Math.min(cssWidth, chunkLeft + MAX_CANVAS_WIDTH);
-      ctx.resetTransform();
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      scaleToCanvas(ctx, canvas, chunkRight - chunkLeft, cssHeight);
-
-      // The stripes sit under the lines; forced colours draw none.
-      if (!forcedColors) {
-        ctx.fillStyle = highlightColor;
-        for (const { start, end } of stripes(chunkIdx)) {
-          const left = Math.max(start, chunkLeft);
-          const right = Math.min(end, chunkRight);
-          if (right > left) ctx.fillRect(left - chunkLeft, 0, right - left, cssHeight);
-        }
-      }
-
-      const minor: number[] = [];
-      const major: number[] = [];
-      for (const { pixel, type } of chunkTicks(chunkIdx)) {
-        if (pixel < chunkLeft || pixel >= chunkRight) continue;
-        (type === 'major' ? major : minor).push(pixel - chunkLeft);
-      }
-
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = forcedColors ? FORCED_SYSTEM_COLORS.gridLine : minorColor;
-      ctx.setLineDash(forcedColors ? [...FORCED_GRID_MINOR_DASH] : []);
-      strokeLines(ctx, minor, cssHeight);
-      ctx.strokeStyle = forcedColors ? FORCED_SYSTEM_COLORS.gridLine : majorColor;
-      ctx.setLineDash([]);
-      strokeLines(ctx, major, cssHeight);
-
-      canvas.dataset.drawVersion = drawVersion;
-    }
-  }, [
-    canvasMapRef,
-    chunkTicks,
-    stripes,
-    drawVersion,
-    cssWidth,
-    cssHeight,
-    forcedColors,
-    majorColor,
-    minorColor,
-    highlightColor,
-    visibleChunkIndices,
-  ]);
-
   const drawn = cssWidth > 0 && cssHeight > 0;
   return (
-    <GridBox $width={cssWidth} $height={cssHeight} aria-hidden="true" data-waveform-grid="">
+    <GridBox
+      $width={cssWidth}
+      $height={cssHeight}
+      $major={majorColor}
+      $minor={minorColor}
+      $highlight={highlightColor}
+      aria-hidden="true"
+      data-waveform-grid=""
+    >
       {drawn &&
-        visibleChunkIndices.map((i) => {
-          const chunkLeft = i * MAX_CANVAS_WIDTH;
-          const chunkWidth = Math.min(cssWidth - chunkLeft, MAX_CANVAS_WIDTH);
-          return (
-            <GridChunk
-              key={`grid-${i}`}
-              $cssWidth={chunkWidth}
-              $height={cssHeight}
-              $left={chunkLeft}
-              width={canvasPixels(chunkWidth, devicePixelRatio)}
-              height={canvasPixels(cssHeight, devicePixelRatio)}
-              data-index={i}
-              ref={canvasRef}
-            />
-          );
-        })}
+        visibleChunkIndices.map((i) => (
+          <GridChunk
+            key={i}
+            index={i}
+            right={Math.min(cssWidth, (i + 1) * MAX_CANVAS_WIDTH)}
+            chunkTicks={chunkTicks}
+            stripes={stripes}
+          />
+        ))}
     </GridBox>
   );
 };

@@ -34,6 +34,13 @@ describe('Track selectedBackgroundColor', () => {
     expect(backgroundOf({ isSelected: true })).toBe('rgb(232, 240, 254)');
   });
 
+  it("an empty string is given as is, never the theme's opaque colour", () => {
+    // '' falls through to theme.selectedTrackBackground with `||`.
+    expect(['', 'rgba(0, 0, 0, 0)']).toContain(
+      backgroundOf({ isSelected: true, selectedBackgroundColor: '' })
+    );
+  });
+
   it('is ignored on a track that is not selected', () => {
     expect(backgroundOf({ selectedBackgroundColor: 'rgba(1, 2, 3, 0.5)' })).toBe(
       'rgba(0, 0, 0, 0)'
