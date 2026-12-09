@@ -202,9 +202,38 @@ describe('<daw-grid> time mode', () => {
 
   it('dashes minor lines with the core dash in forced colours', async () => {
     forcedColors(true);
-    const { dashes } = recordingContext();
+    const { strokes, dashes } = recordingContext();
     await mountGrid(TIME);
-    expect(dashes.some((d) => d.join() === FORCED_GRID_MINOR_DASH.join())).toBe(true);
+    const ticks = computeTimeTicks({
+      samplesPerPixel: 1000,
+      sampleRate: 48000,
+      width: 2000,
+      startPixel: 0,
+      endPixel: 1000,
+      labelCharWidth: labelCharWidth(),
+    });
+    expect(ticks.some((t) => t.type !== 'major')).toBe(true);
+    expect(ticks.some((t) => t.type === 'major')).toBe(true);
+    const minor = FORCED_GRID_MINOR_DASH.join();
+    ticks.forEach((t, i) => {
+      expect(strokes[i].xs[0]).toBe(t.pixel + 0.5);
+      expect(dashes[i].join()).toBe(t.type === 'major' ? '' : minor);
+    });
+  });
+
+  it('draws the visible chunk only, in time mode', async () => {
+    const { strokes } = recordingContext();
+    await mountGrid({ ...TIME, length: 2500, visibleStart: 1000, visibleEnd: 2000 });
+    const expected = computeTimeTicks({
+      samplesPerPixel: 1000,
+      sampleRate: 48000,
+      width: 2500,
+      startPixel: 1000,
+      endPixel: 2000,
+      labelCharWidth: labelCharWidth(),
+    }).map((t) => t.pixel - 1000 + 0.5);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(strokes.map((s) => s.xs[0])).toEqual(expected);
   });
 
   it('redraws when scaleMode changes', async () => {

@@ -22,7 +22,7 @@ import { ForcedColorsController } from '../controllers/forced-colors-controller'
 const DEFAULT_HIGHLIGHT = 'rgba(255,255,255,0.02)';
 const DEFAULT_MAJOR_LINE = 'rgba(255,255,255,0.1)';
 const DEFAULT_MINOR_LINE = 'rgba(255,255,255,0.06)';
-const SOLID: number[] = [];
+const SOLID: readonly number[] = [];
 
 /**
  * `<daw-grid>` draws the grid behind the tracks, following `<daw-ruler>`, in
@@ -209,7 +209,7 @@ export class DawGridElement extends LitElement {
         const major = tick.type === 'major';
         ctx.strokeStyle = major ? majorLine : minorLine;
         // Set for every line: the context keeps its dash from the last draw.
-        ctx.setLineDash(major ? SOLID : [...minorDash]);
+        ctx.setLineDash(major ? SOLID : minorDash);
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, this.height);
