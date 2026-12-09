@@ -11,6 +11,7 @@ import {
   BAR_WIDTH_RULE,
   POSITIVE_RULE,
   WHOLE_PIXELS_RULE,
+  WHOLE_PIXELS_OR_ZERO_RULE,
   drawnPixels,
   isValidBarGap,
   isValidBarWidth,
@@ -69,6 +70,20 @@ describe('the rules of the drawn sizes', () => {
     expect(numberUnder('40px', WHOLE_PIXELS_RULE)).toBe(40);
     expect(numberUnder(80.9, WHOLE_PIXELS_RULE)).toBe(80);
     expect(numberUnder(0.5, WHOLE_PIXELS_RULE)).toBeNull();
+  });
+
+  it('WHOLE_PIXELS_OR_ZERO_RULE: whole pixels from 0 to MAX_PIXELS, read by the integer rules', () => {
+    for (const value of [0, 1, MAX_PIXELS, '0', '-0']) {
+      expect(numberUnder(value, WHOLE_PIXELS_OR_ZERO_RULE)).toBe(Number(value) || 0);
+    }
+    expect(numberUnder('40px', WHOLE_PIXELS_OR_ZERO_RULE)).toBe(40);
+    // Cut to whole pixels, as WHOLE_PIXELS_RULE cuts 80.9 to 80.
+    expect(numberUnder(1.5, WHOLE_PIXELS_OR_ZERO_RULE)).toBe(1);
+    expect(numberUnder(0.5, WHOLE_PIXELS_OR_ZERO_RULE)).toBe(0);
+    for (const value of [-1, '-1', MAX_PIXELS + 1, String(MAX_PIXELS + 1), NaN, Infinity, 'abc']) {
+      expect(numberUnder(value, WHOLE_PIXELS_OR_ZERO_RULE)).toBeNull();
+    }
+    expect(core.WHOLE_PIXELS_OR_ZERO_RULE).toBe(WHOLE_PIXELS_OR_ZERO_RULE);
   });
 
   it('POSITIVE_RULE: a number above 0, read by the float rules', () => {

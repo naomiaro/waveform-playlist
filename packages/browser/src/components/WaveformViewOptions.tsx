@@ -20,8 +20,8 @@ import {
   BAR_WIDTH_RULE,
   MAX_PIXELS,
   POSITIVE_RULE,
+  WHOLE_PIXELS_OR_ZERO_RULE,
   drawnPixels,
-  type NumberRule,
   numberUnder,
   readableText,
   shownValue,
@@ -119,15 +119,6 @@ export interface ResolvedViewOptions {
   untitledTrack: string;
   emptyTracksHeight: number;
 }
-
-/**
- * The height of the empty tracks area: the whole pixels `drawnPixels` reads,
- * and 0 too (no area).
- */
-const EMPTY_TRACKS_HEIGHT_RULE: NumberRule = {
-  kind: 'integer',
-  isValid: (n) => n >= 0 && n <= MAX_PIXELS,
-};
 
 /**
  * INTERNAL: the options a root draws with. Called by the two roots only; what
@@ -238,7 +229,7 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
 
   const givenEmptyTracksHeight = options.emptyTracksHeight ?? DEFAULT_EMPTY_TRACKS_HEIGHT;
-  let emptyTracksHeight = numberUnder(givenEmptyTracksHeight, EMPTY_TRACKS_HEIGHT_RULE);
+  let emptyTracksHeight = numberUnder(givenEmptyTracksHeight, WHOLE_PIXELS_OR_ZERO_RULE);
   if (emptyTracksHeight === null) {
     try {
       if (process.env.NODE_ENV !== 'production') {

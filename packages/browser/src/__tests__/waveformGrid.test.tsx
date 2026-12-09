@@ -17,6 +17,8 @@ import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 const seen = vi.hoisted(() => ({
   grids: [] as { durationMs: number; width: number; height: number }[],
+  /** The render mode of each channel drawn, by clip id. */
+  channelModes: new Map<string, string | undefined>(),
 }));
 
 vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
@@ -28,12 +30,24 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
       seen.grids.push({ durationMs: props.durationMs, width: props.width, height: props.height });
       return createElement(actual.SmartGrid, props);
     },
+    SmartChannel: (props: React.ComponentProps<typeof actual.SmartChannel>) => {
+      const { spectrogramClipId, renderMode } = props as {
+        spectrogramClipId?: string;
+        renderMode?: string;
+      };
+      if (spectrogramClipId) seen.channelModes.set(spectrogramClipId, renderMode);
+      return createElement(actual.SmartChannel, props);
+    },
   };
 });
 
 import { BeatsAndBarsProvider, defaultTheme } from '@waveform-playlist/ui-components';
 import { TestProvider } from './helpers/arrangementProvider';
 import { resetPartWarnings } from '../components/partWarnings';
+import {
+  SpectrogramIntegrationContext,
+  type SpectrogramIntegration,
+} from '../SpectrogramIntegrationContext';
 import * as api from '../index';
 import {
   MediaElementProvider,
@@ -220,10 +234,8 @@ const MEDIA_ELEMENT_WARNING =
 /** `transparent` as jsdom computes it. */
 const TRANSPARENT = 'rgba(0, 0, 0, 0)';
 const grid = () => document.querySelector('[data-waveform-grid]');
-/** The tracks area: the first child of the tracks container, with no timescale part. */
-const tracksLayout = () =>
-  document.querySelector('[data-scroll-container]')?.firstElementChild?.firstElementChild
-    ?.firstElementChild as HTMLElement;
+/** The tracks area that `<WaveformTracks>` draws. */
+const tracksLayout = () => document.querySelector('[data-waveform-tracks]') as HTMLElement;
 /** The element of a row that paints its background (`Track`'s channel container). */
 const rowBackground = (trackId: string) => {
   const row = document.querySelector(`[data-track-row][data-track-id="${trackId}"]`);
@@ -260,6 +272,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   resetPartWarnings();
   seen.grids.length = 0;
+  seen.channelModes.clear();
   controls = null;
 });
 
@@ -315,23 +328,39 @@ describe('<WaveformGrid />', () => {
   });
 
   it('rows are transparent only while the grid is drawn', async () => {
-    await mountMultitrack(() => (
-      <WaveformRoot>
-        <WaveformTracks>
-          <WaveformGrid />
-        </WaveformTracks>
-      </WaveformRoot>
-    ));
+    // An audio row, a spectrogram row and a MIDI row.
+    const tracks = [
+      audioTrack('t1'),
+      { ...audioTrack('s1'), renderMode: 'spectrogram' as const },
+      midiTrack('m1'),
+    ];
+    const spectrogram = {
+      spectrogramConfig: {},
+      setTrackRenderMode: () => {},
+      setTrackSpectrogramConfig: () => {},
+      registerSpectrogramCanvas: () => {},
+      unregisterSpectrogramCanvas: () => {},
+      getColorMap: () => new Uint8Array(0),
+      getFrequencyScale: () => (f: number) => f,
+    } as unknown as SpectrogramIntegration;
+    const view = (withGrid: boolean) => () => (
+      <SpectrogramIntegrationContext value={spectrogram}>
+        <WaveformRoot>
+          <WaveformTracks>{withGrid ? <WaveformGrid /> : null}</WaveformTracks>
+        </WaveformRoot>
+      </SpectrogramIntegrationContext>
+    );
+    await mountMultitrack(view(true), tracks);
+    // The row is drawn as a spectrogram.
+    expect(seen.channelModes.get('s1-clip')).toBe('spectrogram');
     expect(rowBackground('t1')).toBe(TRANSPARENT);
+    expect(rowBackground('s1')).toBe(TRANSPARENT);
     expect(rowBackground('m1')).toBe(TRANSPARENT);
     cleanup();
 
-    await mountMultitrack(() => (
-      <WaveformRoot>
-        <WaveformTracks />
-      </WaveformRoot>
-    ));
+    await mountMultitrack(view(false), tracks);
     expect(rowBackground('t1')).toBe(computed(String(defaultTheme.waveOutlineColor)));
+    expect(rowBackground('s1')).toBe(computed(String(defaultTheme.waveOutlineColor)));
     expect(rowBackground('m1')).toBe(computed(defaultTheme.pianoRollBackgroundColor));
   });
 

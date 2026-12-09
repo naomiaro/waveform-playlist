@@ -678,7 +678,7 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
 
   return (
     <ClipDisplayContext value={clipDisplay}>
-      <TracksLayout $height={layoutHeight}>
+      <TracksLayout $height={layoutHeight} data-waveform-tracks="">
         {gridDrawn && (
           <SmartGrid durationMs={displayDuration * 1000} width={width} height={layoutHeight} />
         )}

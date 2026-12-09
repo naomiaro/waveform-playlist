@@ -70,6 +70,15 @@ export const WHOLE_PIXELS_RULE: NumberRule = {
   isValid: (n) => n >= 1 && n <= MAX_PIXELS,
 };
 
+/**
+ * Whole pixels from 0 to {@link MAX_PIXELS}, read by HTML's integer rules: a
+ * height where 0 means "nothing drawn" (the empty tracks area).
+ */
+export const WHOLE_PIXELS_OR_ZERO_RULE: NumberRule = {
+  kind: 'integer',
+  isValid: (n) => n >= 0 && n <= MAX_PIXELS,
+};
+
 /** A number above 0, read by HTML's float rules: a zoom, a width. */
 export const POSITIVE_RULE: NumberRule = { kind: 'float', isValid: (n) => n > 0 };
 
