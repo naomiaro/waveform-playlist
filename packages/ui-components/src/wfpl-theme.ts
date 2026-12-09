@@ -102,7 +102,7 @@ export interface WaveformTheme {
   fadeOverlayColor: string;
 
   // UI component colors
-  /** The colour `textColor` is read on: the annotation text box's background, and the hover text of an unpressed track-control button (Mute, Solo), drawn on a `textColor` fill. Keep it opaque. */
+  /** The background of the annotation text box, under its `textColor` and `textColorMuted` text, and the hover text of an unpressed track-control button (Mute, Solo), drawn on a `textColor` fill. Keep it opaque. */
   backgroundColor: string;
   surfaceColor: string;
   borderColor: string;
