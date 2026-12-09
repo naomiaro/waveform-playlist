@@ -382,7 +382,9 @@ export const KNOWN: readonly KnownViolation[] = [
     issue: 1122,
     what: "daw-editor's scroll area with nothing focusable in it",
     selectors: ['.scroll-area'],
-    pages: ['/examples/wc-multiclip', 'beat-map-grid.html'],
+    // Not beat-map-grid.html: with no track loaded its scroll area holds only
+    // the grid's empty line elements, which axe does not count as content.
+    pages: ['/examples/wc-multiclip'],
   },
 
   // dawcore example pages (#1121)

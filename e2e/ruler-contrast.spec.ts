@@ -140,10 +140,7 @@ async function rulerGeometry(page: Page, surface: Surface): Promise<RulerGeometr
     let wrapper: Element | null;
     let labels: Element[];
     if (surface === 'react') {
-      // The grid's wrapper is aria-hidden with indexed canvases too.
-      wrapper = document.querySelector(
-        '[aria-hidden="true"]:not([data-waveform-grid]):has(> canvas[data-index])'
-      );
+      wrapper = document.querySelector('[aria-hidden="true"]:has(> canvas[data-index])');
       labels = wrapper ? [...wrapper.querySelectorAll(':scope > div')] : [];
     } else {
       const ruler = document.querySelector('daw-editor')?.shadowRoot?.querySelector('daw-ruler');

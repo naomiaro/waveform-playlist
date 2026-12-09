@@ -6,7 +6,7 @@
  * and the playhead, the selection and React's loop region disappeared.
  *
  * Both editors now draw in core's `FORCED_SYSTEM_COLORS`: the bars and notes
- * in CanvasText, the grid in GrayText, the playhead, the selection and the
+ * in CanvasText, the grid's line elements in GrayText (minor dashed), the playhead, the selection and the
  * loop region in Highlight, the selection's edges solid and the loop region's
  * dashed. React's fades (SVG, whose fill Chromium does not force) take a
  * see-through GrayText fill and a GrayText line along the curve. The expected
@@ -80,6 +80,49 @@ async function drawnShare(page: Page, place: CanvasPlace, rgb: string, minAlpha 
   );
 }
 
+/**
+ * How the grid's line and stripe elements are painted: React's under
+ * `[data-waveform-grid]`, dawcore's in the shadow root of `<daw-grid>` inside
+ * `<daw-editor>`. Each line's left border colour, style and width, by kind,
+ * and the number of stripes that are displayed.
+ */
+async function gridLook(page: Page, editor: 'react' | 'dawcore') {
+  return page.evaluate((editor) => {
+    const root: ParentNode | null | undefined =
+      editor === 'react'
+        ? document.querySelector('[data-waveform-grid]')
+        : document.querySelector('daw-editor')?.shadowRoot?.querySelector('daw-grid')?.shadowRoot;
+    const lines = [...(root?.querySelectorAll<HTMLElement>('[data-grid-line], .line') ?? [])];
+    const stripes = [...(root?.querySelectorAll<HTMLElement>('[data-grid-stripe], .stripe') ?? [])];
+    const look = (major: boolean) =>
+      lines
+        .filter(
+          (l) => (l.getAttribute('data-grid-line') ?? l.className).includes('major') === major
+        )
+        .map((l) => {
+          const s = getComputedStyle(l);
+          return `${s.borderLeftColor} ${s.borderLeftStyle} ${s.borderLeftWidth}`;
+        });
+    return {
+      major: look(true),
+      minor: look(false),
+      stripesShown: stripes.filter((s) => getComputedStyle(s).display !== 'none').length,
+    };
+  }, editor);
+}
+
+/** Every major line GrayText solid and every other one GrayText dashed, 1 px, no stripe shown. */
+async function expectForcedGrid(page: Page, editor: 'react' | 'dawcore', grayText: string) {
+  await expect(async () => {
+    const { major, minor, stripesShown } = await gridLook(page, editor);
+    expect(major.length).toBeGreaterThan(0);
+    expect(minor.length).toBeGreaterThan(0);
+    expect(new Set(major)).toEqual(new Set([`${grayText} solid 1px`]));
+    expect(new Set(minor)).toEqual(new Set([`${grayText} dashed 1px`]));
+    expect(stripesShown).toBe(0);
+  }).toPass({ timeout: 10_000 });
+}
+
 async function forcedPage(page: Page, scheme: (typeof SCHEMES)[number]) {
   await page.emulateMedia({ colorScheme: scheme, forcedColors: 'active' });
 }
@@ -97,34 +140,20 @@ test.describe('Forced colours: React editor', REACT_TAGS, () => {
       const grayText = await systemColor(page, 'GrayText');
       const highlight = await systemColor(page, 'Highlight');
 
-      // The waveform canvases (the grid's are under the rows, not among
-      // them): every drawn pixel is the text colour.
+      // The waveform canvases: every drawn pixel is the text colour.
       await expect(async () => {
         const { drawn, share } = await drawnShare(
           page,
-          {
-            selector: '[data-scroll-container] canvas[data-index]:not([data-waveform-grid] canvas)',
-          },
+          { selector: '[data-scroll-container] canvas[data-index]' },
           rgbOf(canvasText)
         );
         expect(drawn).toBeGreaterThan(1000);
         expect(share).toBeGreaterThanOrEqual(MIN_SHARE);
       }).toPass({ timeout: 10_000 });
 
-      // The grid (the example's Grid checkbox is on): GrayText lines. Its
-      // opaque pixels: Chromium's dashing leaves a few rows of each dashed
-      // minor line anti-aliased (alpha 251 and 3, on rows that are no dash
-      // boundary), and a partly covered pixel reads a channel off by one or more.
-      await expect(async () => {
-        const grid = await drawnShare(
-          page,
-          { selector: '[data-waveform-grid] canvas' },
-          rgbOf(grayText),
-          255
-        );
-        expect(grid.drawn).toBeGreaterThan(100);
-        expect(grid.share).toBeGreaterThanOrEqual(MIN_SHARE);
-      }).toPass({ timeout: 10_000 });
+      // The grid (the example's Grid checkbox is on): GrayText lines, the
+      // major ones solid and the others dashed, and no stripes.
+      await expectForcedGrid(page, 'react', grayText);
 
       // The resting playhead.
       await expect(page.locator('[data-playhead]').first()).toHaveCSS(
@@ -239,10 +268,8 @@ test.describe('Forced colours: dawcore editor', WEBCOMPONENTS_TAGS, () => {
         const waves = await drawnShare(page, { editorPart: 'daw-waveform' }, rgbOf(canvasText));
         expect(waves.drawn).toBeGreaterThan(1000);
         expect(waves.share).toBeGreaterThanOrEqual(MIN_SHARE);
-        const grid = await drawnShare(page, { editorPart: 'daw-grid' }, rgbOf(grayText));
-        expect(grid.drawn).toBeGreaterThan(100);
-        expect(grid.share).toBeGreaterThanOrEqual(MIN_SHARE);
       }).toPass({ timeout: 10_000 });
+      await expectForcedGrid(page, 'dawcore', grayText);
 
       await page.evaluate(() =>
         (document.querySelector('daw-editor') as EditorProbe).setSelection(1, 3)
