@@ -52,12 +52,13 @@ export const Button = styled.button.attrs({
     } else if (props.$variant === 'info') {
       return `
         color: #fff;
-        background-color: #17a2b8;
-        border: 1px solid #17a2b8;
+        /* White text 4.5:1 on the fill, the fill 3:1 on both themes' surface */
+        background-color: #128293;
+        border: 1px solid #128293;
 
         &:hover:not([aria-disabled='true']) {
-          background-color: #138496;
-          border-color: #117a8b;
+          background-color: #0f6f7f;
+          border-color: #0f6f7f;
         }
 
         &:focus {

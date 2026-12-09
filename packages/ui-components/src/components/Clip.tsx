@@ -73,7 +73,6 @@ function clipDraggableIds(
 interface ClipContainerProps {
   readonly $left: number; // Horizontal position in pixels
   readonly $width: number; // Width in pixels
-  readonly $isPlaceholder?: boolean; // The clip's audio is still loading: drawn dimmed
 }
 
 const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
@@ -89,18 +88,22 @@ const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
   flex-direction: column;
   z-index: 10; /* Above progress overlay (z-index: 2) but below controls/playhead */
   pointer-events: none; /* Let clicks pass through to ClickOverlay for playhead positioning */
+`;
+
+/**
+ * The channels (the body). A placeholder dims only this part: the header is
+ * text, and dimmed with the body it falls under 4.5:1 (#1110).
+ */
+const ChannelsWrapper = styled.div<{ readonly $isPlaceholder: boolean }>`
+  flex: 1;
+  position: relative;
+  overflow: hidden;
   ${(props) =>
     props.$isPlaceholder
       ? css`
           opacity: ${placeholderOpacity(props.theme)};
         `
       : ''}
-`;
-
-const ChannelsWrapper = styled.div`
-  flex: 1;
-  position: relative;
-  overflow: hidden;
 `;
 
 export interface ClipProps {
@@ -140,9 +143,10 @@ export interface ClipProps {
   showFades?: boolean; // Show fade in/out overlays
   // Mobile optimization
   touchOptimized?: boolean; // Enable larger touch targets for mobile devices
-  /** The clip's audio is not loaded yet. The whole clip, header included, is
-   *  drawn dimmed at `theme.placeholderClipOpacity` (0.5 when the theme does
-   *  not set it); a loaded clip sets no opacity. The container carries
+  /** The clip's audio is not loaded yet. Its body (the channels) is drawn
+   *  dimmed at `theme.placeholderClipOpacity` (0.5 when the theme does not
+   *  set it); the header keeps full opacity, and a loaded clip sets no
+   *  opacity. The container carries
    *  `data-clip-placeholder="true"`, the header is the presentational one (no
    *  drag handle) and there are no trim handles, whatever `disableHeaderDrag`
    *  says. Default false. */
@@ -246,7 +250,6 @@ export const Clip: FunctionComponent<ClipProps> = ({
       className={className}
       $left={left}
       $width={width}
-      $isPlaceholder={isPlaceholder}
       data-clip-container="true"
       data-clip-placeholder={isPlaceholder ? 'true' : undefined}
       data-track-id={trackId}
@@ -267,7 +270,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
         />
       )}
       <ClipViewportOriginProvider originX={left}>
-        <ChannelsWrapper>
+        <ChannelsWrapper $isPlaceholder={isPlaceholder}>
           {children}
           {/* Fade overlays */}
           {showFades && fadeIn && fadeIn.duration > 0 && (

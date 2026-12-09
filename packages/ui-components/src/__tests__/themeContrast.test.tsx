@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+//
+// The built-in themes meet WCAG 2.2 AA for the pairs #1110 found under it:
+// text at 4.5:1 (1.4.3 Contrast (Minimum)), a slider thumb at 3:1 against
+// what is next to it (1.4.11 Non-text Contrast). Each pair is the colour a
+// component draws and the colour it is drawn on.
+import './jsdom-polyfills'; // must be first
+import React from 'react';
+import { render, cleanup } from '@testing-library/react';
+import { describe, it, expect, afterEach } from 'vitest';
+import { ThemeProvider } from 'styled-components';
+import { Button } from '../components/TrackControls/Button';
+import { SegmentedVUMeter } from '../components/SegmentedVUMeter';
+import { BaseSelect } from '../styled/BaseSelect';
+import { defaultTheme, darkTheme, type WaveformTheme } from '../wfpl-theme';
+
+afterEach(cleanup);
+
+/** sRGB channels of a `#rgb` or `#rrggbb` colour. */
+function channels(hex: string): [number, number, number] {
+  const digits = hex.replace('#', '');
+  const full =
+    digits.length === 3
+      ? digits
+          .split('')
+          .map((d) => d + d)
+          .join('')
+      : digits;
+  expect(full).toMatch(/^[0-9a-f]{6}$/i);
+  return [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
+}
+
+/** WCAG relative luminance. */
+function luminance(hex: string): number {
+  const [r, g, b] = channels(hex).map((value) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+const THEMES: Array<[string, WaveformTheme]> = [
+  ['default', defaultTheme],
+  ['dark', darkTheme],
+];
+
+describe.each(THEMES)('the %s theme', (_name, theme) => {
+  it('button text is 4.5:1 on the button and on its hover', () => {
+    expect(contrast(theme.buttonText, theme.buttonBackground)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(theme.buttonText, theme.buttonHoverBackground)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('an input placeholder is 4.5:1 on the input', () => {
+    expect(contrast(theme.inputPlaceholder, theme.inputBackground)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('a select arrow (drawn in inputText) is 3:1 on the input', () => {
+    expect(contrast(theme.inputText, theme.inputBackground)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('muted text (the VU meter labels) is 4.5:1 on the background', () => {
+    expect(contrast(theme.textColorMuted, theme.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('a slider thumb is 3:1 against its track and the track-control backgrounds', () => {
+    for (const next of [
+      theme.sliderTrackColor,
+      theme.surfaceColor,
+      theme.backgroundColor,
+      theme.selectedTrackControlsBackground,
+    ]) {
+      expect(contrast(theme.sliderThumbColor, next), next).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+/** `#rrggbb` of a computed `rgb(r, g, b)` colour. */
+function hexOf(rgb: string): string {
+  const parts = rgb.match(/\d+/g);
+  expect(parts).toHaveLength(3);
+  return '#' + parts!.map((part) => Number(part).toString(16).padStart(2, '0')).join('');
+}
+
+describe('colours written outside the theme', () => {
+  it.each(THEMES)(
+    "a pressed Solo button (TrackControls' info variant) has white text at 4.5:1, and its fill is 3:1 on the surface (%s theme)",
+    (_name, theme) => {
+      const { getByRole } = render(
+        <ThemeProvider theme={theme}>
+          <Button $variant="info">Solo</Button>
+        </ThemeProvider>
+      );
+      const style = getComputedStyle(getByRole('button', { name: 'Solo' }));
+      const fill = hexOf(style.backgroundColor);
+      expect(contrast(hexOf(style.color), fill)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(fill, theme.surfaceColor)).toBeGreaterThanOrEqual(3);
+    }
+  );
+});
+
+describe('components draw the theme keys the pairs above check', () => {
+  it.each(THEMES)("BaseSelect's arrow is drawn in inputText (%s theme)", (_name, theme) => {
+    const { getByRole } = render(
+      <ThemeProvider theme={theme}>
+        <BaseSelect aria-label="Rate">
+          <option>1</option>
+        </BaseSelect>
+      </ThemeProvider>
+    );
+    const image = getComputedStyle(getByRole('combobox', { name: 'Rate' })).backgroundImage;
+    expect(image).toContain(`fill='${encodeURIComponent(theme.inputText)}'`);
+  });
+
+  it.each(THEMES)(
+    "SegmentedVUMeter's labels are textColorMuted with no labelColor (%s theme)",
+    (_name, theme) => {
+      const { getByText } = render(
+        <ThemeProvider theme={theme}>
+          <SegmentedVUMeter levels={[0.5]} channelLabels={['M']} />
+        </ThemeProvider>
+      );
+      expect(hexOf(getComputedStyle(getByText('M')).color)).toBe(
+        hexOf(rgbOf(theme.textColorMuted))
+      );
+    }
+  );
+
+  it("SegmentedVUMeter's labelColor wins over the theme", () => {
+    const { getByText } = render(
+      <ThemeProvider theme={defaultTheme}>
+        <SegmentedVUMeter levels={[0.5]} channelLabels={['M']} labelColor="#123456" />
+      </ThemeProvider>
+    );
+    expect(hexOf(getComputedStyle(getByText('M')).color)).toBe('#123456');
+  });
+});
+
+/** `rgb(r, g, b)` of a `#rgb` or `#rrggbb` colour. */
+function rgbOf(hex: string): string {
+  return `rgb(${channels(hex).join(', ')})`;
+}

@@ -1,6 +1,8 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import styled from 'styled-components';
 import { normalizedToDb, type MeterLevels, type MeterSource } from '@waveform-playlist/core';
+import { useTheme } from '../contexts';
+import type { WaveformTheme } from '../wfpl-theme';
 
 export interface ColorStop {
   dB: number;
@@ -27,7 +29,8 @@ export interface SegmentedVUMeterProps {
   segmentHeight?: number;
   segmentGap?: number;
   coloredInactive?: boolean;
-  /** Color for scale labels and channel labels. Defaults to '#888'. */
+  /** Color for scale labels and channel labels. Defaults to the theme's
+   *  `textColorMuted`, and to `#666` with no theme. */
   labelColor?: string;
   className?: string;
 }
@@ -158,7 +161,8 @@ const Segment = styled.div.attrs<SegmentStyleProps>((props) => ({
   border-radius: 1px;
 `;
 
-const DEFAULT_LABEL_COLOR = '#888';
+/** The label colour with no `labelColor` and no theme: 5.7:1 on white. */
+const DEFAULT_LABEL_COLOR = '#666';
 
 const ChannelLabel = styled.div<{ $labelColor: string }>`
   color: ${(props) => props.$labelColor};
@@ -253,6 +257,7 @@ const SegmentedVUMeterInner: React.FC<SegmentedVUMeterProps> = ({
   labelColor,
   className,
 }) => {
+  const theme = useTheme() as Partial<WaveformTheme> | undefined;
   // With a meter, the only thing that re-renders this component is a change
   // in the number of channels (a microphone's count is known once its stream
   // is set up). Levels are drawn by the subscription further down.
@@ -284,7 +289,7 @@ const SegmentedVUMeterInner: React.FC<SegmentedVUMeterProps> = ({
 
   const channelCount = meter ? meterChannelCount : levels.length;
   const labels = channelLabels ?? getDefaultLabels(channelCount);
-  const resolvedLabelColor = labelColor ?? DEFAULT_LABEL_COLOR;
+  const resolvedLabelColor = labelColor ?? theme?.textColorMuted ?? DEFAULT_LABEL_COLOR;
 
   try {
     if (

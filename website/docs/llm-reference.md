@@ -3820,7 +3820,7 @@ const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContex
 // Removed (#689): controls, zoomLevels. A <WaveformViewInfoContext value={…}> of your own must give this shape.
 // Theme key spectrogramBackgroundColor (optional, '#000' without it): the background of the area a
 // spectrogram is drawn in; it shows until the spectrogram has been drawn and where a chunk is not mounted.
-// Theme key placeholderClipOpacity (optional, 0.5 without it or with a value that is not a number from 0 to 1): the opacity of a Clip with isPlaceholder, header included.
+// Theme key placeholderClipOpacity (optional, 0.5 without it or with a value that is not a number from 0 to 1): the opacity of the body (the channels) of a Clip with isPlaceholder; the header keeps full opacity.
 interface ClipPlaceholderBodyProps {
   isSelected?: boolean; // the selected bar colour (selectedWaveFillColor). Default false
 }

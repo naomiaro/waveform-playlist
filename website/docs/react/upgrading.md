@@ -533,6 +533,57 @@ grep -rnE "renderTick|timeColor" src
 </WebAudioProvider>
 ```
 
+## A loading clip dims its body only
+
+**Packages:** `@waveform-playlist/ui-components` (`Clip`), `@waveform-playlist/browser`.
+
+A `Clip` drawn with `isPlaceholder` (a clip whose audio is still loading) dims its body, the channels, by the theme key `placeholderClipOpacity` (0.5 by default). Its header keeps full opacity: before, the whole clip container was dimmed, header included, and the clip's name fell to about 2.5:1 in the light theme and 2.8:1 in the dark one, under the 4.5:1 that WCAG 1.4.3 asks for text. The value of `placeholderClipOpacity` means the same; only the part it applies to changed. The clip container no longer has an `opacity` of its own.
+
+**Find:** styles or tests that read the opacity of the placeholder's container, or that restyle it:
+
+```bash
+grep -rnE "data-clip-placeholder|placeholderClipOpacity" src
+```
+
+**Replace with:** the body is the container's second child (after the header); a test reads its opacity there, and CSS that dimmed the whole container on purpose sets it again:
+
+```css
+[data-clip-placeholder='true'] {
+  opacity: 0.5; /* dims the header too: under 4.5:1 for its name */
+}
+```
+
+## Default colours under WCAG AA contrast are darker
+
+**Packages:** `@waveform-playlist/ui-components`, `@waveform-playlist/spectrogram` (the settings dialog's primary button, which falls back to the light `buttonBackground`).
+
+Nothing to replace in code that uses the built-in themes; what changes is on screen, in screenshots and in tests that read these colours. Each pair now meets WCAG 2.2 AA: text 4.5:1 (1.4.3), a thumb or a pressed fill 3:1 against what is next to it (1.4.11).
+
+| Where                                                          | Before                          | Now                                         |
+| -------------------------------------------------------------- | ------------------------------- | ------------------------------------------- |
+| light `buttonBackground` (Play, Zoom, Loop, Export…)           | `#0091ff`, white text 3.2:1     | `#0070e0`, 4.8:1                            |
+| light `buttonBorder`, `buttonHoverBackground`                  | `#0081e6`                       | `#005bb5`, white text 6.6:1                 |
+| light `sliderThumbColor` (track volume and pan)                | `#daa520`, 2.0:1 on the surface | `#946800`, 3.6:1 on the track               |
+| `inputPlaceholder`, light / dark                               | `#999` 2.8:1 / `#777` 3.1:1     | `#767676` 4.5:1 / `#999` 4.8:1              |
+| pressed Solo (`TrackControls` `Button`, `info` variant), hover | `#17a2b8` 3.0:1, `#138496`      | `#128293` 4.5:1, `#0f6f7f`                  |
+| `BaseSelect` arrow                                             | `#666`, 2.4:1 on the dark input | the theme's `inputText`                     |
+| `SegmentedVUMeter` labels with no `labelColor`                 | `#888`, 3.5:1 on white          | the theme's `textColorMuted` (`#666` alone) |
+| `BaseControlButton` with no theme colour                       | `#007bff`, hover `#0056b3`      | `#0070e0`, hover `#005bb5`                  |
+
+**Find:** themes built on the light default that kept its button colours, screenshots, and tests that look for the old values:
+
+```bash
+grep -rniE "0091ff|0081e6|daa520|17a2b8|labelColor" src
+```
+
+**Replace with:** nothing for the built-in look. To keep an old colour, set the key in your theme; check its contrast first:
+
+```tsx
+<WebAudioProvider arrangement={arrangement} theme={{ buttonBackground: '#0091ff' }}>
+  <WaveformEditor />
+</WebAudioProvider>
+```
+
 ## The waveform bars step by whole pixels, and a bar whose peaks share a sign stays on its side
 
 **Packages:** `@waveform-playlist/ui-components` (`Channel`, drawn by `WaveformTracks`), `@waveform-playlist/browser`.
@@ -6188,7 +6239,7 @@ if (overlap) {
 
 `ClipPeaks` has a new required field, `isPlaceholder: boolean`. It is true for the record of a clip whose audio is still loading: `WebAudioProvider` puts such a record in `useTimeline().peaksDataArray` for each clip still loading that has a `duration` or `waveformData` (see [`useTimeline()`](#usetimeline-ontrackschange-is-removed-tracks-is-read-only-and-holds-loaded-clips)); `MediaElementProvider` sets it to `false` on every record.
 
-`Clip` (`@waveform-playlist/ui-components`) takes the matching `isPlaceholder?: boolean` (default `false`). A placeholder clip is drawn without a drag handle and without trim handles, and dimmed: the whole clip container, header included, gets `opacity` from the theme key `placeholderClipOpacity` (optional; 0.5 when the theme does not set it or sets something that is not a number from 0 to 1), and its container carries `data-clip-placeholder="true"`. A placeholder that has no peaks (only a `duration`) is drawn by the multitrack view with the new `<ClipPlaceholderBody />` (`@waveform-playlist/ui-components`) as its first child: a box of the clip's extent in the colour of the waveform's bars, `data-clip-placeholder-body="true"`.
+`Clip` (`@waveform-playlist/ui-components`) takes the matching `isPlaceholder?: boolean` (default `false`). A placeholder clip is drawn without a drag handle and without trim handles, and dimmed: the whole clip container, header included, got `opacity` from the theme key `placeholderClipOpacity` (after v17 only the body does: [A loading clip dims its body only](#a-loading-clip-dims-its-body-only)) (optional; 0.5 when the theme does not set it or sets something that is not a number from 0 to 1), and its container carries `data-clip-placeholder="true"`. A placeholder that has no peaks (only a `duration`) is drawn by the multitrack view with the new `<ClipPlaceholderBody />` (`@waveform-playlist/ui-components`) as its first child: a box of the clip's extent in the colour of the waveform's bars, `data-clip-placeholder-body="true"`.
 
 Code that only reads `ClipPeaks` is not affected; TypeScript code that builds a `ClipPeaks` object no longer compiles without the field. In plain JavaScript a record built without it is drawn as a loaded clip (`undefined` and `null` both render the loaded clip).
 

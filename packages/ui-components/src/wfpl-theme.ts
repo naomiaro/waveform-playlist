@@ -169,8 +169,8 @@ export interface WaveformTheme {
   spectrogramBackgroundColor?: string;
 
   /**
-   * Opacity (0 to 1) of a clip whose audio is still loading (`Clip` with
-   * `isPlaceholder`), header included. Optional so that a complete theme
+   * Opacity (0 to 1) of the body of a clip whose audio is still loading
+   * (`Clip` with `isPlaceholder`); its header keeps full opacity. Optional so that a complete theme
    * object written before the key existed still type-checks; without it, or
    * with a value that is not a number from 0 to 1, the opacity is 0.5.
    */
@@ -219,18 +219,19 @@ export const defaultTheme: WaveformTheme = {
   inputBackground: '#ffffff',
   inputBorder: '#ccc',
   inputText: '#333',
-  inputPlaceholder: '#999',
+  inputPlaceholder: '#767676', // 4.5:1 on inputBackground
   inputFocusBorder: '#0066cc',
 
-  // Button colors - blue to match common UI patterns
-  buttonBackground: '#0091ff',
+  // Button colors - blue to match common UI patterns; white text is 4.8:1 on
+  // the background and 6.6:1 on the hover
+  buttonBackground: '#0070e0',
   buttonText: '#ffffff',
-  buttonBorder: '#0081e6',
-  buttonHoverBackground: '#0081e6',
+  buttonBorder: '#005bb5',
+  buttonHoverBackground: '#005bb5',
 
   // Slider colors
   sliderTrackColor: '#ddd',
-  sliderThumbColor: '#daa520', // goldenrod
+  sliderThumbColor: '#946800', // dark goldenrod: 3:1 on the track and the selected row
 
   // Annotation colors
   annotationBoxBackground: 'rgba(255, 255, 255, 0.85)',
@@ -295,7 +296,7 @@ export const darkTheme: WaveformTheme = {
   inputBackground: '#2d2d2d',
   inputBorder: '#555',
   inputText: '#e0e0e0',
-  inputPlaceholder: '#777',
+  inputPlaceholder: '#999', // 4.5:1 on inputBackground
   inputFocusBorder: '#4A9EFF',
 
   // Button colors - Ampelmännchen green (#63C75F) with black text

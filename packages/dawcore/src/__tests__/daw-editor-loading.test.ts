@@ -356,6 +356,24 @@ describe('daw-editor: draws loading and failed clips (#848)', () => {
     expect(editor.duration).toBe(3);
   });
 
+  it("a loading clip's header is outside the dimmed body (#1110)", async () => {
+    const fake = makeFakeAdapter();
+    stubFetch({ '/a.wav': 'ok' });
+    fake.holdDecode('/a.wav');
+    const editor = await mount(fake, audioTrack('A', '/a.wav'));
+    editor.clipHeaders = true;
+    await editor.updateComplete;
+    const placeholder = box(editor, editor.querySelector('daw-clip').clipId)!;
+    const header = placeholder.querySelector('.clip-header') as HTMLElement;
+    const body = placeholder.querySelector('.placeholder-body') as HTMLElement;
+    expect(header.parentElement).toBe(placeholder);
+    expect(header.textContent?.trim()).toBe('A');
+    expect(body.parentElement).toBe(placeholder);
+    expect(body.contains(header)).toBe(false);
+    // The body starts below the header.
+    expect(body.style.top).toBe(`${editor.clipHeaderHeight}px`);
+  });
+
   it('a failed clip is drawn failed', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fake = makeFakeAdapter();
