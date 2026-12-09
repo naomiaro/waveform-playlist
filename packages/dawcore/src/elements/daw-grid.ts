@@ -116,8 +116,9 @@ export class DawGridElement extends LitElement {
       .line {
         border-left: 1px dashed ${unsafeCSS(FORCED_SYSTEM_COLORS.gridLine)};
       }
+      /* As specific as the major colour rule above, which it must beat. */
       .line.major {
-        border-left-style: solid;
+        border-left: 1px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.gridLine)};
       }
       .stripe {
         display: none;

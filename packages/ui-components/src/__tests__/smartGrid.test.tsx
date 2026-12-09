@@ -341,7 +341,11 @@ describe('SmartGrid', () => {
         `\\[data-grid-line\\] ?\\{ ?border-left: ?1px dashed ${FORCED_SYSTEM_COLORS.gridLine}`
       )
     );
-    expect(css).toMatch(/\[data-grid-line='major'\] ?\{ ?border-left-style: ?solid/);
+    expect(css).toMatch(
+      new RegExp(
+        `\\[data-grid-line='major'\\] ?\\{ ?border-left: ?1px solid ${FORCED_SYSTEM_COLORS.gridLine}`
+      )
+    );
     expect(css).toMatch(/\[data-grid-stripe\] ?\{ ?display: ?none/);
   });
 

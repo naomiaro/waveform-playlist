@@ -83,7 +83,7 @@ const GridBox = styled.div.attrs<GridBoxProps>((props) => ({
       border-left: 1px dashed ${FORCED_SYSTEM_COLORS.gridLine};
     }
     & [data-grid-line='major'] {
-      border-left-style: solid;
+      border-left: 1px solid ${FORCED_SYSTEM_COLORS.gridLine};
     }
     & [data-grid-stripe] {
       display: none;

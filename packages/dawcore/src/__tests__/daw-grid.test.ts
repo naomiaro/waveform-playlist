@@ -278,7 +278,10 @@ describe('<daw-grid> colours', () => {
     expect(media).toMatch(
       new RegExp(`\\.line \\{ border-left: 1px dashed ${FORCED_SYSTEM_COLORS.gridLine}; \\}`)
     );
-    expect(media).toMatch(/\.line\.major \{ border-left-style: solid; \}/);
+    // As specific as `.line.major`'s colour rule, so it replaces the colour too.
+    expect(media).toMatch(
+      new RegExp(`\\.line\\.major \\{ border-left: 1px solid ${FORCED_SYSTEM_COLORS.gridLine}; \\}`)
+    );
     expect(media).toMatch(/\.stripe \{ display: none; \}/);
   });
 });
