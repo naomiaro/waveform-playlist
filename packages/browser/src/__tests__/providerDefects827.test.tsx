@@ -182,6 +182,22 @@ describe('the MediaElement provider and a NaN time or speed', () => {
     warn.mockRestore();
   });
 
+  it('a speed chosen while the player loads reaches the player', async () => {
+    let release!: () => void;
+    mediaElement.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    render(ui());
+    act(() => probe.rate.setPlaybackRate(1.5));
+    mediaElement.gate = null;
+    await act(async () => release());
+    await waitFor(() => expect(mediaElement.created[0]?.setPlaybackRate).toBeDefined());
+    await waitFor(() =>
+      expect(mediaElement.created[0].setPlaybackRate).toHaveBeenLastCalledWith(1.5)
+    );
+    expect(probe.rate.playbackRate).toBe(1.5);
+  });
+
   it('a seek to Infinity still means the end of the audio', async () => {
     // Under this provider Infinity is a position (the end of the audio), not a
     // broken number: it is clamped to the duration, not ignored. The WebAudio

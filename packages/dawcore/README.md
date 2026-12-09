@@ -753,6 +753,7 @@ grep -rnE --exclude-dir=node_modules '(accent|normal)Frequency' .
 | `0`                                                                       | 0.25, a warning                 | 0: the media stays where it is while playing                   |
 | text that is no number, `NaN`, infinite, as the attribute or the property | 1, a warning                    | unchanged                                                      |
 | the same given to `setPlaybackRate()`                                     | 1, a warning                    | the speed stays, with a warning (as React's `setPlaybackRate`) |
+| `setPlaybackRate(null)` or `setPlaybackRate(undefined)`                   | 1, no warning                   | the speed stays, with a warning                                |
 
 **Find:**
 

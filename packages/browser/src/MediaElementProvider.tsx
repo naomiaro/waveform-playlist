@@ -511,11 +511,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
     (async () => {
       try {
+        const createdAt = playbackRateRef.current;
         const playout = await resolveMediaElementPlayout({
           createPlayout,
           // The speed it should play: the prop's, or the one chosen since
           // (the layout effect above has written a new prop value already).
-          playbackRate: playbackRateRef.current,
+          playbackRate: createdAt,
           preservesPitch,
         });
         if (cancelled) {
@@ -596,13 +597,17 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playoutRef.current = playout;
         // The speed the provider shows (`usePlaybackRate()`, the speed
         // select) is the prop's, or the one chosen since the prop last
-        // changed. The bundled engine was created at it; a custom
-        // `createPlayout` is called with no arguments and is told it here.
-        // Then the provider shows the speed the audio element took: it may
-        // have refused one (#1185). The bundled engine is not told again,
-        // which would repeat a refusal and its warning.
+        // changed. The bundled engine was created at the speed of the
+        // moment it was asked for; it is told the speed again only when one
+        // was chosen while it loaded (telling it the same speed would repeat
+        // a refusal and its warning). A custom `createPlayout` is called with
+        // no arguments and is told it here. Then the provider shows the speed
+        // the audio element took: it may have refused one (#1185).
         const speed = playbackRateRef.current;
-        if (createPlayout && !Object.is(speed, playout.playbackRate)) {
+        const tell = createPlayout
+          ? !Object.is(speed, playout.playbackRate)
+          : !Object.is(speed, createdAt);
+        if (tell) {
           playout.setPlaybackRate(speed);
         }
         const played = playout.playbackRate;
