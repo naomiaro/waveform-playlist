@@ -5,8 +5,8 @@
 // is told a speed again only when it changed after that. A custom player is
 // told a speed when it differs from the one it plays at. The provider shows
 // the speed the player reports: the audio element decides which rates play
-// (#1185). The fake refuses as Chromium did
-// in our runs: above 16, and what is not finite.
+// (#1185). The fake refuses as Chromium did in our runs: above 16, and what
+// is not finite.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
