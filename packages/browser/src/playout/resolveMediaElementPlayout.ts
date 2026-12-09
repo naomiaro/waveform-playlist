@@ -5,8 +5,11 @@ import { installCommand } from '../utils/installCommand';
 export interface ResolveMediaElementPlayoutOptions {
   /** Consumer-supplied factory. When present, the default engine is never imported. */
   createPlayout?: () => MediaElementPlayout;
-  /** Initial playback rate forwarded to the default engine. */
-  playbackRate?: number;
+  /** The playback rate the default engine is built at, read when it is built
+   *  (after the engine's import), so a speed chosen while it loads is the one
+   *  it is built at, as `<daw-player>` builds its audio element at the speed
+   *  it has when `src` is set. */
+  playbackRate?: () => number;
   /** Whether to preserve pitch on rate change (default engine only). */
   preservesPitch?: boolean;
 }
@@ -43,7 +46,7 @@ export async function resolveMediaElementPlayout(
   }
 
   return new mod.MediaElementPlayout({
-    playbackRate: opts.playbackRate,
+    playbackRate: opts.playbackRate?.(),
     preservesPitch: opts.preservesPitch,
   });
 }

@@ -511,12 +511,16 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
     (async () => {
       try {
-        const createdAt = playbackRateRef.current;
+        // The speed the bundled engine is built at, read when it is built.
+        let createdAt = playbackRateRef.current;
         const playout = await resolveMediaElementPlayout({
           createPlayout,
           // The speed it should play: the prop's, or the one chosen since
           // (the layout effect above has written a new prop value already).
-          playbackRate: createdAt,
+          playbackRate: () => {
+            createdAt = playbackRateRef.current;
+            return createdAt;
+          },
           preservesPitch,
         });
         if (cancelled) {
@@ -597,11 +601,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playoutRef.current = playout;
         // The speed the provider shows (`usePlaybackRate()`, the speed
         // select) is the prop's, or the one chosen since the prop last
-        // changed. The bundled engine was created at the speed of the
-        // moment it was asked for; it is told the speed again only when one
-        // was chosen while it loaded (telling it the same speed would repeat
-        // a refusal and its warning). A custom `createPlayout` is called with
-        // no arguments and is told it here. Then the provider shows the speed
+        // changed. The bundled engine was built at the speed of the moment
+        // it was built, after its import (as `<daw-player>` builds its audio
+        // element at the speed it has when `src` is set), and is told the
+        // speed again only when one was chosen after that (telling it the
+        // same speed would repeat a refusal and its warning). A custom
+        // `createPlayout` is called with no arguments and is told it here. Then the provider shows the speed
         // the audio element took: it may have refused one (#1185).
         const speed = playbackRateRef.current;
         const tell = createPlayout

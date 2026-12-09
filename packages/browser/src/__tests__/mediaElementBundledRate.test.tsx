@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
-// The bundled MediaElement engine is CREATED at the `playbackRate` prop's
-// speed. A new player is told a speed only when it differs from the one it
-// plays at, and the provider shows the speed the player reports: the audio
+// The bundled MediaElement engine is CREATED at the speed the provider has
+// when the engine is built (the prop's, or one chosen while it loaded). A
+// custom player is told a speed only when it differs from the one it plays at, and the provider shows the speed the player reports: the audio
 // element decides which rates play (#1185). The fake refuses as Chromium did
 // in our runs: above 16, and what is not finite.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
@@ -18,14 +18,17 @@ const engine = vi.hoisted(() => ({
     setPlaybackRate: ReturnType<typeof vi.fn>;
     addTrack: ReturnType<typeof vi.fn>;
   }>,
+  // Holds the engine's import until released, to choose a speed while it loads.
+  gate: null as Promise<void> | null,
 }));
 
 // Stands in for the bundled engine: no `createPlayout` is passed below, so the
 // provider asks this module for a player and gives it the prop's speed.
 vi.mock('../playout/resolveMediaElementPlayout', () => ({
-  resolveMediaElementPlayout: async (options: { playbackRate?: number }) => {
+  resolveMediaElementPlayout: async (options: { playbackRate?: () => number }) => {
     const plays = (r: number) => Number.isFinite(r) && r <= 16;
-    const createdAt = options.playbackRate ?? 1;
+    await (engine.gate ?? Promise.resolve()); // the engine's import
+    const createdAt = options.playbackRate?.() ?? 1;
     let current = plays(createdAt) ? createdAt : 1;
     const fake = {
       createdAt,
@@ -115,6 +118,22 @@ describe('the bundled engine and the playbackRate prop', () => {
     await waitFor(() => expect(engine.created[1]?.addTrack).toHaveBeenCalled());
     expect(engine.created[1].createdAt).toBe(1.5);
     expect(engine.created[1].setPlaybackRate).not.toHaveBeenCalled();
+  });
+
+  it('a speed chosen while the engine loads is the one it is built at; refused, it plays at 1, as <daw-player>', async () => {
+    let release!: () => void;
+    engine.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    render(ui(2));
+    act(() => rate.setPlaybackRate(32));
+    expect(rate.playbackRate).toBe(32);
+    engine.gate = null;
+    await act(async () => release());
+    await waitFor(() => expect(engine.created[0]?.addTrack).toHaveBeenCalled());
+    expect(engine.created[0].createdAt).toBe(32);
+    expect(engine.created[0].setPlaybackRate).not.toHaveBeenCalled();
+    await waitFor(() => expect(rate.playbackRate).toBe(1));
   });
 
   it('a refused prop is not told again, and a replaced player is created at the speed that plays', async () => {
