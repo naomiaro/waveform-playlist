@@ -46,10 +46,13 @@ const rgbOf = (css: string) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Numb
  */
 type CanvasPlace = { selector: string } | { editorPart: string };
 
-/** The share of the drawn pixels (alpha above 0) of the canvases that are `rgb`. */
-async function drawnShare(page: Page, place: CanvasPlace, rgb: string) {
+/**
+ * The share of the drawn pixels (alpha at least `minAlpha`, by default any
+ * above 0) of the canvases that are `rgb`.
+ */
+async function drawnShare(page: Page, place: CanvasPlace, rgb: string, minAlpha = 1) {
   return page.evaluate(
-    ({ place, rgb }) => {
+    ({ place, rgb, minAlpha }) => {
       const canvases: HTMLCanvasElement[] =
         'selector' in place
           ? [...document.querySelectorAll<HTMLCanvasElement>(place.selector)]
@@ -66,14 +69,14 @@ async function drawnShare(page: Page, place: CanvasPlace, rgb: string) {
         if (!ctx) continue;
         const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         for (let i = 0; i < data.length; i += 4) {
-          if (data[i + 3] === 0) continue;
+          if (data[i + 3] < minAlpha) continue;
           drawn++;
           if (`${data[i]},${data[i + 1]},${data[i + 2]}` === rgb) match++;
         }
       }
       return { drawn, share: drawn ? match / drawn : 0 };
     },
-    { place, rgb }
+    { place, rgb, minAlpha }
   );
 }
 
@@ -83,7 +86,7 @@ async function forcedPage(page: Page, scheme: (typeof SCHEMES)[number]) {
 
 test.describe('Forced colours: React editor', REACT_TAGS, () => {
   for (const scheme of SCHEMES) {
-    test(`waveform, playhead, selection and loop region take system colours, ${scheme} palette`, async ({
+    test(`waveform, grid, playhead, selection and loop region take system colours, ${scheme} palette`, async ({
       page,
       baseURL,
     }) => {
@@ -91,17 +94,36 @@ test.describe('Forced colours: React editor', REACT_TAGS, () => {
       await page.goto(`${baseURL}/examples/beats-and-bars`);
       await expect(page.locator('[data-waveform-state="ready"]')).toBeVisible({ timeout: 60_000 });
       const canvasText = await systemColor(page, 'CanvasText');
+      const grayText = await systemColor(page, 'GrayText');
       const highlight = await systemColor(page, 'Highlight');
 
-      // The waveform canvases: every drawn pixel is the text colour.
+      // The waveform canvases (the grid's are under the rows, not among
+      // them): every drawn pixel is the text colour.
       await expect(async () => {
         const { drawn, share } = await drawnShare(
           page,
-          { selector: '[data-scroll-container] canvas[data-index]' },
+          {
+            selector: '[data-scroll-container] canvas[data-index]:not([data-waveform-grid] canvas)',
+          },
           rgbOf(canvasText)
         );
         expect(drawn).toBeGreaterThan(1000);
         expect(share).toBeGreaterThanOrEqual(MIN_SHARE);
+      }).toPass({ timeout: 10_000 });
+
+      // The grid (the example's Grid checkbox is on): GrayText lines. Its
+      // opaque pixels: Chromium's dashing leaves a few rows of each dashed
+      // minor line anti-aliased (alpha 251 and 3, on rows that are no dash
+      // boundary), and a partly covered pixel reads a channel off by one or more.
+      await expect(async () => {
+        const grid = await drawnShare(
+          page,
+          { selector: '[data-waveform-grid] canvas' },
+          rgbOf(grayText),
+          255
+        );
+        expect(grid.drawn).toBeGreaterThan(100);
+        expect(grid.share).toBeGreaterThanOrEqual(MIN_SHARE);
       }).toPass({ timeout: 10_000 });
 
       // The resting playhead.
