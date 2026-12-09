@@ -202,8 +202,38 @@ describe('SmartGrid', () => {
 
   it('far zoomed out: no stripes, finite lines, no throw', () => {
     render({ info: { samplesPerPixel: 1e7 }, durationMs: 3_600_000, beats: { bpm: 120 } });
+    expect(allXs(0).length).toBeGreaterThan(0);
     expect(log.get(0)?.fills ?? []).toEqual([]);
     for (const x of allXs(0)) expect(Number.isFinite(x)).toBe(true);
+  });
+
+  it('a stripe across a chunk edge is cut at it in both chunks', () => {
+    visibleChunks = [0, 1];
+    // 100 bpm at 1000 samples per pixel: a beat is 28.8 px, and the even beat 34
+    // runs from pixel 979 to 1008, across the edge at 1000.
+    render({ beats: { bpm: 100 }, durationMs: 60_000 });
+    const edge = MAX_CANVAS_WIDTH;
+    const fills0 = log.get(0)!.fills;
+    const last = fills0[fills0.length - 1].rect;
+    expect(last[0] + last[2]).toBe(edge);
+    expect(log.get(1)!.fills[0].rect[0]).toBe(0);
+    expect(log.get(1)!.fills[0].rect[2]).toBe(8);
+  });
+
+  it('draws no line at or past a width shorter than the ticks', () => {
+    render({ durationMs: 20000, width: 900 });
+    const ticks = computeTimeTicks({
+      samplesPerPixel: 1000,
+      sampleRate: 48000,
+      width: 960,
+      startPixel: 0,
+      endPixel: 960,
+      labelCharWidth: 7.5,
+    }).filter((t) => t.pixel < 900);
+    const xs = allXs(0);
+    expect(xs.length).toBeGreaterThan(0);
+    expect(xs.every((x) => x < 900)).toBe(true);
+    expect(xs).toEqual(ticks.map((t) => t.pixel + 0.5).sort((a, b) => a - b));
   });
 
   it('label width does not move the ticks', () => {
@@ -278,6 +308,8 @@ describe('SmartGrid', () => {
   it('redraws a chunk only when an input changes', () => {
     const { rerender } = rtlRender(ui());
     expect(log.get(0)!.clears).toBe(1);
+    // A new array: the layout effect's deps change, so only the stamp skips the redraw.
+    visibleChunks = [0];
     rerender(ui());
     expect(log.get(0)!.clears).toBe(1);
     rerender(ui({ height: 120 }));

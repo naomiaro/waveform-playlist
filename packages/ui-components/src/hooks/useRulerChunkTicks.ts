@@ -29,6 +29,25 @@ function chunkRange(widthX: number, i: number) {
 }
 
 /**
+ * How the beats ruler maps ticks to pixels: the one place the ticks and the
+ * stripes take their meter, pixel rule and zoom from, so they cannot drift apart.
+ */
+function beatsPixelMapping(
+  bpm: number,
+  numerator: number,
+  denominator: number,
+  samplesPerPixel: number,
+  sampleRate: number
+) {
+  return {
+    meterEntries: [{ tick: 0, numerator, denominator }],
+    // A tick is drawn at the pixel a clip starting at it is drawn at.
+    pixelOf: (tick: number) => Math.floor(ticksToSamples(tick, bpm, sampleRate) / samplesPerPixel),
+    ticksPerPixel: (samplesPerPixel * bpm * PPQN) / (60 * sampleRate),
+  };
+}
+
+/**
  * The beat grid's inputs, read once: the tempo and meter of the beats scale,
  * or `null` in time mode and without a tempo.
  */
@@ -70,11 +89,13 @@ export function useRulerChunkTicks(
 
     if (mode === 'beats') {
       if (!hasTempo) return () => NO_TICKS;
-      const meterEntries = [{ tick: 0, numerator, denominator }];
-      // A tick is drawn at the pixel a clip starting at it is drawn at.
-      const pixelOf = (tick: number) =>
-        Math.floor(ticksToSamples(tick, bpm, sampleRate) / samplesPerPixel);
-      const ticksPerPixel = (samplesPerPixel * bpm * PPQN) / (60 * sampleRate);
+      const { meterEntries, pixelOf, ticksPerPixel } = beatsPixelMapping(
+        bpm,
+        numerator,
+        denominator,
+        samplesPerPixel,
+        sampleRate
+      );
       return (i) =>
         computeMusicalTicks({
           meterEntries,
@@ -122,10 +143,13 @@ export function useBeatStripes(
 
   return useMemo(() => {
     if (widthX === 0 || mode !== 'beats' || !hasTempo) return () => NO_STRIPES;
-    const meterEntries = [{ tick: 0, numerator, denominator }];
-    const pixelOf = (tick: number) =>
-      Math.floor(ticksToSamples(tick, bpm, sampleRate) / samplesPerPixel);
-    const ticksPerPixel = (samplesPerPixel * bpm * PPQN) / (60 * sampleRate);
+    const { meterEntries, pixelOf, ticksPerPixel } = beatsPixelMapping(
+      bpm,
+      numerator,
+      denominator,
+      samplesPerPixel,
+      sampleRate
+    );
     return (i: number) =>
       beatStripeRanges({
         meterEntries,
