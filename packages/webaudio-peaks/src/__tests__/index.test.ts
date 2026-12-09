@@ -276,10 +276,11 @@ describe('extractPeaksFromBuffer', () => {
     });
 
     it('should use default parameters', () => {
-      const source = new Float32Array(3000);
+      const source = new Float32Array(3072);
       const result = extractPeaksFromBuffer(source);
 
-      // Default samplesPerPixel=1000, so 3000/1000=3 peaks
+      // Default samplesPerPixel is core's DEFAULT_SAMPLES_PER_PIXEL, 1024 (both
+      // editors' default zoom): 3072 / 1024 = 3 peaks (at 1000 it would be 4).
       expect(result.length).toBe(3);
       expect(result.bits).toBe(16);
       expect(result.data).toHaveLength(1);

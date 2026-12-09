@@ -87,7 +87,7 @@ describe('WaveformViewInfoContext', () => {
     render(<Reader />);
     expect(info).toEqual({
       sampleRate: 48000,
-      samplesPerPixel: 1000,
+      samplesPerPixel: 1024,
       waveHeight: 80,
       timeScaleHeight: 30,
       barWidth: 1,

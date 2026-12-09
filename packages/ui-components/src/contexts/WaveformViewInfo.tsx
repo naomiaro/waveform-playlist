@@ -2,6 +2,8 @@ import { createContext, use } from 'react';
 import {
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
+  DEFAULT_SAMPLE_RATE,
+  DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_TIMESCALE_HEIGHT,
   DEFAULT_WAVE_HEIGHT,
 } from '@waveform-playlist/core';
@@ -29,8 +31,8 @@ export type WaveformViewInfo = {
 };
 
 export const WaveformViewInfoContext = createContext<WaveformViewInfo>({
-  sampleRate: 48000,
-  samplesPerPixel: 1000,
+  sampleRate: DEFAULT_SAMPLE_RATE,
+  samplesPerPixel: DEFAULT_SAMPLES_PER_PIXEL,
   waveHeight: DEFAULT_WAVE_HEIGHT,
   timeScaleHeight: DEFAULT_TIMESCALE_HEIGHT,
   barWidth: DEFAULT_BAR_WIDTH,

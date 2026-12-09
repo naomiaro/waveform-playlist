@@ -7,6 +7,8 @@ import {
   getVisibleChunkIndices,
   initialVisibleRange,
   DEFAULT_TIMESCALE_HEIGHT,
+  DEFAULT_SAMPLE_RATE,
+  DEFAULT_SAMPLES_PER_PIXEL,
 } from '@waveform-playlist/core';
 import type { MeterEntry, TickType } from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
@@ -38,8 +40,8 @@ export class DawRulerElement extends LitElement {
   private _dpr = new DevicePixelRatioController(this);
   /** Forced colours, followed: a change redraws the ticks in the system text colour. */
   private _forcedColors = new ForcedColorsController(this);
-  @property({ type: Number, attribute: false }) samplesPerPixel = 1024;
-  @property({ type: Number, attribute: false }) sampleRate = 48000;
+  @property({ type: Number, attribute: false }) samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
+  @property({ type: Number, attribute: false }) sampleRate = DEFAULT_SAMPLE_RATE;
   @property({ type: Number, attribute: false }) duration = 0;
   @property({ type: Number, attribute: false }) rulerHeight = DEFAULT_TIMESCALE_HEIGHT;
   @property({ type: String, attribute: false }) scaleMode: 'temporal' | 'beats' = 'temporal';

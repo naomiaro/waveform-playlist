@@ -6,10 +6,15 @@ import {
   DEFAULT_TIMESCALE_HEIGHT,
   DEFAULT_WAVE_HEIGHT,
   MAX_PIXELS,
+  BAR_GAP_RULE,
+  BAR_WIDTH_RULE,
+  POSITIVE_RULE,
+  WHOLE_PIXELS_RULE,
   drawnPixels,
   isValidBarGap,
   isValidBarWidth,
 } from '../drawnSizes';
+import { numberUnder } from '../htmlNumbers';
 
 describe('the defaults both editors draw with', () => {
   it('are 80, 1, 0, 32 and 30', () => {
@@ -38,6 +43,42 @@ describe('drawnPixels', () => {
     for (const value of [0, 0.5, 0.99, -0, -1, -80, MAX_PIXELS + 1, Infinity, -Infinity, NaN]) {
       expect(drawnPixels(value)).toBeNull();
     }
+  });
+});
+
+describe("drawnPixels reads a string by HTML's integer rules (as <canvas height>)", () => {
+  it('takes the leading digits of the text', () => {
+    expect(drawnPixels('40')).toBe(40);
+    expect(drawnPixels('40px')).toBe(40);
+    expect(drawnPixels(' 12.9')).toBe(12);
+  });
+
+  it('refuses text with no whole pixels from 1 to MAX_PIXELS, and what is neither number nor text', () => {
+    for (const value of ['abc', '', '0', '-5', '2147483648', null, undefined, true, {}]) {
+      expect(drawnPixels(value)).toBeNull();
+    }
+  });
+});
+
+describe('the rules of the drawn sizes', () => {
+  it('WHOLE_PIXELS_RULE: whole pixels from 1 to MAX_PIXELS, read by the integer rules', () => {
+    expect(numberUnder('40px', WHOLE_PIXELS_RULE)).toBe(40);
+    expect(numberUnder(80.9, WHOLE_PIXELS_RULE)).toBe(80);
+    expect(numberUnder(0.5, WHOLE_PIXELS_RULE)).toBeNull();
+  });
+
+  it('POSITIVE_RULE: a number above 0, read by the float rules', () => {
+    expect(numberUnder('2.5x', POSITIVE_RULE)).toBe(2.5);
+    expect(numberUnder(0, POSITIVE_RULE)).toBeNull();
+    expect(numberUnder('-1', POSITIVE_RULE)).toBeNull();
+  });
+
+  it('BAR_WIDTH_RULE and BAR_GAP_RULE: isValidBarWidth and isValidBarGap, read by the float rules', () => {
+    expect(numberUnder('2', BAR_WIDTH_RULE)).toBe(2);
+    expect(numberUnder('0', BAR_WIDTH_RULE)).toBeNull();
+    expect(numberUnder('1', BAR_GAP_RULE)).toBe(1);
+    expect(numberUnder('0', BAR_GAP_RULE)).toBe(0);
+    expect(numberUnder('-1', BAR_GAP_RULE)).toBeNull();
   });
 });
 

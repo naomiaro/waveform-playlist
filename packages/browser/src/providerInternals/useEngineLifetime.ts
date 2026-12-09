@@ -25,11 +25,9 @@ import type {
   SoundFontCache,
   TrackEffectsFunction,
 } from '@waveform-playlist/playout';
+import { DEFAULT_SAMPLE_RATE } from '@waveform-playlist/core';
 import { resolvePlayoutAdapter } from '../playout/resolvePlayoutAdapter';
 import { syncSoundFontCacheToAdapter } from '../soundFontSync';
-
-/** The rate the provider assumes until its first adapter says otherwise. */
-const PROVISIONAL_SAMPLE_RATE = 48000;
 
 /** A play that must start once the engine being built is assigned. */
 export interface PendingResume {
@@ -227,9 +225,7 @@ function reportBuildFailure(
 
 /** The provider's rate: the prop or 48000 until an adapter says otherwise (B1b). */
 function useKnownSampleRate(sampleRateProp: number | undefined) {
-  const [sampleRate, setSampleRateState] = useState(
-    () => sampleRateProp ?? PROVISIONAL_SAMPLE_RATE
-  );
+  const [sampleRate, setSampleRateState] = useState(() => sampleRateProp ?? DEFAULT_SAMPLE_RATE);
   const [isSampleRateKnown, setIsSampleRateKnown] = useState(() => sampleRateProp !== undefined);
   const setSampleRate = useCallback((rate: number) => {
     setSampleRateState(rate);

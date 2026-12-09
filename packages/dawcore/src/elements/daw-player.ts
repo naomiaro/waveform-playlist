@@ -1,5 +1,10 @@
 import { LitElement, html, css, type PropertyValues } from 'lit';
-import { DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH, DEFAULT_BAR_GAP } from '@waveform-playlist/core';
+import {
+  DEFAULT_WAVE_HEIGHT,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_BAR_GAP,
+  DEFAULT_SAMPLE_RATE,
+} from '@waveform-playlist/core';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
@@ -113,7 +118,7 @@ export class DawPlayerElement extends LitElement {
   private _peaksSettled = false;
   private _waveformData: import('waveform-data').default | null = null;
   @state() private _channelPeaks: Peaks[] = [];
-  private _sampleRate = 48000;
+  private _sampleRate = DEFAULT_SAMPLE_RATE;
   private _resizeObserver: ResizeObserver | null = null;
 
   static styles = css`

@@ -54,6 +54,12 @@ import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
   shownValue,
+  DEFAULT_SAMPLE_RATE,
+  DEFAULT_SAMPLES_PER_PIXEL,
+  DEFAULT_ZOOM_LEVELS,
+  type NumberRule,
+  POSITIVE_RULE,
+  WHOLE_PIXELS_RULE,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -175,8 +181,6 @@ import {
 } from './track-control-strings';
 import {
   ATTRIBUTE_TEXT,
-  POSITIVE,
-  POSITIVE_PIXELS,
   drawnNumber,
   requestedNumber,
   waveformNumbers,
@@ -187,7 +191,7 @@ import {
   UPDATED_CLIP_NUMBERS,
   withValidNumbers,
 } from '../utils/number-specs';
-import type { DataNumberSpec, DrawnNumberSpec, NumberRule } from '../utils/html-numbers';
+import type { DataNumberSpec, DrawnNumberSpec } from '../utils/html-numbers';
 
 /** The scroll area's height before its first render: its default `min-height`. */
 const UNRENDERED_SCROLL_AREA_HEIGHT = 200;
@@ -283,9 +287,9 @@ const drawn = (attribute: string, fallback: number, rule: NumberRule): DrawnNumb
   fallback,
   rule,
 });
-const SAMPLES_PER_PIXEL = drawn('samples-per-pixel', 1024, POSITIVE);
-const TICKS_PER_PIXEL = drawn('ticks-per-pixel', 24, POSITIVE);
-const CLIP_HEADER_HEIGHT = drawn('clip-header-height', 20, POSITIVE_PIXELS);
+const SAMPLES_PER_PIXEL = drawn('samples-per-pixel', DEFAULT_SAMPLES_PER_PIXEL, POSITIVE_RULE);
+const TICKS_PER_PIXEL = drawn('ticks-per-pixel', 24, POSITIVE_RULE);
+const CLIP_HEADER_HEIGHT = drawn('clip-header-height', 20, WHOLE_PIXELS_RULE);
 
 /**
  * The name in a clip's header, with the whole name as its tooltip: a long one
@@ -347,7 +351,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._samplesPerPixel = clamped;
     this.requestUpdate('samplesPerPixel', old);
   }
-  private _samplesPerPixel = 1024;
+  private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
 
   /** Raise the zoom floor and re-clamp the LIVE samplesPerPixel when it's
    * now below the floor. Peaks can only be extracted at >= the floor scale —
@@ -843,10 +847,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Sample rate: the adapter's AudioContext rate. Without an adapter (after a
    * disconnect let it go), the rate of the audio the arrangement's clips hold,
-   * else 48000. Decoded audio is at the context's rate, so the two agree.
+   * else core's `DEFAULT_SAMPLE_RATE`, 48000. Decoded audio is at the context's rate, so the two agree.
    */
   get sampleRate(): number {
-    return this._externalAdapter?.audioContext.sampleRate ?? this._loadedClipSampleRate() ?? 48000;
+    return (
+      this._externalAdapter?.audioContext.sampleRate ??
+      this._loadedClipSampleRate() ??
+      DEFAULT_SAMPLE_RATE
+    );
   }
   private _loadedClipSampleRate(): number | null {
     for (const track of this._arrangement.getTracks()) {
@@ -4275,7 +4283,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       samplesPerPixel: this.samplesPerPixel,
       bpm: this._bpm,
       ppqn: this._ppqn,
-      zoomLevels: [256, 512, 1024, 2048, 4096, 8192, this.samplesPerPixel]
+      zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
         .filter((v, i, a) => a.indexOf(v) === i)
         .sort((a, b) => a - b),
     });

@@ -5,10 +5,7 @@ import { isMusicalSnap, isSnapTo } from './snapValues';
 import { timeRulerSteps, type RulerStep } from './timeRuler';
 import { rulerTickSample, stepHasWholeSamples } from './rulerTickSample';
 import { isValidPpqn, isValidTempo } from './tempoMeterRules';
-
-function positive(value: number): boolean {
-  return Number.isFinite(value) && value > 0;
-}
+import { isPositiveFinite } from '../positiveFinite';
 
 /**
  * The sample of the ruler tick nearest to `samplePos`, for a ruler step given
@@ -24,7 +21,8 @@ function positive(value: number): boolean {
  * number above 0. A zero result is `+0`, never `-0`.
  */
 export function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate: number): number {
-  if (!positive(sampleRate) || !positive(step.num) || !positive(step.den)) return samplePos;
+  if (!isPositiveFinite(sampleRate) || !isPositiveFinite(step.num) || !isPositiveFinite(step.den))
+    return samplePos;
   if (!stepHasWholeSamples(step, sampleRate)) return samplePos;
   const k = Math.round((samplePos * step.den) / (step.num * sampleRate));
   // `+ 0` turns a negative zero into 0: the result can become a clip start.
@@ -57,7 +55,7 @@ export function snapSampleToBeats(
   if (!isMusicalSnap(snapTo)) return samplePos;
   if (
     !isValidTempo(bpm) ||
-    !positive(sampleRate) ||
+    !isPositiveFinite(sampleRate) ||
     !isValidPpqn(ppqn) ||
     !Array.isArray(meterEntries)
   ) {
@@ -147,7 +145,7 @@ function nearer(tick: number, previous: number, next: number): number {
  */
 function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
   const { ppqn, ticksPerPixel } = grid;
-  if (!positive(ticksPerPixel)) return null;
+  if (!isPositiveFinite(ticksPerPixel)) return null;
   const segment = meterSegmentsInRange(grid.meterEntries, tick, tick + 1)[0];
   if (!segment) return null;
   const meter: [number, number] = [segment.meter.numerator, segment.meter.denominator];
@@ -216,12 +214,12 @@ export function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): 
 export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number {
   if (!isSnapTo(snapTo) || snapTo === 'off') return sample;
   const { sampleRate } = grid;
-  if (!positive(sampleRate)) return sample;
+  if (!isPositiveFinite(sampleRate)) return sample;
   const timeStep = TIME_STEPS[snapTo];
   if (timeStep) return snapSampleToStep(sample, timeStep, sampleRate);
   if (snapTo === 'sample') return snapSampleToStep(sample, { num: 1, den: sampleRate }, sampleRate);
   if (snapTo === 'smart' && grid.scaleMode === 'temporal') {
-    if (!positive(grid.samplesPerPixel)) return sample;
+    if (!isPositiveFinite(grid.samplesPerPixel)) return sample;
     const step = timeRulerSteps(sampleRate / grid.samplesPerPixel, sampleRate)?.minorMinor;
     return step ? snapSampleToStep(sample, step, sampleRate) : sample;
   }

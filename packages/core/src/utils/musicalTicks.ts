@@ -3,6 +3,7 @@ import { segmentTicks, type BeatRange, type BeatSegment } from './beatRuler';
 import type { MeterEntry } from './meterDetection';
 import { resolveLabelCharWidth } from './rulerLabels';
 import { isValidPpqn } from './tempoMeterRules';
+import { isPositiveFinite } from '../positiveFinite';
 
 export type { MeterEntry } from './meterDetection';
 
@@ -271,10 +272,6 @@ export function meterSegmentsInRange(
     });
   }
   return segments;
-}
-
-function isPositiveFinite(value: number): boolean {
-  return Number.isFinite(value) && value > 0;
 }
 
 /**

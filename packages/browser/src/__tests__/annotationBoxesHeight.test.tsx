@@ -155,6 +155,12 @@ describe('<WaveformAnnotationBoxes height> (#975)', () => {
     expect(String(heightWarnings[0]?.[0])).toContain('the string "tall" is replaced by 32');
   });
 
+  it("reads a height given as text by HTML's integer rules, as <daw-annotation-track height> (#1183)", async () => {
+    const { heightWarnings } = await mount('48px' as unknown as number);
+    expect(wrapperHeights[wrapperHeights.length - 1]).toBe(48);
+    expect(heightWarnings).toHaveLength(0);
+  });
+
   it('draws the height given', async () => {
     const { heightWarnings } = await mount(48);
     expect(wrapperHeights[wrapperHeights.length - 1]).toBe(48);

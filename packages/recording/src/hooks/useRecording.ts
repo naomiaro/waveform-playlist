@@ -5,6 +5,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { UseRecordingReturn, RecordingOptions } from '../types';
 import {
+  DEFAULT_SAMPLES_PER_PIXEL,
   concatenateAudioData,
   createAudioBuffer,
   appendPeaks,
@@ -42,7 +43,7 @@ export function useRecordingWithTakeEnded(
   options: RecordingOptions = {},
   onTakeEnded?: TakeEndedListener
 ): UseRecordingReturn {
-  const { channelCount = 1, samplesPerPixel = 1024, bits = 16 } = options;
+  const { channelCount = 1, samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL, bits = 16 } = options;
 
   // State
   const [isRecording, setIsRecording] = useState(false);

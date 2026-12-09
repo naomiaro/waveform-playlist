@@ -483,32 +483,60 @@ describe('TimeScale', () => {
   });
 });
 
+// These tests count pixels at 48 px per second (48000 Hz, 1000 samples per
+// pixel), given here: the context's fallback is the editors' default zoom, 1024.
+const At48PxPerSecond: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <WaveformViewInfoContext
+    value={{ ...viewInfoDefaults, samplesPerPixel: 1000, sampleRate: 48000 }}
+  >
+    {children}
+  </WaveformViewInfoContext>
+);
+
 describe('SmartScale', () => {
-  // 30 s at the default WaveformViewInfo's 48 px per second = 1440 px = two chunks.
+  // 30 s at 48 px per second = 1440 px = two chunks.
   it('does not redraw the ticks when renderTick is a new function', () => {
     visibleChunks = [0, 1];
     const { rerender } = render(
-      <SmartScale durationMs={30000} renderTick={(label) => <i>{'one ' + label}</i>} />
+      <At48PxPerSecond>
+        <SmartScale durationMs={30000} renderTick={(label) => <i>{'one ' + label}</i>} />
+      </At48PxPerSecond>
     );
     expect(clears()).toEqual({ 0: 1, 1: 1 });
     expect(screen.getByText('one 0:00')).toBeDefined();
 
-    rerender(<SmartScale durationMs={30000} renderTick={(label) => <i>{'two ' + label}</i>} />);
+    rerender(
+      <At48PxPerSecond>
+        <SmartScale durationMs={30000} renderTick={(label) => <i>{'two ' + label}</i>} />
+      </At48PxPerSecond>
+    );
     expect(screen.getByText('two 0:00')).toBeDefined();
     expect(clears()).toEqual({ 0: 1, 1: 1 });
   });
 
   it('does not redraw the ticks when the duration changes and the width does not', () => {
     visibleChunks = [0, 1];
-    const { rerender } = render(<SmartScale durationMs={30000} />);
+    const { rerender } = render(
+      <At48PxPerSecond>
+        <SmartScale durationMs={30000} />
+      </At48PxPerSecond>
+    );
     // 29.99 s at 48 px per second rounds up to the same 1440 px.
-    rerender(<SmartScale durationMs={29990} />);
+    rerender(
+      <At48PxPerSecond>
+        <SmartScale durationMs={29990} />
+      </At48PxPerSecond>
+    );
     expect(clears()).toEqual({ 0: 1, 1: 1 });
   });
 
   it('renders default labels and draws the ticks without renderTick', () => {
     visibleChunks = [0, 1];
-    render(<SmartScale durationMs={30000} />);
+    render(
+      <At48PxPerSecond>
+        <SmartScale durationMs={30000} />
+      </At48PxPerSecond>
+    );
     expect(screen.getByText('0:00')).toBeDefined();
     expect(log.get(0)!.fillRects.length).toBeGreaterThan(1);
     expect(log.get(1)!.fillRects.length).toBeGreaterThan(1);
@@ -516,7 +544,11 @@ describe('SmartScale', () => {
 
   it('draws a major label bold, in timeColor, 2 px right of its tick', () => {
     visibleChunks = [0];
-    render(<SmartScale durationMs={30000} />);
+    render(
+      <At48PxPerSecond>
+        <SmartScale durationMs={30000} />
+      </At48PxPerSecond>
+    );
     const label = screen.getByText('0:00');
     expect(label.style.left).toBe('2px');
     expect(label.style.fontWeight).toBe('bold');
@@ -526,7 +558,11 @@ describe('SmartScale', () => {
 
   it('draws a minor label in timeColor at 75 % opacity when timeMinorLabelColor is unset', () => {
     visibleChunks = [0];
-    render(<SmartScale durationMs={30000} />);
+    render(
+      <At48PxPerSecond>
+        <SmartScale durationMs={30000} />
+      </At48PxPerSecond>
+    );
     // 48 px per second: minor ticks every 5 s, labelled.
     const label = screen.getByText('0:05');
     expect(label.style.left).toBe('242px');
@@ -539,7 +575,9 @@ describe('SmartScale', () => {
     visibleChunks = [0];
     render(
       <ThemeProvider theme={{ ...defaultTheme, timeMinorLabelColor: '#123456' }}>
-        <SmartScale durationMs={30000} />
+        <At48PxPerSecond>
+          <SmartScale durationMs={30000} />
+        </At48PxPerSecond>
       </ThemeProvider>
     );
     const label = screen.getByText('0:05');
@@ -550,7 +588,11 @@ describe('SmartScale', () => {
   it('does not fade a minor label in forced colours, whose colour the browser forces', () => {
     forcedColors(true);
     visibleChunks = [0];
-    render(<SmartScale durationMs={30000} />);
+    render(
+      <At48PxPerSecond>
+        <SmartScale durationMs={30000} />
+      </At48PxPerSecond>
+    );
     const label = screen.getByText('0:05');
     expect(label.style.fontWeight).toBe('normal');
     expect(label.style.opacity).toBe('');
@@ -558,14 +600,20 @@ describe('SmartScale', () => {
 
   it("hides an app's renderTick output from assistive technology", () => {
     visibleChunks = [0];
-    render(<SmartScale durationMs={30000} renderTick={(label) => <b>{'tick ' + label}</b>} />);
+    render(
+      <At48PxPerSecond>
+        <SmartScale durationMs={30000} renderTick={(label) => <b>{'tick ' + label}</b>} />
+      </At48PxPerSecond>
+    );
     expect(screen.getByText('tick 0:00').closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
   describe('in beats mode', () => {
     const scale = (bpm: number, renderTick?: (label: string) => React.ReactNode) => (
       <BeatsAndBarsProvider bpm={bpm} timeSignature={[4, 4]}>
-        <SmartScale durationMs={30000} renderTick={renderTick} />
+        <At48PxPerSecond>
+          <SmartScale durationMs={30000} renderTick={renderTick} />
+        </At48PxPerSecond>
       </BeatsAndBarsProvider>
     );
 

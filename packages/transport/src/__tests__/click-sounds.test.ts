@@ -72,4 +72,30 @@ describe('createDefaultClickSounds', () => {
     }
     expect(differs).toBe(true);
   });
+
+  it('takes null and undefined as not given: the defaults', () => {
+    const ctx = createMockAudioContext();
+    const defaults = createDefaultClickSounds(ctx);
+    const given = createDefaultClickSounds(ctx, {
+      accentFrequency: null as never,
+      normalFrequency: undefined,
+    });
+    expect(Array.from(given.accent.getChannelData(0))).toEqual(
+      Array.from(defaults.accent.getChannelData(0))
+    );
+  });
+
+  it.each([0, -800, NaN, Infinity, '1000', 'abc'])(
+    'refuses a frequency of %s: it cannot be played (no buffer is made)',
+    (bad) => {
+      const ctx = createMockAudioContext();
+      expect(() => createDefaultClickSounds(ctx, { accentFrequency: bad as never })).toThrow(
+        /createDefaultClickSounds: accentFrequency must be a finite number above 0/
+      );
+      expect(() => createDefaultClickSounds(ctx, { normalFrequency: bad as never })).toThrow(
+        /createDefaultClickSounds: normalFrequency must be a finite number above 0/
+      );
+      expect(ctx.createBuffer).not.toHaveBeenCalled();
+    }
+  );
 });

@@ -78,7 +78,7 @@ const INVALID: Array<[string, unknown, string]> = [
   ['-1', -1, '-1'],
   ['NaN', NaN, 'NaN'],
   ['Infinity', Infinity, 'Infinity'],
-  ['the text "1024"', '1024', 'the string "1024"'],
+  ['the text "abc"', 'abc', 'the string "abc"'],
   ['an object', {}, 'a value of type object'],
 ];
 
@@ -88,6 +88,19 @@ describe('drawnSamplesPerPixel', () => {
     expect(drawnSamplesPerPixel(value, 'WebAudioProvider')).toBe(value);
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['512', 512],
+    ['512px', 512],
+    [' 2.5', 2.5],
+  ])(
+    "reads the text %j by HTML's float rules, as <daw-editor samples-per-pixel>: %s (#1183)",
+    (value, expected) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(drawnSamplesPerPixel(value, 'WebAudioProvider')).toBe(expected);
+      expect(warn).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([undefined, null])('takes %s as not given: 1024, without a warning', (value) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

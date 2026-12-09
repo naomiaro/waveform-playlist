@@ -9,6 +9,7 @@ import {
   buildSpectrogramCanvasId,
   DEFAULT_WAVE_HEIGHT,
   shownValue,
+  DEFAULT_SAMPLES_PER_PIXEL,
 } from '@waveform-playlist/core';
 import { canvasPixels } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
@@ -53,7 +54,7 @@ export class DawSpectrogramElement extends LitElement {
     this._samplesPerPixel = value;
     this.requestUpdate('samplesPerPixel', old);
   }
-  private _samplesPerPixel = 1024;
+  private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
 
   @property({ type: Number, attribute: false, noAccessor: true })
   get sampleRate(): number {

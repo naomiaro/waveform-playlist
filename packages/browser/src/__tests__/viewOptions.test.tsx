@@ -599,9 +599,9 @@ describe('WaveformViewOptions (#689)', () => {
       expect(messages.filter((m) => m.includes(`<WaveformViewOptions ${name}>`)).length).toBe(1);
     });
 
-    it('a refused string is named as a string, not as the number it holds (#1156)', async () => {
+    it('a refused string is named as a string (#1156)', async () => {
       const { warn } = await mount(() => (
-        <WaveformViewOptions barWidth={'2' as unknown as number}>
+        <WaveformViewOptions barWidth={'wide' as unknown as number}>
           <Root>
             <InfoProbe />
           </Root>
@@ -609,13 +609,36 @@ describe('WaveformViewOptions (#689)', () => {
       ));
       expect(seen.view.barWidth).toBe(1);
       const messages = warn.mock.calls.map((call) => String(call[0]));
-      expect(messages.some((m) => m.includes('the string "2" is replaced by 1'))).toBe(true);
+      expect(messages.some((m) => m.includes('the string "wide" is replaced by 1'))).toBe(true);
     });
 
     it.each([
+      ['waveHeight', '40px', 40],
+      ['waveHeight', '64.9', 64],
+      ['barWidth', '2', 2],
+      ['barWidth', '1.5px', 1.5],
+      ['barGap', '1', 1],
+      ['progressBarWidth', '3px', 3],
+    ] as const)(
+      "%s %j is read by HTML's rules, as <daw-editor> reads it: %s, without a warning (#1183)",
+      async (name, value, expected) => {
+        const { warn } = await mount(() => (
+          <WaveformViewOptions {...{ [name]: value }}>
+            <Root>
+              <InfoProbe />
+            </Root>
+          </WaveformViewOptions>
+        ));
+        expect(seen.view[name]).toBe(expected);
+        const messages = warn.mock.calls.map((call) => String(call[0]));
+        expect(messages.filter((m) => m.includes('<WaveformViewOptions')).length).toBe(0);
+      }
+    );
+
+    it.each([
       ['waveHeight', 'tall', 'the string "tall" is replaced by 80'],
-      ['barGap', '1', 'the string "1" is replaced by 0'],
-      ['progressBarWidth', '2', 'the string "2" is replaced by the bar and its gap'],
+      ['barGap', 'wide', 'the string "wide" is replaced by 0'],
+      ['progressBarWidth', 'wide', 'the string "wide" is replaced by the bar and its gap'],
       ['untitledTrack', true, 'a value of type boolean is replaced by'],
     ] as const)('%s of %j is named with shownValue (#1156)', async (name, value, text) => {
       const { warn } = await mount(() => (
@@ -964,6 +987,21 @@ describe('the timescale strip has a height option (#689)', () => {
       ).toBe(1);
     }
   );
+
+  it("a height given as text is read by HTML's integer rules, as <canvas height> (#1183)", async () => {
+    const { warn } = await mountMultitrack(() => (
+      <WaveformRoot>
+        <WaveformTimescale height={'40px' as unknown as number} />
+        <WaveformTracks />
+        <InfoProbe />
+      </WaveformRoot>
+    ));
+    expect(stripHeight()).toBe(40);
+    expect(
+      warn.mock.calls.filter((call) => String(call[0]).includes('<WaveformTimescale height>'))
+        .length
+    ).toBe(0);
+  });
 
   it('a height that is not a number is named as a string (#1156)', async () => {
     const { warn } = await mountMultitrack(() => (

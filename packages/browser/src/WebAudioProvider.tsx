@@ -14,7 +14,7 @@ import type {
   SoundFontCache,
 } from '@waveform-playlist/playout';
 import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
-import { type Fade, type MidiNoteData } from '@waveform-playlist/core';
+import { DEFAULT_ZOOM_LEVELS, type Fade, type MidiNoteData } from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import { syncSoundFontCacheToAdapter } from './soundFontSync';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
@@ -31,7 +31,6 @@ import {
   useSelectedTrack,
   useAnimationFrameLoop,
 } from './hooks';
-import { DEFAULT_ZOOM_LEVELS } from './hooks/useZoomControls';
 import { followAnnotations } from './providerInternals/followAnnotations';
 import {
   useAnnotationState,

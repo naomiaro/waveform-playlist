@@ -1,4 +1,5 @@
 import {
+  isPositiveFinite,
   isValidTempo,
   meterProblem,
   trackPanLaw,
@@ -34,7 +35,12 @@ import {
 import { ClipPlayer } from './audio/clip-player';
 import { MetronomePlayer } from './audio/metronome-player';
 import { CountInPlayer } from './audio/count-in-player';
-import { createDefaultClickSounds } from './audio/click-sounds';
+import {
+  DEFAULT_ACCENT_FREQUENCY,
+  DEFAULT_NORMAL_FREQUENCY,
+  clickFrequency,
+  createDefaultClickSounds,
+} from './audio/click-sounds';
 import { MasterNode } from './audio/master-node';
 import { TrackNode } from './audio/track-node';
 
@@ -135,7 +141,7 @@ export class Transport {
     this._audioContext = audioContext;
     // The Clock counts frames at the CONTEXT rate; options.sampleRate only
     // sets the SampleTimeline's rate and cannot stand in for it.
-    if (!(Number.isFinite(audioContext.sampleRate) && audioContext.sampleRate > 0)) {
+    if (!isPositiveFinite(audioContext.sampleRate)) {
       throw new Error(
         '[waveform-playlist] Transport: the AudioContext must report a positive finite sampleRate, got ' +
           shownValue(audioContext.sampleRate)
@@ -161,6 +167,18 @@ export class Transport {
       denominator,
       lookahead,
       timerIntervalMs
+    );
+    // A click that cannot be played is refused here: the click sounds are
+    // made later inside a catch that would only warn and leave them silent.
+    clickFrequency(
+      options.accentFrequency,
+      DEFAULT_ACCENT_FREQUENCY,
+      'Transport: options.accentFrequency'
+    );
+    clickFrequency(
+      options.normalFrequency,
+      DEFAULT_NORMAL_FREQUENCY,
+      'Transport: options.normalFrequency'
     );
 
     this._clock = new Clock(audioContext);
@@ -963,7 +981,7 @@ export class Transport {
     lookahead: number,
     timerIntervalMs: number
   ): void {
-    if (!(Number.isFinite(sampleRate) && sampleRate > 0)) {
+    if (!isPositiveFinite(sampleRate)) {
       throw new Error(
         '[waveform-playlist] Transport: options.sampleRate must be a positive finite number, got ' +
           shownValue(sampleRate)

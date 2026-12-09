@@ -1,14 +1,14 @@
-import { shownValue } from '@waveform-playlist/core';
+import { isPositiveFinite, shownValue } from '@waveform-playlist/core';
 
 export interface ClickSoundOptions {
-  /** Frequency for accent click (beat 1). Default: 1000 Hz */
+  /** Frequency for accent click (beat 1), a finite number above 0. Default: 1000 Hz */
   accentFrequency?: number;
-  /** Frequency for normal click (other beats). Default: 800 Hz */
+  /** Frequency for normal click (other beats), a finite number above 0. Default: 800 Hz */
   normalFrequency?: number;
 }
 
-const DEFAULT_ACCENT_FREQUENCY = 1000;
-const DEFAULT_NORMAL_FREQUENCY = 800;
+export const DEFAULT_ACCENT_FREQUENCY = 1000;
+export const DEFAULT_NORMAL_FREQUENCY = 800;
 const ACCENT_DURATION = 0.04; // 40ms
 const NORMAL_DURATION = 0.03; // 30ms
 
@@ -31,21 +31,46 @@ function synthesizeClick(
   return buffer;
 }
 
+/**
+ * A frequency for a click, or a throw when it cannot be played: a finite
+ * number of Hz above 0. `null` and `undefined` are not given: the default.
+ */
+export function clickFrequency(
+  given: number | null | undefined,
+  fallback: number,
+  subject: string
+): number {
+  if (given == null) return fallback;
+  if (!isPositiveFinite(given)) {
+    throw new Error(
+      '[waveform-playlist] ' +
+        subject +
+        ' must be a finite number above 0 (Hz), got ' +
+        shownValue(given)
+    );
+  }
+  return given;
+}
+
+/**
+ * The default metronome clicks: a sine with a fast decay, at the accent and
+ * the normal frequency. Throws for a frequency that is not a finite number
+ * above 0, before any buffer is made.
+ */
 export function createDefaultClickSounds(
   audioContext: AudioContext,
   options?: ClickSoundOptions
 ): { accent: AudioBuffer; normal: AudioBuffer } {
-  const accentFreq = options?.accentFrequency ?? DEFAULT_ACCENT_FREQUENCY;
-  const normalFreq = options?.normalFrequency ?? DEFAULT_NORMAL_FREQUENCY;
-
-  if (accentFreq <= 0 || normalFreq <= 0) {
-    console.warn(
-      '[waveform-playlist] createDefaultClickSounds: frequency must be positive, got accent=' +
-        shownValue(accentFreq) +
-        ' normal=' +
-        shownValue(normalFreq)
-    );
-  }
+  const accentFreq = clickFrequency(
+    options?.accentFrequency,
+    DEFAULT_ACCENT_FREQUENCY,
+    'createDefaultClickSounds: accentFrequency'
+  );
+  const normalFreq = clickFrequency(
+    options?.normalFrequency,
+    DEFAULT_NORMAL_FREQUENCY,
+    'createDefaultClickSounds: normalFrequency'
+  );
 
   return {
     accent: synthesizeClick(audioContext, accentFreq, ACCENT_DURATION),

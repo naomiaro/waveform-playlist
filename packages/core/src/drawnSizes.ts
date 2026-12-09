@@ -5,8 +5,12 @@
  * `<WaveformTimescale height>`, and dawcore's `wave-height`, `bar-width`,
  * `bar-gap`, `<daw-annotation-track height>` and its ruler, read these. Each editor reads its own
  * input (dawcore reads attribute text by HTML's rules first) and gives its
- * own warning; the rule and the default are these.
+ * own warning; the rule and the default are these. A string is read by
+ * HTML's rules ({@link numberUnder}), in both editors.
  */
+
+import { numberUnder, type NumberRule } from './htmlNumbers';
+import { isPositiveFinite } from './positiveFinite';
 
 /** Height in pixels of one channel of a track's waveform, when none is given. */
 export const DEFAULT_WAVE_HEIGHT = 80;
@@ -33,19 +37,18 @@ export const MAX_PIXELS = 2147483647;
 /**
  * The whole pixels a height means, or `null` when it cannot be drawn: a
  * finite number is cut to whole pixels (as a native `unsigned long` property
- * does) and must then be from 1 to {@link MAX_PIXELS}. For a waveform's
- * height, an annotation lane's height and the timescale strip's height.
+ * does), text is read by HTML's integer rules (`"40px"` is 40, as
+ * `<canvas height>` reads it), and either must then be from 1 to
+ * {@link MAX_PIXELS}. For a waveform's height, an annotation lane's height
+ * and the timescale strip's height.
  */
-export function drawnPixels(value: number): number | null {
-  // No finiteness test: `Math.trunc` keeps NaN (every comparison below is
-  // false) and Infinity (above MAX_PIXELS).
-  const pixels = Math.trunc(value);
-  return pixels >= 1 && pixels <= MAX_PIXELS ? pixels : null;
+export function drawnPixels(value: unknown): number | null {
+  return numberUnder(value, WHOLE_PIXELS_RULE);
 }
 
 /** Whether a bar width can be drawn: a finite number above 0. */
 export function isValidBarWidth(value: number): boolean {
-  return Number.isFinite(value) && value > 0;
+  return isPositiveFinite(value);
 }
 
 /**
@@ -57,3 +60,18 @@ export function isValidBarWidth(value: number): boolean {
 export function isValidBarGap(value: number): boolean {
   return Number.isFinite(value) && value >= 0;
 }
+
+/** Whole pixels from 1 to {@link MAX_PIXELS}, read by HTML's integer rules: a height. */
+export const WHOLE_PIXELS_RULE: NumberRule = {
+  kind: 'integer',
+  isValid: (n) => n >= 1 && n <= MAX_PIXELS,
+};
+
+/** A number above 0, read by HTML's float rules: a zoom, a rate. */
+export const POSITIVE_RULE: NumberRule = { kind: 'float', isValid: (n) => n > 0 };
+
+/** A bar width, read by HTML's float rules: {@link isValidBarWidth}. */
+export const BAR_WIDTH_RULE: NumberRule = { kind: 'float', isValid: isValidBarWidth };
+
+/** A bar gap, read by HTML's float rules: {@link isValidBarGap}. */
+export const BAR_GAP_RULE: NumberRule = { kind: 'float', isValid: isValidBarGap };
