@@ -7,7 +7,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 
 beforeAll(async () => {
-  await import('../elements/daw-grid');
   await import('../elements/daw-ruler');
   await import('../elements/daw-waveform');
   await import('../elements/daw-piano-roll');
@@ -68,12 +67,6 @@ function sizes(el: HTMLElement) {
   ]);
 }
 
-const GRID = {
-  length: 1001,
-  height: 101,
-  ticksPerPixel: 4,
-  meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
-};
 const RULER = { scaleMode: 'beats', totalWidth: 1001, rulerHeight: 101 };
 const WAVE = { length: 1001, waveHeight: 101 };
 
@@ -141,10 +134,6 @@ describe('canvas sizes in device pixels are whole numbers (#998)', () => {
         vi.stubGlobal('devicePixelRatio', ratio);
       });
 
-      it('daw-grid', async () => {
-        expect(sizes(await mount('daw-grid', GRID))).toEqual(EXPECTED[ratio]);
-      });
-
       it('daw-ruler', async () => {
         expect(sizes(await mount('daw-ruler', RULER))).toEqual(EXPECTED[ratio]);
       });
@@ -187,12 +176,6 @@ describe('a drawing fills the rounded bitmap (#998)', () => {
   // drawing is scaled by 2 and 152 / 101, not by 1.5, or its last column and
   // row are half drawn.
   const LAST: [number, number] = [2, 152 / 101];
-
-  it('daw-grid', async () => {
-    const log = recordContexts();
-    await mount('daw-grid', GRID);
-    expect(log.scales.get(1)?.[0]).toEqual(LAST);
-  });
 
   it('daw-ruler', async () => {
     const log = recordContexts();

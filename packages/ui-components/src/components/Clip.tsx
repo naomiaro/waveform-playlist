@@ -73,6 +73,7 @@ function clipDraggableIds(
 interface ClipContainerProps {
   readonly $left: number; // Horizontal position in pixels
   readonly $width: number; // Width in pixels
+  readonly $backgroundColor?: string;
 }
 
 const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
@@ -88,6 +89,12 @@ const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
   flex-direction: column;
   z-index: 10; /* Above progress overlay (z-index: 2) but below controls/playhead */
   pointer-events: none; /* Let clicks pass through to ClickOverlay for playhead positioning */
+  ${(props) =>
+    props.$backgroundColor
+      ? css`
+          background: ${props.$backgroundColor};
+        `
+      : ''}
 `;
 
 /**
@@ -151,6 +158,13 @@ export interface ClipProps {
    *  drag handle) and there are no trim handles, whatever `disableHeaderDrag`
    *  says. Default false. */
   isPlaceholder?: boolean;
+  /**
+   * Background of the whole clip box, header and body. Without it the clip
+   * has none and shows what is behind it (the track). The browser package
+   * sets it while the timeline grid is drawn, so a clip stays solid over the
+   * grid's lines. A theme colour, not a per-render value.
+   */
+  backgroundColor?: string;
 }
 
 /**
@@ -182,6 +196,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
   showFades = false,
   touchOptimized = false,
   isPlaceholder = false,
+  backgroundColor,
 }) => {
   // Calculate horizontal position based on start sample
   // Use Math.floor to always snap to pixel boundaries
@@ -250,6 +265,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
       className={className}
       $left={left}
       $width={width}
+      $backgroundColor={backgroundColor}
       data-clip-container="true"
       data-clip-placeholder={isPlaceholder ? 'true' : undefined}
       data-track-id={trackId}

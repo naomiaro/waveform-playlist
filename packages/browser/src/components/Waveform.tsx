@@ -76,8 +76,10 @@ function composeWaveform({ tracks, className }: CompositionProps) {
  * It is a composition of the public parts with no options for them. To leave
  * a part out, give one an option (`renderTick`, a column width, a label for
  * the annotation boxes, a height or actions for the annotation list), compose the
- * panel of a track (a remove button, a reorder grip, your own control) or
- * add your own element, write the composition yourself:
+ * panel of a track (a remove button, a reorder grip, your own control), add
+ * the timeline grid (`<WaveformGrid />` in `<WaveformTracks>`; neither
+ * ready-made view draws it) or add your own element, write the composition
+ * yourself:
  *
  * ```tsx
  * <WaveformRoot>
@@ -99,7 +101,8 @@ export const Waveform: React.FC<WaveformProps> = (props) =>
  * `Waveform` with clip headers and fade curves: `<WaveformTracks>` holds
  * `<WaveformClipHeaders />` and `<WaveformFades />`. Inside a
  * `ClipInteractionProvider` the header is what a clip is dragged by, and the
- * trim handles come with it.
+ * trim handles come with it. It draws no timeline grid: for one, write this
+ * composition with `<WaveformGrid />` beside the two markers.
  */
 export const WaveformEditor: React.FC<WaveformEditorProps> = (props) =>
   composeWaveform({ ...props, tracks: TRACKS_WITH_HEADERS_AND_FADES });

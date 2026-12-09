@@ -72,6 +72,16 @@ export interface WaveformTheme {
   selectedTrackControlsBackground: string;
   selectedTrackBackground: string;
 
+  // Timeline grid (every key optional; `transparent` turns that part off)
+  /** Major grid lines (bars, or the major unit of the time grid). */
+  gridMajorLineColor?: string;
+  /** Minor grid lines (beats, or the minor unit of the time grid). */
+  gridMinorLineColor?: string;
+  /** The stripe over alternate grid units. `transparent` turns the stripes off. */
+  gridHighlightColor?: string;
+  /** The tint over the grid on a selected track. `transparent` turns the tint off. */
+  gridSelectedTrackBackground?: string;
+
   // Timescale colors
   /** Major ticks and major labels of the timescale. */
   timeColor: string;
@@ -195,6 +205,10 @@ export const defaultTheme: WaveformTheme = {
   selectedWaveFillColor: '#00b4d8', // Selected: brighter cyan
   selectedTrackControlsBackground: '#d9e9ff', // Light blue background for selected track controls
   selectedTrackBackground: '#e8f0fe', // Light blue tint for selected track waveform area
+  gridMajorLineColor: 'rgba(0, 0, 0, 0.14)',
+  gridMinorLineColor: 'rgba(0, 0, 0, 0.07)',
+  gridHighlightColor: 'rgba(0, 0, 0, 0.03)',
+  gridSelectedTrackBackground: 'rgba(0, 112, 224, 0.08)',
   timeColor: '#000',
   timescaleBackgroundColor: '#fff',
   playheadColor: '#f00',
@@ -273,6 +287,10 @@ export const darkTheme: WaveformTheme = {
   selectedWaveOutlineColor: '#e8c090', // Brighter amber background when selected
   selectedTrackControlsBackground: '#2a2218', // Dark warm brown for selected track controls
   selectedTrackBackground: '#e8c090', // Amber for selected track waveform area (matches selected clip)
+  gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
+  gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
+  gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
+  gridSelectedTrackBackground: 'rgba(255, 255, 255, 0.40)',
   timeColor: '#d8c0a8', // Warm amber for timescale text
   timescaleBackgroundColor: '#1a1612', // Dark warm brown background
   playheadColor: '#3a8838', // Darker Ampelmännchen green playhead

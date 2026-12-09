@@ -3309,6 +3309,13 @@ The view is composed. A part is drawn because it is rendered inside a root; ther
   <WaveformFades />
 </WaveformTracks>
 
+// No ready-made composition draws the timeline grid. Compose the view with it:
+<WaveformTracks>
+  <WaveformClipHeaders />
+  <WaveformFades />
+  <WaveformGrid />                   {/* the timeline grid under the rows */}
+</WaveformTracks>
+
 // What <MediaElementWaveform /> renders (MediaElementProvider):
 <MediaElementWaveformRoot className={className}>
   <WaveformTimescale />
@@ -3570,10 +3577,22 @@ interface WaveformTracksProps {
   /** Draw each clip's waveform scaled by its gain (clamped). Default: false. */
   gainScaled?: boolean;
   /** `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`: markers that
-   *  switch a per-clip part on. Nothing else is rendered from here. */
+   *  switch a per-clip part on; `WaveformGrid`: the timeline grid under the rows.
+   *  Nothing else is rendered from here. */
   children?: ReactNode;
 }
-// WaveformClipHeaders, WaveformFades: no props. Children of WaveformTracks only.
+// WaveformClipHeaders, WaveformFades, WaveformGrid: no props. Children of WaveformTracks only.
+// WaveformGrid: the timeline grid under the rows (no ready-made composition has it; <daw-editor grid>
+// is the same grid). A 1 px line at every tick of the ruler the view draws: the time ruler, or under a
+// BeatsAndBarsProvider in beats mode the beats ruler, with a stripe on every other beat where a beat is
+// 12 px or more and under 512 px. Drawn when core's isGridDrawn({ requested, scaleMode, hasTempo }) holds
+// (the part is there; time mode always, beats mode with a tempo); nothing under MediaElementProvider
+// (development warning).
+// While drawn: rows transparent, clips solid (each keeps its row's colour without the grid), a selected
+// row in theme.gridSelectedTrackBackground. As wide as the timeline, as tall as the rows (no track:
+// emptyTracksHeight). Its box carries data-waveform-grid (the first child of the tracks area,
+// data-waveform-tracks); lines and stripes are elements in it, for the visible part only. aria-hidden,
+// no pointer events. Forced colours: GrayText lines, minor dashed, no stripes.
 // A clip header shows the clip's name, else its track's name, else the untitled word
 // (<WaveformViewOptions untitledTrack>, default 'Untitled'), as <daw-editor clip-headers> does.
 
@@ -3742,17 +3761,17 @@ interface RecordingSessionOptions {
 Rules:
 
 - A part must be a child of its root (a fragment is fine). A part wrapped in your own component is not recognised: a wrapped `WaveformTimescale` / `WaveformTrackControls` is drawn among the tracks, a wrapped `WaveformClipHeaders` does nothing. Development builds warn once in the console (`[waveform-playlist] …`); nothing throws for this.
-- `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview` are children of `WaveformTracks` and draw nothing elsewhere. One `WaveformTracks` per root, as the root's own child.
+- `WaveformClipHeaders`, `WaveformFades`, `WaveformGrid`, `WaveformRecordingPreview` are children of `WaveformTracks` and draw nothing elsewhere. One `WaveformTracks` per root, as the root's own child.
 - The timescale strip (30 px, or the `height` of the first `WaveformTimescale`) exists when the root has a `WaveformTimescale` or a `WaveformLoopRegion`; the controls column exists when it has a `WaveformTrackControls`.
 - A child of a root that is not a part is drawn in the scrolling tracks area, in order.
-- Under `MediaElementProvider`: `WaveformLoopRegion` throws, `WaveformTrackControls` draws nothing as a child of the root (wrapped in a component it throws), `WaveformClipHeaders` shows the track's `name` (the untitled word without one) and nothing supports dragging the clip.
+- Under `MediaElementProvider`: `WaveformLoopRegion` throws, `WaveformTrackControls` draws nothing as a child of the root (wrapped in a component it throws), `WaveformClipHeaders` shows the track's `name` (the untitled word without one), `WaveformGrid` draws nothing (development warning), and nothing supports dragging the clip.
 - `WaveformTimescale`, `WaveformLoopRegion`, `WaveformTrackControls`, `WaveformTracks` and `WaveformAnnotationBoxes` throw outside a root. `WaveformSelection` and `WaveformPlayhead` draw wherever they are rendered under a provider.
 - Switch a part with `{flag ? <Part /> : null}`; a list of changing length remounts later parts unless they have keys.
 - The time ruler and the controls column are not provider props and not in `useAudioSettings()`: they exist when their parts are rendered.
 
 ### View options
 
-Row height, bar style, playhead width and the word for an untitled track are set with `<WaveformViewOptions>` (`@waveform-playlist/browser`), for every root below it, under either provider. It may sit above the provider and above several providers. The roots, the parts, the ready-made compositions and the providers take none of these options. Upgrade entry: [view options](./react/upgrading.md#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
+Row height, bar style, playhead width, the word for an untitled track and the height of an empty tracks area are set with `<WaveformViewOptions>` (`@waveform-playlist/browser`), for every root below it, under either provider. It may sit above the provider and above several providers. The roots, the parts, the ready-made compositions and the providers take none of these options. Upgrade entry: [view options](./react/upgrading.md#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
 
 ```typescript
 // packages/browser/src/components/WaveformViewOptions.tsx
@@ -3772,6 +3791,9 @@ interface WaveformViewOptionsProps {
    *  Default: 'Untitled'. An empty or blank word keeps the default; one that is not a
    *  string keeps it with a development warning. */
   untitledTrack?: string;
+  /** Height in pixels of the tracks area while there is no track, with or without
+   *  `<WaveformGrid />`. 0 draws no area. Default: 200 (core's DEFAULT_EMPTY_TRACKS_HEIGHT) */
+  emptyTracksHeight?: number;
   children?: ReactNode;
 }
 ```
@@ -3789,7 +3811,7 @@ interface WaveformViewOptionsProps {
 
 - A prop left out is inherited from the `<WaveformViewOptions>` above (`??`, so `0` and `false` are values), then from the defaults. A nested one cannot return an option to its default: write the value (`progressBarWidth={7}` outside and `barWidth={4}` inside leaves the playhead 7 px).
 - It goes ABOVE a root. A root reads the options above itself, so one written among a root's children does nothing for that root, the parts inside it are not recognised, and a development build warns once.
-- Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (80) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes `barWidth + barGap`, at least 1 (leave `<WaveformPlayhead>` out to draw no playhead). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`) and a playhead of 1; the gap is not raised. `null` means not given. Text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `'40px'` is 40 (core's `numberUnder`; `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>` too).
+- Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (80) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes `barWidth + barGap`, at least 1 (leave `<WaveformPlayhead>` out to draw no playhead); an `emptyTracksHeight` is cut to whole pixels and becomes 200 when it is then not from 0 to `MAX_PIXELS` (`WHOLE_PIXELS_OR_ZERO_RULE`). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`) and a playhead of 1; the gap is not raised. `null` means not given. Text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `'40px'` is 40 (core's `numberUnder`; `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>` too).
 - Inside a root, the resolved values are read with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
 - The multitrack view (`<Waveform />`, `<WaveformEditor />`, `WaveformRoot`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width (core's `endlessTimelineEnd`), and to the end of the furthest annotation. The `<MediaElementWaveform />` timeline is as long as its audio.
 - Two roots under one provider share zoom, selection and playback and may differ in view options. Each registers its scrolling element with the provider (`usePlaybackControls().getScrollContainers()` lists them): automatic scroll centres the playhead in every view, a zoom keeps each view anchored on its own (the pointer anchors only the view under it), and a spectrogram track draws in every view. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine, not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
@@ -3820,6 +3842,9 @@ const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContex
 // Removed (#689): controls, zoomLevels. A <WaveformViewInfoContext value={…}> of your own must give this shape.
 // Theme key spectrogramBackgroundColor (optional, '#000' without it): the background of the area a
 // spectrogram is drawn in; it shows until the spectrogram has been drawn and where a chunk is not mounted.
+// Track (ui-components) takes selectedBackgroundColor?: string, the background of a selected row instead of
+// theme.selectedTrackBackground; Clip takes backgroundColor?: string, a fill for the whole clip box. Browser sets
+// both while <WaveformGrid /> is drawn (gridSelectedTrackBackground; the row's colour without the grid).
 // Theme key placeholderClipOpacity (optional, 0.5 without it or with a value that is not a number from 0 to 1): the opacity of the body (the channels) of a Clip with isPlaceholder; the header keeps full opacity.
 interface ClipPlaceholderBodyProps {
   isSelected?: boolean; // the selected bar colour (selectedWaveFillColor). Default false
@@ -4158,7 +4183,36 @@ interface WaveformTheme {
 }
 ```
 
-The timescale, labels included, is `aria-hidden`. Labels sit 2 px right of their tick, at the top, a major label bold. A label character counts as 0.625 × the labels' font size, at the page's root font size, followed when only the text size changes (16 px in a server render and the render that hydrates it).
+The timescale, labels included, is `aria-hidden`. Labels sit 2 px right of their tick, at the top, a major label bold.
+
+### Timeline grid (`SmartGrid`)
+
+`SmartGrid` draws the grid `<WaveformGrid />` puts under the rows, from the same ticks as `SmartScale` (one computation, so the lines are the ruler's ticks; the label width does not move a tick). It reads `WaveformViewInfoContext` and `useBeatsAndBars()` as `SmartScale` does.
+
+```typescript
+interface SmartGridProps {
+  /** Length of the timeline in milliseconds: with the zoom it gives the ticks the
+   *  same width `SmartScale` computes. */
+  readonly durationMs: number;
+  /** Width of the timeline in pixels: the grid is this wide, never wider. */
+  readonly width: number;
+  /** Height of the grid's box in pixels. */
+  readonly height: number;
+}
+
+// Theme keys of the grid (WaveformTheme; optional, set in defaultTheme and darkTheme;
+// a theme without one gets defaultTheme's value)
+interface WaveformTheme {
+  // …
+  gridMajorLineColor?: string; // major ticks. Light 'rgba(0, 0, 0, 0.14)', dark 'rgba(0, 0, 0, 0.24)'
+  gridMinorLineColor?: string; // the other ticks. Light 'rgba(0, 0, 0, 0.07)', dark 'rgba(0, 0, 0, 0.12)'
+  gridHighlightColor?: string; // the beat stripes; 'transparent' for none. Light 'rgba(0, 0, 0, 0.03)', dark 'rgba(0, 0, 0, 0.05)'
+  gridSelectedTrackBackground?: string; // a selected row over the grid; 'transparent' for none. Light 'rgba(0, 112, 224, 0.08)', dark 'rgba(255, 255, 255, 0.40)'
+  // …
+}
+```
+
+Each line is an element 1 CSS pixel wide (a 0-wide element with a 1 px left border) at its tick's pixel, as tall as the box; each stripe an element under the lines. Only the visible 1000 px chunks are rendered, and a chunk is rebuilt only when its ticks change (a scroll or a root font-size change rebuilds none). Stripes only in beats mode with a tempo, every other beat, where a beat is 12 px or more and under 512 px. In forced colours (a stylesheet rule; the box opts out of forcing): `FORCED_SYSTEM_COLORS.gridLine`, the major lines solid and the others dashed, no stripes. The box carries `data-waveform-grid`, is `aria-hidden` and `pointer-events: none`.
 
 ---
 
@@ -4434,7 +4488,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly waveform: 'CanvasText'; // the bars, solid; a selected track's too; the played part is not shaded
   readonly pianoRollNote: 'CanvasText'; // the notes, solid (no velocity)
   readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats
-  readonly gridLine: 'GrayText'; // <daw-grid>: major lines solid, the others dashed, no stripes
+  readonly gridLine: 'GrayText'; // the grid, both modes (<daw-grid>, SmartGrid): major lines solid, the others dashed, no stripes
   readonly fade: 'GrayText'; // React's FadeOverlay: a see-through fill and a solid 1 px line along the curve
   readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)
   readonly selection: 'Highlight'; // a see-through fill with solid 2 px edges
@@ -4569,6 +4623,7 @@ const DEFAULT_BAR_WIDTH = 1;
 const DEFAULT_BAR_GAP = 0;
 const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
 const DEFAULT_TIMESCALE_HEIGHT = 30; // the timescale strip (dawcore's ruler)
+const DEFAULT_EMPTY_TRACKS_HEIGHT = 200; // the tracks area with no track (<WaveformViewOptions emptyTracksHeight>, dawcore's scroll-area min-height)
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 
@@ -4587,6 +4642,7 @@ interface NumberRule {
   readonly isValid: (value: number) => boolean;
 }
 const WHOLE_PIXELS_RULE: NumberRule; // integer, from 1 to MAX_PIXELS: a height
+const WHOLE_PIXELS_OR_ZERO_RULE: NumberRule; // integer, from 0 to MAX_PIXELS: a height where 0 draws nothing (emptyTracksHeight)
 const POSITIVE_RULE: NumberRule; // float, above 0: a zoom, a width
 const PLAYBACK_RATE_RULE: NumberRule; // float, any finite number: a playback rate (the audio element decides which rates play)
 const BAR_WIDTH_RULE: NumberRule; // float, isValidBarWidth
@@ -4832,6 +4888,42 @@ function meterSegmentsInRange(
   startTick: number,
   endTick: number
 ): MeterSegmentInRange[];
+
+// The timeline grid of both editors (<daw-editor grid>, React's <WaveformGrid />)
+
+interface BeatStripeRangeParams {
+  meterEntries: readonly MeterEntry[];
+  ticksPerPixel: number;
+  ppqn: number;
+  /** First visible pixel (inclusive). */
+  startPixel: number;
+  /** End of the visible range (exclusive). */
+  endPixel: number;
+  /** The pixel a tick is drawn at. Default `(tick) => Math.round(tick / ticksPerPixel)`. */
+  pixelOf?: (tick: number) => number;
+}
+/** A striped beat, `[start, end)` in pixels. */
+interface BeatStripeRange {
+  start: number;
+  end: number;
+}
+/**
+ * The grid's beat stripes in `[startPixel, endPixel)`: every other beat of each meter
+ * segment, counted from the segment's first beat, sorted by start; a stripe that starts
+ * before the range and reaches into it is included. Only segments whose beat is 12 px or
+ * more and under 512 px and whose numerator is a whole number of 1 or more. Empty
+ * `meterEntries` mean 4/4 from tick 0; empty when the zoom is not a finite number above
+ * 0, `ppqn` is one `isValidPpqn` refuses, or a bound is not a finite number.
+ */
+function beatStripeRanges(params: BeatStripeRangeParams): BeatStripeRange[];
+/** Whether the grid is drawn: it is asked for (`requested`, the editor's grid option) and the
+ *  ruler has ticks to follow (`'temporal'` always, `'beats'` with a tempo). Rows are transparent
+ *  and a selected row tinted only while true. */
+function isGridDrawn(state: {
+  requested: boolean;
+  scaleMode: 'temporal' | 'beats';
+  hasTempo: boolean;
+}): boolean;
 
 // Snaps (both editors snap with these: the React editor's clip moves and trims through
 // useSnapFunction, every dawcore snap site through snapTickLine, snapTick and snapSample)

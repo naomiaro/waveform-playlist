@@ -6,7 +6,7 @@
  * and the playhead, the selection and React's loop region disappeared.
  *
  * Both editors now draw in core's `FORCED_SYSTEM_COLORS`: the bars and notes
- * in CanvasText, the grid in GrayText, the playhead, the selection and the
+ * in CanvasText, the grid's line elements in GrayText (minor dashed), the playhead, the selection and the
  * loop region in Highlight, the selection's edges solid and the loop region's
  * dashed. React's fades (SVG, whose fill Chromium does not force) take a
  * see-through GrayText fill and a GrayText line along the curve. The expected
@@ -46,10 +46,13 @@ const rgbOf = (css: string) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Numb
  */
 type CanvasPlace = { selector: string } | { editorPart: string };
 
-/** The share of the drawn pixels (alpha above 0) of the canvases that are `rgb`. */
-async function drawnShare(page: Page, place: CanvasPlace, rgb: string) {
+/**
+ * The share of the drawn pixels (alpha at least `minAlpha`, by default any
+ * above 0) of the canvases that are `rgb`.
+ */
+async function drawnShare(page: Page, place: CanvasPlace, rgb: string, minAlpha = 1) {
   return page.evaluate(
-    ({ place, rgb }) => {
+    ({ place, rgb, minAlpha }) => {
       const canvases: HTMLCanvasElement[] =
         'selector' in place
           ? [...document.querySelectorAll<HTMLCanvasElement>(place.selector)]
@@ -66,15 +69,58 @@ async function drawnShare(page: Page, place: CanvasPlace, rgb: string) {
         if (!ctx) continue;
         const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
         for (let i = 0; i < data.length; i += 4) {
-          if (data[i + 3] === 0) continue;
+          if (data[i + 3] < minAlpha) continue;
           drawn++;
           if (`${data[i]},${data[i + 1]},${data[i + 2]}` === rgb) match++;
         }
       }
       return { drawn, share: drawn ? match / drawn : 0 };
     },
-    { place, rgb }
+    { place, rgb, minAlpha }
   );
+}
+
+/**
+ * How the grid's line and stripe elements are painted: React's under
+ * `[data-waveform-grid]`, dawcore's in the shadow root of `<daw-grid>` inside
+ * `<daw-editor>`. Each line's left border colour, style and width, by kind,
+ * and the number of stripes that are displayed.
+ */
+async function gridLook(page: Page, editor: 'react' | 'dawcore') {
+  return page.evaluate((editor) => {
+    const root: ParentNode | null | undefined =
+      editor === 'react'
+        ? document.querySelector('[data-waveform-grid]')
+        : document.querySelector('daw-editor')?.shadowRoot?.querySelector('daw-grid')?.shadowRoot;
+    const lines = [...(root?.querySelectorAll<HTMLElement>('[data-grid-line], .line') ?? [])];
+    const stripes = [...(root?.querySelectorAll<HTMLElement>('[data-grid-stripe], .stripe') ?? [])];
+    const look = (major: boolean) =>
+      lines
+        .filter(
+          (l) => (l.getAttribute('data-grid-line') ?? l.className).includes('major') === major
+        )
+        .map((l) => {
+          const s = getComputedStyle(l);
+          return `${s.borderLeftColor} ${s.borderLeftStyle} ${s.borderLeftWidth}`;
+        });
+    return {
+      major: look(true),
+      minor: look(false),
+      stripesShown: stripes.filter((s) => getComputedStyle(s).display !== 'none').length,
+    };
+  }, editor);
+}
+
+/** Every major line GrayText solid and every other one GrayText dashed, 1 px, no stripe shown. */
+async function expectForcedGrid(page: Page, editor: 'react' | 'dawcore', grayText: string) {
+  await expect(async () => {
+    const { major, minor, stripesShown } = await gridLook(page, editor);
+    expect(major.length).toBeGreaterThan(0);
+    expect(minor.length).toBeGreaterThan(0);
+    expect(new Set(major)).toEqual(new Set([`${grayText} solid 1px`]));
+    expect(new Set(minor)).toEqual(new Set([`${grayText} dashed 1px`]));
+    expect(stripesShown).toBe(0);
+  }).toPass({ timeout: 10_000 });
 }
 
 async function forcedPage(page: Page, scheme: (typeof SCHEMES)[number]) {
@@ -83,7 +129,7 @@ async function forcedPage(page: Page, scheme: (typeof SCHEMES)[number]) {
 
 test.describe('Forced colours: React editor', REACT_TAGS, () => {
   for (const scheme of SCHEMES) {
-    test(`waveform, playhead, selection and loop region take system colours, ${scheme} palette`, async ({
+    test(`waveform, grid, playhead, selection and loop region take system colours, ${scheme} palette`, async ({
       page,
       baseURL,
     }) => {
@@ -91,6 +137,7 @@ test.describe('Forced colours: React editor', REACT_TAGS, () => {
       await page.goto(`${baseURL}/examples/beats-and-bars`);
       await expect(page.locator('[data-waveform-state="ready"]')).toBeVisible({ timeout: 60_000 });
       const canvasText = await systemColor(page, 'CanvasText');
+      const grayText = await systemColor(page, 'GrayText');
       const highlight = await systemColor(page, 'Highlight');
 
       // The waveform canvases: every drawn pixel is the text colour.
@@ -103,6 +150,10 @@ test.describe('Forced colours: React editor', REACT_TAGS, () => {
         expect(drawn).toBeGreaterThan(1000);
         expect(share).toBeGreaterThanOrEqual(MIN_SHARE);
       }).toPass({ timeout: 10_000 });
+
+      // The grid (the example's Grid checkbox is on): GrayText lines, the
+      // major ones solid and the others dashed, and no stripes.
+      await expectForcedGrid(page, 'react', grayText);
 
       // The resting playhead.
       await expect(page.locator('[data-playhead]').first()).toHaveCSS(
@@ -217,10 +268,8 @@ test.describe('Forced colours: dawcore editor', WEBCOMPONENTS_TAGS, () => {
         const waves = await drawnShare(page, { editorPart: 'daw-waveform' }, rgbOf(canvasText));
         expect(waves.drawn).toBeGreaterThan(1000);
         expect(waves.share).toBeGreaterThanOrEqual(MIN_SHARE);
-        const grid = await drawnShare(page, { editorPart: 'daw-grid' }, rgbOf(grayText));
-        expect(grid.drawn).toBeGreaterThan(100);
-        expect(grid.share).toBeGreaterThanOrEqual(MIN_SHARE);
       }).toPass({ timeout: 10_000 });
+      await expectForcedGrid(page, 'dawcore', grayText);
 
       await page.evaluate(() =>
         (document.querySelector('daw-editor') as EditorProbe).setSelection(1, 3)

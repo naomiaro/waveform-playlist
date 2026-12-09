@@ -31,7 +31,9 @@ export default function BeatsAndBarsPage(): React.ReactElement {
           One Snap value decides whether a dragged clip snaps and to what, in
           either scale: Smart follows the ruler on screen, a musical value (a bar,
           a beat, a subdivision or a triplet) snaps to the tempo's grid, and a time
-          value (a second down to a sample) snaps to that step.
+          value (a second down to a sample) snaps to that step. The Grid checkbox
+          draws the timeline grid under the tracks, at the ruler's ticks in either
+          scale.
         </p>
 
         <LazyExample />

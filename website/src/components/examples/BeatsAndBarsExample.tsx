@@ -14,7 +14,16 @@ import {
   AudioPosition,
   AutomaticScrollCheckbox,
   MasterVolumeControl,
-  WaveformEditor,
+  WaveformRoot,
+  WaveformTimescale,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  WaveformTracks,
+  WaveformClipHeaders,
+  WaveformFades,
+  WaveformGrid,
+  WaveformSelection,
+  WaveformPlayhead,
   WaveformViewOptions,
   useCreateArrangement,
   useArrangementSources,
@@ -182,6 +191,8 @@ export function BeatsAndBarsExample() {
   const [timeSignature, setTimeSignature] = useState<[number, number]>([4, 4]);
   // One snap value decides whether clips snap and to what, in either scale.
   const [snap, setSnap] = useState<SnapTo>('smart');
+  // The grid follows the scale: bars and beats, or seconds.
+  const [showGrid, setShowGrid] = useState(true);
 
   // The arrangement owns the tracks and loads their audio
   const arrangement = useCreateArrangement(buildTracks);
@@ -292,11 +303,33 @@ export function BeatsAndBarsExample() {
                 </BaseSelectSmall>
               </InlineLabel>
             </ControlGroup>
+            <ControlGroup>
+              <InlineLabel>
+                <input
+                  type="checkbox"
+                  checked={showGrid}
+                  onChange={(e) => setShowGrid(e.target.checked)}
+                />{' '}
+                Grid
+              </InlineLabel>
+            </ControlGroup>
           </Controls>
 
           <LoadingBadgeFrame>
             <WaveformViewOptions waveHeight={100} barWidth={4} barGap={0}>
-              <WaveformEditor />
+              {/* WaveformEditor's parts, with the grid under the rows. */}
+              <WaveformRoot>
+                <WaveformTimescale />
+                <WaveformLoopRegion />
+                <WaveformTrackControls />
+                <WaveformTracks>
+                  <WaveformClipHeaders />
+                  <WaveformFades />
+                  {showGrid && <WaveformGrid />}
+                </WaveformTracks>
+                <WaveformSelection />
+                <WaveformPlayhead />
+              </WaveformRoot>
             </WaveformViewOptions>
             <LoadingBadge active={sources.isLoading}>Loading: {settledCount}/{sources.sources.size}</LoadingBadge>
           </LoadingBadgeFrame>

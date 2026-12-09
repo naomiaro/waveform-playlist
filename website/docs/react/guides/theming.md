@@ -51,6 +51,10 @@ const lightTheme = {
   selectedWaveFillColor: '#00b4d8',
   selectedTrackControlsBackground: '#d9e9ff',
   selectedTrackBackground: '#e8f0fe',
+  gridMajorLineColor: 'rgba(0, 0, 0, 0.14)',
+  gridMinorLineColor: 'rgba(0, 0, 0, 0.07)',
+  gridHighlightColor: 'rgba(0, 0, 0, 0.03)',
+  gridSelectedTrackBackground: 'rgba(0, 112, 224, 0.08)',
   timeColor: '#000',
   timescaleBackgroundColor: '#fff',
   playheadColor: '#f00',
@@ -115,6 +119,10 @@ const dark = {
   selectedWaveOutlineColor: '#e8c090',
   selectedTrackControlsBackground: '#2a2218',
   selectedTrackBackground: '#e8c090',
+  gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
+  gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
+  gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
+  gridSelectedTrackBackground: 'rgba(255, 255, 255, 0.40)',
   timeColor: '#d8c0a8',
   timescaleBackgroundColor: '#1a1612',
   playheadColor: '#3a8838',
@@ -335,6 +343,16 @@ interface WaveformTheme {
   selectedTrackControlsBackground: string;
   selectedTrackBackground: string;
 
+  // Timeline grid (every key optional; `transparent` turns that part off)
+  /** Major grid lines (bars, or the major unit of the time grid). */
+  gridMajorLineColor?: string;
+  /** Minor grid lines (beats, or the minor unit of the time grid). */
+  gridMinorLineColor?: string;
+  /** The stripe over alternate grid units. `transparent` turns the stripes off. */
+  gridHighlightColor?: string;
+  /** The tint over the grid on a selected track. `transparent` turns the tint off. */
+  gridSelectedTrackBackground?: string;
+
   // Timescale colors
   /** Major ticks and major labels of the timescale. */
   timeColor: string;
@@ -448,6 +466,30 @@ interface WaveformTheme {
 }
 ```
 
+## The Timeline Grid
+
+`<WaveformGrid />` ([Composing the View](/docs/react/guides/composing-the-view#the-parts)) draws a grid under the track rows, at the ruler's ticks. Four optional theme keys colour it, and both built-in themes set them:
+
+| Key                           | Colours                                                                             | Light                     | Dark                        |
+| ----------------------------- | ----------------------------------------------------------------------------------- | ------------------------- | --------------------------- |
+| `gridMajorLineColor`          | the lines at major ticks (bars, or the labelled time ticks)                         | `rgba(0, 0, 0, 0.14)`     | `rgba(0, 0, 0, 0.24)`       |
+| `gridMinorLineColor`          | the lines at the other ticks                                                        | `rgba(0, 0, 0, 0.07)`     | `rgba(0, 0, 0, 0.12)`       |
+| `gridHighlightColor`          | the stripe on every other beat (beats mode only)                                    | `rgba(0, 0, 0, 0.03)`     | `rgba(0, 0, 0, 0.05)`       |
+| `gridSelectedTrackBackground` | the row of the selected track, over the grid (instead of `selectedTrackBackground`) | `rgba(0, 112, 224, 0.08)` | `rgba(255, 255, 255, 0.40)` |
+
+The lines are 1 CSS pixel wide; the colours decide how strong the grid looks. Behind the grid is the tracks area's background (`tracksBackgroundColor`, else `waveOutlineColor`): white in the light theme and amber in the dark one, which is why both themes draw dark lines. While the grid is drawn the rows have no background of their own, so it shows in the gaps between clips; each clip keeps the colour its row has without the grid. A theme without a grid key gets the light theme's value for it. `transparent` turns a part off: no stripes with `gridHighlightColor: 'transparent'`, and no tint on the selected row with `gridSelectedTrackBackground: 'transparent'` (its clips still show it is selected).
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  theme={{ gridHighlightColor: 'transparent', gridMajorLineColor: 'rgba(0, 0, 0, 0.3)' }}
+>
+  {/* a composition with <WaveformGrid /> in its <WaveformTracks> */}
+</WebAudioProvider>
+```
+
+The selected row's tint is a tint only: with the grid it is, for an empty track, the only sign of the selection, and it is faint and not exposed to assistive technology ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)). In forced colours the lines are drawn in `GrayText` (see [Forced Colors](#forced-colors-high-contrast)).
+
 ## Playback Progress Styling
 
 You have two visual indicators for playback position:
@@ -534,7 +576,7 @@ For scrolling playlists, prefer solid colors instead.
 
 ## Forced Colors (High Contrast)
 
-When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI and timescale canvases, the playhead, the selection, the loop region and the fades in system colours of its own, and these theme keys are not read:
+When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI and timescale canvases, the grid's lines, the playhead, the selection, the loop region and the fades in system colours of its own, and these theme keys are not read:
 
 | Part            | In forced colours                                                                                                                                                   | Theme keys not read                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -544,6 +586,7 @@ When the user's system shows pages in forced colours (a high-contrast theme; the
 | Playhead        | A solid `Highlight` line (and `Highlight` marker for `PlayheadWithMarker`), also when `playheadColor` is `transparent`: leave `<WaveformPlayhead>` out to draw none | `playheadColor`                                                                                                                                   |
 | Selection       | A see-through `Highlight` fill with 2 px solid `Highlight` edges at its start and end                                                                               | `selectionColor`                                                                                                                                  |
 | Loop region     | The same see-through fill, with dashed 2 px `Highlight` edges and `Highlight` triangles: the shape tells it from the selection                                      | `loopRegionColor`, `loopMarkerColor`                                                                                                              |
+| Grid lines      | `GrayText`, the major lines solid and the others dashed; no stripes                                                                                                 | `gridMajorLineColor`, `gridMinorLineColor`, `gridHighlightColor`                                                                                  |
 | Fades           | A see-through `GrayText` fill over the faded part, with a solid 1 px `GrayText` line along the fade curve                                                           | `fadeOverlayColor` (and `FadeOverlay`'s `color` prop)                                                                                             |
 
 The spectrogram keeps its colours, which are the data: its canvases and the frequency labels beside it (`SpectrogramLabels`) are drawn as in the normal theme. Most other parts are elements, and the browser gives them the system colours itself. Two are known to fall short in Chromium's forced-colours emulation (the browser these were run in): the Volume and Pan sliders disappear ([#1149](https://github.com/naomiaro/waveform-playlist/issues/1149)), and the selected track's tint disappears ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)). The fades are SVG, whose `fill` Chromium does not force, so the editor colours them itself (the table above). `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).

@@ -17,6 +17,7 @@ export * from './SelectionTimeInputs';
 export * from './SmartChannel';
 export * from './SpectrogramChannel';
 export * from './SpectrogramLabels';
+export * from './SmartGrid';
 export * from './SmartScale';
 export * from './TimeFormatSelect';
 export * from './PlaybackRateSelect';

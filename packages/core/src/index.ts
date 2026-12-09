@@ -55,6 +55,8 @@ export * from './effects/registry';
 export * from './viewport';
 export * from './rootFontSize';
 export * from './forcedColors';
+export * from './gridStripes';
+export * from './gridDrawn';
 export * from './peakBars';
 export * from './drawnSizes';
 export * from './htmlNumbers';

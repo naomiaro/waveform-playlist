@@ -22,7 +22,7 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   and the played part is not shaded.
  * - `pianoRollNote`: the notes of a MIDI clip, solid (velocity is not shown).
  * - `rulerTick`: every tier of the ruler's ticks, time or beats.
- * - `gridLine`: the beats grid's lines (`<daw-grid>`), major solid and minor
+ * - `gridLine`: the grid's lines, both modes, major solid and minor
  *   dashed; the beat stripes are not drawn.
  * - `fade`: React's fade overlays (`FadeOverlay`; dawcore draws no fades), a
  *   see-through fill of this colour over the faded part and a solid 1 px

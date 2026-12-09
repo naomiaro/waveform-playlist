@@ -120,6 +120,7 @@ describe('<daw-grid> follows a change of the root font size', () => {
   it('updates on a change, so it asks for the ticks with the new label width', async () => {
     const el = document.createElement('daw-grid') as DawGridElement;
     Object.assign(el, {
+      scaleMode: 'beats',
       height: 100,
       ppqn: 960,
       ticksPerPixel: 9.6,
@@ -135,5 +136,30 @@ describe('<daw-grid> follows a change of the root font size', () => {
     document.documentElement.style.fontSize = '32px';
     fireResize();
     expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps its lines: the label width moves no tick, so no chunk is rebuilt', async () => {
+    const el = document.createElement('daw-grid') as DawGridElement;
+    Object.assign(el, {
+      scaleMode: 'beats',
+      height: 100,
+      ppqn: 960,
+      ticksPerPixel: 9.6,
+      length: 1000,
+      visibleStart: 0,
+      visibleEnd: 1000,
+    });
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const lefts = () =>
+      [...el.shadowRoot!.querySelectorAll<HTMLElement>('.line')].map((l) => l.style.left);
+    const before = lefts();
+    expect(before.length).toBeGreaterThan(0);
+    const build = vi.spyOn(el as unknown as { _renderChunk: () => unknown }, '_renderChunk');
+    document.documentElement.style.fontSize = '32px';
+    fireResize();
+    await el.updateComplete;
+    expect(build).not.toHaveBeenCalled();
+    expect(lefts()).toEqual(before);
   });
 });

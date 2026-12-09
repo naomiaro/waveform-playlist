@@ -28,6 +28,7 @@ describe('scanTracksParts', () => {
     expect(scanTracksParts(undefined)).toEqual({
       showClipHeaders: false,
       showFades: false,
+      showGrid: false,
       recordingState: undefined,
     });
   });
@@ -44,6 +45,7 @@ describe('scanTracksParts', () => {
     expect(scanTracksParts(<WaveformRecordingPreview recordingState={RECORDING} />)).toEqual({
       showClipHeaders: false,
       showFades: false,
+      showGrid: false,
       recordingState: RECORDING,
     });
   });
@@ -140,6 +142,7 @@ describe('sortWaveformParts', () => {
     expect(sortWaveformParts(<WaveformSelection />).tracksOptions).toEqual({
       showClipHeaders: false,
       showFades: false,
+      showGrid: false,
       recordingState: undefined,
     });
   });

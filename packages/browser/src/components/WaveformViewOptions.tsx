@@ -13,12 +13,14 @@ import React, { createContext, use, useMemo, type ReactNode } from 'react';
 import {
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
+  DEFAULT_EMPTY_TRACKS_HEIGHT,
   DEFAULT_TRACK_CONTROL_TEXT,
   DEFAULT_WAVE_HEIGHT,
   BAR_GAP_RULE,
   BAR_WIDTH_RULE,
   MAX_PIXELS,
   POSITIVE_RULE,
+  WHOLE_PIXELS_OR_ZERO_RULE,
   drawnPixels,
   numberUnder,
   readableText,
@@ -44,6 +46,11 @@ export interface WaveformViewOptionsValue {
    * blank word keeps the default.
    */
   untitledTrack?: string;
+  /**
+   * Height in pixels of the tracks area while there is no track, with or
+   * without `<WaveformGrid />`. 0 draws no area. Default: 200
+   */
+  emptyTracksHeight?: number;
 }
 
 export interface WaveformViewOptionsProps extends WaveformViewOptionsValue {
@@ -75,6 +82,7 @@ export const WaveformViewOptions: React.FC<WaveformViewOptionsProps> = ({
   roundedBars: ownRoundedBars,
   progressBarWidth: ownProgressBarWidth,
   untitledTrack: ownUntitledTrack,
+  emptyTracksHeight: ownEmptyTracksHeight,
 }) => {
   const above = use(WaveformViewOptionsContext);
   const waveHeight = ownWaveHeight ?? above.waveHeight;
@@ -83,11 +91,20 @@ export const WaveformViewOptions: React.FC<WaveformViewOptionsProps> = ({
   const roundedBars = ownRoundedBars ?? above.roundedBars;
   const progressBarWidth = ownProgressBarWidth ?? above.progressBarWidth;
   const untitledTrack = ownUntitledTrack ?? above.untitledTrack;
-  // Memoized on the six values: the component that renders this usually
+  const emptyTracksHeight = ownEmptyTracksHeight ?? above.emptyTracksHeight;
+  // Memoized on the seven values: the component that renders this usually
   // holds the tracks and renders whenever they change.
   const value = useMemo<WaveformViewOptionsValue>(
-    () => ({ waveHeight, barWidth, barGap, roundedBars, progressBarWidth, untitledTrack }),
-    [waveHeight, barWidth, barGap, roundedBars, progressBarWidth, untitledTrack]
+    () => ({
+      waveHeight,
+      barWidth,
+      barGap,
+      roundedBars,
+      progressBarWidth,
+      untitledTrack,
+      emptyTracksHeight,
+    }),
+    [waveHeight, barWidth, barGap, roundedBars, progressBarWidth, untitledTrack, emptyTracksHeight]
   );
   return <WaveformViewOptionsContext value={value}>{children}</WaveformViewOptionsContext>;
 };
@@ -100,12 +117,15 @@ export interface ResolvedViewOptions {
   roundedBars: boolean;
   progressBarWidth: number;
   untitledTrack: string;
+  emptyTracksHeight: number;
 }
 
 /**
  * INTERNAL: the options a root draws with. Called by the two roots only; what
  * is drawn below a root reads the resolved values from ui-components'
- * `WaveformViewInfoContext`, where the root publishes them once (memoized there).
+ * `WaveformViewInfoContext`, where the root publishes them once (memoized there),
+ * and the untitled word and the empty tracks height from the browser contexts
+ * of waveformLayoutContext.ts.
  *
  * The rules and defaults are core's, the ones `<daw-editor>` draws with
  * (`drawnPixels`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `POSITIVE_RULE`), and a
@@ -115,7 +135,8 @@ export interface ResolvedViewOptions {
  * message: a row height is cut to whole pixels and must then be from 1 to
  * `MAX_PIXELS`; a bar width must be a finite number above 0; a gap a finite
  * number of 0 or more; a playhead width that is not a finite number above 0
- * becomes the bar and its gap (at least 1). An untitled word that is not a
+ * becomes the bar and its gap (at least 1); the empty tracks height is read
+ * as a row height is, except that 0 is accepted. An untitled word that is not a
  * string is replaced by the default with a warning, and an empty or blank one
  * without (core's `readableText`); `null` is not given. `<daw-editor>`'s
  * `trackControlStrings.untitledTrack` resolves the same way.
@@ -207,7 +228,31 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     (typeof givenUntitled === 'string' ? readableText(givenUntitled) : undefined) ??
     DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
 
+  const givenEmptyTracksHeight = options.emptyTracksHeight ?? DEFAULT_EMPTY_TRACKS_HEIGHT;
+  let emptyTracksHeight = numberUnder(givenEmptyTracksHeight, WHOLE_PIXELS_OR_ZERO_RULE);
+  if (emptyTracksHeight === null) {
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `<WaveformViewOptions emptyTracksHeight> must be whole pixels from 0 to ${MAX_PIXELS}: ` +
+            `${shownValue(givenEmptyTracksHeight)} is replaced by ${DEFAULT_EMPTY_TRACKS_HEIGHT}.`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+    emptyTracksHeight = DEFAULT_EMPTY_TRACKS_HEIGHT;
+  }
+
   // A new object on every call: the roots read its fields, and the frame
   // memoizes what it publishes on those values, so nothing follows its identity.
-  return { waveHeight, barWidth, barGap, roundedBars, progressBarWidth, untitledTrack };
+  return {
+    waveHeight,
+    barWidth,
+    barGap,
+    roundedBars,
+    progressBarWidth,
+    untitledTrack,
+    emptyTracksHeight,
+  };
 }

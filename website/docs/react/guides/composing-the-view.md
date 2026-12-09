@@ -1,6 +1,6 @@
 ---
 sidebar_position: 16
-description: 'Compose the waveform view from its parts: timescale, track controls, tracks, clip headers, fades, annotation boxes, selection and playhead'
+description: 'Compose the waveform view from its parts: timescale, track controls, tracks, clip headers, fades, the timeline grid, annotation boxes, selection and playhead'
 ---
 
 # Composing the View
@@ -36,9 +36,10 @@ import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 | `WaveformTimescale`        | the time ruler, in a strip above the tracks                  | `renderTick`, `labelCharWidth` (pixels per label character, for labels `renderTick` draws in another size), `height` (pixels, default 30) | either                 |
 | `WaveformLoopRegion`       | the draggable loop region, in the same strip                 | none                                                                                                                                      | `WebAudioProvider`     |
 | `WaveformTrackControls`    | the column of track controls, left of the scrolling area     | `width` (pixels, default 200); children: the control panel of one track                                                                   | `WebAudioProvider`     |
-| `WaveformTracks`           | the track rows with their clips                              | `gainScaled`; children: the three below                                                                                                   | either                 |
+| `WaveformTracks`           | the track rows with their clips                              | `gainScaled`; children: the four below                                                                                                    | either                 |
 | `WaveformClipHeaders`      | a header on every clip                                       | none                                                                                                                                      | either                 |
 | `WaveformFades`            | each clip's fade-in and fade-out curves                      | none                                                                                                                                      | either                 |
+| `WaveformGrid`             | the timeline grid under the track rows                       | none                                                                                                                                      | `WebAudioProvider`     |
 | `WaveformRecordingPreview` | the take being recorded, in its track                        | `recordingState`                                                                                                                          | `WebAudioProvider`     |
 | `WaveformAnnotationBoxes`  | the row of annotation boxes, with the drag of their edges    | `getLabel`, `height` (whole pixels, default 32)                                                                                           | either                 |
 | `WaveformSelection`        | the highlighted selection                                    | none                                                                                                                                      | either                 |
@@ -116,6 +117,40 @@ import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
 </ClipInteractionProvider>;
 ```
 
+`<WaveformEditor />` with the timeline grid under the rows. No ready-made composition draws the grid, so an editor that wants one is written out:
+
+```tsx
+import {
+  WaveformRoot,
+  WaveformTimescale,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  WaveformTracks,
+  WaveformClipHeaders,
+  WaveformFades,
+  WaveformGrid,
+  WaveformAnnotationBoxes,
+  WaveformSelection,
+  WaveformPlayhead,
+  AnnotationList,
+} from '@waveform-playlist/browser';
+
+<WaveformRoot>
+  <WaveformTimescale />
+  <WaveformLoopRegion />
+  <WaveformTrackControls />
+  <WaveformTracks>
+    <WaveformClipHeaders />
+    <WaveformFades />
+    <WaveformGrid />
+  </WaveformTracks>
+  <WaveformAnnotationBoxes />
+  <WaveformSelection />
+  <WaveformPlayhead />
+</WaveformRoot>
+<AnnotationList />
+```
+
 A bare waveform, with no ruler and no controls:
 
 ```tsx
@@ -133,6 +168,7 @@ What each part does when it is there:
 - The children of **`WaveformTrackControls`** are the control panel of one track; the part renders them once per track. Without children it draws `<DefaultTrackControls />`. See [The Panel of a Track](#the-panel-of-a-track).
 - **`WaveformClipHeaders`** adds a header to every clip and to the height of every row. Inside a `ClipInteractionProvider` the header is what a clip is dragged by, and the trim handles come with it.
 - **`WaveformPlayhead`** is shown while playing, and at rest when no range is selected.
+- **`WaveformGrid`** draws the timeline grid under the track rows, at the ticks of the ruler the view draws (whether or not `<WaveformTimescale>` is rendered): in time mode a line at every tick of the time ruler; under a [`BeatsAndBarsProvider`](/docs/react/guides/beats-and-bars#the-timeline-grid) in beats mode a line at every tick of the beats ruler and a stripe on every other beat, and nothing while the provider has no tempo. Major ticks are drawn in the theme's `gridMajorLineColor`, the others in `gridMinorLineColor`, the stripes in `gridHighlightColor` ([Theming](/docs/react/guides/theming#the-timeline-grid)). While it is drawn the rows have no background of their own, the clips stay solid, and a selected track's row is tinted with `gridSelectedTrackBackground`. It is decorative (`aria-hidden`): the ruler carries the same positions as text. It covers the rows only, never the annotation row. It is the first child of the tracks area, the element with `data-waveform-tracks`, in a box with `data-waveform-grid`; its lines and stripes are elements (no canvas), for the visible part of the timeline only.
 
 ### The Panel of a Track
 
@@ -201,19 +237,20 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 </WebAudioProvider>;
 ```
 
-| Prop               | Default                         | Is                                                                                                                          |
-| ------------------ | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `waveHeight`       | `80`                            | height in pixels of one channel of a track                                                                                  |
-| `barWidth`         | `1`                             | width in pixels of a waveform bar                                                                                           |
-| `barGap`           | `0`                             | space in pixels between two bars                                                                                            |
-| `roundedBars`      | `false`                         | bars with rounded caps (radius `barWidth / 2`)                                                                              |
-| `progressBarWidth` | `barWidth + barGap`, at least 1 | width in pixels of the playhead line                                                                                        |
-| `untitledTrack`    | `Untitled`                      | the name shown for a track whose name is empty or only whitespace, in its controls and in the header of a clip with no name |
+| Prop                | Default                         | Is                                                                                                                                    |
+| ------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `waveHeight`        | `80`                            | height in pixels of one channel of a track                                                                                            |
+| `barWidth`          | `1`                             | width in pixels of a waveform bar                                                                                                     |
+| `barGap`            | `0`                             | space in pixels between two bars                                                                                                      |
+| `roundedBars`       | `false`                         | bars with rounded caps (radius `barWidth / 2`)                                                                                        |
+| `progressBarWidth`  | `barWidth + barGap`, at least 1 | width in pixels of the playhead line                                                                                                  |
+| `untitledTrack`     | `Untitled`                      | the name shown for a track whose name is empty or only whitespace, in its controls and in the header of a clip with no name           |
+| `emptyTracksHeight` | `200`                           | height in pixels of the tracks area while there is no track (also with `<WaveformGrid />`, which then covers that area); `0` for none |
 
 - It works under either provider, and it may sit **above** the provider, also above several: one element styles every player on a page.
 - It goes above a root, not inside one: a root reads the options above itself. Written among a root's children it does nothing for that root (and the parts inside it are not recognised), with one warning in development.
 - A prop that is left out is taken from the `<WaveformViewOptions>` above, then from the defaults. `0` and `false` count as values. Nest one to change a single option for part of the tree. A nested one cannot return an option to its default: write the value.
-- Values that cannot be drawn are corrected, each with one warning in development, by the rules `<daw-editor>` draws with (core's): a `waveHeight` is cut to whole pixels, and one that is then not from 1 to 2147483647 is replaced by the default; a `barWidth` that is not a finite number above 0 is replaced by the default; a `barGap` that is not a finite number of 0 or more is replaced by 0; a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (at least 1). A size given as text, from plain JavaScript, is read by HTML's rules first, as `<daw-editor>` reads its attributes: `waveHeight: '40px'` is 40, `barWidth: '1.5px'` is 1.5. An `untitledTrack` is trimmed; an empty or blank one keeps `Untitled`, and one that is not a string keeps it with a warning in development.
+- Values that cannot be drawn are corrected, each with one warning in development, by the rules `<daw-editor>` draws with (core's): a `waveHeight` is cut to whole pixels, and one that is then not from 1 to 2147483647 is replaced by the default; a `barWidth` that is not a finite number above 0 is replaced by the default; a `barGap` that is not a finite number of 0 or more is replaced by 0; a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (at least 1). A size given as text, from plain JavaScript, is read by HTML's rules first, as `<daw-editor>` reads its attributes: `waveHeight: '40px'` is 40, `barWidth: '1.5px'` is 1.5. An `emptyTracksHeight` is cut to whole pixels, and one that is then not from 0 to 2147483647 is replaced by 200. An `untitledTrack` is trimmed; an empty or blank one keeps `Untitled`, and one that is not a string keeps it with a warning in development.
 - `mono` and `theme` are provider props. The provider computes the peaks with `mono`; the theme is also read by controls outside a view.
 - The length of the timeline is not an option. `WaveformRoot` always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, and at least to the end of the furthest annotation. `MediaElementWaveformRoot` is as long as its audio.
 
@@ -374,10 +411,10 @@ Your own component may wrap anything of its own. It must not wrap a part: see th
 
 ## Where a Part Must Be
 
-The root recognises a part by the type of the element, and so does `<WaveformTracks>` for its three children. Therefore:
+The root recognises a part by the type of the element, and so does `<WaveformTracks>` for its four children. Therefore:
 
 - A part is a child of its root, or of a fragment in it. A part **wrapped in your own component** is not recognised: a wrapped `<WaveformTimescale>` or `<WaveformTrackControls>` is drawn in the tracks area, a wrapped `<WaveformClipHeaders>` does nothing. Wrap the whole root in your component, not a part.
-- `<WaveformClipHeaders>`, `<WaveformFades>` and `<WaveformRecordingPreview>` are children of `<WaveformTracks>` (a fragment is fine) and draw nothing anywhere else. `<WaveformTracks>` renders no other child.
+- `<WaveformClipHeaders>`, `<WaveformFades>`, `<WaveformGrid>` and `<WaveformRecordingPreview>` are children of `<WaveformTracks>` (a fragment is fine) and draw nothing anywhere else. `<WaveformTracks>` renders no other child.
 - One `<WaveformTracks>` per root, and it must be the root's own child: the root reads the clip headers from it for the row heights.
 - `<WaveformTimescale>`, `<WaveformLoopRegion>`, `<WaveformTrackControls>`, `<WaveformTracks>` and `<WaveformAnnotationBoxes>` throw outside a root ("The timescale must be rendered inside the waveform root"). `<WaveformSelection>` and `<WaveformPlayhead>` draw wherever they are rendered under a provider; they are positioned for the tracks area.
 - Two roots under one provider both draw the playlist, each with its own playhead and selection drag. Both follow playback (see [Two Views Under One Provider](#two-views-under-one-provider)).
@@ -385,7 +422,7 @@ The root recognises a part by the type of the element, and so does `<WaveformTra
 ### Which Provider
 
 - `<WaveformRoot>` needs `WebAudioProvider`; `<MediaElementWaveformRoot>` needs `MediaElementProvider`. Each throws under the other.
-- `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformRecordingPreview>` need `WebAudioProvider`. Under `MediaElementProvider` the loop region throws ("useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it"); the track controls draw nothing as a child of the root, and throw the same kind of message when wrapped in a component; the recording preview throws once a take runs into the player's track.
+- `<WaveformLoopRegion>`, `<WaveformTrackControls>`, `<WaveformGrid>` and `<WaveformRecordingPreview>` need `WebAudioProvider`. Under `MediaElementProvider` the loop region throws ("useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it"); the track controls draw nothing as a child of the root, and throw the same kind of message when wrapped in a component; the grid draws nothing (the one clip fills its row, so it could not be seen), with a warning in development; the recording preview throws once a take runs into the player's track.
 - `<WaveformAnnotationBoxes>` and `<AnnotationList>` work under both providers.
 - `<WaveformClipHeaders>` under `MediaElementProvider` shows the track's `name` in the header (the untitled word without one). Nothing under that provider supports dragging the clip: leave clip interaction off above it.
 
@@ -394,8 +431,9 @@ The root recognises a part by the type of the element, and so does `<WaveformTra
 In development a part that is not where it can work says so once in the console, with the prefix `[waveform-playlist]`. It does not throw. The cases:
 
 - `<WaveformTimescale>`, `<WaveformLoopRegion>` or `<WaveformTrackControls>` drawn among the tracks (it was wrapped in another component).
-- `<WaveformClipHeaders>`, `<WaveformFades>` or `<WaveformRecordingPreview>` rendered outside `<WaveformTracks>`.
-- A child of `<WaveformTracks>` that is not one of those three.
+- `<WaveformClipHeaders>`, `<WaveformFades>`, `<WaveformGrid>` or `<WaveformRecordingPreview>` rendered outside `<WaveformTracks>`.
+- A child of `<WaveformTracks>` that is not one of those four.
+- `<WaveformGrid>` under `MediaElementProvider`.
 - More than one `<WaveformTracks>` in a root, or a `<WaveformTracks>` that the root cannot see (wrapped in another component) while it holds `<WaveformClipHeaders>` or `<WaveformRecordingPreview>`.
 - More than one `<WaveformTrackControls>` in a root (each draws a panel per track in the one column), or one whose `width` is not a positive number (no column is drawn).
 - `<WaveformTrackControls>` inside `<MediaElementWaveformRoot>`.

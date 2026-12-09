@@ -148,6 +148,7 @@ describe('<daw-ruler> and <daw-grid> share one cache entry', () => {
     });
     const grid = Object.assign(document.createElement('daw-grid'), shared, {
       meterEntries: [{ tick: 0, numerator: 3, denominator: 4 }],
+      scaleMode: 'beats' as const,
       length: 5000,
     });
     document.body.append(ruler, grid);

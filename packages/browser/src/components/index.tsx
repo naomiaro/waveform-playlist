@@ -14,6 +14,7 @@ export {
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
+  WaveformGrid,
   WaveformRecordingPreview,
   WaveformSelection,
   WaveformPlayhead,

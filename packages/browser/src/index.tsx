@@ -120,6 +120,7 @@ export {
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
+  WaveformGrid,
   WaveformRecordingPreview,
   WaveformAnnotationBoxes,
   WaveformViewOptions,

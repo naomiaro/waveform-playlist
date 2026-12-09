@@ -1,5 +1,6 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type {
   ArrangementTrack,
@@ -61,6 +62,8 @@ import {
   POSITIVE_RULE,
   WHOLE_PIXELS_RULE,
   isPositiveFinite,
+  isGridDrawn,
+  DEFAULT_EMPTY_TRACKS_HEIGHT,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -195,7 +198,7 @@ import {
 import type { DataNumberSpec, DrawnNumberSpec } from '../utils/html-numbers';
 
 /** The scroll area's height before its first render: its default `min-height`. */
-const UNRENDERED_SCROLL_AREA_HEIGHT = 200;
+const UNRENDERED_SCROLL_AREA_HEIGHT = DEFAULT_EMPTY_TRACKS_HEIGHT;
 
 /**
  * A track registered and not in the arrangement yet (#848): a `<daw-track>`
@@ -446,6 +449,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   private _waveHeight = DEFAULT_WAVE_HEIGHT;
   @property({ type: Boolean }) timescale = false;
+  /** Draws the timeline grid behind the tracks: the ruler's lines in time mode, bars and beats in beats mode. */
+  @property({ type: Boolean }) grid = false;
   @property({ type: Boolean }) mono = false;
   @property({ attribute: 'bar-width', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get barWidth(): number {
@@ -1465,9 +1470,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _viewport = (() => {
     const v = new ViewportController(this);
     v.scrollSelector = '.scroll-area';
-    // Only the empty beats grid is sized from the area's height (_emptyGridHeight).
-    v.rendersOnHeightChange = () =>
-      this.scaleMode === 'beats' && this._getOrderedTracks().length === 0;
+    // Only the empty grid is sized from the area's height (_emptyGridHeight).
+    v.rendersOnHeightChange = () => this._gridDrawn && this._getOrderedTracks().length === 0;
     return v;
   })();
   private _scrollSync = (() => {
@@ -1559,7 +1563,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         flex: 1;
         overflow: auto;
         overflow-anchor: none;
-        min-height: var(--daw-min-height, 200px);
+        min-height: var(--daw-min-height, ${unsafeCSS(DEFAULT_EMPTY_TRACKS_HEIGHT)}px);
       }
       .timeline {
         position: relative;
@@ -1578,13 +1582,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       .track-row[data-track-drag-source] {
         background: rgba(99, 199, 95, 0.08);
       }
-      :host([scale-mode='beats']) .track-row {
+      .timeline.grid-drawn .track-row {
         background: transparent;
       }
-      :host([scale-mode='beats']) .clip-container {
+      .timeline.grid-drawn .track-row.selected,
+      .timeline.grid-drawn .track-row[data-track-drag-source] {
+        background: var(--daw-grid-selected-row-background, rgba(99, 199, 95, 0.08));
+      }
+      .timeline.grid-drawn .clip-container {
         background: var(--daw-track-background, #16213e);
       }
-      :host([scale-mode='beats']) .track-row.selected .clip-container {
+      .timeline.grid-drawn .track-row.selected .clip-container {
         box-shadow: inset 0 0 0 1000px rgba(99, 199, 95, 0.06);
       }
       .timeline.drag-over {
@@ -1754,6 +1762,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _followPlayheadReach(seconds: number): void {
     this._playheadReachSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
     if (this._endlessEnd() !== this._drawnEndlessEnd) this.requestUpdate();
+  }
+  /** The grid is requested and the scale mode draws one (dawcore's tempo is always valid). */
+  private get _gridDrawn(): boolean {
+    return isGridDrawn({ requested: this.grid, scaleMode: this.scaleMode, hasTempo: true });
   }
   private get _totalWidth(): number {
     const endlessEnd = this._endlessEnd();
@@ -5902,7 +5914,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         </div>
         <div class="scroll-area">
           <div
-            class="timeline ${this._dragOver ? 'drag-over' : ''}"
+            class=${classMap({
+              timeline: true,
+              'drag-over': this._dragOver,
+              'grid-drawn': this._gridDrawn,
+            })}
             style="width: ${this._totalWidth > 0 ? this._totalWidth + 'px' : '100%'};"
             data-playing=${this._isPlaying}
             @pointerdown=${this._pointer.onPointerDown}
@@ -5916,9 +5932,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
               this._annotationDrag.onPointerDown,
               this.scaleMode === 'beats' ? this.ticksPerPixel : null
             )}
-            ${this.scaleMode === 'beats'
+            ${this._gridDrawn
               ? html`<daw-grid
                   style="top: ${this._annotations.totalLaneHeight}px;"
+                  .scaleMode=${this.scaleMode}
+                  .samplesPerPixel=${spp}
+                  .sampleRate=${this.effectiveSampleRate}
                   .ticksPerPixel=${this.ticksPerPixel}
                   .meterEntries=${this._meterEntries}
                   .ppqn=${this.ppqn}
