@@ -1,21 +1,12 @@
 import React, { FunctionComponent, use, useMemo, type ReactNode } from 'react';
 import styled from 'styled-components';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
-import { useBeatsAndBars } from '../contexts/BeatsAndBars';
+import { useRulerChunkTicks } from '../hooks/useRulerChunkTicks';
 import { StyledTimeScale } from './TimeScale';
 import { defaultTheme } from '../wfpl-theme';
 import { useForcedColors } from '../hooks/useForcedColors';
 import { useRootFontSize } from '../hooks/useRootFontSize';
-import type { RulerTick } from './TimeScale';
-import {
-  MAX_CANVAS_WIDTH,
-  PPQN,
-  computeMusicalTicks,
-  computeTimeTicks,
-  isPositiveFinite,
-  secondsToPixels,
-  ticksToSamples,
-} from '@waveform-playlist/core';
+import { isPositiveFinite, secondsToPixels } from '@waveform-playlist/core';
 
 export interface SmartScaleProps {
   /**
@@ -79,20 +70,12 @@ const RulerLabel = styled.div.attrs<RulerLabelProps>(({ $left, $major, $forcedCo
   white-space: nowrap;
 `;
 
-/** A tick as core returns it: drawn by TimeScale, labelled here. */
-interface LabelledTick extends RulerTick {
-  label?: string;
-}
-
-const NO_TICKS: ReadonlyArray<LabelledTick> = [];
-
 export const SmartScale: FunctionComponent<SmartScaleProps> = ({
   durationMs: duration,
   renderTick,
   labelCharWidth,
 }) => {
   const { samplesPerPixel, sampleRate } = use(WaveformViewInfoContext);
-  const beatsAndBars = useBeatsAndBars();
   const forcedColors = useForcedColors();
   // Followed, so a change of the text size alone spaces the labels again.
   const rootFontPx = useRootFontSize();
@@ -106,53 +89,10 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
   // A width that is not finite (an endless duration or sample rate, a zoom of
   // 0, a value that is not a number) is an empty scale.
   const widthX = isPositiveFinite(rawWidth) ? rawWidth : 0;
-  const beats = beatsAndBars?.scaleMode === 'beats' ? beatsAndBars : null;
-  const mode = beats ? 'beats' : 'temporal';
-  const bpm = beats?.bpm ?? 0;
-  const numerator = beats?.timeSignature[0] ?? 0;
-  const denominator = beats?.timeSignature[1] ?? 0;
-  // A beats ruler without a tempo (a bpm or meter that breaks core's rules) draws no ticks.
-  const hasTempo = beats?.hasTempo ?? false;
-
-  // The ticks of one chunk, from core, for the chunk's pixels only. The
-  // function's identity is TimeScale's cue to redraw, so it changes with the
-  // ticks (width, zoom, rate, meter, scale mode, label width) and not with
-  // `renderTick` or with a duration that keeps the width. The height and the
-  // colours are in TimeScale's own draw-version stamp.
-  const chunkTicks = useMemo<(chunkIndex: number) => ReadonlyArray<LabelledTick>>(() => {
-    if (widthX === 0) return () => NO_TICKS;
-    const range = (i: number) => ({
-      startPixel: i * MAX_CANVAS_WIDTH,
-      endPixel: Math.min(widthX, (i + 1) * MAX_CANVAS_WIDTH),
-    });
-
-    if (mode === 'beats') {
-      if (!hasTempo) return () => NO_TICKS;
-      const meterEntries = [{ tick: 0, numerator, denominator }];
-      // A tick is drawn at the pixel a clip starting at it is drawn at.
-      const pixelOf = (tick: number) =>
-        Math.floor(ticksToSamples(tick, bpm, sampleRate) / samplesPerPixel);
-      const ticksPerPixel = (samplesPerPixel * bpm * PPQN) / (60 * sampleRate);
-      return (i) =>
-        computeMusicalTicks({
-          meterEntries,
-          ticksPerPixel,
-          ...range(i),
-          ppqn: PPQN,
-          pixelOf,
-          labelCharWidth: charWidth,
-        }).ticks;
-    }
-
-    return (i) =>
-      computeTimeTicks({
-        samplesPerPixel,
-        sampleRate,
-        width: widthX,
-        ...range(i),
-        labelCharWidth: charWidth,
-      });
-  }, [widthX, samplesPerPixel, sampleRate, mode, hasTempo, bpm, numerator, denominator, charWidth]);
+  // The ticks of one chunk, shared with the grid. The function's identity is
+  // TimeScale's cue to redraw, so it changes with the ticks and not with
+  // `renderTick` or with a duration that keeps the width.
+  const { mode, chunkTicks } = useRulerChunkTicks(widthX, charWidth);
 
   // The label elements of one chunk. A new `renderTick` gives new labels and
   // leaves `chunkTicks`, and so the canvases, alone.
