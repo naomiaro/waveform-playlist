@@ -84,7 +84,7 @@ interface MountOptions {
   durationMs?: number;
   width?: number;
   height?: number;
-  beats?: { bpm: number } | null;
+  beats?: { bpm: number; scaleMode?: 'beats' | 'temporal' } | null;
   theme?: WaveformTheme;
 }
 
@@ -104,7 +104,11 @@ function ui({
     <ThemeProvider theme={theme}>
       <WaveformViewInfoContext value={v}>
         {beats ? (
-          <BeatsAndBarsProvider bpm={beats.bpm} timeSignature={[4, 4]} scaleMode="beats">
+          <BeatsAndBarsProvider
+            bpm={beats.bpm}
+            timeSignature={[4, 4]}
+            scaleMode={beats.scaleMode ?? 'beats'}
+          >
             {grid}
           </BeatsAndBarsProvider>
         ) : (
@@ -213,6 +217,20 @@ describe('SmartGrid', () => {
       expect(lines(container)).toEqual(ruler);
       unmount();
     }
+  });
+
+  it('draws time-mode lines and no stripes under a beats provider with a tempo in time mode', () => {
+    const { container } = render({ beats: { bpm: 120, scaleMode: 'temporal' } });
+    const ticks = computeTimeTicks({
+      samplesPerPixel: 1000,
+      sampleRate: 48000,
+      width: 960,
+      startPixel: 0,
+      endPixel: 960,
+      labelCharWidth: 7.5,
+    });
+    expect(lines(container)).toEqual(ticks.map((t) => [t.pixel, kindOf(t.type)]));
+    expect(stripes(container)).toEqual([]);
   });
 
   it('draws nothing without a tempo', () => {
