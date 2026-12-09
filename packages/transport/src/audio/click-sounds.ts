@@ -32,8 +32,9 @@ function synthesizeClick(
 }
 
 /**
- * A frequency for a click, or a throw when it cannot be played: a finite
- * number of Hz above 0. `null` and `undefined` are not given: the default.
+ * The frequency a click is made at: the given one when it can be played (a
+ * finite number of Hz above 0), else the default with a warning naming what
+ * was given. `null` and `undefined` are not given: the default, no warning.
  */
 export function clickFrequency(
   given: number | null | undefined,
@@ -41,21 +42,23 @@ export function clickFrequency(
   subject: string
 ): number {
   if (given == null) return fallback;
-  if (!isPositiveFinite(given)) {
-    throw new Error(
-      '[waveform-playlist] ' +
-        subject +
-        ' must be a finite number above 0 (Hz), got ' +
-        shownValue(given)
-    );
-  }
-  return given;
+  if (isPositiveFinite(given)) return given;
+  console.warn(
+    '[waveform-playlist] ' +
+      subject +
+      ' must be a finite number above 0 (Hz), got ' +
+      shownValue(given) +
+      ' — ' +
+      fallback +
+      ' Hz is used'
+  );
+  return fallback;
 }
 
 /**
  * The default metronome clicks: a sine with a fast decay, at the accent and
- * the normal frequency. Throws for a frequency that is not a finite number
- * above 0, before any buffer is made.
+ * the normal frequency. A frequency that cannot be played (not a finite
+ * number above 0) makes the default click, with a warning.
  */
 export function createDefaultClickSounds(
   audioContext: AudioContext,

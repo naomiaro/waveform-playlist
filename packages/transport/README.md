@@ -239,8 +239,8 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 | `numerator` | `4` | Beats per bar (time signature numerator) |
 | `denominator` | `4` | Beat unit (time signature denominator) |
 | `schedulerLookahead` | `0.2` | How far ahead to schedule (seconds) |
-| `accentFrequency` | `1000` | Default accent click frequency (Hz) |
-| `normalFrequency` | `800` | Default normal click frequency (Hz) |
+| `accentFrequency` | `1000` | Default accent click frequency (Hz); one that is not a finite number above 0 makes the default click, with a warning |
+| `normalFrequency` | `800` | Default normal click frequency (Hz); one that is not a finite number above 0 makes the default click, with a warning |
 
 **Playback:**
 

@@ -94,20 +94,30 @@ describe('Transport', () => {
     vi.unstubAllGlobals();
   });
 
-  it('refuses a click frequency that cannot be played, before anything is built', () => {
+  it('makes the default click for a frequency that cannot be played, with a warning, and is built', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const ctx = mockAudioContext();
     for (const bad of [0, -1, NaN, Infinity]) {
-      expect(() => new Transport(ctx, { accentFrequency: bad })).toThrow(
-        /^\[waveform-playlist\] Transport: options\.accentFrequency must be a finite number above 0/
-      );
-      expect(() => new Transport(ctx, { normalFrequency: bad })).toThrow(
-        /^\[waveform-playlist\] Transport: options\.normalFrequency must be a finite number above 0/
-      );
+      expect(
+        () => new Transport(ctx, { accentFrequency: bad, normalFrequency: bad })
+      ).not.toThrow();
     }
-    // null and undefined are not given: the defaults.
+    const messages = warn.mock.calls.map((call) => String(call[0]));
     expect(
-      () => new Transport(ctx, { accentFrequency: null as never, normalFrequency: undefined })
-    ).not.toThrow();
+      messages.filter((m) =>
+        /^\[waveform-playlist\] Transport: options\.accentFrequency must be a finite number above 0 \(Hz\), got .* — 1000 Hz is used$/.test(
+          m
+        )
+      )
+    ).toHaveLength(4);
+    expect(
+      messages.filter((m) => /Transport: options\.normalFrequency .* — 800 Hz is used$/.test(m))
+    ).toHaveLength(4);
+    // null and undefined are not given: the defaults, no warning.
+    warn.mockClear();
+    new Transport(ctx, { accentFrequency: null as never, normalFrequency: undefined });
+    expect(warn.mock.calls.filter((call) => /Frequency/.test(String(call[0])))).toHaveLength(0);
+    warn.mockRestore();
   });
 
   it('refuses a tempo or a meter option that breaks the rules, with its own message', () => {

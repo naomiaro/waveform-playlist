@@ -305,7 +305,9 @@ The type is `WaveformViewOptionsProps`.
 - a `barGap` that is not a finite number of 0 or more (a negative number, `NaN`, `Infinity`) is replaced by the default, 0;
 - a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (as corrected, at least 1). To draw no playhead, leave `<WaveformPlayhead>` out.
 
-These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (whole pixels from 1 to core's `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
+A value given as text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `waveHeight="40px"` is 40 and `"64.9"` is 64 (the integer rules of `<canvas height>`), `barWidth="1.5px"` is 1.5 (the float rules); text that does not start with a number is replaced by the default, with the warning. The same holds for `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>`.
+
+These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (whole pixels from 1 to core's `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`; core's `numberUnder` for text). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
 
 An `untitledTrack` that is empty or only whitespace keeps `Untitled`; one that is not a string keeps it, with a warning in development; `null` counts as not given. It is the word `<daw-editor>` takes as `trackControlStrings.untitledTrack`, which resolves it the same way (dawcore's warning is not limited to development).
 

@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v17 to the next major
 
-The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `playout` and `ui-components`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
+The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `playout`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
 
 ## Rename first: the snap value is `snap`, a value of core's `SnapTo`
 
@@ -586,6 +586,37 @@ grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|A
 ```
 
 Tests or screenshots that measure the annotation row, the timescale strip of a fractional `height`, a `TimeScale` drawn without a root, or the track rows of a fractional `waveHeight`, take the new heights.
+
+## A size given as text is read as `<daw-editor>` reads it, and a part drawn alone starts at 1024 samples per pixel
+
+**Packages:** `@waveform-playlist/browser` (`<WaveformViewOptions>`, `<WaveformTimescale>`, `<WaveformAnnotationBoxes>`, both providers), `@waveform-playlist/ui-components` (`WaveformViewInfoContext`), `@waveform-playlist/webaudio-peaks`.
+
+A size given as text, from plain JavaScript, is read by HTML's rules, as `<daw-editor>` reads its attributes and properties (core's `numberUnder`): a height by the integer rules of `<canvas height>`, the other sizes by the float rules. The default zoom is one value in core, `DEFAULT_SAMPLES_PER_PIXEL` (1024), also where no provider is above.
+
+| Value                                                                                                                                         | Before                      | After                                |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------ |
+| a height as text with more than digits (`waveHeight: '40px'`, `<WaveformTimescale height="40px">`, `<WaveformAnnotationBoxes height="48px">`) | the default, with a warning | 40 (48), no warning                  |
+| `barWidth`, `barGap` or `progressBarWidth` as text (`barWidth: '2'`)                                                                          | the default, with a warning | 2, no warning                        |
+| `samplesPerPixel` (either provider) or `playbackRate` (`MediaElementProvider`) as text (`'512'`, `'1.5'`)                                     | 1024 or 1, with a warning   | 512, 1.5, no warning                 |
+| text that does not start with a number the option takes (`'wide'`, `'0'`)                                                                     | the default, with a warning | the same                             |
+| `useWaveformViewInfo().samplesPerPixel` with no root above (a `TimeScale`, `SmartScale` or `Channel` of ui-components drawn on its own)       | 1000                        | 1024, the zoom both editors start at |
+| `extractPeaksFromBuffer(source)` (webaudio-peaks) without `samplesPerPixel`                                                                   | one peak per 1000 samples   | one peak per 1024 samples            |
+
+**Find:**
+
+```bash
+grep -rnE "(waveHeight|barWidth|barGap|progressBarWidth|samplesPerPixel|playbackRate|height)[=:] *['\"]|TimeScale|SmartScale|useWaveformViewInfo|extractPeaksFromBuffer" src
+```
+
+**Replace with:** a number, which TypeScript asks for anyway, keeps the size you meant. A part of ui-components drawn on its own keeps the old scale with a context of its own, and `extractPeaksFromBuffer` keeps its old peaks with the argument written out:
+
+```tsx
+<WaveformViewInfoContext value={{ ...useWaveformViewInfo(), samplesPerPixel: 1000 }}>
+  <SmartScale durationMs={30000} />
+</WaveformViewInfoContext>;
+
+extractPeaksFromBuffer(source, 1000);
+```
 
 ## Error messages name a refused string as a string
 

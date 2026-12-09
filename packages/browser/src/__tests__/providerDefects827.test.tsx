@@ -189,8 +189,8 @@ describe('the playbackRate prop of the MediaElement provider (#954)', () => {
       </MediaElementProvider>
     );
 
-  it('plays at 1, with one warning, when it is not a finite number above 0', () => {
-    for (const given of [0, -1, Number.NaN, Infinity, '1.5']) {
+  it('plays at 1, with one warning, when it is not a number above 0', () => {
+    for (const given of [0, -1, Number.NaN, Infinity, 'abc', '0']) {
       resetPlaybackRateWarnings();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const view = mount(given);
@@ -205,6 +205,21 @@ describe('the playbackRate prop of the MediaElement provider (#954)', () => {
         warn.mock.calls.filter(([m]) => String(m).includes('playbackRate')),
         String(given)
       ).toHaveLength(1);
+      cleanup();
+      warn.mockRestore();
+    }
+  });
+
+  it("reads text by HTML's float rules, as <daw-player playback-rate> does, without a warning", () => {
+    for (const [given, expected] of [
+      ['1.5', 1.5],
+      ['0.75x', 0.75],
+    ] as const) {
+      resetPlaybackRateWarnings();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mount(given);
+      expect(rate.playbackRate, given).toBe(expected);
+      expect(warn.mock.calls.filter(([m]) => String(m).includes('playbackRate'))).toHaveLength(0);
       cleanup();
       warn.mockRestore();
     }

@@ -99,12 +99,14 @@ describe("the transport's messages name a refused string as a string", () => {
   });
 
   it('click sounds: the frequencies', () => {
-    expect(() =>
-      createDefaultClickSounds(mockContext(), { accentFrequency: '0' as never })
-    ).toThrow(`got ${S('0')}`);
-    expect(() =>
-      createDefaultClickSounds(mockContext(), { normalFrequency: '-1' as never })
-    ).toThrow(`got ${S('-1')}`);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    createDefaultClickSounds(mockContext(), {
+      accentFrequency: '0' as never,
+      normalFrequency: '-1' as never,
+    });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`got ${S('0')}`));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`got ${S('-1')}`));
+    warn.mockRestore();
   });
 
   it('Transport: the context rate and the options', () => {
@@ -114,8 +116,6 @@ describe("the transport's messages name a refused string as a string", () => {
     expect(options({ tempo: '120' })).toThrow(`got ${S('120')}`);
     expect(options({ schedulerLookahead: '0' })).toThrow(`got ${S('0')}`);
     expect(options({ timerIntervalMs: '0' })).toThrow(`got ${S('0')}`);
-    expect(options({ accentFrequency: '1000' })).toThrow(`got ${S('1000')}`);
-    expect(options({ normalFrequency: '800' })).toThrow(`got ${S('800')}`);
   });
 
   it('Transport: play and seek', () => {

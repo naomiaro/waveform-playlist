@@ -689,7 +689,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the annotation widgets' keys with names 14.0.0-next.9 does not have (`annotationWidgetAction`, `annotationIndexAfter`, `annotationBoxName`, `annotationRowKey`, `DEFAULT_ANNOTATION_WIDGET_LABEL`, `registerShortcutsFirst`, `takenBeforeAnnotationKeys`, `FORCED_SYSTEM_COLORS.focusRing`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the annotation widgets' keys with names 14.0.0-next.9 does not have (`annotationWidgetAction`, `annotationIndexAfter`, `annotationBoxName`, `annotationRowKey`, `DEFAULT_ANNOTATION_WIDGET_LABEL`, `registerShortcutsFirst`, `takenBeforeAnnotationKeys`, `FORCED_SYSTEM_COLORS.focusRing`), and the number readers and view defaults with names 14.0.0-next.15 does not have (`numberUnder`, `WHOLE_PIXELS_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `DEFAULT_SAMPLES_PER_PIXEL`, `DEFAULT_ZOOM_LEVELS`, `DEFAULT_SAMPLE_RATE`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -723,6 +723,24 @@ grep -rnE 'is invalid|(^|[^a-z])got |invalid (sampleRate|format)|non-finite time
 ```
 
 **Replace with:** the new text, or a match on the subject and `is invalid`, which are unchanged.
+
+### A click frequency that cannot be played makes the default click
+
+This is `@dawcore/transport`'s `Transport`, reached through `new NativePlayoutAdapter(audioContext, options)`. An `accentFrequency` or `normalFrequency` that is not a finite number above 0 makes the default click (1000 Hz accent, 800 Hz normal), with a warning that names the option: `[waveform-playlist] Transport: options.accentFrequency must be a finite number above 0 (Hz), got 0 — 1000 Hz is used`. The adapter is built as before.
+
+| Value                                                   | Before                                            | After                                     |
+| ------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------- |
+| `0` or a negative number                                | a warning, and the value used (0: a silent click) | the default click, with the warning above |
+| `NaN`, an infinity, text that is not a number (`'abc'`) | no warning; a click of `NaN` samples              | the default click, with the warning       |
+| a numeric string (`'440'`)                              | used as its number, no warning                    | the default click, with the warning       |
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules '(accent|normal)Frequency' .
+```
+
+**Replace with:** a number of Hz above 0 (`accentFrequency: 440`), or leave the option out for the default.
 
 ### `timeSignature`, `meterEntries` and `ppqn` refuse a meter that does not work, and the adapter's `ppqn` drops one
 

@@ -168,18 +168,6 @@ export class Transport {
       lookahead,
       timerIntervalMs
     );
-    // A click that cannot be played is refused here: the click sounds are
-    // made later inside a catch that would only warn and leave them silent.
-    clickFrequency(
-      options.accentFrequency,
-      DEFAULT_ACCENT_FREQUENCY,
-      'Transport: options.accentFrequency'
-    );
-    clickFrequency(
-      options.normalFrequency,
-      DEFAULT_NORMAL_FREQUENCY,
-      'Transport: options.normalFrequency'
-    );
 
     this._clock = new Clock(audioContext);
     this._sampleTimeline = new SampleTimeline(sampleRate);
@@ -1048,9 +1036,19 @@ export class Transport {
     );
 
     try {
+      // A frequency that cannot be played makes the default click, with a
+      // warning that names the option.
       const { accent, normal } = createDefaultClickSounds(audioContext, {
-        accentFrequency: options.accentFrequency,
-        normalFrequency: options.normalFrequency,
+        accentFrequency: clickFrequency(
+          options.accentFrequency,
+          DEFAULT_ACCENT_FREQUENCY,
+          'Transport: options.accentFrequency'
+        ),
+        normalFrequency: clickFrequency(
+          options.normalFrequency,
+          DEFAULT_NORMAL_FREQUENCY,
+          'Transport: options.normalFrequency'
+        ),
       });
       this._accentBuffer = accent;
       this._normalBuffer = normal;

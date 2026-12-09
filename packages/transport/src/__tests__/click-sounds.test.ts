@@ -86,16 +86,28 @@ describe('createDefaultClickSounds', () => {
   });
 
   it.each([0, -800, NaN, Infinity, '1000', 'abc'])(
-    'refuses a frequency of %s: it cannot be played (no buffer is made)',
+    'makes the default click for a frequency of %s, with a warning naming it',
     (bad) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const ctx = createMockAudioContext();
-      expect(() => createDefaultClickSounds(ctx, { accentFrequency: bad as never })).toThrow(
-        /createDefaultClickSounds: accentFrequency must be a finite number above 0/
+      const defaults = createDefaultClickSounds(ctx);
+      const given = createDefaultClickSounds(ctx, {
+        accentFrequency: bad as never,
+        normalFrequency: bad as never,
+      });
+      expect(Array.from(given.accent.getChannelData(0))).toEqual(
+        Array.from(defaults.accent.getChannelData(0))
       );
-      expect(() => createDefaultClickSounds(ctx, { normalFrequency: bad as never })).toThrow(
-        /createDefaultClickSounds: normalFrequency must be a finite number above 0/
+      expect(Array.from(given.normal.getChannelData(0))).toEqual(
+        Array.from(defaults.normal.getChannelData(0))
       );
-      expect(ctx.createBuffer).not.toHaveBeenCalled();
+      const messages = warn.mock.calls.map((call) => String(call[0]));
+      expect(messages).toHaveLength(2);
+      expect(messages[0]).toMatch(
+        /createDefaultClickSounds: accentFrequency must be a finite number above 0 \(Hz\), got .* — 1000 Hz is used$/
+      );
+      expect(messages[1]).toMatch(/normalFrequency .* — 800 Hz is used$/);
+      warn.mockRestore();
     }
   );
 });
