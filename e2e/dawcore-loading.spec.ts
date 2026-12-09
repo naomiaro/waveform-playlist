@@ -142,8 +142,9 @@ test.describe('dawcore loading through the arrangement (#848)', { tag: '@webcomp
           }
           return opacity;
         };
-        const header = clip.querySelector(':scope > .clip-header')!;
-        const body = clip.querySelector(':scope > .placeholder-body')!;
+        const header = clip.querySelector(':scope > .clip-header');
+        const body = clip.querySelector(':scope > .placeholder-body');
+        if (!header || !body) throw new Error('the loading clip has no header or no body');
         return {
           header: effective(header),
           name: header.textContent?.trim(),
