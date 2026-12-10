@@ -2,6 +2,18 @@ import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
 import { scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
 
 /**
+ * Package-internal (not exported by the package entry): one listener per
+ * track, called each time a play()'s start runs, after any AudioContext
+ * resume, with the element at the play's offset and asked to play.
+ * MediaElementPlayout times a bounded play's stop from it.
+ */
+const startListeners = new WeakMap<MediaElementTrack, () => void>();
+
+export function onTrackStart(track: MediaElementTrack, listener: () => void): void {
+  startListeners.set(track, listener);
+}
+
+/**
  * Extended HTMLAudioElement with vendor-prefixed preservesPitch properties.
  * `preservesPitch` is standard; the `moz` and `webkit` prefixes are for older browsers.
  */
@@ -39,9 +51,9 @@ export interface MediaElementTrackOptions {
    * via the Web Audio GainNode instead.
    */
   audioContext?: AudioContext;
-  /** Fade in configuration (requires audioContext) */
+  /** Fade in configuration (requires audioContext); its duration is seconds of the media, at any playback rate */
   fadeIn?: FadeConfig;
-  /** Fade out configuration (requires audioContext) */
+  /** Fade out configuration (requires audioContext); its duration is seconds of the media, at any playback rate */
   fadeOut?: FadeConfig;
 }
 
@@ -81,7 +93,7 @@ export interface MediaElementTrackEvents {
  * Single-track playback using HTMLAudioElement.
  *
  * Benefits over AudioBuffer/Tone.js:
- * - Pitch-preserving playback rate (0.25x - 4.0x) via browser's built-in algorithm
+ * - Pitch-preserving playback rate via browser's built-in algorithm (the element decides which rates it plays)
  * - No AudioBuffer decoding required (uses pre-computed peaks for visualization)
  * - Simpler, lighter-weight for single-track use cases
  *
@@ -115,6 +127,10 @@ export class MediaElementTrack {
   private _volumeGain: GainNode | null = null;
   private _fadeIn: FadeConfig | undefined;
   private _fadeOut: FadeConfig | undefined;
+  // Whether an envelope from a play is on the fade gain (from the play's
+  // start until a pause, stop, load, end or dispose): a rate change then
+  // schedules it again for the new rate.
+  private _fadesScheduled = false;
 
   constructor(options: MediaElementTrackOptions) {
     this._peaks = options.peaks ?? null;
@@ -138,6 +154,7 @@ export class MediaElementTrack {
     this.audioElement.preload = 'auto';
     this._playbackRate = this.audioElement.playbackRate;
     this.applyPlaybackRate(initialRate);
+    this.followRate();
 
     // Set pitch preservation (default: true).
     // When false, the browser won't apply its own pitch correction — useful
@@ -190,6 +207,7 @@ export class MediaElementTrack {
     this.audioElement.addEventListener('play', this.handlePlay);
     this.audioElement.addEventListener('pause', this.handlePause);
     this.audioElement.addEventListener('error', this.handleError);
+    this.audioElement.addEventListener('ratechange', this.handleRateChange);
   }
 
   private handleEnded = () => {
@@ -216,6 +234,10 @@ export class MediaElementTrack {
   };
 
   private handlePause = () => {
+    // A pause the page made on an element it gave the track: the media
+    // stands still, so the envelope must too. (The event of a pause() that
+    // a play() has already followed finds the element playing.)
+    if (this.audioElement.paused) this._cancelFades();
     this._emit('pause');
   };
 
@@ -226,10 +248,16 @@ export class MediaElementTrack {
   /**
    * Schedule the fades on the fade GainNode, with core's clip envelope (the
    * one every player and export uses): the media is one clip of gain 1,
-   * started `offset` seconds in. Called at the start of each play().
+   * started `offset` seconds in. Called at the start of each play(), and
+   * again from the media's position when the rate changes while they run.
+   *
+   * A fade's duration is media seconds: it covers the part of the media that
+   * `<WaveformFades />` draws, at any rate (core's `rate` field). At a rate
+   * of 0 or below the gain holds the envelope's value at the position.
    */
   private _scheduleFades(offset: number): void {
     if (!this._fadeGain || !this._audioContext) return;
+    this._fadesScheduled = true;
 
     // A length that is not known (0 here: no metadata yet and no peaks) is,
     // like a stream's, no end to place a fade-out against: the fade-in plays.
@@ -248,6 +276,10 @@ export class MediaElementTrack {
         elapsed: offset < length ? offset : 0,
         fadeIn: this._fadeIn,
         fadeOut: this._fadeOut,
+        // The media's times are media seconds; core puts them on the
+        // context's clock, and holds the gain where the media stands still
+        // or goes backwards.
+        rate: this._playbackRate,
       },
       'media element track "' + this._name + '"'
     );
@@ -257,6 +289,7 @@ export class MediaElementTrack {
    * Cancel any scheduled fade automation.
    */
   private _cancelFades(): void {
+    this._fadesScheduled = false;
     if (this._fadeGain) {
       this._fadeGain.gain.cancelScheduledValues(0);
       this._fadeGain.gain.value = 1;
@@ -283,6 +316,7 @@ export class MediaElementTrack {
         console.warn('[waveform-playlist] MediaElementTrack: play() failed: ' + String(err));
         this._emit('playrejected', err);
       });
+      startListeners.get(this)?.();
     };
 
     // Resume AudioContext if suspended (browser autoplay policy).
@@ -396,21 +430,40 @@ export class MediaElementTrack {
    * Set the playback rate. The audio element decides which rates it plays
    * (`HTMLMediaElement.playbackRate`; pitch is preserved unless
    * `preservesPitch` is false): a rate it refuses keeps the rate it plays at,
-   * with a warning.
+   * with a warning. While playing, the fades are scheduled again from the
+   * media's position, so they stay on the part of the media they cover.
    */
   setPlaybackRate(rate: number): void {
     this.applyPlaybackRate(rate);
+    this.followRate();
   }
 
   /**
-   * Hands a rate to the element and keeps the rate it reads back (the
-   * element converts what it is given: text from plain JavaScript becomes a
-   * number); on a refusal, keeps the current rate and warns.
+   * Takes the rate the element plays at, and while the fades run schedules
+   * them again from the media's position when it changed. Called by
+   * setPlaybackRate() and on the element's `ratechange` (a page that sets
+   * the rate of an element it gave the track).
+   */
+  private followRate(): void {
+    const rate = this.audioElement.playbackRate;
+    if (rate === this._playbackRate) return;
+    this._playbackRate = rate;
+    if (this._fadesScheduled) this._scheduleFades(this.audioElement.currentTime);
+  }
+
+  private handleRateChange = () => {
+    this.followRate();
+  };
+
+  /**
+   * Hands a rate to the element (which converts what it is given: text
+   * from plain JavaScript becomes a number; followRate() then keeps the
+   * rate it reads back); on a refusal, the element keeps its rate, with a
+   * warning.
    */
   private applyPlaybackRate(rate: number): void {
     try {
       this.audioElement.playbackRate = rate;
-      this._playbackRate = this.audioElement.playbackRate;
     } catch (error) {
       // An error from another realm (an element of an iframe) is not
       // `instanceof Error` here: read its message by shape.
@@ -553,6 +606,7 @@ export class MediaElementTrack {
     this.audioElement.removeEventListener('play', this.handlePlay);
     this.audioElement.removeEventListener('pause', this.handlePause);
     this.audioElement.removeEventListener('error', this.handleError);
+    this.audioElement.removeEventListener('ratechange', this.handleRateChange);
     this._listeners.clear();
     this._cancelFades();
     this.audioElement.pause();

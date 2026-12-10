@@ -97,9 +97,9 @@ export interface MediaElementTrackConfig {
   waveformData: WaveformDataObject;
   /** Track name for display */
   name?: string;
-  /** Fade in configuration (requires audioContext on provider) */
+  /** Fade in configuration (requires audioContext on provider); its duration is seconds of the media, at any playback rate */
   fadeIn?: FadeConfig;
-  /** Fade out configuration (requires audioContext on provider) */
+  /** Fade out configuration (requires audioContext on provider); its duration is seconds of the media, at any playback rate */
   fadeOut?: FadeConfig;
 }
 

@@ -20,7 +20,7 @@ Use `MediaElementPlayout` when you need:
 Use `TonePlayout` from `@waveform-playlist/playout` when you need:
 
 - Multi-track mixing and editing
-- Clip-level effects and fades
+- Fades and effects per clip (this package has fades and effects for its one track)
 - Precise sample-accurate timing
 
 ## Installation

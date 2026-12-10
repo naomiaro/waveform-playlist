@@ -19,8 +19,13 @@ class MockAudioElement extends EventTarget {
   preservesPitch = true;
   src: string;
   error: MediaError | null = null;
-  play = () => Promise.resolve();
-  pause = () => {};
+  play = () => {
+    this.paused = false;
+    return Promise.resolve();
+  };
+  pause = () => {
+    this.paused = true;
+  };
   load = () => {
     this.playbackRate = 1;
   };
@@ -190,5 +195,312 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('a bounded play (play with a duration) and its stop', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function boundedSetup() {
+      const playout = new MediaElementPlayout();
+      const track = playout.addTrack({ source: 'test.mp3' });
+      const done = vi.fn();
+      playout.setOnPlaybackComplete(done);
+      const element = track.element as unknown as MockAudioElement;
+      return { playout, done, element, track };
+    }
+
+    it('a stop ends it: a later play is not stopped by its timer', () => {
+      const { playout, done } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      playout.stop();
+      playout.play(undefined, 0);
+      vi.advanceTimersByTime(5_000);
+      expect(done).not.toHaveBeenCalled();
+      expect(playout.isPlaying).toBe(true);
+    });
+
+    it('a pause ends it: a resume plays on without its stop', () => {
+      const { playout, done } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      vi.advanceTimersByTime(1_000);
+      playout.pause();
+      playout.resume();
+      vi.advanceTimersByTime(5_000);
+      expect(done).not.toHaveBeenCalled();
+    });
+
+    it('a play without a duration replaces a bounded one: nothing stops it', () => {
+      const { playout, done } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      playout.play(undefined, 0);
+      vi.advanceTimersByTime(5_000);
+      expect(done).not.toHaveBeenCalled();
+      expect(playout.isPlaying).toBe(true);
+    });
+
+    it('a newer bounded play replaces the stop of the one before', () => {
+      const { playout, done } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      playout.play(undefined, 0, 4);
+      vi.advanceTimersByTime(3_000);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1_100);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('a rate changed during it moves the stop to the same media position', () => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 1, 4); // stops at media 5
+      vi.advanceTimersByTime(1_000);
+      element.currentTime = 2;
+      playout.setPlaybackRate(2); // 3 media seconds left: 1.5 s
+      vi.advanceTimersByTime(1_400);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('a start waiting for the AudioContext: the stop is timed from when the media plays', async () => {
+      let resume!: () => void;
+      const audioContext = {
+        state: 'suspended',
+        currentTime: 0,
+        destination: {},
+        resume: () =>
+          new Promise<void>((r) => {
+            resume = r;
+          }),
+        createMediaElementSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
+        createGain: () => ({
+          gain: {
+            value: 1,
+            cancelScheduledValues: vi.fn(),
+            setValueAtTime: vi.fn(),
+            linearRampToValueAtTime: vi.fn(),
+          },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        }),
+      };
+      const playout = new MediaElementPlayout();
+      const track = playout.addTrack({
+        source: 'test.mp3',
+        audioContext: audioContext as unknown as AudioContext,
+      });
+      const done = vi.fn();
+      playout.setOnPlaybackComplete(done);
+      const element = track.element as unknown as MockAudioElement;
+      element.currentTime = 30; // where an earlier play left it
+      playout.play(undefined, 5, 2);
+      playout.setPlaybackRate(2);
+      vi.advanceTimersByTime(10_000); // the resume waits (no user gesture yet)
+      expect(done).not.toHaveBeenCalled();
+      resume();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(element.currentTime).toBe(5);
+      element.dispatchEvent(new Event('play'));
+      vi.advanceTimersByTime(900);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    function suspendedSetup() {
+      let resume!: () => void;
+      const audioContext = {
+        state: 'suspended',
+        currentTime: 0,
+        destination: {},
+        resume: () =>
+          new Promise<void>((r) => {
+            resume = r;
+          }),
+        createMediaElementSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
+        createGain: () => ({
+          gain: {
+            value: 1,
+            cancelScheduledValues: vi.fn(),
+            setValueAtTime: vi.fn(),
+            linearRampToValueAtTime: vi.fn(),
+          },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        }),
+      };
+      const playout = new MediaElementPlayout();
+      const track = playout.addTrack({
+        source: 'test.mp3',
+        audioContext: audioContext as unknown as AudioContext,
+      });
+      const done = vi.fn();
+      playout.setOnPlaybackComplete(done);
+      const element = track.element as unknown as MockAudioElement;
+      const resumed = async () => {
+        resume();
+        await Promise.resolve();
+        await Promise.resolve();
+      };
+      return { playout, done, element, resumed };
+    }
+
+    it('a start that waits while the element still plays an earlier play is timed from the start', async () => {
+      const { playout, done, element, resumed } = suspendedSetup();
+      element.paused = false; // an earlier play goes on
+      element.currentTime = 30;
+      playout.play(undefined, 5, 2);
+      vi.advanceTimersByTime(10_000);
+      expect(done).not.toHaveBeenCalled();
+      await resumed();
+      expect(element.currentTime).toBe(5);
+      vi.advanceTimersByTime(1_900);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('before a waiting start runs, an old play event and a rate change leave the stop alone', async () => {
+      const { playout, done, element, resumed } = suspendedSetup();
+      playout.play(undefined, 0, 1); // a first bounded play runs its start
+      await resumed();
+      playout.play(undefined, 5, 2); // the next one waits, the element still playing
+      element.currentTime = 30;
+      element.dispatchEvent(new Event('play')); // queued by the first play
+      element.dispatchEvent(new Event('seeked')); // likewise
+      playout.setPlaybackRate(2);
+      vi.advanceTimersByTime(10_000);
+      expect(done).not.toHaveBeenCalled();
+      await resumed();
+      vi.advanceTimersByTime(900); // 2 media seconds at rate 2
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('the pause event of a pause() that a play() followed keeps the new stop', () => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 0, 4);
+      playout.pause();
+      playout.play(undefined, 0, 2);
+      element.dispatchEvent(new Event('pause')); // queued by the pause(); the element plays
+      vi.advanceTimersByTime(2_100);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('a rate changed after a waiting start has run moves the stop', async () => {
+      const { playout, done, element, resumed } = suspendedSetup();
+      playout.play(undefined, 0, 4);
+      await resumed();
+      element.dispatchEvent(new Event('play'));
+      vi.advanceTimersByTime(1_000);
+      element.currentTime = 1;
+      playout.setPlaybackRate(2); // 3 media seconds left: 1.5 s
+      vi.advanceTimersByTime(1_400);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('a pause the page makes stops the timer; its play times it from where the media is', () => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 0, 4);
+      vi.advanceTimersByTime(1_000);
+      element.currentTime = 1;
+      element.paused = true;
+      element.dispatchEvent(new Event('pause'));
+      vi.advanceTimersByTime(10_000);
+      expect(done).not.toHaveBeenCalled();
+      playout.setPlaybackRate(2); // while the page holds it paused
+      playout.setPlaybackRate(1);
+      element.dispatchEvent(new Event('seeked')); // the page seeks it, still paused
+      vi.advanceTimersByTime(10_000);
+      expect(done).not.toHaveBeenCalled();
+      element.paused = false;
+      element.dispatchEvent(new Event('play'));
+      vi.advanceTimersByTime(2_900);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['back to its start', 5, 1_900, 2_100],
+      ['past its end', 20, 0, 50],
+    ])('a seek %s during it times the stop from the new position', (_name, to, before, after) => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 5, 2); // stops at media 7
+      vi.advanceTimersByTime(500);
+      playout.seekTo(to);
+      element.currentTime = to;
+      element.dispatchEvent(new Event('seeked'));
+      if (before > 0) {
+        vi.advanceTimersByTime(before);
+        expect(done).not.toHaveBeenCalled();
+      }
+      vi.advanceTimersByTime(after - before);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('a play without a duration is not stopped by its play event', () => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 0);
+      element.dispatchEvent(new Event('play'));
+      vi.advanceTimersByTime(5_000);
+      expect(done).not.toHaveBeenCalled();
+      expect(playout.isPlaying).toBe(true);
+    });
+
+    it('a rate the page sets on the element during it moves the stop too', () => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      element.playbackRate = 0.5;
+      element.dispatchEvent(new Event('ratechange'));
+      expect(playout.playbackRate).toBe(0.5);
+      vi.advanceTimersByTime(3_900);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['replaced', 'removed'])('a track %s during it ends it', (how) => {
+      const { playout, done, track } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      if (how === 'replaced') {
+        playout.addTrack({ source: 'other.mp3' });
+      } else {
+        playout.removeTrack(track.id);
+      }
+      expect(playout.isPlaying).toBe(false);
+      vi.advanceTimersByTime(5_000);
+      expect(done).not.toHaveBeenCalled();
+    });
+
+    it("a rate set on a replaced track's element no longer reaches the playout", () => {
+      const { playout, element } = boundedSetup();
+      playout.addTrack({ source: 'other.mp3' });
+      element.playbackRate = 0.5;
+      element.dispatchEvent(new Event('ratechange'));
+      expect(playout.playbackRate).toBe(1);
+    });
+
+    it('at a rate of 0 during it there is no stop; back at 1 it stops at its end', () => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 0, 4);
+      vi.advanceTimersByTime(1_000);
+      element.currentTime = 1;
+      playout.setPlaybackRate(0);
+      vi.advanceTimersByTime(60_000);
+      expect(done).not.toHaveBeenCalled();
+      playout.setPlaybackRate(1); // 3 media seconds left
+      vi.advanceTimersByTime(2_900);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
   });
 });

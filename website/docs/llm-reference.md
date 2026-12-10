@@ -127,8 +127,8 @@ interface MediaElementTrackConfig {
   source: string; // Audio source URL or Blob URL
   waveformData: WaveformDataObject; // Pre-computed waveform data (required)
   name?: string; // Track name for display
-  fadeIn?: FadeConfig; // Fade in (requires audioContext)
-  fadeOut?: FadeConfig; // Fade out (requires audioContext)
+  fadeIn?: FadeConfig; // Fade in (requires audioContext); duration in seconds of the media, at any playbackRate
+  fadeOut?: FadeConfig; // Fade out (requires audioContext); duration in seconds of the media, at any playbackRate
 }
 
 interface MediaElementProviderProps {
