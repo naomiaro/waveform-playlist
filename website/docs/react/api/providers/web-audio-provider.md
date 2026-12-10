@@ -653,7 +653,7 @@ interface WebAudioProviderProps {
 
   // Advanced
   /** The sample rate to draw with until the first adapter exists. Pre-computed peaks (.dat) render
-   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read on mount (a new `arrangement` object remounts). */
+   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read on mount (a new `arrangement` object remounts the provider). */
   sampleRate?: number;
 }
 
