@@ -42,9 +42,15 @@ export class MediaElementPlayout {
   // and the timer that stops it there at the current rate. Every play()
   // replaces them (a resume too: it is a play without a duration), and the
   // timer acts only while playing, so a pause or stop leaves nothing to undo;
-  // dispose() clears them so no timer outlives the playout.
+  // a track that is replaced or removed, and dispose(), clear them.
   private _stopAt: number | undefined;
   private _stopTimer: ReturnType<typeof setTimeout> | undefined;
+  // A bounded play whose start waits for the AudioContext to resume: the
+  // element has not been moved to the play's offset yet, so its stop is
+  // timed when the element starts playing (the track's `play` event).
+  private _stopPending = false;
+  // The element whose `ratechange` this playout follows (the track's).
+  private _rateElement: HTMLAudioElement | null = null;
   private onPlaybackCompleteCallback?: () => void;
   /** Consumer event listeners, retained so they re-attach across track swaps. */
   private _eventListeners: Map<
@@ -78,7 +84,7 @@ export class MediaElementPlayout {
         'MediaElementPlayout: Only one track is supported. ' +
           'Disposing previous track. For multi-track, use TonePlayout.'
       );
-      this.track.dispose();
+      this._releaseTrack();
     }
 
     this.track = new MediaElementTrack({
@@ -102,6 +108,19 @@ export class MediaElementPlayout {
     this.track.on('playrejected', () => {
       this._isPlaying = false;
     });
+
+    // The element plays: a bounded play is timed from where it is (a start
+    // that waited for the AudioContext is timed only now).
+    this.track.on('play', () => {
+      if (this._stopAt === undefined || !this._isPlaying || !this.track) return;
+      this._stopPending = false;
+      this._armStop(this._stopAt - this.track.currentTime);
+    });
+
+    // A rate the page sets on the element (one it gave the track) reaches
+    // the playout as well as the track, which listens first.
+    this._rateElement = this.track.element;
+    this._rateElement.addEventListener('ratechange', this._followTrackRate);
 
     // Re-attach any consumer listeners to the newly created track (covers the
     // first track and the addTrack-replace path).
@@ -130,8 +149,7 @@ export class MediaElementPlayout {
     // Dispose silently — this is the documented single-track replace path, not
     // the multi-track misuse that addTrack() warns about.
     if (this.track) {
-      this.track.dispose();
-      this.track = null;
+      this._releaseTrack();
     }
     return this.addTrack(options);
   }
@@ -141,9 +159,21 @@ export class MediaElementPlayout {
    */
   removeTrack(trackId: string): void {
     if (this.track && this.track.id === trackId) {
-      this.track.dispose();
-      this.track = null;
+      this._releaseTrack();
     }
+  }
+
+  /**
+   * Disposes the track and ends what it was playing: nothing plays once it
+   * is gone, and a bounded play's stop must not act on the next track.
+   */
+  private _releaseTrack(): void {
+    this._clearStop();
+    this._isPlaying = false;
+    this._rateElement?.removeEventListener('ratechange', this._followTrackRate);
+    this._rateElement = null;
+    this.track?.dispose();
+    this.track = null;
   }
 
   /**
@@ -176,7 +206,9 @@ export class MediaElementPlayout {
 
     if (duration !== undefined) {
       this._stopAt = startPosition + duration;
-      this._armStop(duration);
+      // A start that waits for the AudioContext leaves the element paused.
+      if (this.track.element.paused) this._stopPending = true;
+      else this._armStop(duration);
     }
   }
 
@@ -207,7 +239,26 @@ export class MediaElementPlayout {
     clearTimeout(this._stopTimer);
     this._stopTimer = undefined;
     this._stopAt = undefined;
+    this._stopPending = false;
   }
+
+  /**
+   * Takes the track's rate, and a bounded play that is timed already is
+   * timed again to stop at the same media position.
+   */
+  private _followTrackRate = (): void => {
+    if (!this.track) return;
+    const before = this._playbackRate;
+    this._playbackRate = this.track.playbackRate;
+    if (
+      this._stopAt !== undefined &&
+      this._isPlaying &&
+      !this._stopPending &&
+      this._playbackRate !== before
+    ) {
+      this._armStop(this._stopAt - this.track.currentTime);
+    }
+  };
 
   /**
    * Resume playback from the current position (player-mode affordance).
@@ -276,13 +327,8 @@ export class MediaElementPlayout {
    */
   setPlaybackRate(rate: number): void {
     if (this.track) {
-      const before = this._playbackRate;
       this.track.setPlaybackRate(rate);
-      this._playbackRate = this.track.playbackRate;
-      // A bounded play stops at the same media position at the new rate.
-      if (this._stopAt !== undefined && this._isPlaying && this._playbackRate !== before) {
-        this._armStop(this._stopAt - this.track.currentTime);
-      }
+      this._followTrackRate();
       return;
     }
     if (!Number.isFinite(rate)) {
@@ -373,14 +419,9 @@ export class MediaElementPlayout {
    * Clean up resources.
    */
   dispose(): void {
-    this._clearStop();
-    if (this.track) {
-      this.track.dispose();
-      this.track = null;
-    }
     // Nothing plays once the track is gone: a reader of a disposed playout
     // (a listener of the stop it belongs to) must not see it playing.
-    this._isPlaying = false;
+    this._releaseTrack();
     this._eventListeners.clear();
   }
 

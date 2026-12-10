@@ -19,8 +19,13 @@ class MockAudioElement extends EventTarget {
   preservesPitch = true;
   src: string;
   error: MediaError | null = null;
-  play = () => Promise.resolve();
-  pause = () => {};
+  play = () => {
+    this.paused = false;
+    return Promise.resolve();
+  };
+  pause = () => {
+    this.paused = true;
+  };
   load = () => {
     this.playbackRate = 1;
   };
@@ -206,7 +211,7 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       const done = vi.fn();
       playout.setOnPlaybackComplete(done);
       const element = track.element as unknown as MockAudioElement;
-      return { playout, done, element };
+      return { playout, done, element, track };
     }
 
     it('a stop ends it: a later play is not stopped by its timer', () => {
@@ -258,6 +263,85 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       expect(done).not.toHaveBeenCalled();
       vi.advanceTimersByTime(200);
       expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('a start waiting for the AudioContext: the stop is timed from when the media plays', async () => {
+      let resume!: () => void;
+      const audioContext = {
+        state: 'suspended',
+        currentTime: 0,
+        destination: {},
+        resume: () =>
+          new Promise<void>((r) => {
+            resume = r;
+          }),
+        createMediaElementSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
+        createGain: () => ({
+          gain: {
+            value: 1,
+            cancelScheduledValues: vi.fn(),
+            setValueAtTime: vi.fn(),
+            linearRampToValueAtTime: vi.fn(),
+          },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        }),
+      };
+      const playout = new MediaElementPlayout();
+      const track = playout.addTrack({
+        source: 'test.mp3',
+        audioContext: audioContext as unknown as AudioContext,
+      });
+      const done = vi.fn();
+      playout.setOnPlaybackComplete(done);
+      const element = track.element as unknown as MockAudioElement;
+      element.currentTime = 30; // where an earlier play left it
+      playout.play(undefined, 5, 2);
+      playout.setPlaybackRate(2);
+      vi.advanceTimersByTime(10_000); // the resume waits (no user gesture yet)
+      expect(done).not.toHaveBeenCalled();
+      resume();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(element.currentTime).toBe(5);
+      element.dispatchEvent(new Event('play'));
+      vi.advanceTimersByTime(900);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('a rate the page sets on the element during it moves the stop too', () => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      element.playbackRate = 0.5;
+      element.dispatchEvent(new Event('ratechange'));
+      expect(playout.playbackRate).toBe(0.5);
+      vi.advanceTimersByTime(3_900);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['replaced', 'removed'])('a track %s during it ends it', (how) => {
+      const { playout, done, track } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      if (how === 'replaced') {
+        playout.addTrack({ source: 'other.mp3' });
+      } else {
+        playout.removeTrack(track.id);
+      }
+      expect(playout.isPlaying).toBe(false);
+      vi.advanceTimersByTime(5_000);
+      expect(done).not.toHaveBeenCalled();
+    });
+
+    it("a rate set on a replaced track's element no longer reaches the playout", () => {
+      const { playout, element } = boundedSetup();
+      playout.addTrack({ source: 'other.mp3' });
+      element.playbackRate = 0.5;
+      element.dispatchEvent(new Event('ratechange'));
+      expect(playout.playbackRate).toBe(1);
     });
 
     it('at a rate of 0 during it there is no stop; back at 1 it stops at its end', () => {

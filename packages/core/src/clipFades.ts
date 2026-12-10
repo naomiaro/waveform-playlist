@@ -45,15 +45,19 @@ export interface ClipFadeSchedule {
    * 1 s on the clock and still covers the same part of the clip. A rate that
    * is not a finite number above 0 (0, where the clip stands still; below
    * 0, where it goes backwards) holds the gain at the envelope's value at
-   * `elapsed`.
+   * `elapsed`, and so does one so close to 0 that a clip time divided by it
+   * is no longer finite.
    */
   rate?: number;
 }
 
-/** The schedule on the context's clock: every clip time divided by the rate. */
+/**
+ * The schedule on the context's clock: every clip time divided by the rate.
+ * A fade that is no fade (see `fadeSeconds`) stays no fade.
+ */
 function onTheClock(schedule: ClipFadeSchedule, rate: number): ClipFadeSchedule {
   const atRate = (fade: Fade | null | undefined) =>
-    fade ? { ...fade, duration: fade.duration / rate } : fade;
+    fade ? { ...fade, duration: fadeSeconds(fade) / rate } : fade;
   return {
     ...schedule,
     rate: undefined,
@@ -62,6 +66,20 @@ function onTheClock(schedule: ClipFadeSchedule, rate: number): ClipFadeSchedule 
     fadeIn: atRate(schedule.fadeIn),
     fadeOut: atRate(schedule.fadeOut),
   };
+}
+
+/**
+ * Whether a finite clip time became infinite on the clock: a rate so close
+ * to 0 that the clip, like one at rate 0, does not move forward.
+ */
+function overflows(schedule: ClipFadeSchedule, clock: ClipFadeSchedule): boolean {
+  const pairs: [number | undefined, number | undefined][] = [
+    [schedule.clipDuration, clock.clipDuration],
+    [schedule.elapsed, clock.elapsed],
+    [schedule.fadeIn?.duration, clock.fadeIn?.duration],
+    [schedule.fadeOut?.duration, clock.fadeOut?.duration],
+  ];
+  return pairs.some(([before, after]) => Number.isFinite(before) && !Number.isFinite(after));
 }
 
 /**
@@ -133,6 +151,8 @@ function scheduleFade(
  * a `clipDuration` that is `NaN` or `-Infinity`, sets the gain at the start,
  * with no fades. A `clipDuration` of `Infinity` is a clip with no
  * end (a stream in a media element): its fade-in plays, it has no fade-out.
+ * A `rate` other than 1 puts the clip's times on the clock (see
+ * `ClipFadeSchedule.rate`).
  * The param is expected to have nothing scheduled at or after `startTime`
  * (a fresh gain node, or one whose automation was cancelled).
  */
@@ -145,8 +165,9 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
   if (!Number.isFinite(startTime)) return;
   const rate = schedule.rate ?? 1;
   if (rate !== 1) {
-    if (isPositiveFinite(rate)) {
-      scheduleClipFades(param, onTheClock(schedule, rate));
+    const clock = isPositiveFinite(rate) ? onTheClock(schedule, rate) : null;
+    if (clock && !overflows(schedule, clock)) {
+      scheduleClipFades(param, clock);
     } else {
       param.setValueAtTime(gainAtElapsed(schedule), startTime);
     }

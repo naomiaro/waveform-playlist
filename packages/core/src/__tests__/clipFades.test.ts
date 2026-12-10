@@ -701,6 +701,31 @@ describe('a clip that plays at a rate (`rate`, media seconds per second of the c
     expect((call as { value: number }).value).toBeCloseTo(0.5, 2);
   });
 
+  it('a fade duration that is not a number is no fade at any rate', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 100,
+      clipDuration: 10,
+      gain: 1,
+      rate: 2,
+      fadeIn: { duration: '2' as unknown as number },
+    });
+    expect(calls).toEqual([{ kind: 'set', value: 1, time: 100 }]);
+  });
+
+  it('a rate so small that the clip times overflow the clock holds the gain, as at 0', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 100,
+      clipDuration: 10,
+      gain: 1,
+      elapsed: 1,
+      rate: 5e-324,
+      fadeIn: { duration: 2 },
+    });
+    expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 100 }]);
+  });
+
   it('a held clip starts at now when its start is past', () => {
     const { param, calls } = recordingParam();
     scheduleClipFades(param, {

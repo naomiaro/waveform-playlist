@@ -319,6 +319,18 @@ describe('MediaElementTrack fades', () => {
       expect(param.linearRampToValueAtTime.mock.calls).toEqual([[0, 106.5]]);
     });
 
+    it('after dispose a rate the page sets on the element reaches nothing', () => {
+      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      track.play(0);
+      track.dispose();
+      clearCalls(param);
+      const element = (track as unknown as { audioElement: MockAudioElement }).audioElement;
+      element.playbackRate = 2;
+      element.dispatchEvent(new Event('ratechange'));
+      expect(track.playbackRate).toBe(1);
+      expect(param.setValueAtTime).not.toHaveBeenCalled();
+    });
+
     it('a pause the page makes on the element stops the envelope; a rate change then schedules nothing', () => {
       const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
       track.play(0);
