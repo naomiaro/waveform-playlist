@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
+import { docsBaseDefine } from '../../scripts/build/docs-base.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -17,6 +18,9 @@ export default defineConfig({
   // automatic JSX runtime (React 17+). A standalone copy would add the plugin
   // for Fast Refresh (see README.md).
   esbuild: { jsx: 'automatic' },
+  // The docs site browser's messages link, as its own build defines it
+  // (packages/browser/src/utils/docsUrl.ts).
+  define: docsBaseDefine('browser'),
   resolve: {
     // Source-aliased workspace packages import bare `react`/`styled-components`;
     // force a single copy so hooks/context work across the alias boundary

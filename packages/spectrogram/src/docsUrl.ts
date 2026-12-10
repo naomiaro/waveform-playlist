@@ -7,6 +7,11 @@
  * `scripts/build/docs-base.mjs` through `tsup.config.ts`; the website defines
  * its own channel's). Code compiled from source without that define links
  * the stable docs.
+ *
+ * Each package keeps its own copy of this reader on purpose: it must read the
+ * define of the package that prints the message, and packages are versioned
+ * apart (a copy in core would link the channel of core's version). The rule
+ * itself is one, in `scripts/build/docs-base.mjs`.
  */
 declare const __DOCS_BASE__: string | undefined;
 

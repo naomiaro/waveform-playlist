@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,11 +7,11 @@ import {
   docsBaseDefine,
   docsBaseFor,
 } from '../../../../scripts/build/docs-base.mjs';
+import { docsLinks, docsUrlWithoutDefine } from '../../../../scripts/build/docs-links-check.mjs';
 import { docsUrl } from '../docsUrl';
 
 // docsBaseFor itself is tested in browser's docsUrl.test.ts.
 const srcDir = join(__dirname, '..');
-const docsDir = join(__dirname, '../../../../website/docs');
 
 // The configs are outside `rootDir`; a computed path keeps tsc from compiling them.
 const loadConfig = async (file: string): Promise<{ define?: unknown }> => {
@@ -28,30 +28,24 @@ describe('docsUrl', () => {
   it("links the site of this package's version", () => {
     const { version } = JSON.parse(readFileSync(join(__dirname, '../../package.json'), 'utf8'));
     expect(docsUrl('react/upgrading')).toBe(`${docsBaseFor(version)}/docs/react/upgrading`);
+    // Literal too, so a wrong rule in docsBaseFor cannot pass by comparing it with itself.
+    expect(docsUrl('react/upgrading')).toBe(
+      /-next\.\d+$/.test(version)
+        ? 'https://naomiaro.github.io/waveform-playlist/next/docs/react/upgrading'
+        : 'https://naomiaro.github.io/waveform-playlist/docs/react/upgrading'
+    );
   });
 
   it('links the stable docs where the source is compiled without the define', () => {
-    expect(readFileSync(join(srcDir, 'docsUrl.ts'), 'utf8')).toContain(`? '${STABLE_DOCS_BASE}'`);
-  });
-
-  const sources = (readdirSync(srcDir, { recursive: true }) as string[])
-    .filter((file) => /\.tsx?$/.test(file) && !file.includes('__tests__'))
-    .map((file) => ({ file, text: readFileSync(join(srcDir, file), 'utf8') }));
-
-  it('is how every message links the docs: no docs URL is written out', () => {
-    for (const { file, text } of sources) {
-      if (file.endsWith('docsUrl.ts')) continue;
-      expect(text, file).not.toMatch(/naomiaro\.github\.io/);
-    }
-  });
-
-  it('links pages that exist', () => {
-    const paths = sources.flatMap(({ text }) =>
-      [...text.matchAll(/docsUrl\('([^']+)'\)/g)].map((match) => match[1])
+    expect(docsUrlWithoutDefine(join(srcDir, 'docsUrl.ts'))('react/upgrading')).toBe(
+      'https://naomiaro.github.io/waveform-playlist/docs/react/upgrading'
     );
+    expect(STABLE_DOCS_BASE).toBe('https://naomiaro.github.io/waveform-playlist');
+  });
+
+  it('is how every message links the docs, to pages and headings that exist', () => {
+    const { paths, problems } = docsLinks(srcDir);
+    expect(problems).toEqual([]);
     expect(paths.length).toBeGreaterThanOrEqual(1);
-    for (const path of paths) {
-      expect(existsSync(join(docsDir, `${path.split('#')[0]}.md`)), path).toBe(true);
-    }
   });
 });

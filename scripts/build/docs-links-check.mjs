@@ -1,0 +1,70 @@
+// Checks for the docs links of a package's runtime messages (docs-base.mjs),
+// shared by the docsUrl tests of browser and spectrogram. Test support only:
+// no build reads this file.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const docsDir = join(resolve(dirname(fileURLToPath(import.meta.url)), '../..'), 'website/docs');
+
+/**
+ * The ids Docusaurus gives the headings of a Markdown page, as github-slugger
+ * makes them: lower case, code spans and punctuation dropped, each space a `-`
+ * (`### A View Built From ui-components` is `a-view-built-from-ui-components`).
+ */
+export function headingIds(page) {
+  return [...readFileSync(page, 'utf8').matchAll(/^#{1,6} (.+)$/gm)].map((match) =>
+    match[1]
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} _-]/gu, '')
+      .trim()
+      .replace(/ /g, '-')
+  );
+}
+
+/**
+ * The docs links of the source under `srcDir` (tests left out): `paths`, the
+ * path of each `docsUrl('…')` call, and `problems`, one line for each docs URL
+ * written out instead (outside docsUrl.ts), each call whose argument is not one
+ * quoted path, each path with no page under website/docs and each `#anchor`
+ * with no heading on its page.
+ */
+export function docsLinks(srcDir) {
+  const files = readdirSync(srcDir, { recursive: true }).filter(
+    (file) => /\.tsx?$/.test(file) && !file.includes('__tests__')
+  );
+  const paths = [];
+  const problems = [];
+  for (const file of files) {
+    const text = readFileSync(join(srcDir, file), 'utf8');
+    if (file.endsWith('docsUrl.ts')) continue;
+    if (/naomiaro\.github\.io/.test(text)) problems.push(`${file}: a docs URL written out`);
+    const calls = (text.match(/\bdocsUrl\(/g) ?? []).length;
+    const literal = [...text.matchAll(/\bdocsUrl\('([^'`$]+)'\)/g)].map((match) => match[1]);
+    if (literal.length !== calls) problems.push(`${file}: a docsUrl call without one quoted path`);
+    for (const path of literal) {
+      paths.push(path);
+      const [page, anchor] = path.split('#');
+      const md = join(docsDir, `${page}.md`);
+      if (!existsSync(md)) problems.push(`${file}: no page website/docs/${page}.md`);
+      else if (anchor !== undefined && !headingIds(md).includes(anchor)) {
+        problems.push(`${file}: no heading #${anchor} on website/docs/${page}.md`);
+      }
+    }
+  }
+  return { paths, problems };
+}
+
+/** `docsUrl` of `file` as source compiled without the define runs it. */
+export function docsUrlWithoutDefine(file) {
+  const { outputText } = ts.transpileModule(readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const exports = {};
+  // Vitest also sets each define as a global: a parameter of the same name,
+  // left undefined, hides it as a page without the define would.
+  new Function('exports', '__DOCS_BASE__', outputText)(exports, undefined);
+  if (typeof exports.docsUrl !== 'function') throw new Error(`${file} exports no docsUrl`);
+  return exports.docsUrl;
+}
