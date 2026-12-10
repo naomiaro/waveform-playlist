@@ -50,6 +50,7 @@ import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { useClipSplitting } from '../hooks/useClipSplitting';
 import { ExportWavButton } from '../components/ExportControls';
 import { Waveform } from '../components/Waveform';
+import { browserDocsUrl } from '../utils/browserDocsUrl';
 import { WebAudioProvider } from '../WebAudioProvider';
 import { renderWithArrangement, testArrangement } from './helpers/arrangementProvider';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
@@ -511,7 +512,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
       expect(text).toContain('`arrangement`');
       expect(text).toContain('useCreateArrangement');
       expect(text).toContain('`tracks` and `onTracksChange`');
-      expect(text).toContain('https://naomiaro.github.io/waveform-playlist/docs/react/upgrading');
+      expect(text).toContain(browserDocsUrl('upgrading'));
     }
     // A real arrangement is untouched.
     caught = undefined;

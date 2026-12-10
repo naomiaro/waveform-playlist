@@ -1,4 +1,5 @@
 import { createContext, use } from 'react';
+import { browserDocsUrl } from './utils/browserDocsUrl';
 import { installCommand } from './utils/installCommand';
 import type {
   AnnotationData,
@@ -137,7 +138,7 @@ export function useAnnotationIntegration(): AnnotationIntegration {
         'Install @waveform-playlist/annotations (' +
         installCommand('@waveform-playlist/annotations') +
         ') and wrap your app with <AnnotationProvider>. ' +
-        'See: https://naomiaro.github.io/waveform-playlist/docs/react/guides/annotations'
+        `See: ${browserDocsUrl('guides/annotations')}`
     );
   }
   return context;
