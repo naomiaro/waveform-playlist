@@ -309,14 +309,12 @@ Text content (light-DOM children) is the annotation's label — read via `.trim(
 
 #### Prevent unstyled annotation labels while loading
 
-Before `@dawcore/components` loads, the text inside `<daw-annotation>` can appear as plain page text. If your page renders annotations before loading the component module, use this scoped CSS to hide only the labels while the custom elements upgrade:
+Until `@dawcore/components` has loaded, a `<daw-annotation>` is not yet defined and its text is ordinary page text, so a page with `<daw-annotation>` elements in its HTML shows every label until the module's import has finished. This CSS hides those labels, and only them, until then:
 
 ```css
-@media (prefers-reduced-motion: no-preference) {
-  daw-annotation:not(:defined) {
-    visibility: hidden;
-    animation: reveal-unregistered-annotation 2s step-end forwards;
-  }
+daw-annotation:not(:defined) {
+  visibility: hidden;
+  animation: reveal-unregistered-annotation 2s step-end forwards;
 }
 
 @keyframes reveal-unregistered-annotation {
@@ -326,7 +324,7 @@ Before `@dawcore/components` loads, the text inside `<daw-annotation>` can appea
 }
 ```
 
-Once defined, the element hides its own text and the editor displays the label. If the script fails to load, the labels reappear after two seconds. The rule leaves labels visible immediately when reduced motion is requested.
+Once defined, the element hides its own text, and the views of its track draw the label: the editor's annotation lane (with `box-label="text"`, the default) and `<daw-annotation-list>`. If the script never loads, or takes longer than two seconds, the animation shows the labels after two seconds, so they stay readable; a label that is defined later is hidden again. The hidden labels keep their space on the page until the element is defined. `<daw-track>` and `<daw-clip>` carry no text, so they need no rule.
 
 ### `<daw-annotation-list>`
 

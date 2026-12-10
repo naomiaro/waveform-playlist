@@ -58,27 +58,6 @@ npm install @waveform-playlist/worklets
 
 The editor loads audio, generates waveforms, and handles playback.
 
-## Prevent unstyled annotation labels while loading
-
-Before `@dawcore/components` loads, the text inside `<daw-annotation>` can appear as plain page text. If your page renders annotations before loading the component module, use this scoped CSS to hide only the labels while the custom elements upgrade:
-
-```css
-@media (prefers-reduced-motion: no-preference) {
-  daw-annotation:not(:defined) {
-    visibility: hidden;
-    animation: reveal-unregistered-annotation 2s step-end forwards;
-  }
-}
-
-@keyframes reveal-unregistered-annotation {
-  to {
-    visibility: visible;
-  }
-}
-```
-
-Once defined, the element hides its own text and the editor displays the label. If the script fails to load, the labels reappear after two seconds. The rule leaves labels visible immediately when reduced motion is requested.
-
 ## Important: AudioContext + adapter are required
 
 `<daw-editor>` does **not** create an `AudioContext` for you. You must:
@@ -96,6 +75,25 @@ The `<daw-track>` elements wait for the adapter: once it is set, they enter the 
 `<daw-editor>` decodes each clip's source whole into an `AudioBuffer` before it plays: 4 bytes per sample per channel at the `AudioContext`'s rate, about **1.38 GB for one hour of stereo audio at 48 kHz**, whatever the file's format or size (a 39 MB Opus file and a 635 MB WAV of the same hour decode to the same 1.38 GB). While a file decodes the page needs two to three times that, more for an uncompressed file in Chrome and Safari; the runs in three browsers are in the table under [Memory Use of Decoded Audio](/docs/react/guides/loading-audio#memory-use-of-decoded-audio) (the same loader serves both editors). The library sets no limit and gives no warning.
 
 For long material to be played rather than edited (a podcast, an audiobook, hours of recording), use [`<daw-player>`](/examples/wc-player): it plays one file through an audio element, which streams it, and decodes nothing up front; its waveform comes from pre-computed peaks (`peaks-src`), or it shows a scrubber without them, also when the peaks file cannot be loaded or receives no data for 30 seconds; `daw-ready` fires either way.
+
+## Prevent unstyled annotation labels while loading
+
+A page can declare annotations in its HTML: a `<daw-annotation-track>` with `<daw-annotation>` children, whose text is each label ([`COMPONENTS.md`](https://github.com/naomiaro/waveform-playlist/blob/main/packages/dawcore/COMPONENTS.md#daw-annotation-track)). Until `@dawcore/components` has loaded, a `<daw-annotation>` is not yet defined and its text is ordinary page text, so a page with `<daw-annotation>` elements in its HTML shows every label until the module's import has finished. This CSS hides those labels, and only them, until then:
+
+```css
+daw-annotation:not(:defined) {
+  visibility: hidden;
+  animation: reveal-unregistered-annotation 2s step-end forwards;
+}
+
+@keyframes reveal-unregistered-annotation {
+  to {
+    visibility: visible;
+  }
+}
+```
+
+Once defined, the element hides its own text, and the views of its track draw the label: the editor's annotation lane (with `box-label="text"`, the default) and `<daw-annotation-list>`. If the script never loads, or takes longer than two seconds, the animation shows the labels after two seconds, so they stay readable; a label that is defined later is hidden again. The hidden labels keep their space on the page until the element is defined. `<daw-track>` and `<daw-clip>` carry no text, so they need no rule.
 
 ## Try it on this site
 
