@@ -2,31 +2,34 @@ import { sitePath } from '../../utils/sitePath';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import styled, { useTheme } from 'styled-components';
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
   AudioPosition,
-  ZoomInButton,
-  ZoomOutButton,
   AutomaticScrollCheckbox,
   KeyboardShortcuts,
-  WaveformRoot,
   WaveformTimescale,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-  useCreateArrangement,
-  useArrangementTracks,
-  useArrangementSources,
   useAudioSettings,
   useIsPlaying,
   usePlaybackControls,
   usePlaybackRefs,
-  useSpectrogramIntegration,
-  useTimeline,
   useZoom,
 } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ZoomInButton,
+  ZoomOutButton,
+  WaveformRoot,
+  useCreateArrangement,
+  useArrangementTracks,
+  useArrangementSources,
+  useSpectrogramIntegration,
+  useTimeline,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import {
   ClipViewportOriginProvider,
   PlayheadWithMarker,
@@ -256,6 +259,7 @@ function clipChannels(clip: AudioClip): number {
 export function MultipleViewsExample() {
   const { theme } = useDocusaurusTheme();
   const arrangement = useCreateArrangement(() => AUDIO_CONFIGS.map((config) => audioTrack(config)));
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const tracks = useArrangementTracks(arrangement);
   const { isLoading } = useArrangementSources(arrangement);
   const [showView1, setShowView1] = useState(true);
@@ -264,6 +268,7 @@ export function MultipleViewsExample() {
     <Container>
       <WebAudioProvider
         arrangement={arrangement}
+        createAdapter={createAdapter}
         sampleRate={48000}
         theme={theme}
         automaticScroll

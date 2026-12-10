@@ -2,31 +2,34 @@ import { sitePath } from '../../utils/sitePath';
 import React, { useCallback } from 'react';
 import styled from 'styled-components';
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
   RewindButton,
   AudioPosition,
-  ZoomInButton,
-  ZoomOutButton,
   AutomaticScrollCheckbox,
   ClearAllButton,
   KeyboardShortcuts,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
-  DefaultTrackControls,
-  TrackRemoveButton,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformClipHeaders,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ZoomInButton,
+  ZoomOutButton,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  DefaultTrackControls,
+  TrackRemoveButton,
   useCreateArrangement,
   useArrangementTracks,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 import type { AudioTrackOptions, SpectrogramConfig, RenderMode } from '@waveform-playlist/core';
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
@@ -105,6 +108,7 @@ export function MirSpectrogramExample() {
   // The arrangement owns the tracks and loads their audio; dropped files are
   // added to it
   const arrangement = useCreateArrangement(() => AUDIO_CONFIGS.map((config) => audioTrack(config)));
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const tracks = useArrangementTracks(arrangement);
   const { isLoading } = useArrangementSources(arrangement);
   // Dropped files that could not be decoded: their tracks are removed, the list stays
@@ -142,6 +146,7 @@ export function MirSpectrogramExample() {
           status region exists before a dropped file's loading text appears. */}
       <WebAudioProvider
         arrangement={arrangement}
+        createAdapter={createAdapter}
         sampleRate={48000}
         theme={theme}
         automaticScroll

@@ -30,33 +30,36 @@ import {
 } from '@phosphor-icons/react';
 import '@radix-ui/themes/styles.css';
 import {
-  WebAudioProvider,
   usePlaybackControls,
-  useEditorControls,
-  useEngineRefs,
   useCurrentTime,
   useSelection,
   KeyboardShortcuts,
-  ClipInteractionProvider,
   useDisplaySettings,
-  useTimeline,
-  useMixer,
-  useTrack,
   usePlaybackRefs,
-  useLoop,
   useIsPlaying,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformClipHeaders,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  useEditorControls,
+  useEngineRefs,
+  ClipInteractionProvider,
+  useTimeline,
+  useMixer,
+  useTrack,
+  useLoop,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack, createMixerGesture } from '@waveform-playlist/core';
 import type { AudioTrackOptions } from '@waveform-playlist/core';
 import {
@@ -580,6 +583,7 @@ export function FlexibleApiExample() {
   // until its audio has loaded (a placeholder is drawn only for a clip with a
   // `duration` or peaks)
   const arrangement = useCreateArrangement(() => audioConfigs.map((config) => audioTrack(config)));
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const sources = useArrangementSources(arrangement);
   const failed = findFailedSource(sources);
 
@@ -600,6 +604,7 @@ export function FlexibleApiExample() {
         )}
         <WebAudioProvider
           arrangement={arrangement}
+          createAdapter={createAdapter}
           sampleRate={48000}
           samplesPerPixel={512}
           mono

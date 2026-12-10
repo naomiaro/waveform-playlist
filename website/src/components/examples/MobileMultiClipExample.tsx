@@ -16,26 +16,29 @@ import styled from 'styled-components';
 import type WaveformData from 'waveform-data';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 import {
-  WebAudioProvider,
-  ClipInteractionProvider,
   loadWaveformData,
   PlayPauseButton,
   StopButton,
-  ZoomInButton,
-  ZoomOutButton,
   AudioPosition,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformClipHeaders,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ClipInteractionProvider,
+  ZoomInButton,
+  ZoomOutButton,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge } from './LoadingBadge';
@@ -211,6 +214,7 @@ export function MobileMultiClipExample() {
   // Starts empty: the tracks are added once every peaks file has been fetched,
   // and the playlist is shown from then on
   const arrangement = useCreateArrangement();
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const [peaksSettled, setPeaksSettled] = useState(false);
   const sources = useArrangementSources(arrangement);
   const loadedCount = sources.sources.size - sources.pendingCount - sources.failedCount;
@@ -254,6 +258,7 @@ export function MobileMultiClipExample() {
       {peaksSettled && (
         <WebAudioProvider
           arrangement={arrangement}
+          createAdapter={createAdapter}
           sampleRate={48000}
           samplesPerPixel={1024}
           mono

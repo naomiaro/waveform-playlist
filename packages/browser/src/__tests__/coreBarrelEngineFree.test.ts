@@ -42,10 +42,15 @@ async function staticEngineImportsInEntry(entry: string): Promise<string[]> {
 }
 
 describe('core barrel is engine-free (#510)', () => {
-  it('src/index.tsx has no transitive static import of tone / playout', async () => {
-    const offenders = await staticEngineImportsInEntry('src/index.tsx');
-    expect(offenders).toEqual([]);
-  });
+  // Every entry but `/tone` (#892): the provider entries and `/tone-adapter`,
+  // which reaches the Tone.js engine through `import()` only.
+  it.each(['src/index.tsx', 'src/web-audio.ts', 'src/media-element.ts', 'src/tone-adapter.ts'])(
+    '%s has no transitive static import of an engine',
+    async (entry) => {
+      const offenders = await staticEngineImportsInEntry(entry);
+      expect(offenders).toEqual([]);
+    }
+  );
 
   it('src/tone.ts (the Tone subpath) DOES pull tone/playout (sanity — proves the test detects them)', async () => {
     const found = await staticEngineImportsInEntry('src/tone.ts');

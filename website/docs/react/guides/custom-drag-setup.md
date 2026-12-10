@@ -28,17 +28,19 @@ import type { Modifiers } from '@dnd-kit/abstract'; // The type of a modifier li
 import {
   useAudioSettings, // sampleRate: what a pixel is in seconds
   useZoom,
-  useTimeline, // The loaded tracks, to select the dragged clip's track
-  useArrangement, // The arrangement's tracks, for the collision modifier
-  useEditorControls,
-  useClipDragHandlers,
   useDragSensors,
   ClipCollisionModifier,
   SnapToGridModifier, // Only if using snap-to-grid
   useSnapFunction, // The built-in snap of a SnapTo value
+} from '@waveform-playlist/browser';
+import {
+  useTimeline, // The loaded tracks, to select the dragged clip's track
+  useArrangement, // The arrangement's tracks, for the collision modifier
+  useEditorControls,
+  useClipDragHandlers,
   ClipInteractionOptions, // Tells the clips they can be dragged and trimmed
   WaveformEditor,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
 ```
 
 ## Basic Setup (No Snap)

@@ -26,16 +26,18 @@ Peer dependencies: `react` and `react-dom` (^19.0.0), `styled-components` (^6.0.
 ## Usage
 
 ```tsx
+import { useCreateAnnotationStore } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
-  useCreateAnnotationStore,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 import { AnnotationProvider } from '@waveform-playlist/annotations';
 
 function AnnotatedPlaylist() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast' }),
   ]);
@@ -50,6 +52,7 @@ function AnnotatedPlaylist() {
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       annotationStore={annotationStore}
       annotationList={{ editable: true }}
     >
@@ -79,7 +82,6 @@ interface AnnotationData {
 
 ```tsx
 import {
-  WaveformRoot,
   WaveformTimescale,
   WaveformTracks,
   WaveformAnnotationBoxes,
@@ -87,6 +89,7 @@ import {
   WaveformPlayhead,
   AnnotationList,
 } from '@waveform-playlist/browser';
+import { WaveformRoot } from '@waveform-playlist/browser/web-audio';
 import {
   ContinuousPlayCheckbox,
   LinkEndpointsCheckbox,

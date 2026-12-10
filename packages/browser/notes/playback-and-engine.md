@@ -60,7 +60,7 @@ const selectTrack = useCallback((index: number) => {
 
 **AudioContext Init Pattern:** `audioInitializedRef` guards `engine.init()` (AudioContext resume via `Tone.start()`). Only the first play call awaits init; subsequent plays skip it entirely — no microtask yield. Set to `false` at the start of every engine build (`buildEngine` in `providerInternals/useEngineLifetime.ts`). This keeps the stop→play path fully synchronous after first play, preventing audio layering race conditions.
 
-**The engine is built on mount, not for a track change.** `useEngineLifetime` builds an `EditorEngine` and its adapter on the provider's arrangement when the provider mounts, also for an arrangement with no tracks, and builds another only when `effects` changes identity or `zoomLevels` changes content. Adding, removing or replacing tracks builds nothing: the engine follows the arrangement (`engineLifetime.test.tsx`, "`addTrack`, `removeTrack` and `setTracks([])` on the arrangement build nothing (#798)"). So a first take recorded into an empty timeline never waits for an engine build (an overdub `play()` that lost a race against a build would do nothing: a frozen recording playhead). Module loading is lazy (dynamic import): `resolvePlayoutAdapter` is awaited inside the build.
+**The engine is built on mount, not for a track change.** `useEngineLifetime` builds an `EditorEngine` and its adapter on the provider's arrangement when the provider mounts, also for an arrangement with no tracks, and builds another only when `createAdapter` changes identity or `zoomLevels` changes content. Adding, removing or replacing tracks builds nothing: the engine follows the arrangement (`engineLifetime.test.tsx`, "`addTrack`, `removeTrack` and `setTracks([])` on the arrangement build nothing (#798)"). So a first take recorded into an empty timeline never waits for an engine build (an overdub `play()` that lost a race against a build would do nothing: a frozen recording playhead). Module loading is lazy: `createAdapter` (for Tone.js, `useToneAdapter`'s dynamic import) is awaited inside the build.
 
 ## The Engine Is Disposed on Unmount
 
@@ -79,7 +79,7 @@ An effect that owns a resource returns its cleanup on every path. React replaces
 
 ## Engine Rebuilds vs Playback
 
-A rebuild (a new `effects` function, other zoom levels, a remount or an `<Activity>` reveal) disposes the engine, then creates the new adapter ASYNCHRONOUSLY (`await resolvePlayoutAdapter` — a dynamic import on the Tone path). Six rules keep playback correct across that window; breaking any of them brings back "Play is disabled, nothing plays, time frozen at 0". `pendingResumeRef`, `engineBuildInFlightRef`, `engineEpoch` and `disposeEngineKeepingPlayback()` live in `providerInternals/useEngineLifetime.ts`; the provider's `play`, `pause`, `stop`, `setSelection` and resume effect read and write them. A `play()` before the first ready of a mount is refused before any of this and queues nothing (see "Playlist Loading Detection").
+A rebuild (a new `createAdapter` function, other zoom levels, a remount or an `<Activity>` reveal) disposes the engine, then creates the new adapter ASYNCHRONOUSLY (`await createAdapter()` — a dynamic import on the Tone path). Six rules keep playback correct across that window; breaking any of them brings back "Play is disabled, nothing plays, time frozen at 0". `pendingResumeRef`, `engineBuildInFlightRef`, `engineEpoch` and `disposeEngineKeepingPlayback()` live in `providerInternals/useEngineLifetime.ts`; the provider's `play`, `pause`, `stop`, `setSelection` and resume effect read and write them. A `play()` before the first ready of a mount is refused before any of this and queues nothing (see "Playlist Loading Detection").
 
 1. **A disposed engine is never reachable.** Every dispose goes through `disposeEngineKeepingPlayback()`, which nulls `engineRef` and `adapterRef` (the soundfont sync, the clock and the decode context read `adapterRef`, and a failure to create the replacement must not dispose the old adapter a second time). With a dead engine reachable, a `play()` in the window runs against it (the Tone adapter only warns `adapter.play() called but no playout is available`), sets `isPlaying=true`, and nothing starts the new engine.
 2. **"Was it playing?" comes from the engine, not `isPlayingRef`.** `isPlayingRef` is as fresh as the last render. React commits the new props and runs the build effect in a later task; a `play()` whose `await engine.init()` resolves in between starts the OLD engine and calls `setIsPlaying(true)`, and the effect then reads a stale `false`. `disposeEngineKeepingPlayback()` checks `engine.getState().isPlaying` at dispose time and queues the resume itself.
@@ -91,7 +91,7 @@ A rebuild (a new `effects` function, other zoom levels, a remount or an `<Activi
 
 `isPlaying` stays false while a play is queued by `play()` — it only turns true when an engine has actually been started.
 
-**Testing this (`playDuringEngineRebuild.test.tsx`):** the fake `createAdapter` returns a PROMISE of the adapter (awaited by `resolvePlayoutAdapter`, like the real dynamic import) so the test holds the rebuild window open; with a synchronous adapter the new engine is ready one microtask later and the race never opens. The commit-to-effect ordering (rule 2) cannot be produced inside `act()` — it flushes effects before microtasks — so that one test changes `effects` outside `act()` (`IS_REACT_ACT_ENVIRONMENT = false`) and releases `init()` from a layout effect.
+**Testing this (`playDuringEngineRebuild.test.tsx`):** the fake `createAdapter` returns a PROMISE of the adapter (awaited by the build, like `useToneAdapter`'s dynamic import) so the test holds the rebuild window open; with a synchronous adapter the new engine is ready one microtask later and the race never opens. The commit-to-effect ordering (rule 2) cannot be produced inside `act()` — it flushes effects before microtasks — so that one test changes `createAdapter` outside `act()` (`IS_REACT_ACT_ENVIRONMENT = false`) and releases `init()` from a layout effect.
 
 ## Playhead outputLatency Compensation
 
@@ -136,9 +136,9 @@ A rebuild (a new `effects` function, other zoom levels, a remount or an `<Activi
 
 ## SoundFont Late-Load Wiring
 
-The `soundFontCache` prop is deliberately NOT a dependency of the engine build effect (`useEngineLifetime` gets `soundFontCacheRef` and reads it when a build runs) — late cache changes are forwarded to the live adapter by a dedicated effect (`syncSoundFontCacheToAdapter(adapterRef.current, soundFontCache)`), which rebuilds only MIDI tracks. Making it a dependency would rebuild the engine on every cache arrival. `adapterRef` is nulled with `engineRef` in `disposeEngineKeepingPlayback()`, so the sync never reaches a disposed adapter.
+The SoundFont cache is an option of `useToneAdapter` (`src/playout/useToneAdapter.ts`), not of the provider, and it builds no engine: its identity is not a dependency of the function the hook returns. A new cache is told to the adapter the hook made last (`setSoundFontCache`, which rebuilds only MIDI tracks) by an effect on the cache; a disposed adapter ignores it.
 
-A build gives its new adapter the cache in the ref, once, and reads the ref late: the default Tone.js adapter is created with the cache read after the engine package was imported (`resolvePlayoutAdapter` takes a function), and `buildEngine`, after the `await` and with the adapter already in `adapterRef`, calls `setSoundFontCache` when the ref's cache is not the one the adapter was created with: for an adapter from `createAdapter` that is whenever there is a cache, for the default adapter only when the cache changed in between. Read earlier, a cache that changed while the factory or the import was pending would be lost: the sync effect has run against no adapter, or the old one. Without a cache the custom adapter is not called: its factory may have given it one. A `setSoundFontCache` that throws fails the build like any later step: `onError` gets it and `reportBuildFailure` disposes the adapter, which is why the call comes after `adapterRef` is set. Tests: `soundFontCacheCustomAdapter.test.tsx`, `soundFontCacheDefaultAdapter.test.tsx` (the import held by a gated `vi.mock` factory).
+The adapter is made with the cache read AFTER the engine package was imported, and the hook reads it once more after `createToneAdapter` returns: a cache that changed in between is told to the new adapter then. Read earlier, it would be lost, since the effect ran against no adapter or the old one. A `setSoundFontCache` that throws there disposes the adapter and rejects, so the provider reports it through `onError`; the provider never received that adapter. Tests: `useToneAdapter.test.tsx` (the import held by a gated `vi.mock` factory; an `<Activity>` shown again tells nothing).
 
 ## Error Handling in Playback Callbacks
 
@@ -166,15 +166,15 @@ A build gives its new adapter the cache in the ref, once, and reads the ref late
 
 Tests: `animationLoopEndOfAudio.test.tsx`, `endlessTimelineWidth.test.tsx`, `recordingTakeMute.test.tsx`.
 
-## Per-Track Things That Are Not Plain Data Go Through a Provider Prop
+## Per-Track Things That Are Not Plain Data Go Through a Lookup by Track Id
 
 The provider does not compare `tracks` arrays and has no incremental or full-rebuild path. A track added to the arrangement reaches the adapter through the engine's subscription to the arrangement, and no engine is built for it (see "The Engine Is Disposed on Unmount").
 
-**The rule: anything per-track that is not plain data goes through a provider prop keyed by track id (`trackEffects`), never onto the track object.**
+**The rule: anything per-track that is not plain data goes through a lookup keyed by track id (`useToneAdapter`'s `trackEffects`, an option of the adapter), never onto the track object.**
 
-- How it is built: the adapter keeps ONE lookup for its whole life (`resolveTrackEffects`, a stable callback) and calls it when it builds a track; the lookup reads the latest `trackEffects` prop from a ref. A new function identity for the prop, an inline arrow included, builds nothing. `ClipTrack` has no `effects` field.
+- How it is built: the adapter keeps ONE lookup for its whole life (`resolveTrackEffects`, a stable callback) and calls it when it builds a track; the lookup reads the latest `trackEffects` option from a ref. A new function identity for the option, an inline arrow included, builds nothing. `ClipTrack` has no `effects` field.
 - Why: the tracks are the arrangement's data. It copies a track on the way in and hands out its own objects, frozen outside production builds (engine notes, "The arrangement owns the tracks"), so a function could only get onto a track by replacing the track in the arrangement (`updateTrack`), which is a track edit that the engine and the view then follow.
-- `trackEffectsProp.test.tsx`: the lookup the adapter gets, no function on the tracks the engine is given, a new `trackEffects` function without a rebuild, one engine through clip edits and added tracks, no `effects` field on `ClipTrack`.
+- `useToneAdapter.test.tsx`: the adapter asks the latest `trackEffects` function, and a new one makes no new `createAdapter`.
 
 ## Rewind / Seek Without Playback
 

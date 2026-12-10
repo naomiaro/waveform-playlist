@@ -29,15 +29,16 @@ Load the `.mid` file with `loadMidiTracks`, add its tracks to the arrangement, a
 ```tsx
 import { useEffect, useState } from 'react';
 import { loadMidiTracks } from '@dawcore/midi';
+import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
-  PlayPauseButton,
-  StopButton,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 function MidiPlayer() {
+  const createAdapter = useToneAdapter();
   // Starts empty: the MIDI tracks are added once the file has loaded
   const arrangement = useCreateArrangement();
   const [status, setStatus] = useState<'loading' | 'loaded' | string>('loading');
@@ -63,7 +64,7 @@ function MidiPlayer() {
   if (status !== 'loaded') return <div>Error: {status}</div>;
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <PlayPauseButton /> <StopButton />
       <Waveform />
     </WebAudioProvider>
@@ -113,7 +114,7 @@ If you already have note data (e.g., from a custom parser or algorithm), build t
 
 ```tsx
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
-import { useCreateArrangement } from '@waveform-playlist/browser';
+import { useCreateArrangement } from '@waveform-playlist/browser/web-audio';
 
 // Built in the initializer, not on every render
 const arrangement = useCreateArrangement(() => [
@@ -146,22 +147,25 @@ const tracks = await loadMidiTracks('/music/song.mid', { flatten: true });
 
 ### SoundFont Playback
 
-For realistic instrument sounds, load a SoundFont file and pass the cache to the provider:
+For realistic instrument sounds, load a SoundFont file and pass the cache to `useToneAdapter`, the `createAdapter` of the provider:
 
 ```tsx
 import { SoundFontCache } from '@waveform-playlist/playout';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 // Load the SoundFont (do this once, e.g., in a hook or effect).
 // fromUrl resolves only after the file is fetched and parsed.
 const cache = await SoundFontCache.fromUrl('/soundfonts/piano.sf2');
 
-// Pass to provider — MIDI tracks automatically use the SoundFont samples
-<WebAudioProvider arrangement={arrangement} soundFontCache={cache}>
+// Pass it to the adapter — MIDI tracks automatically use the SoundFont samples
+const createAdapter = useToneAdapter({ soundFontCache: cache });
+
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <Waveform />
 </WebAudioProvider>;
 ```
 
-Without a `soundFontCache`, MIDI tracks fall back to Tone.js PolySynth synthesis. SoundFont playback uses the `midiProgram` field on each clip to select the correct instrument samples.
+Without a `soundFontCache` option, MIDI tracks fall back to Tone.js PolySynth synthesis. SoundFont playback uses the `midiProgram` field on each clip to select the correct instrument samples.
 
 `fromUrl(url, { context, signal, stallTimeout })` and `cache.load(url, { signal, stallTimeout })` reject when the file cannot be read: an `Error` whose `name` is `'TimeoutError'` when it receives no data for 30 seconds (`stallTimeout` changes the time, `Infinity` for no limit), `Failed to fetch <url>: <status>` for a response that is not ok, an `Error` whose message is `Failed to fetch <url>` for a network failure or a refused cross-origin request (not `fetch`'s bare `TypeError`), `Failed to parse SoundFont <url>: …` for a file that is not a SoundFont, and the signal's reason on an abort. A signal passed as `load`'s second argument, `load(url, signal)`, rejects with a `TypeError`: it goes in the options. A `load` that fails keeps the font the cache had.
 
@@ -169,8 +173,8 @@ Without a `soundFontCache`, MIDI tracks fall back to Tone.js PolySynth synthesis
 
 The SoundFont decision is made per-track when tracks are set up. If the `.sf2`
 file finishes downloading _after_ the playlist mounted, just pass the cache to
-the provider when it's ready — the provider forwards it to the live adapter,
-which upgrades MIDI tracks from PolySynth to samples in place:
+`useToneAdapter` when it's ready — the hook tells it to the live adapter,
+which upgrades MIDI tracks from PolySynth to samples in place (no new engine is built):
 
 ```tsx
 const [cache, setCache] = useState<SoundFontCache | undefined>(undefined);
@@ -183,11 +187,13 @@ useEffect(() => {
     });
 }, []);
 
-<WebAudioProvider soundFontCache={cache} arrangement={arrangement} />;
+const createAdapter = useToneAdapter({ soundFontCache: cache });
+
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} />;
 ```
 
-With `fromUrl` an unloaded cache never reaches your state. The provider reacts to the
-prop's reference changing — passing the cache eagerly and calling `load()` on
+With `fromUrl` an unloaded cache never reaches your state. The hook reacts to the
+option's reference changing — passing the cache eagerly and calling `load()` on
 the same object later won't re-trigger the upgrade (you'd see a
 `"SoundFont not loaded"` console warning instead).
 
@@ -202,7 +208,7 @@ MIDI and audio tracks can be played together: they are tracks of one arrangement
 ```tsx
 import { useEffect, useState } from 'react';
 import { loadMidiTracks } from '@dawcore/midi';
-import { useCreateArrangement } from '@waveform-playlist/browser';
+import { useCreateArrangement } from '@waveform-playlist/browser/web-audio';
 import { audioTrack } from '@waveform-playlist/core';
 
 function useMixedArrangement() {

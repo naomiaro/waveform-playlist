@@ -3,22 +3,25 @@ import React from 'react';
 import styled from 'styled-components';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 import {
-  WebAudioProvider,
-  ClipInteractionProvider,
   KeyboardShortcuts,
   PlayPauseButton,
   StopButton,
+  AudioPosition,
+  AutomaticScrollCheckbox,
+  WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ClipInteractionProvider,
   LoopButton,
   ZoomInButton,
   ZoomOutButton,
-  AudioPosition,
-  AutomaticScrollCheckbox,
   MasterVolumeControl,
   WaveformEditor,
-  WaveformViewOptions,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge, LoadingBadgeFrame } from './LoadingBadge';
@@ -146,6 +149,7 @@ export function MultiClipExample() {
   const { theme } = useDocusaurusTheme();
   // The arrangement owns the tracks and loads their audio
   const arrangement = useCreateArrangement(buildTracks);
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const sources = useArrangementSources(arrangement);
   const totalCount = sources.sources.size;
   const loadedCount = totalCount - sources.pendingCount - sources.failedCount;
@@ -153,6 +157,7 @@ export function MultiClipExample() {
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       sampleRate={48000}
       samplesPerPixel={1024}
       mono

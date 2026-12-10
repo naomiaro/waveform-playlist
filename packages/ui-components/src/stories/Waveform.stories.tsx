@@ -3,17 +3,23 @@ import React from 'react';
 import type { ClipTrack } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import {
-  WebAudioProvider,
-  ClipInteractionProvider,
-  Waveform,
-  WaveformRoot,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformTimescale,
   WaveformAnnotationBoxes,
   AnnotationList,
+  PlayPauseButton,
+  StopButton,
+  AudioPosition,
+  WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ClipInteractionProvider,
+  Waveform,
+  WaveformRoot,
+  WaveformTrackControls,
   DefaultTrackControls,
   TrackName,
   TrackMuteButton,
@@ -23,11 +29,8 @@ import {
   TrackRemoveButton,
   useTrack,
   useCreateArrangement,
-  PlayPauseButton,
-  StopButton,
-  AudioPosition,
-  WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import {
   AnnotationProvider,
   ContinuousPlayCheckbox,
@@ -57,7 +60,12 @@ The Waveform component provides the main visualization and interaction surface f
 To display actual waveforms, name the audio files in an arrangement; a track's row is empty until its audio has loaded (a placeholder is drawn only for a clip with a \`duration\` or peaks).
 
 \`\`\`tsx
-import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {
@@ -65,9 +73,10 @@ function MyEditor() {
     audioTrack({ src: '/audio/track1.mp3', name: 'Vocals' }),
     audioTrack({ src: '/audio/track2.mp3', name: 'Guitar' }),
   ]);
+  const createAdapter = useToneAdapter();
 
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} samplesPerPixel={1024}>
       <Waveform />
     </WebAudioProvider>
   );
@@ -99,7 +108,7 @@ const createEmptyTracks = (count: number): ClipTrack[] => {
 
 type ProviderProps = Omit<
   React.ComponentProps<typeof WebAudioProvider>,
-  'arrangement' | 'children'
+  'arrangement' | 'createAdapter' | 'children'
 >;
 
 /**
@@ -111,8 +120,9 @@ const EmptyTracksProvider: React.FC<
   ProviderProps & { makeTracks: () => ClipTrack[]; children: React.ReactNode }
 > = ({ makeTracks, children, ...providerProps }) => {
   const arrangement = useCreateArrangement(makeTracks);
+  const createAdapter = useToneAdapter();
   return (
-    <WebAudioProvider arrangement={arrangement} {...providerProps}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} {...providerProps}>
       {children}
     </WebAudioProvider>
   );
@@ -232,12 +242,17 @@ const TracksThatCanBeRemoved: React.FC<{
 }> = ({ children }) => {
   // The arrangement owns the tracks: removing one is a call to it
   const arrangement = useCreateArrangement(makeThreeTracks);
+  const createAdapter = useToneAdapter();
   const remove = React.useCallback(
     (trackId: string) => arrangement.removeTrack(trackId),
     [arrangement]
   );
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       {/* Handles a drag by the reorder grip. */}
       <ClipInteractionProvider>
         <div style={{ padding: '1rem' }}>{children(remove)}</div>

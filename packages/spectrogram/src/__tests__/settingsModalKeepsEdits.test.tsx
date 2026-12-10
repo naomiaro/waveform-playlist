@@ -8,15 +8,15 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import React from 'react';
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { render, act, cleanup, screen, fireEvent } from '@testing-library/react';
+import { useZoom } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   useCreateArrangement,
   Waveform,
   SpectrogramIntegrationContext,
   useEditorControls,
-  useZoom,
   type SpectrogramIntegration,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import { SpectrogramSettingsModal } from '../components/SpectrogramSettingsModal';
 

@@ -2,29 +2,32 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WebAudioProvider,
-  ClipInteractionProvider,
   PlayPauseButton,
   StopButton,
   AudioPosition,
-  ZoomInButton,
-  ZoomOutButton,
   AutomaticScrollCheckbox,
-  MasterVolumeControl,
   KeyboardShortcuts,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
-  DefaultTrackControls,
-  TrackReorderGrip,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ClipInteractionProvider,
+  ZoomInButton,
+  ZoomOutButton,
+  MasterVolumeControl,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  DefaultTrackControls,
+  TrackReorderGrip,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
 import { audioTrack } from '@waveform-playlist/core';
 import type { AudioTrackOptions } from '@waveform-playlist/core';
@@ -120,6 +123,7 @@ export function StemTracksExample() {
   // - each row is empty until its audio has loaded (a placeholder is drawn only
   // for a clip with a `duration` or peaks)
   const arrangement = useCreateArrangement(() => audioConfigs.map((config) => audioTrack(config)));
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const sources = useArrangementSources(arrangement);
   const totalCount = sources.sources.size;
   const loadedCount = totalCount - sources.pendingCount - sources.failedCount;
@@ -128,6 +132,7 @@ export function StemTracksExample() {
     <Container>
       <WebAudioProvider
         arrangement={arrangement}
+        createAdapter={createAdapter}
         sampleRate={48000}
         samplesPerPixel={512}
         mono

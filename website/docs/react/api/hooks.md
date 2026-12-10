@@ -10,8 +10,8 @@ React hooks for accessing playlist state and controls.
 ## Import
 
 ```tsx
+// Under either provider
 import {
-  // Context hooks: under either provider
   useIsPlaying,
   useCurrentTime,
   useSelection,
@@ -23,8 +23,21 @@ import {
   useAudioSettings,
   useDisplaySettings,
   useZoom,
+  // Annotation store hooks
+  useCreateAnnotationStore,
+  useStoredAnnotations,
+  // Specialized hooks
+  useTimeFormat,
+  // Drag & drop
+  useDragSensors,
+  useSnapFunction,
+  // Keyboard shortcuts
+  useKeyboardShortcuts,
+  usePlaybackShortcuts,
+} from '@waveform-playlist/browser';
 
-  // Context hooks: WebAudioProvider only
+// WebAudioProvider only
+import {
   useArrangement,
   useEditorControls,
   useEngineRefs,
@@ -36,38 +49,23 @@ import {
   useUndoRedo,
   useTrack, // inside <WaveformTrackControls> only
   useTrackReorderHandle, // inside <WaveformTrackControls> only
-
-  // Context hooks: MediaElementProvider only
-  usePlaybackRate,
-  useMediaElementTrack,
-
   // Arrangement hooks
   useCreateArrangement,
   useArrangementTracks,
   useArrangementSources,
-
-  // Annotation store hooks
-  useCreateAnnotationStore,
-  useStoredAnnotations,
-
-  // Specialized hooks
-  useTimeFormat,
-
   // Drag & drop
   useClipDragHandlers,
-  useDragSensors,
-  useSnapFunction,
-
   // Clip editing
   useClipSplitting,
-
-  // Keyboard shortcuts
-  useKeyboardShortcuts,
-  usePlaybackShortcuts,
-
   // Recording session (with @waveform-playlist/recording)
   useRecordingSession,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+
+// MediaElementProvider only
+import { usePlaybackRate, useMediaElementTrack } from '@waveform-playlist/browser/media-element';
+
+// The createAdapter of WebAudioProvider for the Tone.js engine
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 // Tone.js batteries-included hooks (import from /tone to keep core bundle engine-free)
 import {
@@ -137,7 +135,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 
 A hook of the first group throws outside both providers: `useIsPlaying must be used within WebAudioProvider or MediaElementProvider`. A hook of the other two groups throws outside its provider, and also when the nearest playlist provider is of the other kind, even if a provider of the right kind is further out: `useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`. When providers are nested, every hook reads the nearest one.
 
-The value types (`AudioSettingsContextValue` and the others named below) are exported from `@waveform-playlist/browser`, as are `ClipPeaks`, `TrackClipPeaks`, `TrackDragPreview` and `FrameData`, so every field can be named.
+The value types (`AudioSettingsContextValue` and the others named below) are exported from the entry of their hook: `@waveform-playlist/browser` for the hooks of either provider, `@waveform-playlist/browser/web-audio` for those of `WebAudioProvider` only (`TrackDragPreview` too), `@waveform-playlist/browser/media-element` for those of `MediaElementProvider` only. `ClipPeaks`, `TrackClipPeaks` and `FrameData` come from `@waveform-playlist/browser`, so every field can be named.
 
 Upgrading? The [upgrade guide](../upgrading.md#one-set-of-hooks-and-controls-for-both-providers) lists where each field of `usePlaylistControls()` and the `useMediaElement*` hooks went, and [an earlier entry](../upgrading.md#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields) does the same for the combined data, state and animation hooks.
 
@@ -231,7 +229,7 @@ interface TimelineContextValue {
 - **Clips: by id, not by position.** A clip still loading is not in `tracks[i].clips`; when it has a `duration` or `waveformData` its placeholder record is in `peaksDataArray[i]`, so the two arrays of a row do not line up. Look a record up by `clipId`.
 - **Do not write to them.** A track whose clips are all loaded is the arrangement's own object (frozen outside production builds); a track that holds a clip still loading is a copy without it. Change tracks through the arrangement.
 - **`duration`** counts loaded audio only. The view is drawn wide enough for a placeholder that ends later.
-- **`isReady`** is false until the first time an engine is attached and no source of the arrangement is pending (a failed source counts as settled); from then on it is false only while a later engine is being built (an `effects` or `zoomLevels` change), whatever is still loading then. `play()` does nothing until the first `true`. See [Loading Audio](/docs/react/guides/loading-audio#ready).
+- **`isReady`** is false until the first time an engine is attached and no source of the arrangement is pending (a failed source counts as settled); from then on it is false only while a later engine is being built (a new `createAdapter` function, which `useToneAdapter` makes when its `effects` change, or a `zoomLevels` change), whatever is still loading then. `play()` does nothing until the first `true`. See [Loading Audio](/docs/react/guides/loading-audio#ready).
 
 ### useMixer
 
@@ -542,17 +540,23 @@ interface UseCreateArrangementOptions {
 Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
 
 ```tsx
-import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function Editor() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ name: 'Drums', src: '/audio/drums.mp3' }),
     audioTrack({ name: 'Bass', src: '/audio/bass.mp3', start: 4 }),
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <Waveform />
     </WebAudioProvider>
   );
@@ -572,7 +576,7 @@ function useArrangement(): Arrangement;
 The arrangement of the nearest `WebAudioProvider`, for a component below it that changes the tracks. The value never changes for a mount of the provider, so calling this hook never re-renders the component. It throws outside a provider and when the nearest playlist provider is a `MediaElementProvider`.
 
 ```tsx
-import { useArrangement } from '@waveform-playlist/browser';
+import { useArrangement } from '@waveform-playlist/browser/web-audio';
 import { audioTrack } from '@waveform-playlist/core';
 
 function AddFileButton() {
@@ -620,7 +624,7 @@ interface ArrangementSourceState {
 Where each source the arrangement's clips name is. It is the same object until a status changes or a source is added or dropped. The argument is required. A failed source is reported here and nowhere else: it does not call the provider's `onError`. `arrangement.retry(src)` starts a failed source again.
 
 ```tsx
-import { useArrangement, useArrangementSources } from '@waveform-playlist/browser';
+import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';
 
 function LoadingStatus() {
   const arrangement = useArrangement();
@@ -673,15 +677,19 @@ Makes one store per component instance and returns the same one on every render.
 `options.beforeChange` is followed: the store calls the function passed on the most recent committed render, so a rule that reads your component's state sees its current value. It is not called for the initial list.
 
 ```tsx
-import { WebAudioProvider, Waveform, useCreateAnnotationStore } from '@waveform-playlist/browser';
+import { useCreateAnnotationStore } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { AnnotationProvider } from '@waveform-playlist/annotations';
 
 function Editor({ arrangement, initialAnnotations }) {
+  const createAdapter = useToneAdapter();
   const annotationStore = useCreateAnnotationStore(() => initialAnnotations);
 
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       annotationStore={annotationStore}
       annotationList={{ editable: true }}
     >
@@ -1196,7 +1204,7 @@ No reorder remounts a slot, whether by drag or by the move buttons: React state 
 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
-import { WaveformTrackControls, useTrack } from '@waveform-playlist/browser';
+import { WaveformTrackControls, useTrack } from '@waveform-playlist/browser/web-audio';
 import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 
@@ -1271,7 +1279,7 @@ interface TrackReorderHandle {
 ### Example
 
 ```tsx
-import { useTrack, useTrackReorderHandle } from '@waveform-playlist/browser';
+import { useTrack, useTrackReorderHandle } from '@waveform-playlist/browser/web-audio';
 
 function MyGrip() {
   const { name } = useTrack();
@@ -1449,12 +1457,14 @@ interface UseIntegratedRecordingReturn {
 #### Example
 
 ```tsx
-import { useArrangement, useCurrentTime, useSelectedTrackId } from '@waveform-playlist/browser';
+import { useCurrentTime } from '@waveform-playlist/browser';
+import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
 import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
 import type { RecordingProgressSource } from '@waveform-playlist/core';
 
-// Rendered inside <WebAudioProvider arrangement={arrangement}>
+// Rendered inside <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 function RecordingControls() {
   const arrangement = useArrangement();
   const { selectedTrackId } = useSelectedTrackId();
@@ -1536,7 +1546,7 @@ interface RecordingSessionOptions {
 Call it in the component that calls `useIntegratedRecording`. `<WaveformRecordingPreview>` only draws the take: without this hook the track is not muted for the take and plays as it is.
 
 ```tsx
-import { useRecordingSession } from '@waveform-playlist/browser';
+import { useRecordingSession } from '@waveform-playlist/browser/web-audio';
 
 const { isRecording, recordingTrackId } = useIntegratedRecording(arrangement, selectedTrackId);
 useRecordingSession({ isRecording, trackId: recordingTrackId });
@@ -1579,14 +1589,16 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
   ClipCollisionModifier,
-  ClipInteractionOptions,
-  WaveformEditor,
-  useArrangement,
   useAudioSettings,
-  useClipDragHandlers,
   useDragSensors,
   useZoom,
 } from '@waveform-playlist/browser';
+import {
+  ClipInteractionOptions,
+  WaveformEditor,
+  useArrangement,
+  useClipDragHandlers,
+} from '@waveform-playlist/browser/web-audio';
 
 function EditablePlaylist() {
   // The arrangement's tracks: a move stops at a clip still loading, as moveClip does.
@@ -1864,8 +1876,8 @@ interface UseTrackDynamicEffectsReturn {
   clearTrackEffects: (trackId: string) => void;
   /**
    * The effects function of a track. The same function is returned for the
-   * same track id. Pass this function itself to the provider:
-   * `<WebAudioProvider trackEffects={getTrackEffectsFunction}>`.
+   * same track id. Pass this function itself to `useToneAdapter`:
+   * `useToneAdapter({ trackEffects: getTrackEffectsFunction })`.
    */
   getTrackEffectsFunction: (trackId: string) => TrackEffectsFunction;
   /**
@@ -1905,7 +1917,11 @@ function useActiveEffects(effects: ValueSource<ActiveEffect[]>): ActiveEffect[];
 ```
 
 ```tsx
-import { WebAudioProvider, Waveform, useArrangementTracks } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useArrangementTracks,
+} from '@waveform-playlist/browser/web-audio';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
@@ -1914,6 +1930,7 @@ import {
   type UseDynamicEffectsReturn,
   type UseTrackDynamicEffectsReturn,
 } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 function App({ arrangement }: { arrangement: Arrangement }) {
   // Call each hook once and pass the result down. A second call creates a
@@ -1921,13 +1938,13 @@ function App({ arrangement }: { arrangement: Arrangement }) {
   const masterFx = useDynamicEffects();
   const trackFx = useTrackDynamicEffects();
   const tracks = useArrangementTracks(arrangement);
+  const createAdapter = useToneAdapter({
+    effects: masterFx.masterEffects,
+    trackEffects: trackFx.getTrackEffectsFunction,
+  });
 
   return (
-    <WebAudioProvider
-      arrangement={arrangement}
-      effects={masterFx.masterEffects}
-      trackEffects={trackFx.getTrackEffectsFunction}
-    >
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <MasterRack masterFx={masterFx} />
       {tracks.map((track) => (
         <TrackRack key={track.id} trackId={track.id} trackFx={trackFx} />
@@ -2557,7 +2574,7 @@ Hooks must be used within their providers:
 
 ```tsx
 // Correct
-<WebAudioProvider>
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <ComponentUsingHooks />
 </WebAudioProvider>
 

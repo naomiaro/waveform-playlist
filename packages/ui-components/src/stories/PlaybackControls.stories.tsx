@@ -1,17 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import React from 'react';
 import {
-  WebAudioProvider,
-  useCreateArrangement,
   PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
   SkipBackwardButton,
   SkipForwardButton,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  useCreateArrangement,
   LoopButton,
   SetLoopRegionButton,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 // A simple decorator that provides the WebAudioProvider context
 // with an empty track list for UI demonstration
@@ -21,8 +24,13 @@ const WaveformProviderDecorator = (Story: React.FC) => <ProviderWithNoTracks Sto
 // This allows us to showcase the UI without loading audio files
 const ProviderWithNoTracks: React.FC<{ Story: React.FC }> = ({ Story }) => {
   const arrangement = useCreateArrangement();
+  const createAdapter = useToneAdapter();
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       <Story />
     </WebAudioProvider>
   );

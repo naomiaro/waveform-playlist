@@ -14,17 +14,19 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  MediaElementProvider,
   PlayPauseButton,
   StopButton,
   loadWaveformData,
-  MediaElementWaveformRoot,
   WaveformTracks,
   WaveformFades,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
 } from '@waveform-playlist/browser';
+import {
+  MediaElementProvider,
+  MediaElementWaveformRoot,
+} from '@waveform-playlist/browser/media-element';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import type { FadeType } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';

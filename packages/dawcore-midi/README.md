@@ -40,9 +40,11 @@ Note timings are in seconds, already tempo-adjusted by `@tonejs/midi`. Tracks wi
 ```tsx
 import { useEffect, useState } from 'react';
 import { loadMidiTracks } from '@dawcore/midi';
-import { WebAudioProvider, useCreateArrangement } from '@waveform-playlist/browser';
+import { WebAudioProvider, useCreateArrangement } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 function MidiPlaylist() {
+  const createAdapter = useToneAdapter();
   // Starts empty; the MIDI tracks are added once the file has loaded
   const arrangement = useCreateArrangement();
   const [loaded, setLoaded] = useState(false);
@@ -69,7 +71,11 @@ function MidiPlaylist() {
   if (!loaded) return <p>Loading MIDI…</p>;
 
   // Rendered once the tracks are in: the playlist's ready happens once per mount
-  return <WebAudioProvider arrangement={arrangement}>{/* your UI */}</WebAudioProvider>;
+  return (
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+      {/* your UI */}
+    </WebAudioProvider>
+  );
 }
 ```
 

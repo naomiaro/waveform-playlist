@@ -3,21 +3,12 @@ import React, { useState } from 'react';
 import styled from 'styled-components';
 import { createTrack, type ArrangementTrack, type LoadingClip, type SnapTo } from '@waveform-playlist/core';
 import {
-  WebAudioProvider,
-  ClipInteractionProvider,
   KeyboardShortcuts,
   PlayPauseButton,
   StopButton,
-  LoopButton,
-  ZoomInButton,
-  ZoomOutButton,
   AudioPosition,
   AutomaticScrollCheckbox,
-  MasterVolumeControl,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
@@ -25,9 +16,21 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ClipInteractionProvider,
+  LoopButton,
+  ZoomInButton,
+  ZoomOutButton,
+  MasterVolumeControl,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import {
   BeatsAndBarsProvider,
   BaseSelectSmall,
@@ -196,12 +199,14 @@ export function BeatsAndBarsExample() {
 
   // The arrangement owns the tracks and loads their audio
   const arrangement = useCreateArrangement(buildTracks);
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const sources = useArrangementSources(arrangement);
   const settledCount = sources.sources.size - sources.pendingCount;
 
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       sampleRate={48000}
       samplesPerPixel={1024}
       mono

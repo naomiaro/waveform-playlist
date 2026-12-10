@@ -1,17 +1,20 @@
 import styled from 'styled-components';
 import {
-  WebAudioProvider,
-  Waveform,
   PlayPauseButton,
   StopButton,
   AudioPosition,
+  WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
   ZoomInButton,
   ZoomOutButton,
   MasterVolumeControl,
-  WaveformViewOptions,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
 
@@ -110,6 +113,7 @@ const Controls = styled.div`
 `;
 
 export function App() {
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   // The arrangement owns the tracks and loads their audio: each row is empty
   // until its audio has loaded (a placeholder is drawn only for a clip with a
   // `duration` or peaks). The AudioContext stays suspended until the first user
@@ -132,6 +136,7 @@ export function App() {
 
       <WebAudioProvider
         arrangement={arrangement}
+        createAdapter={createAdapter}
         sampleRate={48000}
         samplesPerPixel={1024}
         mono

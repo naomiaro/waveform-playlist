@@ -10,27 +10,30 @@
 import React, { useCallback } from 'react';
 import styled from 'styled-components';
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
   AudioPosition,
-  ZoomInButton,
-  ZoomOutButton,
   AutomaticScrollCheckbox,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
-  DefaultTrackControls,
-  TrackRemoveButton,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ZoomInButton,
+  ZoomOutButton,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  DefaultTrackControls,
+  TrackRemoveButton,
   useCreateArrangement,
   useArrangementTracks,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { FileDropZone } from '../FileDropZone';
@@ -80,6 +83,7 @@ export function NewTracksExample() {
   const { theme } = useDocusaurusTheme();
   // Starts empty: one track per dropped file, and the arrangement loads each one
   const arrangement = useCreateArrangement();
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const tracks = useArrangementTracks(arrangement);
   const sources = useArrangementSources(arrangement);
   const loadingCount = sources.pendingCount;
@@ -127,6 +131,7 @@ export function NewTracksExample() {
       {tracks.length > 0 && (
         <WebAudioProvider
           arrangement={arrangement}
+          createAdapter={createAdapter}
           sampleRate={48000}
           samplesPerPixel={8192}
           zoomLevels={[512, 1024, 2048, 4096, 8192, 16384, 32768]}

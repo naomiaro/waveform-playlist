@@ -3,21 +3,23 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import type * as ToneNs from 'tone';
 import {
-  MediaElementProvider,
   usePlaybackControls,
-  useMediaElementTrack,
   loadWaveformData,
   PlayPauseButton,
   StopButton,
-  PlaybackRateSelect,
   AudioPosition,
-  MediaElementWaveformRoot,
   WaveformTimescale,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
 } from '@waveform-playlist/browser';
+import {
+  MediaElementProvider,
+  useMediaElementTrack,
+  PlaybackRateSelect,
+  MediaElementWaveformRoot,
+} from '@waveform-playlist/browser/media-element';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';

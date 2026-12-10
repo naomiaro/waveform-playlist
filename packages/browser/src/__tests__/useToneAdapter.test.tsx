@@ -160,6 +160,24 @@ describe('useToneAdapter', () => {
     expect(h.made[0].told).toEqual([cacheB, undefined]);
   });
 
+  it('an <Activity> shown again does not tell the adapter the cache it has', async () => {
+    let createAdapter!: () => PlayoutAdapter | Promise<PlayoutAdapter>;
+    function Probe() {
+      createAdapter = useToneAdapter({ soundFontCache: cacheA });
+      return null;
+    }
+    const ui = (mode: 'visible' | 'hidden') => (
+      <React.Activity mode={mode}>
+        <Probe />
+      </React.Activity>
+    );
+    const view = render(ui('visible'));
+    await act(() => createAdapter());
+    view.rerender(ui('hidden'));
+    view.rerender(ui('visible'));
+    expect(h.made[0].told).toEqual([]);
+  });
+
   it('a cache that changes while the engine package is imported is the one the adapter is made with', async () => {
     h.hold();
     const view = hook({ soundFontCache: cacheA });

@@ -7,7 +7,7 @@ description: 'Install Waveform Playlist packages via npm or pnpm for React multi
 
 ## Package Manager
 
-Install the main package, the Tone.js engine it plays through by default, and the packages your own code imports from:
+Install the main package, the Tone.js engine that `useToneAdapter` loads for `WebAudioProvider`, and the packages your own code imports from:
 
 ```bash npm2yarn
 npm install @waveform-playlist/browser @waveform-playlist/playout @waveform-playlist/core tone @dnd-kit/react
@@ -17,10 +17,16 @@ If you already have React and styled-components in your project, you're ready to
 
 ### Types and helpers come from `@waveform-playlist/core`
 
+`@waveform-playlist/browser` has one entry per provider. The main entry holds what works under both providers (`PlayPauseButton`, `useCurrentTime`, `WaveformViewOptions`, ...); `@waveform-playlist/browser/web-audio` holds `WebAudioProvider` and the names that need it; `@waveform-playlist/browser/media-element` holds `MediaElementProvider` and its own names; `@waveform-playlist/browser/tone-adapter` holds `useToneAdapter`, the `createAdapter` for the Tone.js engine; `@waveform-playlist/browser/tone` holds the Tone.js effects, export and meters. Import each name from the entry that exports it.
+
 `@waveform-playlist/browser` exports its own components, hooks and types and re-exports nothing from the other packages. The types of the data you pass in (`ClipTrack`, `AudioClip`, `Fade`, `AnnotationData`) and the helpers that build it (`audioTrack`, `createTrack`, `createClipFromSeconds`) are exports of `@waveform-playlist/core`, and the pages of this documentation import them from there:
 
 ```tsx
-import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
 import { audioTrack, type ClipTrack } from '@waveform-playlist/core';
 ```
 
@@ -30,24 +36,24 @@ import { audioTrack, type ClipTrack } from '@waveform-playlist/core';
 
 Waveform Playlist requires the following peer dependencies:
 
-| Package                      | Version                                                                                    | Purpose                                                                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `react`                      | ^19.0.0                                                                                    | UI framework                                                                                                                                    |
-| `react-dom`                  | ^19.0.0                                                                                    | React DOM rendering                                                                                                                             |
-| `styled-components`          | ^6.0.0                                                                                     | CSS-in-JS styling                                                                                                                               |
-| `tone`                       | ^15.0.0                                                                                    | Web Audio framework. An optional peer: needed for `WebAudioProvider`'s default engine, not for `MediaElementProvider` or an adapter of your own |
-| `@waveform-playlist/playout` | the range `browser` declares as its peer (the two packages have their own version numbers) | The Tone.js engine `WebAudioProvider` loads by default. An optional peer, so a package manager does not install it for you                      |
-| `@dnd-kit/react`             | ^0.5.0                                                                                     | React bindings for drag and drop (includes `@dnd-kit/dom` and `@dnd-kit/abstract`)                                                              |
+| Package                      | Version                                                                                    | Purpose                                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `react`                      | ^19.0.0                                                                                    | UI framework                                                                                                                                                            |
+| `react-dom`                  | ^19.0.0                                                                                    | React DOM rendering                                                                                                                                                     |
+| `styled-components`          | ^6.0.0                                                                                     | CSS-in-JS styling                                                                                                                                                       |
+| `tone`                       | ^15.0.0                                                                                    | Web Audio framework. An optional peer: needed for `useToneAdapter` (the Tone.js engine of `WebAudioProvider`), not for `MediaElementProvider` or an adapter of your own |
+| `@waveform-playlist/playout` | the range `browser` declares as its peer (the two packages have their own version numbers) | The Tone.js engine `useToneAdapter` loads when the provider builds an engine. An optional peer, so a package manager does not install it for you                        |
+| `@dnd-kit/react`             | ^0.5.0                                                                                     | React bindings for drag and drop (includes `@dnd-kit/dom` and `@dnd-kit/abstract`)                                                                                      |
 
 ### Bundling without the Tone.js engine
 
-With `MediaElementProvider` or an adapter of your own, install neither `tone` nor `@waveform-playlist/playout`. For the MediaElement provider:
+`WebAudioProvider` loads no engine itself: its `createAdapter` prop is required, and only `useToneAdapter` (from `@waveform-playlist/browser/tone-adapter`) imports `@waveform-playlist/playout` and `tone`. With `MediaElementProvider` or an adapter of your own, install neither. For the MediaElement provider:
 
 ```bash npm2yarn
 npm install @waveform-playlist/browser @waveform-playlist/media-element-playout @dnd-kit/react
 ```
 
-`@waveform-playlist/browser`'s build still contains an `import()` of each engine, so some tools ask for the one you did not install ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)). Vite builds as it is. esbuild stops with `Could not resolve "@waveform-playlist/playout"` until you mark it external (`--external:@waveform-playlist/playout`, or `external: ['@waveform-playlist/playout']`); with an adapter of your own and no `media-element-playout`, mark `@waveform-playlist/media-element-playout` external as well. webpack 5 builds and prints a `Module not found` warning for each engine you did not install. TypeScript with `skipLibCheck: false` reports `Cannot find module` from browser's type declarations for each of them as well.
+Each engine is imported by one entry only: `@waveform-playlist/browser/tone-adapter` imports `@waveform-playlist/playout`, and `@waveform-playlist/browser/media-element` imports `@waveform-playlist/media-element-playout`. An app that imports neither entry never resolves them, so no bundler asks for an engine you did not install. An entry you do import needs its engine: `/tone-adapter` without `@waveform-playlist/playout` stops an esbuild build with `Could not resolve`, as `/media-element` does without `@waveform-playlist/media-element-playout`.
 
 ### Which Tone.js version?
 
@@ -73,12 +79,15 @@ Give the provider an annotation store, and render `AnnotationProvider` above the
 
 ```tsx
 import { useCreateAnnotationStore } from '@waveform-playlist/browser';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { AnnotationProvider } from '@waveform-playlist/annotations';
 
 const annotationStore = useCreateAnnotationStore(() => annotations);
 
+const createAdapter = useToneAdapter();
 <WebAudioProvider
   arrangement={arrangement}
+  createAdapter={createAdapter}
   annotationStore={annotationStore}
   annotationList={{ editable: true }}
 >
@@ -101,7 +110,8 @@ This automatically installs `@waveform-playlist/worklets`, which provides the Au
 Use `useIntegratedRecording` inside a `WebAudioProvider` to combine mic access, recording, and track management:
 
 ```tsx
-import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser';
+import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useIntegratedRecording } from '@waveform-playlist/recording';
 import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
 
@@ -123,7 +133,8 @@ function RecordingControls() {
   );
 }
 
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <RecordingControls />
   <Waveform />
 </WebAudioProvider>;
@@ -141,8 +152,10 @@ Put `SpectrogramProvider` inside `WebAudioProvider`, around the view, to enable 
 
 ```tsx
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <SpectrogramProvider config={spectrogramConfig} colorMap="viridis">
     <Waveform />
   </SpectrogramProvider>

@@ -15,29 +15,32 @@ import React from 'react';
 import styled from 'styled-components';
 import { audioTrack } from '@waveform-playlist/core';
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
-  ZoomInButton,
-  ZoomOutButton,
   AudioPosition,
   useActiveAnnotation,
   useAnnotations,
-  ClipInteractionOptions,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
   WaveformTracks,
   WaveformAnnotationBoxes,
   WaveformSelection,
   WaveformPlayhead,
   AnnotationList,
   WaveformViewOptions,
+  useCreateAnnotationStore,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ZoomInButton,
+  ZoomOutButton,
+  ClipInteractionOptions,
+  WaveformRoot,
+  WaveformLoopRegion,
   useCreateArrangement,
   useArrangement,
   useArrangementSources,
-  useCreateAnnotationStore,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import {
   AnnotationProvider,
   parseAeneas,
@@ -363,12 +366,14 @@ export function MobileAnnotationsExample() {
   // the audio has loaded (a placeholder is drawn only for a clip with a
   // `duration` or peaks)
   const arrangement = useCreateArrangement(() => [audioTrack({ src: SONNET_SRC, name: 'Sonnet' })]);
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   // The owner of the annotations (#867).
   const annotationStore = useCreateAnnotationStore(() => mobileAnnotations.map(parseAeneas));
 
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       sampleRate={48000}
       samplesPerPixel={1024}
       mono

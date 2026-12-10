@@ -170,8 +170,9 @@ From here it is an ordinary effect: reorder, bypass and remove work, `getEffects
 
 ```tsx
 import { configureGlobalContext } from '@waveform-playlist/playout';
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
 import { useDynamicEffects } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { registerFaustTremolo } from './faust-tremolo-effect';
 
 // Module scope, before anything creates the audio context: a worklet effect
@@ -183,6 +184,7 @@ const registered = registerFaustTremolo('/faust/tremolo/');
 
 function App({ tracks }) {
   const { addEffect, updateParameter, masterEffects } = useDynamicEffects();
+  const createAdapter = useToneAdapter({ effects: masterEffects });
 
   const addTremolo = async () => {
     try {
@@ -198,7 +200,7 @@ function App({ tracks }) {
   };
 
   return (
-    <WebAudioProvider arrangement={arrangement} effects={masterEffects}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <button onClick={addTremolo}>Add tremolo</button>
       <Waveform />
     </WebAudioProvider>
@@ -259,16 +261,18 @@ await track.openEffectGui(id, document.querySelector('#fx-panel'));
 ```tsx
 import { useState } from 'react';
 import { configureGlobalContext } from '@waveform-playlist/playout';
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
 import { useDynamicEffects, WamEffectGui } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 // Module scope, before anything creates the audio context.
 configureGlobalContext({ nativeAudioContext: true });
 
 function App({ tracks }) {
-  // One call: its masterEffects goes to the provider, and the same object
+  // One call: its masterEffects goes to useToneAdapter, and the same object
   // adds the plugin and hands out its GUI handle.
   const { addWamEffect, getWamPlugin, masterEffects } = useDynamicEffects();
+  const createAdapter = useToneAdapter({ effects: masterEffects });
   const [instanceId, setInstanceId] = useState(null);
 
   const addTremolo = async () => {
@@ -281,7 +285,7 @@ function App({ tracks }) {
   };
 
   return (
-    <WebAudioProvider arrangement={arrangement} effects={masterEffects}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <button onClick={addTremolo}>Add tremolo</button>
       {/* The plugin's own GUI, or the generic parameter panel when it has none. */}
       {instanceId && <WamEffectGui plugin={getWamPlugin(instanceId)} />}

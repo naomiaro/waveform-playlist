@@ -7,29 +7,32 @@ import {
   supportsNativeContextMode,
 } from '@waveform-playlist/playout';
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
-  LoopButton,
-  ZoomInButton,
-  ZoomOutButton,
-  MasterVolumeControl,
   AutomaticScrollCheckbox,
   AudioPosition,
   KeyboardShortcuts,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  LoopButton,
+  ZoomInButton,
+  ZoomOutButton,
+  MasterVolumeControl,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
   useCreateArrangement,
   useArrangement,
   useArrangementTracks,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import {
   useDynamicEffects,
   useTrackDynamicEffects,
@@ -612,6 +615,11 @@ export function WamEffectsExample() {
 
   const masterFx = useDynamicEffects(256);
   const trackFx = useTrackDynamicEffects();
+  const createAdapter = useToneAdapter({
+    effects: masterFx.masterEffects,
+    trackEffects: trackFx.getTrackEffectsFunction,
+    sampleRate: 48000,
+  });
 
   const selectedTrack = tracks.find((t) => t.id === selectedTrackId);
   const selectedTrackName = selectedTrack?.name ?? 'Track';
@@ -731,13 +739,12 @@ export function WamEffectsExample() {
 
       <WebAudioProvider
         arrangement={arrangement}
-        trackEffects={trackFx.getTrackEffectsFunction}
+        createAdapter={createAdapter}
         sampleRate={48000}
         samplesPerPixel={512}
         zoomLevels={[256, 512, 1024, 2048, 4096]}
         theme={theme}
         automaticScroll
-        effects={masterFx.masterEffects}
       >
         <KeyboardShortcuts playback />
         <WamControls

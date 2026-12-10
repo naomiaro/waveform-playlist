@@ -27,17 +27,23 @@ npm install @waveform-playlist/spectrogram
 Put `<SpectrogramProvider>` inside `<WebAudioProvider>`, around the view, and set a track's `renderMode`:
 
 ```tsx
-import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
 
 function MyEditor() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/vocals.opus', name: 'Vocals', renderMode: 'spectrogram' }),
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <SpectrogramProvider config={{ fftSize: 2048, frequencyScale: 'mel' }} colorMap="viridis">
         <Waveform />
       </SpectrogramProvider>
@@ -65,7 +71,7 @@ Each track has a `renderMode` field:
 Under a `SpectrogramProvider` the default track controls show a track menu on every audio track (not on MIDI tracks): radio buttons for the render mode (Waveform, Spectrogram, Both) and a "Spectrogram Settings..." entry that opens the settings dialog of that track. In a control panel you compose yourself, the menu is the piece `<TrackMenuButton />` from `@waveform-playlist/browser`, and a component of your own reaches the same two things through `useTrack()`:
 
 ```tsx
-import { useTrack } from '@waveform-playlist/browser';
+import { useTrack } from '@waveform-playlist/browser/web-audio';
 
 // Among the children of <WaveformTrackControls>
 function SpectrogramButtons() {

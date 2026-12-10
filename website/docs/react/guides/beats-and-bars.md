@@ -12,10 +12,12 @@ Waveform Playlist can display a musical timescale with bar and beat markers inst
 Wrap your playlist content with `BeatsAndBarsProvider` from `@waveform-playlist/ui-components`:
 
 ```tsx
-import { WebAudioProvider, WaveformEditor } from '@waveform-playlist/browser';
+import { WebAudioProvider, WaveformEditor } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
     <WaveformEditor />
   </BeatsAndBarsProvider>
@@ -32,19 +34,23 @@ The beats timescale adapts its ticks to the zoom: subdivisions down to 1/32 of a
 
 ```tsx
 import {
-  WebAudioProvider,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformClipHeaders,
   WaveformGrid,
   WaveformSelection,
   WaveformPlayhead,
 } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  WaveformRoot,
+  WaveformTrackControls,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
     <WaveformRoot>
       <WaveformTimescale />
@@ -85,10 +91,12 @@ import {
   WebAudioProvider,
   WaveformEditor,
   ClipInteractionProvider,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
     <ClipInteractionProvider snap="beat">
       <WaveformEditor />

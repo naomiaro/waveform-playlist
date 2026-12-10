@@ -12,7 +12,8 @@ Customize the appearance of Waveform Playlist with the built-in theming system.
 Themes are applied at the provider level, under both `WebAudioProvider` and `MediaElementProvider`:
 
 ```tsx
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 const myTheme = {
   waveOutlineColor: '#005BBB',
@@ -22,8 +23,9 @@ const myTheme = {
 };
 
 function ThemedPlaylist() {
+  const createAdapter = useToneAdapter();
   return (
-    <WebAudioProvider arrangement={arrangement} theme={myTheme}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} theme={myTheme}>
       <Waveform />
     </WebAudioProvider>
   );
@@ -183,7 +185,8 @@ const customTheme = {
 };
 
 // Other properties use defaults
-<WebAudioProvider arrangement={arrangement} theme={customTheme}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} theme={customTheme}>
 ```
 
 ## Docusaurus Integration
@@ -192,14 +195,16 @@ Automatically sync with Docusaurus theme:
 
 ```tsx
 import { useColorMode } from '@docusaurus/theme-common';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { defaultTheme, darkTheme } from '@waveform-playlist/ui-components';
 
 function DocusaurusExample() {
+  const createAdapter = useToneAdapter();
   const { colorMode } = useColorMode();
   const theme = colorMode === 'dark' ? darkTheme : defaultTheme;
 
   return (
-    <WebAudioProvider arrangement={arrangement} theme={theme}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} theme={theme}>
       <Waveform />
     </WebAudioProvider>
   );
@@ -263,13 +268,13 @@ This approach allows theme switching without re-rendering the React component tr
 ## Complete Theme Example
 
 ```tsx
+import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
-  PlayPauseButton,
-  StopButton,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 const oceanTheme = {
@@ -305,12 +310,13 @@ const oceanTheme = {
 };
 
 function OceanThemedPlaylist() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/track.mp3', name: 'Track' }),
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement} theme={oceanTheme}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} theme={oceanTheme}>
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <PlayPauseButton />
         <StopButton />
@@ -480,12 +486,14 @@ interface WaveformTheme {
 The lines are 1 CSS pixel wide; the colours decide how strong the grid looks. Behind the grid is the tracks area's background (`tracksBackgroundColor`, else `waveOutlineColor`): white in the light theme and amber in the dark one, which is why both themes draw dark lines. While the grid is drawn the rows have no background of their own, so it shows in the gaps between clips; each clip keeps the colour its row has without the grid. A theme without a grid key gets the light theme's value for it. `transparent` turns a part off: no stripes with `gridHighlightColor: 'transparent'`, and no tint on the selected row with `gridSelectedTrackBackground: 'transparent'` (its clips still show it is selected).
 
 ```tsx
+const createAdapter = useToneAdapter();
 <WebAudioProvider
   arrangement={arrangement}
+  createAdapter={createAdapter}
   theme={{ gridHighlightColor: 'transparent', gridMajorLineColor: 'rgba(0, 0, 0, 0.3)' }}
 >
   {/* a composition with <WaveformGrid /> in its <WaveformTracks> */}
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 The selected row's tint is a tint only: with the grid it is, for an empty track, the only sign of the selection, and it is faint and not exposed to assistive technology ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)). In forced colours the lines are drawn in `GrayText` (see [Forced Colors](#forced-colors-high-contrast)).

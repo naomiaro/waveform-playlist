@@ -17,39 +17,42 @@ import '@radix-ui/themes/styles.css';
 import { audioTrack, createTrack } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
-  WebAudioProvider,
   // PlayPauseButton, StopButton omitted — recording example uses
   // custom versions that are disabled during recording
   AudioPosition,
-  ClipInteractionProvider,
   useCurrentTime,
   usePlaybackControls,
-  useEditorControls,
   useSelection,
   KeyboardShortcuts,
   useAudioSettings,
   useDisplaySettings,
   useZoom,
   usePlaybackRefs,
+  useIsPlaying,
+  WaveformTimescale,
+  WaveformTracks,
+  WaveformClipHeaders,
+  WaveformSelection,
+  WaveformPlayhead,
+  WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ClipInteractionProvider,
+  useEditorControls,
   useLoop,
   useSelectedTrackId,
-  useIsPlaying,
   WaveformRoot,
-  WaveformTimescale,
   WaveformLoopRegion,
   WaveformTrackControls,
   DefaultTrackControls,
   TrackRemoveButton,
-  WaveformTracks,
-  WaveformClipHeaders,
   WaveformRecordingPreview,
-  WaveformSelection,
-  WaveformPlayhead,
   useRecordingSession,
-  WaveformViewOptions,
   useCreateArrangement,
   useArrangementTracks,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { ExportWavButton, useOutputMeter } from '@waveform-playlist/browser/tone';
 import { useIntegratedRecording } from '@waveform-playlist/recording';
 
@@ -765,6 +768,7 @@ export function RecordingExample() {
   const { theme, isDarkMode: isDark } = useDocusaurusTheme();
   // Starts empty: a take lands on a track the page adds (or a dropped file's)
   const arrangement = useCreateArrangement();
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
 
   // addTrack is synchronous: a take started right after finds the track
@@ -787,6 +791,7 @@ export function RecordingExample() {
       <Container>
         <WebAudioProvider
           arrangement={arrangement}
+          createAdapter={createAdapter}
           sampleRate={48000}
           samplesPerPixel={1024}
           zoomLevels={[256, 512, 1024, 2048, 4096]}

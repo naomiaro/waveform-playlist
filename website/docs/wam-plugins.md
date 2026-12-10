@@ -71,13 +71,14 @@ WAM support is layered onto the existing effects hooks — `useDynamicEffects()`
 ### Adding a WAM plugin
 
 ```tsx
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
   useActiveEffects,
   type UseDynamicEffectsReturn,
 } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 const DELAY_URL = 'https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js';
 
@@ -85,9 +86,10 @@ function App({ arrangement }: { arrangement: Arrangement }) {
   // One call: it owns the master chain. A second call would create a second,
   // empty chain, so pass this object down instead of calling the hook again.
   const masterFx = useDynamicEffects();
+  const createAdapter = useToneAdapter({ effects: masterFx.masterEffects });
 
   return (
-    <WebAudioProvider arrangement={arrangement} effects={masterFx.masterEffects}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <MasterRack masterFx={masterFx} />
       <Waveform />
     </WebAudioProvider>

@@ -23,16 +23,18 @@ Use `WebAudioProvider` (Tone.js) when you need multi-track mixing, sample-accura
 ```tsx
 import { useEffect, useState } from 'react';
 import {
-  MediaElementProvider,
-  MediaElementWaveform,
   WaveformViewOptions,
   PlayPauseButton,
   StopButton,
   AudioPosition,
-  PlaybackRateSelect,
   loadWaveformData,
-  type MediaElementTrackConfig,
 } from '@waveform-playlist/browser';
+import {
+  MediaElementProvider,
+  MediaElementWaveform,
+  PlaybackRateSelect,
+  type MediaElementTrackConfig,
+} from '@waveform-playlist/browser/media-element';
 
 function MyPlayer() {
   const [waveformData, setWaveformData] = useState<MediaElementTrackConfig['waveformData'] | null>(
@@ -91,7 +93,8 @@ The transport buttons, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs
 For custom controls, use the hooks:
 
 ```tsx
-import { useIsPlaying, usePlaybackControls, usePlaybackRate } from '@waveform-playlist/browser';
+import { useIsPlaying, usePlaybackControls } from '@waveform-playlist/browser';
+import { usePlaybackRate } from '@waveform-playlist/browser/media-element';
 
 function CustomControls() {
   const { isPlaying } = useIsPlaying();
@@ -121,12 +124,12 @@ function CustomControls() {
 
 ```tsx
 import {
-  MediaElementWaveformRoot,
   WaveformTimescale,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
 } from '@waveform-playlist/browser';
+import { MediaElementWaveformRoot } from '@waveform-playlist/browser/media-element';
 import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
 
 <MediaElementWaveformRoot>

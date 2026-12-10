@@ -12,9 +12,10 @@ Control individual tracks with mute, solo, volume, and pan controls.
 `<Waveform />` draws the built-in track controls panel in a 200 px column:
 
 ```tsx
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <Waveform />
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 The tracks, their mix and the undo history belong to the arrangement (`useCreateArrangement`, see [Loading Audio](/docs/react/guides/loading-audio)). Everything on this page reads it through the provider and changes it through its methods.
@@ -54,7 +55,7 @@ import {
   DefaultTrackControls,
   TrackRemoveButton,
   TrackReorderGrip,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
 
 <WaveformTrackControls>
   <DefaultTrackControls />
@@ -78,7 +79,7 @@ import {
   TrackVolumeSlider,
   TrackPanSlider,
   TrackMenuButton,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
 import { ButtonGroup, Controls, Header } from '@waveform-playlist/ui-components';
 
 // Name, mute, solo and volume; no pan slider
@@ -126,7 +127,7 @@ A component among the children reads its track with `useTrack()`: the id, the na
 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
-import { WaveformTrackControls, useTrack } from '@waveform-playlist/browser';
+import { WaveformTrackControls, useTrack } from '@waveform-playlist/browser/web-audio';
 import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
 import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 
@@ -242,7 +243,7 @@ Outside the controls column (a mixer strip elsewhere on the page, a keyboard sho
 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
-import { useEditorControls, useMixer, useTimeline } from '@waveform-playlist/browser';
+import { useEditorControls, useMixer, useTimeline } from '@waveform-playlist/browser/web-audio';
 import {
   createMixerGesture,
   DEFAULT_TRACK_CONTROL_TEXT,
@@ -424,7 +425,11 @@ A track keeps its mute, solo, volume, pan and pan law for as long as its id is i
 Select tracks for operations like deletion or effects:
 
 ```tsx
-import { useSelectedTrackId, useEditorControls, useTimeline } from '@waveform-playlist/browser';
+import {
+  useSelectedTrackId,
+  useEditorControls,
+  useTimeline,
+} from '@waveform-playlist/browser/web-audio';
 
 function TrackSelector() {
   const { tracks } = useTimeline();
@@ -473,21 +478,25 @@ Tracks are added and removed through the arrangement: `arrangement.addTrack(trac
 ```tsx
 import { useCallback } from 'react';
 import {
+  WaveformTimescale,
+  WaveformTracks,
+  WaveformSelection,
+  WaveformPlayhead,
+} from '@waveform-playlist/browser';
+import {
   WebAudioProvider,
   WaveformRoot,
-  WaveformTimescale,
   WaveformTrackControls,
   DefaultTrackControls,
   TrackRemoveButton,
   TrackReorderGrip,
-  WaveformTracks,
-  WaveformSelection,
-  WaveformPlayhead,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function TrackManagementExample() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/drums.mp3', name: 'Drums' }),
     audioTrack({ src: '/audio/bass.mp3', name: 'Bass' }),
@@ -510,7 +519,7 @@ function TrackManagementExample() {
         accept="audio/*"
         onChange={(e) => e.target.files?.[0] && addFile(e.target.files[0])}
       />
-      <WebAudioProvider arrangement={arrangement}>
+      <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
         <WaveformRoot>
           <WaveformTimescale />
           <WaveformTrackControls>
@@ -578,18 +587,21 @@ A horizontal panel of its own for every track, with a remove button:
 ```tsx
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  WebAudioProvider,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformTrackControls,
-  TrackRemoveButton,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  WaveformRoot,
+  WaveformTrackControls,
+  TrackRemoveButton,
   useCreateArrangement,
   useTrack,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack, createMixerGesture } from '@waveform-playlist/core';
 
 // One gesture per slider: a drag is one undo step.
@@ -670,6 +682,7 @@ function TrackControlRow() {
 }
 
 function TrackManagementExample() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/drums.mp3', name: 'Drums' }),
     audioTrack({ src: '/audio/bass.mp3', name: 'Bass' }),
@@ -682,7 +695,7 @@ function TrackManagementExample() {
   );
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       {/* Rows of 128 px: the panel below has four lines of controls. */}
       <WaveformViewOptions waveHeight={128}>
         <WaveformRoot>

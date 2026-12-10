@@ -40,8 +40,9 @@ interface ErrorBoundaryState {
  * ```tsx
  * function Editor() {
  *   const arrangement = useCreateArrangement(() => [audioTrack({ src: '/vocals.mp3' })]);
+ *   const createAdapter = useToneAdapter();
  *   return (
- *     <WebAudioProvider arrangement={arrangement}>
+ *     <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
  *       <Waveform />
  *     </WebAudioProvider>
  *   );

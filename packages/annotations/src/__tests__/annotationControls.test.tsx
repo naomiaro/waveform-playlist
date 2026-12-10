@@ -7,13 +7,9 @@ import './jsdom-polyfills'; // must be first
 import React from 'react';
 import { render, cleanup, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import {
-  WebAudioProvider,
-  useCreateArrangement,
-  MediaElementProvider,
-  useAnnotationOptions,
-  useAnnotationIntegration,
-} from '@waveform-playlist/browser';
+import { useAnnotationOptions, useAnnotationIntegration } from '@waveform-playlist/browser';
+import { WebAudioProvider, useCreateArrangement } from '@waveform-playlist/browser/web-audio';
+import { MediaElementProvider } from '@waveform-playlist/browser/media-element';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import * as annotationsPackage from '../index';

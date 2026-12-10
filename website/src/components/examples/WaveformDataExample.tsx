@@ -3,20 +3,23 @@ import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import type WaveformData from 'waveform-data';
 import {
-  WebAudioProvider,
-  Waveform,
   PlayPauseButton,
   StopButton,
   AudioPosition,
-  ZoomInButton,
-  ZoomOutButton,
   AutomaticScrollCheckbox,
-  MasterVolumeControl,
   loadWaveformData,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  ZoomInButton,
+  ZoomOutButton,
+  MasterVolumeControl,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 // Channel import removed - no longer using preview rendering
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
@@ -163,6 +166,7 @@ export function WaveformDataExample() {
   // loaded). The playlist is shown from then on, and it is ready when the
   // audio has decoded.
   const arrangement = useCreateArrangement();
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const [peaksSettled, setPeaksSettled] = useState(false);
   const sources = useArrangementSources(arrangement);
   const totalCount = sources.sources.size;
@@ -226,6 +230,7 @@ export function WaveformDataExample() {
       {peaksSettled && (
         <WebAudioProvider
           arrangement={arrangement}
+          createAdapter={createAdapter}
           sampleRate={48000}
           samplesPerPixel={1024}
           mono
