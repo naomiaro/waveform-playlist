@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
+import { docsBaseDefine } from '../../scripts/build/docs-base.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -11,6 +12,9 @@ export default defineConfig({
   publicDir: path.resolve(repoRoot, 'website/static'),
   // No @vitejs/plugin-react: esbuild compiles TSX with the automatic runtime.
   esbuild: { jsx: 'automatic' },
+  // The docs site browser's messages link, as its own build defines it
+  // (packages/browser/src/utils/docsUrl.ts).
+  define: docsBaseDefine('browser'),
   resolve: {
     // The aliased packages import bare `react` / `styled-components`: one copy,
     // or hooks fail across the alias boundary ("Invalid hook call").

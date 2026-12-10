@@ -43,7 +43,7 @@ waveform-playlist/
 ├── e2e/                   # Playwright end-to-end tests
 ├── scripts/e2e/           # check-areas.mjs (`pnpm test:areas`): the area tags of the Playwright suite and the pages its specs open, against e2e/areas.ts; unit tests run with `node --test`
 ├── scripts/release/       # Used by .github/workflows/publish-next.yml: check-version-run.mjs (also `--stable`, by hand at a stable release), apply-version-bump.mjs, publish-next.mjs, workspace.mjs (shared), ranges.mjs (reads the hand-written peer ranges, sets `>=floor <ceiling-0`; shared with scripts/build/)
-├── scripts/build/         # install-specs.mjs: what the install hints of browser and dawcore name (peer ranges as published; a caret on the version built with for a hand-written range on a package under packages/ when the caret lies inside it, or for a package not peered on), a tsup and vitest define (`__INSTALL_SPECS__`)
+├── scripts/build/         # install-specs.mjs: what the install hints of browser and dawcore name (peer ranges as published; a caret on the version built with for a hand-written range on a package under packages/ when the caret lies inside it, or for a package not peered on), a tsup and vitest define (`__INSTALL_SPECS__`); docs-base.mjs: which docs site (stable or next) the messages of browser and spectrogram link, from the package's version (`__DOCS_BASE__`; the website defines it from `DOCS_CHANNEL`); docs-links-check.mjs: the checks of those packages' docsUrl tests (no written-out URL, every linked page and heading exists)
 │
 └── website/               # Docusaurus documentation site
     ├── src/

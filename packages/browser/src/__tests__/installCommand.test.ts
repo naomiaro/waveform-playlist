@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { docsBaseDefine } from '../../../../scripts/build/docs-base.mjs';
 import { installSpecsDefine } from '../../../../scripts/build/install-specs.mjs';
 import { formatInstallCommand, installCommand } from '../utils/installCommand';
 
@@ -24,8 +25,10 @@ describe('formatInstallCommand', () => {
 });
 
 // spectrogram is no peer of browser: the spectrogram hook's error names it.
-const expected = installSpecsDefine('browser', ['@waveform-playlist/spectrogram']);
-const builtSpecs = JSON.parse(expected.__INSTALL_SPECS__) as Record<string, string>;
+const installDefine = installSpecsDefine('browser', ['@waveform-playlist/spectrogram']);
+const builtSpecs = JSON.parse(installDefine.__INSTALL_SPECS__) as Record<string, string>;
+// The configs pass the docs base too (docsUrl.test.ts checks what it links).
+const expected = { ...installDefine, ...docsBaseDefine('browser') };
 
 /** Every `installCommand(...)` call in the package's source, by file. */
 function installCommandCalls(): { file: string; args: string }[] {
