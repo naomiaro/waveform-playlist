@@ -971,10 +971,14 @@ waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
 
 // Punch-in replace over a track that can hold loading clips (rangeStart, rangeEnd in seconds).
 // Keeps the order of the list. A loading clip's tail left with less than a grid unit of its peaks after its
-// offset is not kept but returned in `dropped`, under its own id (`<id>-carve-<range end in grid units>` when
-// the head is kept, the clip's id otherwise): pass the ids to updateTrack's removedClips (#1067).
+// offset is not kept but returned in `dropped`, under its own id (a tail id when the head is kept, the
+// clip's id otherwise): pass the ids to updateTrack's removedClips (#1067).
+// A tail id is `<id>-carve-<range end in grid units>`, then `-2`, `-3`, … while a clip given or
+// options.takenIds holds it. Clip ids are unique in the arrangement: pass every clip id it holds,
+// and the id of the clip about to be added (#1119).
+interface CarveOptions { takenIds?: Iterable<string> }   // anything else: TypeError
 interface CarvedTrackClips { clips: (AudioClip | LoadingClip)[]; dropped: LoadingClip[] }
-carveTrackClipRange(clips, rangeStart, rangeEnd): CarvedTrackClips;
+carveTrackClipRange(clips, rangeStart, rangeEnd, options?: CarveOptions): CarvedTrackClips;
 // Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
 
 // AudioClip.src?: ClipSource            // The source the clip was loaded from. createClipFromSeconds

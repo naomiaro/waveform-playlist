@@ -107,9 +107,17 @@ export function addRecordedClip(
       // a grid unit of its peaks left) is reported with the change (#1067).
       // A track removed meanwhile changes nothing, as before.
       try {
-        const current = host._arrangement.getTracks().find((t) => t.id === trackId);
+        const tracks = host._arrangement.getTracks();
+        const current = tracks.find((t) => t.id === trackId);
         if (current) {
-          const carved = carveTrackClipRange(current.clips, clip.start, clip.start + clip.duration);
+          // A split clip's tail takes an id no clip of the arrangement holds (#1119).
+          const takenIds = [clip.id, ...tracks.flatMap((t) => t.clips.map((c) => c.id))];
+          const carved = carveTrackClipRange(
+            current.clips,
+            clip.start,
+            clip.start + clip.duration,
+            { takenIds }
+          );
           const removedClips = carved.dropped.map((c) => c.id);
           host._arrangement.updateTrack(
             trackId,

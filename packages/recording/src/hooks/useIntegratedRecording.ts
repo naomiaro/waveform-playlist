@@ -366,7 +366,7 @@ export function useIntegratedRecording(
       // arrangement). The loading tails the carve dropped are reported with
       // the change, as removed clips (#1067).
       try {
-        const { track, removedClips } = withTake(target, newClip);
+        const { track, removedClips } = withTake(target, newClip, arrangement.getTracks());
         arrangement.updateTrack(trackId, track, { removedClips });
       } catch (err) {
         // The arrangement refused the track (its kind changed during the take,

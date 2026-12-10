@@ -341,3 +341,43 @@ describe('a tail with less than a grid unit of its peaks left is dropped (#1067)
     expect(dropped).toBeGreaterThan(500);
   });
 });
+
+describe('carveTrackClipRange: a tail id that is free (#1119)', () => {
+  const tail = `X-carve-${clipTimeUnits(4)}`;
+
+  it('a kept loading tail does not take an id a clip of the track holds', () => {
+    const x = loading({ id: 'X', start: 1, duration: 4 });
+    const holder = loaded(tail, 10, 1);
+    const ids = carveList([x, holder], 2, 4).map((clip) => clip.id);
+    expect(ids).toEqual(['X', `${tail}-2`, tail]);
+  });
+
+  it('a kept loaded tail does not take an id another track holds (takenIds)', () => {
+    const x = loaded('X', 1, 4);
+    const { clips } = carveTrackClipRange([x], 2, 4, { takenIds: [tail] });
+    expect(clips.map((clip) => clip.id)).toEqual(['X', `${tail}-2`]);
+  });
+
+  it('a free id keeps its form, with no counter', () => {
+    const x = loaded('X', 1, 4);
+    const { clips } = carveTrackClipRange([x], 2, 4, { takenIds: ['other', `${tail}-2`] });
+    expect(clips.map((clip) => clip.id)).toEqual(['X', tail]);
+  });
+
+  it('the dropped tail of the issue gets a free id, so the track holds no duplicate (#1067)', () => {
+    // The reviewer's repro: a loading clip X whose tail keeps less than a
+    // grid unit of its peaks, and a clip of the track under the id the tail
+    // would have had.
+    const x = loading({
+      id: 'X',
+      start: 0.5661378698889166,
+      offset: 1.0236433413811028,
+      waveformData: { sample_rate: 48000, duration: 2.4575054751194543 } as never,
+    });
+    const taken = 'X-carve-564480000';
+    const holder = loaded(taken, 10, 1);
+    const { clips, dropped } = carveTrackClipRange([x, holder], 1, 2);
+    expect(dropped.map((clip) => clip.id)).toEqual([`${taken}-2`]);
+    expect(clips.map((clip) => clip.id)).toEqual(['X', taken]);
+  });
+});
