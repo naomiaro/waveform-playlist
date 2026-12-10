@@ -307,6 +307,25 @@ Text content (light-DOM children) is the annotation's label — read via `.trim(
 
 **Rendering:** draws nothing (a shadow root with no slot, `display: none`; it writes no `style`) — it's a data container, not a visual element. Its text stays a light-DOM child. No attribute or text of it is ever written (`start` and `end` default to 0 in the declaration, and a refused `start` / `end` (`start="abc"`) keeps the page's text, as does an invalid `start-tick` / `end-tick`; the property keeps the value it had, and `startTick` reads `null` when there was none). The editor's annotation lane and `<daw-annotation-list>` render views of the track's store.
 
+#### Prevent unstyled annotation labels while loading
+
+Until `@dawcore/components` has loaded, a `<daw-annotation>` is not yet defined and its text is ordinary page text, so a page with `<daw-annotation>` elements in its HTML shows every label until the module's import has finished. This CSS hides those labels, and only them, until then:
+
+```css
+daw-annotation:not(:defined) {
+  visibility: hidden;
+  animation: reveal-unregistered-annotation 2s step-end forwards;
+}
+
+@keyframes reveal-unregistered-annotation {
+  to {
+    visibility: visible;
+  }
+}
+```
+
+Once defined, the element hides its own text, and the views of its track draw the label: the editor's annotation lane (with `box-label="text"`, the default) and `<daw-annotation-list>`. If the script never loads, or takes longer than two seconds, the animation shows the labels after two seconds, so they stay readable; a label that is defined later is hidden again. The hidden labels keep their space on the page until the element is defined. `<daw-track>` and `<daw-clip>` carry no text, so they need no rule.
+
 ### `<daw-annotation-list>`
 
 Scrollable text panel (Shadow DOM) over a `<daw-annotation-track>`'s annotations. Linked via the `for` attribute (the track element's `id`) — reads the same store the editor's timeline lane draws from (it subscribes to it); no duplicate data.
