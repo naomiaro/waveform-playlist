@@ -15,9 +15,12 @@ const docsDir = join(resolve(dirname(fileURLToPath(import.meta.url)), '../..'), 
  * is `a-view-built-from-ui-components`), nothing trimmed, and `-1`, `-2` …
  * after an id the page already has. Lines in fenced code are not headings.
  *
- * Not handled: a link or emphasis in a heading (`## See [x](y)`, `## _em_`),
- * whose markup github-slugger never sees. No page under website/docs has one;
- * an anchor to such a heading fails the check, it cannot pass for nothing.
+ * Not handled, and on no page under website/docs (compared with github-slugger
+ * over every heading): a link or emphasis in a heading (`## See [x](y)` is
+ * `see-x`, here `see-xy`), so a right anchor to one fails the check and a
+ * wrong one can pass; and indentation, so a fence indented 4 spaces or more
+ * at the top level (indented code in CommonMark) opens a block here, and a
+ * fence in a list or blockquote ends only at its closing line.
  */
 export function headingIds(page) {
   const seen = new Map();
