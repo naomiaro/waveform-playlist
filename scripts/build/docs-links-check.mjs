@@ -11,16 +11,42 @@ const docsDir = join(resolve(dirname(fileURLToPath(import.meta.url)), '../..'), 
 /**
  * The ids Docusaurus gives the headings of a Markdown page, as github-slugger
  * makes them: lower case, code spans and punctuation dropped, each space a `-`
- * (`### A View Built From ui-components` is `a-view-built-from-ui-components`).
+ * (`### A View Built From ui-components` is `a-view-built-from-ui-components`),
+ * nothing trimmed, and `-1`, `-2` … after an id the page already has. Lines in
+ * fenced code are not headings.
  */
 export function headingIds(page) {
-  return [...readFileSync(page, 'utf8').matchAll(/^#{1,6} (.+)$/gm)].map((match) =>
-    match[1]
+  const seen = new Map();
+  const ids = [];
+  let fence = null;
+  for (const line of readFileSync(page, 'utf8').split('\n')) {
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker && (fence === null || marker.startsWith(fence))) {
+      fence = fence === null ? marker : null;
+      continue;
+    }
+    const heading = fence === null ? /^#{1,6} (.+?)\s*#*\s*$/.exec(line) : null;
+    if (!heading) continue;
+    const base = heading[1]
       .toLowerCase()
-      .replace(/[^\p{L}\p{N} _-]/gu, '')
-      .trim()
-      .replace(/ /g, '-')
-  );
+      .replace(/[^\p{L}\p{N}\p{M}\p{Pc} -]/gu, '')
+      .replace(/ /g, '-');
+    let id = base;
+    while (seen.has(id)) {
+      const count = seen.get(base) + 1;
+      seen.set(base, count);
+      id = `${base}-${count}`;
+    }
+    seen.set(id, 0);
+    ids.push(id);
+  }
+  return ids;
+}
+
+/** The page of a docs path: `<path>.md`, `<path>.mdx` or `<path>/index.md`. */
+function pageFile(path) {
+  const candidates = [`${path}.md`, `${path}.mdx`, `${path}/index.md`, `${path}/index.mdx`];
+  return candidates.map((file) => join(docsDir, file)).find((file) => existsSync(file));
 }
 
 /**
@@ -46,10 +72,10 @@ export function docsLinks(srcDir) {
     for (const path of literal) {
       paths.push(path);
       const [page, anchor] = path.split('#');
-      const md = join(docsDir, `${page}.md`);
-      if (!existsSync(md)) problems.push(`${file}: no page website/docs/${page}.md`);
+      const md = pageFile(page);
+      if (!md) problems.push(`${file}: no page for website/docs/${page}`);
       else if (anchor !== undefined && !headingIds(md).includes(anchor)) {
-        problems.push(`${file}: no heading #${anchor} on website/docs/${page}.md`);
+        problems.push(`${file}: no heading #${anchor} on ${md.slice(docsDir.length + 1)}`);
       }
     }
   }

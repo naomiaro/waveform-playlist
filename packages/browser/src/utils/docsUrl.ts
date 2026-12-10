@@ -5,8 +5,8 @@
  *
  * The site is written in at build time (`__DOCS_BASE__`, from
  * `scripts/build/docs-base.mjs` through `tsup.config.ts`; the website defines
- * its own channel's). Code compiled from source without that define (the React
- * examples alias this source) links the stable docs.
+ * its own channel's, the React examples their source's). Code compiled from
+ * source without that define links the stable docs.
  *
  * Each package keeps its own copy of this reader on purpose: it must read the
  * define of the package that prints the message, and packages are versioned

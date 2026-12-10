@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,7 +8,11 @@ import {
   docsBaseFor,
   docsBaseForChannel,
 } from '../../../../scripts/build/docs-base.mjs';
-import { docsLinks, docsUrlWithoutDefine } from '../../../../scripts/build/docs-links-check.mjs';
+import {
+  docsLinks,
+  docsUrlWithoutDefine,
+  headingIds,
+} from '../../../../scripts/build/docs-links-check.mjs';
 import { docsUrl } from '../utils/docsUrl';
 
 const srcDir = join(__dirname, '..');
@@ -33,6 +38,39 @@ describe('docsBaseFor (scripts/build/docs-base.mjs)', () => {
     expect(docsBaseForChannel('stable')).toBe(docsBaseFor('1.0.0'));
     expect(docsBaseForChannel('next')).toBe(docsBaseFor('1.0.0-next.1'));
     expect(() => docsBaseForChannel('beta' as 'next')).toThrow(/stable or next/);
+  });
+});
+
+describe('headingIds (scripts/build/docs-links-check.mjs)', () => {
+  it('gives the ids github-slugger gives, as Docusaurus links them', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'heading-ids-'));
+    try {
+      const page = join(dir, 'page.md');
+      writeFileSync(
+        page,
+        [
+          '# Title',
+          '## Example',
+          '```bash',
+          '# install, a comment in code',
+          '```',
+          '## Example',
+          '### `addTrack()` is not an undo step unless `{ undoable: true }`',
+          '## A View Built From ui-components',
+          '## Example',
+        ].join('\n')
+      );
+      expect(headingIds(page)).toEqual([
+        'title',
+        'example',
+        'example-1',
+        'addtrack-is-not-an-undo-step-unless--undoable-true-',
+        'a-view-built-from-ui-components',
+        'example-2',
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 });
 
