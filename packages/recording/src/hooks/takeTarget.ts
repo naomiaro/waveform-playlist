@@ -1,12 +1,11 @@
 /**
  * The track a take is recorded onto, in the arrangement that owns it (#812):
- * whether a take may start there, and the track with the take added.
+ * whether a take may start there. The track with the take added is core's
+ * `withTake`, shared with dawcore.
  */
 import {
   type ArrangementTrack,
-  type AudioClip,
   type LoadingClip,
-  carveTrackClipRange,
   isLoadingClip,
   trackKind,
 } from '@waveform-playlist/core';
@@ -104,36 +103,4 @@ export function takeNotSaved(trackId: string, refusal: unknown): Error {
     ),
     { cause }
   );
-}
-
-/** The track with a take added, and the clips the carve dropped. */
-export interface TrackWithTake {
-  track: ArrangementTrack;
-  /** For `arrangement.updateTrack(…, { removedClips })`: reported as removed. */
-  removedClips: string[];
-}
-
-/**
- * The track with the take added: the take owns [start, start + duration) and
- * the clips it overlaps are trimmed, removed or split (#579). A clip that is
- * still loading (one an undo brought back during the take) is carved in
- * seconds (#859: clips do not overlap, and the arrangement refuses a track
- * whose clips do). A loading tail the carve dropped (less than a grid unit
- * of its peaks left, #1067) is listed in `removedClips`. The tail of a clip
- * the take splits gets an id that neither the take nor a clip of `tracks`
- * (the arrangement's) holds (#1119).
- */
-export function withTake(
-  track: ArrangementTrack,
-  take: AudioClip,
-  tracks: readonly ArrangementTrack[]
-): TrackWithTake {
-  const takenIds = [take.id, ...tracks.flatMap((t) => t.clips.map((clip) => clip.id))];
-  const carved = carveTrackClipRange(track.clips, take.start, take.start + take.duration, {
-    takenIds,
-  });
-  return {
-    track: { ...track, clips: [...carved.clips, take] },
-    removedClips: carved.dropped.map((clip) => clip.id),
-  };
 }

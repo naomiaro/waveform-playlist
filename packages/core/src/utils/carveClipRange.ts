@@ -37,7 +37,10 @@ export interface CarvedTrackClips {
 export interface CarveOptions {
   /**
    * Clip ids the tail of a split clip must not take, beside the ids of the
-   * clips given (#1119). Clip ids are unique in an arrangement, not only on
+   * clips given (#1119). The tail's id is `<id>-carve-<range end in grid
+   * units>`, followed by `-2`, `-3`, … while one of those ids holds it. A
+   * value that is not an iterable of strings, or a string alone, is a
+   * `TypeError`; `null` is none. Clip ids are unique in an arrangement, not only on
    * a track, so a caller that carves one track of an arrangement passes the
    * ids of every clip the arrangement holds, the clip about to be added
    * included.
@@ -50,9 +53,10 @@ type TailIds = (id: string) => string;
 
 /**
  * The tail ids of one carve: `<id>-carve-<range end in grid units>`, and
- * `-2`, `-3`, … after it while that is taken by a clip given, by `takenIds`
- * or by a tail this carve named already. Head and tail never share an id,
- * and the arrangement refuses a clip id held twice (#1119).
+ * `-2`, `-3`, … after it while a clip given or `takenIds` holds that id.
+ * Head and tail never share an id, and the arrangement refuses a clip id
+ * held twice (#1119). A carve of a track without overlapping clips splits
+ * one clip at most, so it names one tail at most.
  */
 function tailIds(
   clips: readonly (AudioClip | LoadingClip)[],
@@ -65,16 +69,21 @@ function tailIds(
     const base = `${id}-carve-${rangeEndUnits}`;
     let free = base;
     for (let count = 2; taken.has(free); count++) free = `${base}-${count}`;
-    taken.add(free);
     return free;
   };
 }
 
-/** `options.takenIds`, checked: an iterable of strings, or nothing. */
+/**
+ * `options.takenIds`, checked: an iterable of strings, or nothing. A string
+ * alone is refused: it is iterable, and its characters would be read as ids.
+ */
 function takenIdsOf(options: CarveOptions | undefined): string[] {
   const given: unknown = options?.takenIds;
   if (given == null) return [];
-  if (typeof (given as Iterable<unknown>)[Symbol.iterator] !== 'function') {
+  if (
+    typeof given === 'string' ||
+    typeof (given as Iterable<unknown>)[Symbol.iterator] !== 'function'
+  ) {
     throw new TypeError(
       `[waveform-playlist] carve: takenIds must be an iterable of clip ids, got ${shownValue(given)}`
     );
@@ -102,7 +111,7 @@ function takenIdsOf(options: CarveOptions | undefined): string[] {
  * - A clip containing the whole range splits into head + tail; the tail is a
  *   new clip sharing the same audioBuffer, with the id
  *   `<original>-carve-<rangeEnd in grid units>`, or that id followed by `-2`,
- *   `-3`, … when a clip given or `options.takenIds` holds it (#1119).
+ *   `-3`, … while a clip given or `options.takenIds` holds it (#1119).
  *
  * Clips whose `start` changes lose their `startTick`: a carve in seconds
  * cannot recompute ticks, and the engine gives a clip without a `startTick`

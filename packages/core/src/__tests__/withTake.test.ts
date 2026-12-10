@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { clipTimeUnits, createClipFromSeconds, createTrack } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
-import { withTake } from '../hooks/takeTarget';
+import { clipTimeUnits } from '../clipTime';
+import { createClipFromSeconds, createTrack } from '../types/clip';
+import type { ArrangementTrack, AudioClip, LoadingClip } from '../types/clip';
+import { withTake } from '../utils/withTake';
 
 const RATE = 48000;
 

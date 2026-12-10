@@ -7,13 +7,14 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useRecordingWithTakeEnded } from './useRecording';
 import { useMicrophoneAccess } from './useMicrophoneAccess';
 import { useMicrophoneLevel } from './useMicrophoneLevel';
-import { takeNotSaved, takeRefusal, withTake } from './takeTarget';
+import { takeNotSaved, takeRefusal } from './takeTarget';
 import type { MicrophoneDevice } from '../types';
 import {
   type AudioClip,
   type MeterSource,
   type RecordingProgressSource,
   resolveRecordingOffsetSamples,
+  withTake,
 } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {

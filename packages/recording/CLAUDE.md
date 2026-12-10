@@ -119,7 +119,7 @@ const normalized = gainToNormalized(rawPeak);
 - one of unknown length that starts before the take is kept (its arrival is cut where the next clip starts, at the latest the take);
 - one that starts under the take is removed when the next clip (counted before and after the carve, so also one wholly under the take) starts at or before the take's end, and otherwise starts at the take's end with its offset advanced. Moved there blindly it would land on a clip starting at the take's end, and the take would be refused.
 
-The tail of a clip the take splits gets an id no clip of the arrangement holds: both consumers pass every clip id of the arrangement and the take's own as the carve's `takenIds` (React's `withTake` takes the arrangement's tracks for it), since the arrangement refuses a clip id held twice, on one track or two (#1119).
+Both consumers add the take with core's `withTake(track, take, arrangement.getTracks())`, which carves and appends the take: the tail of a clip the take splits gets an id no clip of the arrangement holds (the carve's `takenIds`: every clip id of the arrangement and the take's), since the arrangement refuses a clip id held twice, on one track or two (#1119).
 
 Clips on a track do not overlap, and the arrangement refuses a track whose clips do: dawcore reports a refused take as `daw-recording-error` (`Recording completed but the take could not be saved on track …`), React through `takeNotSaved` in `error`.
 

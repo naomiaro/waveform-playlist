@@ -7,7 +7,7 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachDecodeContext, createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
-import { isLoadingClip } from '@waveform-playlist/core';
+import { clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import {
   fakeBuffer,
@@ -30,6 +30,8 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => {
 });
 
 const { useIntegratedRecording } = await import('../hooks/useIntegratedRecording');
+type IntegratedRecordingOptions =
+  import('../hooks/useIntegratedRecording').IntegratedRecordingOptions;
 
 const RATE = 48000;
 
@@ -60,9 +62,13 @@ function arrangementOf(tracks: ArrangementTrack[], loadSource?: LoadSource): Arr
   return arrangement;
 }
 
-async function mount(arrangement: Arrangement, selected: string | null = 'track-1') {
+async function mount(
+  arrangement: Arrangement,
+  selected: string | null = 'track-1',
+  options: IntegratedRecordingOptions = {}
+) {
   const rendered = renderHook(
-    ({ id }: { id: string | null }) => useIntegratedRecording(arrangement, id),
+    ({ id }: { id: string | null }) => useIntegratedRecording(arrangement, id, options),
     { initialProps: { id: selected } }
   );
   await act(async () => {
@@ -173,6 +179,20 @@ describe('a take is an edit of the arrangement (#812)', () => {
     expect(changes).toEqual([
       { type: 'update', removedClips: [{ trackId: 'track-1', clipId: 'L', cause: 'requested' }] },
     ]);
+  });
+
+  it('the tail of a clip the take splits takes no id another track holds, and the take is saved (#1119)', async () => {
+    const split = loadedClip('S', 0, 4096);
+    const tailId = `S-carve-${clipTimeUnits(2048 / RATE)}`;
+    const holder = loadedClip(tailId, 0, 1024);
+    const arrangement = arrangementOf([track('track-1', [split]), track('track-2', [holder])]);
+    // The take starts at 1024 samples, inside S: S keeps a head and a tail.
+    const rendered = await mount(arrangement, 'track-1', { currentTime: 1024 / RATE });
+    expect(await recordTake(rendered)).toBe(true);
+    expect(rendered.result.current.error).toBeNull();
+    const ids = clipsOf(arrangement, 'track-1').map((c) => c.id);
+    expect(ids).toEqual(['S', `${tailId}-2`, expect.any(String)]);
+    expect(clipsOf(arrangement, 'track-2').map((c) => c.id)).toEqual([tailId]);
   });
 
   it('a take on a track the app added to an empty arrangement lands on it, and undo removes the take and not the track', async () => {

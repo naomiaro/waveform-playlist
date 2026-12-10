@@ -4,11 +4,7 @@
  */
 
 import type { PeakData } from '@waveform-playlist/core';
-import {
-  carveTrackClipRange,
-  clipSourceSamples,
-  createClipFromSeconds,
-} from '@waveform-playlist/core';
+import { clipSourceSamples, createClipFromSeconds, withTake } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
 import type {
@@ -105,25 +101,15 @@ export function addRecordedClip(
       // seconds (#859: clips do not overlap, and the arrangement refuses a
       // track whose clips do). A loading tail the carve dropped (less than
       // a grid unit of its peaks left) is reported with the change (#1067).
+      // The tail of a split clip gets an id no clip of the arrangement holds
+      // (#1119). Core's `withTake`, which React's recording hook calls too.
       // A track removed meanwhile changes nothing, as before.
       try {
         const tracks = host._arrangement.getTracks();
         const current = tracks.find((t) => t.id === trackId);
         if (current) {
-          // A split clip's tail takes an id no clip of the arrangement holds (#1119).
-          const takenIds = [clip.id, ...tracks.flatMap((t) => t.clips.map((c) => c.id))];
-          const carved = carveTrackClipRange(
-            current.clips,
-            clip.start,
-            clip.start + clip.duration,
-            { takenIds }
-          );
-          const removedClips = carved.dropped.map((c) => c.id);
-          host._arrangement.updateTrack(
-            trackId,
-            { ...current, clips: [...carved.clips, clip] },
-            { removedClips }
-          );
+          const { track, removedClips } = withTake(current, clip, tracks);
+          host._arrangement.updateTrack(trackId, track, { removedClips });
           // The arrangement lists them as requested; the take reports them
           // itself, with what happened (#1067, maintainer's ruling 5).
           if (host.isConnected) {

@@ -1124,6 +1124,38 @@ const bpm = Number(input.value);
 if (isValidTempo(bpm)) engine.setTempo(bpm);
 ```
 
+## `arrangement.updateTrack` refuses a `removedClips` id that another track holds
+
+**Packages:** `@waveform-playlist/engine`.
+
+`arrangement.updateTrack(trackId, track, { removedClips })` lists the ids in `removedClips` in the change as clips the update removed. It used to refuse an id only when the updated track still held it: an id that another track holds was accepted, and the change then listed that track's live clip as removed (`<daw-editor>` reported it with `daw-clip-error`). It now throws an `Error` for an id that any track still holds (`[waveform-playlist] updateTrack: removedClips names clip "…", which track "…" still holds`), before anything changes, in every form of the call, also one that changes nothing: a function given a track id that no track has, and a function that returns the track it was given. Neither editor's own takes pass such an id: core's `withTake`, which both use, gives a split clip's tail an id no clip holds.
+
+**Find:**
+
+```bash
+grep -rn removedClips src
+```
+
+It also finds reads of a change's `removedClips` (`arrangement.subscribe`), which this entry does not change.
+
+**Replace with:** leave out the ids that another track holds, which this update does not remove:
+
+```ts
+// Before
+arrangement.updateTrack('a', nextTrack, { removedClips: ids });
+
+// After
+const elsewhere = new Set(
+  arrangement
+    .getTracks()
+    .filter((t) => t.id !== 'a')
+    .flatMap((t) => t.clips.map((c) => c.id))
+);
+arrangement.updateTrack('a', nextTrack, {
+  removedClips: ids.filter((id) => !elsewhere.has(id)),
+});
+```
+
 ## The annotation store refuses a time below 0 or at 2^22 seconds and past
 
 **Packages:** `@waveform-playlist/core` (`createAnnotationStore`, `updateAnnotationsIfValid`, `annotationEntryProblem`, `AnnotationProblem`), and so the `annotationStore` of both providers.
@@ -6399,7 +6431,7 @@ A track whose clips overlap is refused like the tracks above: `createArrangement
 
 Clips that touch (one ends at the time where the next starts, compared on the clip-time grid) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
 
-Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
+Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept, followed by `-2`, `-3`, … when a clip of the arrangement already holds that id).
 
 Clips that touch in seconds touch in samples wherever a sample count is derived (`clipTimelineSamples`, `clipSourceSamples`: each end is rounded from its own time). Before, a duration was rounded by itself, and about one boundary in eight between back-to-back clips overlapped by one sample.
 

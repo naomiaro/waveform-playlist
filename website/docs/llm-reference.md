@@ -976,9 +976,19 @@ waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
 // A tail id is `<id>-carve-<range end in grid units>`, then `-2`, `-3`, … while a clip given or
 // options.takenIds holds it. Clip ids are unique in the arrangement: pass every clip id it holds,
 // and the id of the clip about to be added (#1119).
-interface CarveOptions { takenIds?: Iterable<string> }   // anything else: TypeError
+interface CarveOptions { takenIds?: Iterable<string> }   // null: none; a string alone or anything else
+                                                         // that is not an iterable of strings: TypeError
 interface CarvedTrackClips { clips: (AudioClip | LoadingClip)[]; dropped: LoadingClip[] }
 carveTrackClipRange(clips, rangeStart, rangeEnd, options?: CarveOptions): CarvedTrackClips;
+// The same over loaded clips only, returning the clip list.
+carveClipRange(clips: readonly AudioClip[], rangeStart, rangeEnd, options?: CarveOptions): AudioClip[];
+
+// A take added to the track it was recorded onto, as both editors do it: the carve of [take.start,
+// take.start + take.duration) with every clip id of `tracks` and the take's own as takenIds, the take
+// appended last. Pass the arrangement's getTracks(); hand the result to
+// arrangement.updateTrack(track.id, result.track, { removedClips: result.removedClips }).
+interface TrackWithTake { track: ArrangementTrack; removedClips: string[] }
+withTake(track: ArrangementTrack, take: AudioClip, tracks: readonly ArrangementTrack[]): TrackWithTake;
 // Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
 
 // AudioClip.src?: ClipSource            // The source the clip was loaded from. createClipFromSeconds
@@ -2413,8 +2423,8 @@ interface ArrangementUpdateTrackOptions {
   removedClips?: readonly string[]; // Ids of clips the update removed that the change lists in removedClips, with the track's id and
   // cause 'requested' (#1067): the `dropped` of carveTrackClipRange. Before anything changes, a list that is
   // not of strings throws a `TypeError` and an id listed twice an `Error`, in every form of the call;
-  // an id the new track still holds throws an `Error` in every form but one, a function given an id
-  // no track has (no track, so nothing holds it).
+  // an id that a track still holds (the new track or any other) throws an `Error` in every form, also
+  // in a call that changes nothing.
 }
 
 interface RemoveTrackOptions {
@@ -2857,8 +2867,8 @@ function useIntegratedRecording(
   options?: IntegratedRecordingOptions
 ): UseIntegratedRecordingReturn;
 // Reads the arrangement when a take starts and ends; keeps no copy. The take is added with
-// one arrangement.updateTrack() (take + punch-in carve): one undo step. A loading tail the carve dropped
-// is listed in that change's removedClips, with cause 'requested' (#1067).
+// one arrangement.updateTrack() (take + punch-in carve, core's withTake): one undo step. A loading tail
+// the carve dropped is listed in that change's removedClips, with cause 'requested' (#1067).
 
 interface IntegratedRecordingOptions {
   /** Current playback/cursor position in seconds. Punch-in semantics: the

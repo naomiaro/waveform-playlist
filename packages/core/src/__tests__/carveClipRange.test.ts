@@ -157,9 +157,18 @@ describe('carveClipRange: a tail id that is free (#1119)', () => {
     expect(result[1].id).toBe(`${tail}-2`);
   });
 
+  it('null or undefined takenIds is none', () => {
+    const container = makeClip({ id: 'c', start: 0, duration: 3 });
+    for (const takenIds of [null, undefined]) {
+      expect(carveClipRange([container], 1, 2, { takenIds } as never)[1].id).toBe(tail);
+    }
+  });
+
   it('refuses takenIds that is not an iterable of strings', () => {
     const container = makeClip({ id: 'c', start: 0, duration: 3 });
     expect(() => carveClipRange([container], 1, 2, { takenIds: 5 as never })).toThrow(TypeError);
+    // A string is iterable, but its characters are not the ids meant.
+    expect(() => carveClipRange([container], 1, 2, { takenIds: tail as never })).toThrow(TypeError);
     expect(() => carveClipRange([container], 1, 2, { takenIds: [5] as never })).toThrow(TypeError);
   });
 });

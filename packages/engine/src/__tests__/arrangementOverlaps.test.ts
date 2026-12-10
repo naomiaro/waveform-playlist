@@ -653,9 +653,36 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
         '[waveform-playlist] updateTrack: removedClips names clip "L", which track "A" still holds'
       )
     );
-    // An id no track has: there is no track to hold it, so nothing throws.
-    expect(() => arrangement.updateTrack('Z', (t) => t, { removedClips: ['L'] })).not.toThrow();
+    // A function given an id no track has changes nothing, and is refused
+    // all the same while a track holds the id (#1119).
+    expect(() => arrangement.updateTrack('Z', (t) => t, { removedClips: ['L'] })).toThrow(
+      new Error(
+        '[waveform-playlist] updateTrack: removedClips names clip "L", which track "A" still holds'
+      )
+    );
+    expect(() => arrangement.updateTrack('Z', (t) => t, { removedClips: ['gone'] })).not.toThrow();
     expect(changes).toEqual([]);
+  });
+
+  it('an id ANOTHER track still holds is refused in every form, and nothing changes (#1119)', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()]), track('B', [])]);
+    const before = arrangement.getTracks();
+    const refusal = new Error(
+      '[waveform-playlist] updateTrack: removedClips names clip "L", which track "A" still holds'
+    );
+    const options = { removedClips: ['L'] };
+    expect(() => arrangement.updateTrack('B', (t) => ({ ...t, name: 'b' }), options)).toThrow(
+      refusal
+    );
+    expect(() =>
+      arrangement.updateTrack('B', { ...arrangement.getTracks()[1], name: 'b' }, options)
+    ).toThrow(refusal);
+    expect(() => arrangement.updateTrack('B', (t) => t, options)).toThrow(refusal);
+    expect(() =>
+      arrangement.updateTrack('Z', { ...arrangement.getTracks()[1], id: 'Z' }, options)
+    ).toThrow(refusal);
+    expect(arrangement.getTracks()).toBe(before);
+    expect(arrangement.canUndo).toBe(false);
   });
 
   it('a subscriber cannot change an entry for the next subscriber', async () => {
@@ -696,7 +723,7 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
     const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
     const changes: unknown[] = [];
     arrangement.subscribe((change) => changes.push(change));
-    arrangement.updateTrack('Z', (t) => ({ ...t, clips: [] }), { removedClips: ['L'] });
+    arrangement.updateTrack('Z', (t) => ({ ...t, clips: [] }), { removedClips: ['X'] });
     arrangement.updateTrack('A', (t) => t, { removedClips: ['X'] });
     expect(changes).toEqual([]);
   });

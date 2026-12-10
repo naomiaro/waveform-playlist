@@ -77,9 +77,9 @@ export interface ArrangementUpdateTrackOptions {
    * removed clip can. Each id is listed with this track's id and
    * `cause: 'requested'`. Before anything changes, a list that is not of
    * strings throws a `TypeError` and an id listed twice an `Error`, in every
-   * form of the call; an id the new track still holds throws an `Error` in
-   * every form but one, a function given an id no track has (no track, so
-   * nothing holds it). An update that changes nothing lists nothing.
+   * form of the call; an id that a track still holds, the new track or any
+   * other (#1119), throws an `Error`, also in a call that changes nothing.
+   * An update that changes nothing lists nothing.
    */
   removedClips?: readonly string[];
 }

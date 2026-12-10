@@ -709,12 +709,16 @@ export class ArrangementImpl implements Arrangement {
     assertRemovedClipIdList(removedIds);
     const current = this._tracks.find((t) => t.id === trackId);
     const byFunction = typeof next === 'function';
-    if (byFunction && !current) return;
+    // A call that changes nothing (a function given an id no track has, or
+    // one that returns the track it was given) still refuses an id a track
+    // holds (#1119): the rule does not depend on the form of the call.
+    if (byFunction && !current) {
+      assertRequestedRemovalsGone(this._tracks, removedIds);
+      return;
+    }
     const track = byFunction ? next(current as ArrangementTrack) : next;
-    // A function that returns the track it was given changes nothing, but an
-    // id that track holds is refused all the same.
     if (byFunction && track === current) {
-      assertRequestedRemovalsGone(current, removedIds);
+      assertRequestedRemovalsGone(this._tracks, removedIds);
       return;
     }
 
@@ -722,7 +726,10 @@ export class ArrangementImpl implements Arrangement {
     assertUniqueClipIds(track);
     assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
-    assertRequestedRemovalsGone(track, removedIds);
+    assertRequestedRemovalsGone(
+      [track, ...this._tracks.filter((t) => t.id !== trackId)],
+      removedIds
+    );
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
     }
