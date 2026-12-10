@@ -5,6 +5,7 @@ import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import type {PrismTheme} from 'prism-react-renderer';
 import remarkNextInstallTag from './src/remark/nextInstallTag';
+import { docsBaseForChannel } from '../scripts/build/docs-base.mjs';
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
@@ -298,6 +299,14 @@ const config: Config = {
             // (nested calc() + var() fallbacks that the browser handles fine)
             ignoreWarnings: [
               { message: /postcss-calc/ },
+            ],
+            // The docs site that runtime messages of the source-aliased packages
+            // link (their docsUrl.ts): this build's own channel, as a package's
+            // build links the channel of its version (scripts/build/docs-base.mjs).
+            plugins: [
+              new utils.currentBundler.instance.DefinePlugin({
+                __DOCS_BASE__: JSON.stringify(docsBaseForChannel(docsChannel)),
+              }),
             ],
             module: {
               rules: [

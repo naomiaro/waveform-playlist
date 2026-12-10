@@ -12,7 +12,7 @@ import {
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { warnOnce } from './partWarnings';
-import { browserDocsUrl } from '../utils/browserDocsUrl';
+import { docsUrl } from '../utils/docsUrl';
 import { installCommand } from '../utils/installCommand';
 
 export interface AnnotationListProps {
@@ -124,7 +124,7 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
             'install @waveform-playlist/annotations (' +
             installCommand('@waveform-playlist/annotations') +
             ') and render <AnnotationProvider> above it. ' +
-            `See: ${browserDocsUrl('guides/annotations')}`
+            `See: ${docsUrl('react/guides/annotations')}`
         );
       }
     } catch {

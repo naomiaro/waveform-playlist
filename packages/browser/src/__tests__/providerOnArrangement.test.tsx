@@ -50,7 +50,7 @@ import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { useClipSplitting } from '../hooks/useClipSplitting';
 import { ExportWavButton } from '../components/ExportControls';
 import { Waveform } from '../components/Waveform';
-import { browserDocsUrl } from '../utils/browserDocsUrl';
+import { docsBaseDefine } from '../../../../scripts/build/docs-base.mjs';
 import { WebAudioProvider } from '../WebAudioProvider';
 import { renderWithArrangement, testArrangement } from './helpers/arrangementProvider';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
@@ -512,7 +512,9 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
       expect(text).toContain('`arrangement`');
       expect(text).toContain('useCreateArrangement');
       expect(text).toContain('`tracks` and `onTracksChange`');
-      expect(text).toContain(browserDocsUrl('upgrading'));
+      expect(text).toContain(
+        `${JSON.parse(docsBaseDefine('browser').__DOCS_BASE__)}/docs/react/upgrading`
+      );
     }
     // A real arrangement is untouched.
     caught = undefined;

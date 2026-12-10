@@ -37,6 +37,7 @@ import { CanvasRegistry, type ViewCanvases } from './canvasRegistry';
 declare const process: { env: { NODE_ENV?: string } };
 import { createAudioKeyOf, spectrogramAudio, channelData } from './audioRegistration';
 import { useStableByContent } from './useStableByContent';
+import { docsUrl } from './docsUrl';
 import { spectrogramMenuItems } from './components';
 import { SpectrogramSettingsModal } from './components';
 import {
@@ -688,7 +689,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         try {
           if (process.env.NODE_ENV !== 'production') {
             console.warn(
-              `[waveform-playlist] Spectrogram canvas "${reg.canvasId}" was registered by a second canvas while the first is registered: two views draw this clip with the same canvas ids, and one of them stays blank. A view built from ui-components gives SpectrogramChannel getters that return its view number when a canvas registers: https://naomiaro.github.io/waveform-playlist/docs/react/guides/composing-the-view#a-view-built-from-ui-components`
+              `[waveform-playlist] Spectrogram canvas "${reg.canvasId}" was registered by a second canvas while the first is registered: two views draw this clip with the same canvas ids, and one of them stays blank. A view built from ui-components gives SpectrogramChannel getters that return its view number when a canvas registers: ${docsUrl('react/guides/composing-the-view#a-view-built-from-ui-components')}`
             );
           }
         } catch {

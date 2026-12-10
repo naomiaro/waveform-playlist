@@ -11,7 +11,7 @@
  */
 import { useEffect, useRef } from 'react';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { browserDocsUrl } from '../utils/browserDocsUrl';
+import { docsUrl } from '../utils/docsUrl';
 
 const arrangementKeys = new WeakMap<Arrangement, number>();
 let lastArrangementKey = 0;
@@ -20,7 +20,7 @@ const MISSING_ARRANGEMENT_ERROR =
   '[waveform-playlist] WebAudioProvider needs an `arrangement` prop: an ' +
   'arrangement made with `useCreateArrangement`, which owns the tracks. The `tracks` and ' +
   '`onTracksChange` props were removed. See ' +
-  browserDocsUrl('upgrading');
+  docsUrl('react/upgrading');
 
 /**
  * The arrangement's own number: the same for the same object, new for another
