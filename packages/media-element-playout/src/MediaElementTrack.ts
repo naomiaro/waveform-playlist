@@ -1,5 +1,31 @@
-import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
-import { scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
+import type { ClipFadeSchedule, WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
+import { scheduleClipFades, scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
+
+/** A fade of `duration` media seconds, on a clock along which the media moves `rate` times as fast. */
+function fadeAtRate(fade: FadeConfig | undefined, rate: number): FadeConfig | undefined {
+  return fade && { ...fade, duration: fade.duration / rate };
+}
+
+/**
+ * The gain core's clip envelope has at `elapsed`: the value it starts at
+ * when scheduled from there. Read from a param that only records, so the
+ * value comes from the same code that schedules the envelope.
+ */
+function envelopeGainAt(schedule: Omit<ClipFadeSchedule, 'startTime' | 'now'>): number {
+  let value: number | undefined;
+  const first = (v: number) => {
+    if (value === undefined) value = v;
+  };
+  const recorder = {
+    setValueAtTime: (v: number) => first(v),
+    setValueCurveAtTime: (values: ArrayLike<number>) => first(values[0]),
+    linearRampToValueAtTime: () => {},
+    exponentialRampToValueAtTime: () => {},
+    cancelScheduledValues: () => {},
+  };
+  scheduleClipFades(recorder as unknown as AudioParam, { ...schedule, startTime: 0 });
+  return value ?? schedule.gain;
+}
 
 /**
  * Extended HTMLAudioElement with vendor-prefixed preservesPitch properties.
@@ -39,9 +65,9 @@ export interface MediaElementTrackOptions {
    * via the Web Audio GainNode instead.
    */
   audioContext?: AudioContext;
-  /** Fade in configuration (requires audioContext) */
+  /** Fade in configuration (requires audioContext); its duration is seconds of the media, at any playback rate */
   fadeIn?: FadeConfig;
-  /** Fade out configuration (requires audioContext) */
+  /** Fade out configuration (requires audioContext); its duration is seconds of the media, at any playback rate */
   fadeOut?: FadeConfig;
 }
 
@@ -115,6 +141,10 @@ export class MediaElementTrack {
   private _volumeGain: GainNode | null = null;
   private _fadeIn: FadeConfig | undefined;
   private _fadeOut: FadeConfig | undefined;
+  // Whether an envelope from a play is on the fade gain (from the play's
+  // start until a pause, stop, load, end or dispose): a rate change then
+  // schedules it again for the new rate.
+  private _fadesScheduled = false;
 
   constructor(options: MediaElementTrackOptions) {
     this._peaks = options.peaks ?? null;
@@ -226,28 +256,57 @@ export class MediaElementTrack {
   /**
    * Schedule the fades on the fade GainNode, with core's clip envelope (the
    * one every player and export uses): the media is one clip of gain 1,
-   * started `offset` seconds in. Called at the start of each play().
+   * started `offset` seconds in. Called at the start of each play(), and
+   * again from the media's position when the rate changes while they run.
+   *
+   * A fade's duration is media seconds: it covers the part of the media that
+   * `<WaveformFades />` draws, at any rate. The envelope runs on the
+   * AudioContext's clock, along which the media moves `playbackRate` seconds
+   * per second, so its media times are divided by the rate. At a rate of 0
+   * or below the media does not move forward: the gain holds the envelope's
+   * value at the position.
    */
   private _scheduleFades(offset: number): void {
     if (!this._fadeGain || !this._audioContext) return;
+    this._fadesScheduled = true;
 
     // A length that is not known (0 here: no metadata yet and no peaks) is,
     // like a stream's, no end to place a fade-out against: the fade-in plays.
     const length = this.duration || Infinity;
+    const param = this._fadeGain.gain;
+    const now = this._audioContext.currentTime;
+    // Media that is at its end is played from the start again by the
+    // browser (the HTML `play()` steps; run by hand on an `<audio>` element
+    // in Chromium 158), so its envelope is that of a play from the start; as
+    // a clip already over it would be silent throughout.
+    const elapsed = offset < length ? offset : 0;
+    const rate = this._playbackRate;
+
+    if (!(rate > 0)) {
+      param.cancelScheduledValues(0);
+      param.setValueAtTime(
+        envelopeGainAt({
+          clipDuration: length,
+          gain: 1,
+          elapsed,
+          fadeIn: this._fadeIn,
+          fadeOut: this._fadeOut,
+        }),
+        now
+      );
+      return;
+    }
+
     scheduleLiveClipFades(
-      this._fadeGain.gain,
+      param,
       this._audioContext,
       {
-        startTime: this._audioContext.currentTime,
-        clipDuration: length,
+        startTime: now,
+        clipDuration: length / rate,
         gain: 1,
-        // Media that is at its end is played from the start again by the
-        // browser (the HTML `play()` steps; run by hand on an `<audio>`
-        // element in Chromium 158), so its envelope is that of a play from
-        // the start; as a clip already over it would be silent throughout.
-        elapsed: offset < length ? offset : 0,
-        fadeIn: this._fadeIn,
-        fadeOut: this._fadeOut,
+        elapsed: elapsed / rate,
+        fadeIn: fadeAtRate(this._fadeIn, rate),
+        fadeOut: fadeAtRate(this._fadeOut, rate),
       },
       'media element track "' + this._name + '"'
     );
@@ -257,6 +316,7 @@ export class MediaElementTrack {
    * Cancel any scheduled fade automation.
    */
   private _cancelFades(): void {
+    this._fadesScheduled = false;
     if (this._fadeGain) {
       this._fadeGain.gain.cancelScheduledValues(0);
       this._fadeGain.gain.value = 1;
@@ -396,10 +456,15 @@ export class MediaElementTrack {
    * Set the playback rate. The audio element decides which rates it plays
    * (`HTMLMediaElement.playbackRate`; pitch is preserved unless
    * `preservesPitch` is false): a rate it refuses keeps the rate it plays at,
-   * with a warning.
+   * with a warning. While playing, the fades are scheduled again from the
+   * media's position, so they stay on the part of the media they cover.
    */
   setPlaybackRate(rate: number): void {
+    const before = this._playbackRate;
     this.applyPlaybackRate(rate);
+    if (this._fadesScheduled && this._playbackRate !== before) {
+      this._scheduleFades(this.audioElement.currentTime);
+    }
   }
 
   /**

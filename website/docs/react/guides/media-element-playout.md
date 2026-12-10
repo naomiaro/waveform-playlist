@@ -175,7 +175,7 @@ const track = useMemo(
 </MediaElementProvider>;
 ```
 
-`<WaveformFades />` inside `<WaveformTracks>` draws the curves over the waveform; the fades themselves need `audioContext`. The fade-out ends at the end of the media; a play that starts inside a fade continues it, and fades that together are longer than the media are shortened in proportion. Media with no known end (a stream, or a file with no waveform data whose length has not loaded yet) gets its fade-in and no fade-out. Fade types: `'linear'`, `'logarithmic'`, `'exponential'`, `'sCurve'`. See the [Fades example](/examples/fades) for a comparison of all four curves.
+`<WaveformFades />` inside `<WaveformTracks>` draws the curves over the waveform; the fades themselves need `audioContext`. The fade-out ends at the end of the media; a play that starts inside a fade continues it, and fades that together are longer than the media are shortened in proportion. Media with no known end (a stream, or a file with no waveform data whose length has not loaded yet) gets its fade-in and no fade-out. A fade's `duration` is seconds of the media, so at any `playbackRate` it covers the part of the waveform `<WaveformFades />` draws: at a rate of 2 a 1.5 s fade is heard for 0.75 s, and a rate changed during playback keeps the fades on the same part of the media. Fade types: `'linear'`, `'logarithmic'`, `'exponential'`, `'sCurve'`. See the [Fades example](/examples/fades) for a comparison of all four curves.
 
 ### Tone.js Effects
 
