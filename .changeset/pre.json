@@ -52,6 +52,7 @@
     "core-number-rules-transport",
     "core-number-rules-ui-components",
     "core-number-rules-webaudio-peaks",
+    "docs-links-follow-channel",
     "drawn-sizes-annotations",
     "drawn-sizes-browser",
     "drawn-sizes-core",
