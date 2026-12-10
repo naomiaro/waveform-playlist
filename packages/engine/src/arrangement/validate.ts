@@ -87,18 +87,25 @@ export function assertRemovedClipIdList(removedClips: readonly string[]): void {
   }
 }
 
-/** The clips an `updateTrack` names as removed are gone from the new track. */
+/**
+ * The clips an `updateTrack` names as removed are held by none of `tracks`:
+ * the new track and every other track (#1119). A change that listed a clip
+ * another track still holds would report a live clip as removed.
+ */
 export function assertRequestedRemovalsGone(
-  track: ArrangementTrack,
+  tracks: readonly ArrangementTrack[],
   removedClips: readonly string[]
 ): void {
-  const held = new Set(track.clips.map((clip) => clip.id));
-  const kept = removedClips.find((id) => held.has(id));
-  if (kept !== undefined) {
-    throw new Error(
-      `[waveform-playlist] updateTrack: removedClips names clip "${kept}", which track ` +
-        `"${track.id}" still holds`
-    );
+  if (removedClips.length === 0) return;
+  const removed = new Set(removedClips);
+  for (const track of tracks) {
+    const kept = track.clips.find((clip) => removed.has(clip.id));
+    if (kept) {
+      throw new Error(
+        `[waveform-playlist] updateTrack: removedClips names clip "${kept.id}", which track ` +
+          `"${track.id}" still holds`
+      );
+    }
   }
 }
 

@@ -158,21 +158,96 @@ describe('addRecordedClip', () => {
   });
 
   it('a take the arrangement refuses reports no dropped tail, only the recording error (#1067)', async () => {
-    // The track already holds a clip with the id the dropped tail gets
-    // (an app can build one), so the carve drops the tail and the
-    // arrangement refuses the track that still holds that id.
+    // The carve drops the tail, and another track already holds the id the
+    // take gets (core's ids are Date.now() and Math.random(), pinned here):
+    // the arrangement refuses the update, so the take is lost and no tail is
+    // reported.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1);
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const takeId = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1 }).id;
+    const holder = {
+      ...createClipFromSeconds({ start: 0, duration: 1, offset: 0, sourceDuration: 1, gain: 1 }),
+      id: takeId,
+    };
+    const host = makeHost({
+      _arrangement: createArrangement({
+        tracks: [
+          { ...createTrack({ name: 't1', clips: [] }), id: 't1', clips: [droppedTailClip()] },
+          { ...createTrack({ name: 't2', clips: [] }), id: 't2', clips: [holder] },
+        ],
+      }),
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // The take's id is made here, synchronously.
+      addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    } finally {
+      now.mockRestore();
+      random.mockRestore();
+    }
+    await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    const events = vi.mocked(host.dispatchEvent).mock.calls.map(([event]) => event as CustomEvent);
+    expect(events.map((event) => event.type)).toEqual(['daw-recording-error']);
+    expect(String(events[0].detail.error.cause.message)).toContain(`"${takeId}"`);
+    expect(trackOf(host).clips).toEqual([droppedTailClip()]);
+  });
+
+  it('a dropped tail whose id a clip of the track holds takes a free one, and the take is kept (#1119)', async () => {
     const takenId = `L-carve-${clipTimeUnits(2)}`;
     const other = {
       ...createClipFromSeconds({ start: 10, duration: 1, offset: 0, sourceDuration: 1, gain: 1 }),
       id: takenId,
     };
     const host = makeHost({ _arrangement: arrangementWith([droppedTailClip(), other]) });
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const changes: unknown[] = [];
+    host._arrangement.subscribe((change) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
-    await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+
+    expect(changes).toEqual([
+      {
+        type: 'update',
+        removedClips: [{ trackId: 't1', clipId: `${takenId}-2`, cause: 'requested' }],
+      },
+    ]);
+    expect(trackOf(host).clips.map((c) => c.id)).toEqual(['L', takenId, expect.any(String)]);
     const types = vi.mocked(host.dispatchEvent).mock.calls.map(([event]) => event.type);
-    expect(types).toEqual(['daw-recording-error']);
+    expect(types).not.toContain('daw-recording-error');
+  });
+
+  it('a kept tail whose id another track holds takes a free one, and the take is kept (#1119)', async () => {
+    const whole = createClipFromSeconds({
+      start: 0,
+      duration: 3,
+      offset: 0,
+      sourceDuration: 3,
+      gain: 1,
+    });
+    const tailId = `${whole.id}-carve-${clipTimeUnits(2)}`;
+    const holder = {
+      ...createClipFromSeconds({ start: 0, duration: 1, offset: 0, sourceDuration: 1, gain: 1 }),
+      id: tailId,
+    };
+    const host = makeHost({
+      _arrangement: createArrangement({
+        tracks: [
+          { ...createTrack({ name: 't1', clips: [] }), id: 't1', clips: [whole] },
+          { ...createTrack({ name: 't2', clips: [] }), id: 't2', clips: [holder] },
+        ],
+      }),
+    });
+    const changes: unknown[] = [];
+    host._arrangement.subscribe((change) => changes.push(change));
+    addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+
+    expect(trackOf(host).clips.map((c) => c.id)).toEqual([
+      whole.id,
+      `${tailId}-2`,
+      expect.any(String),
+    ]);
+    expect(trackOf(host, 't2').clips.map((c) => c.id)).toEqual([tailId]);
   });
 
   it('a disconnected editor reports no dropped tail', async () => {

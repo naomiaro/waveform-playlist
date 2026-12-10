@@ -134,3 +134,41 @@ describe('carveClipRange', () => {
     expect(carveClipRange([trimmed], 1, 2)[0].src).toBe('b.mp3');
   });
 });
+
+describe('carveClipRange: a tail id that is free (#1119)', () => {
+  const tail = `c-carve-${clipTimeUnits(2)}`;
+
+  it('takes the next counter when a clip of the list holds the id', () => {
+    const container = makeClip({ id: 'c', start: 0, duration: 3 });
+    const holder = makeClip({ id: tail, start: 5, duration: 1 });
+    const ids = carveClipRange([container, holder], 1, 2).map((clip) => clip.id);
+    expect(ids).toEqual(['c', `${tail}-2`, tail]);
+  });
+
+  it('takes the next counter when takenIds holds the id, and counts on past each taken one', () => {
+    const container = makeClip({ id: 'c', start: 0, duration: 3 });
+    const result = carveClipRange([container], 1, 2, { takenIds: [tail, `${tail}-2`] });
+    expect(result.map((clip) => clip.id)).toEqual(['c', `${tail}-3`]);
+  });
+
+  it('accepts any iterable of ids, a Set included', () => {
+    const container = makeClip({ id: 'c', start: 0, duration: 3 });
+    const result = carveClipRange([container], 1, 2, { takenIds: new Set([tail]) });
+    expect(result[1].id).toBe(`${tail}-2`);
+  });
+
+  it('null or undefined takenIds is none', () => {
+    const container = makeClip({ id: 'c', start: 0, duration: 3 });
+    for (const takenIds of [null, undefined]) {
+      expect(carveClipRange([container], 1, 2, { takenIds } as never)[1].id).toBe(tail);
+    }
+  });
+
+  it('refuses takenIds that is not an iterable of strings', () => {
+    const container = makeClip({ id: 'c', start: 0, duration: 3 });
+    expect(() => carveClipRange([container], 1, 2, { takenIds: 5 as never })).toThrow(TypeError);
+    // A string is iterable, but its characters are not the ids meant.
+    expect(() => carveClipRange([container], 1, 2, { takenIds: tail as never })).toThrow(TypeError);
+    expect(() => carveClipRange([container], 1, 2, { takenIds: [5] as never })).toThrow(TypeError);
+  });
+});

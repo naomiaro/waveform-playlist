@@ -10,6 +10,7 @@ export * from './audioBufferUtils';
 export * from './latency';
 export * from './spectrogram-defaults';
 export * from './carveClipRange';
+export * from './withTake';
 export * from './meterLevels';
 export * from './snap';
 export * from './tempoMeterRules';

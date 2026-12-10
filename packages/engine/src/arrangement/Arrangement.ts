@@ -688,7 +688,8 @@ export class ArrangementImpl implements Arrangement {
    * Replace a track, with a track or with a function of the current one. The
    * mixer fields of the new track are not read: the mix is in `getMixer()`.
    * An id no track has changes nothing (a track object is still checked and
-   * may throw; a function is not called for it).
+   * may throw; a function is not called for it; `options.removedClips` is
+   * still checked and may throw).
    *
    * The track is copied on its way in, and so is each clip, except a clip
    * object this track already holds (one taken from `getTracks()`): that
@@ -709,12 +710,16 @@ export class ArrangementImpl implements Arrangement {
     assertRemovedClipIdList(removedIds);
     const current = this._tracks.find((t) => t.id === trackId);
     const byFunction = typeof next === 'function';
-    if (byFunction && !current) return;
+    // A call that changes nothing (a function given an id no track has, or
+    // one that returns the track it was given) still refuses an id a track
+    // holds (#1119): the rule does not depend on the form of the call.
+    if (byFunction && !current) {
+      assertRequestedRemovalsGone(this._tracks, removedIds);
+      return;
+    }
     const track = byFunction ? next(current as ArrangementTrack) : next;
-    // A function that returns the track it was given changes nothing, but an
-    // id that track holds is refused all the same.
     if (byFunction && track === current) {
-      assertRequestedRemovalsGone(current, removedIds);
+      assertRequestedRemovalsGone(this._tracks, removedIds);
       return;
     }
 
@@ -722,7 +727,10 @@ export class ArrangementImpl implements Arrangement {
     assertUniqueClipIds(track);
     assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
-    assertRequestedRemovalsGone(track, removedIds);
+    assertRequestedRemovalsGone(
+      [track, ...this._tracks.filter((t) => t.id !== trackId)],
+      removedIds
+    );
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
     }

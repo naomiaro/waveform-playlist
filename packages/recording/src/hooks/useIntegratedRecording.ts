@@ -7,13 +7,14 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useRecordingWithTakeEnded } from './useRecording';
 import { useMicrophoneAccess } from './useMicrophoneAccess';
 import { useMicrophoneLevel } from './useMicrophoneLevel';
-import { takeNotSaved, takeRefusal, withTake } from './takeTarget';
+import { takeNotSaved, takeRefusal } from './takeTarget';
 import type { MicrophoneDevice } from '../types';
 import {
   type AudioClip,
   type MeterSource,
   type RecordingProgressSource,
   resolveRecordingOffsetSamples,
+  withTake,
 } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
@@ -366,7 +367,7 @@ export function useIntegratedRecording(
       // arrangement). The loading tails the carve dropped are reported with
       // the change, as removed clips (#1067).
       try {
-        const { track, removedClips } = withTake(target, newClip);
+        const { track, removedClips } = withTake(target, newClip, arrangement.getTracks());
         arrangement.updateTrack(trackId, track, { removedClips });
       } catch (err) {
         // The arrangement refused the track (its kind changed during the take,

@@ -10,6 +10,7 @@ import type { AudioClip, LoadingClip } from '../types/clip';
 import { isLoadingClip } from '../types/clip';
 import { loadingClipSpan } from '../loadingClipSpan';
 import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '../clipTime';
+import { shownValue } from '../shownValue';
 
 /** One clip carved: the pieces kept, and the tails dropped (#1067). */
 interface CarvedClip {
@@ -23,18 +24,78 @@ const NOTHING_LEFT: CarvedClip = { kept: [], dropped: [] };
  * What `carveTrackClipRange` returns: the clips of the track after the carve,
  * and the tails of loading clips it dropped because less than a grid unit of
  * their peaks was left after their offset (#1067). A dropped tail is under
- * its own id: `<id>-carve-<range end in grid units>` when the head was kept,
- * the clip's id when the clip started in the range. The caller reports them
- * as removed (the arrangement's `updateTrack(…, { removedClips })`).
+ * its own id: a tail id (see `CarveOptions`) when the head was kept, the
+ * clip's id when the clip started in the range. The caller reports them as
+ * removed (the arrangement's `updateTrack(…, { removedClips })`).
  */
 export interface CarvedTrackClips {
   clips: (AudioClip | LoadingClip)[];
   dropped: LoadingClip[];
 }
 
-/** The id of the tail of a clip the range split in two: head and tail must not share one. */
-function tailId(id: string, rangeEndUnits: number): string {
-  return `${id}-carve-${rangeEndUnits}`;
+/** Options of `carveClipRange` and `carveTrackClipRange`. */
+export interface CarveOptions {
+  /**
+   * Clip ids the tail of a split clip must not take, beside the ids of the
+   * clips given (#1119). The tail's id is `<id>-carve-<range end in grid
+   * units>`, followed by `-2`, `-3`, … while one of those ids holds it. A
+   * value that is not an iterable of strings, or a string alone, is a
+   * `TypeError`; `null` is none. Clip ids are unique in an arrangement, not only on
+   * a track, so a caller that carves one track of an arrangement passes the
+   * ids of every clip the arrangement holds, the clip about to be added
+   * included.
+   */
+  takenIds?: Iterable<string>;
+}
+
+/** Gives the tail of a clip the range split in two an id that is free. */
+type TailIds = (id: string) => string;
+
+/**
+ * The tail ids of one carve: `<id>-carve-<range end in grid units>`, and
+ * `-2`, `-3`, … after it while a clip given or `takenIds` holds that id.
+ * Head and tail never share an id, and the arrangement refuses a clip id
+ * held twice (#1119). A carve of a track without overlapping clips splits
+ * one clip at most, so it names one tail at most.
+ */
+function tailIds(
+  clips: readonly (AudioClip | LoadingClip)[],
+  rangeEndUnits: number,
+  options: CarveOptions | undefined
+): TailIds {
+  const taken = new Set(clips.map((clip) => clip.id));
+  for (const id of takenIdsOf(options)) taken.add(id);
+  return (id) => {
+    const base = `${id}-carve-${rangeEndUnits}`;
+    let free = base;
+    for (let count = 2; taken.has(free); count++) free = `${base}-${count}`;
+    return free;
+  };
+}
+
+/**
+ * `options.takenIds`, checked: an iterable of strings, or nothing. A string
+ * alone is refused: it is iterable, and its characters would be read as ids.
+ */
+function takenIdsOf(options: CarveOptions | undefined): string[] {
+  const given: unknown = options?.takenIds;
+  if (given == null) return [];
+  if (
+    typeof given === 'string' ||
+    typeof (given as Iterable<unknown>)[Symbol.iterator] !== 'function'
+  ) {
+    throw new TypeError(
+      `[waveform-playlist] carve: takenIds must be an iterable of clip ids, got ${shownValue(given)}`
+    );
+  }
+  const ids = [...(given as Iterable<unknown>)];
+  const wrong = ids.find((id) => typeof id !== 'string');
+  if (wrong !== undefined) {
+    throw new TypeError(
+      `[waveform-playlist] carve: takenIds must hold clip ids (strings), got ${shownValue(wrong)}`
+    );
+  }
+  return ids as string[];
 }
 
 /**
@@ -48,8 +109,9 @@ function tailId(id: string, rangeEndUnits: number): string {
  * - A clip overlapping only the range's end keeps its tail: its start moves
  *   to rangeEnd and `offset` advances by the carved amount.
  * - A clip containing the whole range splits into head + tail; the tail is a
- *   new clip (deterministic id `<original>-carve-<rangeEnd in grid units>`)
- *   sharing the same audioBuffer.
+ *   new clip sharing the same audioBuffer, with the id
+ *   `<original>-carve-<rangeEnd in grid units>`, or that id followed by `-2`,
+ *   `-3`, … while a clip given or `options.takenIds` holds it (#1119).
  *
  * Clips whose `start` changes lose their `startTick`: a carve in seconds
  * cannot recompute ticks, and the engine gives a clip without a `startTick`
@@ -61,51 +123,52 @@ function tailId(id: string, rangeEndUnits: number): string {
 export function carveClipRange(
   clips: readonly AudioClip[],
   rangeStart: number,
-  rangeEnd: number
+  rangeEnd: number,
+  options?: CarveOptions
 ): AudioClip[] {
   const from = clipTimeUnits(rangeStart);
   const to = clipTimeUnits(rangeEnd);
+  const tailId = tailIds(clips, to, options);
   if (!(to > from)) {
     return [...clips];
   }
+  return clips.flatMap((clip) => carveLoadedClip(clip, from, to, tailId));
+}
+
+/** One loaded clip with [from, to) (grid units) carved out: what `carveClipRange` keeps of it. */
+function carveLoadedClip(clip: AudioClip, from: number, to: number, tailId: TailIds): AudioClip[] {
+  const clipStart = clipTimeUnits(clip.start);
+  const clipEnd = clipEndUnits(clip);
+
+  // [start, end) overlap test — shared boundaries don't overlap
+  if (clipEnd <= from || clipStart >= to) return [clip];
 
   const result: AudioClip[] = [];
-  for (const clip of clips) {
-    const clipStart = clipTimeUnits(clip.start);
-    const clipEnd = clipEndUnits(clip);
+  const keepHead = clipStart < from;
+  const keepTail = clipEnd > to;
 
-    // [start, end) overlap test — shared boundaries don't overlap
-    if (clipEnd <= from || clipStart >= to) {
-      result.push(clip);
-      continue;
-    }
-
-    const keepHead = clipStart < from;
-    const keepTail = clipEnd > to;
-
-    if (keepHead) {
-      result.push({
-        ...clip,
-        start: clipTimeSeconds(clipStart),
-        duration: clipTimeSeconds(from - clipStart),
-      });
-    }
-
-    if (keepTail) {
-      const tail: AudioClip = {
-        ...clip,
-        id: keepHead ? tailId(clip.id, to) : clip.id,
-        start: clipTimeSeconds(to),
-        duration: clipTimeSeconds(clipEnd - to),
-        offset: clipTimeSeconds(clipTimeUnits(clip.offset) + to - clipStart),
-      };
-      // The start changed: the stale authoritative tick position must not
-      // survive (the engine derives it again from `start` when the clip enters).
-      delete tail.startTick;
-      result.push(tail);
-    }
-    // Neither head nor tail: fully covered, dropped.
+  if (keepHead) {
+    result.push({
+      ...clip,
+      start: clipTimeSeconds(clipStart),
+      duration: clipTimeSeconds(from - clipStart),
+    });
   }
+
+  if (keepTail) {
+    const tail: AudioClip = {
+      ...clip,
+      id: keepHead ? tailId(clip.id) : clip.id,
+      start: clipTimeSeconds(to),
+      duration: clipTimeSeconds(clipEnd - to),
+      offset: clipTimeSeconds(clipTimeUnits(clip.offset) + to - clipStart),
+    };
+    // The start changed: the stale authoritative tick position must not
+    // survive (the engine derives it again from `start` when the clip enters).
+    delete tail.startTick;
+    result.push(tail);
+  }
+  // Neither head nor tail: fully covered, dropped.
   return result;
 }
 
@@ -118,7 +181,12 @@ export function carveClipRange(
  * not usable is kept. A tail of a clip whose length was known, left with less
  * than a grid unit of its peaks after its offset, is dropped (#1067).
  */
-function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: number): CarvedClip {
+function carveLoadingClip(
+  clip: LoadingClip,
+  rangeStart: number,
+  rangeEnd: number,
+  tailId: TailIds
+): CarvedClip {
   const untouched: CarvedClip = { kept: [clip], dropped: [] };
   const span = loadingClipSpan(clip);
   if (!span) return untouched;
@@ -147,7 +215,7 @@ function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: numbe
     const duration = clip.duration ?? undefined;
     const tail: LoadingClip = {
       ...clip,
-      id: keepHead ? tailId(clip.id, to) : clip.id,
+      id: keepHead ? tailId(clip.id) : clip.id,
       start: clipTimeSeconds(to),
       offset: clipTimeSeconds(clipTimeUnits(clip.offset ?? 0) + carved),
     };
@@ -223,20 +291,25 @@ function startUnitsOf(clip: AudioClip | LoadingClip): number | null {
  * few units before the clip's end): it is not kept as a clip of unknown
  * length but returned in `dropped`, for the caller to report as removed, the
  * outcome its audio would reach when it arrives (#1067).
+ *
+ * The tail of a clip the range splits gets an id no clip given and no id of
+ * `options.takenIds` holds (see `carveClipRange`, #1119).
  */
 export function carveTrackClipRange(
   clips: readonly (AudioClip | LoadingClip)[],
   rangeStart: number,
-  rangeEnd: number
+  rangeEnd: number,
+  options?: CarveOptions
 ): CarvedTrackClips {
   const from = clipTimeUnits(rangeStart);
   const to = clipTimeUnits(rangeEnd);
+  const tailId = tailIds(clips, to, options);
   if (!(to > from)) return { clips: [...clips], dropped: [] };
   const carved = clips.map((clip): CarvedClip => {
     if (startsUnknownInRange(clip, from, to)) return { kept: [clip], dropped: [] };
     return isLoadingClip(clip)
-      ? carveLoadingClip(clip, rangeStart, rangeEnd)
-      : { kept: carveClipRange([clip], rangeStart, rangeEnd), dropped: [] };
+      ? carveLoadingClip(clip, rangeStart, rangeEnd, tailId)
+      : { kept: carveLoadedClip(clip, from, to, tailId), dropped: [] };
   });
   // What each unknown clip in the range runs into: the starts after the carve,
   // and the starts before it (a clip wholly under the take is gone after the
@@ -254,7 +327,7 @@ export function carveTrackClipRange(
       .filter((entry) => entry.clip !== clip && entry.start > own)
       .reduce((min, entry) => Math.min(min, entry.start), Number.POSITIVE_INFINITY);
     if (next <= to) return NOTHING_LEFT;
-    return carveLoadingClip(clip as LoadingClip, rangeStart, rangeEnd);
+    return carveLoadingClip(clip as LoadingClip, rangeStart, rangeEnd, tailId);
   });
   return {
     clips: result.flatMap((piece) => piece.kept),

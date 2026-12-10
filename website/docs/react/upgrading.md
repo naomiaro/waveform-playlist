@@ -1124,6 +1124,38 @@ const bpm = Number(input.value);
 if (isValidTempo(bpm)) engine.setTempo(bpm);
 ```
 
+## `arrangement.updateTrack` refuses a `removedClips` id that another track holds
+
+**Packages:** `@waveform-playlist/engine`.
+
+`arrangement.updateTrack(trackId, track, { removedClips })` lists the ids in `removedClips` in the change as clips the update removed. It used to refuse an id only when the updated track still held it: an id that another track holds was accepted, and the change then listed that track's live clip as removed (`<daw-editor>` reported it with `daw-clip-error`). It now throws an `Error` for an id that any track still holds (`[waveform-playlist] updateTrack: removedClips names clip "…", which track "…" still holds`), before anything changes, in every form of the call, also one that changes nothing: a function given a track id that no track has, and a function that returns the track it was given. Neither editor's own takes pass such an id: core's `withTake`, which both use, gives a split clip's tail an id no clip holds.
+
+**Find:**
+
+```bash
+grep -rn removedClips src
+```
+
+It also finds reads of a change's `removedClips` (`arrangement.subscribe`), which this entry does not change.
+
+**Replace with:** leave out the ids that another track holds, which this update does not remove:
+
+```ts
+// Before
+arrangement.updateTrack('a', nextTrack, { removedClips: ids });
+
+// After
+const elsewhere = new Set(
+  arrangement
+    .getTracks()
+    .filter((t) => t.id !== 'a')
+    .flatMap((t) => t.clips.map((c) => c.id))
+);
+arrangement.updateTrack('a', nextTrack, {
+  removedClips: ids.filter((id) => !elsewhere.has(id)),
+});
+```
+
 ## The annotation store refuses a time below 0 or at 2^22 seconds and past
 
 **Packages:** `@waveform-playlist/core` (`createAnnotationStore`, `updateAnnotationsIfValid`, `annotationEntryProblem`, `AnnotationProblem`), and so the `annotationStore` of both providers.
