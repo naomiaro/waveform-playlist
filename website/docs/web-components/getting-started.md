@@ -58,6 +58,27 @@ npm install @waveform-playlist/worklets
 
 The editor loads audio, generates waveforms, and handles playback.
 
+## Prevent unstyled annotation labels while loading
+
+Before `@dawcore/components` loads, the text inside `<daw-annotation>` can appear as plain page text. If your page renders annotations before loading the component module, use this scoped CSS to hide only the labels while the custom elements upgrade:
+
+```css
+@media (prefers-reduced-motion: no-preference) {
+  daw-annotation:not(:defined) {
+    visibility: hidden;
+    animation: reveal-unregistered-annotation 2s step-end forwards;
+  }
+}
+
+@keyframes reveal-unregistered-annotation {
+  to {
+    visibility: visible;
+  }
+}
+```
+
+Once defined, the element hides its own text and the editor displays the label. If the script fails to load, the labels reappear after two seconds. The rule leaves labels visible immediately when reduced motion is requested.
+
 ## Important: AudioContext + adapter are required
 
 `<daw-editor>` does **not** create an `AudioContext` for you. You must:
