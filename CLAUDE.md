@@ -90,7 +90,7 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 
 **The "Before" half of an upgrade snippet is checked against the old source too.** For each option copied across, read what the removed code did with it (`git show dev:<file>`): an option the old API ignored and the new one applies makes the two halves not equivalent.
 
-**A sentence of the upgrade guide describes the release of the section it is in.** `upgrading.md` has one part per release ("From v16 to v17", "From v17 to the next major"): before editing a sentence there, read the `## From …` heading above it, and change a sentence of an older part only when it was wrong for that release (check with `git show origin/main:<file>`). A behaviour that changes now goes in an entry of the current part or in a changeset.
+**A sentence of the upgrade guide describes the release of the section it is in.** `upgrading.md` has one part per release ("From v16 to v17", "From v17 to the next major"): before editing a sentence there, read the `## From …` heading above it, and change a sentence of an older part only when it was wrong for that release (check with the release's tag, `git show v17.0.0:<file>`). A behaviour that changes now goes in an entry of the current part or in a changeset.
 
 **A rename entry goes first, and the rest of the upgrade guide uses the new names, "Before" samples and Find patterns included (maintainer).** The "Rename first" entry has the old-to-new table and a `grep -rnwE` Find. Names on `dev` only get no row (skill `design-proposals`, "Removing, moving and renaming"): check each with `git show origin/main:<file>`, since a type can exist there unexported.
 
