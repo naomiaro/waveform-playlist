@@ -112,6 +112,43 @@ describe('entryEngineProblems', () => {
     ]);
   });
 
+  it('follows a chunk the entry loads with import() (ESM)', () => {
+    const problems = entryEngineProblems(
+      dist({
+        'index.mjs': 'export const later = () => import("./lazy-1.mjs");\n',
+        'lazy-1.mjs': 'import * as Tone from "tone";\nexport { Tone };\n',
+      }),
+      RULES
+    );
+    expect(problems).toEqual([expect.stringContaining('index.mjs: imports tone statically')]);
+  });
+
+  it('reads an import() with a comment before its specifier', () => {
+    const problems = entryEngineProblems(
+      dist({
+        'index.mjs':
+          'export const f = () => import(/* webpackIgnore: true */ "@waveform-playlist/playout");\n',
+      }),
+      RULES
+    );
+    expect(problems).toEqual([
+      expect.stringContaining('index.mjs: loads @waveform-playlist/playout'),
+    ]);
+  });
+
+  it('finds an engine named by an inline type import in a declaration', () => {
+    const problems = entryEngineProblems(
+      dist({
+        'shared-1.d.ts':
+          'export type A = import("@waveform-playlist/media-element-playout").MediaElementPlayout;\n',
+      }),
+      RULES
+    );
+    expect(problems).toEqual([
+      expect.stringContaining('index.d.ts: names @waveform-playlist/media-element-playout'),
+    ]);
+  });
+
   it('says so when an entry was not built', () => {
     const d = dist({});
     rmSync(join(d, 'index.d.mts'));

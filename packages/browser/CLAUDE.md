@@ -189,8 +189,9 @@ Derived during render and never written back (`providerInternals/useArrangementV
   would otherwise import `media-element-playout`.
 - **`WebAudioProvider` loads no engine.** `createAdapter` is required and may return a promise;
   a new function builds a new engine (as a new `adapter` does on `<daw-editor>`), with a
-  development warning when it is new on three commits in a row (`useAdapterChurnWarning` in
-  `useEngineLifetime.ts`). The factory is called inside an async function, so one that throws
+  development warning when it is new on three renders of the app in a row (`useAdapterChurnWarning`
+  in `useEngineLifetime.ts`; it counts a render only when the props object is new, since each
+  build commits the provider again with the same function). The factory is called inside an async function, so one that throws
   at once rejects a tick later, after StrictMode or a quick prop change has cancelled the run.
 - **`useToneAdapter` is the Tone.js engine.** Its function imports `@waveform-playlist/playout`
   when the provider builds an engine, never at module load (Tone's index makes its context at

@@ -267,22 +267,23 @@ interface EngineFollowers {
   follow: (engine: EditorEngine) => void;
 }
 
-const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
-  arrangement,
-  mono = false,
-  samplesPerPixel: samplesPerPixelProp,
-  zoomLevels,
-  automaticScroll = false,
-  theme: userThemeProp,
-  annotationStore,
-  annotationList,
-  onReady,
-  onError,
-  onPlayRefused,
-  sampleRate: sampleRateProp,
-  createAdapter,
-  children,
-}) => {
+const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
+  const {
+    arrangement,
+    mono = false,
+    samplesPerPixel: samplesPerPixelProp,
+    zoomLevels,
+    automaticScroll = false,
+    theme: userThemeProp,
+    annotationStore,
+    annotationList,
+    onReady,
+    onError,
+    onPlayRefused,
+    sampleRate: sampleRateProp,
+    createAdapter,
+    children,
+  } = props;
   const mergedTheme = useMergedTheme(userThemeProp);
 
   // Content-stable: an inline array is new on every render. The engine's
@@ -429,6 +430,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   } = useEngineLifetime({
     arrangement,
     createAdapter,
+    props,
     sampleRateProp,
     zoomLevels: stableZoomLevels,
     samplesPerPixelRef: zoomSamplesPerPixelRef,

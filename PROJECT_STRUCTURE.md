@@ -346,10 +346,11 @@ interface AudioClip {
   ├── SpectrogramIntegrationContext.tsx  # Optional spectrogram integration
   ├── contexts/
   │   ├── providerContexts.ts           # The context objects, value types and hooks of both providers (imports no provider and no engine)
+  │   ├── mediaElementContexts.ts       # MediaElementProvider's own value types and hooks (usePlaybackRate, useMediaElementTrack): kept out of the root entry's declarations, which would name media-element-playout
   │   └── ClipInteractionContext.tsx    # Clip interaction options (ClipInteractionOptions)
   ├── providerInternals/                # What both providers are built from (internal; only the FrameData type is exported)
   │   ├── arrangementIdentity.ts        # WebAudioProvider: the key of its body per arrangement object (a new object remounts everything below), warned once in development
-  │   ├── useEngineLifetime.ts          # WebAudioProvider: builds an engine on the arrangement (mount, effects, zoomLevels), disposes it, attaches the decode context once per mount; the provider's sample rate
+  │   ├── useEngineLifetime.ts          # WebAudioProvider: builds an engine on the arrangement (mount, a new createAdapter, zoomLevels), disposes it, attaches the decode context once per mount; the provider's sample rate
   │   ├── useArrangementView.ts         # WebAudioProvider: what it publishes, derived from the arrangement: loaded tracks, peaks rows with placeholder records, duration, trackStates, canUndo/canRedo
   │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo, redo and setRecordingActive on the arrangement; the take's track (RecordingTrackContext)
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount; Play refused before the first ready
@@ -689,14 +690,14 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 
   ```typescript
   // With spectrogram:
-  <WebAudioProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
     <SpectrogramProvider config={config} colorMap="viridis">
       <Waveform />
     </SpectrogramProvider>
   </WebAudioProvider>
 
   // Without spectrogram (no change needed):
-  <WebAudioProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
     <Waveform />
   </WebAudioProvider>
   ```
@@ -1583,18 +1584,21 @@ The playlist now provides a **flexible/headless API** using React Context and pr
 
 ```typescript
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  WaveformRoot,
+  WaveformTrackControls,
   MasterVolumeControl,
   useTrack,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 // Custom track controls: rendered once per track by WaveformTrackControls,
 // and useTrack() is the track this copy is drawn for
@@ -1609,8 +1613,9 @@ const CustomTrackControls = () => {
 
 // Your custom layout
 function MyEditor() {
+  const createAdapter = useToneAdapter();
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} samplesPerPixel={1024}>
       <div className="my-layout">
         <div className="controls">
           <PlayPauseButton />

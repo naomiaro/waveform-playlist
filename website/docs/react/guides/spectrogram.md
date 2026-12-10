@@ -68,7 +68,7 @@ Each track has a `renderMode` field:
 
 ### Optional UI
 
-Under a `SpectrogramProvider` the default track controls show a track menu on every audio track (not on MIDI tracks): radio buttons for the render mode (Waveform, Spectrogram, Both) and a "Spectrogram Settings..." entry that opens the settings dialog of that track. In a control panel you compose yourself, the menu is the piece `<TrackMenuButton />` from `@waveform-playlist/browser`, and a component of your own reaches the same two things through `useTrack()`:
+Under a `SpectrogramProvider` the default track controls show a track menu on every audio track (not on MIDI tracks): radio buttons for the render mode (Waveform, Spectrogram, Both) and a "Spectrogram Settings..." entry that opens the settings dialog of that track. In a control panel you compose yourself, the menu is the piece `<TrackMenuButton />` from `@waveform-playlist/browser/web-audio`, and a component of your own reaches the same two things through `useTrack()`:
 
 ```tsx
 import { useTrack } from '@waveform-playlist/browser/web-audio';

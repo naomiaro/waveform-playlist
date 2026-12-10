@@ -478,11 +478,10 @@ For multi-track recording with automatic track management, use the `useIntegrate
 
 ```tsx
 import { useArrangement } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useIntegratedRecording } from '@waveform-playlist/recording';
 
-const createAdapter = useToneAdapter();
 // Under <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+// (createAdapter from useToneAdapter(), in the component that renders the provider)
 function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null }) {
   const arrangement = useArrangement();
 

@@ -94,7 +94,7 @@ grep -rnE '<(Clip|ClipHeader|ClipHeaderPresentational)\b' src
 
 `@waveform-playlist/browser` now exports only what works under both providers. Each provider, and everything that works under that provider alone, is imported from an entry of its own. An app then reaches only the engine its provider uses: an app with `MediaElementProvider` builds without `@waveform-playlist/playout` or `tone` installed, under esbuild, webpack and `tsc` with `skipLibCheck: false`. `@waveform-playlist/browser/tone` is unchanged.
 
-| Entry                                      | What moved there (all of it was exported by `@waveform-playlist/browser` before)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Entry                                      | What moved there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `@waveform-playlist/browser/web-audio`     | `WebAudioProvider`, `WebAudioProviderProps`, `TrackState`; `useArrangement`, `useEditorControls`, `useEngineRefs`, `useTimeline`, `useMixer`, `useTrackReorderPreview`, `useLoop`, `useSelectedTrackId`, `useUndoRedo` and their `…ContextValue` types, `TrackDragPreview`; `useCreateArrangement`, `useArrangementTracks`, `useArrangementSources`, `UseCreateArrangementOptions`; `useClipDragHandlers`, `useClipSplitting`, `UseClipSplittingResult`; `ClipInteractionProvider`, `ClipInteractionOptions`, `useClipInteractionEnabled` and their props types; `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`; `Waveform`, `WaveformEditor`, `WaveformRoot`, `WaveformLoopRegion`, `WaveformTrackControls`, `WaveformRecordingPreview` and their props types, `WaveformRecordingState`; `DefaultTrackControls`, `TrackName`, `TrackMuteButton`, `TrackSoloButton`, `TrackVolumeSlider`, `TrackPanSlider`, `TrackMenuButton`, `TrackReorderGrip`, `TrackRemoveButton`, `useTrack`, `useTrackReorderHandle` and their types; `useRecordingSession`, `RecordingSessionOptions`; `SpectrogramIntegrationContext`, `useSpectrogramIntegration`, `SpectrogramIntegration` |
 | `@waveform-playlist/browser/media-element` | `MediaElementProvider`, `MediaElementProviderProps`, `MediaElementTrackConfig`; `usePlaybackRate`, `useMediaElementTrack`, `PlaybackRateContextValue`, `MediaElementTrackContextValue`; `PlaybackRateSelect`; `MediaElementWaveform`, `MediaElementWaveformRoot` and their props types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -106,7 +106,7 @@ What a leftover does: TypeScript stops at the import (`Module '"@waveform-playli
 **Find:**
 
 ```bash
-grep -rnwE "WebAudioProvider|MediaElementProvider|useArrangement|useEditorControls|useEngineRefs|useTimeline|useMixer|useTrackReorderPreview|useLoop|useSelectedTrackId|useUndoRedo|useCreateArrangement|useArrangementTracks|useArrangementSources|useClipDragHandlers|useClipSplitting|ClipInteractionProvider|ClipInteractionOptions|useClipInteractionEnabled|LoopButton|SetLoopRegionButton|ZoomInButton|ZoomOutButton|MasterVolumeControl|Waveform|WaveformEditor|WaveformRoot|WaveformLoopRegion|WaveformTrackControls|WaveformRecordingPreview|DefaultTrackControls|TrackName|TrackMuteButton|TrackSoloButton|TrackVolumeSlider|TrackPanSlider|TrackMenuButton|TrackReorderGrip|TrackRemoveButton|useTrack|useTrackReorderHandle|useRecordingSession|SpectrogramIntegrationContext|useSpectrogramIntegration|TrackState|usePlaybackRate|useMediaElementTrack|PlaybackRateSelect|MediaElementWaveform|MediaElementWaveformRoot" src
+grep -rnwE "ClipInteractionOptions|ClipInteractionOptionsProps|ClipInteractionProvider|ClipInteractionProviderProps|DefaultTrackControls|DefaultTrackControlsProps|EditorControlsContextValue|EngineRefsContextValue|LoopButton|LoopContextValue|MasterVolumeControl|MixerContextValue|RecordingSessionOptions|SelectedTrackIdContextValue|SetLoopRegionButton|SpectrogramIntegration|SpectrogramIntegrationContext|TimelineContextValue|TrackContextValue|TrackDragPreview|TrackMenuButton|TrackMuteButton|TrackName|TrackPanSlider|TrackRemoveButton|TrackRemoveButtonProps|TrackReorderGrip|TrackReorderGripProps|TrackReorderHandle|TrackReorderPreviewContextValue|TrackSliderProps|TrackSoloButton|TrackState|TrackToggleButtonProps|TrackVolumeSlider|UndoRedoContextValue|UseClipSplittingResult|UseCreateArrangementOptions|Waveform|WaveformEditor|WaveformEditorProps|WaveformLoopRegion|WaveformProps|WaveformRecordingPreview|WaveformRecordingPreviewProps|WaveformRecordingState|WaveformRoot|WaveformRootProps|WaveformTrackControls|WaveformTrackControlsProps|WebAudioProvider|WebAudioProviderProps|ZoomInButton|ZoomOutButton|useArrangement|useArrangementSources|useArrangementTracks|useClipDragHandlers|useClipInteractionEnabled|useClipSplitting|useCreateArrangement|useEditorControls|useEngineRefs|useLoop|useMixer|useRecordingSession|useSelectedTrackId|useSpectrogramIntegration|useTimeline|useTrack|useTrackReorderHandle|useTrackReorderPreview|useUndoRedo|MediaElementProvider|MediaElementProviderProps|MediaElementTrackConfig|MediaElementTrackContextValue|MediaElementWaveform|MediaElementWaveformProps|MediaElementWaveformRoot|MediaElementWaveformRootProps|PlaybackRateContextValue|PlaybackRateSelect|useMediaElementTrack|usePlaybackRate" src
 ```
 
 Change the hits that are in an import from `@waveform-playlist/browser`; a name of the table that you import, as a type too, goes to its entry.
@@ -162,9 +162,9 @@ The provider's `effects`, `trackEffects` and `soundFontCache` props are removed:
 - `trackEffects`: read when a track's audio graph is built, the latest function; a new function builds nothing.
 - `soundFontCache`: a new cache is given to the live adapter, without a new engine.
 
-`sampleRate` stays on the provider with one meaning: the rate the view uses before the first engine exists (pre-computed peaks are drawn at once when it matches their rate). It no longer asks Tone.js for a rate: pass `sampleRate` to `useToneAdapter` for that (`configureGlobalContext`, as the provider did).
+`sampleRate` stays on the provider with one meaning: the rate the view uses before the first engine exists (pre-computed peaks are drawn at once when it matches their rate). It is read when the provider mounts; a later change is not followed. It no longer asks Tone.js for a rate: pass `sampleRate` to `useToneAdapter` for that (`configureGlobalContext`, as the provider did).
 
-What a leftover does: without `createAdapter`, TypeScript stops (`Property 'createAdapter' is missing`); in plain JavaScript the provider calls `undefined` when it builds the engine, reports the `TypeError` through `onError` and stays in its loading state. A leftover `effects`, `trackEffects` or `soundFontCache` prop is a TypeScript error, and in plain JavaScript it is ignored: no effects, no SoundFont (MIDI plays on the synth).
+What a leftover does: without `createAdapter`, TypeScript stops (`Property 'createAdapter' is missing`); in plain JavaScript the provider reports a `TypeError` through `onError` when it builds the engine (its message says the prop is needed and links this page) and stays in its loading state. A leftover `effects`, `trackEffects` or `soundFontCache` prop is a TypeScript error, and in plain JavaScript it is ignored: no effects, no SoundFont (MIDI plays on the synth).
 
 **Find:**
 
@@ -204,11 +204,13 @@ const createAdapter = useToneAdapter({
 
 Keep `sampleRate` on the provider when you draw pre-computed peaks at that rate; pass it to `useToneAdapter` when you asked Tone.js for it.
 
+A `createAdapter` of your own that returns an adapter with `setSoundFontCache` was given the provider's `soundFontCache` before, after each build and on each change. The provider no longer has the prop, so give the cache to your adapter yourself: in the function, and with `adapter.setSoundFontCache(cache)` when it changes.
+
 ## `createAdapter`: a new function builds a new engine
 
 **Packages:** `@waveform-playlist/browser`.
 
-`WebAudioProvider` builds a new engine when `createAdapter` is a new function, as `<daw-editor>` does for a new `adapter`; before, the function was read only when an engine was built for another reason. An arrow written inline in the JSX is a new function on every render, so each render disposes the engine and builds another, and playback stops. In development the provider warns when the function is new on three renders in a row.
+`WebAudioProvider` builds a new engine when `createAdapter` is a new function, as `<daw-editor>` does for a new `adapter`; before, the function was read only when an engine was built for another reason. An arrow written inline in the JSX is a new function on every render, so each render disposes the engine and builds another, and playback stops. In development the provider warns when the function is new on three renders in a row of the component that renders the provider; with `useToneAdapter`, an inline `effects` function does the same.
 
 **Find:**
 
@@ -672,6 +674,7 @@ grep -rnE "renderTick|timeColor" src
 ```tsx
 <WebAudioProvider
   arrangement={arrangement}
+  createAdapter={createAdapter}
   theme={{ timeMinorTickColor: '#555', timeMinorLabelColor: '#333' }}
 >
   <WaveformEditor />
@@ -693,7 +696,11 @@ grep -rnE "data-clip-placeholder|placeholderClipOpacity" src
 **Replace with:** the body is the container's last child (`[data-clip-placeholder='true'] > :last-child`: a placeholder has no trim handles); a test reads its opacity there. To dim the whole clip again, header included, set the opacity on the container and `placeholderClipOpacity: 1` in the theme, since the two multiply (the header's name is then under 4.5:1 again). Write your own `placeholderClipOpacity` in the CSS if your theme set one, 0.5 otherwise:
 
 ```tsx
-<WebAudioProvider arrangement={arrangement} theme={{ placeholderClipOpacity: 1 }}>
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  theme={{ placeholderClipOpacity: 1 }}
+>
   <WaveformEditor />
 </WebAudioProvider>
 ```
@@ -732,7 +739,11 @@ A `SegmentedVUMeter` given no `labelColor` takes the theme's `textColorMuted`; w
 **Replace with:** nothing for the built-in look. To keep an old colour, set the key in your theme; check its contrast first:
 
 ```tsx
-<WebAudioProvider arrangement={arrangement} theme={{ buttonBackground: '#0091ff' }}>
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  theme={{ buttonBackground: '#0091ff' }}
+>
   <WaveformEditor />
 </WebAudioProvider>
 ```
@@ -1068,9 +1079,11 @@ It finds a call that prettier wrapped over several lines and options built in a 
 
 ```tsx
 // Before
+// At module level: one function for the life of the page
 const createAdapter = () => createToneAdapter({ ppqn: 480.5 });
 
 // After
+// At module level: one function for the life of the page
 const createAdapter = () => createToneAdapter({ ppqn: 480 });
 ```
 
@@ -1320,7 +1333,7 @@ The first command prints the `annotations` prop of a `<KeyboardShortcuts>` writt
 
 ```tsx
 // Before
-<WebAudioProvider arrangement={arrangement} annotationStore={annotationStore}>
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} annotationStore={annotationStore}>
   <AnnotationProvider>
     <KeyboardShortcuts
       playback
@@ -1334,6 +1347,7 @@ The first command prints the `annotations` prop of a `<KeyboardShortcuts>` writt
 // After
 <WebAudioProvider
   arrangement={arrangement}
+  createAdapter={createAdapter}
   annotationStore={annotationStore}
   annotationList={{ editable: true, shortcuts: { moveStartEarlier: { key: ',' } } }}
 >
@@ -1374,11 +1388,12 @@ The first command finds the apps whose users moved edges with the keys of `<Keyb
 
 ```tsx
 // Before
-<WebAudioProvider arrangement={arrangement} annotationStore={annotationStore}>
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} annotationStore={annotationStore}>
 
 // After
 <WebAudioProvider
   arrangement={arrangement}
+  createAdapter={createAdapter}
   annotationStore={annotationStore}
   annotationList={{ editable: true }}
 >

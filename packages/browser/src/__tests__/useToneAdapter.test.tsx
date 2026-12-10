@@ -16,6 +16,7 @@ import type {
   TrackEffectsFunction,
 } from '@waveform-playlist/playout';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { createTrack, type ClipTrack } from '@waveform-playlist/core';
 
 const h = vi.hoisted(() => {
   let open: () => void = () => {};
@@ -39,6 +40,7 @@ const h = vi.hoisted(() => {
     /** Runs inside `createToneAdapter`, after it has read its options. */
     whileCreating: null as null | (() => void),
     tellThrows: false,
+    configureThrows: false,
     make: null as null | (() => object),
   };
 });
@@ -48,6 +50,7 @@ vi.mock('@waveform-playlist/playout', async () => {
   if (h.gate) await h.gate;
   return {
     configureGlobalContext: (options: unknown) => {
+      if (h.configureThrows) throw new Error('configure failed');
       h.configured.push(options);
       return 48000;
     },
@@ -80,6 +83,7 @@ afterEach(() => {
   h.configured.length = 0;
   h.whileCreating = null;
   h.tellThrows = false;
+  h.configureThrows = false;
   h.make = null;
 });
 
@@ -122,6 +126,16 @@ describe('useToneAdapter', () => {
     view.rerender({});
     await act(() => view.result.current());
     expect(h.configured).toEqual([{ sampleRate: 44100 }]);
+  });
+
+  it('a failed configureGlobalContext warns and the adapter is still made', async () => {
+    h.configureThrows = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = hook({ sampleRate: 44100 });
+    await act(() => view.result.current());
+    expect(h.made).toHaveLength(1);
+    expect(warn.mock.calls.some((args) => String(args[0]).includes('configure failed'))).toBe(true);
+    warn.mockRestore();
   });
 
   it('is a new function only when `effects` changes', () => {
@@ -202,12 +216,33 @@ describe('useToneAdapter', () => {
     expect(h.made[0].told).toEqual([cacheB]);
   });
 
+  it('after a late cache is told, a change back to the first cache is told too', async () => {
+    const view = hook({ soundFontCache: cacheA });
+    h.whileCreating = () => flushSync(() => view.rerender({ soundFontCache: cacheB }));
+    await act(() => view.result.current());
+    expect(h.made[0].told).toEqual([cacheB]);
+    view.rerender({ soundFontCache: cacheA });
+    expect(h.made[0].told).toEqual([cacheB, cacheA]);
+  });
+
   it('disposes an adapter whose late cache write throws, and rejects', async () => {
     const view = hook({ soundFontCache: cacheA });
     h.tellThrows = true;
     h.whileCreating = () => flushSync(() => view.rerender({ soundFontCache: cacheB }));
     await expect(act(() => view.result.current())).rejects.toThrow('tell failed');
     expect(h.made[0].disposed).toBe(true);
+  });
+});
+
+// Checked by `pnpm typecheck` (vitest does not type-check).
+describe('a track is plain data', () => {
+  it('has no `effects` field on ClipTrack', () => {
+    const track: ClipTrack = {
+      ...createTrack({ name: 't1', clips: [] }),
+      // @ts-expect-error effects go through useToneAdapter's `trackEffects`
+      effects: () => undefined,
+    };
+    expect(track.name).toBe('t1');
   });
 });
 

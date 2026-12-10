@@ -189,7 +189,9 @@ useEffect(() => {
 
 const createAdapter = useToneAdapter({ soundFontCache: cache });
 
-<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} />;
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+  <Waveform />
+</WebAudioProvider>;
 ```
 
 With `fromUrl` an unloaded cache never reaches your state. The hook reacts to the

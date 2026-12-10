@@ -199,6 +199,7 @@ export function useLifetimeForTest(props: LifetimeProps): LifetimeHarness {
   const lifetime = useEngineLifetime({
     arrangement: props.arrangement,
     createAdapter: props.createAdapter,
+    props,
     sampleRateProp: props.sampleRate,
     zoomLevels: props.zoomLevels,
     samplesPerPixelRef,

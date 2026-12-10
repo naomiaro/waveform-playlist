@@ -38,10 +38,12 @@ export const BROWSER_RULES = {
 
 const STATIC_RE = /(?:from|import)\s*["']([^"']+)["']/g;
 const REQUIRE_RE = /require\(\s*["']([^"']+)["']\s*\)/g;
-// `import("x")`, and the form tsup's CommonJS output gives it:
-// `Promise.resolve().then(() => _interopRequireWildcard(require("x")))`.
+// `import("x")` (comments allowed before the specifier: bundler directives
+// such as `/* webpackIgnore: true */`), and the form tsup's CommonJS output
+// gives it: `Promise.resolve().then(() => _interopRequireWildcard(require("x")))`.
+// In a declaration, `import("x").Name` is a type import.
 const DYNAMIC_RE =
-  /(?:import\(\s*["']([^"']+)["']\s*\)|Promise\.resolve\(\)\.then\(\(\) => (?:_interopRequireWildcard\()?require\(\s*["']([^"']+)["']\s*\)\)?\))(\.catch\()?/g;
+  /(?:import\(\s*(?:\/\*[\s\S]*?\*\/\s*)*["']([^"']+)["']\s*\)|Promise\.resolve\(\)\.then\(\(\) => (?:_interopRequireWildcard\()?require\(\s*["']([^"']+)["']\s*\)\)?\))(\.catch\()?/g;
 /** `text` without its lazy `require`s (the CommonJS form of `import()`). */
 const withoutLazyRequires = (text) => text.replace(DYNAMIC_RE, '');
 
@@ -54,10 +56,15 @@ function reached(start, declarations) {
     if (seen.has(file)) continue;
     seen.add(file);
     const text = readFileSync(file, 'utf8');
-    const specifiers = [...text.matchAll(STATIC_RE), ...text.matchAll(REQUIRE_RE)];
-    for (const m of specifiers) {
-      if (!m[1].startsWith('.')) continue;
-      let next = join(dirname(file), m[1]);
+    // Static, eager and lazy: a chunk loaded with `import()` is read by a
+    // bundler too.
+    const specifiers = [
+      ...[...text.matchAll(STATIC_RE), ...text.matchAll(REQUIRE_RE)].map((m) => m[1]),
+      ...[...text.matchAll(DYNAMIC_RE)].map((m) => m[1] ?? m[2]),
+    ];
+    for (const specifier of specifiers) {
+      if (!specifier.startsWith('.')) continue;
+      let next = join(dirname(file), specifier);
       if (declarations && !existsSync(next)) {
         next = next.replace(/\.m?js$/, '') + (start.endsWith('.d.mts') ? '.d.mts' : '.d.ts');
       }
@@ -108,9 +115,14 @@ export function entryEngineProblems(distDir, rules) {
         continue;
       }
       for (const f of reached(file, true)) {
-        for (const m of readFileSync(f, 'utf8').matchAll(STATIC_RE)) {
-          if (ENGINES.includes(m[1]) && !rule.types.includes(m[1])) {
-            problems.push(`${entry}.${ext}: names ${m[1]} (in ${f})`);
+        const text = readFileSync(f, 'utf8');
+        const names = [
+          ...[...text.matchAll(STATIC_RE)].map((m) => m[1]),
+          ...[...text.matchAll(DYNAMIC_RE)].map((m) => m[1] ?? m[2]),
+        ];
+        for (const name of names) {
+          if (ENGINES.includes(name) && !rule.types.includes(name)) {
+            problems.push(`${entry}.${ext}: names ${name} (in ${f})`);
           }
         }
       }

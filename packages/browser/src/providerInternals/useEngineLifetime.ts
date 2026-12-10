@@ -22,6 +22,7 @@ import {
 } from '@waveform-playlist/engine';
 import { DEFAULT_SAMPLE_RATE } from '@waveform-playlist/core';
 import type { CreateAdapter } from '../playout/createAdapter';
+import { docsUrl } from '../utils/docsUrl';
 
 /** A play that must start once the engine being built is assigned. */
 export interface PendingResume {
@@ -34,6 +35,13 @@ export interface UseEngineLifetimeOptions {
   arrangement: Arrangement;
   /** Makes the adapter of each engine. A new identity builds a new engine. */
   createAdapter: CreateAdapter;
+  /**
+   * The provider's props object: new when the app renders the provider, the
+   * same when the provider renders from its own state. The development
+   * warning about a `createAdapter` that is new on every render counts only
+   * the app's renders.
+   */
+  props: object;
   /** The provider's `sampleRate` prop: the rate until the first adapter exists. */
   sampleRateProp?: number;
   /** Compared by content: an inline array with the same levels builds nothing. */
@@ -123,7 +131,10 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
     // and the rejection lands after the current tick, when a run that
     // StrictMode or a quick prop change superseded is already cancelled (a
     // cancelled run reports nothing).
-    const adapter = await (async () => ctx.createAdapter())();
+    const adapter = await (async () => {
+      if (typeof ctx.createAdapter !== 'function') throw new TypeError(MISSING_CREATE_ADAPTER);
+      return ctx.createAdapter();
+    })();
     if (run.cancelled) {
       // Superseded: the next run owns engineBuildInFlightRef now.
       adapter.dispose();
@@ -256,36 +267,50 @@ function useDisposeKeepingPlayback(
     engine.dispose();
     engineRef.current = null;
     // The adapter went with the engine. Nothing may reach it either: the
-    // soundfont sync, the clock and the decode context read it (#811).
+    // clock and the decode context read it (#811).
     adapterRef.current = null;
   }, [engineRef, adapterRef, pendingResumeRef, latest]);
 }
 
-/** Commits in a row with a new `createAdapter` before the development warning. */
-const CHURN_COMMITS = 3;
+// Built when thrown: a page without `createAdapter` (plain JavaScript, or
+// code written for the provider's old default engine) is told what to pass.
+const MISSING_CREATE_ADAPTER =
+  '[waveform-playlist] WebAudioProvider needs a `createAdapter` prop: it loads no engine of ' +
+  'its own. For the Tone.js engine pass `useToneAdapter()` from ' +
+  '`@waveform-playlist/browser/tone-adapter`. See ' +
+  docsUrl('react/upgrading');
+
+/** The app's renders in a row with a new `createAdapter` before the development warning. */
+const CHURN_RENDERS = 3;
 
 /**
- * Says once, in development, that `createAdapter` was new on several commits
- * in a row: each new function builds a new engine, so an inline arrow
- * rebuilds on every render of the provider's parent.
+ * Says once, in development, that `createAdapter` was new on several of the
+ * app's renders in a row: each new function builds a new engine, so an inline
+ * arrow rebuilds on every render of the provider's parent. A commit of the
+ * provider's own (a build that finishes, a zoom) has the same props object
+ * and is not counted: each rebuild commits the provider again.
  */
-function useAdapterChurnWarning(createAdapter: CreateAdapter): void {
+function useAdapterChurnWarning(createAdapter: CreateAdapter, props: object): void {
   const previousRef = useRef(createAdapter);
+  const propsRef = useRef(props);
   const runRef = useRef(0);
   const warnedRef = useRef(false);
   useEffect(() => {
+    if (props === propsRef.current) return;
+    propsRef.current = props;
     runRef.current = createAdapter === previousRef.current ? 0 : runRef.current + 1;
     previousRef.current = createAdapter;
-    if (runRef.current < CHURN_COMMITS || warnedRef.current) return;
+    if (runRef.current < CHURN_RENDERS || warnedRef.current) return;
     warnedRef.current = true;
     try {
       if (process.env.NODE_ENV !== 'production') {
         console.warn(
           '[waveform-playlist] WebAudioProvider was given a new `createAdapter` function on ' +
-            CHURN_COMMITS +
+            CHURN_RENDERS +
             ' renders in a row, and each one builds a new engine. Keep the function stable: ' +
             'wrap it in `useCallback`, or use `useToneAdapter` from ' +
-            '`@waveform-playlist/browser/tone-adapter`.'
+            '`@waveform-playlist/browser/tone-adapter`. With `useToneAdapter`, its `effects` ' +
+            'function is new on each render: keep that one stable.'
         );
       }
     } catch {
@@ -295,8 +320,8 @@ function useAdapterChurnWarning(createAdapter: CreateAdapter): void {
 }
 
 export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLifetime {
-  const { arrangement, createAdapter, zoomLevels, sampleRateProp } = options;
-  useAdapterChurnWarning(createAdapter);
+  const { arrangement, createAdapter, zoomLevels, sampleRateProp, props } = options;
+  useAdapterChurnWarning(createAdapter, props);
   // Callbacks and build-time inputs, as of the latest committed render.
   const latest = useRef(options);
   useLayoutEffect(() => {

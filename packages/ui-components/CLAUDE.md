@@ -44,7 +44,7 @@ The theme stays on the providers: it is not an option of one view, the controls 
 
 ```typescript
 // Application level
-<WebAudioProvider arrangement={arrangement} theme={darkTheme}>
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} theme={darkTheme}>
   <Waveform />  {/* Gets theme from context */}
 </WebAudioProvider>
 ```
