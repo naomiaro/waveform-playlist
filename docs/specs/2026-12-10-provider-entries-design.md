@@ -70,8 +70,11 @@ const createAdapter = useToneAdapter({ effects, trackEffects, soundFontCache, sa
   (`setSoundFontCache`, as the provider does today), and returns a new function when `effects`
   changes (today's rebuild trigger).
 
-Open question: the rebuild trigger moves from `effects` to `createAdapter`'s identity. Today
-"a new function identity builds nothing", and the docs call an inline arrow fine.
+Rebuild trigger (maintainer, 2026-12-10, option a): a new `createAdapter` identity builds a new
+engine, as a new `adapter` on `<daw-editor>` does. `useToneAdapter` returns a new function only
+when `effects` changes. An inline arrow rebuilds on every render: the upgrade entry says to
+wrap it in `useCallback`, and a development warning names the case when the engine is rebuilt
+for a new `createAdapter` on several renders in a row.
 
 ## Upgrade entries (all on `main`: 17.0.0 exports every moved name from the root)
 
@@ -79,4 +82,4 @@ Open question: the rebuild trigger moves from `effects` to `createAdapter`'s ide
 2. `WebAudioProvider` without `createAdapter` → `useToneAdapter`.
 3. `effects` / `trackEffects` / `soundFontCache` props → `useToneAdapter` options.
 4. `sampleRate` on the provider no longer configures Tone.
-5. Whatever the open question decides about `createAdapter`'s identity.
+5. `createAdapter`: a new function builds a new engine (wrap an inline arrow in `useCallback`).

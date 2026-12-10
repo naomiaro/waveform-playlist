@@ -14,9 +14,9 @@ import { MediaElementProvider } from '../MediaElementProvider';
 import {
   useCurrentTime,
   usePlaybackControls,
-  useMediaElementTrack,
   useDisplaySettings,
 } from '../contexts/providerContexts';
+import { useMediaElementTrack } from '../contexts/mediaElementContexts';
 
 const SAMPLE_RATE = 44100;
 const SOURCE_SCALE = 441;

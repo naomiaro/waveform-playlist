@@ -17,8 +17,7 @@ vi.mock('../workers/peaksWorker', () => ({
 
 import { render, act, cleanup } from '@testing-library/react';
 import React, { StrictMode, useLayoutEffect, useRef } from 'react';
-import { createArrangement } from '@waveform-playlist/engine';
-import type { EffectsFunction } from '@waveform-playlist/playout';
+import { createArrangement, type PlayoutAdapter } from '@waveform-playlist/engine';
 import { useReadyOnce } from '../providerInternals/useReadyOnce';
 import { useArrangementView } from '../providerInternals/useArrangementView';
 import {
@@ -69,9 +68,6 @@ const Probe: React.FC<ReadyProps> = (props) => {
   readyByRender.push(isReady);
   return null;
 };
-
-const effectsA: EffectsFunction = () => undefined;
-const effectsB: EffectsFunction = () => undefined;
 
 let events: Array<{ trackCount: number; duration: number }>;
 const onEvent = (event: Event) =>
@@ -186,9 +182,9 @@ describe('useReadyOnce', () => {
       loadSource: loads.loadSource,
     });
     const factory = adapterFactory();
-    const view = render(
-      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsA} />
-    );
+    // Another function on the same factory: a new `createAdapter` rebuilds.
+    const adapterB = () => factory.createAdapter();
+    const view = render(<Probe arrangement={arrangement} createAdapter={factory.createAdapter} />);
     await act(flush);
     expect(isReady).toBe(true);
 
@@ -199,9 +195,7 @@ describe('useReadyOnce', () => {
     });
     expect(isReady).toBe(true);
     const held = factory.holdNext();
-    view.rerender(
-      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsB} />
-    );
+    view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
     await act(flush);
     expect(isReady).toBe(false);
 
@@ -218,25 +212,22 @@ describe('useReadyOnce', () => {
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0, 2)])] });
     const factory = adapterFactory();
     const onReady = vi.fn();
-    const ui = (mode: 'visible' | 'hidden', effects: EffectsFunction) => (
+    // Another function on the same factory: a new `createAdapter` rebuilds.
+    const adapterB = () => factory.createAdapter();
+    const ui = (mode: 'visible' | 'hidden', createAdapter: () => PlayoutAdapter) => (
       <React.Activity mode={mode}>
-        <Probe
-          arrangement={arrangement}
-          createAdapter={factory.createAdapter}
-          effects={effects}
-          onReady={onReady}
-        />
+        <Probe arrangement={arrangement} createAdapter={createAdapter} onReady={onReady} />
       </React.Activity>
     );
-    const view = render(ui('visible', effectsA));
+    const view = render(ui('visible', factory.createAdapter));
     await act(flush);
     expect(onReady).toHaveBeenCalledTimes(1);
 
-    view.rerender(ui('visible', effectsB));
+    view.rerender(ui('visible', adapterB));
     await act(flush);
-    view.rerender(ui('hidden', effectsB));
+    view.rerender(ui('hidden', adapterB));
     await act(flush);
-    view.rerender(ui('visible', effectsB));
+    view.rerender(ui('visible', adapterB));
     await act(flush);
     expect(factory.adapters).toHaveLength(3);
     expect(isReady).toBe(true);

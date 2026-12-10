@@ -19,7 +19,6 @@ const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const FILES = [
   'WebAudioProvider.tsx',
-  'playout/resolvePlayoutAdapter.ts',
   'playout/resolveMediaElementPlayout.ts',
   'MediaElementProvider.tsx',
   'components/Waveform.tsx',
@@ -39,7 +38,11 @@ const FILES = [
   'components/AnnotationBoxes.tsx',
   'providerInternals/useAnnotationState.ts',
   'index.tsx',
-  'soundFontSync.ts',
+  'web-audio.ts',
+  'media-element.ts',
+  'tone-adapter.ts',
+  'playout/useToneAdapter.ts',
+  'contexts/mediaElementContexts.ts',
   'hooks/useAnnotationDragHandlers.ts',
 ];
 

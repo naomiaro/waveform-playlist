@@ -12,7 +12,6 @@ import type {
   EditorEngine,
   PlayoutAdapter,
 } from '@waveform-playlist/engine';
-import type { EffectsFunction } from '@waveform-playlist/playout';
 import { useEngineLifetime, type EngineLifetime } from '../../providerInternals/useEngineLifetime';
 
 export const RATE = 48000;
@@ -135,7 +134,7 @@ interface Gate {
 /**
  * `createAdapter` for the tests: one fake adapter per call, in `adapters`.
  * `holdNext()` delivers the next one only when the test opens the gate (the
- * stand-in for the default engine's dynamic import); `failNext()` makes the
+ * stand-in for an adapter that loads asynchronously); `failNext()` makes the
  * next call throw.
  */
 export function adapterFactory(sampleRate = RATE) {
@@ -152,8 +151,7 @@ export function adapterFactory(sampleRate = RATE) {
     adapters.push(adapter);
     const waiting = held;
     held = null;
-    // resolvePlayoutAdapter awaits what the factory returns, as it awaits
-    // the dynamic import.
+    // The engine build awaits what `createAdapter` returns.
     return (waiting ? waiting.promise.then(() => adapter) : adapter) as PlayoutAdapter;
   };
   const holdNext = (): Gate => {
@@ -172,14 +170,13 @@ export function adapterFactory(sampleRate = RATE) {
 
 export interface LifetimeProps {
   arrangement: Arrangement;
+  /** Its identity is the rebuild trigger: a new function builds a new engine. */
   createAdapter: () => PlayoutAdapter;
-  effects?: EffectsFunction;
   zoomLevels?: number[];
   sampleRate?: number;
   onError?: (error: Error) => void;
   seedEngine?: (engine: EditorEngine) => void;
   onEngine?: (engine: EditorEngine) => void;
-  resolveTrackEffects?: () => undefined;
   stopAnimationFrameLoop?: () => void;
 }
 
@@ -188,7 +185,6 @@ export interface LifetimeHarness {
   playbackEndTimeRef: React.RefObject<number | null>;
 }
 
-const NONE = () => undefined;
 const NOTHING = () => {};
 
 /** `useEngineLifetime` with the refs the provider holds, as the provider will call it. */
@@ -198,15 +194,11 @@ export function useLifetimeForTest(props: LifetimeProps): LifetimeHarness {
   useLayoutEffect(() => {
     onErrorRef.current = props.onError;
   });
-  const soundFontCacheRef = useRef(undefined);
   const samplesPerPixelRef = useRef(1024);
   const playbackEndTimeRef = useRef<number | null>(null);
   const lifetime = useEngineLifetime({
     arrangement: props.arrangement,
     createAdapter: props.createAdapter,
-    effects: props.effects,
-    resolveTrackEffects: props.resolveTrackEffects ?? NONE,
-    soundFontCacheRef,
     sampleRateProp: props.sampleRate,
     zoomLevels: props.zoomLevels,
     samplesPerPixelRef,

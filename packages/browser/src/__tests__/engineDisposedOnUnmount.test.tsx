@@ -3,8 +3,8 @@
 // #811: the provider disposed its engine (and the adapter with it) only from
 // the cleanup of the loading effect's full-build path; after any of its other
 // paths an unmount disposed nothing. Since #812 there is one path: an engine
-// is built on the arrangement on mount and when `effects` or the zoom levels
-// change, a track edit builds nothing, and every cleanup of the build effect
+// is built on the arrangement on mount and when `createAdapter` (its identity)
+// or the zoom levels change, a track edit builds nothing, and every cleanup of the build effect
 // disposes. One case per remaining way the provider can be left: after a
 // build, after track edits, while a build is in flight, after a failed build,
 // StrictMode, an <Activity> hide, and playback across each.
@@ -21,7 +21,6 @@ import {
 } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { Arrangement, PlayoutAdapter, EditorEngine } from '@waveform-playlist/engine';
-import type { EffectsFunction } from '@waveform-playlist/playout';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -103,18 +102,12 @@ const Probe: React.FC = () => {
   return null;
 };
 
-// The provider on the test's arrangement; a new `effects` function builds a
-// new engine on it.
-const App: React.FC<{ effects?: EffectsFunction; createAdapter?: () => PlayoutAdapter }> = ({
-  effects,
+// The provider on the test's arrangement; a new `createAdapter` function
+// builds a new engine on it.
+const App: React.FC<{ createAdapter?: () => PlayoutAdapter }> = ({
   createAdapter: create = createAdapter,
 }) => (
-  <TestProvider
-    arrangement={arrangement}
-    sampleRate={SAMPLE_RATE}
-    createAdapter={create}
-    effects={effects}
-  >
+  <TestProvider arrangement={arrangement} sampleRate={SAMPLE_RATE} createAdapter={create}>
     <Probe />
   </TestProvider>
 );
@@ -127,7 +120,8 @@ const settle = () =>
 const disposeCounts = () => adapters.map((adapter) => adapter.dispose.mock.calls.length);
 
 const drums = () => makeTrack('t1', [makeClip('c1')]);
-const effectsB: EffectsFunction = () => undefined;
+// Another function that makes the same adapters: a rebuild.
+const createAdapterB = () => createAdapter();
 
 function reset() {
   adapters = [];
@@ -201,7 +195,7 @@ describe('WebAudioProvider disposes its engine on unmount (#811)', () => {
     const view = render(<App />);
     await waitFor(() => expect(isReady).toBe(true));
     failNextAdapter = true;
-    view.rerender(<App effects={effectsB} />);
+    view.rerender(<App createAdapter={createAdapterB} />);
     await settle();
     expect(engineRef.current).toBeNull();
     expect(disposeCounts()).toEqual([1]);
@@ -344,7 +338,7 @@ describe('adapterRef never points at a disposed adapter (#811)', () => {
     });
 
     failNextAdapter = true;
-    view.rerender(<App effects={effectsB} />);
+    view.rerender(<App createAdapter={createAdapterB} />);
     await settle();
 
     expect(disposeCounts()).toEqual([1]);

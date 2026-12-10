@@ -1,9 +1,9 @@
+import { useMediaElementTrack } from '../contexts/mediaElementContexts';
 import React, { useCallback, useMemo, type ReactNode } from 'react';
 import { CLIP_HEADER_HEIGHT } from '@waveform-playlist/ui-components';
 import type { RenderMode } from '@waveform-playlist/core';
 import {
   MEDIA_ELEMENT_TRACK_ID,
-  useMediaElementTrack,
   usePlaybackControls,
   useAnnotationEdgeEnd,
 } from '../contexts/providerContexts';

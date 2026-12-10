@@ -53,6 +53,8 @@ const WARNINGS = [
   'takes a track id since the track controls became parts',
   // arrangementIdentity
   'WebAudioProvider was given a new',
+  // useEngineLifetime: a createAdapter that is new on every render
+  'renders in a row, and each one builds a new engine',
   // useReadyOnce
   'play() was called before the playlist was ready',
   // useAnnotationState
@@ -62,7 +64,13 @@ const WARNINGS = [
   'needs a BeatsAndBarsProvider',
 ];
 
-const BROWSER_ENTRIES = [join(pkgRoot, 'src/index.tsx'), join(pkgRoot, 'src/tone.ts')];
+const BROWSER_ENTRIES = [
+  'src/index.tsx',
+  'src/web-audio.ts',
+  'src/media-element.ts',
+  'src/tone-adapter.ts',
+  'src/tone.ts',
+].map((entry) => join(pkgRoot, entry));
 
 /** The spectrogram package's warnings, from its own entry. */
 const SPECTROGRAM_WARNINGS = [

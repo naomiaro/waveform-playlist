@@ -2,15 +2,15 @@
 //
 // Play pressed while the engine is being rebuilt (#675).
 //
-// A rebuild (since #812: a new `effects` function or other zoom levels; a
-// track edit builds nothing) disposes the old engine, then creates the new
+// A rebuild (a new `createAdapter` function or other zoom levels; a track
+// edit builds nothing) disposes the old engine, then creates the new
 // adapter asynchronously. In that window the provider used to
 // keep pointing at the DISPOSED engine: play() ran against it (a silent
 // no-op on the Tone adapter), set isPlaying=true, and nothing ever started
 // the new engine — "playing" UI, no audio, frozen time display.
 //
-// The provider is mounted with injected fake adapters (createAdapter), one
-// per engine build, that record what reaches them and whether they were
+// The provider is mounted with fake adapters (`makeAdapter`, behind a
+// `createAdapter` function per engine), one per engine build, that record what reaches them and whether they were
 // already disposed at the time.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest';
@@ -27,7 +27,6 @@ import {
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { Arrangement, PlayoutAdapter } from '@waveform-playlist/engine';
-import type { EffectsFunction } from '@waveform-playlist/playout';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -131,8 +130,8 @@ const ANNOTATION_STORE = createAnnotationStore([{ id: 'whole', start: 0, end: 4,
 let adapters: FakeAdapter[];
 /**
  * When set, the NEXT adapter is only delivered once this resolves — the
- * stand-in for the default engine's `await import('@waveform-playlist/playout')`,
- * which is what keeps the rebuild window open in a real page.
+ * stand-in for an adapter that loads asynchronously, which is what keeps
+ * the rebuild window open in a real page.
  */
 let buildGate: Promise<void> | null;
 /** When set, the NEXT adapter's init() waits for this promise. */
@@ -143,26 +142,27 @@ let onPlayRefused: Mock<(error: Error) => void>;
 /** The arrangement of the test: it outlives every engine built on it. */
 let arrangement: Arrangement;
 
-function Harness({ effects }: { effects: EffectsFunction }) {
+/** One fake adapter per engine build; `buildGate` and `nextInitGate` apply to it. */
+function makeAdapter(): PlayoutAdapter {
+  const adapter = createFakeAdapter();
+  adapter.initGate = nextInitGate;
+  nextInitGate = null;
+  adapters.push(adapter);
+  const gate = buildGate;
+  buildGate = null;
+  // The engine build awaits what `createAdapter` returns.
+  return (gate ? gate.then(() => adapter) : adapter) as PlayoutAdapter;
+}
+
+function Harness({ createAdapter }: { createAdapter: () => PlayoutAdapter }) {
   return (
     <TestProvider
       arrangement={arrangement}
-      effects={effects}
       sampleRate={SAMPLE_RATE}
       annotationStore={ANNOTATION_STORE}
       onError={onError}
       onPlayRefused={onPlayRefused}
-      createAdapter={() => {
-        const adapter = createFakeAdapter();
-        adapter.initGate = nextInitGate;
-        nextInitGate = null;
-        adapters.push(adapter);
-        const gate = buildGate;
-        buildGate = null;
-        // resolvePlayoutAdapter is async, so a promise here is awaited like
-        // the dynamic import would be.
-        return (gate ? gate.then(() => adapter) : adapter) as PlayoutAdapter;
-      }}
+      createAdapter={createAdapter}
     >
       <ProbeChild />
     </TestProvider>
@@ -171,11 +171,12 @@ function Harness({ effects }: { effects: EffectsFunction }) {
 
 const settle = (ms = 60) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-// A new `effects` function builds a new engine on the same arrangement.
+// A new `createAdapter` function builds a new engine on the same arrangement;
+// each of these makes the same fake adapters.
 const firstTracks = () => [makeTrack('track-a', [makeClip(0, 4, 'clip-a')])];
-const firstEffects: EffectsFunction = () => undefined;
-const changedEffects: EffectsFunction = () => undefined;
-const changedAgainEffects: EffectsFunction = () => undefined;
+const firstAdapter = () => makeAdapter();
+const changedAdapter = () => makeAdapter();
+const changedAgainAdapter = () => makeAdapter();
 
 function gate(): { promise: Promise<void>; open: () => void } {
   let open!: () => void;
@@ -185,14 +186,14 @@ function gate(): { promise: Promise<void>; open: () => void } {
   return { promise, open };
 }
 
-/** Re-render with new effects and hold the new engine's build open. */
+/** Re-render with a new `createAdapter` and hold the new engine's build open. */
 function startGatedRebuild(view: { rerender: (ui: React.ReactElement) => void }): () => void {
   let open!: () => void;
   buildGate = new Promise<void>((resolve) => {
     open = resolve;
   });
   act(() => {
-    view.rerender(<Harness effects={changedEffects} />);
+    view.rerender(<Harness createAdapter={changedAdapter} />);
   });
   // The old engine is gone and the new one is not there yet.
   expect(adapters[0].disposed).toBe(true);
@@ -201,7 +202,7 @@ function startGatedRebuild(view: { rerender: (ui: React.ReactElement) => void })
 }
 
 async function mountReady() {
-  const view = render(<Harness effects={firstEffects} />);
+  const view = render(<Harness createAdapter={firstAdapter} />);
   await waitFor(() => expect(probe.isReady).toBe(true));
   expect(adapters).toHaveLength(1);
   return view;
@@ -368,7 +369,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.currentTime).toBe(4);
 
     await act(async () => {
-      view.rerender(<Harness effects={changedEffects} />);
+      view.rerender(<Harness createAdapter={changedAdapter} />);
       await settle();
     });
     expect(adapters).toHaveLength(2);
@@ -393,7 +394,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
       await settle();
     });
     await act(async () => {
-      view.rerender(<Harness effects={changedEffects} />);
+      view.rerender(<Harness createAdapter={changedAdapter} />);
       await settle();
     });
     expect(adapters).toHaveLength(2);
@@ -463,28 +464,30 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.isPlaying).toBe(false);
   });
 
-  it('a play that starts between the commit of new effects and the rebuild effect is carried over', async () => {
-    // React commits the new `effects` and runs the rebuild effect in a LATER
+  it('a play that starts between the commit of a new createAdapter and the rebuild effect is carried over', async () => {
+    // React commits the new `createAdapter` and runs the rebuild effect in a LATER
     // task. A play() whose init() resolves in between starts the old engine,
     // which the effect then disposes. `isPlayingRef` is still a render behind
     // at that point, so "was it playing?" has to come from the engine itself.
     //
     // Reproducing that ordering needs real scheduling (act() flushes effects
-    // before microtasks): the effects change is made outside act(), and a
+    // before microtasks): the `createAdapter` change is made outside act(), and a
     // layout effect — which runs inside the commit — releases init().
     let openInit!: () => void;
-    let setEffectsOutsideAct!: (effects: EffectsFunction) => void;
+    let setAdapterOutsideAct!: (createAdapter: () => PlayoutAdapter) => void;
     const StatefulHarness: React.FC = () => {
-      const [effects, setEffects] = React.useState<EffectsFunction>(() => firstEffects);
-      setEffectsOutsideAct = (next) => setEffects(() => next);
-      const committed = React.useRef(effects);
+      const [createAdapter, setCreateAdapter] = React.useState<() => PlayoutAdapter>(
+        () => firstAdapter
+      );
+      setAdapterOutsideAct = (next) => setCreateAdapter(() => next);
+      const committed = React.useRef(createAdapter);
       React.useLayoutEffect(() => {
-        if (committed.current !== effects) {
-          committed.current = effects;
+        if (committed.current !== createAdapter) {
+          committed.current = createAdapter;
           openInit(); // the play() continuation is now the next microtask
         }
-      }, [effects]);
-      return <Harness effects={effects} />;
+      }, [createAdapter]);
+      return <Harness createAdapter={createAdapter} />;
     };
     render(<StatefulHarness />);
     await waitFor(() => expect(probe.isReady).toBe(true));
@@ -502,7 +505,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
     try {
       void probe.play(1.5); // parked inside engine.init()
-      setEffectsOutsideAct(changedEffects);
+      setAdapterOutsideAct(changedAdapter);
       await settle(150);
       // The play reached the old engine before the effect disposed it.
       expect(adapters[0].playCalls).toEqual([
@@ -558,7 +561,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     const initB = gate();
     nextInitGate = initB.promise;
     await act(async () => {
-      view.rerender(<Harness effects={changedEffects} />);
+      view.rerender(<Harness createAdapter={changedAdapter} />);
       await settle();
     });
     expect(adapters).toHaveLength(2);
@@ -566,7 +569,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
 
     // Rebuild 2 → engine C is built and assigned while B.init() is pending.
     await act(async () => {
-      view.rerender(<Harness effects={changedAgainEffects} />);
+      view.rerender(<Harness createAdapter={changedAgainAdapter} />);
       await settle();
     });
     expect(adapters).toHaveLength(3);
@@ -662,7 +665,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     buildGate = Promise.reject(new Error('adapter failed to load'));
     buildGate.catch(() => {});
     await act(async () => {
-      view.rerender(<Harness effects={changedEffects} />);
+      view.rerender(<Harness createAdapter={changedAdapter} />);
       await settle();
     });
     await act(async () => {
@@ -673,7 +676,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
 
     // A later, successful rebuild must not start playback by itself.
     await act(async () => {
-      view.rerender(<Harness effects={changedAgainEffects} />);
+      view.rerender(<Harness createAdapter={changedAgainAdapter} />);
       await settle();
     });
     const last = adapters[adapters.length - 1];
@@ -707,7 +710,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
 
     // Nothing is waiting any more: a later rebuild starts nothing by itself.
     await act(async () => {
-      view.rerender(<Harness effects={changedAgainEffects} />);
+      view.rerender(<Harness createAdapter={changedAgainAdapter} />);
       await settle();
     });
     expect(adapters).toHaveLength(3);
@@ -727,12 +730,12 @@ describe('play() while the engine is being rebuilt (#675)', () => {
       refuseB = reject;
     });
     await act(async () => {
-      view.rerender(<Harness effects={changedEffects} />);
+      view.rerender(<Harness createAdapter={changedAdapter} />);
       await settle();
     });
     // Rebuild 2 → engine C takes the resume and plays.
     await act(async () => {
-      view.rerender(<Harness effects={changedAgainEffects} />);
+      view.rerender(<Harness createAdapter={changedAgainAdapter} />);
       await settle();
     });
     expect(adapters[2].playCalls).toHaveLength(1);
@@ -756,7 +759,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     });
     nextInitGate.catch(() => {});
     await act(async () => {
-      view.rerender(<Harness effects={changedEffects} />);
+      view.rerender(<Harness createAdapter={changedAdapter} />);
       await settle();
     });
     expect(adapters).toHaveLength(2);
@@ -816,7 +819,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     });
     // Engine C is built and assigned while B.init() is pending.
     await act(async () => {
-      view.rerender(<Harness effects={changedAgainEffects} />);
+      view.rerender(<Harness createAdapter={changedAgainAdapter} />);
       await settle();
     });
     expect(adapters).toHaveLength(3);
@@ -891,7 +894,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
       openC = resolve;
     });
     act(() => {
-      view.rerender(<Harness effects={changedAgainEffects} />);
+      view.rerender(<Harness createAdapter={changedAgainAdapter} />);
     });
     await act(async () => {
       refuseB(new Error('disposed'));
@@ -953,7 +956,7 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     buildGate = Promise.reject(new Error('adapter failed to load'));
     buildGate.catch(() => {});
     await act(async () => {
-      view.rerender(<Harness effects={changedEffects} />);
+      view.rerender(<Harness createAdapter={changedAdapter} />);
       await settle();
     });
 

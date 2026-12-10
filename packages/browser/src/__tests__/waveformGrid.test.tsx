@@ -50,19 +50,16 @@ import {
   type SpectrogramIntegration,
 } from '../SpectrogramIntegrationContext';
 import * as api from '../index';
+import { WaveformGrid, WaveformTracks, WaveformViewOptions } from '../index';
 import {
-  MediaElementProvider,
-  MediaElementWaveformRoot,
   Waveform,
   WaveformEditor,
-  WaveformGrid,
   WaveformRecordingPreview,
   WaveformRoot,
-  WaveformTracks,
-  WaveformViewOptions,
   useEditorControls,
   useTimeline,
-} from '../index';
+} from '../web-audio';
+import { MediaElementProvider, MediaElementWaveformRoot } from '../media-element';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>

@@ -6,10 +6,19 @@ import { installSpecsDefine } from '../../scripts/build/install-specs.mjs';
 const BROWSER_INSTALL_EXTRAS = ['@waveform-playlist/spectrogram'];
 
 export default defineConfig({
-  entry: ['src/index.tsx', 'src/tone.ts'],
+  entry: [
+    'src/index.tsx',
+    'src/web-audio.ts',
+    'src/media-element.ts',
+    'src/tone-adapter.ts',
+    'src/tone.ts',
+  ],
   format: ['cjs', 'esm'],
   dts: true,
-  splitting: false,
+  // Shared chunks: the entries share one copy of each module, so every context
+  // object exists once whichever entry a component comes from. For `cjs` this
+  // is tsup's own splitting (esbuild splits ESM only).
+  splitting: true,
   sourcemap: true,
   clean: true,
   // What the install hints name (src/utils/installCommand.ts, scripts/build/install-specs.mjs)

@@ -11,6 +11,21 @@
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
     },
+    "./web-audio": {
+      "types": "./dist/web-audio.d.ts",
+      "import": "./dist/web-audio.mjs",
+      "require": "./dist/web-audio.js"
+    },
+    "./media-element": {
+      "types": "./dist/media-element.d.ts",
+      "import": "./dist/media-element.mjs",
+      "require": "./dist/media-element.js"
+    },
+    "./tone-adapter": {
+      "types": "./dist/tone-adapter.d.ts",
+      "import": "./dist/tone-adapter.mjs",
+      "require": "./dist/tone-adapter.js"
+    },
     "./tone": {
       "types": "./dist/tone.d.ts",
       "import": "./dist/tone.mjs",
@@ -19,7 +34,7 @@
   },
   "sideEffects": false,
   "scripts": {
-    "build": "pnpm typecheck && tsup",
+    "build": "pnpm typecheck && tsup && node ../../scripts/build/entry-engines-check.mjs dist",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

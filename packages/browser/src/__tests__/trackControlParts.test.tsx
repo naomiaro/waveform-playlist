@@ -35,12 +35,11 @@ vi.mock('../components/visualizationLayout', async (importOriginal) => {
 
 import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager } from '@dnd-kit/dom';
-import * as api from '../index';
+import { publicApi as api } from './helpers/publicApi';
+import { WaveformTracks } from '../index';
 import {
-  MediaElementProvider,
   WaveformRoot,
   WaveformTrackControls,
-  WaveformTracks,
   DefaultTrackControls,
   TrackName,
   TrackMuteButton,
@@ -57,7 +56,8 @@ import {
   useEditorControls,
   type EditorControlsContextValue,
   type TrackContextValue,
-} from '../index';
+} from '../web-audio';
+import { MediaElementProvider } from '../media-element';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>

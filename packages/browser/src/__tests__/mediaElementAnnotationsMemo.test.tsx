@@ -47,11 +47,11 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
 import { MediaElementProvider } from '../MediaElementProvider';
 import {
   usePlaybackControls,
-  useMediaElementTrack,
   useAnnotations,
   useAnnotationOptions,
   useActiveAnnotation,
 } from '../contexts/providerContexts';
+import { useMediaElementTrack } from '../contexts/mediaElementContexts';
 import {
   AnnotationIntegrationContext,
   type AnnotationIntegration,

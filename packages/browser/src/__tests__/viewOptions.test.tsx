@@ -22,20 +22,24 @@ import {
 } from '../SpectrogramIntegrationContext';
 import * as api from '../index';
 import {
-  MediaElementProvider,
-  Waveform,
-  MediaElementWaveform,
-  WaveformRoot,
-  MediaElementWaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformPlayhead,
   WaveformViewOptions,
-  useTimeline,
   useAudioSettings,
 } from '../index';
+import {
+  Waveform,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  useTimeline,
+} from '../web-audio';
+import {
+  MediaElementProvider,
+  MediaElementWaveform,
+  MediaElementWaveformRoot,
+} from '../media-element';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>

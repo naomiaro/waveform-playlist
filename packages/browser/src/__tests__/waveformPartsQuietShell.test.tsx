@@ -346,16 +346,12 @@ describe('only the root reads the timeline (#685)', () => {
       return <i data-custom-panel={useTrack().id} />;
     };
     // One element for the whole test: the component that composes the view
-    // does not render, only the provider gets a new `effects` function, which
-    // builds a new engine on the same arrangement (#812).
+    // does not render, only the provider gets a new `createAdapter` function
+    // (one that hands over the same adapter), which builds a new engine on
+    // the same arrangement.
     const view = <ComposedWaveform trackControls={<Panel />} />;
-    const ui = (effects?: () => undefined) => (
-      <TestProvider
-        tracks={TRACKS}
-        sampleRate={SAMPLE_RATE}
-        createAdapter={createAdapter}
-        effects={effects}
-      >
+    const ui = (create: () => PlayoutAdapter = createAdapter) => (
+      <TestProvider tracks={TRACKS} sampleRate={SAMPLE_RATE} createAdapter={create}>
         <ProbeChild />
         {view}
       </TestProvider>
@@ -368,7 +364,7 @@ describe('only the root reads the timeline (#685)', () => {
     const calls = panelRenders;
 
     await act(async () => {
-      utils.rerender(ui(() => undefined));
+      utils.rerender(ui(() => adapter));
     });
     await waitFor(() => expect(probe.isReady).toBe(true));
 

@@ -6,14 +6,8 @@ import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { neverLoads, renderWithArrangement } from './helpers/arrangementProvider';
 import { resetPartWarnings } from '../components/partWarnings';
-import {
-  TrackMuteButton,
-  WaveformClipHeaders,
-  WaveformRoot,
-  WaveformTrackControls,
-  WaveformTracks,
-  WaveformViewOptions,
-} from '../index';
+import { WaveformClipHeaders, WaveformTracks, WaveformViewOptions } from '../index';
+import { TrackMuteButton, WaveformRoot, WaveformTrackControls } from '../web-audio';
 
 /**
  * The name in a clip's header (#1168), as `<daw-editor clip-headers>` draws

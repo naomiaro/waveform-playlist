@@ -74,9 +74,9 @@ import {
   useActiveAnnotation,
   useCurrentTime,
   useIsPlaying,
-  usePlaybackRate,
   useTimeline,
 } from '../contexts/providerContexts';
+import { usePlaybackRate } from '../contexts/mediaElementContexts';
 import {
   TestProvider,
   recordingAdapter,

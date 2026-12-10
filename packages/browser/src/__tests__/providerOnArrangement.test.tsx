@@ -33,7 +33,6 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import React, { useEffect } from 'react';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { clipPixelWidth, isLoadingClip } from '@waveform-playlist/core';
-import type { EffectsFunction } from '@waveform-playlist/playout';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useArrangement,
@@ -52,7 +51,12 @@ import { ExportWavButton } from '../components/ExportControls';
 import { Waveform } from '../components/Waveform';
 import { docsBaseDefine } from '../../../../scripts/build/docs-base.mjs';
 import { WebAudioProvider } from '../WebAudioProvider';
-import { renderWithArrangement, testArrangement } from './helpers/arrangementProvider';
+import {
+  recordingAdapter,
+  renderWithArrangement,
+  testArrangement,
+  type ArrangementRender,
+} from './helpers/arrangementProvider';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -193,9 +197,11 @@ function spyOnWrites(arrangement: Arrangement): () => Record<string, number> {
   };
 }
 
-const effectsA: EffectsFunction = () => undefined;
-const effectsB: EffectsFunction = () => undefined;
-const effectsC: EffectsFunction = () => undefined;
+/**
+ * A new `createAdapter` function on the view's factory: the provider builds
+ * a new engine, with the factory's next adapter.
+ */
+const newCreateAdapter = (view: ArrangementRender) => () => view.factory.createAdapter();
 
 beforeEach(() => {
   renders.timeline = 0;
@@ -330,11 +336,10 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
   it('edits and undo work while no engine is attached (during a rebuild) and the new engine plays the result', async () => {
     const view = renderWithArrangement([track('A', [clip('a1', 0, 1)])], {
       children: CHILDREN,
-      effects: effectsA,
     });
     await ready();
     const gate = view.factory.holdNext();
-    act(() => view.update({ effects: effectsB }));
+    act(() => view.update({ createAdapter: newCreateAdapter(view) }));
     expect(view.adapters[0].disposed).toBe(true);
     expect(probe.timeline.isReady).toBe(false);
 
@@ -497,7 +502,10 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
       caught = undefined;
       render(
         <Boundary>
-          <WebAudioProvider arrangement={arrangement as Arrangement}>
+          <WebAudioProvider
+            arrangement={arrangement as Arrangement}
+            createAdapter={recordingAdapter}
+          >
             <ProbeChild />
           </WebAudioProvider>
         </Boundary>
@@ -658,7 +666,6 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     async (batched) => {
       const view = renderWithArrangement([], {
         children: CHILDREN,
-        effects: effectsA,
         samplesPerPixel: 1024,
         zoomLevels: [256, 512, 1024, 2048],
       });
@@ -669,12 +676,12 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
       if (batched) {
         act(() => {
           probe.editor.zoomIn();
-          view.update({ effects: effectsB });
+          view.update({ createAdapter: newCreateAdapter(view) });
         });
       } else {
         act(() => probe.editor.zoomIn());
         await waitFor(() => expect(probe.zoom.samplesPerPixel).toBe(512));
-        act(() => view.update({ effects: effectsB }));
+        act(() => view.update({ createAdapter: newCreateAdapter(view) }));
       }
 
       await waitFor(() => {
@@ -688,7 +695,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
   it('a rebuild gives the new engine what the old one held: selection, loop, master volume, selected track', async () => {
     const view = renderWithArrangement(
       [track('A', [clip('a1', 0, 4)]), track('B', [clip('b1', 0, 4)])],
-      { children: CHILDREN, effects: effectsA }
+      { children: CHILDREN }
     );
     await ready();
     act(() => {
@@ -699,7 +706,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
       probe.editor.setSelectedTrackId('B');
     });
 
-    act(() => view.update({ effects: effectsB }));
+    act(() => view.update({ createAdapter: newCreateAdapter(view) }));
     await ready();
 
     expect(view.adapters).toHaveLength(2);
@@ -729,7 +736,6 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     const onError = vi.fn();
     const view = renderWithArrangement([track('A', [clip('a1', 0, 4)])], {
       children: CHILDREN,
-      effects: effectsA,
       onError,
     });
     await ready();
@@ -743,7 +749,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     expect(probe.isPlaying).toBe(true);
 
     const gate = view.factory.holdNext();
-    act(() => view.update({ effects: effectsB }));
+    act(() => view.update({ createAdapter: newCreateAdapter(view) }));
     await act(async () => {
       gate.fail(new Error('no engine'));
       await flush();
@@ -753,7 +759,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     // The cursor stays where playback was.
     expect(probe.currentTime).toBeCloseTo(1.5, 6);
 
-    act(() => view.update({ effects: effectsC }));
+    act(() => view.update({ createAdapter: newCreateAdapter(view) }));
     await ready();
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 40));

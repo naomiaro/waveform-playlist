@@ -1,17 +1,13 @@
-// Export new flexible/headless API
-export { WebAudioProvider } from './WebAudioProvider';
-export type {
-  WebAudioProviderProps,
-  TrackState,
-  ClipPeaks,
-  TrackClipPeaks,
-} from './WebAudioProvider';
+// @waveform-playlist/browser: what works under both providers. It names no
+// playout engine, as code or as a type (#892). The providers and what works
+// under one of them alone are in their own entries:
+// `@waveform-playlist/browser/web-audio`, `@waveform-playlist/browser/media-element`;
+// the Tone.js engine is `@waveform-playlist/browser/tone-adapter`, and the
+// Tone.js effects, export and meters are `@waveform-playlist/browser/tone`.
 
-// Export MediaElement-based provider (single-track with playback rate control)
-export { MediaElementProvider } from './MediaElementProvider';
-export type { MediaElementProviderProps, MediaElementTrackConfig } from './MediaElementProvider';
+export type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 
-// The context hooks (#688). Under either provider:
+// The context hooks of both providers (#688).
 export {
   useIsPlaying,
   useCurrentTime,
@@ -24,19 +20,6 @@ export {
   useAudioSettings,
   useDisplaySettings,
   useZoom,
-  // WebAudioProvider only:
-  useArrangement,
-  useEditorControls,
-  useEngineRefs,
-  useTimeline,
-  useMixer,
-  useTrackReorderPreview,
-  useLoop,
-  useSelectedTrackId,
-  useUndoRedo,
-  // MediaElementProvider only:
-  usePlaybackRate,
-  useMediaElementTrack,
 } from './contexts/providerContexts';
 export type {
   FrameData,
@@ -50,33 +33,17 @@ export type {
   AudioSettingsContextValue,
   DisplaySettingsContextValue,
   ZoomContextValue,
-  EditorControlsContextValue,
-  EngineRefsContextValue,
   AnnotationOptionsContextValue,
-  TimelineContextValue,
-  MixerContextValue,
-  TrackReorderPreviewContextValue,
-  LoopContextValue,
-  SelectedTrackIdContextValue,
-  UndoRedoContextValue,
-  PlaybackRateContextValue,
-  MediaElementTrackContextValue,
 } from './contexts/providerContexts';
-export type { TrackDragPreview } from './utils/trackOrderPreview';
 export type { AnnotationPreviewHandle } from './hooks';
 export {
-  useClipDragHandlers,
   useAnnotationDragHandlers,
   useAnnotationsWithPreview,
   useAnnotationKeyboardControls,
   useDragSensors,
-  useClipSplitting,
   useKeyboardShortcuts,
   usePlaybackShortcuts,
   useTimeFormat,
-  useCreateArrangement,
-  useArrangementTracks,
-  useArrangementSources,
   useCreateAnnotationStore,
   useStoredAnnotations,
 } from './hooks';
@@ -84,10 +51,8 @@ export type {
   UsePlaybackShortcutsOptions,
   UsePlaybackShortcutsReturn,
   UseKeyboardShortcutsOptions,
-  UseClipSplittingResult,
   DragSensorOptions,
   TimeFormatControls,
-  UseCreateArrangementOptions,
 } from './hooks';
 
 export {
@@ -97,73 +62,31 @@ export {
   FastForwardButton,
   SkipBackwardButton,
   SkipForwardButton,
-  LoopButton,
-  SetLoopRegionButton,
   ClearAllButton,
-  ZoomInButton,
-  ZoomOutButton,
-  MasterVolumeControl,
   TimeFormatSelect,
-  PlaybackRateSelect,
   AudioPosition,
   SelectionTimeInputs,
   AutomaticScrollCheckbox,
-  Waveform,
-  WaveformEditor,
-  MediaElementWaveform,
   AnnotationList,
-  WaveformRoot,
-  MediaElementWaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
   WaveformGrid,
-  WaveformRecordingPreview,
   WaveformAnnotationBoxes,
   WaveformViewOptions,
   WaveformSelection,
   WaveformPlayhead,
   KeyboardShortcuts,
-  DefaultTrackControls,
-  TrackName,
-  TrackMuteButton,
-  TrackSoloButton,
-  TrackVolumeSlider,
-  TrackPanSlider,
-  TrackMenuButton,
-  TrackReorderGrip,
-  TrackRemoveButton,
-  useTrack,
 } from './components';
-export type {
-  DefaultTrackControlsProps,
-  TrackContextValue,
-  TrackRemoveButtonProps,
-  TrackReorderGripProps,
-  TrackSliderProps,
-  TrackToggleButtonProps,
-  AudioPositionProps,
-} from './components';
-export { useTrackReorderHandle } from './hooks/useTrackReorderHandle';
-export type { TrackReorderHandle } from './hooks/useTrackReorderHandle';
+export type { AudioPositionProps } from './components';
 export type { KeyboardShortcutsProps } from './components/KeyboardShortcuts';
 export type { ClearAllButtonProps, PlayPauseButtonProps } from './components/PlaybackControls';
-export type { WaveformProps, WaveformEditorProps } from './components/Waveform';
-export type { WaveformRootProps } from './components/WaveformRoot';
-export type { MediaElementWaveformRootProps } from './components/MediaElementWaveformRoot';
 export type { WaveformTimescaleProps } from './components/waveformParts';
-export type { WaveformTracksProps, WaveformRecordingPreviewProps } from './components/TrackRows';
-export type { WaveformTrackControlsProps } from './components/TrackControlsColumn';
+export type { WaveformTracksProps } from './components/TrackRows';
 export type { WaveformPlayheadProps } from './components/VisualizationOverlays';
 export type { WaveformAnnotationBoxesProps } from './components/WaveformAnnotationBoxes';
 export type { WaveformViewOptionsProps } from './components/WaveformViewOptions';
-export type { WaveformRecordingState } from './components/visualizationLayout';
-export { useRecordingSession } from './hooks/useRecordingSession';
-export type { RecordingSessionOptions } from './hooks/useRecordingSession';
-export type { MediaElementWaveformProps } from './components/MediaElementWaveform';
 export type { AnnotationListProps } from './components/AnnotationList';
 export type { AnnotationListProp } from './providerInternals/useAnnotationState';
 
@@ -177,22 +100,8 @@ export {
 } from './AnnotationIntegrationContext';
 export type { AnnotationIntegration } from './AnnotationIntegrationContext';
 
-// Spectrogram integration context (for optional spectrogram support)
-export {
-  SpectrogramIntegrationContext,
-  useSpectrogramIntegration,
-} from './SpectrogramIntegrationContext';
-export type { SpectrogramIntegration } from './SpectrogramIntegrationContext';
-
-// Export ClipInteractionProvider for encapsulated drag/trim/snap/collision setup
-export { ClipInteractionProvider } from './components/ClipInteractionProvider';
-export type { ClipInteractionProviderProps } from './components/ClipInteractionProvider';
-export {
-  ClipInteractionOptions,
-  useClipInteractionEnabled,
-} from './contexts/ClipInteractionContext';
-export type { ClipInteractionOptionsProps, SnapFunction } from './contexts/ClipInteractionContext';
 export { useSnapFunction } from './hooks/useSnapFunction';
+export type { SnapFunction } from './contexts/ClipInteractionContext';
 
 // Export modifiers and plugins for drag-and-drop
 export { ClipCollisionModifier } from './modifiers/ClipCollisionModifier';

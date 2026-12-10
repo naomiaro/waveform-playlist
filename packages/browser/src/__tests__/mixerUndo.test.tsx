@@ -12,10 +12,10 @@ import { act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { renderWithArrangement, type ArrangementRender } from './helpers/arrangementProvider';
+import { WaveformTracks } from '../index';
 import {
   WaveformRoot,
   WaveformTrackControls,
-  WaveformTracks,
   useTrack,
   useMixer,
   useTimeline,
@@ -24,7 +24,7 @@ import {
   type EditorControlsContextValue,
   type TrackContextValue,
   type TrackState,
-} from '../index';
+} from '../web-audio';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>

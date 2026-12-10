@@ -34,16 +34,17 @@ export async function resolveMediaElementPlayout(
     return opts.createPlayout();
   }
 
-  let mod: typeof import('@waveform-playlist/media-element-playout');
-  try {
-    mod = await import('@waveform-playlist/media-element-playout');
-  } catch (originalErr) {
-    console.warn(
-      '[waveform-playlist] @waveform-playlist/media-element-playout dynamic import failed: ' +
-        String(originalErr)
-    );
-    throw new Error(installHint());
-  }
+  // `.catch` rather than try/catch: esbuild then leaves an import it cannot
+  // resolve to fail here at run time instead of failing the app's build.
+  const mod = await import('@waveform-playlist/media-element-playout').catch(
+    (originalErr: unknown) => {
+      console.warn(
+        '[waveform-playlist] @waveform-playlist/media-element-playout dynamic import failed: ' +
+          String(originalErr)
+      );
+      throw new Error(installHint());
+    }
+  );
 
   return new mod.MediaElementPlayout({
     playbackRate: opts.playbackRate?.(),

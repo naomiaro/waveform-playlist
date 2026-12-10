@@ -4,7 +4,7 @@
  * The engine of `WebAudioProvider` around an arrangement (#812). The
  * arrangement owns the tracks, the mix, the undo history and the loading, and
  * outlives every engine: this hook builds an engine on it on mount and when
- * `effects` changes identity or `zoomLevels` changes content (QG), disposes
+ * `createAdapter` changes identity or `zoomLevels` changes content (QG), disposes
  * it in every cleanup, and gives the arrangement the context it decodes with.
  * A track edit builds nothing: the engine follows the arrangement (#798).
  *
@@ -20,14 +20,8 @@ import {
   type Arrangement,
   type PlayoutAdapter,
 } from '@waveform-playlist/engine';
-import type {
-  EffectsFunction,
-  SoundFontCache,
-  TrackEffectsFunction,
-} from '@waveform-playlist/playout';
 import { DEFAULT_SAMPLE_RATE } from '@waveform-playlist/core';
-import { resolvePlayoutAdapter } from '../playout/resolvePlayoutAdapter';
-import { syncSoundFontCacheToAdapter } from '../soundFontSync';
+import type { CreateAdapter } from '../playout/createAdapter';
 
 /** A play that must start once the engine being built is assigned. */
 export interface PendingResume {
@@ -38,14 +32,9 @@ export interface PendingResume {
 
 export interface UseEngineLifetimeOptions {
   arrangement: Arrangement;
-  /** Read when an engine is built; a new identity builds nothing. */
-  createAdapter?: () => PlayoutAdapter;
-  /** Master effects chain (default Tone.js adapter). A new identity rebuilds. */
-  effects?: EffectsFunction;
-  /** Read when an engine is built; the adapter keeps it for its whole life. */
-  resolveTrackEffects: (trackId: string) => TrackEffectsFunction | undefined;
-  soundFontCacheRef: React.RefObject<SoundFontCache | undefined>;
-  /** The provider's `sampleRate` prop. Read when an engine is built. */
+  /** Makes the adapter of each engine. A new identity builds a new engine. */
+  createAdapter: CreateAdapter;
+  /** The provider's `sampleRate` prop: the rate until the first adapter exists. */
   sampleRateProp?: number;
   /** Compared by content: an inline array with the same levels builds nothing. */
   zoomLevels?: readonly number[];
@@ -106,7 +95,7 @@ function deferred<T>(): Deferred<T> {
 /** What one run of the build effect needs; `latest` is read when the build reaches it. */
 interface BuildContext {
   arrangement: Arrangement;
-  effects: EffectsFunction | undefined;
+  createAdapter: CreateAdapter;
   zoomLevels: readonly number[] | undefined;
   latest: React.RefObject<UseEngineLifetimeOptions>;
   engineRef: React.RefObject<EditorEngine | null>;
@@ -128,19 +117,13 @@ interface BuildRun {
 async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
   let engine: EditorEngine | null = null;
   try {
-    const options = ctx.latest.current;
     // A new adapter needs its AudioContext resumed on the first play.
     ctx.audioInitializedRef.current = false;
-    // The cache the default adapter was created with; a custom adapter is
-    // created by its factory, with none of the provider's.
-    let createdWith: SoundFontCache | undefined;
-    const adapter = await resolvePlayoutAdapter({
-      createAdapter: options.createAdapter,
-      effects: ctx.effects,
-      trackEffects: options.resolveTrackEffects,
-      soundFontCache: () => (createdWith = options.soundFontCacheRef.current),
-      sampleRate: options.sampleRateProp,
-    });
+    // Called inside an async function: a factory that throws at once rejects,
+    // and the rejection lands after the current tick, when a run that
+    // StrictMode or a quick prop change superseded is already cancelled (a
+    // cancelled run reports nothing).
+    const adapter = await (async () => ctx.createAdapter())();
     if (run.cancelled) {
       // Superseded: the next run owns engineBuildInFlightRef now.
       adapter.dispose();
@@ -148,17 +131,6 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
     }
     ctx.setSampleRate(adapter.audioContext.sampleRate);
     ctx.adapterRef.current = adapter;
-    // The cache the provider holds NOW, read with the adapter in the ref: a
-    // cache that changed while the adapter was being made was told to no one
-    // (the provider's effect found no adapter, or the old one), and a later
-    // change finds this adapter in the ref. One write per adapter: the
-    // default adapter is not told again of the cache it was created with,
-    // and without a cache a custom adapter is told nothing (its factory may
-    // have given it one of its own). A `setSoundFontCache` that throws fails
-    // the build like any step below: the adapter is in the ref, so
-    // `reportBuildFailure` disposes it.
-    const soundFontCache = options.soundFontCacheRef.current;
-    if (soundFontCache !== createdWith) syncSoundFontCacheToAdapter(adapter, soundFontCache);
     engine = new EditorEngine({
       adapter,
       arrangement: ctx.arrangement,
@@ -289,8 +261,42 @@ function useDisposeKeepingPlayback(
   }, [engineRef, adapterRef, pendingResumeRef, latest]);
 }
 
+/** Commits in a row with a new `createAdapter` before the development warning. */
+const CHURN_COMMITS = 3;
+
+/**
+ * Says once, in development, that `createAdapter` was new on several commits
+ * in a row: each new function builds a new engine, so an inline arrow
+ * rebuilds on every render of the provider's parent.
+ */
+function useAdapterChurnWarning(createAdapter: CreateAdapter): void {
+  const previousRef = useRef(createAdapter);
+  const runRef = useRef(0);
+  const warnedRef = useRef(false);
+  useEffect(() => {
+    runRef.current = createAdapter === previousRef.current ? 0 : runRef.current + 1;
+    previousRef.current = createAdapter;
+    if (runRef.current < CHURN_COMMITS || warnedRef.current) return;
+    warnedRef.current = true;
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn(
+          '[waveform-playlist] WebAudioProvider was given a new `createAdapter` function on ' +
+            CHURN_COMMITS +
+            ' renders in a row, and each one builds a new engine. Keep the function stable: ' +
+            'wrap it in `useCallback`, or use `useToneAdapter` from ' +
+            '`@waveform-playlist/browser/tone-adapter`.'
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+  });
+}
+
 export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLifetime {
-  const { arrangement, effects, zoomLevels, sampleRateProp } = options;
+  const { arrangement, createAdapter, zoomLevels, sampleRateProp } = options;
+  useAdapterChurnWarning(createAdapter);
   // Callbacks and build-time inputs, as of the latest committed render.
   const latest = useRef(options);
   useLayoutEffect(() => {
@@ -327,7 +333,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
     setIsEngineAttached(false);
     const ctx: BuildContext = {
       arrangement,
-      effects,
+      createAdapter,
       zoomLevels: stableZoomLevels,
       latest,
       engineRef,
@@ -350,7 +356,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
     };
   }, [
     arrangement,
-    effects,
+    createAdapter,
     stableZoomLevels,
     onAssigned,
     setSampleRate,

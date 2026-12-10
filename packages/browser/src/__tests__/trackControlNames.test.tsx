@@ -6,8 +6,8 @@ import { act, cleanup, screen, within } from '@testing-library/react';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import { resetPartWarnings } from '../components/partWarnings';
+import { AudioPosition, WaveformTracks, WaveformViewOptions } from '../index';
 import {
-  AudioPosition,
   TrackMuteButton,
   TrackName,
   TrackPanSlider,
@@ -17,9 +17,7 @@ import {
   TrackVolumeSlider,
   WaveformRoot,
   WaveformTrackControls,
-  WaveformTracks,
-  WaveformViewOptions,
-} from '../index';
+} from '../web-audio';
 
 /**
  * The names and spoken values of the track controls (#1109): each names its

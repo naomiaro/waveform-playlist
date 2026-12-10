@@ -1,3 +1,4 @@
+import { usePlaybackRate } from '../contexts/mediaElementContexts';
 import React, { useRef, useEffect, useId } from 'react';
 import {
   MasterVolumeControl as BaseMasterVolumeControl,
@@ -13,7 +14,6 @@ import {
   useSelection,
   usePlaybackControls,
   useEditorControls,
-  usePlaybackRate,
   useDisplaySettings,
   useMixer,
   usePlaybackRefs,
