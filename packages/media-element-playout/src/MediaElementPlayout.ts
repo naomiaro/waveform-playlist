@@ -1,6 +1,7 @@
 import { DEFAULT_SAMPLE_RATE, isPositiveFinite, shownValue } from '@waveform-playlist/core';
 import {
   MediaElementTrack,
+  onTrackStart,
   type MediaElementTrackOptions,
   type MediaElementTrackEvents,
 } from './MediaElementTrack';
@@ -39,16 +40,19 @@ export class MediaElementPlayout {
   private _preservesPitch: boolean;
   private _isPlaying: boolean = false;
   // A bounded play (play with a duration): the media position it stops at,
-  // and the timer that stops it there at the current rate. Every play()
-  // replaces them (a resume too: it is a play without a duration), and the
-  // timer acts only while playing, so a pause or stop leaves nothing to undo;
-  // a track that is replaced or removed, and dispose(), clear them.
+  // and the timer that stops it there, always timed from the media's
+  // position at the current rate. `_stopStarted` is false until the play's
+  // start has run (the track's start listener: a start can wait for the
+  // AudioContext to resume, with the element still elsewhere); only after
+  // it do the element's `play` event and a rate change time it again, and a
+  // pause the page makes on the element leaves no timer running. Every
+  // play() replaces the bound (a resume too: it is a play without a
+  // duration); the timer acts only while playing, so pause() and stop()
+  // leave nothing to undo; a track that is replaced or removed, and
+  // dispose(), clear it.
   private _stopAt: number | undefined;
   private _stopTimer: ReturnType<typeof setTimeout> | undefined;
-  // A bounded play whose start waits for the AudioContext to resume: the
-  // element has not been moved to the play's offset yet, so its stop is
-  // timed when the element starts playing (the track's `play` event).
-  private _stopPending = false;
+  private _stopStarted = false;
   // The element whose `ratechange` this playout follows (the track's).
   private _rateElement: HTMLAudioElement | null = null;
   private onPlaybackCompleteCallback?: () => void;
@@ -109,12 +113,20 @@ export class MediaElementPlayout {
       this._isPlaying = false;
     });
 
-    // The element plays: a bounded play is timed from where it is (a start
-    // that waited for the AudioContext is timed only now).
+    // A bounded play is timed from the moment its start runs.
+    onTrackStart(this.track, () => {
+      this._stopStarted = true;
+      this._retimeStop();
+    });
+    // After its start, the element playing again (a page that paused and
+    // played it) times it again, and a pause the page makes stops the timer.
     this.track.on('play', () => {
-      if (this._stopAt === undefined || !this._isPlaying || !this.track) return;
-      this._stopPending = false;
-      this._armStop(this._stopAt - this.track.currentTime);
+      if (this._stopStarted) this._retimeStop();
+    });
+    this.track.on('pause', () => {
+      if (!this.track?.element.paused) return;
+      clearTimeout(this._stopTimer);
+      this._stopTimer = undefined;
     });
 
     // A rate the page sets on the element (one it gave the track) reaches
@@ -201,15 +213,16 @@ export class MediaElementPlayout {
     const startPosition = offset ?? 0;
     this._clearStop();
     this._isPlaying = true;
+    // Set before the track's start, which can run inside track.play().
+    if (duration !== undefined) this._stopAt = startPosition + duration;
 
     this.track.play(startPosition);
+  }
 
-    if (duration !== undefined) {
-      this._stopAt = startPosition + duration;
-      // A start that waits for the AudioContext leaves the element paused.
-      if (this.track.element.paused) this._stopPending = true;
-      else this._armStop(duration);
-    }
+  /** Times a bounded play's stop again from the media's position. */
+  private _retimeStop(): void {
+    if (this._stopAt === undefined || !this.track) return;
+    this._armStop(this._stopAt - this.track.currentTime);
   }
 
   /**
@@ -239,7 +252,7 @@ export class MediaElementPlayout {
     clearTimeout(this._stopTimer);
     this._stopTimer = undefined;
     this._stopAt = undefined;
-    this._stopPending = false;
+    this._stopStarted = false;
   }
 
   /**
@@ -251,12 +264,12 @@ export class MediaElementPlayout {
     const before = this._playbackRate;
     this._playbackRate = this.track.playbackRate;
     if (
-      this._stopAt !== undefined &&
+      this._stopStarted &&
       this._isPlaying &&
-      !this._stopPending &&
+      !this.track.element.paused &&
       this._playbackRate !== before
     ) {
-      this._armStop(this._stopAt - this.track.currentTime);
+      this._retimeStop();
     }
   };
 

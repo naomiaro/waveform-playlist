@@ -726,6 +726,19 @@ describe('a clip that plays at a rate (`rate`, media seconds per second of the c
     expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 100 }]);
   });
 
+  it.each([
+    ['the clip length', { clipDuration: 10, fadeIn: { duration: 1e-300 } }, 0],
+    ['elapsed', { clipDuration: 1e-300, elapsed: 10, fadeOut: { duration: 1e-301 } }, 0],
+    ['the fade-in', { clipDuration: 1e-300, fadeIn: { duration: 10 } }, 0],
+    ['the fade-out', { clipDuration: 1e-300, elapsed: 5e-301, fadeOut: { duration: 10 } }, 0.5],
+  ])('only %s overflowing the clock is enough to hold', (_name, fields, held) => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, { startTime: 100, gain: 1, rate: 1e-320, ...fields });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].kind).toBe('set');
+    expect((calls[0] as { value: number }).value).toBeCloseTo(held, 6);
+  });
+
   it('a held clip starts at now when its start is past', () => {
     const { param, calls } = recordingParam();
     scheduleClipFades(param, {

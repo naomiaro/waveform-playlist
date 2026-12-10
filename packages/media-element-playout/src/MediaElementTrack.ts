@@ -2,6 +2,18 @@ import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
 import { scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
 
 /**
+ * Package-internal (not exported by the package entry): one listener per
+ * track, called each time a play()'s start runs, after any AudioContext
+ * resume, with the element at the play's offset and asked to play.
+ * MediaElementPlayout times a bounded play's stop from it.
+ */
+const startListeners = new WeakMap<MediaElementTrack, () => void>();
+
+export function onTrackStart(track: MediaElementTrack, listener: () => void): void {
+  startListeners.set(track, listener);
+}
+
+/**
  * Extended HTMLAudioElement with vendor-prefixed preservesPitch properties.
  * `preservesPitch` is standard; the `moz` and `webkit` prefixes are for older browsers.
  */
@@ -304,6 +316,7 @@ export class MediaElementTrack {
         console.warn('[waveform-playlist] MediaElementTrack: play() failed: ' + String(err));
         this._emit('playrejected', err);
       });
+      startListeners.get(this)?.();
     };
 
     // Resume AudioContext if suspended (browser autoplay policy).
