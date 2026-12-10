@@ -158,18 +158,39 @@ describe('addRecordedClip', () => {
   });
 
   it('a take the arrangement refuses reports no dropped tail, only the recording error (#1067)', async () => {
-    // The carve drops the tail, and the arrangement refuses the update (an
-    // adapter that throws, say): the take is lost, and no tail is reported.
-    const host = makeHost({ _arrangement: arrangementWith([droppedTailClip()]) });
-    vi.spyOn(host._arrangement, 'updateTrack').mockImplementation(() => {
-      throw new Error('refused');
+    // The carve drops the tail, and another track already holds the id the
+    // take gets (core's ids are Date.now() and Math.random(), pinned here):
+    // the arrangement refuses the update, so the take is lost and no tail is
+    // reported.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1);
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const takeId = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1 }).id;
+    const holder = {
+      ...createClipFromSeconds({ start: 0, duration: 1, offset: 0, sourceDuration: 1, gain: 1 }),
+      id: takeId,
+    };
+    const host = makeHost({
+      _arrangement: createArrangement({
+        tracks: [
+          { ...createTrack({ name: 't1', clips: [] }), id: 't1', clips: [droppedTailClip()] },
+          { ...createTrack({ name: 't2', clips: [] }), id: 't2', clips: [holder] },
+        ],
+      }),
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    try {
+      // The take's id is made here, synchronously.
+      addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    } finally {
+      now.mockRestore();
+      random.mockRestore();
+    }
     await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
-    const types = vi.mocked(host.dispatchEvent).mock.calls.map(([event]) => event.type);
-    expect(types).toEqual(['daw-recording-error']);
+    const events = vi.mocked(host.dispatchEvent).mock.calls.map(([event]) => event as CustomEvent);
+    expect(events.map((event) => event.type)).toEqual(['daw-recording-error']);
+    expect(String(events[0].detail.error.cause.message)).toContain(`"${takeId}"`);
+    expect(trackOf(host).clips).toEqual([droppedTailClip()]);
   });
 
   it('a dropped tail whose id a clip of the track holds takes a free one, and the take is kept (#1119)', async () => {
