@@ -38,6 +38,52 @@ export interface ClipFadeSchedule {
   now?: number;
   fadeIn?: Fade | null;
   fadeOut?: Fade | null;
+  /**
+   * Seconds of the clip that pass per second of the context's clock (a media
+   * element's `playbackRate`). Default 1. `clipDuration`, `elapsed` and the
+   * fades' durations are seconds of the clip: at rate 2 a fade of 2 s lasts
+   * 1 s on the clock and still covers the same part of the clip. A rate that
+   * is not a finite number above 0 (0, where the clip stands still; below
+   * 0, where it goes backwards) holds the gain at the envelope's value at
+   * `elapsed`.
+   */
+  rate?: number;
+}
+
+/** The schedule on the context's clock: every clip time divided by the rate. */
+function onTheClock(schedule: ClipFadeSchedule, rate: number): ClipFadeSchedule {
+  const atRate = (fade: Fade | null | undefined) =>
+    fade ? { ...fade, duration: fade.duration / rate } : fade;
+  return {
+    ...schedule,
+    rate: undefined,
+    clipDuration: schedule.clipDuration / rate,
+    elapsed: (schedule.elapsed ?? 0) / rate,
+    fadeIn: atRate(schedule.fadeIn),
+    fadeOut: atRate(schedule.fadeOut),
+  };
+}
+
+/**
+ * The envelope's gain at `elapsed`: the first value the envelope schedules
+ * from there, read from a param that only records, so it comes from the
+ * same code that schedules the envelope.
+ */
+function gainAtElapsed(schedule: ClipFadeSchedule): number {
+  let value: number | undefined;
+  const first = (v: number) => {
+    if (value === undefined) value = v;
+  };
+  const recorder = {
+    setValueAtTime: (v: number) => first(v),
+    setValueCurveAtTime: (values: ArrayLike<number>) => first(values[0]),
+    linearRampToValueAtTime: () => {},
+    exponentialRampToValueAtTime: () => {},
+  };
+  scheduleClipFades(recorder as unknown as AudioParam, { ...schedule, rate: undefined });
+  // The caller has checked that the start is finite: a first value is always
+  // scheduled.
+  return value as number;
 }
 
 function fadeSeconds(fade: Fade | null | undefined): number {
@@ -97,6 +143,15 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
       ? schedule.now
       : schedule.startTime;
   if (!Number.isFinite(startTime)) return;
+  const rate = schedule.rate ?? 1;
+  if (rate !== 1) {
+    if (isPositiveFinite(rate)) {
+      scheduleClipFades(param, onTheClock(schedule, rate));
+    } else {
+      param.setValueAtTime(gainAtElapsed(schedule), startTime);
+    }
+    return;
+  }
   const elapsed = Math.max(0, schedule.elapsed ?? 0);
 
   let fadeInDuration = fadeSeconds(schedule.fadeIn);

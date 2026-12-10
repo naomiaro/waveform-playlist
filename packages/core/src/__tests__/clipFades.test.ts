@@ -616,6 +616,105 @@ describe('a clip with no end (`clipDuration: Infinity`, a stream)', () => {
   });
 });
 
+describe('a clip that plays at a rate (`rate`, media seconds per second of the clock)', () => {
+  const fades = { fadeIn: { duration: 2 }, fadeOut: { duration: 2 } } as const;
+
+  it('rate 1 and no rate schedule the same envelope', () => {
+    const a = recordingParam();
+    const b = recordingParam();
+    scheduleClipFades(a.param, { startTime: 5, clipDuration: 10, gain: 1, elapsed: 1, ...fades });
+    scheduleClipFades(b.param, {
+      startTime: 5,
+      clipDuration: 10,
+      gain: 1,
+      elapsed: 1,
+      rate: 1,
+      ...fades,
+    });
+    expect(b.calls).toEqual(a.calls);
+  });
+
+  it.each([
+    [2, 101, 104, 105],
+    [0.5, 104, 116, 120],
+  ])(
+    'at rate %s the fades cover the same part of the clip, on the clock',
+    (rate, fadeInEnd, fadeOutStart, fadeOutEnd) => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, { startTime: 100, clipDuration: 10, gain: 1, rate, ...fades });
+      expect(calls).toEqual([
+        { kind: 'set', value: 0, time: 100 },
+        { kind: 'linear', value: 1, time: fadeInEnd },
+        { kind: 'set', value: 1, time: fadeOutStart },
+        { kind: 'linear', value: 0, time: fadeOutEnd },
+      ]);
+    }
+  );
+
+  it('elapsed is clip seconds: a start part-way in counts what is left at the rate', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 100,
+      clipDuration: 10,
+      gain: 1,
+      elapsed: 4,
+      rate: 2,
+      fadeOut: { duration: 2 },
+    });
+    expect(calls).toEqual([
+      { kind: 'set', value: 1, time: 100 },
+      { kind: 'set', value: 1, time: 102 },
+      { kind: 'linear', value: 0, time: 103 },
+    ]);
+  });
+
+  it.each([0, -1, NaN, Infinity])(
+    'at rate %s the clip does not move forward: the gain holds the envelope at elapsed',
+    (rate) => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 100,
+        clipDuration: 10,
+        gain: 0.8,
+        elapsed: 1,
+        rate,
+        ...fades,
+      });
+      expect(calls).toEqual([{ kind: 'set', value: 0.4, time: 100 }]);
+    }
+  );
+
+  it('a held value-curve fade holds the curve at elapsed', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 100,
+      clipDuration: 10,
+      gain: 1,
+      elapsed: 9,
+      rate: 0,
+      fadeOut: { duration: 2, type: 'sCurve' },
+    });
+    expect(calls).toHaveLength(1);
+    const [call] = calls;
+    expect(call.kind).toBe('set');
+    expect(call.time).toBe(100);
+    expect((call as { value: number }).value).toBeCloseTo(0.5, 2);
+  });
+
+  it('a held clip starts at now when its start is past', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 100,
+      now: 103,
+      clipDuration: 10,
+      gain: 1,
+      rate: 0,
+      ...fades,
+    });
+    expect(calls).toEqual([{ kind: 'set', value: 0, time: 103 }]);
+  });
+});
+
 describe('scheduleLiveClipFades', () => {
   /** A param of a live context: records, and can refuse a value curve. */
   function liveParam() {

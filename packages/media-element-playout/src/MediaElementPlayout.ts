@@ -22,7 +22,7 @@ export interface MediaElementPlayoutOptions {
  * that need pitch-preserving playback rate control.
  *
  * Key features:
- * - Pitch-preserving playback rate (0.25x - 4.0x)
+ * - Pitch-preserving playback rate (the audio element decides which rates it plays)
  * - Uses pre-computed peaks (no AudioBuffer required)
  * - Simpler API for single-track playback
  *
@@ -38,6 +38,13 @@ export class MediaElementPlayout {
   private _playbackRate: number;
   private _preservesPitch: boolean;
   private _isPlaying: boolean = false;
+  // A bounded play (play with a duration): the media position it stops at,
+  // and the timer that stops it there at the current rate. Every play()
+  // replaces them (a resume too: it is a play without a duration), and the
+  // timer acts only while playing, so a pause or stop leaves nothing to undo;
+  // dispose() clears them so no timer outlives the playout.
+  private _stopAt: number | undefined;
+  private _stopTimer: ReturnType<typeof setTimeout> | undefined;
   private onPlaybackCompleteCallback?: () => void;
   /** Consumer event listeners, retained so they re-attach across track swaps. */
   private _eventListeners: Map<
@@ -162,24 +169,44 @@ export class MediaElementPlayout {
     }
 
     const startPosition = offset ?? 0;
+    this._clearStop();
     this._isPlaying = true;
 
     this.track.play(startPosition);
 
-    // If duration is specified, schedule stop
-    // At a rate of 0 (paused in place) or below (backwards, where an element
-    // takes it) the end is never reached going forward: no stop is scheduled.
-    if (duration !== undefined && isPositiveFinite(this._playbackRate)) {
-      const adjustedDuration = duration / this._playbackRate;
-      setTimeout(() => {
-        if (this._isPlaying) {
-          this.pause();
-          if (this.onPlaybackCompleteCallback) {
-            this.onPlaybackCompleteCallback();
-          }
-        }
-      }, adjustedDuration * 1000);
+    if (duration !== undefined) {
+      this._stopAt = startPosition + duration;
+      this._armStop(duration);
     }
+  }
+
+  /**
+   * Times the stop of a bounded play, `mediaSecondsLeft` of the media from
+   * now at the current rate. At a rate of 0 (paused in place) or below
+   * (backwards, where an element takes it) the end is never reached going
+   * forward: no timer runs until the rate changes again.
+   */
+  private _armStop(mediaSecondsLeft: number): void {
+    clearTimeout(this._stopTimer);
+    this._stopTimer = undefined;
+    if (!isPositiveFinite(this._playbackRate)) return;
+    const seconds = Math.max(0, mediaSecondsLeft) / this._playbackRate;
+    this._stopTimer = setTimeout(() => {
+      this._stopTimer = undefined;
+      this._stopAt = undefined;
+      if (this._isPlaying) {
+        this.pause();
+        if (this.onPlaybackCompleteCallback) {
+          this.onPlaybackCompleteCallback();
+        }
+      }
+    }, seconds * 1000);
+  }
+
+  private _clearStop(): void {
+    clearTimeout(this._stopTimer);
+    this._stopTimer = undefined;
+    this._stopAt = undefined;
   }
 
   /**
@@ -249,8 +276,13 @@ export class MediaElementPlayout {
    */
   setPlaybackRate(rate: number): void {
     if (this.track) {
+      const before = this._playbackRate;
       this.track.setPlaybackRate(rate);
       this._playbackRate = this.track.playbackRate;
+      // A bounded play stops at the same media position at the new rate.
+      if (this._stopAt !== undefined && this._isPlaying && this._playbackRate !== before) {
+        this._armStop(this._stopAt - this.track.currentTime);
+      }
       return;
     }
     if (!Number.isFinite(rate)) {
@@ -341,6 +373,7 @@ export class MediaElementPlayout {
    * Clean up resources.
    */
   dispose(): void {
+    this._clearStop();
     if (this.track) {
       this.track.dispose();
       this.track = null;

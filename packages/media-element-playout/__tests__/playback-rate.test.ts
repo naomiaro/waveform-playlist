@@ -191,4 +191,88 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       vi.useRealTimers();
     }
   });
+
+  describe('a bounded play (play with a duration) and its stop', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function boundedSetup() {
+      const playout = new MediaElementPlayout();
+      const track = playout.addTrack({ source: 'test.mp3' });
+      const done = vi.fn();
+      playout.setOnPlaybackComplete(done);
+      const element = track.element as unknown as MockAudioElement;
+      return { playout, done, element };
+    }
+
+    it('a stop ends it: a later play is not stopped by its timer', () => {
+      const { playout, done } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      playout.stop();
+      playout.play(undefined, 0);
+      vi.advanceTimersByTime(5_000);
+      expect(done).not.toHaveBeenCalled();
+      expect(playout.isPlaying).toBe(true);
+    });
+
+    it('a pause ends it: a resume plays on without its stop', () => {
+      const { playout, done } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      vi.advanceTimersByTime(1_000);
+      playout.pause();
+      playout.resume();
+      vi.advanceTimersByTime(5_000);
+      expect(done).not.toHaveBeenCalled();
+    });
+
+    it('a play without a duration replaces a bounded one: nothing stops it', () => {
+      const { playout, done } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      playout.play(undefined, 0);
+      vi.advanceTimersByTime(5_000);
+      expect(done).not.toHaveBeenCalled();
+      expect(playout.isPlaying).toBe(true);
+    });
+
+    it('a newer bounded play replaces the stop of the one before', () => {
+      const { playout, done } = boundedSetup();
+      playout.play(undefined, 0, 2);
+      playout.play(undefined, 0, 4);
+      vi.advanceTimersByTime(3_000);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1_100);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('a rate changed during it moves the stop to the same media position', () => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 1, 4); // stops at media 5
+      vi.advanceTimersByTime(1_000);
+      element.currentTime = 2;
+      playout.setPlaybackRate(2); // 3 media seconds left: 1.5 s
+      vi.advanceTimersByTime(1_400);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('at a rate of 0 during it there is no stop; back at 1 it stops at its end', () => {
+      const { playout, done, element } = boundedSetup();
+      playout.play(undefined, 0, 4);
+      vi.advanceTimersByTime(1_000);
+      element.currentTime = 1;
+      playout.setPlaybackRate(0);
+      vi.advanceTimersByTime(60_000);
+      expect(done).not.toHaveBeenCalled();
+      playout.setPlaybackRate(1); // 3 media seconds left
+      vi.advanceTimersByTime(2_900);
+      expect(done).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+  });
 });

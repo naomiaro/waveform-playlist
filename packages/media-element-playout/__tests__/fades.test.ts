@@ -306,6 +306,67 @@ describe('MediaElementTrack fades', () => {
       ]);
     });
 
+    it('a rate the page sets on the element during playback is followed (ratechange)', () => {
+      const { track, param, audioContext } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      track.play(0);
+      clearCalls(param);
+      audioContext.currentTime = 103;
+      moveMediaTo(track, 3);
+      const element = (track as unknown as { audioElement: MockAudioElement }).audioElement;
+      element.playbackRate = 2;
+      element.dispatchEvent(new Event('ratechange'));
+      expect(track.playbackRate).toBe(2);
+      expect(param.linearRampToValueAtTime.mock.calls).toEqual([[0, 106.5]]);
+    });
+
+    it('a pause the page makes on the element stops the envelope; a rate change then schedules nothing', () => {
+      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      track.play(0);
+      const element = (track as unknown as { audioElement: MockAudioElement }).audioElement;
+      element.paused = true;
+      element.dispatchEvent(new Event('pause'));
+      expect(param.value).toBe(1);
+      clearCalls(param);
+      track.setPlaybackRate(2);
+      expect(param.setValueAtTime).not.toHaveBeenCalled();
+    });
+
+    it('the pause event of a pause() that a play() has already followed keeps the new envelope', () => {
+      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const element = (track as unknown as { audioElement: MockAudioElement }).audioElement;
+      track.play(0);
+      track.pause();
+      track.play(0);
+      element.paused = false; // the play() has started the element again
+      clearCalls(param);
+      element.dispatchEvent(new Event('pause'));
+      expect(param.cancelScheduledValues).not.toHaveBeenCalled();
+      track.setPlaybackRate(2);
+      expect(param.linearRampToValueAtTime).toHaveBeenCalled();
+    });
+
+    it('a rate changed to 0 during playback clears the envelope and holds the gain', () => {
+      const { track, param, audioContext } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      track.play(0);
+      clearCalls(param);
+      audioContext.currentTime = 109;
+      moveMediaTo(track, 9);
+      track.setPlaybackRate(0);
+      expect(param.cancelScheduledValues).toHaveBeenCalledWith(0);
+      expect(param.setValueAtTime.mock.calls).toEqual([[0.5, 109]]);
+      expect(param.linearRampToValueAtTime).not.toHaveBeenCalled();
+    });
+
+    it('at rate 0 a play from the end holds the start of the fade-in (the browser plays from 0)', () => {
+      const { track, param } = setupAtRate(0, {
+        duration: 10,
+        fadeIn: { duration: 2 },
+        fadeOut: { duration: 2 },
+      });
+      track.play(10);
+      expect(param.setValueAtTime.mock.calls).toEqual([[0, 100]]);
+    });
+
     it('at rate 0 inside an sCurve fade-out the gain holds the curve at its position', () => {
       const { track, param } = setupAtRate(0, {
         duration: 10,
