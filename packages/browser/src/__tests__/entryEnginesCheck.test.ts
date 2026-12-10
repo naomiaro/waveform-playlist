@@ -136,6 +136,15 @@ describe('entryEngineProblems', () => {
     ]);
   });
 
+  it('reads comment-like text after import( in linear time', () => {
+    // An ambiguous comment pattern backtracks exponentially here: seconds at
+    // 28 repetitions, doubling with each one.
+    const text = 'export const f = () => import(/*' + '*//*'.repeat(28) + ';\n';
+    const started = Date.now();
+    entryEngineProblems(dist({ 'index.mjs': text }), RULES);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it('finds an engine named by an inline type import in a declaration', () => {
     const problems = entryEngineProblems(
       dist({

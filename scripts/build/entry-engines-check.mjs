@@ -39,11 +39,12 @@ export const BROWSER_RULES = {
 const STATIC_RE = /(?:from|import)\s*["']([^"']+)["']/g;
 const REQUIRE_RE = /require\(\s*["']([^"']+)["']\s*\)/g;
 // `import("x")` (comments allowed before the specifier: bundler directives
-// such as `/* webpackIgnore: true */`), and the form tsup's CommonJS output
+// such as `/* webpackIgnore: true */`; the comment pattern matches each text
+// one way only, so it runs in linear time), and the form tsup's CommonJS output
 // gives it: `Promise.resolve().then(() => _interopRequireWildcard(require("x")))`.
 // In a declaration, `import("x").Name` is a type import.
 const DYNAMIC_RE =
-  /(?:import\(\s*(?:\/\*[\s\S]*?\*\/\s*)*["']([^"']+)["']\s*\)|Promise\.resolve\(\)\.then\(\(\) => (?:_interopRequireWildcard\()?require\(\s*["']([^"']+)["']\s*\)\)?\))(\.catch\()?/g;
+  /(?:import\(\s*(?:\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/\s*)*["']([^"']+)["']\s*\)|Promise\.resolve\(\)\.then\(\(\) => (?:_interopRequireWildcard\()?require\(\s*["']([^"']+)["']\s*\)\)?\))(\.catch\()?/g;
 /** `text` without its lazy `require`s (the CommonJS form of `import()`). */
 const withoutLazyRequires = (text) => text.replace(DYNAMIC_RE, '');
 
