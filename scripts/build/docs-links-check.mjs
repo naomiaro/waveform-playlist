@@ -10,22 +10,32 @@ const docsDir = join(resolve(dirname(fileURLToPath(import.meta.url)), '../..'), 
 
 /**
  * The ids Docusaurus gives the headings of a Markdown page, as github-slugger
- * makes them: lower case, code spans and punctuation dropped, each space a `-`
- * (`### A View Built From ui-components` is `a-view-built-from-ui-components`),
- * nothing trimmed, and `-1`, `-2` … after an id the page already has. Lines in
- * fenced code are not headings.
+ * makes them: lower case, backticks and other punctuation dropped (the text of
+ * a code span stays), each space a `-` (`### A View Built From ui-components`
+ * is `a-view-built-from-ui-components`), nothing trimmed, and `-1`, `-2` …
+ * after an id the page already has. Lines in fenced code are not headings.
+ *
+ * Not handled: a link or emphasis in a heading (`## See [x](y)`, `## _em_`),
+ * whose markup github-slugger never sees. No page under website/docs has one;
+ * an anchor to such a heading fails the check, it cannot pass for nothing.
  */
 export function headingIds(page) {
   const seen = new Map();
   const ids = [];
+  // The opening fence of the code block the line is in, or null. As in
+  // CommonMark, a block closes on a line of the same character, at least as
+  // long, with nothing after it: ```js inside a ``` block is code.
   let fence = null;
   for (const line of readFileSync(page, 'utf8').split('\n')) {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (marker && (fence === null || marker.startsWith(fence))) {
-      fence = fence === null ? marker : null;
+    if (fence === null) {
+      fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1] ?? null;
+      if (fence !== null) continue;
+    } else {
+      const close = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+      if (close && close[0] === fence[0] && close.length >= fence.length) fence = null;
       continue;
     }
-    const heading = fence === null ? /^#{1,6} (.+?)\s*#*\s*$/.exec(line) : null;
+    const heading = /^#{1,6} (.+?)\s*#*\s*$/.exec(line);
     if (!heading) continue;
     const base = heading[1]
       .toLowerCase()
