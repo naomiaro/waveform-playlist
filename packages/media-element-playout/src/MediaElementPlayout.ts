@@ -53,7 +53,8 @@ export class MediaElementPlayout {
   private _stopAt: number | undefined;
   private _stopTimer: ReturnType<typeof setTimeout> | undefined;
   private _stopStarted = false;
-  // The element whose `ratechange` this playout follows (the track's).
+  // The element whose `ratechange` and `seeked` this playout follows (the
+  // track's).
   private _rateElement: HTMLAudioElement | null = null;
   private onPlaybackCompleteCallback?: () => void;
   /** Consumer event listeners, retained so they re-attach across track swaps. */
@@ -133,6 +134,9 @@ export class MediaElementPlayout {
     // the playout as well as the track, which listens first.
     this._rateElement = this.track.element;
     this._rateElement.addEventListener('ratechange', this._followTrackRate);
+    // A seek during a bounded play (seekTo(), or the page on its element)
+    // times the stop from the new position; one past the end stops it.
+    this._rateElement.addEventListener('seeked', this._followSeek);
 
     // Re-attach any consumer listeners to the newly created track (covers the
     // first track and the addTrack-replace path).
@@ -183,6 +187,7 @@ export class MediaElementPlayout {
     this._clearStop();
     this._isPlaying = false;
     this._rateElement?.removeEventListener('ratechange', this._followTrackRate);
+    this._rateElement?.removeEventListener('seeked', this._followSeek);
     this._rateElement = null;
     this.track?.dispose();
     this.track = null;
@@ -263,14 +268,13 @@ export class MediaElementPlayout {
     if (!this.track) return;
     const before = this._playbackRate;
     this._playbackRate = this.track.playbackRate;
-    if (
-      this._stopStarted &&
-      this._isPlaying &&
-      !this.track.element.paused &&
-      this._playbackRate !== before
-    ) {
+    if (this._stopStarted && !this.track.element.paused && this._playbackRate !== before) {
       this._retimeStop();
     }
+  };
+
+  private _followSeek = (): void => {
+    if (this._stopStarted && this.track && !this.track.element.paused) this._retimeStop();
   };
 
   /**
