@@ -1,6 +1,6 @@
 {
   "name": "@dawcore/components",
-  "version": "0.0.40-next.21",
+  "version": "0.0.40-next.22",
   "description": "Web Components for multi-track audio editing — framework-agnostic",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

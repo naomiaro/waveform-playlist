@@ -72,6 +72,7 @@
     "forced-colors-ui-components",
     "loading-clip-body-dim-dawcore",
     "loading-clip-body-dim-ui-components",
+    "media-element-fades-follow-rate",
     "peaks-fetch-limit-browser",
     "peaks-fetch-limit-core",
     "peaks-fetch-limit-dawcore",
