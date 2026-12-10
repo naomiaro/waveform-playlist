@@ -241,7 +241,8 @@ export interface Arrangement {
   /**
    * Replace a track, with a track or with a function of the current one.
    * Changes nothing for an id no track has (a track object is still checked
-   * and may throw; a function is not called). The mixer fields of the new
+   * and may throw; a function is not called; `options.removedClips` is still
+   * checked and may throw). The mixer fields of the new
    * track are not read: use the setters. A track that is given a new id
    * takes its mix with it. `options.removedClips`: clips the update removed
    * that the change lists in `removedClips` (see `ArrangementUpdateTrackOptions`).

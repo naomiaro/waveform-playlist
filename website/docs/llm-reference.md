@@ -2495,7 +2495,7 @@ interface Arrangement {
   // Nothing for an id no track has; throws, changing nothing, for a clip of the other kind, a clip id any track holds or an overlap. Arrangement only
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
   removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void; // An undo step; nothing when the current tracks do not hold the clip
-  updateTrack( // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called). The mix stays; a track given a new id takes its mix with it.
+  updateTrack( // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called; removedClips is still checked and may throw). The mix stays; a track given a new id takes its mix with it.
     // In both forms a clip object the track already holds is kept as it is; every other clip is copied
     trackId: string,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),

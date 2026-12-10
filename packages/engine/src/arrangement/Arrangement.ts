@@ -688,7 +688,8 @@ export class ArrangementImpl implements Arrangement {
    * Replace a track, with a track or with a function of the current one. The
    * mixer fields of the new track are not read: the mix is in `getMixer()`.
    * An id no track has changes nothing (a track object is still checked and
-   * may throw; a function is not called for it).
+   * may throw; a function is not called for it; `options.removedClips` is
+   * still checked and may throw).
    *
    * The track is copied on its way in, and so is each clip, except a clip
    * object this track already holds (one taken from `getTracks()`): that

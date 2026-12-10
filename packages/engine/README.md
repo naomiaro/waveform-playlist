@@ -378,7 +378,7 @@ interface Arrangement {
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
     // ids of clips the update removed, listed in the change's removedClips (cause 'requested'); a list
     // that is not of strings or an id listed twice throws, changing nothing, in every form of the call;
-    // an id the new track holds throws in every form but a function given an id no track has
+    // an id that any track still holds throws in every form, also in a call that changes nothing
     options?: { removedClips?: readonly string[] }
   ): void;
   reorderTrack(trackId: string, toIndex: number): void;
