@@ -83,6 +83,9 @@ vi.mock('@waveform-playlist/browser', () => ({
   // One object, as the real hook returns.
   useArrangement: () => fake.arrangement,
 }));
+// SpectrogramProvider reads the WebAudioProvider-only hooks from the
+// `/web-audio` entry (#892): the same fake.
+vi.mock('@waveform-playlist/browser/web-audio', async () => import('@waveform-playlist/browser'));
 
 vi.mock('@waveform-playlist/ui-components', () => ({
   // The ratio of the DevicePixelRatioProvider above (each app provider mounts one).

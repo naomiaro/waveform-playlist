@@ -1,6 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
-import type { ActiveEffect, EffectParameter } from '@waveform-playlist/browser';
+import type { ActiveEffect, EffectParameter } from '@waveform-playlist/browser/tone';
 
 const PanelContainer = styled.div`
   background: var(--ifm-background-surface-color, #f5f5f5);

@@ -11,24 +11,27 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
   AudioPosition,
   KeyboardShortcuts,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformTrackControls,
-  DefaultTrackControls,
   WaveformTracks,
   WaveformClipHeaders,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  WaveformRoot,
+  WaveformTrackControls,
+  DefaultTrackControls,
   useCreateArrangement,
   useEditorControls,
   useUndoRedo,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { BaseControlButton } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { LoadingBadge, LoadingBadgeFrame } from './LoadingBadge';
@@ -84,6 +87,7 @@ export function MidiSplitExample() {
   const arrangement = useCreateArrangement();
   const midi = useBaseMidi(arrangement, MIDI_SRC);
   const soundFont = useSoundFontCache(SOUNDFONT_SRC);
+  const createAdapter = useToneAdapter({ soundFontCache: soundFont.cache });
 
   const status =
     midi.status === 'failed'
@@ -95,10 +99,10 @@ export function MidiSplitExample() {
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       samplesPerPixel={2048}
       mono
       theme={theme}
-      soundFontCache={soundFont.cache}
       automaticScroll
     >
       <KeyboardShortcuts playback clipSplitting undo />

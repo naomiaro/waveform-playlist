@@ -11,16 +11,16 @@ Pre-built React components for building audio applications.
 
 ```tsx
 import {
-  Waveform,
   PlayPauseButton,
   StopButton,
   // ... other components
 } from '@waveform-playlist/browser';
+import { Waveform } from '@waveform-playlist/browser/web-audio';
 ```
 
 ## Which Provider Each Control Needs
 
-The controls on this page read the nearest playlist provider. They are exports of `@waveform-playlist/browser` (`ExportWavButton` of `@waveform-playlist/browser/tone`), except the three annotation checkboxes and `DownloadAnnotationsButton`, which are exports of `@waveform-playlist/annotations`.
+The controls on this page read the nearest playlist provider. The controls that work under either provider are exports of `@waveform-playlist/browser`; those of one provider come from its entry (`@waveform-playlist/browser/web-audio`, `@waveform-playlist/browser/media-element`, and `ExportWavButton` from `@waveform-playlist/browser/tone`), except the three annotation checkboxes and `DownloadAnnotationsButton`, which are exports of `@waveform-playlist/annotations`.
 
 | Works under                 | Components                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,25 +36,29 @@ The waveform view is composed. Each thing it draws is a component, a **part**, a
 
 ```tsx
 import {
-  Waveform,
-  WaveformEditor,
-  MediaElementWaveform,
-  WaveformRoot,
-  MediaElementWaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
   WaveformGrid,
-  WaveformRecordingPreview,
   WaveformAnnotationBoxes,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
   AnnotationList,
 } from '@waveform-playlist/browser';
+import {
+  Waveform,
+  WaveformEditor,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  WaveformRecordingPreview,
+} from '@waveform-playlist/browser/web-audio';
+import {
+  MediaElementWaveform,
+  MediaElementWaveformRoot,
+} from '@waveform-playlist/browser/media-element';
 ```
 
 The roots, the parts and the three ready-made compositions take no option for row height or bar style. Those are set with [`<WaveformViewOptions>`](#waveformviewoptions).
@@ -64,9 +68,10 @@ The roots, the parts and the three ready-made compositions take no option for ro
 The multitrack view, ready-made: the timescale, the loop region, the track controls (a 200 px column), the tracks, the annotation boxes, the selection and the playhead, with the annotation text list below when there are annotations.
 
 ```tsx
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <Waveform />
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 `arrangement` comes from `useCreateArrangement` (see [Loading Audio](/docs/react/guides/loading-audio)).
@@ -265,10 +270,14 @@ Sets the options that only affect how a view draws, and the word for a track wit
 It goes above a root, not inside one. A root reads the options above itself: a `<WaveformViewOptions>` among a root's children does nothing for that root, the parts inside it are not recognised (they count as wrapped in a component), and a development build warns once.
 
 ```tsx
-import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
+import { WaveformViewOptions } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+
+const createAdapter = useToneAdapter();
 
 <WaveformViewOptions waveHeight={100} barWidth={3} barGap={1} roundedBars>
-  <WebAudioProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
     <Waveform />
   </WebAudioProvider>
 </WaveformViewOptions>;
@@ -750,7 +759,7 @@ import {
   TrackMenuButton,
   TrackRemoveButton,
   TrackReorderGrip,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
 ```
 
 Each control is named with its track, after the word it shows: `Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`, so a screen reader's list of controls and a voice-control command ("click Mute") tell the tracks apart; the sliders speak their value (`75%`, `Left 30`, `Centre`). A track whose name is empty or only whitespace is `Untitled` (`<WaveformViewOptions untitledTrack>`). Every word can be supplied by the app: the visible word is `children`, a spoken name built from the track's name is a `label` function, a spoken value a `formatValueText` function. A function that throws or returns something that is not a string falls back to the English default, with one development warning per piece and prop; one that returns an empty or blank string falls back too, with no warning. The English defaults are core's `DEFAULT_TRACK_CONTROL_TEXT`, which dawcore's track controls speak too.
@@ -909,7 +918,7 @@ function ExportMix() {
 The track named by `trackId` is exported as it sounds on its own: with its volume, pan and track effects, and through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up when each is exported after loading has finished.
 
 ```tsx
-import { useTimeline } from '@waveform-playlist/browser';
+import { useTimeline } from '@waveform-playlist/browser/web-audio';
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
 
 function ExportFirstTrack() {
@@ -949,11 +958,7 @@ const createEffectsChain = (masterVolume, destination, isOffline) => {
 
 ```tsx
 import {
-  WebAudioProvider,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
@@ -962,20 +967,28 @@ import {
   StopButton,
   RewindButton,
   FastForwardButton,
+  AudioPosition,
+  TimeFormatSelect,
+  AutomaticScrollCheckbox,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
   SetLoopRegionButton,
   LoopButton,
   ZoomInButton,
   ZoomOutButton,
   MasterVolumeControl,
-  AudioPosition,
-  TimeFormatSelect,
-  AutomaticScrollCheckbox,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function FullFeaturedPlaylist() {
+  const createAdapter = useToneAdapter();
   // The rows are there at once; each clip is drawn when its file has loaded. Play works once the playlist is ready
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/track1.mp3', name: 'Track 1' }),
@@ -983,7 +996,11 @@ function FullFeaturedPlaylist() {
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       {/* Transport Controls */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <RewindButton />

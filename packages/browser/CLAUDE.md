@@ -90,7 +90,7 @@ Read before changing how the provider builds, rebuilds or disposes the engine, h
 - SoundFont Late-Load Wiring
 - Error Handling in Playback Callbacks
 - The Timeline Has No End (setRecordingActive)
-- Per-Track Things That Are Not Plain Data Go Through a Provider Prop
+- Per-Track Things That Are Not Plain Data Go Through a Lookup by Track Id
 - Rewind / Seek Without Playback
 - Stop Before Clear
 - `handleStop` During Recording: Use `pause()` Not `stop()`
@@ -154,7 +154,7 @@ In the project skill `react-patterns` (they are not specific to this package): "
 | The audio context sources are decoded with                 | the provider attaches it; the arrangement holds the getter while it is attached | `useDecodeContext` in `useEngineLifetime.ts`                                                                                                                                                                                                                                                                                                                                                                                                         | Nobody else. The getter gives the current adapter's context and waits while there is none                                                                                                                                                                                                                                                                                                                                                                                         |
 | The trim preview (a trim drag in progress)                 | the provider                                                                    | one value source made by `useTrimPreview`                                                                                                                                                                                                                                                                                                                                                                                                            | The drag handlers publish and clear it. The dragged clip's view and the root subscribe                                                                                                                                                                                                                                                                                                                                                                                            |
 | Drags in progress (undo and redo do nothing meanwhile)     | the provider                                                                    | one `createDragGuard()` counter (`providerInternals/dragGuard.ts`), not React state                                                                                                                                                                                                                                                                                                                                                                  | `useClipDragHandlers` (clip move, trim) and `ClipInteractionProvider` (track reorder) begin it at dragstart and end it at dragend and on unmount; `useArrangementEditing`'s `undo` / `redo` read it. Nothing re-renders on it                                                                                                                                                                                                                                                     |
-| The engine's lifetime (`engineRef`, `adapterRef`)          | the provider                                                                    | the build effect of `useEngineLifetime`                                                                                                                                                                                                                                                                                                                                                                                                              | Nobody else builds or disposes. Built on mount, for a new `effects` function and for other zoom levels; never for a track change                                                                                                                                                                                                                                                                                                                                                  |
+| The engine's lifetime (`engineRef`, `adapterRef`)          | the provider                                                                    | the build effect of `useEngineLifetime`                                                                                                                                                                                                                                                                                                                                                                                                              | Nobody else builds or disposes. Built on mount, for a new `createAdapter` function and for other zoom levels; never for a track change                                                                                                                                                                                                                                                                                                                                            |
 | `isReady` and "ready has fired"                            | the provider                                                                    | `useReadyOnce` (state `hasBeenReady`, refs `firedRef` and `firstReadyRef`) over `isEngineAttached` of `useEngineLifetime`                                                                                                                                                                                                                                                                                                                            | Nobody. Read as `useTimeline().isReady`                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | The take's mute: which track a take is recording onto      | the arrangement (`recordingTrackIds`, outside the history)                      | the arrangement; the provider keeps no copy                                                                                                                                                                                                                                                                                                                                                                                                          | `setRecordingActive` calls `arrangement.setTrackRecording` (one track at a time; `false` clears every recording id). `RecordingTrackContext` reads the set with `useSyncExternalStore`; `trackStates` derives `muted: stored \|\| recording`. The stored mute is never written by a take, so nothing is remembered or written back                                                                                                                                                |
 | Selection, loop, zoom, master volume, selected track       | the provider                                                                    | State and refs in the hooks `useSelectionState`, `useLoopState`, `useZoomControls`, `useMasterVolume`, `useSelectedTrack`. The engine there is holds what it was given, as the adapter does: a new engine is given the values when it is built (zoom in its constructor, from the ref `useZoomControls` writes; the rest in `seed`), and nothing is read back from an engine. `useSelectedTrack` clears the id when its track leaves the arrangement | The hooks' setters, engine or not. A call on the engine itself (`useEngineRefs().playoutRef.current.setSelection(…)`) does not reach the provider                                                                                                                                                                                                                                                                                                                                 |
@@ -171,50 +171,79 @@ Derived during render and never written back (`providerInternals/useArrangementV
 ## Optional Playout Engines
 
 `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are
-**optional `peerDependencies`**. The providers load the default engine via dynamic
-`import()` through `src/playout/resolvePlayoutAdapter.ts` / `resolveMediaElementPlayout.ts`
-(factory-or-dynamic, install-hint rethrow — the `@dawcore/midi` `loadMidiImpl` pattern).
-The hint's command comes from `installCommand()` (`src/utils/installCommand.ts`), which names
-each package with the range this build peers on, or a caret on the version built with for a
-package it does not peer on (spectrogram) (root `CLAUDE.md`,
-"Install Hints Name a Range Inside the Peer Range, or a Caret for a Name
-That Is Not a Peer").
+**optional `peerDependencies`**, and each entry of the package names only its own engine
+(#892), so a bundler asks an app for no engine it does not use:
 
-- `WebAudioProvider` accepts `createAdapter?: () => PlayoutAdapter`. When supplied,
-  neither `@waveform-playlist/playout` nor `tone` is imported.
-- `MediaElementProvider` accepts `createPlayout?: () => MediaElementPlayout`.
-- **The provider static import graph must stay engine-free** — enforced by
-  `src/__tests__/staticEngineImports.test.ts`. Use `import type` for engine types and
-  `await import()` for engine values. Adding a static engine import to those files fails CI.
-- **The Tone-coupled surface is in `/tone`**, not in the core graph (see the `/tone` subpath
-  section below). The in-graph modules that touch an adapter are decoupled instead:
-  `soundFontSync` (structural `setSoundFontCache` check, not `isToneAdapter` from playout) and
-  `useAnnotationDragHandlers` (tone-free `sampleRate` default).
-- **Sample rate at mount** is provisional (`sampleRate` prop or 48000) and set from
-  `adapter.audioContext.sampleRate` when the first adapter exists (`useEngineLifetime`). A Tone
-  consumer at 44100 Hz that passes no `sampleRate` prop sees 48000 until then; placeholder
-  records are not built before the rate is known (`isSampleRateKnown`).
+| Entry (`src/…`)                        | Holds                                                | Engine it may name                                             |
+| -------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| `.` (`index.tsx`)                      | what works under both providers                      | none                                                           |
+| `./web-audio` (`web-audio.ts`)         | `WebAudioProvider` and what works under it alone     | none                                                           |
+| `./media-element` (`media-element.ts`) | `MediaElementProvider` and what works under it alone | `media-element-playout`, by `import()` and in types            |
+| `./tone-adapter` (`tone-adapter.ts`)   | `useToneAdapter` (`src/playout/useToneAdapter.ts`)   | `playout`, by `import()` and in types; never `tone` statically |
+| `./tone` (`tone.ts`)                   | the Tone-coupled surface (below)                     | `tone`, `playout`, `@dawcore/wam`                              |
+
+- **Where a new export goes:** under one provider only (its context reads throw under the
+  other) → that provider's entry; under both → the root. A type that names an engine stays out
+  of the root's declarations: the MediaElement-only context types are in
+  `contexts/mediaElementContexts.ts`, not `providerContexts.ts`, because the root's d.ts chunk
+  would otherwise import `media-element-playout`.
+- **`WebAudioProvider` loads no engine.** `createAdapter` is required and may return a promise;
+  a new function builds a new engine (as a new `adapter` does on `<daw-editor>`), with a
+  development warning when it is new on three renders of the app in a row (`useAdapterChurnWarning`
+  in `useEngineLifetime.ts`; it counts a render only when the props object is new, since each
+  build commits the provider again with the same function). The factory is called inside an async function, so one that throws
+  at once rejects a tick later, after StrictMode or a quick prop change has cancelled the run.
+- **`useToneAdapter` is the Tone.js engine.** Its function imports `@waveform-playlist/playout`
+  when the provider builds an engine, never at module load (Tone's index makes its context at
+  import). It owns the Tone adapter's options: `effects` (a new one makes a new function),
+  `trackEffects` (one stable lookup through a ref, as `createToneAdapter` keeps one lookup for
+  its life), `soundFontCache` (read after the import, told to the adapter made last when it
+  changes, and once more when it changed while `createToneAdapter` ran) and `sampleRate`
+  (`configureGlobalContext`). The provider's own `sampleRate` is only the rate until the first
+  adapter exists.
+- `MediaElementProvider` accepts `createPlayout?: () => MediaElementPlayout`; without it,
+  `resolveMediaElementPlayout.ts` imports its default player.
+- **Every optional-peer `import()` has a `.catch()`** (`useToneAdapter`,
+  `resolveMediaElementPlayout`, `effects/loadWam.ts`): esbuild then leaves a specifier it cannot
+  resolve to fail at run time, into the install hint, instead of failing the app's build. The
+  hint's command comes from `installCommand()` (`src/utils/installCommand.ts`; root
+  `CLAUDE.md`, "Install Hints Name a Range Inside the Peer Range, or a Caret for a Name
+  That Is Not a Peer").
+- **`splitting: true` in `tsup.config.ts`:** each module is in one chunk shared by every entry,
+  so each context object exists once (with `false`, `/tone`'s parts read their own copies and
+  threw under `WebAudioProvider`). tsup's CJS splitting is marked experimental; it shares
+  `require('./chunk-….js')` the same way.
+- **Three guards:**
+  - `src/__tests__/staticEngineImports.test.ts`: a static engine import in a listed file.
+  - `coreBarrelEngineFree.test.ts`: esbuild over each entry but `/tone`.
+  - `scripts/build/entry-engines-check.mjs`, run by `pnpm build` over `dist`: what each entry
+    reaches, in code and declarations, against its row above; an allowed `import()` without
+    `.catch()`; and the shared-contexts marker in exactly one chunk per format.
+
+  Use `import type` for engine types and `await import()` for engine values.
+
 - **There is no `Tone` re-export.** Import `tone` directly.
-- **Async effect cancel-race:** making a provider's init effect async (via `await import`) opens a dispose-before-resolve window. Both providers guard with a cancelled flag. For **WebAudioProvider** it is in `providerInternals/useEngineLifetime.ts`: the build effect's cleanup sets `run.cancelled = true`, and an adapter that resolves after that is disposed inside `buildEngine`'s `if (run.cancelled) { adapter.dispose(); return; }` (the live engine is disposed by the same cleanup: see "The Engine Is Disposed on Unmount"). In **MediaElementProvider** the cleanup itself disposes the `createdPlayout` capture.
-- **Test the dynamic-import seam, not the provider:** factory-or-dynamic-import logic lives in
-  tiny pure async modules (`resolvePlayoutAdapter`/`resolveMediaElementPlayout`), unit-tested
-  directly — `vi.doMock(pkg, () => { throw })` simulates a missing peer (no-peer install-hint
-  test); the bypass test asserts the factory short-circuits before `import()`. Avoids mounting
-  the heavy provider in jsdom (separate file per `vi.doMock`, per the dawcore midi precedent).
+- **Async effect cancel-race:** making a provider's init effect async opens a
+  dispose-before-resolve window. Both providers guard with a cancelled flag:
+  - **WebAudioProvider**, in `providerInternals/useEngineLifetime.ts`: the build effect's
+    cleanup sets `run.cancelled = true`, and an adapter that resolves after that is disposed
+    inside `buildEngine`'s `if (run.cancelled) { adapter.dispose(); return; }`. The cleanup
+    also disposes the live engine (see "The Engine Is Disposed on Unmount").
+  - **MediaElementProvider**: the cleanup itself disposes the `createdPlayout` capture.
+- **Test the dynamic-import seam in small modules:** `useToneAdapter.test.tsx` mocks `playout`
+  with a gate (`vi.mock` with a held promise); `useToneAdapter.no-peer.test.ts` makes the
+  import throw (`vi.doMock`, a file of its own) for the install hint.
 
 ### `/tone` subpath (Tone batteries-included surface)
 
-The core `@waveform-playlist/browser` entry is structurally free of `tone`/`playout`
-(verified transitively by `coreBarrelEngineFree.test.ts`). All Tone-coupled exports —
-the effects hooks (`useDynamicEffects`, `useTrackDynamicEffects`, `useActiveEffects`) +
-factory/definitions, the WAM pieces (`WamEffectGui`, `loadWamModule`,
-`createWamEffectInstance`), `useExportWav` + `ExportWavButton`, `useOutputMeter`,
-`useMasterAnalyser` — live at `@waveform-playlist/browser/tone` (`src/tone.ts`). A
-MediaElement-only or custom-adapter consumer never resolves `tone`/`playout` under any
-bundler. No hook of this package loads audio: a track names its audio in a clip and the
-arrangement loads it, decoding with the current adapter's `AudioContext`. The
-arrangement hooks (`useCreateArrangement`, `useArrangementTracks`, `useArrangementSources`,
-`useArrangement`) are in the core entry: `@waveform-playlist/engine` has no Tone dependency.
+All Tone-coupled exports live at `@waveform-playlist/browser/tone` (`src/tone.ts`):
+
+- the effects hooks (`useDynamicEffects`, `useTrackDynamicEffects`, `useActiveEffects`) and the factory/definitions;
+- the WAM pieces (`WamEffectGui`, `loadWamModule`, `createWamEffectInstance`);
+- `useExportWav` and `ExportWavButton`;
+- `useOutputMeter` and `useMasterAnalyser`.
+
+No hook of this package loads audio: a track names its audio in a clip, and the arrangement loads it, decoding with the current adapter's `AudioContext`.
 
 ## Build (tsup)
 
@@ -240,7 +269,7 @@ Uses tsup (same as all other packages). tsup auto-externalizes `dependencies` an
 - `useSelectedTrack` - Owns the selected track ID, likewise; clears it when the track leaves the arrangement
 - `useZoomControls` - Owns the zoom (samplesPerPixel; steps through the zoom levels itself; canZoomIn/Out computed from its place in the levels) (internal, like the three above: consumers read `useZoom()`)
 - `useMasterVolume` - Owns the master volume and hands it to the engine there is (internal: consumers use `useMixer().masterVolume`, `useEditorControls().setMasterVolume`)
-- `useCreateArrangement`, `useArrangementTracks`, `useArrangementSources` - Over an engine `Arrangement` (`src/hooks/useCreate*.ts`, `useArrangement*.ts`; core entry). `useCreateArrangement` reads `init` and `options` once and an initializer that throws goes to the render's error boundary; the other two are `useSyncExternalStore` over `arrangement.subscribe` and `arrangement.sources` (`arrangementHooks.test.tsx`). `WebAudioProvider` takes the arrangement as its `arrangement` prop, and `useArrangement()` returns it below the provider: see "The Provider Plays an Arrangement".
+- `useCreateArrangement`, `useArrangementTracks`, `useArrangementSources` - Over an engine `Arrangement` (`src/hooks/useCreate*.ts`, `useArrangement*.ts`; the `/web-audio` entry). `useCreateArrangement` reads `init` and `options` once and an initializer that throws goes to the render's error boundary; the other two are `useSyncExternalStore` over `arrangement.subscribe` and `arrangement.sources` (`arrangementHooks.test.tsx`). `WebAudioProvider` takes the arrangement as its `arrangement` prop, and `useArrangement()` returns it below the provider: see "The Provider Plays an Arrangement".
 - `useRecordingSession` - Tells the provider that a take is recorded into a track while `isRecording` (`setRecordingActive` in an effect with cleanup)
 - `ClipPeaks.isPlaceholder` (required) marks the record of a clip that is still loading, built by the internal `placeholderPeaks` (`src/utils/placeholderPeaks.ts`, not exported from the entry); `ui-components`' `Clip` draws it without drag and trim handles. `WebAudioProvider` puts such a record in a track's row of `peaksDataArray` for each clip still loading that has usable `waveformData` or a `duration` (`deriveRows` in `providerInternals/useArrangementView.ts`); records of loaded clips (`derivePeaks.ts`) and every record of `MediaElementProvider` have it `false`, and `sameClipPeaks` compares it.
 - `useTimeFormat`, etc.

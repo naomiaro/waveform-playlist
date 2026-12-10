@@ -25,8 +25,9 @@ For React 19 projects. Hooks + components.
 
 ```tsx
 const arrangement = useCreateArrangement(() => [audioTrack({ src: '/drums.mp3' })]);
+const createAdapter = useToneAdapter(); // the Tone.js engine
 return (
-  <WebAudioProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
     <Waveform />
   </WebAudioProvider>
 );

@@ -5,23 +5,26 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 import {
-  WebAudioProvider,
-  ClipInteractionOptions,
   ClipCollisionModifier,
   PlayPauseButton,
   StopButton,
   AudioPosition,
-  useClipDragHandlers,
   useDragSensors,
-  useEditorControls,
   useZoom,
   useAudioSettings,
+  WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ClipInteractionOptions,
+  useClipDragHandlers,
+  useEditorControls,
   useTimeline,
   useArrangement,
   useCreateArrangement,
   WaveformEditor,
-  WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { SourceLoadError } from './SourceLoadError';
 
@@ -164,12 +167,14 @@ export function CustomDragSetupExample() {
   const { theme } = useDocusaurusTheme();
   // The arrangement owns the tracks and loads their audio
   const arrangement = useCreateArrangement(buildTracks);
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const [interactive, setInteractive] = useState(true);
   const [touchOptimized, setTouchOptimized] = useState(false);
 
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       sampleRate={48000}
       samplesPerPixel={1024}
       mono

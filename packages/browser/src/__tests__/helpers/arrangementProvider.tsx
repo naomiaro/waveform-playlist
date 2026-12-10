@@ -115,14 +115,14 @@ export interface BuildGate {
 /**
  * `createAdapter` for the tests: one recording adapter per engine build, in
  * `adapters`. `holdNext()` delivers the next one only when the test opens the
- * gate (the stand-in for the default engine's dynamic import); `failNext()`
+ * gate (as `useToneAdapter`'s function waits for the engine's import); `failNext()`
  * makes the next call throw.
  */
 export function adapterFactory(sampleRate = TEST_SAMPLE_RATE) {
   const adapters: RecordingAdapter[] = [];
   let held: Promise<void> | null = null;
   let failure: Error | null = null;
-  const createAdapter = (): PlayoutAdapter => {
+  const createAdapter = (): PlayoutAdapter | Promise<PlayoutAdapter> => {
     if (failure) {
       const error = failure;
       failure = null;
@@ -132,9 +132,8 @@ export function adapterFactory(sampleRate = TEST_SAMPLE_RATE) {
     adapters.push(adapter);
     const waiting = held;
     held = null;
-    // resolvePlayoutAdapter awaits what the factory returns, as it awaits
-    // the dynamic import.
-    return (waiting ? waiting.then(() => adapter) : adapter) as PlayoutAdapter;
+    // The provider awaits what the factory returns.
+    return waiting ? waiting.then(() => adapter) : adapter;
   };
   const holdNext = (): BuildGate => {
     let gate!: BuildGate;
@@ -186,12 +185,15 @@ export function renderWithArrangement(
   const factory = adapterFactory(providerProps.sampleRate ?? TEST_SAMPLE_RATE);
   let props: ProviderOptions = {
     sampleRate: TEST_SAMPLE_RATE,
-    createAdapter: factory.createAdapter,
     ...providerProps,
   };
   let content = children;
   const ui = () => (
-    <WebAudioProvider arrangement={arrangement} {...props}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      {...props}
+      createAdapter={props.createAdapter ?? factory.createAdapter}
+    >
       {content}
     </WebAudioProvider>
   );
@@ -237,6 +239,8 @@ export const TestProvider: React.FC<TestProviderProps> = ({
   ...providerProps
 }) => {
   const [made] = useState(() => given ?? testArrangement(tracks, { loadSource }));
+  // A recording adapter per build unless the test gives `createAdapter`.
+  const [factory] = useState(() => adapterFactory(providerProps.sampleRate ?? TEST_SAMPLE_RATE));
   const [firstIds] = useState(() => idsOf(tracks));
   if (!given && idsOf(tracks) !== firstIds) {
     throw new Error(
@@ -244,7 +248,11 @@ export const TestProvider: React.FC<TestProviderProps> = ({
     );
   }
   return (
-    <WebAudioProvider arrangement={given ?? made} {...providerProps}>
+    <WebAudioProvider
+      arrangement={given ?? made}
+      {...providerProps}
+      createAdapter={providerProps.createAdapter ?? factory.createAdapter}
+    >
       {children}
     </WebAudioProvider>
   );

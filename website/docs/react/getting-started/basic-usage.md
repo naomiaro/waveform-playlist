@@ -12,17 +12,17 @@ This guide walks you through creating a simple multitrack audio player.
 The simplest way to get started is an arrangement that names the audio files, and the provider that plays it:
 
 ```tsx
+import { WaveformViewOptions, PlayPauseButton, StopButton } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
-  WaveformViewOptions,
-  PlayPauseButton,
-  StopButton,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function App() {
+  const createAdapter = useToneAdapter();
   // One arrangement for the life of the component: it owns the tracks and loads their audio
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }),
@@ -30,7 +30,11 @@ function App() {
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <PlayPauseButton />
         <StopButton />
@@ -56,12 +60,14 @@ The provider is the heart of the application. It manages:
 The tracks, their mix (mute, solo, volume, pan) and the undo history belong to the arrangement. The provider plays and draws the arrangement and follows its changes.
 
 ```tsx
+const createAdapter = useToneAdapter();
 <WebAudioProvider
   arrangement={arrangement} // Required: from useCreateArrangement
+  createAdapter={createAdapter}
   samplesPerPixel={1024} // Zoom level (higher = more zoomed out)
 >
   {/* Children have access to playlist context */}
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 Keep one arrangement for the life of the playlist: a new `arrangement` object mounts everything below the provider again.
@@ -103,9 +109,8 @@ import {
   StopButton,
   RewindButton,
   FastForwardButton,
-  ZoomInButton,
-  ZoomOutButton,
 } from '@waveform-playlist/browser';
+import { ZoomInButton, ZoomOutButton } from '@waveform-playlist/browser/web-audio';
 ```
 
 ## Loading Audio
@@ -113,7 +118,7 @@ import {
 The arrangement fetches and decodes the files its tracks name, once the provider has its audio context. The playlist is drawn at once; each clip appears when its file has decoded (or at once as a placeholder when you give its `duration`), and Play starts working once every file has loaded or failed (see [Ready](/docs/react/guides/loading-audio#ready)):
 
 ```tsx
-import { useArrangement, useArrangementSources } from '@waveform-playlist/browser';
+import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';
 
 const arrangement = useCreateArrangement(() => [
   audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }),
@@ -135,7 +140,8 @@ See [Loading Audio](/docs/react/guides/loading-audio) for pre-computed peaks, dr
 ## Adding Volume and Position Display
 
 ```tsx
-import { MasterVolumeControl, AudioPosition } from '@waveform-playlist/browser';
+import { AudioPosition } from '@waveform-playlist/browser';
+import { MasterVolumeControl } from '@waveform-playlist/browser/web-audio';
 
 function Controls() {
   return (
@@ -153,22 +159,26 @@ function Controls() {
 
 ```tsx
 import {
-  WebAudioProvider,
-  Waveform,
   WaveformViewOptions,
   PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
+  AudioPosition,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
   ZoomInButton,
   ZoomOutButton,
   MasterVolumeControl,
-  AudioPosition,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/drums.mp3', name: 'Drums' }),
     audioTrack({ src: '/audio/bass.mp3', name: 'Bass' }),
@@ -177,7 +187,11 @@ function MyEditor() {
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       <div style={{ display: 'flex', gap: '0.5rem', padding: '1rem' }}>
         <RewindButton />
         <PlayPauseButton />

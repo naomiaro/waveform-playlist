@@ -20,9 +20,11 @@ Three compositions are ready-made. Use one when it fits, and write your own when
 They take `className` only: nothing about what is drawn, no option of a part, and no row height or bar style (those are [view options](#view-options)). See the [Components reference](/docs/react/api/components#the-view-roots-parts-and-ready-made-compositions) for the props.
 
 ```tsx
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <Waveform />
 </WebAudioProvider>;
 ```
@@ -45,7 +47,7 @@ import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 | `WaveformSelection`        | the highlighted selection                                    | none                                                                                                                                      | either                 |
 | `WaveformPlayhead`         | the playhead                                                 | `renderPlayhead`                                                                                                                          | either                 |
 
-All are exported from `@waveform-playlist/browser`.
+`WaveformTimescale`, `WaveformTracks`, `WaveformClipHeaders`, `WaveformFades`, `WaveformGrid`, `WaveformAnnotationBoxes`, `WaveformSelection` and `WaveformPlayhead` are exported from `@waveform-playlist/browser`. `WaveformRoot`, `WaveformLoopRegion`, `WaveformTrackControls` and `WaveformRecordingPreview` are exported from `@waveform-playlist/browser/web-audio`, and `MediaElementWaveformRoot` from `@waveform-playlist/browser/media-element`.
 
 `<AnnotationList>` is not a part: it is the annotation text list, rendered anywhere under either provider, usually below the root. Its options are `height`, `actions`, `scrollActivePosition`, `scrollActiveContainer` and a function child that draws a row. See the [Annotations guide](/docs/react/guides/annotations#the-two-components).
 
@@ -55,16 +57,18 @@ This is what `<Waveform />` renders. Start from it and change what you need:
 
 ```tsx
 import {
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformAnnotationBoxes,
   WaveformSelection,
   WaveformPlayhead,
   AnnotationList,
 } from '@waveform-playlist/browser';
+import {
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+} from '@waveform-playlist/browser/web-audio';
 
 <WaveformRoot>
   <WaveformTimescale />
@@ -84,19 +88,21 @@ An editor with a narrower controls column, a close button on each track, clip he
 
 ```tsx
 import {
-  ClipInteractionProvider,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
-  DefaultTrackControls,
-  TrackRemoveButton,
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
   WaveformSelection,
   WaveformPlayhead,
 } from '@waveform-playlist/browser';
+import {
+  ClipInteractionProvider,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  DefaultTrackControls,
+  TrackRemoveButton,
+} from '@waveform-playlist/browser/web-audio';
 import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
 
 <ClipInteractionProvider>
@@ -121,10 +127,7 @@ import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
 
 ```tsx
 import {
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
@@ -134,6 +137,11 @@ import {
   WaveformPlayhead,
   AnnotationList,
 } from '@waveform-playlist/browser';
+import {
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+} from '@waveform-playlist/browser/web-audio';
 
 <WaveformRoot>
   <WaveformTimescale />
@@ -190,7 +198,6 @@ The same parts, inside `MediaElementWaveformRoot`. This is what `<MediaElementWa
 
 ```tsx
 import {
-  MediaElementWaveformRoot,
   WaveformTimescale,
   WaveformTracks,
   WaveformAnnotationBoxes,
@@ -198,6 +205,7 @@ import {
   WaveformPlayhead,
   AnnotationList,
 } from '@waveform-playlist/browser';
+import { MediaElementWaveformRoot } from '@waveform-playlist/browser/media-element';
 
 <MediaElementWaveformRoot>
   <WaveformTimescale />
@@ -228,9 +236,12 @@ There are no track controls, no loop region and no recording for this player.
 The row height, the bar style, the playhead width and the filled layout are not props of a root, a part or a provider. They are props of `<WaveformViewOptions>`, which sets them for every root below it:
 
 ```tsx
-import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
+import { WaveformViewOptions } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <WaveformViewOptions waveHeight={100} barWidth={3} barGap={1} roundedBars>
     <Waveform />
   </WaveformViewOptions>
@@ -261,7 +272,8 @@ The props are in the [Components reference](/docs/react/api/components#waveformv
 Two roots under one provider draw the same playlist. They share what the provider holds: the zoom, the selection, playback and the cursor. They can differ in the view options, because each root reads the `<WaveformViewOptions>` above it:
 
 ```tsx
-<WebAudioProvider arrangement={arrangement}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   {/* tall rows, thin bars */}
   <WaveformViewOptions waveHeight={120}>
     <Waveform />
@@ -275,10 +287,10 @@ Two roots under one provider draw the same playlist. They share what the provide
       <WaveformPlayhead />
     </WaveformRoot>
   </WaveformViewOptions>
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
-Views that share a provider share its zoom. Under `MediaElementProvider` a view at another zoom level is another provider: each provider is independent. Under `WebAudioProvider` with the default Tone.js engine that is not available by adding a provider today: only one such provider should be mounted on a page, because they share one Tone.js transport. Tracked in [#805](https://github.com/naomiaro/waveform-playlist/issues/805).
+Views that share a provider share its zoom. Under `MediaElementProvider` a view at another zoom level is another provider: each provider is independent. Under `WebAudioProvider` with the Tone.js engine (`useToneAdapter`) that is not available by adding a provider today: only one such provider should be mounted on a page, because they share one Tone.js transport. Tracked in [#805](https://github.com/naomiaro/waveform-playlist/issues/805).
 
 Each view registers its scrolling element with the provider; the library's roots do it themselves. Every registered view:
 

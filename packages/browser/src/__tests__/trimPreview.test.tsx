@@ -24,7 +24,6 @@ import type {
   LoadSource,
   PlayoutAdapter,
 } from '@waveform-playlist/engine';
-import type { EffectsFunction } from '@waveform-playlist/playout';
 
 const counts = vi.hoisted(() => ({
   clip: {} as Record<string, number>,
@@ -150,14 +149,10 @@ function resetCounts() {
 let arrangement: Arrangement;
 const tracksChanged = vi.fn();
 
-const App: React.FC<{ createAdapter: () => PlayoutAdapter; effects?: EffectsFunction }> = ({
-  createAdapter,
-  effects,
-}) => {
+const App: React.FC<{ createAdapter: () => PlayoutAdapter }> = ({ createAdapter }) => {
   return (
     <TestProvider
       arrangement={arrangement}
-      effects={effects}
       sampleRate={SAMPLE_RATE}
       samplesPerPixel={SPP}
       zoomLevels={[SPP]}
@@ -485,9 +480,11 @@ describe('a trim previews in the view (#812)', () => {
 
     dispatch('onDragStart', trimEvent(0));
     dispatch('onDragMove', trimEvent(10));
-    // A rebuild (new effects) starts mid-drag and does not finish.
+    // A rebuild (a new `createAdapter` function) starts mid-drag and does
+    // not finish: the second build of `firstBuildOnly` never resolves.
+    const rebuild = () => createAdapter();
     await act(async () => {
-      view.rerender(<App createAdapter={createAdapter} effects={() => undefined} />);
+      view.rerender(<App createAdapter={rebuild} />);
     });
     expect(engine()).toBeNull();
     warn.mockClear();

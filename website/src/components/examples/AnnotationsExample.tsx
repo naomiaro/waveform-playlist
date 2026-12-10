@@ -4,22 +4,15 @@ import styled from 'styled-components';
 import { FileDropZone } from '../FileDropZone';
 import { audioTrack, keyBelongsToFocusedControl } from '@waveform-playlist/core';
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
-  ZoomInButton,
-  ZoomOutButton,
-  MasterVolumeControl,
   TimeFormatSelect,
   SelectionTimeInputs,
   AutomaticScrollCheckbox,
   AudioPosition,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformAnnotationBoxes,
   WaveformSelection,
@@ -28,14 +21,24 @@ import {
   usePlaybackControls,
   KeyboardShortcuts,
   ClearAllButton,
-  useTimeline,
   usePlaybackRefs,
   useCreateAnnotationStore,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  ZoomInButton,
+  ZoomOutButton,
+  MasterVolumeControl,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  useTimeline,
   useCreateArrangement,
   useArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import {
   AnnotationProvider,
   parseAeneas,
@@ -481,6 +484,7 @@ export function AnnotationsExample() {
   // until the audio has loaded (a placeholder is drawn only for a clip with a
   // `duration` or peaks)
   const arrangement = useCreateArrangement(() => [audioTrack({ src: SONNET_SRC, name: 'Sonnet' })]);
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   // The owner of the annotations (#867): the provider, the list, the boxes
   // and the buttons below all read and change this one store.
   const annotationStore = useCreateAnnotationStore(() => defaultNotes.map(parseAeneas));
@@ -502,6 +506,7 @@ export function AnnotationsExample() {
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       sampleRate={48000}
       samplesPerPixel={1024}
       mono

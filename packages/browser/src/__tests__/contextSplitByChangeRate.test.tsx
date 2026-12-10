@@ -10,7 +10,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import * as contextModule from '../WebAudioProvider';
-import * as publicApi from '../index';
+import { publicApi } from './helpers/publicApi';
 import { TestProvider } from './helpers/arrangementProvider';
 import {
   useArrangement,

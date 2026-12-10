@@ -18,7 +18,12 @@ npm install @waveform-playlist/recording
 ## Basic Recording
 
 ```tsx
-import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useRecording, useMicrophoneAccess } from '@waveform-playlist/recording';
 
 function RecordButton() {
@@ -45,11 +50,12 @@ function RecordButton() {
 }
 
 function RecordingExample() {
+  const createAdapter = useToneAdapter();
   // An empty arrangement: this example only captures; see below for adding the take to a track
   const arrangement = useCreateArrangement();
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <RecordButton />
       <Waveform />
     </WebAudioProvider>
@@ -471,10 +477,11 @@ function ClippingIndicator({ stream }: { stream: MediaStream | null }) {
 For multi-track recording with automatic track management, use the `useIntegratedRecording` hook from `@waveform-playlist/recording`. It takes the arrangement that owns the tracks and the id of the track to record onto:
 
 ```tsx
-import { useArrangement } from '@waveform-playlist/browser';
+import { useArrangement } from '@waveform-playlist/browser/web-audio';
 import { useIntegratedRecording } from '@waveform-playlist/recording';
 
-// Under <WebAudioProvider arrangement={arrangement}>
+// Under <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+// (createAdapter from useToneAdapter(), in the component that renders the provider)
 function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null }) {
   const arrangement = useArrangement();
 
@@ -559,15 +566,17 @@ The take is drawn while it is recorded by `<WaveformRecordingPreview>`, a child 
 
 ```tsx
 import {
-  WaveformRoot,
   WaveformTimescale,
-  WaveformTrackControls,
   WaveformTracks,
-  WaveformRecordingPreview,
   WaveformSelection,
   WaveformPlayhead,
-  useRecordingSession,
 } from '@waveform-playlist/browser';
+import {
+  WaveformRoot,
+  WaveformTrackControls,
+  WaveformRecordingPreview,
+  useRecordingSession,
+} from '@waveform-playlist/browser/web-audio';
 
 const LATENCY = 0.023; // your measured latency, in seconds
 
@@ -642,10 +651,12 @@ Use the `ExportWavButton` component or the `useExportWav` hook to download recor
 
 ```tsx
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 function RecordingWithExport() {
+  const createAdapter = useToneAdapter();
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       {/* Recording controls... */}
       <ExportWavButton label="Download Recording" filename="my-recording" />
       <Waveform />
@@ -657,7 +668,7 @@ function RecordingWithExport() {
 Or use the hook for more control:
 
 ```tsx
-import { useTimeline, useMixer } from '@waveform-playlist/browser';
+import { useTimeline, useMixer } from '@waveform-playlist/browser/web-audio';
 import { useExportWav } from '@waveform-playlist/browser/tone';
 
 function DownloadRecording() {
@@ -711,16 +722,19 @@ This example uses `useIntegratedRecording` for automatic track management. Recor
 ```tsx
 import { useCallback, useState } from 'react';
 import {
-  WebAudioProvider,
-  Waveform,
   WaveformViewOptions,
   PlayPauseButton,
   StopButton,
-  useCreateArrangement,
   useCurrentTime,
-  useRecordingSession,
 } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+  useRecordingSession,
+} from '@waveform-playlist/browser/web-audio';
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
 import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
 import { createTrack, type RecordingProgressSource } from '@waveform-playlist/core';
@@ -792,6 +806,7 @@ function RecordingControls({
 }
 
 function RecordingExample() {
+  const createAdapter = useToneAdapter();
   // Starts empty: a take lands on a track added with "+ Add Track"
   const arrangement = useCreateArrangement();
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
@@ -805,7 +820,11 @@ function RecordingExample() {
   }, [arrangement]);
 
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <PlayPauseButton />
         <StopButton />

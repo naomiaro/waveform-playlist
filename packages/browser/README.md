@@ -27,29 +27,34 @@ npm install @waveform-playlist/browser @waveform-playlist/playout @waveform-play
 | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `react` / `react-dom`                                                              | ^19.0.0                                                                       |
 | `styled-components`                                                                | ^6.0.0 — CSS-in-JS styling                                                    |
-| `tone`                                                                             | ^15.0.0 — Web Audio engine (optional if you supply your own `PlayoutAdapter`) |
+| `tone`                                                                             | ^15.0.0 — Web Audio engine (optional: needed by `useToneAdapter` and `/tone`) |
 | `@dnd-kit/react`                                                                   | ^0.5.0 — drag-and-drop (includes `@dnd-kit/dom` and `@dnd-kit/abstract`)      |
-| `@waveform-playlist/playout`                                                       | Tone.js playout engine (optional peer, dynamically imported by default)       |
+| `@waveform-playlist/playout`                                                       | Tone.js playout engine (optional peer, imported by `useToneAdapter`)          |
 | `@waveform-playlist/media-element-playout`                                         | engine for `MediaElementProvider` (optional peer)                             |
 | `@waveform-playlist/annotations` / `@waveform-playlist/recording` / `@dawcore/wam` | optional, install only if you use those features                              |
 
-**Engine-free core:** the package's main entry has no static dependency on `tone` or `@waveform-playlist/playout` — a `MediaElementProvider`-only consumer, or one supplying a custom `createAdapter`, never resolves either. Tone-coupled exports (effects hooks, `useExportWav`, `useOutputMeter`, `useMasterAnalyser`) live at the **`@waveform-playlist/browser/tone`** subpath:
+**One entry per provider:** each entry names only the engine its users install, so a bundler never asks for another one.
 
-```typescript
-import { useDynamicEffects, useExportWav } from '@waveform-playlist/browser/tone';
-```
+| Import from                                | What                                                                                        | Needs installed                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `@waveform-playlist/browser`               | what works under both providers: the shared hooks, transport buttons, view parts, shortcuts | —                                          |
+| `@waveform-playlist/browser/web-audio`     | `WebAudioProvider`, the arrangement hooks, `Waveform`, track controls, clip editing         | — (you pass `createAdapter`)               |
+| `@waveform-playlist/browser/tone-adapter`  | `useToneAdapter`: the Tone.js `createAdapter`, which loads Tone.js when the engine is built | `@waveform-playlist/playout`, `tone`       |
+| `@waveform-playlist/browser/media-element` | `MediaElementProvider`, `MediaElementWaveform`, `PlaybackRateSelect`, its hooks             | `@waveform-playlist/media-element-playout` |
+| `@waveform-playlist/browser/tone`          | effects hooks, `useExportWav`, `useOutputMeter`, `useMasterAnalyser`, WAM pieces            | `@waveform-playlist/playout`, `tone`       |
+
+`WebAudioProvider` loads no engine of its own: pass `useToneAdapter()` as its `createAdapter`, or a stable function of your own (a new function builds a new engine).
 
 ## Quick Start
 
 ```tsx
+import { WaveformViewOptions, PlayPauseButton, StopButton } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
-  WaveformViewOptions,
-  PlayPauseButton,
-  StopButton,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {
@@ -58,9 +63,15 @@ function MyEditor() {
     audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }),
     audioTrack({ src: '/audio/guitar.mp3', name: 'Guitar' }),
   ]);
+  // The Tone.js engine, loaded when the provider builds it
+  const createAdapter = useToneAdapter();
 
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <PlayPauseButton />
         <StopButton />
@@ -99,7 +110,7 @@ Under either provider:
 | `useDisplaySettings`   | `timeFormat`, `isAutomaticScroll`                                                                                                                                                                                                                                                           | the user changing either setting                                                                                                                                                           |
 | `useZoom`              | `samplesPerPixel`, `canZoomIn`, `canZoomOut`                                                                                                                                                                                                                                                | a zoom                                                                                                                                                                                     |
 
-`WebAudioProvider` only:
+`WebAudioProvider` only (from `@waveform-playlist/browser/web-audio`):
 
 | Hook                     | Exposes                                                                                                                                                                                                                                                                            | Re-renders on                                                                                                                                                                    |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -114,7 +125,7 @@ Under either provider:
 | `useSelectedTrackId`     | `selectedTrackId`                                                                                                                                                                                                                                                                  | another track being selected                                                                                                                                                     |
 | `useUndoRedo`            | `canUndo`, `canRedo`                                                                                                                                                                                                                                                               | after an edit                                                                                                                                                                    |
 
-`MediaElementProvider` only:
+`MediaElementProvider` only (from `@waveform-playlist/browser/media-element`):
 
 | Hook                   | Exposes                                                                                         | Re-renders on                                                   |
 | ---------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -123,11 +134,11 @@ Under either provider:
 
 `useTimeline` and `useMixer` change during an interaction; call them in the smallest component that needs them. `usePlaybackRefs` and `useEngineRefs` never re-render the component that calls them: read a ref's `.current` in a handler, an effect or a frame callback.
 
-The transport buttons (`PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`), `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs` and `AutomaticScrollCheckbox` work under either provider. `PlaybackRateSelect` works under `MediaElementProvider` only.
+The transport buttons (`PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`), `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs` and `AutomaticScrollCheckbox` work under either provider. `PlaybackRateSelect` works under `MediaElementProvider` only (`/media-element`); `LoopButton`, `SetLoopRegionButton`, the zoom buttons and `MasterVolumeControl` under `WebAudioProvider` only (`/web-audio`).
 
 ## Arrangement Hooks
 
-`useCreateArrangement(init?, options?)` makes the `Arrangement` (from `@waveform-playlist/engine`) that owns a multitrack editor's tracks, one per component instance: pass it to `<WebAudioProvider arrangement>`. `useArrangementTracks(arrangement)` returns its tracks, loading clips included, and re-renders when they change, not on a mix change; `useArrangementSources(arrangement)` returns where each source is (`pending`, `loaded` or `failed`) with `pendingCount`, `failedCount` and `isLoading`. They are in the core entry. See the [hooks reference](https://naomiaro.github.io/waveform-playlist/docs/react/api/hooks#arrangement-hooks) and the [Loading Audio guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/loading-audio).
+`useCreateArrangement(init?, options?)` makes the `Arrangement` (from `@waveform-playlist/engine`) that owns a multitrack editor's tracks, one per component instance: pass it to `<WebAudioProvider arrangement>`. `useArrangementTracks(arrangement)` returns its tracks, loading clips included, and re-renders when they change, not on a mix change; `useArrangementSources(arrangement)` returns where each source is (`pending`, `loaded` or `failed`) with `pendingCount`, `failedCount` and `isLoading`. They are in the `/web-audio` entry. See the [hooks reference](https://naomiaro.github.io/waveform-playlist/docs/react/api/hooks#arrangement-hooks) and the [Loading Audio guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/loading-audio).
 
 ## Examples & Documentation
 

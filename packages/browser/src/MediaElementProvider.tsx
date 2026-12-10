@@ -10,6 +10,10 @@ import React, {
 import { ThemeProvider } from 'styled-components';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { resolveMediaElementPlayout } from './playout/resolveMediaElementPlayout';
+import type {
+  MediaElementTrackContextValue,
+  PlaybackRateContextValue,
+} from './contexts/mediaElementContexts';
 import { type WaveformDataObject } from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
@@ -69,9 +73,7 @@ import {
   type CurrentTimeContextValue,
   type IsPlayingContextValue,
   type PlaybackPhaseContextValue,
-  type MediaElementTrackContextValue,
   type PlaybackControlsContextValue,
-  type PlaybackRateContextValue,
   type PlaybackRefsContextValue,
   type DisplaySettingsContextValue,
   type AudioSettingsContextValue,

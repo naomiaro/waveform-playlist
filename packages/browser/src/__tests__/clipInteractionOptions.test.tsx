@@ -52,7 +52,7 @@ import { Waveform, WaveformEditor } from '../components/Waveform';
 import { ComposedWaveform } from './testCompositions';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 // Through the package entry, so the export itself is covered.
-import { ClipInteractionOptions, useClipInteractionEnabled } from '../index';
+import { ClipInteractionOptions, useClipInteractionEnabled } from '../web-audio';
 import { CLIP_BOUNDARY_WIDTH, CLIP_BOUNDARY_WIDTH_TOUCH } from '@waveform-playlist/ui-components';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';

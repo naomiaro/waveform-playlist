@@ -126,13 +126,15 @@ function entriesOf(dir: string): Array<[string, string]> {
 
 // The bound control in browser wraps the controlled one of ui-components: no
 // code is duplicated, and ui-components is a kit that is used on its own.
+// Each with the browser entry of its bound control (#892: a control that works
+// under one provider is in that provider's entry).
 const CONTROLLED_AND_BOUND = [
-  'AutomaticScrollCheckbox',
-  'MasterVolumeControl',
-  'PlaybackRateSelect',
-  'SelectionTimeInputs',
-  'TimeFormatSelect',
-];
+  ['AutomaticScrollCheckbox', 'browser'],
+  ['MasterVolumeControl', 'browser/web-audio'],
+  ['PlaybackRateSelect', 'browser/media-element'],
+  ['SelectionTimeInputs', 'browser'],
+  ['TimeFormatSelect', 'browser'],
+] as const;
 
 // Entries that export nothing a consumer imports by name: a worker script.
 const NO_NAMED_EXPORTS = ['dawcore-spectrogram/worker/spectrogram.worker'];
@@ -185,7 +187,7 @@ describe('one owner per exported name (#770)', () => {
     expect(names.get('core')!.has('samplesToPixels')).toBe(true);
     expect(names.get('core')!.has('SnapTo')).toBe(true);
     expect(names.get('browser/tone')!.has('useExportWav')).toBe(true);
-    expect(names.get('browser')!.has('WebAudioProvider')).toBe(true);
+    expect(names.get('browser/web-audio')!.has('WebAudioProvider')).toBe(true);
     expect(names.get('ui-components')!.has('BaseCheckbox')).toBe(true);
     const shared: string[] = [];
     const isPartOf = (part: string, main: string) =>
@@ -200,7 +202,7 @@ describe('one owner per exported name (#770)', () => {
     );
     expect(shared.sort()).toEqual(
       [
-        ...CONTROLLED_AND_BOUND.map((name) => `${name} (browser, ui-components)`),
+        ...CONTROLLED_AND_BOUND.map(([name, entry]) => `${name} (${entry}, ui-components)`),
         ...DIFFERENT_THINGS,
       ].sort()
     );
@@ -278,20 +280,20 @@ describe('no exported name says "Playlist" (#781)', () => {
         ].map((name) => [name, owners(name)])
       )
     ).toEqual({
-      WebAudioProvider: ['browser'],
-      WebAudioProviderProps: ['browser'],
-      MediaElementProvider: ['browser'],
-      MediaElementProviderProps: ['browser'],
+      WebAudioProvider: ['browser/web-audio'],
+      WebAudioProviderProps: ['browser/web-audio'],
+      MediaElementProvider: ['browser/media-element'],
+      MediaElementProviderProps: ['browser/media-element'],
       useAudioSettings: ['browser'],
       useDisplaySettings: ['browser'],
       useZoom: ['browser'],
-      useTimeline: ['browser'],
-      useMixer: ['browser'],
+      useTimeline: ['browser/web-audio'],
+      useMixer: ['browser/web-audio'],
       AudioSettingsContextValue: ['browser'],
       DisplaySettingsContextValue: ['browser'],
       ZoomContextValue: ['browser'],
-      TimelineContextValue: ['browser'],
-      MixerContextValue: ['browser'],
+      TimelineContextValue: ['browser/web-audio'],
+      MixerContextValue: ['browser/web-audio'],
       WaveformFrame: ['ui-components'],
       WaveformFrameProps: ['ui-components'],
       WaveformErrorBoundary: ['ui-components'],

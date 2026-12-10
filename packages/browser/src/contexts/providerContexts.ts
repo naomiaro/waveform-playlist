@@ -19,7 +19,10 @@ import type {
   DecidedPanLaw,
 } from '@waveform-playlist/core';
 import type { Arrangement, MixerChangeOptions, EditorEngine } from '@waveform-playlist/engine';
-import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
+import type {
+  MediaElementTrackContextValue,
+  PlaybackRateContextValue,
+} from './mediaElementContexts';
 import type { TimeFormat } from '@waveform-playlist/ui-components';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
 import type { FrameData } from '../providerInternals/useFrameCallbacks';
@@ -32,7 +35,7 @@ import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 export type { FrameData };
 
 const WEB_AUDIO = 'WebAudioProvider';
-const MEDIA_ELEMENT = 'MediaElementProvider';
+export const MEDIA_ELEMENT = 'MediaElementProvider';
 
 /** The id of the one track of a MediaElement player (its row and its clip carry it). */
 export const MEDIA_ELEMENT_TRACK_ID = 'media-element-track-0';
@@ -516,37 +519,8 @@ export interface RecordingTrackContextValue {
 // MediaElementProvider only
 // ---------------------------------------------------------------------------
 
-/** The playback speed and its setter (#688). Changes when the speed does. */
-export interface PlaybackRateContextValue {
-  /** The speed that plays: the one `setPlaybackRate` set last, or the
-   *  provider's `playbackRate` prop (one that is not a finite number plays at
-   *  1), as the audio element took it. */
-  playbackRate: number;
-  /** Any finite number (text by HTML's float rules) goes to the audio element,
-   *  which decides which rates it plays (`HTMLMediaElement.playbackRate`): a
-   *  rate it refuses keeps the speed that plays, with a warning. What is not a
-   *  number (NaN, the infinities, `undefined`) keeps the speed, with a
-   *  warning. Stable identity. */
-  setPlaybackRate: (rate: number) => void;
-}
-
-/**
- * The one track of a MediaElement player (#688). Changes when the track or the
- * zoom level does, and when the player becomes ready.
- */
-export interface MediaElementTrackContextValue {
-  /** The length of the track's audio, from its waveform data. Never 0 for a real track. */
-  duration: number;
-  /**
-   * True once the media element has loaded its metadata, false again while a
-   * replaced player loads. Use this, not `duration`, as "the player can be used".
-   */
-  isReady: boolean;
-  /** One track with one clip (`[]` when the peak data could not be read). The clip carries the track's fadeIn / fadeOut. */
-  peaksDataArray: TrackClipPeaks[];
-  /** The player. `current` is null until it has been created. */
-  playoutRef: React.RefObject<MediaElementPlayout | null>;
-}
+// Their value types are in `mediaElementContexts.ts`, which names the player's
+// package: its declarations stay out of the chunk the other entries share (#892).
 
 // ---------------------------------------------------------------------------
 // The contexts. Each holds fields that change together (#733, #740, #768).
@@ -628,7 +602,7 @@ export const MediaElementTrackContext = slot<MediaElementTrackContextValue>();
 // context it reads changes, so read the smallest group that has the field.
 // ---------------------------------------------------------------------------
 
-function useSlot<T>(context: React.Context<Slot<T>>, hookName: string, needs: string): T {
+export function useSlot<T>(context: React.Context<Slot<T>>, hookName: string, needs: string): T {
   const value = use(context);
   if (value === BLOCKED) {
     const nearest = needs === WEB_AUDIO ? MEDIA_ELEMENT : WEB_AUDIO;
@@ -787,16 +761,6 @@ export const useTrackReorderPreview = () =>
  */
 export const useRecordingTrack = () =>
   useSlot(RecordingTrackContext, 'useRecordingTrack', WEB_AUDIO);
-
-/** `{ playbackRate, setPlaybackRate }`. MediaElementProvider only. */
-export const usePlaybackRate = () => useSlot(PlaybackRateContext, 'usePlaybackRate', MEDIA_ELEMENT);
-
-/**
- * `{ duration, isReady, peaksDataArray, playoutRef }`: the
- * one track of a MediaElement player. MediaElementProvider only.
- */
-export const useMediaElementTrack = () =>
-  useSlot(MediaElementTrackContext, 'useMediaElementTrack', MEDIA_ELEMENT);
 
 /**
  * INTERNAL (not exported from the package): the end of the loaded audio

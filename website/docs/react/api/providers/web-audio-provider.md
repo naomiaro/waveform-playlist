@@ -5,7 +5,7 @@ description: 'WebAudioProvider API — the root React context provider for multi
 
 # WebAudioProvider
 
-The `WebAudioProvider` is the core component that manages all playlist state and provides context to child components. It uses the Web Audio API (via Tone.js) for multi-track playback, mixing, and effects processing.
+The `WebAudioProvider` is the core component that manages all playlist state and provides context to child components. It plays through the `PlayoutAdapter` you give it as `createAdapter`: `useToneAdapter` makes the Tone.js one (multi-track playback, mixing, effects), and an adapter of your own works as well. The provider loads no engine itself.
 
 :::caution Single Instance Per Page
 Only one `WebAudioProvider` should be mounted at a time. It uses a shared Tone.js Transport singleton for scheduling — multiple instances will conflict with each other's playback, timing, and effects. For multiple independent players on the same page, use [`MediaElementProvider`](/docs/react/api/providers/media-element-provider) which creates independent `HTMLAudioElement` instances.
@@ -14,23 +14,34 @@ Only one `WebAudioProvider` should be mounted at a time. It uses a shared Tone.j
 ## Import
 
 ```tsx
-import { WebAudioProvider } from '@waveform-playlist/browser';
+import { WebAudioProvider } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 ```
 
 ## Basic Usage
 
 ```tsx
-import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function Editor() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }),
     audioTrack({ src: '/audio/drums.mp3', name: 'Drums' }),
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       <Waveform />
     </WebAudioProvider>
   );
@@ -40,10 +51,11 @@ function Editor() {
 The options that only affect how a view draws (row height, bar style, playhead width, the filled layout) are not provider props. Set them with [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), above or below the provider:
 
 ```tsx
-import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
+import { WaveformViewOptions } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
 
 <WaveformViewOptions waveHeight={128} barWidth={2} barGap={1}>
-  <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+  <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} samplesPerPixel={1024}>
     <Waveform />
   </WebAudioProvider>
 </WaveformViewOptions>;
@@ -66,14 +78,14 @@ const arrangement = useCreateArrangement(() => [audioTrack({ src: '/audio/track.
 // (an add without { undoable: true } is none, so content your app loads stays through every Undo)
 const addFile = (file: File) => arrangement.addTrack(audioTrack({ src: file }), { undoable: true });
 
-<WebAudioProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 ```
 
 The prop is required: without it (or with a value that is not an object) the provider throws an `Error` while it renders, in every build, whose message starts ``[waveform-playlist] WebAudioProvider needs an `arrangement` prop`` and links to the [upgrade guide](/docs/react/upgrading).
 
 Keep one arrangement for the life of the playlist. A new `arrangement` object is a new playlist: everything below the provider mounts again, with a new engine. Playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning.
 
-A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when `effects` changes identity and when `zoomLevels` changes content. `createAdapter` and `sampleRate` are read when an engine is built.
+A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when the `createAdapter` function changes identity (`useToneAdapter` returns a new one only when its `effects` option changes) and when `zoomLevels` changes content. `sampleRate` is read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it.
 
 Audio starts loading when the provider has its first adapter: nothing is fetched before. See [Loading Audio](/docs/react/guides/loading-audio).
 
@@ -109,6 +121,7 @@ Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...
 ```tsx
 <WebAudioProvider
   arrangement={arrangement}
+  createAdapter={createAdapter}
   theme={{
     waveFillColor: '#00ff00',
     playheadColor: '#ff0000',
@@ -117,30 +130,6 @@ Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...
 ```
 
 The theme is a provider prop and not a view option: the transport controls, the checkboxes and the annotation list are drawn outside a view and read it too.
-
-### Audio Effects
-
-#### `effects`
-
-**Type:** `EffectsFunction`
-
-Master effects chain function from `useDynamicEffects()`.
-
-#### `trackEffects`
-
-**Type:** `(trackId: string) => TrackEffectsFunction | undefined`
-
-Returns the effects function of a track, looked up by track id. Pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`:
-
-```tsx
-const trackFx = useTrackDynamicEffects();
-
-<WebAudioProvider arrangement={arrangement} trackEffects={trackFx.getTrackEffectsFunction}>
-```
-
-Tracks are plain data and have no `effects` field. The provider calls the function when it builds a track's audio graph, using the function from the latest render, so a new function identity (an inline arrow) rebuilds nothing. If it returns a different effects function for a track that is already built, that takes effect the next time the track is built.
-
-Like `effects`, this prop is used by the default Tone.js adapter only. With `createAdapter`, pass the same function to your own `createToneAdapter({ trackEffects })`.
 
 ### Annotations
 
@@ -155,7 +144,11 @@ Without it there are no annotations: `useAnnotations().annotations` is `[]`, and
 ```tsx
 const annotationStore = useCreateAnnotationStore(() => initialAnnotations);
 
-<WebAudioProvider arrangement={arrangement} annotationStore={annotationStore}>
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  annotationStore={annotationStore}
+>
 ```
 
 To save the annotations, subscribe to the store (`annotationStore.subscribe(…)`) or read it with `useStoredAnnotations(annotationStore)`. See [The Annotation Store](/docs/react/guides/annotations#the-annotation-store) for `beforeChange` and what the store refuses.
@@ -235,21 +228,36 @@ Playback runs until an explicit `stop()` or `pause()`: past the end of the audio
 
 **Type:** `number`
 
-The sample rate the default Tone.js adapter asks its `AudioContext` for. It is a request: playout's `configureGlobalContext` keeps the rate of a global context that already exists (one made by `getGlobalAudioContext()`, for example for a SoundFont cache), Tone.js 15.1.22 ignores it (with a console warning when the context runs at another rate; 15.5.x honours it), and with `createAdapter` it is not used for the context. The provider then uses the rate of the context it gets. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; otherwise peaks are generated from the decoded audio. Read when an engine is built.
+The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to fill the clip. Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
 
-It also tells the provider its sample rate before the first adapter exists. Placeholders for clips that are still loading are drawn only once the provider has a rate: from mount at this prop's rate, otherwise from the first adapter on. When the first adapter's context runs at another rate, they are drawn again at that one. Without the prop, and with an adapter that can never be built, no placeholder is drawn.
+Placeholders for clips that are still loading are drawn only once the provider has a rate: from mount at this prop's rate, otherwise from the first adapter on. When the first adapter's context runs at another rate, they are drawn again at that one. Without the prop, and with an adapter that can never be built, no placeholder is drawn.
 
-#### `soundFontCache`
-
-**Type:** `SoundFontCache` (from `@waveform-playlist/playout`)
-
-SoundFont cache for sample-based MIDI playback. When provided, MIDI clips use SoundFont samples instead of PolySynth synthesis. Every adapter is given the cache when an engine is built, at the first build and at each rebuild: the default Tone.js adapter is created with it, and an adapter from [`createAdapter`](#createadapter) is given it once through its `setSoundFontCache` method, when there is a cache. A cache that arrives or changes later (one loaded after the page has rendered) is handed to the live adapter without a rebuild, through the same method; an adapter without that method ignores it. The cache given at a build is the one the provider holds when the adapter has been made, also when it changed while `createAdapter`'s promise was pending. A `setSoundFontCache` that throws during a build fails the build: the adapter is disposed and [`onError`](#onerror) gets the error. See [MIDI](/docs/react/guides/midi).
+This prop does not ask the `AudioContext` for a rate. To request one from the Tone.js engine, pass `sampleRate` to [`useToneAdapter`](#createadapter): playout's `configureGlobalContext` keeps the rate of a global context that already exists (one made by `getGlobalAudioContext()`, for example for a SoundFont cache), and Tone.js 15.1.22 ignores the request (with a console warning when the context runs at another rate; 15.5.x honours it).
 
 #### `createAdapter`
 
-**Type:** `() => PlayoutAdapter`
+**Type:** `() => PlayoutAdapter | Promise<PlayoutAdapter>`
+**Required**
 
-A factory for your own playout adapter. Without it the Tone.js adapter (`@waveform-playlist/playout`) is imported dynamically, so with it an app needs neither that package nor `tone`. It is called once per engine build, and the provider disposes the adapter with its engine. Read when an engine is built: a new function identity builds nothing.
+Makes the playout adapter of each engine. The provider loads no engine of its own, so an app needs neither `@waveform-playlist/playout` nor `tone` unless it passes the Tone.js adapter. It is called once per engine build, and the provider disposes the adapter with its engine. A new function identity builds a new engine, so the function must be stable: written at module level, or in `useCallback`.
+
+For the Tone.js engine pass `useToneAdapter()` from `@waveform-playlist/browser/tone-adapter`. Nothing of `tone` or `playout` loads until the provider builds an engine. Its options are what the Tone.js adapter is made with:
+
+| Option           | Type                                                     | Notes                                                                                                                                                                                                                                   |
+| ---------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `effects`        | `EffectsFunction`                                        | Master effects chain from `useDynamicEffects()`. A new function returns a new `createAdapter`, so the provider builds a new engine.                                                                                                     |
+| `trackEffects`   | `(trackId: string) => TrackEffectsFunction \| undefined` | Returns the effects function of a track by id: pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`. Called when a track's audio graph is built, with the function of the latest render, so an inline arrow rebuilds nothing. |
+| `soundFontCache` | `SoundFontCache`                                         | Sample-based MIDI playback: MIDI clips use SoundFont samples instead of PolySynth synthesis. The adapter is made with it and told when it changes, without a rebuild. See [MIDI](/docs/react/guides/midi).                              |
+| `sampleRate`     | `number`                                                 | The `AudioContext` rate to request, as described under [`sampleRate`](#samplerate).                                                                                                                                                     |
+
+```tsx
+const trackFx = useTrackDynamicEffects();
+const createAdapter = useToneAdapter({ trackEffects: trackFx.getTrackEffectsFunction });
+
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+```
+
+Tracks are plain data and have no `effects` field.
 
 The provider decodes audio with the current adapter's `AudioContext`. A load in flight when an engine is rebuilt carries on with the previous adapter's context, so an adapter whose `dispose()` closes its context can make such a load fail; `arrangement.retry(src)` starts it again.
 
@@ -578,7 +586,8 @@ Create a custom wrapper with your application's defaults:
 
 ```tsx
 import type { ComponentProps, ReactNode } from 'react';
-import { WebAudioProvider, WaveformViewOptions } from '@waveform-playlist/browser';
+import { WaveformViewOptions } from '@waveform-playlist/browser';
+import { WebAudioProvider } from '@waveform-playlist/browser/web-audio';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 // The props type is not exported; take it from the component.
@@ -592,7 +601,13 @@ interface MyEditorProps extends Partial<ProviderProps> {
 function MyEditorProvider({ arrangement, children, ...props }: MyEditorProps) {
   return (
     <WaveformViewOptions waveHeight={100}>
-      <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024} theme={myTheme} {...props}>
+      <WebAudioProvider
+        arrangement={arrangement}
+        createAdapter={createAdapter}
+        samplesPerPixel={1024}
+        theme={myTheme}
+        {...props}
+      >
         {children}
       </WebAudioProvider>
     </WaveformViewOptions>
@@ -609,6 +624,8 @@ interface WebAudioProviderProps {
   // Required
   /** The tracks, the mix, the undo history and the loading. A new object mounts everything below again. */
   arrangement: Arrangement;
+  /** Makes the playout adapter of each engine; `useToneAdapter()` makes the Tone.js one. Keep it stable. */
+  createAdapter: CreateAdapter;
   children: React.ReactNode;
 
   // Display
@@ -620,10 +637,6 @@ interface WebAudioProviderProps {
 
   // Theming
   theme?: Partial<WaveformTheme>;
-
-  // Audio
-  effects?: EffectsFunction;
-  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
 
   // Annotations
   annotationStore?: AnnotationStore;
@@ -639,15 +652,12 @@ interface WebAudioProviderProps {
   onPlayRefused?: (error: Error) => void;
 
   // Advanced
-  /** SoundFont cache for sample-based MIDI playback */
-  soundFontCache?: SoundFontCache;
-  /** Desired AudioContext sample rate. Pre-computed peaks (.dat) render
-   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read at build time. */
+  /** The sample rate to draw with until the first adapter exists. Pre-computed peaks (.dat) render
+   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read on mount (a new `arrangement` object remounts the provider). */
   sampleRate?: number;
-  /** Supply a custom playout adapter — skips dynamic import of @waveform-playlist/playout + tone.
-   *  Called once per engine build. Read at build time. */
-  createAdapter?: () => PlayoutAdapter;
 }
+
+type CreateAdapter = () => PlayoutAdapter | Promise<PlayoutAdapter>;
 ```
 
 ## See Also

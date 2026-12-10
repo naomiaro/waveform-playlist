@@ -20,16 +20,18 @@ npm install @waveform-playlist/annotations
 Make an annotation store with `useCreateAnnotationStore`, pass it to the provider's `annotationStore` prop, and render `AnnotationProvider` above the view. `<Waveform />` then draws the row of annotation boxes and, below the view, the annotation text list.
 
 ```tsx
+import { useCreateAnnotationStore } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
-  useCreateAnnotationStore,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { AnnotationProvider } from '@waveform-playlist/annotations';
 import { audioTrack } from '@waveform-playlist/core';
 
 function AnnotatedPlaylist() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast' }),
   ]);
@@ -43,6 +45,7 @@ function AnnotatedPlaylist() {
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       annotationStore={annotationStore}
       annotationList={{ editable: true }}
     >
@@ -368,16 +371,18 @@ The ready-made views (`<Waveform />`, `<WaveformEditor />`, `<MediaElementWavefo
 
 ```tsx
 import {
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformAnnotationBoxes,
   WaveformSelection,
   WaveformPlayhead,
   AnnotationList,
 } from '@waveform-playlist/browser';
+import {
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+} from '@waveform-playlist/browser/web-audio';
 import type { AnnotationData } from '@waveform-playlist/core';
 
 // Defined outside the component: a new function renders every box.
@@ -416,7 +421,7 @@ The part wires the drag of the edges itself: it has its own `DragDropProvider` a
 By default the drag starts after the pointer has moved 1 px. With `<ClipInteractionOptions touchOptimized>` (or `<ClipInteractionProvider touchOptimized>`) above the view, a touch must be held 250 ms first, so a swipe can scroll the page:
 
 ```tsx
-import { ClipInteractionOptions } from '@waveform-playlist/browser';
+import { ClipInteractionOptions } from '@waveform-playlist/browser/web-audio';
 
 <ClipInteractionOptions touchOptimized>
   <Waveform />
@@ -582,8 +587,10 @@ With nothing selected, the first arrow key selects the focused annotation, as th
 To give an action another key, pass `shortcuts` in the provider's `annotationList` prop, one binding per action. The boxes and the list both read it:
 
 ```tsx
+const createAdapter = useToneAdapter();
 <WebAudioProvider
   arrangement={arrangement}
+  createAdapter={createAdapter}
   annotationStore={annotationStore}
   annotationList={{ editable: true, shortcuts: { moveStartEarlier: { key: ',' } } }}
 >
@@ -825,7 +832,8 @@ const theme = {
   annotationTextItemActiveColor: '#ff9800', // the active row (edge, tint, glow) and the list's focus rings
 };
 
-<WebAudioProvider arrangement={arrangement} theme={theme}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} theme={theme}>
   <AnnotationProvider>
     <Waveform />
   </AnnotationProvider>
@@ -922,11 +930,7 @@ The options start from `annotationList` and are changed with the checkboxes. The
 
 ```tsx
 import {
-  WebAudioProvider,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformAnnotationBoxes,
   WaveformSelection,
@@ -936,9 +940,16 @@ import {
   PlayPauseButton,
   StopButton,
   KeyboardShortcuts,
-  useCreateArrangement,
   useCreateAnnotationStore,
 } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import {
   AnnotationProvider,
   ContinuousPlayCheckbox,
@@ -961,6 +972,7 @@ const annotationActions: AnnotationAction[] = [
 const boxLabel = (annotation: AnnotationData, index: number) => String(index + 1);
 
 function AnnotationsExample() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast Episode' }),
   ]);
@@ -974,6 +986,7 @@ function AnnotationsExample() {
   return (
     <WebAudioProvider
       arrangement={arrangement}
+      createAdapter={createAdapter}
       samplesPerPixel={1024}
       annotationStore={annotationStore}
       annotationList={{ editable: true, linkEndpoints: true }}

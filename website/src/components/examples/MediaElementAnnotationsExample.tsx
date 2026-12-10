@@ -2,8 +2,6 @@ import { sitePath } from '../../utils/sitePath';
 import React, { useEffect, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import {
-  MediaElementProvider,
-  MediaElementWaveformRoot,
   WaveformTimescale,
   WaveformTracks,
   WaveformAnnotationBoxes,
@@ -17,6 +15,10 @@ import {
   WaveformViewOptions,
   useCreateAnnotationStore,
 } from '@waveform-playlist/browser';
+import {
+  MediaElementProvider,
+  MediaElementWaveformRoot,
+} from '@waveform-playlist/browser/media-element';
 import {
   AnnotationProvider,
   parseAeneas,

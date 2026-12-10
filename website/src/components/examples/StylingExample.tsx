@@ -14,16 +14,18 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  MediaElementProvider,
   PlayPauseButton,
   StopButton,
   loadWaveformData,
-  MediaElementWaveformRoot,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
 } from '@waveform-playlist/browser';
+import {
+  MediaElementProvider,
+  MediaElementWaveformRoot,
+} from '@waveform-playlist/browser/media-element';
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import type WaveformData from 'waveform-data';
 

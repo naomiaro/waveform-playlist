@@ -30,11 +30,10 @@ vi.mock('../components/visualizationLayout', async (importOriginal) => {
   };
 });
 import { useRecordingTrack } from '../contexts/providerContexts';
+import { WaveformTracks } from '../index';
 import {
-  MediaElementProvider,
   WaveformRoot,
   WaveformTrackControls,
-  WaveformTracks,
   TrackMuteButton,
   useTrack,
   useTimeline,
@@ -42,7 +41,8 @@ import {
   useRecordingSession,
   type EditorControlsContextValue,
   type TrackContextValue,
-} from '../index';
+} from '../web-audio';
+import { MediaElementProvider } from '../media-element';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>

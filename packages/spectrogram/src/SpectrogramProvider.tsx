@@ -43,14 +43,9 @@ import { SpectrogramSettingsModal } from './components';
 import {
   SpectrogramIntegrationContext,
   type SpectrogramIntegration,
-} from '@waveform-playlist/browser';
-import {
-  useArrangement,
-  usePlaybackControls,
-  useAudioSettings,
-  useZoom,
-  useTimeline,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { usePlaybackControls, useAudioSettings, useZoom } from '@waveform-playlist/browser';
+import { useArrangement, useTimeline } from '@waveform-playlist/browser/web-audio';
 import { useDevicePixelRatio } from '@waveform-playlist/ui-components';
 
 export interface SpectrogramProviderProps {

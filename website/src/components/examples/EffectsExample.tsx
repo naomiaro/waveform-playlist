@@ -6,18 +6,25 @@ import { FileDropZone } from '../FileDropZone';
 import JSZip from 'jszip';
 import { audioTrack, type AudioTrackOptions } from '@waveform-playlist/core';
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
-  LoopButton,
-  MasterVolumeControl,
   TimeFormatSelect,
   SelectionTimeInputs,
   AutomaticScrollCheckbox,
   AudioPosition,
+  KeyboardShortcuts,
+  WaveformTimescale,
+  WaveformTracks,
+  WaveformSelection,
+  WaveformPlayhead,
+  WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  LoopButton,
+  MasterVolumeControl,
   ZoomInButton,
   ZoomOutButton,
-  KeyboardShortcuts,
   useTimeline,
   useMixer,
   useTrack,
@@ -27,17 +34,13 @@ import {
   TrackVolumeSlider,
   TrackRemoveButton,
   WaveformRoot,
-  WaveformTimescale,
   WaveformLoopRegion,
   WaveformTrackControls,
-  WaveformTracks,
-  WaveformSelection,
-  WaveformPlayhead,
-  WaveformViewOptions,
   useCreateArrangement,
   useArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import {
   ExportWavButton,
   useDynamicEffects,
@@ -662,6 +665,12 @@ export function EffectsExample() {
   const trackEffectsManager = useTrackDynamicEffects();
   const { addEffectToTrack, clearTrackEffects, getTrackEffectsFunction } = trackEffectsManager;
 
+  const createAdapter = useToneAdapter({
+    effects: masterEffects,
+    trackEffects: getTrackEffectsFunction,
+    sampleRate: 48000,
+  });
+
   // Add default effects once the declared files have settled (only once),
   // keyed by the ids of the tracks the arrangement holds then
   useEffect(() => {
@@ -703,13 +712,12 @@ export function EffectsExample() {
 
       <WebAudioProvider
         arrangement={arrangement}
-        trackEffects={getTrackEffectsFunction}
+        createAdapter={createAdapter}
         sampleRate={48000}
         samplesPerPixel={512}
         zoomLevels={[256, 512, 1024, 2048, 4096]}
         theme={theme}
         automaticScroll={true}
-        effects={masterEffects}
       >
         <KeyboardShortcuts playback />
         <EffectsControls

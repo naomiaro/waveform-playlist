@@ -50,8 +50,8 @@ export interface UseTrackDynamicEffectsReturn {
 
   /**
    * The effects function of a track. The same function is returned for the
-   * same track id. Pass this function itself to the provider:
-   * `<WebAudioProvider trackEffects={getTrackEffectsFunction}>`.
+   * same track id. Pass this function itself to `useToneAdapter`:
+   * `useToneAdapter({ trackEffects: getTrackEffectsFunction })`.
    */
   getTrackEffectsFunction: (trackId: string) => TrackEffectsFunction;
 

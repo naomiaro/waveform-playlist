@@ -4,13 +4,13 @@
 // engine (#826).
 //
 // Until #826 the engine owned these values while it lived. It is null from a
-// dispose until the next adapter resolves (a new `effects` function, other
-// zoom levels), and on a mount until the first adapter arrives. A call in
+// dispose until the next adapter resolves (a new `createAdapter` function,
+// other zoom levels), and on a mount until the first adapter arrives. A call in
 // that window used to be `engineRef.current?.…`: dropped, with nothing said.
 // The provider's hooks own them now and hand them to the engine there is.
 //
 // The provider is mounted with one recording adapter per build; `holdNext()`
-// keeps a build open, as the default engine's dynamic import does.
+// keeps a build open, as an adapter that loads asynchronously does.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, waitFor, cleanup } from '@testing-library/react';
@@ -34,7 +34,6 @@ import {
 } from '../contexts/providerContexts';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
-import type { EffectsFunction } from '@waveform-playlist/playout';
 
 function makeTrack(id: string): ClipTrack {
   const clip = {
@@ -118,14 +117,11 @@ const ProbeChild: React.FC = () => {
   return null;
 };
 
-const firstEffects: EffectsFunction = () => undefined;
-const changedEffects: EffectsFunction = () => undefined;
-
 const settle = (ms = 30) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function mountReady(): Promise<ArrangementRender> {
+  // The helper's factory's own `createAdapter` builds the first engine.
   const view = renderWithArrangement([makeTrack('track-a'), makeTrack('track-b')], {
-    effects: firstEffects,
     children: <ProbeChild />,
   });
   await waitFor(() => expect(probe.isReady).toBe(true));
@@ -133,11 +129,15 @@ async function mountReady(): Promise<ArrangementRender> {
   return view;
 }
 
-/** New effects: the old engine is disposed, the next one waits for `open()`. */
+/**
+ * A new `createAdapter` function (one that delegates to the same factory):
+ * the old engine is disposed, the next one waits for `open()`.
+ */
 function startHeldRebuild(view: ArrangementRender): () => Promise<void> {
   const gate = view.factory.holdNext();
+  const changedAdapter = () => view.factory.createAdapter();
   act(() => {
-    view.update({ effects: changedEffects });
+    view.update({ createAdapter: changedAdapter });
   });
   expect(view.adapters[0].disposed).toBe(true);
   expect(view.adapters).toHaveLength(2);
@@ -242,7 +242,8 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
     expect(probe.selectedTrackId).toBe('track-b');
 
     const gate = view.factory.holdNext();
-    act(() => view.update({ effects: firstEffects }));
+    // Back to the factory's own function: another new identity, another build.
+    act(() => view.update({ createAdapter: view.factory.createAdapter }));
     finishBuild = async () => {
       await act(async () => {
         gate.open();
@@ -280,7 +281,6 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
 
   it('zoom steps through the zoomLevels prop, not the default levels', async () => {
     const view = renderWithArrangement([makeTrack('track-a')], {
-      effects: firstEffects,
       zoomLevels: [100, 1000, 3000],
       samplesPerPixel: 1000,
       children: <ProbeChild />,

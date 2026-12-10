@@ -9,9 +9,9 @@ import { installCommand } from '../utils/installCommand';
 export type WamModule = typeof import('@dawcore/wam');
 
 export async function loadWamModule(): Promise<WamModule> {
-  try {
-    return await import('@dawcore/wam');
-  } catch (err) {
+  // `.catch` rather than try/catch: esbuild then leaves an import it cannot
+  // resolve to fail here at run time instead of failing the app's build.
+  return import('@dawcore/wam').catch((err: unknown) => {
     const detail = err instanceof Error ? err.message : String(err);
     throw new Error(
       "[waveform-playlist] WAM plugin support requires the optional '@dawcore/wam' package.\n" +
@@ -21,5 +21,5 @@ export async function loadWamModule(): Promise<WamModule> {
         'Original error: ' +
         detail
     );
-  }
+  });
 }

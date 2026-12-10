@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { useArrangementSources } from '@waveform-playlist/browser';
+import { useArrangementSources } from '@waveform-playlist/browser/web-audio';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, ClipSource, LoadingClip } from '@waveform-playlist/core';
 import type { Arrangement, ArrangementSourceState } from '@waveform-playlist/engine';

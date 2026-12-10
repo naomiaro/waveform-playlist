@@ -8,15 +8,10 @@ import React, {
   type ReactNode,
 } from 'react';
 import { ThemeProvider } from 'styled-components';
-import type {
-  EffectsFunction,
-  TrackEffectsFunction,
-  SoundFontCache,
-} from '@waveform-playlist/playout';
-import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
+import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 import { DEFAULT_ZOOM_LEVELS, type Fade, type MidiNoteData } from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
-import { syncSoundFontCacheToAdapter } from './soundFontSync';
+import type { CreateAdapter } from './playout/createAdapter';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
 import { reportRefusedPlay } from './utils/reportRefusedPlay';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
@@ -210,20 +205,6 @@ export interface WebAudioProviderProps {
    * or checkbox changes it in between.
    */
   annotationList?: AnnotationListProp;
-  /** Master effects chain (default Tone.js adapter only). A new function builds a new engine. */
-  effects?: EffectsFunction;
-  /**
-   * Returns the effects function of a track by id, or `undefined` for none:
-   * pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`. Default
-   * Tone.js adapter only; with `createAdapter`, give the same function to your
-   * own `createToneAdapter({ trackEffects })`.
-   *
-   * It is called when a track's audio graph is built, with the function passed
-   * on the latest render. A new function identity does not rebuild anything,
-   * so an inline arrow is fine; a different result for a track that is already
-   * built applies the next time that track is built.
-   */
-  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
   /**
    * Called once per mount, the first time an engine is attached and no source
    * of the arrangement is still pending. Read when it is called: a new
@@ -231,7 +212,7 @@ export interface WebAudioProviderProps {
    */
   onReady?: () => void;
   /** Called when the engine or its adapter cannot be built (e.g. a missing
-   *  optional peer, a throwing `createAdapter`, or an invalid
+   *  optional peer, a throwing or rejecting `createAdapter`, or an invalid
    *  `zoomLevels`/`samplesPerPixel`), and when `onReady` throws. A source that
    *  fails to load is not reported here: see `useArrangementSources`. The
    *  provider already logs the error; use this to surface it in your UI. */
@@ -248,23 +229,19 @@ export interface WebAudioProviderProps {
    *  playlist still works. `play()` itself resolves. Not called for a play
    *  that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
-  /** SoundFont cache for sample-based MIDI playback. When provided, MIDI clips
-   *  use SoundFont samples instead of PolySynth synthesis. Every adapter is
-   *  given it when it is built (an adapter from `createAdapter` through its
-   *  `setSoundFontCache` method, if it has one) and when it changes. */
-  soundFontCache?: SoundFontCache;
-  /** Requested AudioContext sample rate, default Tone.js adapter only: passed to
-   *  playout's `configureGlobalContext`, which keeps an existing context's rate
-   *  and which Tone.js 15.1.22 ignores (warning when the rates differ). The provider uses the
-   *  rate of the context it gets. Pre-computed peaks (.dat files) render
-   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. */
+  /** The sample rate to draw with until the first adapter exists; from then on
+   *  the provider uses the rate of the adapter's `AudioContext`. Pre-computed
+   *  peaks (.dat files) are drawn at once when it matches their rate; peaks at
+   *  another rate are drawn scaled to fill the clip. To ask the Tone.js engine
+   *  for a rate, pass `sampleRate` to `useToneAdapter`. */
   sampleRate?: number;
-  /** Factory for a custom PlayoutAdapter. When omitted, the Tone.js engine
-   *  (@waveform-playlist/playout) is dynamically imported — so a custom adapter
-   *  lets a consumer use neither @waveform-playlist/playout nor tone. Called once
-   *  per engine build; the provider owns and disposes the returned instance.
-   *  Read when an engine is built: a new function identity builds nothing. */
-  createAdapter?: () => PlayoutAdapter;
+  /** Makes the playout adapter of each engine, which the provider owns and
+   *  disposes. It may return a promise. The provider loads no engine of its
+   *  own: for the Tone.js engine pass `useToneAdapter()` from
+   *  `@waveform-playlist/browser/tone-adapter`, which loads `tone` only when
+   *  the engine is built. A new function builds a new engine, so keep it
+   *  stable (`useCallback` around an arrow written in the component). */
+  createAdapter: CreateAdapter;
   children: ReactNode;
 }
 
@@ -290,25 +267,23 @@ interface EngineFollowers {
   follow: (engine: EditorEngine) => void;
 }
 
-const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
-  arrangement,
-  mono = false,
-  samplesPerPixel: samplesPerPixelProp,
-  zoomLevels,
-  automaticScroll = false,
-  theme: userThemeProp,
-  annotationStore,
-  annotationList,
-  effects,
-  trackEffects,
-  onReady,
-  onError,
-  onPlayRefused,
-  soundFontCache,
-  sampleRate: sampleRateProp,
-  createAdapter,
-  children,
-}) => {
+const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
+  const {
+    arrangement,
+    mono = false,
+    samplesPerPixel: samplesPerPixelProp,
+    zoomLevels,
+    automaticScroll = false,
+    theme: userThemeProp,
+    annotationStore,
+    annotationList,
+    onReady,
+    onError,
+    onPlayRefused,
+    sampleRate: sampleRateProp,
+    createAdapter,
+    children,
+  } = props;
   const mergedTheme = useMergedTheme(userThemeProp);
 
   // Content-stable: an inline array is new on every render. The engine's
@@ -377,17 +352,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // animation loop updates this per frame. Pause/seek/stop paths sync it
   // explicitly so the static playhead reflects the commanded resting position.
   const visualTimeRef = useRef<number>(0);
-  const soundFontCacheRef = useRef(soundFontCache);
-  soundFontCacheRef.current = soundFontCache;
-  // The adapter keeps ONE lookup for its whole life and calls it whenever it
-  // builds a track. It reads the prop through a ref so that a new function
-  // identity (an inline arrow) is not a reason to rebuild the engine (#752).
-  const trackEffectsRef = useRef(trackEffects);
-  trackEffectsRef.current = trackEffects;
-  const resolveTrackEffects = useCallback(
-    (trackId: string) => trackEffectsRef.current?.(trackId),
-    []
-  );
   // The latest committed callbacks (QG): read when they are called, so a new
   // identity builds nothing.
   const onReadyRef = useRef(onReady);
@@ -449,8 +413,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   const seedEngine = useCallback((engine: EditorEngine) => followersRef.current?.seed(engine), []);
   const onEngine = useCallback((engine: EditorEngine) => followersRef.current?.follow(engine), []);
 
-  // The engine around the arrangement: built on mount and when `effects` or
-  // the zoom levels change, disposed in every cleanup (#812). A track edit
+  // The engine around the arrangement: built on mount and when `createAdapter`
+  // or the zoom levels change, disposed in every cleanup (#812). A track edit
   // builds nothing.
   const {
     engineRef,
@@ -466,9 +430,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   } = useEngineLifetime({
     arrangement,
     createAdapter,
-    effects,
-    resolveTrackEffects,
-    soundFontCacheRef,
+    props,
     sampleRateProp,
     zoomLevels: stableZoomLevels,
     samplesPerPixelRef: zoomSamplesPerPixelRef,
@@ -579,16 +541,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       setLoopRegion(start, end);
     }
   }, [setLoopRegion, selectionStartRef, selectionEndRef]);
-
-  // Forward late-arriving / swapped SoundFontCache to the live adapter so
-  // MIDI tracks upgrade from PolySynth without an engine rebuild. Before the
-  // first adapter exists this runs against null, which the helper ignores;
-  // every build gives its new adapter the cache the ref holds once the
-  // adapter is made (`buildEngine`), the default adapter and a custom one
-  // alike, so a change while an adapter is being made is not lost.
-  useEffect(() => {
-    syncSoundFontCacheToAdapter(adapterRef.current, soundFontCache);
-  }, [soundFontCache, adapterRef]);
 
   // A loaded clip with nothing to draw from is almost always a wiring
   // mistake. A clip still loading is not in `tracks`, so it is never reported.

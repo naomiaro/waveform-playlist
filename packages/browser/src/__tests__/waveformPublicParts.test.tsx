@@ -75,33 +75,37 @@ vi.mock('../components/visualizationLayout', async (importOriginal) => {
   };
 });
 
-import * as api from '../index';
+import { publicApi as api } from './helpers/publicApi';
 import {
-  MediaElementProvider,
-  Waveform,
-  WaveformEditor,
-  MediaElementWaveform,
-  WaveformRoot,
-  MediaElementWaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformClipHeaders,
   WaveformFades,
-  WaveformRecordingPreview,
   WaveformSelection,
   WaveformPlayhead,
-  useRecordingSession,
-  useSelectedTrackId,
   WaveformAnnotationBoxes,
   AnnotationList,
-  useEditorControls,
-  useTimeline,
   useAudioSettings,
   usePlaybackControls,
-  type WaveformRecordingState,
 } from '../index';
+import {
+  Waveform,
+  WaveformEditor,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  WaveformRecordingPreview,
+  useRecordingSession,
+  useSelectedTrackId,
+  useEditorControls,
+  useTimeline,
+  type WaveformRecordingState,
+} from '../web-audio';
+import {
+  MediaElementProvider,
+  MediaElementWaveform,
+  MediaElementWaveformRoot,
+} from '../media-element';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>

@@ -249,12 +249,15 @@ import {
   useActiveEffects,
   type UseDynamicEffectsReturn,
 } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 function App() {
   const masterFx = useDynamicEffects();
+  // A new `effects` function builds a new engine; the hook returns a new createAdapter only then
+  const createAdapter = useToneAdapter({ effects: masterFx.masterEffects });
 
   return (
-    <WebAudioProvider effects={masterFx.masterEffects} arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <EffectsRack masterFx={masterFx} />
       <Waveform />
     </WebAudioProvider>
@@ -341,25 +344,31 @@ If a change cannot be wired (for example an effect whose nodes belong to another
 
 ### Per-Track Effects
 
-`useTrackDynamicEffects()` keeps one chain per track id. Pass its `getTrackEffectsFunction` to the provider's `trackEffects` prop, and read one track's chain with `useActiveEffects(getTrackEffects(trackId))`.
+`useTrackDynamicEffects()` keeps one chain per track id. Pass its `getTrackEffectsFunction` as the `trackEffects` option of `useToneAdapter()` (the `createAdapter` of `WebAudioProvider`), and read one track's chain with `useActiveEffects(getTrackEffects(trackId))`.
 
 ```tsx
-import { WebAudioProvider, Waveform, useArrangementTracks } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useArrangementTracks,
+} from '@waveform-playlist/browser/web-audio';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useTrackDynamicEffects,
   useActiveEffects,
   type UseTrackDynamicEffectsReturn,
 } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 function App({ arrangement }: { arrangement: Arrangement }) {
   const trackFx = useTrackDynamicEffects();
   const tracks = useArrangementTracks(arrangement);
-
-  // The provider looks a track's effects function up by track id: nothing is
+  // The adapter looks a track's effects function up by track id: nothing is
   // attached to the track objects.
+  const createAdapter = useToneAdapter({ trackEffects: trackFx.getTrackEffectsFunction });
+
   return (
-    <WebAudioProvider arrangement={arrangement} trackEffects={trackFx.getTrackEffectsFunction}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       {tracks.map((track) => (
         <TrackRack key={track.id} trackId={track.id} trackFx={trackFx} />
       ))}
@@ -407,7 +416,11 @@ function TrackRack({
 To put a track's effects control into that track's panel in the controls column, render it among the children of `<WaveformTrackControls>` and take the track from `useTrack()`. The hook's return value is a stable object, so passing it as a prop does not make the panels render with your component:
 
 ```tsx
-import { WaveformTrackControls, DefaultTrackControls, useTrack } from '@waveform-playlist/browser';
+import {
+  WaveformTrackControls,
+  DefaultTrackControls,
+  useTrack,
+} from '@waveform-playlist/browser/web-audio';
 
 function TrackEffectsButton({ trackFx }: { trackFx: UseTrackDynamicEffectsReturn }) {
   const { id } = useTrack();
@@ -440,7 +453,7 @@ Bypassed effects are left out of a WAV export.
 Pass the offline effects functions to `useExportWav()` or `ExportWavButton`. Both hooks always return a function, the same one on every call, and it reads the chain when the export runs. With no active effect it passes the audio straight through.
 
 ```tsx
-import { useTimeline, useMixer } from '@waveform-playlist/browser';
+import { useTimeline, useMixer } from '@waveform-playlist/browser/web-audio';
 import {
   useExportWav,
   type UseDynamicEffectsReturn,

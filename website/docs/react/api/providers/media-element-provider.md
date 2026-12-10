@@ -22,13 +22,16 @@ A simplified playlist provider for single-track playback using `HTMLAudioElement
 ## Import
 
 ```tsx
-import { MediaElementProvider } from '@waveform-playlist/browser';
+import { MediaElementProvider } from '@waveform-playlist/browser/media-element';
 ```
 
 ## Basic Usage
 
 ```tsx
-import { MediaElementProvider, MediaElementWaveform } from '@waveform-playlist/browser';
+import {
+  MediaElementProvider,
+  MediaElementWaveform,
+} from '@waveform-playlist/browser/media-element';
 
 <MediaElementProvider
   track={{
@@ -45,11 +48,11 @@ import { MediaElementProvider, MediaElementWaveform } from '@waveform-playlist/b
 The options that only affect how the view draws (row height, bar style, playhead width) are not provider props. Set them with [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), which may sit above several providers:
 
 ```tsx
+import { WaveformViewOptions } from '@waveform-playlist/browser';
 import {
   MediaElementProvider,
   MediaElementWaveform,
-  WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/media-element';
 
 <WaveformViewOptions waveHeight={100} barWidth={2} barGap={1}>
   <MediaElementProvider track={episodeOne}>

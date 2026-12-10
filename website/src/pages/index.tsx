@@ -304,17 +304,20 @@ function CodeExample() {
           </div>
           <div className="col col--6">
             <pre className={styles.codeBlock}>
-              <code>{`import { WebAudioProvider, Waveform, PlayPauseButton, useCreateArrangement }
-  from '@waveform-playlist/browser';
+              <code>{`import { PlayPauseButton } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useCreateArrangement }
+  from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function App() {
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/drums.mp3', name: 'Drums' }),
   ]);
+  const createAdapter = useToneAdapter();
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <PlayPauseButton />
       <Waveform />
     </WebAudioProvider>

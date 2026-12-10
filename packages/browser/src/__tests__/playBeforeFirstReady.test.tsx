@@ -19,7 +19,6 @@ vi.mock('../workers/peaksWorker', () => ({
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import React from 'react';
 import type { AnnotationData } from '@waveform-playlist/core';
-import type { EffectsFunction } from '@waveform-playlist/playout';
 import {
   useActiveAnnotation,
   useCurrentTime,
@@ -82,9 +81,6 @@ const CHILDREN = (
     <KeyboardShortcuts playback />
   </>
 );
-
-const effectsA: EffectsFunction = () => undefined;
-const effectsB: EffectsFunction = () => undefined;
 
 const ANNOTATION: AnnotationData = { id: 'n1', start: 1, end: 2, lines: ['one'] };
 
@@ -265,7 +261,6 @@ describe('Play before the first ready (#812)', () => {
     const view = renderWithArrangement([track('A', [clip('a1', 0, 4)])], {
       children: CHILDREN,
       loadSource: loads.loadSource,
-      effects: effectsA,
     });
     await ready();
     // A file is added and stays pending through the rebuild.
@@ -274,7 +269,9 @@ describe('Play before the first ready (#812)', () => {
       await flush();
     });
     const gate = view.factory.holdNext();
-    act(() => view.update({ effects: effectsB }));
+    // A new `createAdapter` function rebuilds the engine.
+    const adapterB = () => view.factory.createAdapter();
+    act(() => view.update({ createAdapter: adapterB }));
     expect(view.adapters[0].disposed).toBe(true);
     expect(probe.timeline.isReady).toBe(false);
 

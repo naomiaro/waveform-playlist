@@ -18,9 +18,48 @@ This page contains all TypeScript interfaces extracted from source code. Designe
 
 ---
 
+## Entries
+
+| Import from                                | What                                                                                                                                                                                                                                                                                                                                                     | Engine it loads                                                                |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `@waveform-playlist/browser`               | what works under both providers: the "either provider" context hooks, the shared controls and view parts, `KeyboardShortcuts`, the annotation store hooks, snap and drag helpers, the peaks loaders                                                                                                                                                      | none                                                                           |
+| `@waveform-playlist/browser/web-audio`     | `WebAudioProvider` and everything that works under it alone: the "WebAudioProvider only" hooks, the arrangement hooks, `Waveform`, `WaveformEditor`, `WaveformRoot`, the track controls, `ClipInteractionProvider`, `useClipDragHandlers`, `useClipSplitting`, `LoopButton`, zoom buttons, `MasterVolumeControl`, `useRecordingSession`, `CreateAdapter` | none: the app passes `createAdapter`                                           |
+| `@waveform-playlist/browser/media-element` | `MediaElementProvider`, `MediaElementTrackConfig`, `MediaElementWaveform`, `MediaElementWaveformRoot`, `usePlaybackRate`, `useMediaElementTrack`, `PlaybackRateSelect`                                                                                                                                                                                   | `@waveform-playlist/media-element-playout`, by `import()` (or `createPlayout`) |
+| `@waveform-playlist/browser/tone-adapter`  | `useToneAdapter`, `UseToneAdapterOptions`                                                                                                                                                                                                                                                                                                                | `@waveform-playlist/playout` + `tone`, by `import()` when an engine is built   |
+| `@waveform-playlist/browser/tone`          | effects hooks, WAM pieces, `useExportWav`, `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`                                                                                                                                                                                                                                                      | `tone`, `@waveform-playlist/playout` (static); `@dawcore/wam` by `import()`    |
+
+## useToneAdapter (`@waveform-playlist/browser/tone-adapter`)
+
+```typescript
+interface UseToneAdapterOptions {
+  /** Master effects chain (useDynamicEffects().masterEffects). A new function
+   *  makes a new createAdapter, so the provider builds a new engine. */
+  effects?: EffectsFunction;
+  /** A track's effects function by track id (getTrackEffectsFunction from
+   *  useTrackDynamicEffects()). Tracks carry no `effects` field. Called when a
+   *  track's audio graph is built, the latest function; a new function builds nothing. */
+  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
+  /** SoundFont cache for MIDI. The adapter is made with it, and a new cache is
+   *  given to the adapter made last (setSoundFontCache), without a new engine. */
+  soundFontCache?: SoundFontCache;
+  /** Requested AudioContext rate: playout's configureGlobalContext before the
+   *  adapter is made (keeps an existing context's rate; Tone.js 15.1.22 ignores
+   *  it, warning when the rates differ). Read when an adapter is made. */
+  sampleRate?: number;
+}
+/** WebAudioProvider's createAdapter for Tone.js. Imports @waveform-playlist/playout
+ *  (and tone) only when called, i.e. when the provider builds an engine; a missing
+ *  peer rejects with the install command (reported through onError). A new
+ *  function only when `effects` changes. One provider per call of the hook. */
+function useToneAdapter(options?: UseToneAdapterOptions): CreateAdapter;
+
+// const createAdapter = useToneAdapter({ effects: masterEffects, trackEffects: getTrackEffectsFunction, soundFontCache });
+// <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+```
+
 ## Provider Props (WebAudioProvider)
 
-The props type is exported: `import type { WebAudioProviderProps } from '@waveform-playlist/browser'` (since #828). On a zoom change either provider keeps one point of the view in place, as far as the scroll range allows: the time under a mouse or pen hovering over the timeline (the tracks or the ruler); without one, a selected range that is on screen and does not fill the view (its centre, or the centre of its visible part); else the cursor, when it is on screen; else the centre of the view. A click on a zoom button puts the pointer on the button, so it uses the range, the cursor or the centre; the button pressed from the keyboard while the mouse rests over the timeline keeps the time under the mouse.
+Import the provider and its props type from its own entry: `import { WebAudioProvider, type WebAudioProviderProps } from '@waveform-playlist/browser/web-audio'`. The Tone.js engine is `useToneAdapter` from `@waveform-playlist/browser/tone-adapter` (see "Entries" and "useToneAdapter" above). On a zoom change either provider keeps one point of the view in place, as far as the scroll range allows: the time under a mouse or pen hovering over the timeline (the tracks or the ruler); without one, a selected range that is on screen and does not fill the view (its centre, or the centre of its visible part); else the cursor, when it is on screen; else the centre of the view. A click on a zoom button puts the pointer on the button, so it uses the range, the cursor or the centre; the button pressed from the keyboard while the mouse rests over the timeline keeps the time under the mouse.
 
 ```typescript
 interface WebAudioProviderProps {
@@ -29,8 +68,8 @@ interface WebAudioProviderProps {
    *  it publishes and never writes back. A new object remounts everything below
    *  (a new engine; playback stops; zoom, selection, loop, master volume and
    *  scroll start again) and warns once in development. Track changes never
-   *  build an engine: one is built on mount, when `effects` changes identity and
-   *  when `zoomLevels` changes content. */
+   *  build an engine: one is built on mount, when `createAdapter` changes
+   *  identity and when `zoomLevels` changes content. */
   arrangement: Arrangement;
   children: ReactNode;
   /** Draw and analyse every track as one channel. A provider option, not a
@@ -47,11 +86,6 @@ interface WebAudioProviderProps {
   annotationStore?: AnnotationStore;
   /** The three annotation options; the annotations are `annotationStore`'s. */
   annotationList?: AnnotationListProp;
-  effects?: EffectsFunction;
-  /** A track's effects function by track id (`getTrackEffectsFunction` from
-   *  `useTrackDynamicEffects()`). Tracks carry no `effects` field. Called when a
-   *  track's audio graph is built; a new function identity rebuilds nothing. */
-  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
   /** Once per mount: the first time an engine is attached and no source of the
    *  arrangement is pending (a failed source counts as settled; an empty
    *  arrangement is ready when its engine is). Not again after a rebuild, a
@@ -59,7 +93,7 @@ interface WebAudioProviderProps {
    *  identity builds nothing. Throws are logged and passed to onError. */
   onReady?: () => void;
   /** Called when the engine or its adapter cannot be built (e.g. a missing optional
-   *  peer, a throwing `createAdapter`, or an invalid `zoomLevels`/`samplesPerPixel`),
+   *  peer, a throwing or rejecting `createAdapter`, or an invalid `zoomLevels`/`samplesPerPixel`),
    *  for a build that is still current, and when `onReady` throws. NOT for a source
    *  that fails to load (read useArrangementSources) and NOT for a track the
    *  arrangement refuses (that throws at the call). Read when called. */
@@ -72,22 +106,27 @@ interface WebAudioProviderProps {
    *  isPlaying turns false with the next render. play() itself resolves. Not for a play
    *  a newer request replaced; never onError. A throw from it is logged. Read when called. */
   onPlayRefused?: (error: Error) => void;
-  /** SoundFont cache for sample-based MIDI playback. Every adapter is given it when it is built
-   *  (one from `createAdapter` through its `setSoundFontCache` method, if it has one) and when it changes. */
-  soundFontCache?: SoundFontCache;
-  /** Requested AudioContext sample rate, default Tone.js adapter only: passed to
-   *  playout's `configureGlobalContext`, which keeps an existing context's rate
-   *  and which Tone.js 15.1.22 ignores (warning when the rates differ). The
-   *  provider uses the rate of the context it gets. Read at build time. Also the
-   *  rate placeholders are drawn at before the first adapter exists: without it
-   *  no placeholder is drawn until an adapter has been built. */
+  /** The rate the view uses until the first adapter exists (default 48000):
+   *  pre-computed peaks are drawn at once when it matches their rate, and
+   *  placeholders are drawn at it; without it no placeholder is drawn until an
+   *  adapter has been built. Afterwards the provider uses the rate of the
+   *  adapter's AudioContext. It asks no engine for a rate: for Tone.js pass
+   *  `sampleRate` to useToneAdapter. Read on mount; a later change is not followed until a new `arrangement` object remounts it. */
   sampleRate?: number;
-  /** Supply a custom playout adapter — skips dynamic import of @waveform-playlist/playout + tone.
-   *  Called once per engine build; read at build time. Audio is decoded with the current
-   *  adapter's AudioContext: an adapter whose dispose() closes its context can fail a load
-   *  still in flight at a rebuild (arrangement.retry(src) starts it again). */
-  createAdapter?: () => PlayoutAdapter;
+  /** REQUIRED. Makes the playout adapter of each engine; the provider owns and
+   *  disposes it. May return a promise. The provider loads no engine of its own:
+   *  for Tone.js pass `useToneAdapter()` (`@waveform-playlist/browser/tone-adapter`).
+   *  A NEW FUNCTION BUILDS A NEW ENGINE (playback stops): keep it stable (module
+   *  level, or useCallback); a function new on 3 renders in a row warns once in
+   *  development. Audio is decoded with the current adapter's AudioContext: an
+   *  adapter whose dispose() closes its context can fail a load still in flight
+   *  at a rebuild (arrangement.retry(src) starts it again). */
+  createAdapter: CreateAdapter;
 }
+type CreateAdapter = () => PlayoutAdapter | Promise<PlayoutAdapter>; // exported by /web-audio
+// Removed (#892): effects, trackEffects, soundFontCache. They are useToneAdapter's options. A
+// leftover one is ignored at runtime (TypeScript reports it). Without createAdapter the build
+// throws a TypeError, reported through onError; the provider stays loading.
 // Removed (#812): tracks, onTracksChange, deferEngineRebuild. A leftover one is ignored at
 // runtime (TypeScript reports it). See upgrading.md.
 // Removed (#867), from both providers: onAnnotationsChange, and the `annotations` field of
@@ -107,14 +146,13 @@ interface WebAudioProviderProps {
 // Removed (#851): indefinitePlayback. The timeline has no end: playback runs until it is
 // stopped or paused, past the end of the audio and on an empty timeline too; a play with a
 // duration still stops at its end. A leftover prop is ignored at runtime.
-// The props type itself is not exported: use React.ComponentProps<typeof WebAudioProvider>.
 ```
 
 ---
 
 ## Provider Props (MediaElementProvider)
 
-The props type is exported: `import type { MediaElementProviderProps } from '@waveform-playlist/browser'` (since #828).
+Import the provider and its props type from its own entry: `import { MediaElementProvider, type MediaElementProviderProps } from '@waveform-playlist/browser/media-element'`.
 
 ```typescript
 // FadeConfig is from @waveform-playlist/core
@@ -159,7 +197,7 @@ interface MediaElementProviderProps {
 
 ## Context Hooks: either provider
 
-Rendered by both `WebAudioProvider` and `MediaElementProvider`; each hook reads the nearest one. Outside both: `<hook> must be used within WebAudioProvider or MediaElementProvider`. Interfaces copied from `packages/browser/src/contexts/providerContexts.ts`; all value types are exported from `@waveform-playlist/browser`, with `ClipPeaks`, `TrackClipPeaks`, `TrackDragPreview`, `TrackState` and `FrameData`. Removed hooks and where their fields went: [upgrade guide](./react/upgrading.md#one-set-of-hooks-and-controls-for-both-providers).
+Rendered by both `WebAudioProvider` and `MediaElementProvider`; each hook reads the nearest one. Outside both: `<hook> must be used within WebAudioProvider or MediaElementProvider`. Interfaces copied from `packages/browser/src/contexts/providerContexts.ts`. These hooks and their value types are exported from `@waveform-playlist/browser`, with `ClipPeaks`, `TrackClipPeaks` and `FrameData`; the value types of the provider-only hooks, `TrackDragPreview` and `TrackState`, from the provider's entry. Removed hooks and where their fields went: [upgrade guide](./react/upgrading.md#one-set-of-hooks-and-controls-for-both-providers).
 
 ### useIsPlaying()
 
@@ -508,7 +546,7 @@ interface ZoomContextValue {
 
 ## Context Hooks: WebAudioProvider only
 
-Each throws under `MediaElementProvider`, also when that provider is nested inside a `WebAudioProvider`: `<hook> needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`.
+Imported from `@waveform-playlist/browser/web-audio`. Each throws under `MediaElementProvider`, also when that provider is nested inside a `WebAudioProvider`: `<hook> needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`.
 
 ### useArrangement()
 
@@ -743,7 +781,7 @@ interface UndoRedoContextValue {
 
 ## Context Hooks: MediaElementProvider only
 
-Each throws under `WebAudioProvider`, also when that provider is nested inside a `MediaElementProvider`.
+Imported from `@waveform-playlist/browser/media-element`. Each throws under `WebAudioProvider`, also when that provider is nested inside a `MediaElementProvider`.
 
 ### usePlaybackRate()
 
@@ -1058,7 +1096,7 @@ function useTimeFormat(): {
 
 ## Arrangement Hooks
 
-_From `@waveform-playlist/browser` (core entry, not `/tone`)_
+_From `@waveform-playlist/browser/web-audio`_
 
 `WebAudioProvider` takes the arrangement as its `arrangement` prop. `Arrangement`, `LoadSource`, `ArrangementSourcesValue` and `ArrangementSourceState` are from `@waveform-playlist/engine`; `ArrangementTrack`, `LoadingClip`, `ClipSource`, `audioTrack` and `isLoadingClip` are from `@waveform-playlist/core`. The arrangement's methods: see `Arrangement` under the engine below.
 
@@ -1089,9 +1127,15 @@ function useArrangementSources(arrangement: Arrangement): ArrangementSourcesValu
 `useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options (a limit that is neither `undefined` nor `null` and is not a number above 0 throws out of the render; a load that runs into one fails its source with an `Error` named `TimeoutError`, and `arrangement.retry(src)` starts it again); the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. Both take a REQUIRED argument, so they work above the provider.
 
 ```tsx
-import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
+const createAdapter = useToneAdapter();
 const arrangement = useCreateArrangement(() => [
   audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }), // a LoadingClip: drawn once loaded
   audioTrack({ src: '/audio/drums.mp3', name: 'Drums', duration: 30 }), // with a duration: a placeholder at once
@@ -1099,7 +1143,7 @@ const arrangement = useCreateArrangement(() => [
 // A dropped file: arrangement.addTrack(audioTrack({ src: file }), { undoable: true }) (a user's edit: one undo step;
 //   the files of one drop inside beginTransaction()/commitTransaction()). Without the option an add is no undo step
 // A failed source: useArrangementSources(arrangement).sources.get(src)?.error; arrangement.retry(src)
-<WebAudioProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <Waveform />
 </WebAudioProvider>;
 ```
@@ -1325,19 +1369,22 @@ function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[]
 - Saving: `store.subscribe(() => save(store.getAnnotations()))`, or `useStoredAnnotations(store)` read in an effect.
 
 ```tsx
+import { useCreateAnnotationStore } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
-  useCreateAnnotationStore,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { AnnotationProvider, parseAeneas } from '@waveform-playlist/annotations';
 
+const createAdapter = useToneAdapter();
 const annotationStore = useCreateAnnotationStore(() => fragments.map(parseAeneas), {
   beforeChange: (next, current) => (locked ? current : next), // `locked`: the app's state, read when called
 });
 <WebAudioProvider
   arrangement={arrangement}
+  createAdapter={createAdapter}
   annotationStore={annotationStore}
   annotationList={{ editable: true }}
 >
@@ -1563,8 +1610,8 @@ interface UseTrackDynamicEffectsReturn {
   clearTrackEffects: (trackId: string) => void;
   /**
    * The effects function of a track. The same function is returned for the
-   * same track id. Pass this function itself to the provider:
-   * `<WebAudioProvider trackEffects={getTrackEffectsFunction}>`.
+   * same track id. Pass this function itself to `useToneAdapter`:
+   * `useToneAdapter({ trackEffects: getTrackEffectsFunction })`.
    */
   getTrackEffectsFunction: (trackId: string) => TrackEffectsFunction;
   /**
@@ -3814,7 +3861,7 @@ interface WaveformViewOptionsProps {
 - Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (80) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes `barWidth + barGap`, at least 1 (leave `<WaveformPlayhead>` out to draw no playhead); an `emptyTracksHeight` is cut to whole pixels and becomes 200 when it is then not from 0 to `MAX_PIXELS` (`WHOLE_PIXELS_OR_ZERO_RULE`). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`) and a playhead of 1; the gap is not raised. `null` means not given. Text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `'40px'` is 40 (core's `numberUnder`; `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>` too).
 - Inside a root, the resolved values are read with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
 - The multitrack view (`<Waveform />`, `<WaveformEditor />`, `WaveformRoot`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width (core's `endlessTimelineEnd`), and to the end of the furthest annotation. The `<MediaElementWaveform />` timeline is as long as its audio.
-- Two roots under one provider share zoom, selection and playback and may differ in view options. Each registers its scrolling element with the provider (`usePlaybackControls().getScrollContainers()` lists them): automatic scroll centres the playhead in every view, a zoom keeps each view anchored on its own (the pointer anchors only the view under it), and a spectrogram track draws in every view. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine, not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
+- Two roots under one provider share zoom, selection and playback and may differ in view options. Each registers its scrolling element with the provider (`usePlaybackControls().getScrollContainers()` lists them): automatic scroll centres the playhead in every view, a zoom keeps each view anchored on its own (the pointer anchors only the view under it), and a spectrogram track draws in every view. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the Tone.js engine (`useToneAdapter`), not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
 
 ```typescript
 // packages/ui-components/src/contexts/WaveformViewInfo.tsx
@@ -3880,9 +3927,9 @@ a playlist provider is; NOT exported by @waveform-playlist/browser since #770):
          Every string the four draw can be supplied: children on all four, title on the button.
          They read useAnnotationOptions() / usePlaybackControls() / useAnnotations() and have no
          controlled form: `checked`, `onChange` and `annotations` props are ignored.
-MediaElementProvider only (from @waveform-playlist/browser):
+MediaElementProvider only (from @waveform-playlist/browser/media-element):
          PlaybackRateSelect
-WebAudioProvider only (from @waveform-playlist/browser):
+WebAudioProvider only (from @waveform-playlist/browser/web-audio):
          LoopButton, SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
 WebAudioProvider only (from @waveform-playlist/browser/tone):
          ExportWavButton
@@ -3931,7 +3978,7 @@ type RenderPlayheadFunction = (props: PlayheadProps) => React.ReactNode;
 Removed from `PlayheadProps`: `currentTimeRef` (draw from `visualTimeRef`; the raw position is `usePlaybackRefs().currentTimeRef`, under either provider), `getPlaybackTime`, `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef` (call `useEngineRefs()` in the playhead, `WebAudioProvider` only) and `controlsOffset` (always 0). The props are a plain object: a removed name reads `undefined`. The playhead (default or custom) is not rendered while a range is highlighted and playback is stopped or paused, under either provider; a custom playhead is unmounted while hidden. `PlayheadWithMarker` rendered by your own code needs `visualTimeRef`.
 
 ```typescript
-// @waveform-playlist/browser: reads usePlaybackRate(). MediaElementProvider only.
+// @waveform-playlist/browser/media-element: reads usePlaybackRate(). MediaElementProvider only.
 const PlaybackRateSelect: React.FC<{ rates?: readonly number[]; className?: string }>;
 
 // @waveform-playlist/ui-components: the base component, driven by props.
@@ -3985,7 +4032,7 @@ All button/control components connect to context automatically. No props require
 ### ClipInteractionProvider
 
 ```typescript
-import { ClipInteractionProvider } from '@waveform-playlist/browser';
+import { ClipInteractionProvider } from '@waveform-playlist/browser/web-audio';
 
 interface ClipInteractionProviderProps {
   snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims (SnapTo from @waveform-playlist/core). Left out or null: inherited from a ClipInteractionOptions/ClipInteractionProvider above ('off' at the top)
@@ -4006,7 +4053,7 @@ type SnapFunction = (samplePosition: number) => number;
 #### `ClipInteractionOptions`
 
 ```typescript
-import { ClipInteractionOptions } from '@waveform-playlist/browser';
+import { ClipInteractionOptions } from '@waveform-playlist/browser/web-audio';
 
 interface ClipInteractionOptionsProps {
   enabled?: boolean; // Clips below can be dragged and trimmed. Left out: inherited (false at the top)
@@ -4021,7 +4068,7 @@ The one source of the three clip interaction options. Each clip reads `enabled` 
 #### `useClipInteractionEnabled()`
 
 ```typescript
-import { useClipInteractionEnabled } from '@waveform-playlist/browser';
+import { useClipInteractionEnabled } from '@waveform-playlist/browser/web-audio';
 
 function useClipInteractionEnabled(): boolean;
 ```
@@ -4069,9 +4116,10 @@ Catches render errors in child components. Uses plain CSS (works without ThemePr
 
 ```tsx
 function Editor() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [audioTrack({ src: '/vocals.mp3' })]);
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <Waveform />
     </WebAudioProvider>
   );
@@ -4270,7 +4318,7 @@ Spectrogram is an **optional** package. Integrate via `SpectrogramProvider`:
 ```typescript
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
 
-<WebAudioProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <SpectrogramProvider config={spectrogramConfig} colorMap="viridis">
     <Waveform />
   </SpectrogramProvider>
@@ -4372,12 +4420,12 @@ interface SpectrogramSettingsModalProps {
   sampleRate?: number;
 }
 
-// Integration context (from @waveform-playlist/browser)
+// Integration context (from @waveform-playlist/browser/web-audio)
 export {
   useSpectrogramIntegration,
   SpectrogramIntegrationContext,
-} from '@waveform-playlist/browser'; // <SpectrogramIntegrationContext value>
-export type { SpectrogramIntegration } from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio'; // <SpectrogramIntegrationContext value>
+export type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audio';
 // SpectrogramWorkerApi (above) is a type of @dawcore/spectrogram; browser does not export it.
 // SpectrogramCanvasRegistration (what a spectrogram canvas registers with) is declared once,
 // in @waveform-playlist/core; browser and ui-components do not export it:

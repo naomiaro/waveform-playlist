@@ -1,6 +1,6 @@
 # @waveform-playlist/playout
 
-Tone.js-based `PlayoutAdapter` for [`@waveform-playlist/engine`](https://www.npmjs.com/package/@waveform-playlist/engine) — drives playback, recording, and effects on a shared global Tone.js audio context. Used by `@waveform-playlist/browser` (the React surface). For native Web Audio (no Tone.js), see `@dawcore/transport`.
+Tone.js-based `PlayoutAdapter` for [`@waveform-playlist/engine`](https://www.npmjs.com/package/@waveform-playlist/engine) — drives playback, recording, and effects on a shared global Tone.js audio context. Used by `@waveform-playlist/browser` (the React surface), whose `useToneAdapter` from `@waveform-playlist/browser/tone-adapter` makes the `createAdapter` of `WebAudioProvider` from it. For native Web Audio (no Tone.js), see `@dawcore/transport`.
 
 ## Installation
 
@@ -8,7 +8,7 @@ Tone.js-based `PlayoutAdapter` for [`@waveform-playlist/engine`](https://www.npm
 npm install @waveform-playlist/playout
 ```
 
-Requires `tone` (`^15.0.0`) as a peer dependency — this package doesn't bundle Tone.js, so the version in your app is the one that runs. `@waveform-playlist/engine` is an optional peer; most consumers pull in both automatically via `@waveform-playlist/browser` rather than installing this package directly.
+Requires `tone` (`^15.0.0`) as a peer dependency — this package doesn't bundle Tone.js, so the version in your app is the one that runs. `@waveform-playlist/engine` is an optional peer; a React app installs this package and `tone` next to `@waveform-playlist/browser` (both are optional peers of it, loaded only when `useToneAdapter`'s adapter is built).
 
 ### Tone.js versions
 

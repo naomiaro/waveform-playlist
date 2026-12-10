@@ -83,7 +83,8 @@ import { WaveformViewOptions } from '../components/WaveformViewOptions';
 import { ComposedMediaElementWaveform } from './testCompositions';
 import { MediaElementWaveformRoot } from '../components/MediaElementWaveformRoot';
 import { WaveformClipHeaders, WaveformTracks } from '../components/TrackRows';
-import { usePlaybackControls, useMediaElementTrack } from '../contexts/providerContexts';
+import { usePlaybackControls } from '../contexts/providerContexts';
+import { useMediaElementTrack } from '../contexts/mediaElementContexts';
 import {
   AnnotationIntegrationContext,
   type AnnotationIntegration,

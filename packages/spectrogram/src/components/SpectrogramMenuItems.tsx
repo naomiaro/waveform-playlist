@@ -1,7 +1,7 @@
 import React from 'react';
 import styled from 'styled-components';
 import type { RenderMode } from '@waveform-playlist/core';
-import type { SpectrogramIntegration } from '@waveform-playlist/browser';
+import type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audio';
 
 /** The items browser's track menu asks the spectrogram integration for:
  *  ui-components' `TrackMenuItem[]`, named through the type that carries it. */

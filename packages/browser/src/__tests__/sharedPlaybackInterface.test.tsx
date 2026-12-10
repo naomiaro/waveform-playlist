@@ -12,7 +12,7 @@ import type { MediaElementPlayout } from '@waveform-playlist/media-element-playo
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import type { AnnotationData, AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
-import * as publicApi from '../index';
+import { publicApi } from './helpers/publicApi';
 import { TestProvider } from './helpers/arrangementProvider';
 import { MediaElementProvider } from '../MediaElementProvider';
 import {
@@ -36,13 +36,12 @@ import {
   useTimeline,
   useMixer,
   useTrackReorderPreview,
-  usePlaybackRate,
-  useMediaElementTrack,
   useLoopOptional,
   useTrimPreviewOptional,
   useDragGuardOptional,
   useTrimPreviewPeaksOptional,
 } from '../contexts/providerContexts';
+import { usePlaybackRate, useMediaElementTrack } from '../contexts/mediaElementContexts';
 import { ZoomInButton, ZoomOutButton } from '../components/ZoomControls';
 import {
   PlayPauseButton,

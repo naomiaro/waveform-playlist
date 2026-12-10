@@ -33,7 +33,6 @@ import { render, act, cleanup } from '@testing-library/react';
 import React, { StrictMode } from 'react';
 import { attachDecodeContext, createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
-import type { EffectsFunction } from '@waveform-playlist/playout';
 import {
   adapterFactory,
   clip,
@@ -56,9 +55,6 @@ const Probe: React.FC<LifetimeProps> = (props) => {
   renders.push(harness.lifetime);
   return null;
 };
-
-const effectsA: EffectsFunction = () => undefined;
-const effectsB: EffectsFunction = () => undefined;
 
 const live = () => recorded.built.filter((entry) => !entry.disposed);
 const contextWarnings = () =>
@@ -132,14 +128,12 @@ describe('useEngineLifetime', () => {
     const factory = adapterFactory();
     const props = (): LifetimeProps => ({
       arrangement,
-      // A new function on every render: read at build time only.
-      createAdapter: () => factory.createAdapter(),
+      // The same function on every render: a new one would build an engine.
+      createAdapter: factory.createAdapter,
       onError: () => {},
       seedEngine: () => {},
       onEngine: () => {},
-      resolveTrackEffects: () => undefined,
       zoomLevels: [512, 1024, 2048],
-      effects: effectsA,
     });
     const view = render(<Probe {...props()} />);
     await act(flush);
@@ -151,17 +145,18 @@ describe('useEngineLifetime', () => {
     expect(factory.adapters[0].disposeCalls).toBe(0);
   });
 
-  it('a new `effects` function disposes and builds once, and the arrangement’s tracks, mix and history are the same objects afterwards', async () => {
+  it('a new `createAdapter` function disposes and builds once, and the arrangement’s tracks, mix and history are the same objects afterwards', async () => {
     const arrangement = createArrangement({
       tracks: [track('A', [clip('a1', 0)]), track('B', [clip('b1', 0)])],
     });
     const factory = adapterFactory();
+    // Another function on the same factory: a new `createAdapter` rebuilds.
+    const adapterB = () => factory.createAdapter();
     const stopLoop = vi.fn();
     const view = render(
       <Probe
         arrangement={arrangement}
         createAdapter={factory.createAdapter}
-        effects={effectsA}
         stopAnimationFrameLoop={stopLoop}
       />
     );
@@ -175,12 +170,7 @@ describe('useEngineLifetime', () => {
     expect(arrangement.canUndo).toBe(true);
 
     view.rerender(
-      <Probe
-        arrangement={arrangement}
-        createAdapter={factory.createAdapter}
-        effects={effectsB}
-        stopAnimationFrameLoop={stopLoop}
-      />
+      <Probe arrangement={arrangement} createAdapter={adapterB} stopAnimationFrameLoop={stopLoop} />
     );
     await act(flush);
 
@@ -256,10 +246,10 @@ describe('useEngineLifetime', () => {
       loadSource: loads.loadSource,
     });
     const factory = adapterFactory();
+    // Another function on the same factory: a new `createAdapter` rebuilds.
+    const adapterB = () => factory.createAdapter();
     const first = factory.holdNext();
-    const view = render(
-      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsA} />
-    );
+    const view = render(<Probe arrangement={arrangement} createAdapter={factory.createAdapter} />);
     await act(flush);
     expect(loads.calls).toEqual([]);
     expect(arrangement.sources.getSnapshot().pendingCount).toBe(1);
@@ -273,9 +263,7 @@ describe('useEngineLifetime', () => {
 
     // A rebuild that is held open; a file is added while there is no engine.
     const second = factory.holdNext();
-    view.rerender(
-      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsB} />
-    );
+    view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
     await act(async () => {
       arrangement.addTrack(track('B', [loading('LB')]));
       await flush();
@@ -300,15 +288,12 @@ describe('useEngineLifetime', () => {
       loadSource: loads.loadSource,
     });
     const factory = adapterFactory();
+    // Another function on the same factory: a new `createAdapter` rebuilds.
+    const adapterB = () => factory.createAdapter();
     factory.failNext(new Error('no adapter today'));
     const onError = vi.fn();
     const view = render(
-      <Probe
-        arrangement={arrangement}
-        createAdapter={factory.createAdapter}
-        effects={effectsA}
-        onError={onError}
-      />
+      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} onError={onError} />
     );
     await act(flush);
     expect(onError).toHaveBeenCalledTimes(1);
@@ -320,14 +305,7 @@ describe('useEngineLifetime', () => {
     expect(loads.calls).toEqual([]);
     expect(arrangement.sources.getSnapshot()).toMatchObject({ pendingCount: 1, failedCount: 0 });
 
-    view.rerender(
-      <Probe
-        arrangement={arrangement}
-        createAdapter={factory.createAdapter}
-        effects={effectsB}
-        onError={onError}
-      />
-    );
+    view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} onError={onError} />);
     await act(flush);
     expect(onError).toHaveBeenCalledTimes(1);
     expect(loads.calls).toHaveLength(1);
@@ -342,6 +320,8 @@ describe('useEngineLifetime', () => {
   it('an engine that cannot be built disposes what it made and reports once; the next build is clean', async () => {
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0)])] });
     const factory = adapterFactory();
+    // Another function on the same factory: a new `createAdapter` rebuilds.
+    const adapterB = () => factory.createAdapter();
     const onError = vi.fn();
     let failSeed = true;
     const seedEngine = () => {
@@ -354,7 +334,6 @@ describe('useEngineLifetime', () => {
       <Probe
         arrangement={arrangement}
         createAdapter={factory.createAdapter}
-        effects={effectsA}
         seedEngine={seedEngine}
         onError={onError}
       />
@@ -372,8 +351,7 @@ describe('useEngineLifetime', () => {
     view.rerender(
       <Probe
         arrangement={arrangement}
-        createAdapter={factory.createAdapter}
-        effects={effectsB}
+        createAdapter={adapterB}
         seedEngine={seedEngine}
         onError={onError}
         zoomLevels={[256, 512]}
@@ -387,8 +365,7 @@ describe('useEngineLifetime', () => {
     view.rerender(
       <Probe
         arrangement={arrangement}
-        createAdapter={factory.createAdapter}
-        effects={effectsB}
+        createAdapter={adapterB}
         seedEngine={seedEngine}
         onError={onError}
         zoomLevels={[512, 1024]}
@@ -404,18 +381,16 @@ describe('useEngineLifetime', () => {
   it('a rebuild during playback queues a resume where the engine was, with the playback end', async () => {
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0, 8)])] });
     const factory = adapterFactory();
-    const view = render(
-      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsA} />
-    );
+    // Another function on the same factory: a new `createAdapter` rebuilds.
+    const adapterB = () => factory.createAdapter();
+    const view = render(<Probe arrangement={arrangement} createAdapter={factory.createAdapter} />);
     await act(flush);
     const engine = harness.lifetime.engineRef.current as EditorEngine;
     engine.play(2, 6);
     harness.playbackEndTimeRef.current = 6;
 
     const held = factory.holdNext();
-    view.rerender(
-      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsB} />
-    );
+    view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
     await act(flush);
     const { lifetime } = harness;
     expect(lifetime.engineRef.current).toBeNull();
@@ -438,14 +413,12 @@ describe('useEngineLifetime', () => {
   it('a failed build drops a queued play and clears the in-flight flag', async () => {
     const arrangement = createArrangement();
     const factory = adapterFactory();
-    const view = render(
-      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsA} />
-    );
+    // Another function on the same factory: a new `createAdapter` rebuilds.
+    const adapterB = () => factory.createAdapter();
+    const view = render(<Probe arrangement={arrangement} createAdapter={factory.createAdapter} />);
     await act(flush);
     const held = factory.holdNext();
-    view.rerender(
-      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsB} />
-    );
+    view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
     await act(flush);
     expect(harness.lifetime.engineBuildInFlightRef.current).toBe(true);
     harness.lifetime.pendingResumeRef.current = { position: 1 };
@@ -530,26 +503,16 @@ describe('useEngineLifetime', () => {
     it('a failed build that a newer build superseded is silent; the newer build\u2019s own failure is reported', async () => {
       const arrangement = createArrangement();
       const factory = adapterFactory();
+      // Another function on the same factory: a new `createAdapter` rebuilds.
+      const adapterB = () => factory.createAdapter();
       const onError = vi.fn();
       const first = factory.holdNext();
       const view = render(
-        <Probe
-          arrangement={arrangement}
-          createAdapter={factory.createAdapter}
-          effects={effectsA}
-          onError={onError}
-        />
+        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} onError={onError} />
       );
       await act(flush);
       const second = factory.holdNext();
-      view.rerender(
-        <Probe
-          arrangement={arrangement}
-          createAdapter={factory.createAdapter}
-          effects={effectsB}
-          onError={onError}
-        />
-      );
+      view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} onError={onError} />);
       await act(flush);
       expect(factory.adapters).toHaveLength(2);
 
@@ -723,14 +686,14 @@ describe('useEngineLifetime', () => {
     it('stays known after a failed build', async () => {
       const arrangement = createArrangement();
       const factory = adapterFactory(44100);
+      // Another function on the same factory: a new `createAdapter` rebuilds.
+      const adapterB = () => factory.createAdapter();
       const view = render(
-        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsA} />
+        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} />
       );
       await act(flush);
       factory.failNext(new Error('no adapter'));
-      view.rerender(
-        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsB} />
-      );
+      view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
       await act(flush);
       expect(harness.lifetime.engineRef.current).toBeNull();
       expect(harness.lifetime.isSampleRateKnown).toBe(true);

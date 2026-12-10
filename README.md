@@ -56,30 +56,31 @@ Without the Tone.js engine (npm then installs neither `@waveform-playlist/playou
 - MediaElement playout: `npm install @waveform-playlist/browser @waveform-playlist/media-element-playout @dnd-kit/react`
 - Your own adapter: `npm install @waveform-playlist/browser @waveform-playlist/engine @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider
 
-With esbuild, mark the engines you did not install as external (`--external:@waveform-playlist/playout`, and with your own adapter also `--external:@waveform-playlist/media-element-playout`): `browser`'s build imports both, and esbuild resolves them even when your app never uses them ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)). Vite needs nothing.
+Each engine is imported by one entry only: `@waveform-playlist/browser/tone-adapter` (`useToneAdapter`) imports `@waveform-playlist/playout`, and `@waveform-playlist/browser/media-element` imports `@waveform-playlist/media-element-playout`. An entry you do not import never asks a bundler for its engine ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)); `WebAudioProvider` itself loads no engine, so its `createAdapter` prop is required.
 
 The optional packages are listed under [Packages](#packages); [Installation](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) has the setup for annotations, recording and spectrogram.
 
 ## Quick Start
 
 ```tsx
+import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
-  PlayPauseButton,
-  StopButton,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function App() {
+  const createAdapter = useToneAdapter();
   // The arrangement owns the tracks; it fetches and decodes the file once the provider has its audio context
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/song.mp3', name: 'My Track' }),
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <div>
         <PlayPauseButton />
         <StopButton />
@@ -280,7 +281,7 @@ pnpm example:react-starter   # Full multitrack React starter (Tone engine) — l
 ```
 
 The **[react-starter](examples/react-starter/)** is the smallest correct setup for the full
-multitrack editor — `WebAudioProvider` on the default Tone.js engine with mixer
+multitrack editor — `WebAudioProvider` on the Tone.js engine (`useToneAdapter`) with mixer
 controls, plus a README section explaining the "AudioContext was prevented from starting"
 browser warning and how the provider's gesture-safe startup avoids it (see its
 [README](examples/react-starter/README.md)).

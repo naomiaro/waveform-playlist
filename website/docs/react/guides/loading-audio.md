@@ -12,10 +12,16 @@ The tracks of a multitrack playlist belong to an **arrangement**: the object tha
 Declare the tracks in the initializer of `useCreateArrangement`. `audioTrack()` from `@waveform-playlist/core` builds a track with one clip that names its audio:
 
 ```tsx
-import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {
+  const createAdapter = useToneAdapter();
   // One arrangement per component instance; the initializer runs on the first render only
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/track1.mp3', name: 'Track 1' }),
@@ -23,14 +29,14 @@ function MyEditor() {
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <Waveform />
     </WebAudioProvider>
   );
 }
 ```
 
-The playlist is drawn at once, with a row and controls for every track. Nothing is fetched until the provider has its first adapter (the default Tone.js adapter, or the one `createAdapter` returns): the provider then gives the arrangement its `AudioContext` to decode with, and each file is fetched and decoded once. A clip is drawn when its audio has decoded, or before that as a [placeholder](#placeholders-while-audio-loads) when its length is known.
+The playlist is drawn at once, with a row and controls for every track. Nothing is fetched until the provider has its first adapter (the one `createAdapter` returns): the provider then gives the arrangement its `AudioContext` to decode with, and each file is fetched and decoded once. A clip is drawn when its audio has decoded, or before that as a [placeholder](#placeholders-while-audio-loads) when its length is known.
 
 The initializer and the options of `useCreateArrangement` are read once. A later render with other values changes nothing: change the arrangement through its methods (below). Keep the same arrangement for the life of the playlist: a new `arrangement` object passed to the provider mounts everything below it again.
 
@@ -74,7 +80,7 @@ The mixer fields (`volume`, `muted`, `soloed`, `pan`) are the values a track ent
 A track can hold several clips, each naming a part of a file in seconds. Write the clips as `LoadingClip` objects on an `ArrangementTrack`:
 
 ```tsx
-import { useCreateArrangement } from '@waveform-playlist/browser';
+import { useCreateArrangement } from '@waveform-playlist/browser/web-audio';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 
 const buildTracks = (): ArrangementTrack[] => {
@@ -98,7 +104,7 @@ One URL is one source however many clips name it: it is fetched once, and every 
 Change the arrangement through its methods, from an event handler or an effect. The provider and the engine follow; no engine is rebuilt for a track change:
 
 ```tsx
-import { useArrangement } from '@waveform-playlist/browser';
+import { useArrangement } from '@waveform-playlist/browser/web-audio';
 import { audioTrack } from '@waveform-playlist/core';
 
 // Inside the provider (or call the arrangement you made directly)
@@ -151,7 +157,7 @@ interface ArrangementSourcesValue {
 ```
 
 ```tsx
-import { useArrangement, useArrangementSources } from '@waveform-playlist/browser';
+import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';
 
 function LoadingStatus() {
   const arrangement = useArrangement();
@@ -258,11 +264,12 @@ Pre-computed peaks embed the source audio's sample rate (e.g., 48000 Hz). The br
   - **WAV at 48000 Hz** — uncompressed, lossless. `ffmpeg -i audio.wav -ar 48000 audio-48k.wav`
   - **FLAC at 48000 Hz** — lossless compression (~50-60% of WAV). `ffmpeg -i audio.wav -ar 48000 audio-48k.flac`
 - Generate `.dat` files from your 48000 Hz audio so peaks match the hardware rate
-- **Set the `sampleRate` prop** to get an early warning when the hardware rate doesn't match:
+- **Set the `sampleRate`** to get an early warning when the hardware rate doesn't match: `useToneAdapter({ sampleRate })` asks Tone.js for it (with a console warning when the context runs at another rate), and the provider's `sampleRate` prop draws pre-computed peaks from mount:
 
 ```tsx
 // React
-<WebAudioProvider sampleRate={48000} arrangement={arrangement} />;
+const createAdapter = useToneAdapter({ sampleRate: 48000 });
+<WebAudioProvider sampleRate={48000} arrangement={arrangement} createAdapter={createAdapter} />;
 
 // Web Components: the editor's rate is its adapter's AudioContext rate
 import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -279,15 +286,17 @@ Load the peaks first, then add the tracks with the peaks attached, and render th
 
 ```tsx
 import { useEffect, useState } from 'react';
+import { loadWaveformData } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
-  loadWaveformData,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {
+  const createAdapter = useToneAdapter({ sampleRate: 48000 });
   // Starts empty: the track is added once its peaks have loaded (or failed)
   const arrangement = useCreateArrangement();
   const [peaksSettled, setPeaksSettled] = useState(false);
@@ -317,7 +326,7 @@ function MyEditor() {
   if (!peaksSettled) return <div>Loading peaks…</div>;
 
   return (
-    <WebAudioProvider arrangement={arrangement} sampleRate={48000}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} sampleRate={48000}>
       <Waveform />
     </WebAudioProvider>
   );
@@ -454,7 +463,7 @@ Waveform Playlist supports all formats supported by the Web Audio API:
 - A request that hangs is failed by the default loader after 30 seconds without data ([A Load That Takes Too Long](#a-load-that-takes-too-long)), and a failed source is settled. A source can still load for ever where the stall limit does not look: a `loadSource` of your own, a download that keeps arriving and never ends (a live stream), a file read or a decode that never finishes, a limit set to `Infinity`. `sourceTimeout` ends each of these. Until the playlist is ready Play does nothing, so show the loading state while it lasts: `useArrangementSources(arrangement)` has `pendingCount` (sources still loading) and `isLoading` (`pendingCount > 0`).
 
 ```tsx
-import { useArrangement, useArrangementSources } from '@waveform-playlist/browser';
+import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';
 
 function LoadingStatus() {
   const { pendingCount, isLoading } = useArrangementSources(useArrangement());
@@ -465,7 +474,7 @@ function LoadingStatus() {
 - **Play does nothing before the first ready**, and nothing is queued: a Play press, Space or an annotation click during the first load does nothing (the annotation is not highlighted either), and in a development build one console warning per mount says so. Edits, the mixer, `seekTo` and the selection work before ready.
 - `play()` called from `onReady`, or from an effect or layout effect that runs when `isReady` turns true, works.
 
-After the first ready, `isReady` is false only while a later engine is being built (when `effects` changes identity or `zoomLevels` changes content), and true again as soon as that engine is attached, whatever is still loading. `onReady` and the event are not repeated then, nor after a StrictMode remount or an `<Activity>` hide and reveal.
+After the first ready, `isReady` is false only while a later engine is being built (when `createAdapter` changes identity, which `useToneAdapter` does when its `effects` option changes, or `zoomLevels` changes content), and true again as soon as that engine is attached, whatever is still loading. `onReady` and the event are not repeated then, nor after a StrictMode remount or an `<Activity>` hide and reveal.
 
 A page that has to load something before its tracks exist (MIDI with `loadMidiTracks`, peaks files) adds the tracks and renders the provider after that, as in [Using Pre-computed Waveforms](#using-pre-computed-waveforms). The tracks it adds are not undo steps, so no `clearHistory()` is needed.
 
@@ -494,7 +503,7 @@ useEffect(() => {
 Under `MediaElementProvider` there is no `webaudio-provider:ready` event, and the hook is `useMediaElementTrack().isReady`. Under `WebAudioProvider`, read `isReady` from `useTimeline()`:
 
 ```tsx
-import { useTimeline } from '@waveform-playlist/browser';
+import { useTimeline } from '@waveform-playlist/browser/web-audio';
 
 function LoadingIndicator() {
   const { isReady, tracks } = useTimeline();
@@ -536,9 +545,14 @@ cy.get('[data-waveform-state="ready"]', { timeout: 30000 });
 ### Provider Callback
 
 ```tsx
-<WebAudioProvider arrangement={arrangement} onReady={() => console.log('Ready to play')}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  onReady={() => console.log('Ready to play')}
+>
   <Waveform />
-</WebAudioProvider>
+</WebAudioProvider>;
 ```
 
 `onReady` is read when it is called, so an inline arrow builds nothing. If it throws, the provider logs the error and calls `onError` with it.
@@ -560,12 +574,14 @@ The arrangement refuses a track whose clips do not match its `kind` (a clip stil
 
 ```tsx
 import { WaveformErrorBoundary } from '@waveform-playlist/ui-components';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 // The boundary wraps the component that calls useCreateArrangement
 function MyEditor() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => initialTracks);
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <Waveform />
     </WebAudioProvider>
   );

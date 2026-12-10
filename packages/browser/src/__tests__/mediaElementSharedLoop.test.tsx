@@ -71,9 +71,9 @@ import {
   useCurrentTime,
   usePlaybackRefs,
   usePlaybackControls,
-  useMediaElementTrack,
   useActiveAnnotation,
 } from '../contexts/providerContexts';
+import { useMediaElementTrack } from '../contexts/mediaElementContexts';
 import { ComposedMediaElementWaveform } from './testCompositions';
 
 const SAMPLE_RATE = 44100;
@@ -993,8 +993,8 @@ describe('MediaElement annotation playback goes through the shared loop step', (
 });
 
 describe('what #769 shares between the providers stays internal', () => {
-  it('the package entry does not export the internal hooks or contexts', async () => {
-    const entry = (await import('../index')) as Record<string, unknown>;
+  it('no entry of the package exports the internal hooks or contexts', async () => {
+    const { publicApi: entry } = await import('./helpers/publicApi');
     for (const name of [
       'useMediaElementInternals',
       'useMediaElementSelection',
@@ -1009,7 +1009,7 @@ describe('what #769 shares between the providers stays internal', () => {
     ]) {
       expect(entry[name], name).toBeUndefined();
     }
-    // The entry is the real one: a hook it does export is there.
+    // The entries are the real ones: a hook they do export is there.
     expect(entry.useMediaElementTrack).toBeDefined();
   });
 

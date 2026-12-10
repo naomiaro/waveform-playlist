@@ -9,7 +9,6 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
   ClearAllButton,
@@ -17,19 +16,23 @@ import {
   KeyboardShortcuts,
   usePlaybackControls,
   useDisplaySettings,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformLoopRegion,
-  WaveformTrackControls,
-  DefaultTrackControls,
-  TrackRemoveButton,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  WaveformRoot,
+  WaveformLoopRegion,
+  WaveformTrackControls,
+  DefaultTrackControls,
+  TrackRemoveButton,
   useCreateArrangement,
   useArrangementTracks,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import { audioTrack } from '@waveform-playlist/core';
 import { loadMidiTracks } from '@dawcore/midi';
@@ -238,6 +241,7 @@ export function MidiExample() {
     loading: soundFontLoading,
     error: soundFontError,
   } = useSoundFontCache(soundFontUrl);
+  const createAdapter = useToneAdapter({ soundFontCache });
 
   // A dropped .mid is added as it is (an undo step, like any added track)
   const addMidiFiles = React.useCallback(
@@ -320,10 +324,10 @@ export function MidiExample() {
       {trackCount > 0 ? (
         <WebAudioProvider
           arrangement={arrangement}
+          createAdapter={createAdapter}
           samplesPerPixel={2048}
           mono
           theme={{ ...theme, ...gradientTheme }}
-          soundFontCache={soundFontCache}
           automaticScroll
         >
           <KeyboardShortcuts playback />

@@ -58,7 +58,7 @@ vi.mock('../playout/resolveMediaElementPlayout', () => ({
 }));
 
 import { MediaElementProvider } from '../MediaElementProvider';
-import { usePlaybackRate } from '../contexts/providerContexts';
+import { usePlaybackRate } from '../contexts/mediaElementContexts';
 
 const LENGTH = 800;
 const waveformData = WaveformData.create({

@@ -1,10 +1,6 @@
 import styled from 'styled-components';
-import {
-  PlayPauseButton,
-  StopButton,
-  PlaybackRateSelect,
-  AudioPosition,
-} from '@waveform-playlist/browser';
+import { PlayPauseButton, StopButton, AudioPosition } from '@waveform-playlist/browser';
+import { PlaybackRateSelect } from '@waveform-playlist/browser/media-element';
 
 const Bar = styled.div`
   display: flex;

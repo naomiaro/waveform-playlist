@@ -35,7 +35,7 @@ import { configureGlobalContext } from '@waveform-playlist/playout';
 configureGlobalContext({ nativeAudioContext: true });
 ```
 
-`configureGlobalContext` must run before `getGlobalContext()` is called by anything else (`createToneAdapter()`, which `WebAudioProvider` calls for its default adapter when it builds its first engine, in an effect after its first render; or a call of your own) — once the context exists, native mode can no longer be applied and a console warning is logged instead.
+`configureGlobalContext` must run before `getGlobalContext()` is called by anything else (`createToneAdapter()`, which the function `useToneAdapter` returns calls when `WebAudioProvider` builds its first engine, in an effect after its first render; or a call of your own) — once the context exists, native mode can no longer be applied and a console warning is logged instead.
 
 ### Browser support (Tone backends)
 
@@ -71,13 +71,14 @@ WAM support is layered onto the existing effects hooks — `useDynamicEffects()`
 ### Adding a WAM plugin
 
 ```tsx
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
   useActiveEffects,
   type UseDynamicEffectsReturn,
 } from '@waveform-playlist/browser/tone';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 const DELAY_URL = 'https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js';
 
@@ -85,9 +86,10 @@ function App({ arrangement }: { arrangement: Arrangement }) {
   // One call: it owns the master chain. A second call would create a second,
   // empty chain, so pass this object down instead of calling the hook again.
   const masterFx = useDynamicEffects();
+  const createAdapter = useToneAdapter({ effects: masterFx.masterEffects });
 
   return (
-    <WebAudioProvider arrangement={arrangement} effects={masterFx.masterEffects}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <MasterRack masterFx={masterFx} />
       <Waveform />
     </WebAudioProvider>

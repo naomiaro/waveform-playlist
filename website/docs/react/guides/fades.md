@@ -76,10 +76,16 @@ Volume
 The simplest way to add fades is through the options of `audioTrack()`:
 
 ```tsx
-import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
+  useCreateArrangement,
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({
       src: '/audio/vocals.mp3',
@@ -90,7 +96,7 @@ function MyEditor() {
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <Waveform />
     </WebAudioProvider>
   );
@@ -103,14 +109,13 @@ The fades are applied to the audio whatever the view draws. To draw each clip's 
 
 ```tsx
 import {
-  WaveformRoot,
   WaveformTimescale,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformFades,
   WaveformSelection,
   WaveformPlayhead,
 } from '@waveform-playlist/browser';
+import { WaveformRoot, WaveformTrackControls } from '@waveform-playlist/browser/web-audio';
 
 <WaveformRoot>
   <WaveformTimescale />
@@ -269,16 +274,17 @@ Clips on one track cannot overlap (the arrangement refuses a track whose clips d
 
 ```tsx
 import React from 'react';
+import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
-  PlayPauseButton,
-  StopButton,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function FadesDemo() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({
       src: '/audio/vocals.mp3',
@@ -307,7 +313,11 @@ function FadesDemo() {
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <PlayPauseButton />
         <StopButton />

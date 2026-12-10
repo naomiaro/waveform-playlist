@@ -16,22 +16,23 @@ The simplest possible setup with basic playback controls.
 [View Minimal Example](/examples/minimal)
 
 ```tsx
+import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
-  PlayPauseButton,
-  StopButton,
   useCreateArrangement,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MinimalExample() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/track.mp3', name: 'Track' }),
   ]);
 
   return (
-    <WebAudioProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <PlayPauseButton />
       <StopButton />
       <Waveform />
@@ -142,7 +143,8 @@ Host third-party [Web Audio Modules (WAM 2.0)](https://www.webaudiomodules.com/)
 [View WAM! Kick It Up a Notch](/examples/wam-effects)
 
 ```tsx
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
@@ -156,9 +158,10 @@ const DELAY_URL = 'https://www.webaudiomodules.com/community/plugins/burns-audio
 function App({ arrangement }: { arrangement: Arrangement }) {
   // One useDynamicEffects() call owns the master chain; pass its result down.
   const masterFx = useDynamicEffects();
+  const createAdapter = useToneAdapter({ effects: masterFx.masterEffects });
 
   return (
-    <WebAudioProvider arrangement={arrangement} effects={masterFx.masterEffects}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       <MasterRack masterFx={masterFx} />
       <Waveform />
     </WebAudioProvider>
@@ -250,6 +253,7 @@ Features:
 
 ```tsx
 function FileUploader() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement();
   const tracks = useArrangementTracks(arrangement);
 
@@ -264,7 +268,7 @@ function FileUploader() {
     <>
       <input type="file" accept="audio/*" onChange={handleFileSelect} />
       {tracks.length > 0 && (
-        <WebAudioProvider arrangement={arrangement}>
+        <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
           <Waveform />
         </WebAudioProvider>
       )}
@@ -279,9 +283,11 @@ The provider is mounted with the first file in the arrangement, so its [ready](/
 
 ```tsx
 import { KeyboardShortcuts } from '@waveform-playlist/browser';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 // Declarative — just enable the features you want
-<WebAudioProvider arrangement={arrangement} {...}>
+const createAdapter = useToneAdapter();
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} {...}>
   <KeyboardShortcuts playback clipSplitting undo />
   <Waveform />
 </WebAudioProvider>

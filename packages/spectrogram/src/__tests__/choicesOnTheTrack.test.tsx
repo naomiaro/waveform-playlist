@@ -17,7 +17,7 @@ import {
   useSpectrogramIntegration,
   useTimeline,
   type SpectrogramIntegration,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
 import type { ArrangementTrack, AudioClip, ClipTrack, RenderMode } from '@waveform-playlist/core';
 
 type Arrangement = ReturnType<typeof useArrangement>;

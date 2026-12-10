@@ -6,16 +6,19 @@
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WebAudioProvider,
-  Waveform,
   PlayPauseButton,
   StopButton,
   AudioPosition,
   AutomaticScrollCheckbox,
   WaveformViewOptions,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  Waveform,
   useCreateArrangement,
   useArrangementTracks,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import { loadMidiTracks } from '@dawcore/midi';
 import { SoundFontCache } from '@waveform-playlist/playout';
@@ -201,6 +204,7 @@ function useMidiLoad(arrangement: ReturnType<typeof useCreateArrangement>): Midi
 export function App() {
   const soundFontCache = useSoundFontCache('/media/soundfont/A320U.sf2');
 
+  const createAdapter = useToneAdapter({ soundFontCache });
   const arrangement = useCreateArrangement();
   const midiLoad = useMidiLoad(arrangement);
   const trackCount = useArrangementTracks(arrangement).length;
@@ -242,10 +246,10 @@ export function App() {
 
       <WebAudioProvider
         arrangement={arrangement}
+        createAdapter={createAdapter}
         samplesPerPixel={2048}
         mono
         theme={darkThemeOverrides}
-        soundFontCache={soundFontCache}
         automaticScroll
       >
         <Controls>

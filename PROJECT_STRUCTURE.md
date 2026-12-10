@@ -346,10 +346,11 @@ interface AudioClip {
   ├── SpectrogramIntegrationContext.tsx  # Optional spectrogram integration
   ├── contexts/
   │   ├── providerContexts.ts           # The context objects, value types and hooks of both providers (imports no provider and no engine)
+  │   ├── mediaElementContexts.ts       # MediaElementProvider's own value types and hooks (usePlaybackRate, useMediaElementTrack): kept out of the root entry's declarations, which would name media-element-playout
   │   └── ClipInteractionContext.tsx    # Clip interaction options (ClipInteractionOptions)
   ├── providerInternals/                # What both providers are built from (internal; only the FrameData type is exported)
   │   ├── arrangementIdentity.ts        # WebAudioProvider: the key of its body per arrangement object (a new object remounts everything below), warned once in development
-  │   ├── useEngineLifetime.ts          # WebAudioProvider: builds an engine on the arrangement (mount, effects, zoomLevels), disposes it, attaches the decode context once per mount; the provider's sample rate
+  │   ├── useEngineLifetime.ts          # WebAudioProvider: builds an engine on the arrangement (mount, a new createAdapter, zoomLevels), disposes it, attaches the decode context once per mount; the provider's sample rate
   │   ├── useArrangementView.ts         # WebAudioProvider: what it publishes, derived from the arrangement: loaded tracks, peaks rows with placeholder records, duration, trackStates, canUndo/canRedo
   │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo, redo and setRecordingActive on the arrangement; the take's track (RecordingTrackContext)
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount; Play refused before the first ready
@@ -436,8 +437,9 @@ interface AudioClip {
   │   ├── placeholderPeaks.ts           # The drawing record (isPlaceholder) of a clip that is still loading
   │   ├── loadedTracks.ts               # An arrangement's tracks without their loading clips (what the provider publishes as tracks)
   │   └── playbackRateProp.ts           # MediaElementProvider's playbackRate prop: not a finite number above 0 plays at 1, with one warning
-  ├── playout/                           # Optional-engine resolution (#510)
-  │   ├── resolvePlayoutAdapter.ts       # Dynamic-imports @waveform-playlist/playout + tone
+  ├── playout/                           # The engines, loaded by import() only (#510, #892)
+  │   ├── createAdapter.ts               # The CreateAdapter type (WebAudioProvider's required prop)
+  │   ├── useToneAdapter.ts              # The Tone.js createAdapter: imports @waveform-playlist/playout + tone when an engine is built
   │   └── resolveMediaElementPlayout.ts  # Dynamic-imports @waveform-playlist/media-element-playout
   ├── effects/                          # Audio effects system
   │   ├── effectDefinitions.ts          # 20 Tone.js effect definitions
@@ -446,11 +448,15 @@ interface AudioClip {
   ├── workers/                          # Web workers
   │   └── peaksWorker.ts                # Inline Blob worker for peak generation
   ├── waveformDataLoader.ts            # BBC waveform-data.js support
+  ├── index.tsx                        # `.` entry: what works under both providers
+  ├── web-audio.ts                     # `/web-audio` entry: WebAudioProvider and what works under it alone
+  ├── media-element.ts                 # `/media-element` entry: MediaElementProvider and what works under it alone
+  ├── tone-adapter.ts                  # `/tone-adapter` entry: useToneAdapter
   └── tone.ts                          # `/tone` subpath entry (Tone-coupled exports)
   ```
-- **Build:** tsup, two entry points (`src/index.tsx`, `src/tone.ts`) → core bundle + `/tone` subpath bundle. (Migrated off Vite; tsup auto-externalizes `dependencies`/`peerDependencies`, see root CLAUDE.md pattern 5.)
-- **Optional playout engines (#510):** `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are optional `peerDependencies`, not static imports. `WebAudioProvider`/`MediaElementProvider` resolve the default engine via dynamic `import()` (`src/playout/resolvePlayoutAdapter.ts` / `resolveMediaElementPlayout.ts`, factory-or-dynamic with install-hint rethrow) or accept a consumer-supplied `createAdapter?`/`createPlayout?` factory that skips the import entirely.
-- **`/tone` subpath is the Tone-coupled surface:** the core `@waveform-playlist/browser` entry is structurally free of any static `tone`/`playout` import (enforced by `coreBarrelEngineFree.test.ts`). Tone-dependent exports — the effects hooks/factory/definitions, `useExportWav` + `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`, WAM effect GUI helpers — live at `@waveform-playlist/browser/tone` only. A MediaElement-only or custom-adapter consumer never resolves `tone`/`playout` under any bundler.
+- **Build:** tsup, five entry points (`src/index.tsx`, `web-audio.ts`, `media-element.ts`, `tone-adapter.ts`, `tone.ts`) with `splitting: true`, so the entries share chunks and each context object exists once; then `scripts/build/entry-engines-check.mjs` checks which engine each built entry reaches. (tsup auto-externalizes `dependencies`/`peerDependencies`, see root CLAUDE.md pattern 5.)
+- **Optional playout engines (#510, #892):** `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are optional `peerDependencies`, not static imports, and each entry names only its own engine. `WebAudioProvider` loads no engine: its required `createAdapter` makes each adapter, and `useToneAdapter` (`/tone-adapter`) is the Tone.js one, importing `playout` when an engine is built. `MediaElementProvider` imports its default player (`resolveMediaElementPlayout.ts`) unless given `createPlayout`. Every such `import()` has a `.catch()` with the install hint.
+- **`/tone` subpath is the Tone-coupled surface:** every other entry is structurally free of any static `tone`/`playout` import (enforced by `coreBarrelEngineFree.test.ts` and the build's entry check). Tone-dependent exports — the effects hooks/factory/definitions, `useExportWav` + `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`, WAM effect GUI helpers — live at `@waveform-playlist/browser/tone` only. A MediaElement-only or custom-adapter consumer never resolves `tone`/`playout` under any bundler.
 
 ### 🔊 Audio Layer
 
@@ -684,14 +690,14 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 
   ```typescript
   // With spectrogram:
-  <WebAudioProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
     <SpectrogramProvider config={config} colorMap="viridis">
       <Waveform />
     </SpectrogramProvider>
   </WebAudioProvider>
 
   // Without spectrogram (no change needed):
-  <WebAudioProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
     <Waveform />
   </WebAudioProvider>
   ```
@@ -1309,7 +1315,7 @@ Output per package:
 
 All packages build with tsup — no Vite in the package build pipeline (the `browser` package migrated off Vite per #317; tsup auto-externalizes `dependencies`/`peerDependencies` so no manual `external` list drifts). Two packages emit more than a single `index` bundle:
 
-- **`@waveform-playlist/browser`** — `tsup.config.ts` lists two entries, `src/index.tsx` and `src/tone.ts`, producing the engine-free core bundle plus the `@waveform-playlist/browser/tone` subpath (Tone-coupled hooks/effects/export).
+- **`@waveform-playlist/browser`** — `tsup.config.ts` lists five entries (`src/index.tsx`, `web-audio.ts`, `media-element.ts`, `tone-adapter.ts`, `tone.ts`) with `splitting: true`: the shared root, one entry per provider, the lazy Tone.js `createAdapter`, and the `/tone` subpath (Tone-coupled hooks/effects/export).
 - **`@dawcore/spectrogram`** — three tsup entry blocks: main (CJS+ESM+DTS), `worker/spectrogram.worker` (ESM-only, no DTS), and `orchestrator/index` (ESM+DTS) under the `./orchestrator` subpath.
 
 ### 3. Docusaurus Website
@@ -1350,14 +1356,19 @@ Re-render Playhead position
 `WebAudioProvider`/`MediaElementProvider` never statically import an audio engine — `playout`, `media-element-playout`, and `tone` are optional peer dependencies resolved at runtime:
 
 ```
-Provider mounts
+WebAudioProvider builds an engine
     ↓
-createAdapter / createPlayout prop supplied?
-    ├─ Yes → call factory directly (no import of playout/tone/media-element-playout)
-    └─ No  → dynamic import() of the default engine
-              (src/playout/resolvePlayoutAdapter.ts | resolveMediaElementPlayout.ts)
-              ├─ Success → engine constructed, provider proceeds
-              └─ Failure → install-hint error rethrown (peer not installed)
+await createAdapter()   (required prop; a new function builds a new engine)
+    └─ useToneAdapter's: import('@waveform-playlist/playout').catch(…)
+          ├─ Success → configureGlobalContext? → createToneAdapter
+          └─ Failure → install-hint error → onError
+
+MediaElementProvider mounts
+    ↓
+createPlayout prop supplied?
+    ├─ Yes → call factory directly
+    └─ No  → import('@waveform-playlist/media-element-playout').catch(…)
+              (src/playout/resolveMediaElementPlayout.ts)
     ↓
 Tone-coupled hooks/effects/export (useDynamicEffects, useExportWav, …)
     are only reachable via the `@waveform-playlist/browser/tone` subpath —
@@ -1573,18 +1584,21 @@ The playlist now provides a **flexible/headless API** using React Context and pr
 
 ```typescript
 import {
-  WebAudioProvider,
   PlayPauseButton,
   StopButton,
-  WaveformRoot,
   WaveformTimescale,
-  WaveformTrackControls,
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
+} from '@waveform-playlist/browser';
+import {
+  WebAudioProvider,
+  WaveformRoot,
+  WaveformTrackControls,
   MasterVolumeControl,
   useTrack,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 
 // Custom track controls: rendered once per track by WaveformTrackControls,
 // and useTrack() is the track this copy is drawn for
@@ -1599,8 +1613,9 @@ const CustomTrackControls = () => {
 
 // Your custom layout
 function MyEditor() {
+  const createAdapter = useToneAdapter();
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} samplesPerPixel={1024}>
       <div className="my-layout">
         <div className="controls">
           <PlayPauseButton />

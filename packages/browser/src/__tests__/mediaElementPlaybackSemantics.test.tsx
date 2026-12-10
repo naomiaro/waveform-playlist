@@ -16,11 +16,11 @@ import {
   useCurrentTime,
   usePlaybackRefs,
   usePlaybackControls,
-  useMediaElementTrack,
   useActiveAnnotation,
   useSelection,
   usePlaybackPhaseContext,
 } from '../contexts/providerContexts';
+import { useMediaElementTrack } from '../contexts/mediaElementContexts';
 import { ComposedMediaElementWaveform } from './testCompositions';
 
 const SAMPLE_RATE = 44100;

@@ -1,14 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import React, { useState } from 'react';
+import { useTimeFormat, useKeyboardShortcuts, useZoom } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   useCreateArrangement,
   useEditorControls,
-  useTimeFormat,
-  useKeyboardShortcuts,
-  useZoom,
   useMixer,
-} from '@waveform-playlist/browser';
+} from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import type { KeyboardShortcut } from '@waveform-playlist/core';
 import { BaseButton, BaseSlider, BaseSelect } from '../styled';
 import type { TimeFormat as TimeFormatType } from '../utils/timeFormat';
@@ -236,8 +235,13 @@ const KeyboardShortcutsDemo: React.FC = () => {
 // Provider wrapper for hooks that need context
 const HookDemoWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const arrangement = useCreateArrangement();
+  const createAdapter = useToneAdapter();
   return (
-    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider
+      arrangement={arrangement}
+      createAdapter={createAdapter}
+      samplesPerPixel={1024}
+    >
       {children}
     </WebAudioProvider>
   );

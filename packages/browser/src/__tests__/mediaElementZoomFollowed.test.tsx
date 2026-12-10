@@ -36,12 +36,12 @@ vi.mock('../playout/resolveMediaElementPlayout', () => ({
 
 import { MediaElementProvider } from '../MediaElementProvider';
 import {
-  useMediaElementTrack,
   usePlaybackControls,
   usePlaybackRefs,
   useDisplaySettings,
   useZoom,
 } from '../contexts/providerContexts';
+import { useMediaElementTrack } from '../contexts/mediaElementContexts';
 
 const LENGTH = 800;
 const WAVEFORM_SPP = 441;
