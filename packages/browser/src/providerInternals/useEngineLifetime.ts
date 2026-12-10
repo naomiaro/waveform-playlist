@@ -196,7 +196,11 @@ function reportBuildFailure(
   ctx.latest.current.onBuildFailure?.();
   // An error, not a warning: the playlist cannot be played until a later
   // build succeeds.
-  const reason = error instanceof Error ? error.message : String(error);
+  // Our own messages carry the prefix already: print it once.
+  const reason = (error instanceof Error ? error.message : String(error)).replace(
+    /^\[waveform-playlist\] /,
+    ''
+  );
   console.error(
     '[waveform-playlist] The playlist could not be built and stays in its loading ' +
       'state (it cannot be played). Reason: ' +
@@ -309,8 +313,8 @@ function useAdapterChurnWarning(createAdapter: CreateAdapter, props: object): vo
             CHURN_RENDERS +
             ' renders in a row, and each one builds a new engine. Keep the function stable: ' +
             'wrap it in `useCallback`, or use `useToneAdapter` from ' +
-            '`@waveform-playlist/browser/tone-adapter`. With `useToneAdapter`, its `effects` ' +
-            'function is new on each render: keep that one stable.'
+            '`@waveform-playlist/browser/tone-adapter`. With `useToneAdapter`, an `effects` ' +
+            'function that is new on each render does the same: keep it stable.'
         );
       }
     } catch {

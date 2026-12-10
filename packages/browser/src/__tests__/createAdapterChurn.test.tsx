@@ -104,6 +104,9 @@ describe('no createAdapter (plain JavaScript)', () => {
     expect(String(onError.mock.calls[0][0].message)).toContain(
       'WebAudioProvider needs a `createAdapter` prop'
     );
+    // The console line prints the library's prefix once.
+    const line = String(error.mock.calls[0][0]);
+    expect(line.split('[waveform-playlist]')).toHaveLength(2);
     error.mockRestore();
   });
 });

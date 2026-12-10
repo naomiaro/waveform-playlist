@@ -85,7 +85,7 @@ The prop is required: without it (or with a value that is not an object) the pro
 
 Keep one arrangement for the life of the playlist. A new `arrangement` object is a new playlist: everything below the provider mounts again, with a new engine. Playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning.
 
-A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when the `createAdapter` function changes identity (`useToneAdapter` returns a new one only when its `effects` option changes) and when `zoomLevels` changes content. `sampleRate` is read when the provider mounts; a later change is not followed.
+A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when the `createAdapter` function changes identity (`useToneAdapter` returns a new one only when its `effects` option changes) and when `zoomLevels` changes content. `sampleRate` is read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it.
 
 Audio starts loading when the provider has its first adapter: nothing is fetched before. See [Loading Audio](/docs/react/guides/loading-audio).
 
@@ -228,7 +228,7 @@ Playback runs until an explicit `stop()` or `pause()`: past the end of the audio
 
 **Type:** `number`
 
-The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to fill the clip. Read when the provider mounts; a later change is not followed. Without it, no placeholder is drawn until the first adapter exists.
+The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to fill the clip. Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
 
 Placeholders for clips that are still loading are drawn only once the provider has a rate: from mount at this prop's rate, otherwise from the first adapter on. When the first adapter's context runs at another rate, they are drawn again at that one. Without the prop, and with an adapter that can never be built, no placeholder is drawn.
 
@@ -653,7 +653,7 @@ interface WebAudioProviderProps {
 
   // Advanced
   /** The sample rate to draw with until the first adapter exists. Pre-computed peaks (.dat) render
-   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read on mount. */
+   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read on mount (a new `arrangement` object remounts). */
   sampleRate?: number;
 }
 

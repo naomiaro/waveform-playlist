@@ -162,7 +162,7 @@ The provider's `effects`, `trackEffects` and `soundFontCache` props are removed:
 - `trackEffects`: read when a track's audio graph is built, the latest function; a new function builds nothing.
 - `soundFontCache`: a new cache is given to the live adapter, without a new engine.
 
-`sampleRate` stays on the provider with one meaning: the rate the view uses before the first engine exists (pre-computed peaks are drawn at once when it matches their rate). It is read when the provider mounts; a later change is not followed. It no longer asks Tone.js for a rate: pass `sampleRate` to `useToneAdapter` for that (`configureGlobalContext`, as the provider did).
+`sampleRate` stays on the provider with one meaning: the rate the view uses before the first engine exists (pre-computed peaks are drawn at once when it matches their rate). It is read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. It no longer asks Tone.js for a rate: pass `sampleRate` to `useToneAdapter` for that (`configureGlobalContext`, as the provider did).
 
 What a leftover does: without `createAdapter`, TypeScript stops (`Property 'createAdapter' is missing`); in plain JavaScript the provider reports a `TypeError` through `onError` when it builds the engine (its message says the prop is needed and links this page) and stays in its loading state. A leftover `effects`, `trackEffects` or `soundFontCache` prop is a TypeScript error, and in plain JavaScript it is ignored: no effects, no SoundFont (MIDI plays on the synth).
 

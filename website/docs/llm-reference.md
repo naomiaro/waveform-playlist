@@ -111,7 +111,7 @@ interface WebAudioProviderProps {
    *  placeholders are drawn at it; without it no placeholder is drawn until an
    *  adapter has been built. Afterwards the provider uses the rate of the
    *  adapter's AudioContext. It asks no engine for a rate: for Tone.js pass
-   *  `sampleRate` to useToneAdapter. Read on mount; a later change is not followed. */
+   *  `sampleRate` to useToneAdapter. Read on mount; a later change is not followed until a new `arrangement` object remounts it. */
   sampleRate?: number;
   /** REQUIRED. Makes the playout adapter of each engine; the provider owns and
    *  disposes it. May return a promise. The provider loads no engine of its own:
@@ -1132,8 +1132,10 @@ import {
   Waveform,
   useCreateArrangement,
 } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
+const createAdapter = useToneAdapter();
 const arrangement = useCreateArrangement(() => [
   audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }), // a LoadingClip: drawn once loaded
   audioTrack({ src: '/audio/drums.mp3', name: 'Drums', duration: 30 }), // with a duration: a placeholder at once
@@ -1373,8 +1375,10 @@ import {
   Waveform,
   useCreateArrangement,
 } from '@waveform-playlist/browser/web-audio';
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { AnnotationProvider, parseAeneas } from '@waveform-playlist/annotations';
 
+const createAdapter = useToneAdapter();
 const annotationStore = useCreateAnnotationStore(() => fragments.map(parseAeneas), {
   beforeChange: (next, current) => (locked ? current : next), // `locked`: the app's state, read when called
 });
@@ -4112,6 +4116,7 @@ Catches render errors in child components. Uses plain CSS (works without ThemePr
 
 ```tsx
 function Editor() {
+  const createAdapter = useToneAdapter();
   const arrangement = useCreateArrangement(() => [audioTrack({ src: '/vocals.mp3' })]);
   return (
     <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
