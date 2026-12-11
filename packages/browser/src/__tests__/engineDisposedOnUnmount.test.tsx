@@ -92,10 +92,13 @@ let engineRef: React.RefObject<EditorEngine | null>;
 let isReady: boolean;
 let isPlaying: boolean;
 let play: (startTime?: number) => Promise<void>;
+let getAudioContextTime: () => number;
 let arrangement: Arrangement;
 
 const Probe: React.FC = () => {
-  engineRef = useEngineRefs().playoutRef;
+  const engineRefs = useEngineRefs();
+  engineRef = engineRefs.playoutRef;
+  getAudioContextTime = engineRefs.getAudioContextTime;
   isReady = useTimeline().isReady;
   isPlaying = useIsPlaying().isPlaying;
   play = usePlaybackControls().play;
@@ -342,5 +345,84 @@ describe('adapterRef never points at a disposed adapter (#811)', () => {
     await settle();
 
     expect(disposeCounts()).toEqual([1]);
+  });
+});
+
+// #1023: an engine whose disposal throws (here its adapter's
+// `onPlaybackEnded(null)`) is let go of all the same, and the throw is warned,
+// as `<daw-editor>` does: it reaches neither the unmount nor an error boundary.
+describe('an engine whose disposal throws (#1023)', () => {
+  beforeEach(() => {
+    reset();
+    engineSeenOnRelease = undefined;
+    clockSeenOnRelease = undefined;
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  // What the provider showed when the disposal reached the adapter.
+  let engineSeenOnRelease: EditorEngine | null | undefined;
+  let clockSeenOnRelease: number | undefined;
+  const throwingOnRelease = () => {
+    const adapter = createAdapter() as unknown as FakeAdapter & {
+      onPlaybackEnded: (callback: (() => void) | null) => void;
+    };
+    // A clock that is not 0, so a clock still reading this adapter shows.
+    (adapter.audioContext as { currentTime: number }).currentTime = 7;
+    adapter.onPlaybackEnded = (callback) => {
+      if (callback !== null) return;
+      engineSeenOnRelease = engineRef.current;
+      clockSeenOnRelease = getAudioContextTime();
+      throw new Error('release failed');
+    };
+    return adapter as unknown as PlayoutAdapter;
+  };
+
+  it('an unmount does not throw, warns, and leaves no engine reachable', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const onError = vi.fn();
+    const view = render(
+      <TestProvider
+        arrangement={arrangement}
+        sampleRate={SAMPLE_RATE}
+        createAdapter={throwingOnRelease}
+        onError={onError}
+      >
+        <Probe />
+      </TestProvider>
+    );
+    await waitFor(() => expect(isReady).toBe(true));
+    const refs = engineRef;
+
+    expect(() => view.unmount()).not.toThrow();
+
+    expect(refs.current).toBeNull();
+    // Let go of before the disposal ran, not after it.
+    expect(engineSeenOnRelease).toBeNull();
+    // The clock reads adapterRef: 0 once the adapter is let go of.
+    expect(clockSeenOnRelease).toBe(0);
+    // The engine attempts every step: the adapter is disposed all the same.
+    expect(disposeCounts()).toEqual([1]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('release failed'));
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('a rebuild in the same mount builds the next engine, and the provider stays mounted', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = render(<App createAdapter={throwingOnRelease} />);
+    await waitFor(() => expect(isReady).toBe(true));
+    const first = engineRef.current;
+
+    view.rerender(<App createAdapter={createAdapterB} />);
+    await waitFor(() => expect(adapters).toHaveLength(2));
+    await waitFor(() => expect(engineRef.current).not.toBeNull());
+
+    expect(engineRef.current).not.toBe(first);
+    expect(disposeCounts()).toEqual([1, 0]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('release failed'));
+    expect(isReady).toBe(true);
   });
 });
