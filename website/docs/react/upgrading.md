@@ -501,7 +501,7 @@ This affects you only if you render `TimeScale` or `StyledTimeScale` yourself (`
 
 - `widthX`: the width of the whole timescale in pixels.
 - `chunkTicks(chunkIndex)`: the ticks of chunk `chunkIndex`, the pixels `[chunkIndex * 1000, min(widthX, (chunkIndex + 1) * 1000))` (`MAX_CANVAS_WIDTH` of core is 1000), as `RulerTick` (`{ pixel, type }`, `type` a core `TickType`). A tick's height comes from its `type`: `'major'` as high as the timescale, `'minor'` half, `'minorMinor'` a quarter, where `canvasInfo` mapped each pixel to a height. A new function redraws every chunk on screen: keep its identity while the ticks are unchanged.
-- `renderChunkLabels(chunkIndex)`: the label elements of chunk `chunkIndex`, positioned by you (absolutely, in the timescale's coordinates). They are inside the timescale's `aria-hidden` wrapper: make them decorative, never focusable.
+- `renderChunkLabels(chunkIndex)`: the label elements of chunk `chunkIndex`, positioned by you (absolutely, in the timescale's coordinates; what reaches above or below the timescale's height is cut, as it was inside `WaveformFrame`). They are inside the timescale's `aria-hidden` wrapper: make them decorative, never focusable.
 
 **Find:**
 
