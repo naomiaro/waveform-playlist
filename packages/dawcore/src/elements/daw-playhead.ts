@@ -1,5 +1,9 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  DEFAULT_PLAYHEAD_WIDTH,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+} from '@waveform-playlist/core';
 import { customElement } from 'lit/decorators.js';
 
 @customElement('daw-playhead')
@@ -19,7 +23,8 @@ export class DawPlayheadElement extends LitElement {
       position: absolute;
       top: 0;
       bottom: 0;
-      width: 1px;
+      /* Core's default, which React's playhead draws too (#1164). */
+      width: ${unsafeCSS(DEFAULT_PLAYHEAD_WIDTH)}px;
       background: var(--daw-playhead-color, #d08070);
       will-change: transform;
     }

@@ -2,6 +2,7 @@ import { createContext, use } from 'react';
 import {
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
+  DEFAULT_PLAYHEAD_WIDTH,
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_TIMESCALE_HEIGHT,
@@ -26,7 +27,7 @@ export type WaveformViewInfo = {
   barGap: number;
   /** Draw bars with pill-shaped rounded caps (radius barWidth/2). Default: false */
   roundedBars: boolean;
-  /** Width in pixels of the playhead line. Default: barWidth + barGap, at least 1. */
+  /** Width in pixels of the playhead line. Default: 1. */
   progressBarWidth: number;
 };
 
@@ -38,7 +39,7 @@ export const WaveformViewInfoContext = createContext<WaveformViewInfo>({
   barWidth: DEFAULT_BAR_WIDTH,
   barGap: DEFAULT_BAR_GAP,
   roundedBars: false,
-  progressBarWidth: DEFAULT_BAR_WIDTH + DEFAULT_BAR_GAP,
+  progressBarWidth: DEFAULT_PLAYHEAD_WIDTH,
 });
 
 export const useWaveformViewInfo = () => use(WaveformViewInfoContext);

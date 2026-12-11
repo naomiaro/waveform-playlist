@@ -5,6 +5,7 @@ import {
   DEFAULT_BAR_WIDTH,
   DEFAULT_TIMESCALE_HEIGHT,
   DEFAULT_EMPTY_TRACKS_HEIGHT,
+  DEFAULT_PLAYHEAD_WIDTH,
   DEFAULT_WAVE_HEIGHT,
   MAX_PIXELS,
   BAR_GAP_RULE,
@@ -20,7 +21,7 @@ import { numberUnder } from '../htmlNumbers';
 import * as core from '../index';
 
 describe('the defaults both editors draw with', () => {
-  it('are 80, 1, 0, 32, 30 and 200', () => {
+  it('are 80, 1, 0, 32, 30, 200 and a 1 px playhead', () => {
     expect(DEFAULT_WAVE_HEIGHT).toBe(80);
     expect(DEFAULT_BAR_WIDTH).toBe(1);
     expect(DEFAULT_BAR_GAP).toBe(0);
@@ -28,6 +29,8 @@ describe('the defaults both editors draw with', () => {
     expect(DEFAULT_TIMESCALE_HEIGHT).toBe(30);
     expect(DEFAULT_EMPTY_TRACKS_HEIGHT).toBe(200);
     expect(core.DEFAULT_EMPTY_TRACKS_HEIGHT).toBe(200);
+    expect(DEFAULT_PLAYHEAD_WIDTH).toBe(1);
+    expect(core.DEFAULT_PLAYHEAD_WIDTH).toBe(1);
   });
 });
 

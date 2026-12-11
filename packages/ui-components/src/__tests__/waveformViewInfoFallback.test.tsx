@@ -7,6 +7,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import React from 'react';
 import {
+  DEFAULT_PLAYHEAD_WIDTH,
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_TIMESCALE_HEIGHT,
@@ -31,5 +32,16 @@ describe('WaveformViewInfoContext without a provider', () => {
       timeScaleHeight: DEFAULT_TIMESCALE_HEIGHT,
     });
     expect(DEFAULT_SAMPLES_PER_PIXEL).toBe(1024);
+  });
+
+  it('draws the playhead 1 px wide, as <daw-playhead> (#1164)', () => {
+    let seen: WaveformViewInfo | null = null;
+    const Probe: React.FC = () => {
+      seen = useWaveformViewInfo();
+      return null;
+    };
+    render(<Probe />);
+    expect(seen!.progressBarWidth).toBe(DEFAULT_PLAYHEAD_WIDTH);
+    expect(DEFAULT_PLAYHEAD_WIDTH).toBe(1);
   });
 });

@@ -21,6 +21,13 @@ export const DEFAULT_BAR_WIDTH = 1;
 /** Space in pixels between two waveform bars, when none is given. */
 export const DEFAULT_BAR_GAP = 0;
 
+/**
+ * Width in pixels of the playhead line, when none is given: React's
+ * `<WaveformViewOptions progressBarWidth>` default and dawcore's `<daw-playhead>`.
+ * It does not follow the bar width or the gap.
+ */
+export const DEFAULT_PLAYHEAD_WIDTH = 1;
+
 /** Height in pixels of an annotation lane, when none is given. */
 export const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
 
