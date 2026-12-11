@@ -806,7 +806,7 @@ Tests or screenshots that measure the annotation row, the timescale strip of a f
 
 **Packages:** `@waveform-playlist/browser` (`<WaveformViewOptions progressBarWidth>`), `@waveform-playlist/ui-components` (`WaveformViewInfoContext`'s fallback).
 
-Without `progressBarWidth`, the playhead line was as wide as a bar and its gap (`barWidth + barGap`, at least 1): `barWidth={3} barGap={1}` drew a 4 px playhead. It is now 1 px whatever the bars are, as `<daw-playhead>` draws it; both editors read core's `DEFAULT_PLAYHEAD_WIDTH` (#1164). A `progressBarWidth` that cannot be drawn (0, a negative number, `NaN`, `Infinity`, text that is not a number) is replaced by 1 too, with the same warning as before. A width you give is drawn as before. `useWaveformViewInfo().progressBarWidth` with no root above is 1, as it was with the default bars.
+Without `progressBarWidth`, the playhead line was as wide as a bar and its gap (`barWidth + barGap`, at least 1): `barWidth={3} barGap={1}` drew a 4 px playhead. It is now 1 px whatever the bars are, as `<daw-playhead>` draws it; both editors read core's `DEFAULT_PLAYHEAD_WIDTH` (#1164). A `progressBarWidth` that cannot be drawn is replaced by 1 too, with one development warning: 0, a negative number, `NaN` and text that is not a number were replaced by the bar and its gap, and `Infinity`, which was used as given, is now refused like them. A width you give is drawn as before. `useWaveformViewInfo().progressBarWidth` with no root above is 1, as it was with the default bars.
 
 **Find:**
 
