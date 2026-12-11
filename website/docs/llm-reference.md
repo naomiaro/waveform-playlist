@@ -86,10 +86,13 @@ interface WebAudioProviderProps {
   annotationStore?: AnnotationStore;
   /** The three annotation options; the annotations are `annotationStore`'s. */
   annotationList?: AnnotationListProp;
-  /** Once per mount: the first time an engine is attached and no source of the
-   *  arrangement is pending (a failed source counts as settled; an empty
-   *  arrangement is ready when its engine is). Not again after a rebuild, a
-   *  StrictMode remount or an <Activity> reveal. Read when called (QG): a new
+  /** Once per mount for each arrangement played (#1203): when an engine is
+   *  attached to it and it can play (its first ready, arrangement.canPlay: no
+   *  source pending, a failed source counting as settled, and no
+   *  holdFirstReady() open; an empty arrangement is ready when its engine is).
+   *  Again after a change of the arrangement prop to one this mount has not
+   *  announced, and on a mount on an arrangement that was ready already. Not
+   *  again after a rebuild, a StrictMode remount or an <Activity> reveal. Read when called (QG): a new
    *  identity builds nothing. Throws are logged and passed to onError. */
   onReady?: () => void;
   /** Called when the engine or its adapter cannot be built (e.g. a missing optional
@@ -137,9 +140,12 @@ type CreateAdapter = () => PlayoutAdapter | Promise<PlayoutAdapter>; // exported
 // See https://naomiaro.github.io/waveform-playlist/docs/react/upgrading"
 // Before the first ready, play() does nothing and queues nothing (one console.warn per mount
 // in development). Edits, the mixer, seekTo and setSelection work before ready.
+// useIsPlaying().canPlay is false until then; <PlayPauseButton /> is unavailable until then (#1203).
+// It is the arrangement's own canPlay (arrangement.canPlay), which <daw-editor> and a recording read too;
+// arrangement.holdFirstReady() keeps it back while the app fetches more tracks.
 // A source that never settles keeps the playlist from ready (the default loader fails a request with
 // no data for 30 s; a loadSource of your own is limited only by sourceTimeout): show useArrangementSources(arrangement).pendingCount / isLoading while > 0.
-// Window event 'webaudio-provider:ready', once per mount with onReady:
+// Window event 'webaudio-provider:ready', with onReady (once per mount for each arrangement):
 //   detail: { trackCount: number /* every track of the arrangement */, duration: number /* loaded audio, s */ }
 // Not provider props (#689): waveHeight, barWidth, barGap, roundedBars, progressBarWidth.
 // They are props of <WaveformViewOptions> (see "View options" below).
@@ -203,12 +209,22 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider`; each hook reads 
 
 ```typescript
 /**
- * Whether playback is running. Its own context (#768): it changes on play,
- * pause and stop, and a component that needs a ref or a frame callback
+ * Whether playback is running, and whether a play would start. Its own
+ * context (#768): it changes on play, pause and stop, and once more at the
+ * first ready; a component that needs a ref or a frame callback
  * (`usePlaybackRefs`) must not re-render with it.
  */
 interface IsPlayingContextValue {
   isPlaying: boolean;
+  /**
+   * A press of Play would play (#1203). Under `WebAudioProvider`, false until
+   * the first ready (an engine attached and no source pending, the first
+   * time), when a play does nothing, and true from then on, also while a
+   * later engine is being built (a play then waits for it). Under
+   * `MediaElementProvider` always true: an early play waits for the player.
+   * `<PlayPauseButton />` is unavailable (`aria-disabled`) while it is false.
+   */
+  canPlay: boolean;
 }
 ```
 
@@ -2311,6 +2327,7 @@ import {
   createArrangement,
   attachDecodeContext,
   defaultLoadSource,
+  takeRefusal,
 } from '@waveform-playlist/engine';
 import type {
   EngineState,
@@ -2403,6 +2420,9 @@ interface ArrangementSourcesValue {
   pendingCount: number;
   failedCount: number;
   isLoading: boolean; // True while a source is pending
+  canPlay: boolean; // The first ready has happened (#1203): false until the first time an engine is
+  // attached, no source is pending and no holdFirstReady() is held (checked in a microtask after each
+  // change); true from then on, never false again
 }
 
 interface AddTrackOptions {
@@ -2575,6 +2595,9 @@ interface Arrangement {
   // 'failed' is a load that failed (no track changes) or a clip in the CURRENT tracks that could not be made from its audio
   // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
   retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
+  readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
+  holdFirstReady(): () => void; // Keep the first ready back until the returned function is called (tracks on their way:
+  // a project being fetched). Holds add up; a second call of the function does nothing; after the first ready it does nothing
 }
 
 // Wanted sources: every src a LoadingClip names in the current tracks, an undo or redo state or an open transaction's base,
@@ -2625,6 +2648,11 @@ interface EngineState {
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
 // Events: on(event, listener), off(event, listener)
 // isArrangement(value): boolean — exported; true for an arrangement made by createArrangement()
+// takeRefusal(arrangement: Arrangement, trackId: string): Error | null — why a recorded take cannot
+//   start on the track, or null (#812, #1203): before the first ready (arrangement.canPlay), a track
+//   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
+//   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
+//   nameless track "Untitled".
 // Lifecycle: dispose(options?: { keepAdapter?: boolean }) — keepAdapter: stop playback, let go of the
 //   arrangement and onPlaybackEnded, empty the adapter (setTracks([])) and leave it undisposed for a
 //   new engine on another arrangement
@@ -2918,7 +2946,8 @@ interface UseIntegratedRecordingReturn {
   /** Resolves true when the capture pipeline actually started — check before
    *  starting synchronized playback (overdub). Resolves false and sets `error`
    *  ("Cannot start recording: …", naming the track), recording nothing, when no
-   *  track is selected, when the arrangement holds no track of the selected id,
+   *  track is selected, before the playlist's first ready (arrangement.canPlay,
+   *  #1203), when the arrangement holds no track of the selected id,
    *  for a MIDI track, and for a track holding a clip whose audio is not loaded
    *  (still loading, failed, or a clip that cannot be made from it). */
   startRecording: () => Promise<boolean>;
@@ -4021,7 +4050,8 @@ interface PlayPauseButtonProps {
 }
 // One button: a press while playing pauses; otherwise it plays the highlighted selection
 // (looping off), else from the cursor. No aria-pressed: the label names the action.
-// Never unavailable, so it keeps focus and Space/Enter on it toggle playback.
+// Unavailable (aria-disabled) while not playing and useIsPlaying().canPlay is false: under
+// WebAudioProvider, before the first ready (#1203). Under MediaElementProvider never.
 const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 
 // Unavailable buttons have aria-disabled="true", never disabled (#726): they keep focus, ignore

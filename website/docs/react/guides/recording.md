@@ -517,11 +517,12 @@ function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null 
 
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Each message starts with `Cannot start recording: ` and names the track:
+`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Each message starts with `Cannot start recording: ` and names the track (a track with no name is "Untitled"):
 
 | Case                                              | Message                                                                                                                                                    |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No track selected                                 | `Cannot start recording: no track selected. Select or create a track first.`                                                                               |
+| Before the playlist's first ready                 | `Cannot start recording: the playlist is not ready yet. Start the take once it is (…).`                                                                    |
 | The arrangement has no track of the selected id   | `Cannot start recording: the selected track "<id>" is not in the arrangement. Add it with arrangement.addTrack() first.`                                   |
 | A MIDI track                                      | `Cannot start recording: "<name>" is a MIDI track. Select or create an audio track first.`                                                                 |
 | The track holds a clip still loading              | `Cannot start recording: "<name>" holds a clip whose audio is still loading ("<clip id>"). Start the take once it has loaded.`                             |
@@ -633,7 +634,7 @@ This is not a record-arm: it lasts only while a take is recorded, and the app do
 
 Edges to know:
 
-- A take started during the playlist's first load records without playback: `play()` does nothing before the first [ready](/docs/react/guides/loading-audio#ready).
+- A take does not start before the playlist's first [ready](/docs/react/guides/loading-audio#ready): `startRecording()` resolves `false` with `Cannot start recording: the playlist is not ready yet. …`. Read `useIsPlaying().canPlay` to show a record button as unavailable until then.
 - An `<Activity>` hide of the component that calls `useRecordingSession` ends the session (the take's mute is cleared). When that component also calls `useIntegratedRecording`, the hide ends the take as well: it is added to its track, and `isRecording` is `false` when the component is shown again. With `isRecording` from a component that was not hidden, the reveal mutes the track again.
 - Removing the take's track during a take as an undo step: the end of the take still clears its take mute, so undoing the removal after the take brings the track back with its own mute. Undone during the take, the track comes back muted until the take ends.
 - A mute control of your own that toggles from the reported value (`setMuted(!muted)`) during a take sets the track's own mute to false, because `muted` is true for the take: the track stays muted for the take and comes out of it unmuted. Make it unavailable while `isRecording`, as the built-in button is (`aria-disabled`, with `stopUnavailableClicks` from `@waveform-playlist/ui-components` as its `ref`).

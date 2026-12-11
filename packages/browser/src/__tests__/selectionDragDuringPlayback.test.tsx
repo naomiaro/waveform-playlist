@@ -75,7 +75,7 @@ function mount(initial: Scene) {
   const ui = ({ isPlaying, isAutomaticScroll = false }: Scene) => (
     <PlaybackControlsContext value={CONTROLS}>
       <DisplaySettingsContext value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll }}>
-        <IsPlayingContext value={{ isPlaying }}>
+        <IsPlayingContext value={{ isPlaying, canPlay: true }}>
           <Surface />
         </IsPlayingContext>
       </DisplaySettingsContext>

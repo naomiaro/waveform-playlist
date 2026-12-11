@@ -681,6 +681,132 @@ grep -rnE "renderTick|timeColor" src
 </WebAudioProvider>
 ```
 
+## `useIsPlaying()` has `canPlay`, and `<PlayPauseButton />` is unavailable before the first ready
+
+**Packages:** `@waveform-playlist/browser` (`IsPlayingContextValue`, `PlayPauseButton`).
+
+`IsPlayingContextValue` has a new required field, `canPlay`: a press of Play would play (#1203). Under `WebAudioProvider` it is the arrangement's own `canPlay` (the next entry): `false` until the first ready, when `play()` does nothing (as before), and `true` from then on, also for a provider mounted again on an arrangement that was ready; under `MediaElementProvider` it is always `true`. `<PlayPauseButton />` was never unavailable, and a press during the first load did nothing without a sign: it now carries `aria-disabled="true"` until the first ready (it keeps focus, a press does nothing and its click stops at it), as `<daw-play-pause-button>` does before `<daw-editor>`'s `daw-ready`.
+
+**Find:** code that builds the value (a test's mock of `useIsPlaying`, a context value of your own) and uses of the button:
+
+```bash
+grep -rnE 'IsPlayingContextValue|useIsPlaying|PlayPauseButton' src
+```
+
+**Replace with:** add `canPlay` where you build the value:
+
+```tsx
+// Before
+const value: IsPlayingContextValue = { isPlaying: false };
+
+// After
+const value: IsPlayingContextValue = { isPlaying: false, canPlay: true };
+```
+
+A test that clicks Play waits for it to be available (Playwright's `click()` does), or for `useTimeline().isReady`. A button of your own can read `canPlay`: `<button aria-disabled={!canPlay || undefined}>`.
+
+## `onReady` comes once for each arrangement
+
+**Packages:** `@waveform-playlist/browser` (`WebAudioProvider`'s `onReady`, the `webaudio-provider:ready` event, `useTimeline().isReady`).
+
+Ready is now the arrangement's first ready (`arrangement.canPlay`, the next entry), and the provider announces it once per mount for each arrangement it plays (#1203), as `<daw-editor>` fires `daw-ready` once for each. Before, `onReady` and the event came once per mount, and after a change of its `arrangement` prop the provider was ready again as soon as the new engine was attached, whatever was loading. Now:
+
+- a change of `arrangement` to one that has not had its first ready makes the provider not ready (Play does nothing, `isReady` is `false`) until it has, and `onReady` is called then;
+- a change back to an arrangement this mount announced calls nothing;
+- a mount on an arrangement that was ready already is ready, and calls `onReady`, as soon as its engine is attached, also while a source added later is still loading (before, a new mount waited for every source to settle).
+
+**Find:** an `onReady` that runs once-only work, and code that swaps the `arrangement` prop:
+
+```bash
+grep -rnE 'onReady|webaudio-provider:ready|arrangement=\{' src
+```
+
+**Replace with:** guard once-only work yourself, and wait for `isReady` after a swap:
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} onReady={() => startTour()} />;
+
+// After: onReady is called again for each new arrangement
+const toured = useRef(false);
+<WebAudioProvider
+  arrangement={arrangement}
+  onReady={() => {
+    if (toured.current) return;
+    toured.current = true;
+    startTour();
+  }}
+/>;
+```
+
+## The arrangement owns its first ready: `canPlay` and `holdFirstReady()`
+
+**Packages:** `@waveform-playlist/engine` (`Arrangement`, `ArrangementSourcesValue`).
+
+The first ready is now a fact of the arrangement (#1203): `arrangement.canPlay` is `false` until the first time an engine is attached, no source is pending and no hold is open, and `true` from then on, never `false` again. It is announced in the `sources` value, which has the new required field `canPlay` (`useArrangementSources(arrangement).canPlay`). `arrangement.holdFirstReady()` returns a function that releases the hold: an app that creates the arrangement and then fetches its tracks keeps the first ready back with it, where before the provider became ready on the empty arrangement. `useIsPlaying().canPlay`, `<daw-editor>`'s `canPlay` and the recording refusal all read it. The new `takeRefusal(arrangement, trackId)` is the rule a recorded take starts by (the entry after this one).
+
+**Find:** code that builds the sources value or an arrangement of its own (a test's mock), and apps that add their first tracks after an `await`:
+
+```bash
+grep -rnE 'ArrangementSourcesValue|: Arrangement = \{|as (unknown as )?Arrangement\b|implements Arrangement\b|useCreateArrangement' src
+```
+
+**Replace with:** add the new members where you build them, and hold the first ready while tracks are on their way:
+
+```tsx
+// Before
+const sources: ArrangementSourcesValue = {
+  sources: new Map(),
+  pendingCount: 0,
+  failedCount: 0,
+  isLoading: false,
+};
+
+// After
+const sources: ArrangementSourcesValue = {
+  sources: new Map(),
+  pendingCount: 0,
+  failedCount: 0,
+  isLoading: false,
+  canPlay: true,
+};
+
+// An app that fetches its project after creating the arrangement:
+const arrangement = useCreateArrangement();
+useEffect(() => {
+  const release = arrangement.holdFirstReady();
+  fetchProject()
+    .then((tracks) => arrangement.setTracks(tracks))
+    .catch(reportError)
+    .finally(release);
+}, [arrangement]);
+```
+
+## Recording waits for the first ready
+
+**Packages:** `@waveform-playlist/recording` (`useIntegratedRecording`).
+
+`startRecording()` before the playlist's first ready resolves `false` and sets the hook's `error` (`Cannot start recording: the playlist is not ready yet. …`), recording nothing (#1203); before, the take started and recorded without playback (`play()` already did nothing before the first ready). The rule is engine's `takeRefusal`, which `<daw-editor>` uses too. A nameless track is now named "Untitled" in the hook's refusals, where its id was named before.
+
+**Find:** a record button that is available during the first load, and code that matches a refusal by the track's id:
+
+```bash
+grep -rnE 'startRecording|Cannot start recording' src
+```
+
+**Replace with:** show the button as unavailable until the first ready:
+
+```tsx
+// Before
+<button onClick={startRecording}>Record</button>;
+
+// After
+const { canPlay } = useIsPlaying();
+<button aria-disabled={!canPlay || undefined} onClick={canPlay ? startRecording : undefined}>
+  Record
+</button>;
+```
+
 ## A loading clip dims its body only
 
 **Packages:** `@waveform-playlist/ui-components` (`Clip`), `@waveform-playlist/browser`.

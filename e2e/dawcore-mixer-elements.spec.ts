@@ -51,7 +51,9 @@ test.describe('dawcore control elements on the page', { tag: '@webcomponents' },
     await page.waitForFunction(
       (count) => {
         const editor = document.querySelector('daw-editor') as unknown as EditorProbe | null;
+        // Space plays from the first ready on (#1203): canPlay.
         return (
+          (editor as unknown as { canPlay?: boolean } | null)?.canPlay === true &&
           !!editor?.engine &&
           editor.engine.getState().tracks.length === count &&
           (editor.shadowRoot?.querySelectorAll('daw-track-controls').length ?? 0) === count

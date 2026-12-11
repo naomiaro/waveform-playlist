@@ -206,8 +206,11 @@ export interface WebAudioProviderProps {
    */
   annotationList?: AnnotationListProp;
   /**
-   * Called once per mount, the first time an engine is attached and no source
-   * of the arrangement is still pending. Read when it is called: a new
+   * Called once per mount for each arrangement the provider plays, when an
+   * engine is attached to it and it can play (its first ready,
+   * `arrangement.canPlay`, #1203): again after a change of the `arrangement`
+   * prop to one this mount has not announced, and on a mount on an
+   * arrangement that was ready already. Read when it is called: a new
    * function identity builds nothing.
    */
   onReady?: () => void;
@@ -511,7 +514,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });
   const { tracks, duration } = view;
-  const { isReady, refusePlayBeforeFirstReady } = useReadyOnce({
+  const { isReady, canPlay, refusePlayBeforeFirstReady } = useReadyOnce({
     isEngineAttached,
     arrangement,
     onReadyRef,
@@ -1375,9 +1378,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
   // change when it does: a component that reads `sampleRate` must not render
   // on every step of a volume slider.
 
-  // Changes on play, pause and stop only. Not on a seek: the resting cursor
-  // position has its own context (#740).
-  const isPlayingValue: IsPlayingContextValue = useMemo(() => ({ isPlaying }), [isPlaying]);
+  // Changes on play, pause and stop, and at the first ready (`canPlay`). Not
+  // on a seek: the resting cursor position has its own context (#740).
+  const isPlayingValue: IsPlayingContextValue = useMemo(
+    () => ({ isPlaying, canPlay }),
+    [isPlaying, canPlay]
+  );
   const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
     () => ({ phase: playbackPhase }),
     [playbackPhase]

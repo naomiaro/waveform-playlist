@@ -94,6 +94,26 @@ describe('<daw-editor>.loadMidi', () => {
     editor.remove();
   });
 
+  it('holds the first ready of an editor whose first tracks come from it (#1203)', async () => {
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    const ready: Event[] = [];
+    fresh.addEventListener('daw-ready', (e) => ready.push(e));
+    let parse!: (value: unknown) => void;
+    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    document.body.appendChild(fresh);
+    const load = fresh.loadMidi('/midi/first.mid');
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(fresh.canPlay).toBe(false);
+    expect(ready).toHaveLength(0);
+    parse(makeParsedMidi({ tracks: 1 }));
+    await load;
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(fresh.canPlay).toBe(true);
+    expect(ready).toHaveLength(1);
+    fresh.remove();
+  });
+
   it('parses a URL source via parseMidiUrl with the signal', async () => {
     const ctrl = new AbortController();
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));

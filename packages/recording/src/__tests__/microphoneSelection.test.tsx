@@ -3,7 +3,7 @@
 // before any microphone is open.
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createArrangement } from '@waveform-playlist/engine';
+import { attachedArrangement } from './helpers/attachedArrangement';
 import type { ArrangementTrack } from '@waveform-playlist/core';
 import { env, resetRecordingEnv } from './helpers/recordingEnv';
 
@@ -24,7 +24,7 @@ const { useIntegratedRecording } = await import('../hooks/useIntegratedRecording
 const { useMicrophoneAccess } = await import('../hooks/useMicrophoneAccess');
 
 const arrangement = () =>
-  createArrangement({
+  attachedArrangement({
     tracks: [{ id: 't', name: 't', kind: 'audio', clips: [] } as unknown as ArrangementTrack],
   });
 

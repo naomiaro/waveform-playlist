@@ -1074,7 +1074,7 @@ const rowClipBoxes = (page: Page, index: number) =>
 // #812: the arrangement loads each file and the playlist is ready once, when
 // no file is pending. These tests hold requests to act while files load.
 test.describe('Multi-Clip Example — while files are loading', { tag: '@react' }, () => {
-  test('Play pressed while the first files are still loading does nothing, and plays after ready', async ({
+  test('Play is unavailable while the first files are still loading, a press does nothing, and it plays after ready', async ({
     page,
     baseURL,
   }) => {
@@ -1093,18 +1093,25 @@ test.describe('Multi-Clip Example — while files are loading', { tag: '@react' 
     await expect.poll(() => hold.held()).toBeGreaterThan(0);
     await expect(ready(page)).toHaveCount(0);
 
-    // Two presses while loading: nothing plays, nothing is queued.
-    await play.click();
-    await play.click();
+    // #1203: Play is unavailable until the first ready (aria-disabled, focus kept).
+    await expect(play).toHaveAttribute('aria-disabled', 'true');
+    await expect(play).toBeDisabled();
+    // Two clicks while loading stop at the button: nothing plays, nothing is queued.
+    await play.click({ force: true });
+    await play.click({ force: true });
+    // Space with focus on it goes to the shortcut, whose play() is refused.
+    await play.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Space');
     await page.waitForTimeout(1000);
     await expect(stop).toBeDisabled();
-    await expect(play).toBeEnabled();
     await expect(timeDisplay(page)).toHaveText('00:00:00.000');
     // One development warning for the mount, however many presses.
     expect(warnings.filter((text) => text.includes(PLAY_BEFORE_READY_WARNING))).toHaveLength(1);
 
     hold.release();
     await expect(ready(page)).toHaveCount(1, { timeout: 30000 });
+    await expect(play).not.toHaveAttribute('aria-disabled');
     // The early presses did not start playback when the playlist became ready.
     await page.waitForTimeout(500);
     await expect(stop).toBeDisabled();

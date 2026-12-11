@@ -355,7 +355,7 @@ interface AudioClip {
   │   ├── useEngineLifetime.ts          # WebAudioProvider: builds an engine on the arrangement (mount, a new createAdapter, zoomLevels), disposes it, attaches the decode context once per mount; the provider's sample rate
   │   ├── useArrangementView.ts         # WebAudioProvider: what it publishes, derived from the arrangement: loaded tracks, peaks rows with placeholder records, duration, trackStates, canUndo/canRedo
   │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo, redo and setRecordingActive on the arrangement; the take's track (RecordingTrackContext)
-  │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount; Play refused before the first ready
+  │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount for each arrangement; Play refused before the first ready
   │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, the selected annotation and the playing one (two values, one writer each), the three options (state that follows the annotationList prop); AnnotationListProp
   │   ├── useScrollFollow.ts            # the views' scrolling elements (registry, view numbers, their documents), automatic scroll, centrePlayhead()
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps each view anchored on the hovering pointer, else the selection, else the cursor, else the centre; the committed zoom for the loop
@@ -888,7 +888,7 @@ Arrangement changes its tracks, tells the engine (if one is attached; it syncs t
     ↓
 Provider (useSyncExternalStore over arrangement.subscribe / arrangement.sources):
     ├─→ useArrangementView derives tracks, peaksDataArray, duration, trackStates, canUndo/canRedo
-    └─→ useReadyOnce: first engine attached + no source pending → isReady, onReady, 'webaudio-provider:ready' (once per mount)
+    └─→ useReadyOnce: engine attached + arrangement.canPlay → isReady, onReady, 'webaudio-provider:ready' (once per mount for each arrangement)
 
 Provider setter for selection, loop, zoom, master volume or selected track (e.g., setSelection())
     ↓
@@ -901,7 +901,7 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `SelectedRowContext`):
 
-1. **IsPlayingContext** (`useIsPlaying()`) - Changes on play, pause and stop
+1. **IsPlayingContext** (`useIsPlaying()`) - Changes on play, pause and stop, and at the first ready (`canPlay`)
 
 2. **PlaybackRefsContext** (`usePlaybackRefs()`) - `currentTimeRef`, `visualTimeRef` and the frame-callback registry
    - The value never changes, so reading it never causes a re-render
@@ -997,9 +997,11 @@ The providers use **22 separate contexts** (20 served by `WebAudioProvider`, 13 
 **Architecture:**
 
 ```typescript
-// 1. Whether playback is running - changes on play, pause and stop
+// 1. Whether playback is running, and whether a play would start - changes on play, pause and stop, and at the first ready
 export interface IsPlayingContextValue {
   isPlaying: boolean;
+  /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */
+  canPlay: boolean;
 }
 
 // 1b. Refs and functions with a stable identity - the value never changes (both providers)

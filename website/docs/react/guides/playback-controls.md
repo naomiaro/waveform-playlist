@@ -469,7 +469,7 @@ While a text field, slider, checkbox or dropdown has focus, no shortcut fires at
 
 How the control got focus makes no difference. A control you clicked still has focus, so it behaves as it would on any other page: after clicking Mute, `Space` toggles Mute again; after picking a value from a dropdown, `Space` opens the dropdown. `Space` is play/pause when focus is not on a control. Click an empty part of the page, or press `Tab`, to move focus off one.
 
-The built-in buttons keep focus when you click them. `PlayPauseButton` is never unavailable, so after a click `Space` presses it again, which toggles playback. A built-in button that is unavailable for now (Stop while stopped, Zoom In at its limit) has `aria-disabled="true"` instead of `disabled`: it keeps focus and ignores the press, and `Space` and `Enter` on it go to the shortcuts, so after clicking Stop, `Space` plays.
+The built-in buttons keep focus when you click them. `PlayPauseButton` is unavailable only before the first ready under `WebAudioProvider` (`useIsPlaying().canPlay`), so after a click `Space` presses it again, which toggles playback. A built-in button that is unavailable for now (Stop while stopped, Zoom In at its limit) has `aria-disabled="true"` instead of `disabled`: it keeps focus and ignores the press, and `Space` and `Enter` on it go to the shortcuts, so after clicking Stop, `Space` plays.
 
 Elements that are only given a role (`<div role="button">`) are not covered: a shortcut still fires while one has focus.
 

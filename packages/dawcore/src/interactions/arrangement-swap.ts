@@ -24,6 +24,8 @@ export interface ArrangementSwapHost {
   _playArrangement(next: Arrangement | null): void;
   /** Build an engine on the arrangement played now, when connected with an adapter. */
   _buildEngineIfReady(): void;
+  /** Fire `daw-arrangement-change`, once the swap is done. */
+  _announceArrangementChange(): void;
 }
 
 /**
@@ -47,7 +49,8 @@ export function normalizeHandedIn(value: unknown, own: Arrangement): Arrangement
  * take's track would be in neither. Drags are cancelled, playback stops, the
  * engine is let go without its adapter and a new one is built on `next` with
  * the same adapter; effects chains of tracks `next` does not hold are
- * disposed. The editor never disposes or clears an arrangement it was handed.
+ * disposed. Then `daw-arrangement-change` fires. The editor never disposes or
+ * clears an arrangement it was handed.
  */
 export function swapArrangement(host: ArrangementSwapHost, next: Arrangement | null): void {
   if (next === host._handedIn) return;
@@ -68,4 +71,8 @@ export function swapArrangement(host: ArrangementSwapHost, next: Arrangement | n
   const kept = new Set(host._arrangement.getTracks().map((t) => t.id));
   for (const id of before) if (!kept.has(id)) host._disposeTrackChain(id);
   host._buildEngineIfReady();
+  // Last: a listener finds the swap done (the new engine built when it can
+  // be), and `canPlay` that of the new arrangement: false until its first
+  // ready, `daw-ready`, which follows (#1203).
+  host._announceArrangementChange();
 }

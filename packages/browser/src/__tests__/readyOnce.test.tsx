@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 //
-// "Ready" for a provider on an arrangement (#812, QE): `onReady` and the
-// `webaudio-provider:ready` event fire ONCE per mount, the first time an engine
-// is attached and no source is pending; `isReady` then means "an engine is
-// attached", and goes false and true again around each later engine.
+// "Ready" for a provider on an arrangement (#812, QE, #1203): `onReady` and the
+// `webaudio-provider:ready` event fire once per mount for each arrangement
+// played, when an engine is attached to it and it can play (its first ready);
+// `isReady` then means "an engine is attached", and goes false and true again
+// around each later engine.
 import './jsdom-polyfills'; // must be first
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -323,6 +324,72 @@ describe('useReadyOnce', () => {
     expect(isReady).toBe(true);
     expect(onReady).toHaveBeenCalledTimes(1);
     expect(events).toHaveLength(1);
+  });
+
+  /** An arrangement whose first ready happened under another mount, now unmounted. */
+  async function readyElsewhere() {
+    const arrangement = createArrangement({ tracks: [track('B', [clip('b1', 0)])] });
+    const view = render(
+      <Probe arrangement={arrangement} createAdapter={adapterFactory().createAdapter} />
+    );
+    await act(flush);
+    expect(arrangement.canPlay).toBe(true);
+    view.unmount();
+    events = [];
+    return arrangement;
+  }
+
+  it('a mount on an arrangement that was ready announces it once its own engine is attached (#1203)', async () => {
+    const arrangement = await readyElsewhere();
+    const factory = adapterFactory();
+    const held = factory.holdNext();
+    const onReady = vi.fn();
+    render(
+      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} onReady={onReady} />
+    );
+    await act(flush);
+    expect(isReady).toBe(false);
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => {
+      held.open();
+      await flush();
+    });
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(1);
+  });
+
+  it('a change of the arrangement prop announces the new one once its engine is attached, and not one announced already (#1203)', async () => {
+    const first = createArrangement({ tracks: [track('A', [clip('a1', 0)])] });
+    const second = await readyElsewhere();
+    const factory = adapterFactory();
+    const onReady = vi.fn();
+    const view = render(
+      <Probe arrangement={first} createAdapter={factory.createAdapter} onReady={onReady} />
+    );
+    await act(flush);
+    expect(onReady).toHaveBeenCalledTimes(1);
+
+    const held = factory.holdNext();
+    view.rerender(
+      <Probe arrangement={second} createAdapter={factory.createAdapter} onReady={onReady} />
+    );
+    await act(flush);
+    // The engine of `first` does not count for `second`, which can play already.
+    expect(isReady).toBe(false);
+    expect(onReady).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      held.open();
+      await flush();
+    });
+    expect(onReady).toHaveBeenCalledTimes(2);
+
+    view.rerender(
+      <Probe arrangement={first} createAdapter={factory.createAdapter} onReady={onReady} />
+    );
+    await act(flush);
+    expect(isReady).toBe(true);
+    expect(onReady).toHaveBeenCalledTimes(2);
+    expect(events).toHaveLength(2);
   });
 
   it('an empty arrangement is ready when the engine is attached', async () => {

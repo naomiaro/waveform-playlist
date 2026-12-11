@@ -237,7 +237,9 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     expect(
       await page.evaluate(() => document.querySelector('daw-track')!.matches(':state(detached)'))
     ).toBe(true);
-    await page.locator('daw-play-pause-button').first().click();
+    // The inner button: it is aria-disabled until the handed-in arrangement's
+    // first ready, and Playwright waits for it (a click on the host does not).
+    await page.locator('daw-play-pause-button button').first().click();
     await expect
       .poll(() =>
         page.evaluate(
