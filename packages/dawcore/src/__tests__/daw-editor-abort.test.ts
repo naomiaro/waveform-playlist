@@ -224,7 +224,8 @@ describe('editor.tracks lists a waiting track as a copy', () => {
     });
     const [waiting] = ed.tracks;
     waiting.clips[0].start = 5;
-    waiting.clips.push({ ...waiting.clips[0], start: 9 });
+    const { clipId: _id, ...pushed } = waiting.clips[0];
+    waiting.clips.push({ ...pushed, start: 9 });
     expect(ed.tracks[0].clips.map((c: { start: number }) => c.start)).toEqual([1]);
     ed.adapter = makeFakeAdapter().adapter;
     const trackId = await trackPromise;
