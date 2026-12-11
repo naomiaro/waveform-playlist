@@ -1857,9 +1857,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   get tracks(): TrackWithId[] {
     const listed = this._arrangement.getTracks().map((track) => this._listTrack(track));
+    // A waiting track's clips are copies, as `_listTrack`'s are: the stored
+    // descriptor is what the track enters with, so a page's write to the
+    // listed value must not reach it.
     const waiting = this._waitingTrackIds().flatMap((trackId) => {
       const descriptor = this._pendingDescriptor(trackId);
-      return descriptor ? [{ trackId, ...descriptor, ...this._mixOf(trackId) }] : [];
+      if (!descriptor) return [];
+      const clips = descriptor.clips.map((clip) => ({ ...clip }));
+      return [{ trackId, ...descriptor, clips, ...this._mixOf(trackId) }];
     });
     return [...listed, ...waiting];
   }

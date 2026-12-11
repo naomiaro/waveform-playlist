@@ -5,7 +5,7 @@
 // re-renders and row re-renders are each keyed on one of those identities.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import WaveformData from 'waveform-data';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import { clipKind, type AudioClip, type ClipTrack } from '@waveform-playlist/core';
 import { derivePeaks, EMPTY_PEAKS_CACHE } from '../utils/derivePeaks';
 
 const SAMPLE_RATE = 48000;
@@ -45,7 +45,7 @@ function makeClip(id: string, overrides: Partial<AudioClip> = {}): AudioClip {
 
 function makeTrack(id: string, clips: AudioClip[]): ClipTrack {
   return {
-    kind: 'audio',
+    kind: clips[0] ? clipKind(clips[0]) : 'audio',
     id,
     name: id,
     clips,

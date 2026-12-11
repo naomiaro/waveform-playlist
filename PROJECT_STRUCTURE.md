@@ -143,14 +143,14 @@ A clip holds **seconds** and no sample rate, so it means the same on every machi
 
 ```typescript
 interface AudioClip {
-  id: string;
-  audioBuffer?: AudioBuffer;
-  start: number; // Position on the timeline (seconds)
-  startTick?: number; // Position in ticks (authoritative when present)
-  duration: number; // How much of the audio plays (seconds)
-  offset: number; // Where in the audio playing starts (seconds)
-  sourceDuration: number; // Length of the whole source (seconds)
-  // ...
+  readonly id: string;
+  readonly audioBuffer?: AudioBuffer;
+  readonly start: number; // Position on the timeline (seconds)
+  readonly startTick?: number; // Position in ticks (authoritative when present)
+  readonly duration: number; // How much of the audio plays (seconds)
+  readonly offset: number; // Where in the audio playing starts (seconds)
+  readonly sourceDuration: number; // Length of the whole source (seconds)
+  // ... every field readonly: an edit makes a new clip
 }
 ```
 

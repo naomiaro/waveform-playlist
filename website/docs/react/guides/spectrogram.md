@@ -134,7 +134,7 @@ Set `spectrogramConfig` on an individual `<daw-track>` to override the editor-wi
 
 ```javascript
 const track = editor.querySelector('daw-track');
-track.spectrogramConfig = { colorMap: 'magma', minFrequency: 80, maxFrequency: 8000 };
+track.spectrogramConfig = { minFrequency: 80, maxFrequency: 8000 };
 ```
 
 Reset by assigning `null`:
@@ -191,7 +191,7 @@ interface SpectrogramConfig {
 }
 ```
 
-**`colorMap` is NOT inside `SpectrogramConfig`** — it's a separate prop on `<SpectrogramProvider>` (React) or a separate property `editor.spectrogramColorMap` / `track.spectrogramColorMap` (Web Components). Mixing it into `SpectrogramConfig` will fail typecheck.
+**`colorMap` is NOT inside `SpectrogramConfig`** — in React it's the `colorMap` prop of `<SpectrogramProvider>`, and a track's own `spectrogramColorMap` (an `audioTrack()` option) takes its place for that track; in Web Components it's the editor-wide `editor.spectrogramColorMap` (a `<daw-track>` has no colour map of its own). Mixing it into `SpectrogramConfig` will fail typecheck.
 
 ## Color Maps
 
@@ -206,7 +206,9 @@ type ColorMapName = 'viridis' | 'magma' | 'inferno' | 'grayscale' | 'igray' | 'r
 Pass an array of `[r, g, b]` or `[r, g, b, a]` entries (values 0-255) for a custom palette:
 
 ```typescript
-const fire = [
+import type { ColorMapValue } from '@waveform-playlist/core';
+
+const fire: ColorMapValue = [
   [0, 0, 0],         // black (silence)
   [128, 0, 0],       // dark red
   [255, 64, 0],      // orange

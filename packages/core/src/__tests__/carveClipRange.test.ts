@@ -77,7 +77,7 @@ describe('carveClipRange', () => {
     expect(result[0].offset).toBe(0.25 + 0.5); // skips the carved audio
     // The start changed: a carve in seconds cannot recompute ticks, so the
     // stale authoritative startTick must be dropped (the engine gives a new one).
-    expect(result[0].startTick).toBeUndefined();
+    expect('startTick' in result[0]).toBe(false);
     expect(clip.start).toBe(1.5); // original untouched
   });
 

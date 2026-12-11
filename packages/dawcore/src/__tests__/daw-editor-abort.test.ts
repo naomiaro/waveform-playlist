@@ -212,6 +212,28 @@ describe('addClip(trackId, config, { signal }) (D3)', () => {
   });
 });
 
+describe('editor.tracks lists a waiting track as a copy', () => {
+  it('a write to a listed clip does not change what the track enters with', async () => {
+    const ed: Editor = await mountEditor({ before: (e) => stubPeakPipeline(e) }); // no adapter
+    editors.push(ed);
+    const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    const trackPromise = ed.addTrack({
+      name: 'W',
+      kind: 'midi',
+      clips: [{ midiNotes: notes, start: 1, duration: 2 }],
+    });
+    const [waiting] = ed.tracks;
+    waiting.clips[0].start = 5;
+    waiting.clips.push({ ...waiting.clips[0], start: 9 });
+    expect(ed.tracks[0].clips.map((c: { start: number }) => c.start)).toEqual([1]);
+    ed.adapter = makeFakeAdapter().adapter;
+    const trackId = await trackPromise;
+    const arrangement: Arrangement = ed.arrangement;
+    const entered = arrangement.getTracks().find((t) => t.id === trackId);
+    expect(entered?.clips.map((c) => c.start)).toEqual([1]);
+  });
+});
+
 describe('addTrack(config, { signal }) (D4)', () => {
   it('an already aborted signal rejects and queues nothing', async () => {
     const { ed } = await setup();

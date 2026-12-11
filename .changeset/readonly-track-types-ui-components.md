@@ -1,5 +1,5 @@
 ---
-'@waveform-playlist/ui-components': patch
+'@waveform-playlist/ui-components': major
 ---
 
-`PianoRollChannel` and `SmartChannel` take `midiNotes` as a `readonly MidiNoteData[]`, so a clip's notes, now read-only in `@waveform-playlist/core` (#846), can be passed to them.
+`PianoRollChannelProps.midiNotes` and `SmartChannelProps.midiNotes` are `readonly MidiNoteData[]` (#846). Passing a clip's notes, now read-only in `@waveform-playlist/core`, compiles; code that reads the prop from these types and writes to the array (`props.midiNotes.sort(…)`) copies it first.

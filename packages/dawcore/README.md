@@ -1389,7 +1389,7 @@ await expect(editor.locator('.clip-header span', { hasText: /^Piano \((1|2)\)$/ 
 
 For a page written in TypeScript only: nothing changes at run time. The notes the editor hands out are `readonly MidiNoteData[]`, with read-only fields: `<daw-clip>`'s and `<daw-piano-roll>`'s `midiNotes` and the `midiNotes` of a clip in `editor.tracks`. The fields of a `SpectrogramConfig` (`editor.spectrogramConfig`, `<daw-track>`'s `spectrogramConfig`) and the entries of a custom colour map are `readonly` too, and so is every field of the tracks and clips `editor.arrangement.getTracks()` returns (`@waveform-playlist/core`'s `ClipTrack`, `AudioClip`, `LoadingClip`). What the editor takes accepts read-only arrays: `addTrack({ midi: { notes } })`, `updateClip(trackId, clipId, { midiNotes })` and a `midiNotes` set.
 
-**Find:** TypeScript reports each write (`TS2540` `Cannot assign to '…' because it is a read-only property`, `TS2339` `Property 'push' does not exist on type 'readonly MidiNoteData[]'`) and each read-only array given to a mutable type (`TS2322`, `TS4104`).
+**Find:** TypeScript reports each write (`TS2540` `Cannot assign to '…' because it is a read-only property`, `TS2339` `Property 'push' does not exist on type 'readonly MidiNoteData[]'`) and each read-only array passed to a mutable type (`TS2345` for an argument, `TS4104` for an assignment, `TS2322` inside an object).
 
 **Replace with:** a new value, set whole:
 
