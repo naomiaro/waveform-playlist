@@ -154,12 +154,15 @@ export const ScrollViewportProvider = ({ containerRef, children }: ScrollViewpor
   // the seeded width (see ViewportStore); this replaces the store's state with
   // the container's own. Consumers mounted in the same commit read it in
   // useSyncExternalStore's check after mount (a passive effect: they have not
-  // subscribed yet, so the paint before it shows the seeded range, which is
-  // never narrower than the container); update() tells later listeners on the
-  // next animation frame. Without it, the first measurement waits for the
-  // ResizeObserver set up below. The ref is set here only when this provider
-  // wraps the element: React attaches a ref after the layout effects of the
-  // element's children, and before those of its parents.
+  // subscribed yet). A paint before that check draws the seeded range, the
+  // first 2.5 window widths, which covers a scroll area no wider than that; a
+  // wider one (a scaled or zoomed-out ancestor) misses chunks until the check.
+  // update() tells later listeners on the next animation frame. Without this
+  // effect, the first measurement waits for the ResizeObserver set up below.
+  // The ref is set here when the element's ref was attached earlier in the
+  // commit: when this provider wraps the element, or when the element comes
+  // before the provider outside it. React attaches a ref after the layout
+  // effects of the element's children, and before those of its parents.
   useLayoutEffect(() => {
     measure();
   }, [measure]);
