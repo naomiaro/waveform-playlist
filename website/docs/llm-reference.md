@@ -86,10 +86,13 @@ interface WebAudioProviderProps {
   annotationStore?: AnnotationStore;
   /** The three annotation options; the annotations are `annotationStore`'s. */
   annotationList?: AnnotationListProp;
-  /** Once per mount: the first time an engine is attached and no source of the
-   *  arrangement is pending (a failed source counts as settled; an empty
-   *  arrangement is ready when its engine is). Not again after a rebuild, a
-   *  StrictMode remount or an <Activity> reveal. Read when called (QG): a new
+  /** Once per mount for each arrangement played (#1203): when an engine is
+   *  attached to it and it can play (its first ready, arrangement.canPlay: no
+   *  source pending, a failed source counting as settled, and no
+   *  holdFirstReady() open; an empty arrangement is ready when its engine is).
+   *  Again after a change of the arrangement prop to one this mount has not
+   *  announced, and on a mount on an arrangement that was ready already. Not
+   *  again after a rebuild, a StrictMode remount or an <Activity> reveal. Read when called (QG): a new
    *  identity builds nothing. Throws are logged and passed to onError. */
   onReady?: () => void;
   /** Called when the engine or its adapter cannot be built (e.g. a missing optional
@@ -142,7 +145,7 @@ type CreateAdapter = () => PlayoutAdapter | Promise<PlayoutAdapter>; // exported
 // arrangement.holdFirstReady() keeps it back while the app fetches more tracks.
 // A source that never settles keeps the playlist from ready (the default loader fails a request with
 // no data for 30 s; a loadSource of your own is limited only by sourceTimeout): show useArrangementSources(arrangement).pendingCount / isLoading while > 0.
-// Window event 'webaudio-provider:ready', once per mount with onReady:
+// Window event 'webaudio-provider:ready', with onReady (once per mount for each arrangement):
 //   detail: { trackCount: number /* every track of the arrangement */, duration: number /* loaded audio, s */ }
 // Not provider props (#689): waveHeight, barWidth, barGap, roundedBars, progressBarWidth.
 // They are props of <WaveformViewOptions> (see "View options" below).

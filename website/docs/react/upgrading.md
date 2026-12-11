@@ -705,6 +705,40 @@ const value: IsPlayingContextValue = { isPlaying: false, canPlay: true };
 
 A test that clicks Play waits for it to be available (Playwright's `click()` does), or for `useTimeline().isReady`. A button of your own can read `canPlay`: `<button aria-disabled={!canPlay || undefined}>`.
 
+## `onReady` comes once for each arrangement
+
+**Packages:** `@waveform-playlist/browser` (`WebAudioProvider`'s `onReady`, the `webaudio-provider:ready` event, `useTimeline().isReady`).
+
+Ready is now the arrangement's first ready (`arrangement.canPlay`, the next entry), and the provider announces it once per mount for each arrangement it plays (#1203), as `<daw-editor>` fires `daw-ready` once for each. Before, `onReady` and the event came once per mount, and after a change of its `arrangement` prop the provider was ready again as soon as the new engine was attached, whatever was loading. Now:
+
+- a change of `arrangement` to one that has not had its first ready makes the provider not ready (Play does nothing, `isReady` is `false`) until it has, and `onReady` is called then;
+- a change back to an arrangement this mount announced calls nothing;
+- a mount on an arrangement that was ready already is ready, and calls `onReady`, as soon as its engine is attached, also while a source added later is still loading (before, a new mount waited for every source to settle).
+
+**Find:** an `onReady` that runs once-only work, and code that swaps the `arrangement` prop:
+
+```bash
+grep -rnE 'onReady|webaudio-provider:ready|arrangement=\{' src
+```
+
+**Replace with:** guard once-only work yourself, and wait for `isReady` after a swap:
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} onReady={() => startTour()} />;
+
+// After: onReady is called again for each new arrangement
+const toured = useRef(false);
+<WebAudioProvider
+  arrangement={arrangement}
+  onReady={() => {
+    if (toured.current) return;
+    toured.current = true;
+    startTour();
+  }}
+/>;
+```
+
 ## The arrangement owns its first ready: `canPlay` and `holdFirstReady()`
 
 **Packages:** `@waveform-playlist/engine` (`Arrangement`, `ArrangementSourcesValue`).

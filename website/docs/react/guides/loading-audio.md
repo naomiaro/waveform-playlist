@@ -457,7 +457,7 @@ Waveform Playlist supports all formats supported by the Web Audio API:
 
 ## Ready
 
-"Ready" is when the playlist can play. It is **the arrangement's first ready** (`arrangement.canPlay`): the first time an engine is attached, no source of the arrangement is still pending and no `arrangement.holdFirstReady()` hold is open. `onReady` and the `webaudio-provider:ready` window event fire once per mount of the provider, when it is ready; a provider mounted again on an arrangement that was ready is ready as soon as its engine is attached.
+"Ready" is when the playlist can play. It is **the arrangement's first ready** (`arrangement.canPlay`): the first time an engine is attached, no source of the arrangement is still pending and no `arrangement.holdFirstReady()` hold is open. `onReady` and the `webaudio-provider:ready` window event fire once per mount of the provider for each arrangement it plays, when an engine is attached to it and it can play: a provider mounted again on an arrangement that was ready is ready as soon as its engine is attached, and a change of the `arrangement` prop to one not announced yet fires them again at its first ready.
 
 - A source that failed counts as settled: a playlist with a failed file is ready, and the error is in `useArrangementSources`.
 - An empty arrangement is ready as soon as its engine is attached. A file added during the first load extends the wait; one added after the first ready does not bring the playlist back to "not ready".

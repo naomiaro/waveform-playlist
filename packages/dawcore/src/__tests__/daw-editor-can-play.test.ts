@@ -2,7 +2,8 @@
  * Play and recording wait for the first ready (#1203), as under
  * `WebAudioProvider`: `editor.canPlay` is the arrangement's `canPlay`, false
  * until an engine is built, no source is pending and no track is still on
- * its way, the first time; `daw-ready` fires then, once per arrangement; a
+ * its way, the first time; `daw-ready` fires then, once by each editor for
+ * each arrangement it plays; a
  * `play()` or `startRecording()` before it does nothing; and
  * `<daw-play-pause-button>` and `<daw-record-button>` are unavailable until it.
  */
@@ -400,6 +401,80 @@ describe('every way the waiting ends fires daw-ready (#1203 review)', () => {
     await settle(editor as never);
     expect(editor.canPlay).toBe(true);
     expect(readyEvents).toHaveLength(1);
+  });
+});
+
+describe('each editor sends daw-ready once for each arrangement it plays (maintainer, #1203)', () => {
+  /** An arrangement made ready by an editor that is then removed. */
+  async function readyElsewhere(): Promise<Arrangement> {
+    const handed = createArrangement({ tracks: [] });
+    const first = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    first.arrangement = handed;
+    await tick(6);
+    expect(handed.canPlay).toBe(true);
+    first.remove();
+    return handed;
+  }
+
+  it('an editor playing an arrangement another editor made ready sends daw-ready once', async () => {
+    const handed = await readyElsewhere();
+    const ready: Event[] = [];
+    const editor = await mountEditor({
+      before: (e) => {
+        stubPeakPipeline(e);
+        e.addEventListener('daw-ready', (ev) => ready.push(ev));
+      },
+    });
+    expect(ready).toHaveLength(1); // its own arrangement
+    editor.arrangement = handed;
+    await tick(6);
+    expect(ready).toHaveLength(2);
+    editor.arrangement = null;
+    await tick(6);
+    editor.arrangement = handed;
+    await tick(6);
+    expect(ready).toHaveLength(2);
+  });
+
+  it('an editor without an engine sends none when another editor makes the arrangement ready', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const handed = createArrangement({ tracks: [] });
+    const ready: Event[] = [];
+    const waiting = await mountEditor({
+      adapter: null,
+      before: (e) => {
+        stubPeakPipeline(e);
+        e.addEventListener('daw-ready', (ev) => ready.push(ev));
+      },
+    });
+    waiting.arrangement = handed;
+    await tick(6);
+    expect(handed.canPlay).toBe(false);
+    const other = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    other.arrangement = handed;
+    await tick(6);
+    expect(handed.canPlay).toBe(true);
+    expect(ready).toHaveLength(0);
+  });
+
+  it('without an engine it sends none, until an adapter builds one', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const handed = await readyElsewhere();
+    const ready: Event[] = [];
+    const editor = await mountEditor({
+      adapter: null,
+      before: (e) => {
+        stubPeakPipeline(e);
+        e.addEventListener('daw-ready', (ev) => ready.push(ev));
+      },
+    });
+    editor.arrangement = handed;
+    await tick(6);
+    expect(editor.canPlay).toBe(true);
+    expect(ready).toHaveLength(0);
+    editor.adapter = makeFakeAdapter().adapter as never;
+    await tick(6);
+    expect(ready).toHaveLength(1);
   });
 });
 

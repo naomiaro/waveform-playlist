@@ -924,9 +924,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // reconnect); the engine build that can make this one ready takes it
     // again when tracks wait (`_buildEngine`).
     this._releaseWaitingHold();
-    // An arrangement that was ready already (the editor's own, swapped back
-    // in) has had its first ready: no daw-ready for it again (#1203).
-    this._readyAnnounced = arrangement.canPlay;
     const stopSources = arrangement.sources.subscribe(() => {
       this._announceLoading();
       this._announceFirstReady(arrangement);
@@ -1042,8 +1039,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._externalAdapter && this.isConnected && !this._engine) this._buildEngineReporting();
   }
   // --- The first ready (#1203) ---
-  /** `daw-ready` was sent for the arrangement played (or it was ready when swapped in). */
-  private _readyAnnounced = false;
+  /** The arrangements this editor has sent `daw-ready` for (#1203). */
+  private _readyAnnounced = new WeakSet<Arrangement>();
   /** A refused play warned already, for the arrangement played. */
   private _warnedPlayBeforeReady = false;
   /** The hold on the arrangement played while tracks wait to enter it. */
@@ -1062,10 +1059,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   get canPlay(): boolean {
     return this._arrangement.canPlay;
   }
-  /** Send `daw-ready` once per arrangement, when its `canPlay` turns true. */
+  /**
+   * Send `daw-ready` once for each arrangement this editor plays (maintainer,
+   * #1203), as the React provider calls `onReady` once per mount for each:
+   * when an engine is built on it and it can play. Also for an arrangement
+   * that another editor made ready; not again for one this editor announced
+   * (swapped back in, a reconnect).
+   */
   private _announceFirstReady(arrangement: Arrangement): void {
-    if (this._readyAnnounced || arrangement !== this._arrangement || !arrangement.canPlay) return;
-    this._readyAnnounced = true;
+    if (
+      arrangement !== this._arrangement ||
+      this._engine === null ||
+      !arrangement.canPlay ||
+      this._readyAnnounced.has(arrangement)
+    ) {
+      return;
+    }
+    this._readyAnnounced.add(arrangement);
     this.dispatchEvent(new CustomEvent('daw-ready', { bubbles: true, composed: true }));
   }
   /**
@@ -4435,10 +4445,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // the same insert (an innerHTML, an append) connect after it in this
     // task: held until they are counted, so an arrangement still empty now
     // is not ready before its tracks arrive (#1203).
-    const buildHold = this._arrangement.holdFirstReady();
+    const builtOn = this._arrangement;
+    const buildHold = builtOn.holdFirstReady();
     queueMicrotask(() => {
       this._syncWaitingHold();
       buildHold();
+      // An arrangement that can play already (made ready by another editor,
+      // or by an engine of this one before a move) sends no `sources` change.
+      this._announceFirstReady(builtOn);
     });
     // The engine starts with no selection: give it the editor's, or clear
     // one that names no listed track (the editor owns it, 2026-11-29).

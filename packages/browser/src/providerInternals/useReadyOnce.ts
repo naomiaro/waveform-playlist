@@ -8,9 +8,14 @@
  *   arrangement is pending, for the first time; from then on it is "an
  *   engine is attached" (false while a later engine is being built, true
  *   again when it is assigned, whatever is still loading then).
- * - `onReady` and the `webaudio-provider:ready` event fire ONCE per mount, at
- *   that first time: not again after a rebuild, a StrictMode remount or an
- *   `<Activity>` hide and reveal. The event's `trackCount` counts every track
+ * - `onReady` and the `webaudio-provider:ready` event fire once per mount for
+ *   each arrangement the provider plays (maintainer, #1203), when an engine
+ *   is attached to it and it can play: again after a change of the
+ *   `arrangement` prop to one not announced by this mount, and on a mount on
+ *   an arrangement that was ready already; not again after a rebuild, a
+ *   StrictMode remount, an `<Activity>` hide and reveal, or a change back to
+ *   an arrangement this mount announced. `<daw-editor>`'s `daw-ready` follows
+ *   the same rule, per element. The event's `trackCount` counts every track
  *   of the arrangement, its `duration` the loaded audio (A5).
  * - A failed source counts as settled, and is not reported through `onError`
  *   (QB). An `onReady` that throws is the app's own error: it is written to
@@ -73,9 +78,9 @@ export function useReadyOnce(options: UseReadyOnceOptions): ReadyOnce {
   const { isEngineAttached, arrangement, onReadyRef, onErrorRef, trackCount, duration } = options;
   const { canPlay } = useArrangementSources(arrangement);
   const isReady = isEngineAttached && canPlay;
-  // A ref, so that StrictMode's second run of the effect and an <Activity>
-  // reveal do not fire again.
-  const firedRef = useRef(false);
+  // The arrangements announced by this mount. A ref, so that StrictMode's
+  // second run of the effect and an <Activity> reveal do not fire again.
+  const announcedRef = useRef<WeakSet<Arrangement> | null>(null);
   const warnedPlayRef = useRef(false);
 
   // Read at call time, from the arrangement: a descendant that plays from a
@@ -96,12 +101,14 @@ export function useReadyOnce(options: UseReadyOnceOptions): ReadyOnce {
   }, [arrangement]);
 
   useEffect(() => {
-    if (!isReady || firedRef.current) return;
-    firedRef.current = true;
+    if (!isReady) return;
+    const announced = (announcedRef.current ??= new WeakSet());
+    if (announced.has(arrangement)) return;
+    announced.add(arrangement);
     const detail: ReadyEventDetail = { trackCount, duration };
     window.dispatchEvent(new CustomEvent<ReadyEventDetail>(READY_EVENT, { detail }));
     callReadyCallback(onReadyRef.current, onErrorRef.current);
-  }, [isReady, trackCount, duration, onReadyRef, onErrorRef]);
+  }, [isReady, arrangement, trackCount, duration, onReadyRef, onErrorRef]);
 
   return { isReady, canPlay, refusePlayBeforeFirstReady };
 }

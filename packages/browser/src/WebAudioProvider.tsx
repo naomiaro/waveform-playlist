@@ -206,8 +206,11 @@ export interface WebAudioProviderProps {
    */
   annotationList?: AnnotationListProp;
   /**
-   * Called once per mount, the first time an engine is attached and no source
-   * of the arrangement is still pending. Read when it is called: a new
+   * Called once per mount for each arrangement the provider plays, when an
+   * engine is attached to it and it can play (its first ready,
+   * `arrangement.canPlay`, #1203): again after a change of the `arrangement`
+   * prop to one this mount has not announced, and on a mount on an
+   * arrangement that was ready already. Read when it is called: a new
    * function identity builds nothing.
    */
   onReady?: () => void;
