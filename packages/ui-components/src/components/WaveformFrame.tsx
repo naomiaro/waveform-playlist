@@ -155,8 +155,7 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
       // Without a cleanup React calls this again with null on detach.
       if (typeof cleanup !== 'function') return;
       // With one it does not: the frame's own ref is cleared here, so it is
-      // null after a detach either way (a StrictMode remount measures nothing
-      // in between).
+      // null after a detach either way.
       return () => {
         scrollAreaRef.current = null;
         cleanup();
@@ -175,8 +174,11 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
           {trackControlsSlots}
         </ControlsColumn>
       )}
-      <ScrollArea data-scroll-container="true" ref={handleRef}>
-        <ScrollViewportProvider containerRef={scrollAreaRef}>
+      {/* The provider wraps the scroll area, not the other way round: it reads
+          the area's ref in a layout effect, and React attaches a child's ref
+          before its parent's layout effects run. */}
+      <ScrollViewportProvider containerRef={scrollAreaRef}>
+        <ScrollArea data-scroll-container="true" ref={handleRef}>
           <ScrollContainerInner $backgroundColor={backgroundColor} $width={tracksWidth}>
             {timescale && (
               <TimescaleWrapper $width={timescaleWidth} $backgroundColor={timescaleBackgroundColor}>
@@ -196,8 +198,8 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
               )}
             </TracksContainer>
           </ScrollContainerInner>
-        </ScrollViewportProvider>
-      </ScrollArea>
+        </ScrollArea>
+      </ScrollViewportProvider>
     </Wrapper>
   );
 };

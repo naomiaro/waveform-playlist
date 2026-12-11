@@ -117,6 +117,13 @@ const NULL_SNAPSHOT = () => null;
 const SERVER_VISIBLE_RANGE = initialVisibleRange(SERVER_WINDOW_WIDTH);
 
 type ScrollViewportProviderProps = {
+  /**
+   * The element that scrolls. Render the provider around that element, not
+   * inside it: the provider measures it on mount, in a layout effect, and
+   * React has not attached the element's ref yet when the layout effects of
+   * its children run. Inside it, the first measurement waits for the
+   * `ResizeObserver`, one animation frame later.
+   */
   containerRef: React.RefObject<HTMLElement | null>;
   children: ReactNode;
 };
@@ -144,10 +151,20 @@ export const ScrollViewportProvider = ({ containerRef, children }: ScrollViewpor
   }, [measure]);
 
   // Measure the container in the commit of the first render. That render used
-  // the seeded width (see ViewportStore); this replaces it with the
-  // container's own, and when that changes the state, update() tells the
-  // listeners on the next animation frame. Without it, the first measurement
-  // waits for the ResizeObserver set up below.
+  // the seeded width (see ViewportStore); this replaces the store's state with
+  // the container's own. Consumers mounted in the same commit read it in
+  // useSyncExternalStore's check after mount (a passive effect: they have not
+  // subscribed yet). A paint before that check draws the seeded range, the
+  // first 2.5 window widths, which covers a scroll area no wider than that; a
+  // wider one (a scaled or zoomed-out ancestor, a fixed width past the window)
+  // has no chunk drawn past them until the check. update() tells later
+  // listeners on the next animation frame. Without this effect, the first
+  // measurement waits for the ResizeObserver set up below.
+  // The ref is set here when the element's ref is already attached: in an
+  // earlier commit, or earlier in this one, as when this provider wraps the
+  // element. It is not when the element is an ancestor of the provider mounting
+  // in the same commit: React attaches a ref after the layout effects of the
+  // element's children, and before those of its parents.
   useLayoutEffect(() => {
     measure();
   }, [measure]);

@@ -8,6 +8,7 @@
 // `<WaveformViewOptions emptyTracksHeight>` tall, grid or not.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { giveScrollAreasAWidth } from './helpers/scrollAreaWidth';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
@@ -272,6 +273,9 @@ beforeEach(() => {
     ctx as unknown as CanvasRenderingContext2D
   );
 });
+
+// jsdom lays nothing out: the scroll area gets the width the viewport starts from.
+beforeEach(() => giveScrollAreasAWidth());
 
 afterEach(() => {
   cleanup();

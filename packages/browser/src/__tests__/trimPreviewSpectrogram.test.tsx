@@ -11,6 +11,7 @@
 // from the real DragDropProvider and called as dnd-kit calls them.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { giveScrollAreasAWidth } from './helpers/scrollAreaWidth';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React, { startTransition, useState } from 'react';
 import type { ClipTrack, SpectrogramCanvasRegistration } from '@waveform-playlist/core';
@@ -143,6 +144,9 @@ beforeEach(() => {
   (HTMLCanvasElement.prototype as unknown as Prototype).transferControlToOffscreen = () => ({});
   captured.registered = [];
 });
+
+// jsdom lays nothing out: the scroll area gets the width the viewport starts from.
+beforeEach(() => giveScrollAreasAWidth());
 
 afterEach(async () => {
   await act(async () => {

@@ -8,6 +8,7 @@
 // recordingPreviewSubscription.test.tsx mounts the view with it.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { giveScrollAreasAWidth } from './helpers/scrollAreaWidth';
 import { render, act, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
@@ -372,6 +373,8 @@ describe('each option reaches its part (#685)', () => {
   });
 
   it('renderTick draws the tick labels of the timescale', async () => {
+    // jsdom lays nothing out: with no width the viewport has no chunk to draw.
+    giveScrollAreasAWidth();
     await mount({ renderTick: (label) => <i data-custom-tick={label} /> });
     expect(document.querySelectorAll('[data-custom-tick]').length).toBeGreaterThan(0);
   });

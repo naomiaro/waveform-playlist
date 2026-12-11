@@ -5,7 +5,8 @@
 // which was documented as receiving milliseconds but received the minutes part
 // of the label, is removed.
 import './jsdom-polyfills'; // must be first
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { giveScrollAreasAWidth } from './helpers/scrollAreaWidth';
 import { render, act, cleanup, waitFor } from '@testing-library/react';
 import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
@@ -72,6 +73,9 @@ function createFakeAdapter(): PlayoutAdapter {
     dispose() {},
   } as unknown as PlayoutAdapter;
 }
+
+// jsdom lays nothing out: the scroll area gets the width the viewport starts from.
+beforeEach(() => giveScrollAreasAWidth());
 
 afterEach(async () => {
   await act(async () => {
