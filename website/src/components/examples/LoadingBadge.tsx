@@ -69,16 +69,32 @@ interface LoadingBadgeProps {
   children: React.ReactNode;
 }
 
+/** How long the empty status region is on the page before the badge is drawn. */
+const REGION_SETTLE_MS = 100;
+
 /**
  * Render it unconditionally, outside any condition that mounts the editor,
  * so the status region exists before its text does.
+ *
+ * The badge is drawn only once the empty region has been on the page for a
+ * moment: a page that starts loading at its first render would otherwise add
+ * the region with its text already in it, and a status region that arrives
+ * with its text is not announced. A later render of the same frame is not
+ * enough, the browser can hand both changes to the screen reader as one.
  */
 export const LoadingBadge: React.FC<LoadingBadgeProps> = ({
   active,
   placement = 'editor',
   children,
-}) => (
-  <Region role="status" style={PLACEMENTS[placement]}>
-    {active ? <Badge>{children}</Badge> : null}
-  </Region>
-);
+}) => {
+  const [regionMounted, setRegionMounted] = React.useState(false);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setRegionMounted(true), REGION_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <Region role="status" style={PLACEMENTS[placement]}>
+      {regionMounted && active ? <Badge>{children}</Badge> : null}
+    </Region>
+  );
+};

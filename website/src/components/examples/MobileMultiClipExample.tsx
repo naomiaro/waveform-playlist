@@ -109,6 +109,18 @@ const Instructions = styled.div`
     display: inline;
     margin-bottom: 0;
   }
+
+  /* The badge (about 172 px wide) shares the first line with the heading.
+     In a box too narrow for both, the heading moves down a line and the badge
+     sits above it. The line is kept whether or not the badge shows, so
+     nothing moves when the loading ends. */
+  container-type: inline-size;
+
+  @container (max-width: 320px) {
+    > strong {
+      margin-top: 28px;
+    }
+  }
 `;
 
 // Simplified audio files for mobile - fewer tracks (with BBC peaks)
