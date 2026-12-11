@@ -92,10 +92,13 @@ let engineRef: React.RefObject<EditorEngine | null>;
 let isReady: boolean;
 let isPlaying: boolean;
 let play: (startTime?: number) => Promise<void>;
+let getAudioContextTime: () => number;
 let arrangement: Arrangement;
 
 const Probe: React.FC = () => {
-  engineRef = useEngineRefs().playoutRef;
+  const engineRefs = useEngineRefs();
+  engineRef = engineRefs.playoutRef;
+  getAudioContextTime = engineRefs.getAudioContextTime;
   isReady = useTimeline().isReady;
   isPlaying = useIsPlaying().isPlaying;
   play = usePlaybackControls().play;
@@ -352,6 +355,7 @@ describe('an engine whose disposal throws (#1023)', () => {
   beforeEach(() => {
     reset();
     engineSeenOnRelease = undefined;
+    clockSeenOnRelease = undefined;
   });
 
   afterEach(() => {
@@ -359,15 +363,19 @@ describe('an engine whose disposal throws (#1023)', () => {
     vi.restoreAllMocks();
   });
 
-  // What the provider's ref held when the disposal reached the adapter.
+  // What the provider showed when the disposal reached the adapter.
   let engineSeenOnRelease: EditorEngine | null | undefined;
+  let clockSeenOnRelease: number | undefined;
   const throwingOnRelease = () => {
     const adapter = createAdapter() as unknown as FakeAdapter & {
       onPlaybackEnded: (callback: (() => void) | null) => void;
     };
+    // A clock that is not 0, so a clock still reading this adapter shows.
+    (adapter.audioContext as { currentTime: number }).currentTime = 7;
     adapter.onPlaybackEnded = (callback) => {
       if (callback !== null) return;
       engineSeenOnRelease = engineRef.current;
+      clockSeenOnRelease = getAudioContextTime();
       throw new Error('release failed');
     };
     return adapter as unknown as PlayoutAdapter;
@@ -394,6 +402,8 @@ describe('an engine whose disposal throws (#1023)', () => {
     expect(refs.current).toBeNull();
     // Let go of before the disposal ran, not after it.
     expect(engineSeenOnRelease).toBeNull();
+    // The clock reads adapterRef: 0 once the adapter is let go of.
+    expect(clockSeenOnRelease).toBe(0);
     // The engine attempts every step: the adapter is disposed all the same.
     expect(disposeCounts()).toEqual([1]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('release failed'));
