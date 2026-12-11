@@ -80,6 +80,8 @@ export class DawRulerElement extends LitElement {
       /* The line under the ruler, inside its height, as React's TimeScale draws it. */
       border-bottom: 1px solid var(--daw-ruler-color, #c49a6c);
       box-sizing: border-box;
+      /* The canvases start 1 px above the container: cut that row wherever the ruler is placed. */
+      overflow-y: clip;
     }
     /* Anchored to the bottom, as React's TimeScale: the ticks end on the bottom line. */
     canvas {

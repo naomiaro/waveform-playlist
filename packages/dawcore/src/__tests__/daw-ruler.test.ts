@@ -294,6 +294,8 @@ describe('<daw-ruler> labels', () => {
     const canvas = css.match(/canvas \{([^}]*)\}/)?.[1] ?? '';
     expect(canvas).toMatch(/bottom: 0/);
     expect(canvas).not.toMatch(/top:/);
+    // The canvas row above the container is cut where no ancestor clips (<daw-player>).
+    expect(container).toMatch(/overflow-y: clip/);
   });
 
   it('spaces labels by the root font size', async () => {
