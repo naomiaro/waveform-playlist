@@ -222,6 +222,119 @@ describe('<daw-editor> canPlay and daw-ready (#1203)', () => {
   });
 });
 
+describe('every way the waiting ends fires daw-ready (#1203 review)', () => {
+  /** An editor connected with its adapter, a `<daw-track>` appended in the same task. */
+  function editorWithFreshChild(html = '<daw-track name="A"></daw-track>') {
+    const fake = makeFakeAdapter();
+    const readyEvents: Event[] = [];
+    const editor = document.createElement('daw-editor') as unknown as Editor & {
+      _arrangement: { addTrack: (...args: unknown[]) => unknown };
+    };
+    stubPeakPipeline(editor as never);
+    editor.addEventListener('daw-ready', (event) => readyEvents.push(event));
+    editor.adapter = fake.adapter;
+    document.body.appendChild(editor);
+    editor.insertAdjacentHTML('beforeend', html);
+    return { editor, fake, readyEvents };
+  }
+
+  it('an empty <daw-track> entering after the engine makes it ready', async () => {
+    const { editor, readyEvents } = editorWithFreshChild();
+    await tick(4);
+    expect(editor.canPlay).toBe(true);
+    expect(readyEvents).toHaveLength(1);
+  });
+
+  it('a <daw-track> removed before it registers: daw-ready fires', async () => {
+    const { editor, readyEvents } = editorWithFreshChild();
+    await Promise.resolve();
+    expect(editor.canPlay).toBe(false);
+    editor.querySelector('daw-track')!.remove();
+    await tick(6);
+    expect(editor.canPlay).toBe(true);
+    expect(readyEvents).toHaveLength(1);
+  });
+
+  it('an entry the arrangement refuses: daw-ready fires all the same', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, readyEvents } = editorWithFreshChild();
+    editor._arrangement.addTrack = () => {
+      throw new Error('refused');
+    };
+    await tick(6);
+    expect(editor.canPlay).toBe(true);
+    expect(readyEvents).toHaveLength(1);
+  });
+
+  it('an empty track that enters after the last load is the last change', async () => {
+    const { editor, decode, readyEvents } = await loadingEditor();
+    editor.insertAdjacentHTML('beforeend', '<daw-track name="B"></daw-track>');
+    decode.resolve();
+    await tick(10);
+    expect(editor.canPlay).toBe(true);
+    expect(readyEvents).toHaveLength(1);
+  });
+
+  it('a page track registered while a loading handed-in arrangement plays does not hold it back', async () => {
+    const { editor, fake, decode, readyEvents } = await loadingEditor();
+    await loaded(decode, editor);
+    stubFetch({ '/c.wav': 'ok' });
+    const hold = fake.holdDecode('/c.wav');
+    editor.arrangement = createArrangement({
+      tracks: [
+        {
+          ...createTrack({
+            name: 'C',
+            clips: [{ id: 'c1', src: '/c.wav', start: 0, duration: 1, offset: 0 } as never],
+          }),
+          id: 'c-1',
+        },
+      ],
+    });
+    await tick(2);
+    editor.insertAdjacentHTML('beforeend', '<daw-track name="P"></daw-track>');
+    await tick(4);
+    hold.resolve();
+    await settle(editor as never);
+    expect(editor.canPlay).toBe(true);
+    expect(readyEvents).toHaveLength(2);
+  });
+
+  it('a refused play after a swap warns again: one warning per arrangement', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, fake, decode } = await loadingEditor();
+    await editor.play();
+    await loaded(decode, editor);
+    stubFetch({ '/c.wav': 'ok' });
+    fake.holdDecode('/c.wav');
+    editor.arrangement = createArrangement({
+      tracks: [
+        {
+          ...createTrack({
+            name: 'C',
+            clips: [{ id: 'c1', src: '/c.wav', start: 0, duration: 1, offset: 0 } as never],
+          }),
+          id: 'c-1',
+        },
+      ],
+    });
+    await tick(2);
+    await editor.play();
+    expect(playWarnings()).toHaveLength(2);
+  });
+
+  it('a move that lets the adapter go makes canPlay false: play() would report the missing adapter', async () => {
+    const editor = (await mountEditor()) as unknown as Editor;
+    await tick(2);
+    expect(editor.canPlay).toBe(true);
+    editor.remove();
+    document.body.appendChild(editor);
+    await tick(4);
+    expect(editor.adapter ?? null).toBeNull();
+    expect(editor.canPlay).toBe(false);
+  });
+});
+
 describe('daw-arrangement-change (#1203)', () => {
   it('a swap fires it once, after the new engine is built, with canPlay false until the new daw-ready', async () => {
     const { editor, fake, decode, readyEvents } = await loadingEditor();
@@ -335,6 +448,66 @@ describe('<daw-play-pause-button> before the first ready (#1203)', () => {
     inner(button).click();
     await tick(2);
     expect(fake.adapter.play).toHaveBeenCalledTimes(1);
+  });
+
+  /** A duck-typed target with the getters the controller reads, and its button. */
+  async function duckWithButton(target: Record<string, unknown>) {
+    const el = document.createElement('div') as unknown as HTMLElement & Record<string, unknown>;
+    el.id = 'duck';
+    Object.assign(el, { play: vi.fn(), pause: vi.fn(), isPlaying: false }, target);
+    document.body.appendChild(el);
+    const transport = document.createElement('daw-transport');
+    transport.setAttribute('for', 'duck');
+    const button = document.createElement('daw-play-pause-button') as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    transport.appendChild(button);
+    document.body.appendChild(transport);
+    await tick(4);
+    await button.updateComplete;
+    return { el, button, transport };
+  }
+
+  it('a paused take before the first ready can be resumed: the button stays available', async () => {
+    const togglePauseRecording = vi.fn();
+    const { button } = await duckWithButton({
+      canPlay: false,
+      isRecording: true,
+      isRecordingPaused: true,
+      togglePauseRecording,
+    });
+    expect(inner(button).hasAttribute('aria-disabled')).toBe(false);
+    inner(button).click();
+    expect(togglePauseRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('a canPlay that changes with no event is read again at the press', async () => {
+    const { el, button } = await duckWithButton({ canPlay: false });
+    expect(inner(button).getAttribute('aria-disabled')).toBe('true');
+    el.canPlay = true;
+    inner(button).click();
+    expect(el.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('a canPlay that changes with no event is read again when the button renders', async () => {
+    const { el, button } = await duckWithButton({ canPlay: false });
+    el.canPlay = true;
+    button.dispatchEvent(new Event('pointerenter'));
+    await tick(2);
+    await button.updateComplete;
+    expect(inner(button).hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('a button whose target goes away is available, and its press warns of the missing target', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { el, button } = await duckWithButton({ canPlay: false });
+    el.remove();
+    button.dispatchEvent(new Event('pointerenter'));
+    await tick(2);
+    await button.updateComplete;
+    expect(inner(button).hasAttribute('aria-disabled')).toBe(false);
+    inner(button).click();
+    expect(warn.mock.calls.some((args) => String(args[0]).includes('has no target'))).toBe(true);
   });
 
   it('a target without canPlay (a duck-typed one) counts as able to play', async () => {

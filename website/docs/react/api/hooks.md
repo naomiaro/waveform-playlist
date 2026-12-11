@@ -99,7 +99,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 
 | Hook                                              | Returns                                                                                                                     | The component re-renders on                                                                                                                                                             |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`useIsPlaying()`](#useisplaying)                 | `isPlaying`                                                                                                                 | play, pause, stop                                                                                                                                                                       |
+| [`useIsPlaying()`](#useisplaying)                 | `isPlaying`, `canPlay`                                                                                                      | play, pause, stop, the first ready                                                                                                                                                      |
 | [`useCurrentTime()`](#usecurrenttime)             | `currentTime`                                                                                                               | a seek, a pause, a stop, a selection whose start moves                                                                                                                                  |
 | [`useSelection()`](#useselection)                 | `selectionStart`, `selectionEnd`                                                                                            | every pointer move of a selection drag                                                                                                                                                  |
 | [`useActiveAnnotation()`](#useactiveannotation)   | `activeAnnotationId`, `playingAnnotationId`                                                                                 | every annotation boundary during playback; a change of the selected annotation                                                                                                          |
@@ -357,7 +357,7 @@ interface UndoRedoContextValue {
 
 ### useIsPlaying
 
-Whether playback is running. The value changes on play, pause and stop.
+Whether playback is running, and whether a press of Play would play (`canPlay`). The value changes on play, pause and stop, and once at the first ready.
 
 ```typescript
 function useIsPlaying(): IsPlayingContextValue;

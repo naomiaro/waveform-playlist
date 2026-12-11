@@ -31,7 +31,10 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
   }
 
   protected override get _unavailable(): boolean {
-    return super._unavailable || (!this._pausing && !this._transport.state.canPlay);
+    // A take (paused or not) is paused and resumed whatever the playlist's
+    // ready: only a press that would play waits for `canPlay`.
+    const { recording, canPlay } = this._transport.state;
+    return super._unavailable || (!recording && !this._pausing && !canPlay);
   }
 
   render() {

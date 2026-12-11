@@ -78,6 +78,9 @@ export class TransportStateController implements ReactiveController {
 
   hostUpdated(): void {
     this.sync();
+    // `canPlay` can change with no event (an adapter set on the editor): a
+    // render, a pointerenter or a focus of the control reads it again.
+    this.refreshCanPlay();
   }
 
   hostDisconnected(): void {
@@ -91,7 +94,11 @@ export class TransportStateController implements ReactiveController {
     const target = this._resolveTarget() as TransportTarget | null;
     if (target === this._target) return;
     this._detach();
-    if (!target) return;
+    if (!target) {
+      // No target to wait for: a press reaches the control's "no target" warning.
+      if (!this._state.canPlay) this._set({ ...this._state, canPlay: true });
+      return;
+    }
     const swapped = this._lastTarget !== null && target !== this._lastTarget;
     this._target = target;
     this._lastTarget = target;

@@ -901,7 +901,7 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `SelectedRowContext`):
 
-1. **IsPlayingContext** (`useIsPlaying()`) - Changes on play, pause and stop
+1. **IsPlayingContext** (`useIsPlaying()`) - Changes on play, pause and stop, and at the first ready (`canPlay`)
 
 2. **PlaybackRefsContext** (`usePlaybackRefs()`) - `currentTimeRef`, `visualTimeRef` and the frame-callback registry
    - The value never changes, so reading it never causes a re-render
@@ -997,7 +997,7 @@ The providers use **22 separate contexts** (20 served by `WebAudioProvider`, 13 
 **Architecture:**
 
 ```typescript
-// 1. Whether playback is running - changes on play, pause and stop
+// 1. Whether playback is running, and whether a play would start - changes on play, pause and stop, and at the first ready
 export interface IsPlayingContextValue {
   isPlaying: boolean;
   /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */

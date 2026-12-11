@@ -687,7 +687,7 @@ grep -rnE "renderTick|timeColor" src
 
 `IsPlayingContextValue` has a new required field, `canPlay`: a press of Play would play (#1203). Under `WebAudioProvider` it is `false` until the first ready, when `play()` does nothing (as before), and `true` from then on; under `MediaElementProvider` it is always `true`. `<PlayPauseButton />` was never unavailable, and a press during the first load did nothing without a sign: it now carries `aria-disabled="true"` until the first ready (it keeps focus, a press does nothing and its click stops at it), as `<daw-play-pause-button>` does before `<daw-editor>`'s `daw-ready`.
 
-**Find:** code that builds the value (a test's mock of `useIsPlaying`, a context value of your own), and tests that click Play before the playlist is ready:
+**Find:** code that builds the value (a test's mock of `useIsPlaying`, a context value of your own) and uses of the button:
 
 ```bash
 grep -rnE 'IsPlayingContextValue|useIsPlaying|PlayPauseButton' src

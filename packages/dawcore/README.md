@@ -523,7 +523,7 @@ Core orchestrator. Attributes:
 
 An invalid number attribute draws its default or is ignored, with a warning; the attribute keeps the page's text ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `canPlay` (a `play()` would play: `false` until the first ready of the arrangement played, when `daw-ready` fires), `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
+JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `canPlay` (a `play()` would play: `false` until the first ready of the arrangement played, when `daw-ready` fires, and while there is no adapter), `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
 
 Methods:
 
@@ -711,14 +711,26 @@ Changes to `@dawcore/components` a page can observe, each with what to search fo
 
 The changes since 0.0.39 that are published under `@next`.
 
-### `play()` waits for the first ready: `canPlay` and `daw-ready` on `<daw-editor>`
+### Install `@waveform-playlist/engine` 15
 
-`<daw-editor>` has a first ready, as the React `WebAudioProvider` has: the first time an engine is built and no source of the arrangement played is pending (tracks its children or `addTrack()` add in the task that connected it are waited for). It fires `daw-ready` then, once per arrangement, and the new read-only `canPlay` becomes `true`. A swap of `editor.arrangement` fires the new `daw-arrangement-change` once it is done, and the arrangement swapped in has its own first ready: `canPlay` is `false` until its `daw-ready`. Before it, `play()` does nothing and queues nothing, also from Space and from an annotation's play: before, it played whatever had loaded. A development build warns once per arrangement (`[dawcore] play() was called before the editor was ready and did nothing`). Without an adapter, `play()` still fires `daw-error` with the missing-adapter error. `<daw-play-pause-button>` is unavailable (`aria-disabled="true"`, `:state(unavailable)`) until it, becomes available at `daw-ready`, and follows a swap through `daw-arrangement-change`. Both editors read one rule, engine's `canPlayArrangement`.
+`@dawcore/components` now imports `canPlayArrangement` from `@waveform-playlist/engine`, which engine 14 does not have: its peer range is `>=15.0.0-next.10 <16.0.0-0`, and engine 14 is outside it.
+
+**Find:**
+
+```bash
+grep -n '"@waveform-playlist/engine"' package.json
+```
+
+**Replace with:** `npm install @waveform-playlist/engine@next`, then check that the version installed is `15.0.0-next.10` or later.
+
+### `play()` does nothing before the first ready: `canPlay` and `daw-ready` on `<daw-editor>`
+
+`<daw-editor>` has a first ready, as the React `WebAudioProvider` has: the first time an engine is built and no source of the arrangement played is pending (tracks its children or `addTrack()` add in the task that connected it are waited for). It fires `daw-ready` then, at the first ready of each arrangement it plays, and the new read-only `canPlay` becomes `true`. A swap of `editor.arrangement` fires the new `daw-arrangement-change` once it is done, and the arrangement swapped in has its own first ready: `canPlay` is `false` while it loads, until its `daw-ready` (already `true` when it has nothing to load, with `daw-ready` right after). Before the first ready, `play()` does nothing and queues nothing, also from Space, `togglePlayPause()` and an annotation's play: before, it played whatever had loaded. A development build warns once per arrangement (`[dawcore] play() was called before the editor was ready and did nothing`). Without an adapter, `play()` still fires `daw-error` with the missing-adapter error. `<daw-play-pause-button>` is unavailable (`aria-disabled="true"`, `:state(unavailable)`) until it, becomes available at `daw-ready`, and follows a swap through `daw-arrangement-change`. Both editors read one rule, engine's `canPlayArrangement`.
 
 **Find:** a `play()` made while tracks load (at page load, or right after adding tracks to a new editor), and tests that click Play before the audio has loaded:
 
 ```bash
-grep -rnE "\.play\(|daw-play-pause-button" --exclude-dir=node_modules .
+grep -rnE "\.play\(|togglePlayPause\(|daw-play-pause-button" --exclude-dir=node_modules .
 ```
 
 **Replace with:** wait for the ready before playing:
@@ -732,7 +744,7 @@ if (editor.canPlay) editor.play();
 else editor.addEventListener('daw-ready', () => editor.play(), { once: true });
 ```
 
-A test that clicks `<daw-play-pause-button>` waits for it to be available (Playwright's `click()` does).
+A Playwright test that clicks the inner button (`daw-play-pause-button button`, or `getByRole('button', { name: 'Play' })`) waits for it to be available; a click on the host element does not.
 
 ### Install `@waveform-playlist/core` 14
 

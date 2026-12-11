@@ -935,10 +935,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // back is the engine's selection again (an entry meanwhile gave it null).
       if (info.type === 'set') this._handSelectionToEngine();
       this._watchDrags();
-      // After the arrangement's own sources pass: it tells subscribers first
-      // and publishes the sources value last, so a track that came in with a
-      // clip to load is not counted yet here.
-      queueMicrotask(() => this._checkFirstReady());
+      // No ready check here: the arrangement tells subscribers before it
+      // publishes the sources value (`finishPass` is last in `_emit`), so
+      // `pendingCount` is not current yet. The sources subscriber above
+      // checks once it is (#1203).
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
       this._refreshLinkStates();
@@ -1048,12 +1048,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Read-only: a `play()` would play (#1203). False until the first ready of
    * the arrangement played (an engine built and no source pending, the
    * first time), when `play()` does nothing; true from then on, also while a
-   * later engine is built and while a later source loads. A new arrangement
-   * (`editor.arrangement`) starts false again. `<daw-play-pause-button>` is
+   * later engine is built and while a later source loads; false while the
+   * editor has no adapter. Each arrangement swapped in (`editor.arrangement`)
+   * has its own first ready. `<daw-play-pause-button>` is
    * unavailable while it is false. The rule is engine's `canPlayArrangement`,
    * which the React provider reads too.
    */
   get canPlay(): boolean {
+    // No adapter (none set yet, or let go by a move of the editor): play()
+    // reports the missing adapter, so it would not play.
+    if (!this._externalAdapter) return false;
     return canPlayArrangement({
       hasBeenReady: this._hasBeenReady,
       engineAttached: this._engine !== null,
@@ -1079,7 +1083,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     return this._entryQueue.length + unregistered;
   }
-  /** Send `daw-ready` once per arrangement, at its first ready. */
+  /**
+   * Check for the first ready in a microtask: after the entry flush, and
+   * after the children connected in the same task have been counted.
+   */
+  private _scheduleReadyCheck(): void {
+    if (this._hasBeenReady) return;
+    queueMicrotask(() => this._checkFirstReady());
+  }
+  /** Send `daw-ready` at the first ready of each arrangement played. */
   private _checkFirstReady(): void {
     if (this._hasBeenReady || !this.canPlay) return;
     this._hasBeenReady = true;
@@ -2858,6 +2870,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * editor keeps by id stays with the track that is still there.
    */
   private _onTrackRemoved(trackId: string, fromPlayed = false, asEdit = false) {
+    // A track that was still waiting (queued, or a child not registered yet)
+    // no longer holds the first ready back, and its removal may change
+    // nothing the arrangement announces (#1203).
+    this._scheduleReadyCheck();
     // Captured before the cleanup below — gates the outbound event so it only
     // fires for a track that was actually registered.
     const existed =
@@ -3767,6 +3783,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   _flushTrackEntries(): void {
     if (this._entryQueue.length === 0) return;
+    // After the flush: an entry the arrangement refuses leaves the queue with
+    // no arrangement change to say so (#1203).
+    this._scheduleReadyCheck();
     // Without an engine the queue waits, silently (maintainer, #917; play()
     // without an adapter warns and fires daw-error with the no-adapter error).
     if (!this._engine) return;
@@ -4387,9 +4406,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._flushTrackEntries();
     // In a microtask: an editor connects before its children, and the
     // `<daw-track>` children of the same insert (an innerHTML, an append)
-    // connect after it in this task. They are queued by then, so an
+    // connect after it in this task. They are counted by then, so an
     // arrangement still empty now is not ready before its tracks arrive.
-    queueMicrotask(() => this._checkFirstReady());
+    this._scheduleReadyCheck();
     // The engine starts with no selection: give it the editor's, or clear
     // one that names no listed track (the editor owns it, 2026-11-29).
     this._clearSelectionIfUnlisted();
