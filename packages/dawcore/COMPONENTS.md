@@ -388,13 +388,13 @@ In forced colours the line is the system selection colour (`Highlight`), solid, 
 
 ### `<daw-ruler>`
 
-The ruler above the timeline, in two modes (`scaleMode`): the time ruler, with labels `m:ss` below an hour and `h:mm:ss` from an hour (decimals when its minor step has a fraction of a second, `0:02.5`), and the beats ruler, with bar numbers and `bar.beat` labels from 48 px a beat. The ticks adapt to the zoom (time steps from 5 µs to days; beat subdivisions down to 1/32 of a beat, groups of bars when zoomed out). Labels sit on major ticks and, where they fit, on minor ones, thinned so they never overlap; their spacing follows the label font (0.7rem at the page's root font size, followed when only the text size changes). Major ticks are as high as the ruler, minor ticks a quarter, the finest an eighth. The drawing and the labels are `aria-hidden`.
+The ruler above the timeline, in two modes (`scaleMode`): the time ruler, with labels `m:ss` below an hour and `h:mm:ss` from an hour (decimals when its minor step has a fraction of a second, `0:02.5`), and the beats ruler, with bar numbers and `bar.beat` labels from 48 px a beat. The ticks adapt to the zoom (time steps from 5 µs to days; beat subdivisions down to 1/32 of a beat, groups of bars when zoomed out). Labels sit on major ticks and, where they fit, on minor ones, thinned so they never overlap; their spacing follows the label font (0.7rem at the page's root font size, followed when only the text size changes). Major ticks are as high as the ruler, minor ticks a quarter, the finest an eighth; a 1 px line in the ruler colour runs along its bottom edge, inside its height. The drawing and the labels are `aria-hidden`.
 
 Only the visible range is computed and drawn: it renders a 1000px canvas, and its ticks, for each chunk in `visibleStart`–`visibleEnd`. A range that is not a finite number draws nothing.
 
 Properties (set by `<daw-editor>`): `samplesPerPixel`, `sampleRate`, `duration`, `rulerHeight`, `scaleMode` (`'temporal'` or `'beats'`), `ticksPerPixel`, `meterEntries` (an empty list means 4/4 from tick 0), `ppqn`, `totalWidth`, `visibleStart`, `visibleEnd` (default: core's `initialVisibleRange()`, the first 2.5 window widths).
 
-CSS custom properties: `--daw-ruler-color` (ticks and labels), `--daw-ruler-background`, `--daw-ruler-minor-tick-color` (minor and finest ticks; default `--daw-ruler-color` at 60 % opacity), `--daw-ruler-minor-label-color` (minor labels; default `--daw-ruler-color` at 75 %). In forced colours the ticks are drawn in the system text colour (`CanvasText`) and these properties are not read; the browser forces the labels' colour and the background.
+CSS custom properties: `--daw-ruler-color` (ticks, labels and the bottom line), `--daw-ruler-background`, `--daw-ruler-minor-tick-color` (minor and finest ticks; default `--daw-ruler-color` at 60 % opacity), `--daw-ruler-minor-label-color` (minor labels; default `--daw-ruler-color` at 75 %). In forced colours the ticks are drawn in the system text colour (`CanvasText`) and these properties are not read; the browser forces the labels' colour and the background.
 
 ### `<daw-grid>`
 

@@ -77,6 +77,9 @@ export class DawRulerElement extends LitElement {
     }
     .container {
       position: relative;
+      /* The line under the ruler, inside its height, as React's TimeScale draws it. */
+      border-bottom: 1px solid var(--daw-ruler-color, #c49a6c);
+      box-sizing: border-box;
     }
     canvas {
       position: absolute;

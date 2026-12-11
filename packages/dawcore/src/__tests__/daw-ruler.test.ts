@@ -282,6 +282,16 @@ describe('<daw-ruler> labels', () => {
     );
   });
 
+  it('draws a line along its bottom edge in the ruler colour, inside its height', () => {
+    const DawRuler = customElements.get('daw-ruler') as unknown as {
+      styles: { cssText: string };
+    };
+    const css = DawRuler.styles.cssText.replace(/\s+/g, ' ');
+    const container = css.match(/\.container \{([^}]*)\}/)?.[1] ?? '';
+    expect(container).toMatch(/border-bottom: 1px solid var\(--daw-ruler-color, #c49a6c\)/);
+    expect(container).toMatch(/box-sizing: border-box/);
+  });
+
   it('spaces labels by the root font size', async () => {
     mockCanvasContext();
     const texts = (el: DawRulerElement) => labelSpans(el).map((s) => s.textContent);
