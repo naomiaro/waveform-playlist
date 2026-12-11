@@ -31,6 +31,7 @@ import {
   useSelection,
 } from '../contexts/providerContexts';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
+import { PlayPauseButton } from '../components/PlaybackControls';
 import {
   adapterFactory,
   renderWithArrangement,
@@ -50,6 +51,7 @@ interface Probe {
   timeline: ReturnType<typeof useTimeline>;
   mixer: ReturnType<typeof useMixer>;
   isPlaying: boolean;
+  canPlay: boolean;
   currentTime: number;
   selection: ReturnType<typeof useSelection>;
   activeAnnotationId: string | null;
@@ -65,6 +67,7 @@ const ProbeChild: React.FC = () => {
     timeline: useTimeline(),
     mixer: useMixer(),
     isPlaying: useIsPlaying().isPlaying,
+    canPlay: useIsPlaying().canPlay,
     currentTime: useCurrentTime().currentTime,
     selection: useSelection(),
     activeAnnotationId: useActiveAnnotation().activeAnnotationId,
@@ -274,6 +277,8 @@ describe('Play before the first ready (#812)', () => {
     act(() => view.update({ createAdapter: adapterB }));
     expect(view.adapters[0].disposed).toBe(true);
     expect(probe.timeline.isReady).toBe(false);
+    // A play would start (it waits for the engine): Play stays available.
+    expect(probe.canPlay).toBe(true);
 
     await act(async () => {
       await probe.controls.play(1);
@@ -459,5 +464,61 @@ describe('Play before the first ready (#812)', () => {
     });
     expect(factory.latest().count('play')).toBe(1);
     expect(probe.isPlaying).toBe(true);
+  });
+});
+
+describe('canPlay and the Play button before the first ready (#1203)', () => {
+  it('canPlay is false until the first ready, and true from then on', async () => {
+    const { loads, view } = withPendingSource();
+    await attachedWhilePending(view.adapters);
+    expect(probe.canPlay).toBe(false);
+    await act(async () => {
+      loads.calls[0].resolve(fakeBuffer(2));
+      await flush();
+    });
+    await ready();
+    expect(probe.canPlay).toBe(true);
+  });
+
+  it('<PlayPauseButton /> is unavailable before the first ready: aria-disabled, the press does nothing and its click stops', async () => {
+    const loads = fakeLoads();
+    const view = renderWithArrangement(
+      [track('A', [clip('a1', 0, 4)]), track('B', [loading('LB', { duration: 2 })])],
+      {
+        children: (
+          <>
+            {CHILDREN}
+            <PlayPauseButton />
+          </>
+        ),
+        loadSource: loads.loadSource,
+      }
+    );
+    await attachedWhilePending(view.adapters);
+    const button = view.getByRole('button', { name: 'Play' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('disabled')).toBe(false);
+
+    const bubbled = vi.fn();
+    view.container.addEventListener('click', bubbled);
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    await settle();
+    expect(bubbled).not.toHaveBeenCalled();
+    expect(view.factory.latest().count('play')).toBe(0);
+    // The press did not reach play(): nothing was refused there.
+    expect(playBeforeReadyWarnings()).toHaveLength(0);
+
+    await act(async () => {
+      loads.calls[0].resolve(fakeBuffer(2));
+      await flush();
+    });
+    await ready();
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    await waitFor(() => expect(view.factory.latest().count('play')).toBe(1));
   });
 });

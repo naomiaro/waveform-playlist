@@ -88,7 +88,7 @@ import type { WaveformSegment } from './daw-waveform';
 import './daw-playhead';
 import './daw-waveform';
 import './daw-ruler';
-import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
+import { canPlayArrangement, createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import type {
   Arrangement,
   ArrangementRemovedClip,
@@ -922,6 +922,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._unfollow();
     const stopSources = arrangement.sources.subscribe(() => {
       this._announceLoading();
+      this._checkFirstReady();
       this.requestUpdate();
     });
     let tracksVersion = arrangement.tracksVersion;
@@ -934,6 +935,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // back is the engine's selection again (an entry meanwhile gave it null).
       if (info.type === 'set') this._handSelectionToEngine();
       this._watchDrags();
+      // After the arrangement's own sources pass: it tells subscribers first
+      // and publishes the sources value last, so a track that came in with a
+      // clip to load is not counted yet here.
+      queueMicrotask(() => this._checkFirstReady());
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
       this._refreshLinkStates();
@@ -1005,6 +1010,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       abortError('the arrangement was swapped out (editor.arrangement) before it finished')
     );
     this._handedIn = next;
+    // The arrangement now played has its own first ready (#1203).
+    this._hasBeenReady = false;
+    this._warnedPlayBeforeReady = false;
     // The selection names no track the arrangement now played lacks.
     this._clearSelectionIfUnlisted();
     // The track controls follow the arrangement now played.
@@ -1024,6 +1032,39 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** @internal */
   _buildEngineIfReady(): void {
     if (this._externalAdapter && this.isConnected && !this._engine) this._buildEngineReporting();
+  }
+  // --- The first ready (#1203) ---
+  /** The first ready of the arrangement played has happened (`daw-ready` was sent). */
+  private _hasBeenReady = false;
+  /** A refused play warned already, for the arrangement played. */
+  private _warnedPlayBeforeReady = false;
+  /**
+   * Read-only: a `play()` would play (#1203). False until the first ready of
+   * the arrangement played (an engine built and no source pending, the
+   * first time), when `play()` does nothing; true from then on, also while a
+   * later engine is built and while a later source loads. A new arrangement
+   * (`editor.arrangement`) starts false again. `<daw-play-pause-button>` is
+   * unavailable while it is false. The rule is engine's `canPlayArrangement`,
+   * which the React provider reads too.
+   */
+  get canPlay(): boolean {
+    return canPlayArrangement({
+      hasBeenReady: this._hasBeenReady,
+      engineAttached: this._engine !== null,
+      pendingSources:
+        this._arrangement.sources.getSnapshot().pendingCount + this._entriesWaitingForEngine(),
+    });
+  }
+  /** Queued tracks that enter the arrangement played at the next flush (page tracks wait while a handed-in one plays). */
+  private _entriesWaitingForEngine(): number {
+    if (!this._handedIn) return this._entryQueue.length;
+    return this._entryQueue.filter((id) => !this._trackElements.has(id)).length;
+  }
+  /** Send `daw-ready` once per arrangement, at its first ready. */
+  private _checkFirstReady(): void {
+    if (this._hasBeenReady || !this.canPlay) return;
+    this._hasBeenReady = true;
+    this.dispatchEvent(new CustomEvent('daw-ready', { bubbles: true, composed: true }));
   }
   /**
    * Ids of tracks registered (a `<daw-track>` connected, a file dropped) and
@@ -4325,6 +4366,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       for (const clip of track.clips) this._maybeRegisterSpectrogramClipAudio(track.id, clip);
     }
     this._flushTrackEntries();
+    // In a microtask: an editor connects before its children, and the
+    // `<daw-track>` children of the same insert (an innerHTML, an append)
+    // connect after it in this task. They are queued by then, so an
+    // arrangement still empty now is not ready before its tracks arrive.
+    queueMicrotask(() => this._checkFirstReady());
     // The engine starts with no selection: give it the editor's, or clear
     // one that names no listed track (the editor owns it, 2026-11-29).
     this._clearSelectionIfUnlisted();
@@ -5141,8 +5187,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Start playback, optionally seeking to `startTime` first. When `endTime`
    * is provided, playback stops at that time (selection/annotation playback).
+   * Before the first ready (`canPlay` false) it does nothing and queues
+   * nothing (#1203); wait for `daw-ready`.
    */
   async play(startTime?: number, endTime?: number) {
+    // Before the first ready a play does nothing and queues nothing, as in
+    // the React provider (#1203; `canPlay`). Without an adapter it goes on to
+    // the no-adapter error below.
+    if (this._externalAdapter && !this.canPlay) {
+      if (!this._warnedPlayBeforeReady) {
+        try {
+          if (process.env.NODE_ENV !== 'production') {
+            this._warnedPlayBeforeReady = true;
+            console.warn(
+              '[dawcore] play() was called before the editor was ready and did nothing: ' +
+                'playback starts once the editor is ready. Wait for `canPlay` or the ' +
+                '`daw-ready` event before calling play().'
+            );
+          }
+        } catch {
+          // No `process` (no bundler): a production page.
+        }
+      }
+      return;
+    }
     try {
       const engine = await this._ensureEngine();
       // Always init — resumes AudioContext if suspended (requires user gesture).

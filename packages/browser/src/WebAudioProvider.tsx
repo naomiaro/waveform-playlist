@@ -511,7 +511,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });
   const { tracks, duration } = view;
-  const { isReady, refusePlayBeforeFirstReady } = useReadyOnce({
+  const { isReady, canPlay, refusePlayBeforeFirstReady } = useReadyOnce({
     isEngineAttached,
     arrangement,
     onReadyRef,
@@ -1375,9 +1375,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
   // change when it does: a component that reads `sampleRate` must not render
   // on every step of a volume slider.
 
-  // Changes on play, pause and stop only. Not on a seek: the resting cursor
-  // position has its own context (#740).
-  const isPlayingValue: IsPlayingContextValue = useMemo(() => ({ isPlaying }), [isPlaying]);
+  // Changes on play, pause and stop, and at the first ready (`canPlay`). Not
+  // on a seek: the resting cursor position has its own context (#740).
+  const isPlayingValue: IsPlayingContextValue = useMemo(
+    () => ({ isPlaying, canPlay }),
+    [isPlaying, canPlay]
+  );
   const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
     () => ({ phase: playbackPhase }),
     [playbackPhase]

@@ -15,6 +15,10 @@
  * - A failed source counts as settled, and is not reported through `onError`
  *   (QB). An `onReady` that throws is the app's own error: it is written to
  *   the console and given to `onError`.
+ * - `canPlay` is true from that first time on, also through a later engine
+ *   build (a play then waits for the engine): the built-in Play button is
+ *   unavailable until it (#1203). The rule is engine's `canPlayArrangement`,
+ *   which `<daw-editor>` reads too.
  * - Play does nothing before that first time (maintainer, 2026-11-15):
  *   `refusePlayBeforeFirstReady()` says so to `play()` at call time, and
  *   writes one console warning per mount in a development build (none in a
@@ -22,7 +26,7 @@
  *   during the first load never starts by itself.
  */
 import { useCallback, useEffect, useInsertionEffect, useRef, useState } from 'react';
-import type { Arrangement } from '@waveform-playlist/engine';
+import { canPlayArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { useArrangementSources } from '../hooks/useArrangementSources';
 import { callReadyCallback } from './callReadyCallback';
 
@@ -54,6 +58,8 @@ export interface UseReadyOnceOptions {
 
 export interface ReadyOnce {
   isReady: boolean;
+  /** From the first ready of this mount on: a press of Play would play. */
+  canPlay: boolean;
   /**
    * True when the first ready of this mount has not happened yet, so a play
    * must do nothing; warns the first time per mount, in development builds
@@ -69,7 +75,12 @@ export function useReadyOnce(options: UseReadyOnceOptions): ReadyOnce {
   // effect and an <Activity> reveal do not fire again.
   const [hasBeenReady, setHasBeenReady] = useState(false);
   const firedRef = useRef(false);
-  const isReady = isEngineAttached && (hasBeenReady || pendingCount === 0);
+  const canPlay = canPlayArrangement({
+    hasBeenReady,
+    engineAttached: isEngineAttached,
+    pendingSources: pendingCount,
+  });
+  const isReady = isEngineAttached && canPlay;
   // "The first ready has happened", for play() at call time. Written where
   // React commits, so a discarded render cannot leave it true, and never
   // back to false. In an insertion effect: those run in the commit's mutation
@@ -107,5 +118,5 @@ export function useReadyOnce(options: UseReadyOnceOptions): ReadyOnce {
     callReadyCallback(onReadyRef.current, onErrorRef.current);
   }, [isReady, trackCount, duration, onReadyRef, onErrorRef]);
 
-  return { isReady, refusePlayBeforeFirstReady };
+  return { isReady, canPlay, refusePlayBeforeFirstReady };
 }

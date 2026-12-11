@@ -9,6 +9,12 @@ export interface TransportState {
   recording: boolean;
   /** The take is paused (`daw-recording-pause` until resume, complete or error). */
   recordingPaused: boolean;
+  /**
+   * A play would start: the target's `canPlay` (#1203), true again at its
+   * `daw-ready`; a target without `canPlay` (`<daw-player>`, a duck-typed
+   * one) counts as able to play.
+   */
+  canPlay: boolean;
 }
 
 interface TransportTarget extends HTMLElement {
@@ -16,6 +22,12 @@ interface TransportTarget extends HTMLElement {
   isPaused?: boolean;
   isRecording?: boolean;
   isRecordingPaused?: boolean;
+  canPlay?: boolean;
+}
+
+/** The target's `canPlay`; a target without one counts as able to play. */
+function readCanPlay(target: TransportTarget): boolean {
+  return typeof target.canPlay === 'boolean' ? target.canPlay : true;
 }
 
 /**
@@ -38,7 +50,12 @@ interface TransportTarget extends HTMLElement {
  * the control keeps "paused", a swap reads such a target as stopped.
  */
 export class TransportStateController implements ReactiveController {
-  private _state: TransportState = { phase: 'stopped', recording: false, recordingPaused: false };
+  private _state: TransportState = {
+    phase: 'stopped',
+    recording: false,
+    recordingPaused: false,
+    canPlay: true,
+  };
   private _target: TransportTarget | null = null;
   /**
    * The last target attached to, kept across a gap with none and across a
@@ -91,6 +108,7 @@ export class TransportStateController implements ReactiveController {
       phase: playing ? 'playing' : paused ? 'paused' : 'stopped',
       recording,
       recordingPaused: recording && target.isRecordingPaused === true,
+      canPlay: readCanPlay(target),
     });
     this._listeners = new AbortController();
     const { signal } = this._listeners;
@@ -105,6 +123,16 @@ export class TransportStateController implements ReactiveController {
     on('daw-recording-error', (s) => ({ ...s, recording: false, recordingPaused: false }));
     on('daw-recording-pause', (s) => ({ ...s, recordingPaused: true }));
     on('daw-recording-resume', (s) => ({ ...s, recordingPaused: false }));
+    on('daw-ready', (s) => ({ ...s, canPlay: readCanPlay(target) }));
+  }
+
+  /**
+   * Read the target's `canPlay` again: it changes with no event when the
+   * editor is given another arrangement. A control calls it before it
+   * decides a press.
+   */
+  refreshCanPlay(): void {
+    if (this._target) this._set({ ...this._state, canPlay: readCanPlay(this._target) });
   }
 
   private _set(next: TransportState): void {
@@ -112,7 +140,8 @@ export class TransportStateController implements ReactiveController {
     if (
       next.phase === prev.phase &&
       next.recording === prev.recording &&
-      next.recordingPaused === prev.recordingPaused
+      next.recordingPaused === prev.recordingPaused &&
+      next.canPlay === prev.canPlay
     ) {
       return;
     }

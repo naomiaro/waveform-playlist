@@ -208,7 +208,7 @@ const MEDIA_ELEMENT_ONLY = {
 } as const;
 
 const SHARED_FIELDS: Record<keyof typeof SHARED, string[]> = {
-  isPlaying: ['isPlaying'],
+  isPlaying: ['canPlay', 'isPlaying'],
   currentTime: ['currentTime'],
   selection: ['selectionEnd', 'selectionStart'],
   activeAnnotation: ['activeAnnotationId', 'playingAnnotationId'],
@@ -773,6 +773,25 @@ describe('the library controls under MediaElementProvider', () => {
   const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
   const off = (name: string) => button(name).getAttribute('aria-disabled') === 'true';
+
+  it('Play is available before the player arrives: canPlay is always true here, an early press is queued (#1203)', async () => {
+    let canPlay: boolean | undefined;
+    const Reader: React.FC = () => {
+      canPlay = useIsPlaying().canPlay;
+      return null;
+    };
+    // The playout is never created: no loadedmetadata, no player yet.
+    render(
+      mediaElement(
+        <>
+          <PlayPauseButton />
+          <Reader />
+        </>
+      )
+    );
+    expect(canPlay).toBe(true);
+    expect(off('Play')).toBe(false);
+  });
 
   it('Play/Pause is one button from the cursor; Stop is unavailable only while stopped (#726)', async () => {
     const readers = makeReaders({ controls: usePlaybackControls, currentTime: useCurrentTime });

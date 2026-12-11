@@ -19,6 +19,8 @@ export type {
 export type { TrackMixerValues } from './mixer';
 export type { ArrangementSourceState, ArrangementSourcesValue } from './sources';
 export { attachDecodeContext, isArrangement } from './attach';
+export { canPlayArrangement } from './ready';
+export type { CanPlayArrangementState } from './ready';
 export { defaultLoadSource } from './loadSource';
 export { assertClipsOfTrackKind, assertNoOverlappingClips, findClipOverlap } from './validate';
 export type { ClipOverlap } from './validate';
