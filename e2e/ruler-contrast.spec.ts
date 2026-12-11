@@ -229,6 +229,8 @@ async function measureRuler(page: Page, geometry: RulerGeometry): Promise<Measur
       // reaches, and the last row of the upper half.
       const bottomRow = h - 3;
       const minorRow = h - Math.floor((h * 3) / 8);
+      // On the default 30 px ruler the labels' ink ends by row 12 (row 24 of
+      // 60 at 2x), above majorRow; on a ruler under about 28 px it would not.
       const majorRow = Math.floor(h / 2) - 2;
       const halfRow = Math.floor(h / 2);
 

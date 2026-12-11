@@ -290,6 +290,10 @@ describe('<daw-ruler> labels', () => {
     const container = css.match(/\.container \{([^}]*)\}/)?.[1] ?? '';
     expect(container).toMatch(/border-bottom: 1px solid var\(--daw-ruler-color, #c49a6c\)/);
     expect(container).toMatch(/box-sizing: border-box/);
+    // The canvases end on the line, as React's TimeScale: anchored to the bottom.
+    const canvas = css.match(/canvas \{([^}]*)\}/)?.[1] ?? '';
+    expect(canvas).toMatch(/bottom: 0/);
+    expect(canvas).not.toMatch(/top:/);
   });
 
   it('spaces labels by the root font size', async () => {

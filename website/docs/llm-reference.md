@@ -4216,7 +4216,7 @@ interface SmartScaleProps {
 interface RulerTick {
   /** Pixel position on the timeline. */
   pixel: number;
-  /** Major: full height. Minor: a quarter. MinorMinor: an eighth. */
+  /** Major: full height. Minor: half. MinorMinor: a quarter. */
   type: TickType;
 }
 

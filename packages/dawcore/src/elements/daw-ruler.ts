@@ -81,9 +81,10 @@ export class DawRulerElement extends LitElement {
       border-bottom: 1px solid var(--daw-ruler-color, #c49a6c);
       box-sizing: border-box;
     }
+    /* Anchored to the bottom, as React's TimeScale: the ticks end on the bottom line. */
     canvas {
       position: absolute;
-      top: 0;
+      bottom: 0;
     }
     .label {
       position: absolute;

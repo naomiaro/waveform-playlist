@@ -394,7 +394,7 @@ Only the visible range is computed and drawn: it renders a 1000px canvas, and it
 
 Properties (set by `<daw-editor>`): `samplesPerPixel`, `sampleRate`, `duration`, `rulerHeight`, `scaleMode` (`'temporal'` or `'beats'`), `ticksPerPixel`, `meterEntries` (an empty list means 4/4 from tick 0), `ppqn`, `totalWidth`, `visibleStart`, `visibleEnd` (default: core's `initialVisibleRange()`, the first 2.5 window widths).
 
-CSS custom properties: `--daw-ruler-color` (ticks, labels and the bottom line), `--daw-ruler-background`, `--daw-ruler-minor-tick-color` (minor and finest ticks; default `--daw-ruler-color` at 60 % opacity), `--daw-ruler-minor-label-color` (minor labels; default `--daw-ruler-color` at 75 %). In forced colours the ticks are drawn in the system text colour (`CanvasText`) and these properties are not read; the browser forces the labels' colour and the background.
+CSS custom properties: `--daw-ruler-color` (ticks, labels and the bottom line), `--daw-ruler-background`, `--daw-ruler-minor-tick-color` (minor and finest ticks; default `--daw-ruler-color` at 60 % opacity), `--daw-ruler-minor-label-color` (minor labels; default `--daw-ruler-color` at 75 %). In forced colours the ticks are drawn in the system text colour (`CanvasText`) and these properties are not read; the browser forces the labels' colour, the bottom line and the background.
 
 ### `<daw-grid>`
 
