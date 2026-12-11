@@ -88,7 +88,7 @@ import type { WaveformSegment } from './daw-waveform';
 import './daw-playhead';
 import './daw-waveform';
 import './daw-ruler';
-import { canPlayArrangement, createArrangement, EditorEngine } from '@waveform-playlist/engine';
+import { createArrangement, EditorEngine, takeRefusal } from '@waveform-playlist/engine';
 import type {
   Arrangement,
   ArrangementRemovedClip,
@@ -920,9 +920,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _follow(arrangement: Arrangement): void {
     this._unfollow();
+    // An arrangement that was ready already (the editor's own, swapped back
+    // in) has had its first ready: no daw-ready for it again (#1203).
+    this._readyAnnounced = arrangement.canPlay;
     const stopSources = arrangement.sources.subscribe(() => {
       this._announceLoading();
-      this._checkFirstReady();
+      this._announceFirstReady(arrangement);
       this.requestUpdate();
     });
     let tracksVersion = arrangement.tracksVersion;
@@ -935,10 +938,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // back is the engine's selection again (an entry meanwhile gave it null).
       if (info.type === 'set') this._handSelectionToEngine();
       this._watchDrags();
-      // No ready check here: the arrangement tells subscribers before it
-      // publishes the sources value (`finishPass` is last in `_emit`), so
-      // `pendingCount` is not current yet. The sources subscriber above
-      // checks once it is (#1203).
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
       this._refreshLinkStates();
@@ -1010,8 +1009,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       abortError('the arrangement was swapped out (editor.arrangement) before it finished')
     );
     this._handedIn = next;
-    // The arrangement now played has its own first ready (#1203).
-    this._hasBeenReady = false;
+    // A refused play warns again for the arrangement now played (#1203).
     this._warnedPlayBeforeReady = false;
     // The selection names no track the arrangement now played lacks.
     this._clearSelectionIfUnlisted();
@@ -1040,37 +1038,37 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._externalAdapter && this.isConnected && !this._engine) this._buildEngineReporting();
   }
   // --- The first ready (#1203) ---
-  /** The first ready of the arrangement played has happened (`daw-ready` was sent). */
-  private _hasBeenReady = false;
+  /** `daw-ready` was sent for the arrangement played (or it was ready when swapped in). */
+  private _readyAnnounced = false;
   /** A refused play warned already, for the arrangement played. */
   private _warnedPlayBeforeReady = false;
+  /** The hold on the arrangement played while tracks wait to enter it. */
+  private _waitingHold: { arrangement: Arrangement; release: () => void } | null = null;
   /**
-   * Read-only: a `play()` would play (#1203). False until the first ready of
-   * the arrangement played (an engine built and no source pending, the
-   * first time), when `play()` does nothing; true from then on, also while a
-   * later engine is built and while a later source loads; false while the
-   * editor has no adapter. Each arrangement swapped in (`editor.arrangement`)
-   * has its own first ready. `<daw-play-pause-button>` is
-   * unavailable while it is false. The rule is engine's `canPlayArrangement`,
-   * which the React provider reads too.
+   * Read-only: a `play()` would play (#1203): the `canPlay` of the
+   * arrangement played (engine's `Arrangement.canPlay`, which the React
+   * provider reads too). False until its first ready (an engine built, no
+   * source pending and no track still waiting to enter, the first time),
+   * when `play()` and `startRecording()` do nothing; true from then on, also
+   * while a later engine is built and while a later source loads. Each
+   * arrangement has one first ready: one swapped in again keeps its own.
+   * `<daw-play-pause-button>` and `<daw-record-button>` are unavailable while
+   * it is false.
    */
   get canPlay(): boolean {
-    // No adapter (none set yet, or let go by a move of the editor): play()
-    // reports the missing adapter, so it would not play.
-    if (!this._externalAdapter) return false;
-    return canPlayArrangement({
-      hasBeenReady: this._hasBeenReady,
-      engineAttached: this._engine !== null,
-      pendingSources:
-        this._arrangement.sources.getSnapshot().pendingCount + this._entriesWaitingForEngine(),
-    });
+    return this._arrangement.canPlay;
+  }
+  /** Send `daw-ready` once per arrangement, when its `canPlay` turns true. */
+  private _announceFirstReady(arrangement: Arrangement): void {
+    if (this._readyAnnounced || arrangement !== this._arrangement || !arrangement.canPlay) return;
+    this._readyAnnounced = true;
+    this.dispatchEvent(new CustomEvent('daw-ready', { bubbles: true, composed: true }));
   }
   /**
    * Tracks of the arrangement played that have not entered it yet: queued for
    * the next flush, and `<daw-track>` children not registered yet (a child
-   * announces itself a task after it connects, so the children inserted with
-   * an editor that builds its engine at once are not queued at its first
-   * check). Page tracks wait while a handed-in arrangement plays: not counted.
+   * announces itself a task after it connects). Page tracks wait while a
+   * handed-in arrangement plays: not counted.
    */
   private _entriesWaitingForEngine(): number {
     if (this._handedIn) {
@@ -1084,18 +1082,39 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._entryQueue.length + unregistered;
   }
   /**
-   * Check for the first ready in a microtask: after the entry flush, and
-   * after the children connected in the same task have been counted.
+   * Hold the first ready of the arrangement played while tracks wait to
+   * enter it (`holdFirstReady()`), and let it go when none does; a hold on an
+   * arrangement swapped out is let go.
    */
-  private _scheduleReadyCheck(): void {
-    if (this._hasBeenReady) return;
-    queueMicrotask(() => this._checkFirstReady());
+  private _syncWaitingHold(): void {
+    const arrangement = this._arrangement;
+    if (this._waitingHold && this._waitingHold.arrangement !== arrangement) {
+      this._waitingHold.release();
+      this._waitingHold = null;
+    }
+    const waiting = !arrangement.canPlay && this._entriesWaitingForEngine() > 0;
+    if (waiting && !this._waitingHold) {
+      this._waitingHold = { arrangement, release: arrangement.holdFirstReady() };
+    } else if (!waiting && this._waitingHold) {
+      this._waitingHold.release();
+      this._waitingHold = null;
+    }
   }
-  /** Send `daw-ready` at the first ready of each arrangement played. */
-  private _checkFirstReady(): void {
-    if (this._hasBeenReady || !this.canPlay) return;
-    this._hasBeenReady = true;
-    this.dispatchEvent(new CustomEvent('daw-ready', { bubbles: true, composed: true }));
+  /** `_syncWaitingHold` once what this task changes is done. */
+  private _queueHoldSync(): void {
+    queueMicrotask(() => this._syncWaitingHold());
+  }
+  /**
+   * Run `work` (a MIDI load, whose tracks are queued only once the file is
+   * fetched and parsed) with the first ready of the arrangement played held.
+   */
+  private async _holdingFirstReady<T>(work: () => Promise<T>): Promise<T> {
+    const release = this._arrangement.holdFirstReady();
+    try {
+      return await work();
+    } finally {
+      release();
+    }
   }
   /**
    * Ids of tracks registered (a `<daw-track>` connected, a file dropped) and
@@ -2459,8 +2478,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // one batch is a MOVE (insertBefore fires remove+insert) — treated as a
     // reorder, never a teardown (#612).
     this._childObserver = new MutationObserver((mutations) => {
-      // A child added or removed: the slot assignment is redone (#484).
+      // A child added or removed: the slot assignment is redone (#484), and
+      // a <daw-track> on its way holds the first ready back (#1203).
       if (mutations.some((m) => m.target === this)) this.requestUpdate();
+      this._syncWaitingHold();
       const removedTracks = new Map<string, DawTrackElement>();
       const removedClips = new Set<DawClipElement>();
       // The clips that left inside a removed <daw-track>, by its id.
@@ -2870,10 +2891,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * editor keeps by id stays with the track that is still there.
    */
   private _onTrackRemoved(trackId: string, fromPlayed = false, asEdit = false) {
-    // A track that was still waiting (queued, or a child not registered yet)
-    // no longer holds the first ready back, and its removal may change
-    // nothing the arrangement announces (#1203).
-    this._scheduleReadyCheck();
     // Captured before the cleanup below — gates the outbound event so it only
     // fires for a track that was actually registered.
     const existed =
@@ -3763,6 +3780,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Queue a registered track for the next flush. */
   _queueEntry(trackId: string): void {
     if (!this._entryQueue.includes(trackId)) this._entryQueue = [...this._entryQueue, trackId];
+    // Held at once: the arrangement's own ready check may run before the flush.
+    this._syncWaitingHold();
     if (this._entryFlushScheduled) return;
     this._entryFlushScheduled = true;
     // A microtask: tracks connected in one task (an innerHTML, a script
@@ -3783,9 +3802,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   _flushTrackEntries(): void {
     if (this._entryQueue.length === 0) return;
-    // After the flush: an entry the arrangement refuses leaves the queue with
-    // no arrangement change to say so (#1203).
-    this._scheduleReadyCheck();
+    // After the flush: the tracks it entered, and an entry the arrangement
+    // refused, no longer hold the first ready back (#1203).
+    this._queueHoldSync();
     // Without an engine the queue waits, silently (maintainer, #917; play()
     // without an adapter warns and fires daw-error with the no-adapter error).
     if (!this._engine) return;
@@ -4404,11 +4423,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       for (const clip of track.clips) this._maybeRegisterSpectrogramClipAudio(track.id, clip);
     }
     this._flushTrackEntries();
-    // In a microtask: an editor connects before its children, and the
-    // `<daw-track>` children of the same insert (an innerHTML, an append)
-    // connect after it in this task. They are counted by then, so an
-    // arrangement still empty now is not ready before its tracks arrive.
-    this._scheduleReadyCheck();
+    // The engine's attach checks for the first ready in a microtask. An
+    // editor connects before its children, and the `<daw-track>` children of
+    // the same insert (an innerHTML, an append) connect after it in this
+    // task: held until they are counted, so an arrangement still empty now
+    // is not ready before its tracks arrive (#1203).
+    const buildHold = this._arrangement.holdFirstReady();
+    queueMicrotask(() => {
+      this._syncWaitingHold();
+      buildHold();
+    });
     // The engine starts with no selection: give it the editor's, or clear
     // one that names no listed track (the editor owns it, 2026-11-29).
     this._clearSelectionIfUnlisted();
@@ -4598,7 +4622,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * fails for any reason.
    */
   async loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiLoadResult> {
-    return loadMidiImpl(this, source, options);
+    return this._holdingFirstReady(() => loadMidiImpl(this, source, options));
   }
   // --- Programmatic Track API ---
   /**
@@ -5230,9 +5254,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   async play(startTime?: number, endTime?: number) {
     // Before the first ready a play does nothing and queues nothing, as in
-    // the React provider (#1203; `canPlay`). Without an adapter it goes on to
-    // the no-adapter error below.
-    if (this._externalAdapter && !this.canPlay) {
+    // the React provider (#1203; `canPlay`). With neither an adapter nor an
+    // engine it goes on to the no-adapter error below.
+    if ((this._externalAdapter || this._engine) && !this.canPlay) {
       if (!this._warnedPlayBeforeReady) {
         try {
           if (process.env.NODE_ENV !== 'production') {
@@ -5604,19 +5628,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return;
     }
     const targetId = options?.trackId ?? this._selectedTrackId;
-    // Before the MIDI check: its daw-recording-error would reset the transport
+    // Before the refusals below: their daw-recording-error would reset the transport
     // buttons while the running take goes on.
     if (targetId && this._recordingController.refusesStart(targetId)) return;
-    // A take is audio: it cannot land on a MIDI track (#756).
-    const target = targetId
-      ? this._arrangement.getTracks().find((t) => t.id === targetId)
-      : undefined;
-    if (targetId && target && trackKind(target) === 'midi') {
-      const error = new Error(
-        'Cannot record onto MIDI track "' +
-          (target.name || 'Untitled') +
-          '": a recording is audio. Select or create an audio track first.'
-      );
+    // Engine's rule, as in the React hook: not before the first ready
+    // (#1203), not on a track the arrangement does not hold, not on a MIDI
+    // track (#756), not over a clip whose audio is not loaded.
+    const error = targetId ? takeRefusal(this._arrangement, targetId) : null;
+    if (targetId && error) {
       console.warn('[dawcore] startRecording: ' + error.message);
       this.dispatchEvent(
         new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {

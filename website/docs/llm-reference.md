@@ -138,7 +138,8 @@ type CreateAdapter = () => PlayoutAdapter | Promise<PlayoutAdapter>; // exported
 // Before the first ready, play() does nothing and queues nothing (one console.warn per mount
 // in development). Edits, the mixer, seekTo and setSelection work before ready.
 // useIsPlaying().canPlay is false until then; <PlayPauseButton /> is unavailable until then (#1203).
-// The rule is engine's canPlayArrangement, which <daw-editor> reads too.
+// It is the arrangement's own canPlay (arrangement.canPlay), which <daw-editor> and a recording read too;
+// arrangement.holdFirstReady() keeps it back while the app fetches more tracks.
 // A source that never settles keeps the playlist from ready (the default loader fails a request with
 // no data for 30 s; a loadSource of your own is limited only by sourceTimeout): show useArrangementSources(arrangement).pendingCount / isLoading while > 0.
 // Window event 'webaudio-provider:ready', once per mount with onReady:
@@ -2322,8 +2323,8 @@ import {
   EditorEngine,
   createArrangement,
   attachDecodeContext,
-  canPlayArrangement,
   defaultLoadSource,
+  takeRefusal,
 } from '@waveform-playlist/engine';
 import type {
   EngineState,
@@ -2416,6 +2417,9 @@ interface ArrangementSourcesValue {
   pendingCount: number;
   failedCount: number;
   isLoading: boolean; // True while a source is pending
+  canPlay: boolean; // The first ready has happened (#1203): false until the first time an engine is
+  // attached, no source is pending and no holdFirstReady() is held (checked in a microtask after each
+  // change); true from then on, never false again
 }
 
 interface AddTrackOptions {
@@ -2588,6 +2592,9 @@ interface Arrangement {
   // 'failed' is a load that failed (no track changes) or a clip in the CURRENT tracks that could not be made from its audio
   // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
   retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
+  readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
+  holdFirstReady(): () => void; // Keep the first ready back until the returned function is called (tracks on their way:
+  // a project being fetched). Holds add up; a second call of the function does nothing; after the first ready it does nothing
 }
 
 // Wanted sources: every src a LoadingClip names in the current tracks, an undo or redo state or an open transaction's base,
@@ -2638,13 +2645,11 @@ interface EngineState {
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
 // Events: on(event, listener), off(event, listener)
 // isArrangement(value): boolean — exported; true for an arrangement made by createArrangement()
-// canPlayArrangement(state: CanPlayArrangementState): boolean — the first-ready rule both editors
-//   read (#1203): hasBeenReady || (engineAttached && pendingSources === 0).
-//   interface CanPlayArrangementState {
-//     readonly hasBeenReady: boolean; // the first ready has happened (per provider mount; per arrangement in <daw-editor>)
-//     readonly engineAttached: boolean;
-//     readonly pendingSources: number; // arrangement.sources pendingCount, plus tracks not entered yet
-//   }
+// takeRefusal(arrangement: Arrangement, trackId: string): Error | null — why a recorded take cannot
+//   start on the track, or null (#812, #1203): before the first ready (arrangement.canPlay), a track
+//   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
+//   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
+//   nameless track "Untitled".
 // Lifecycle: dispose(options?: { keepAdapter?: boolean }) — keepAdapter: stop playback, let go of the
 //   arrangement and onPlaybackEnded, empty the adapter (setTracks([])) and leave it undisposed for a
 //   new engine on another arrangement
@@ -2938,7 +2943,8 @@ interface UseIntegratedRecordingReturn {
   /** Resolves true when the capture pipeline actually started — check before
    *  starting synchronized playback (overdub). Resolves false and sets `error`
    *  ("Cannot start recording: …", naming the track), recording nothing, when no
-   *  track is selected, when the arrangement holds no track of the selected id,
+   *  track is selected, before the playlist's first ready (arrangement.canPlay,
+   *  #1203), when the arrangement holds no track of the selected id,
    *  for a MIDI track, and for a track holding a clip whose audio is not loaded
    *  (still loading, failed, or a clip that cannot be made from it). */
   startRecording: () => Promise<boolean>;

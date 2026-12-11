@@ -4,9 +4,9 @@ export * from './operations';
 // The arrangement: the owner of the tracks, the mix and the undo history
 export {
   attachDecodeContext,
-  canPlayArrangement,
   createArrangement,
   defaultLoadSource,
+  takeRefusal,
   assertClipsOfTrackKind,
   assertNoOverlappingClips,
   findClipOverlap,
@@ -20,7 +20,6 @@ export type {
   ArrangementChangeType,
   ArrangementSourceState,
   ArrangementSourcesValue,
-  CanPlayArrangementState,
   ClipBounds,
   ClipOverlap,
   CreateArrangementOptions,

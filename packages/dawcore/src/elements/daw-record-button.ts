@@ -2,6 +2,7 @@ import { html, css, nothing } from 'lit';
 import type { PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
+import { TransportStateController } from '../controllers/transport-state-controller';
 import { warnNoTargetOnce, warnUnsupportedOnce } from '../utils/transport-capability';
 
 @customElement('daw-record-button')
@@ -12,6 +13,8 @@ export class DawRecordButtonElement extends DawTransportButton {
   ];
 
   @state() private _isRecording = false;
+  /** The target's `canPlay` (#1203): a take does not start before its first ready. */
+  private readonly _transport = new TransportStateController(this, () => this.target);
   private _targetRef: HTMLElement | null = null;
   /** The listeners on `_targetRef`, aborted when the target changes or the button disconnects. */
   private _targetListeners: AbortController | null = null;
@@ -81,6 +84,15 @@ export class DawRecordButtonElement extends DawTransportButton {
     }
   }
 
+  /** Before the target's first ready a take would be refused (#1203). */
+  private get _notReady(): boolean {
+    return !this._isRecording && !this._transport.state.canPlay;
+  }
+
+  protected override get _unavailable(): boolean {
+    return super._unavailable || this._notReady;
+  }
+
   render() {
     return html`
       <button
@@ -95,12 +107,15 @@ export class DawRecordButtonElement extends DawTransportButton {
   }
 
   private _onClick(event: Event) {
-    // Unavailable (a target that cannot record, such as <daw-player>): the
-    // button keeps focus (`aria-disabled`, #726), so the press is ignored
-    // here, explained once, and its click stops at the button.
+    this._transport.sync();
+    this._transport.refreshCanPlay();
+    // Unavailable: the button keeps focus (`aria-disabled`, #726), so the
+    // press is ignored here and its click stops at the button. A target that
+    // cannot record (such as <daw-player>) is explained once; one that is not
+    // ready yet (#1203) becomes available at its `daw-ready`.
     if (this._unavailable) {
       event.stopPropagation();
-      warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
+      if (!this._notReady) warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
       return;
     }
     // Start-only — stop is handled by the stop button

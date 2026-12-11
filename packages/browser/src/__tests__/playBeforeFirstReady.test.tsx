@@ -480,6 +480,41 @@ describe('canPlay and the Play button before the first ready (#1203)', () => {
     expect(probe.canPlay).toBe(true);
   });
 
+  it("an app's holdFirstReady() keeps canPlay false until it is released", async () => {
+    const arrangement = testArrangement([track('A', [clip('a1', 0, 4)])]);
+    // The app fetches more of its project before the first ready.
+    const release = arrangement.holdFirstReady();
+    const view = renderWithArrangement([], { arrangement, children: CHILDREN });
+    await waitFor(() => expect(view.adapters[0]?.count('setTracks')).toBe(1));
+    await settle();
+    expect(probe.canPlay).toBe(false);
+    expect(probe.timeline.isReady).toBe(false);
+    await act(async () => {
+      release();
+      await flush();
+    });
+    await ready();
+    expect(probe.canPlay).toBe(true);
+  });
+
+  it('a provider mounted again on an arrangement that was ready can play at once', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const first = renderWithArrangement([track('A', [clip('a1', 0, 4)])], { children: CHILDREN });
+    await ready();
+    const arrangement = first.arrangement;
+    first.unmount();
+    const second = renderWithArrangement([], { arrangement, children: CHILDREN });
+    // canPlay is the arrangement's: true before this mount's engine is attached.
+    expect(probe.canPlay).toBe(true);
+    await act(async () => {
+      void probe.controls.play();
+      await flush();
+    });
+    await settle();
+    expect(playBeforeReadyWarnings()).toHaveLength(0);
+    expect(second.factory.latest().count('play')).toBe(1);
+  });
+
   it('<PlayPauseButton /> is unavailable before the first ready: aria-disabled, the press does nothing and its click stops', async () => {
     const loads = fakeLoads();
     const view = renderWithArrangement(

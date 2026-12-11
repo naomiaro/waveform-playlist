@@ -373,7 +373,7 @@ editor.sampleRate: number            // Read-only: the adapter context's rate (w
 editor.arrangement: Arrangement      // The arrangement played. Set one to play it in place of the one the children declare; null goes back (see Element Lifecycle)
 editor.tracks: TrackWithId[]         // {trackId, name, …} for every track incl. element-less (dropped/programmatic); the trackId keys the per-track APIs (addTrackEffect, removeTrack, updateTrack, …)
 editor.isPlaying: boolean            // Playback state
-editor.canPlay: boolean              // Read-only: a play() would play (false before the first ready, #1203)
+editor.canPlay: boolean              // Read-only: the arrangement's canPlay; play() and startRecording() wait for it (#1203)
 editor.isPaused: boolean             // Read-only: a play was paused and not stopped since (#726)
 editor.isRecording: boolean          // Recording state (any track recording)
 editor.recordingStream: MediaStream | null  // The mic stream (from getUserMedia) that startRecording() and <daw-record-button> use when none is passed
@@ -477,7 +477,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 **Events:**
 
 ```typescript
-'daw-ready'; // The first ready of the arrangement played (an engine built, no source pending), at the first ready of each arrangement played (#1203); each track fires daw-track-ready
+'daw-ready'; // The first ready of the arrangement played (an engine built, no source pending, no track on its way), once per arrangement (#1203); each track fires daw-track-ready
 'daw-arrangement-change'; // editor.arrangement swapped (#1203): canPlay is the new arrangement's, false while it loads, until its daw-ready
 'daw-play'; // Playback started
 'daw-pause'; // Playback paused

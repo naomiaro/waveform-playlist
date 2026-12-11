@@ -300,6 +300,7 @@ export class ArrangementImpl implements Arrangement {
       () => this._onSourceSettled(),
       { timeout, stallTimeout }
     );
+    if (this._timeBase) this._sources.setEngineAttached(true);
     if (options.tracks) this.setTracks(options.tracks);
   }
 
@@ -328,6 +329,16 @@ export class ArrangementImpl implements Arrangement {
    */
   get sources(): ValueSource<ArrangementSourcesValue> {
     return this._sources.value;
+  }
+
+  /** See `Arrangement.canPlay`. */
+  get canPlay(): boolean {
+    return this._sources.value.getSnapshot().canPlay;
+  }
+
+  /** See `Arrangement.holdFirstReady`. */
+  holdFirstReady(): () => void {
+    return this._sources.holdFirstReady();
   }
 
   /** Start a source whose LOAD failed again. See `Arrangement.retry`. */
@@ -423,8 +434,11 @@ export class ArrangementImpl implements Arrangement {
       this._tracksVersion++;
       this._emit({ type: 'recompute' });
     }
+    this._sources.setEngineAttached(true);
     return () => {
-      if (this._timeBase === timeBase) this._timeBase = null;
+      if (this._timeBase !== timeBase) return;
+      this._timeBase = null;
+      this._sources.setEngineAttached(false);
     };
   }
 

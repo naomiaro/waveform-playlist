@@ -40,7 +40,7 @@ function readCanPlay(target: TransportTarget): boolean {
  *   `daw-stop` and `daw-ended` (the player's end of audio) → stopped.
  * - The recording events set `recording` and `recordingPaused`.
  *
- * The target is resolved again after every render of the host (`hostUpdated`;
+ * The target is resolved again before every render of the host (`hostUpdate`;
  * `DawTransportButton` renders one frame after it connects, on `pointerenter`
  * and on `focusin`: `<daw-transport for>` may resolve later, and the editor may
  * upgrade after the control, #573), and by a control's press (`sync()`), which
@@ -76,10 +76,12 @@ export class TransportStateController implements ReactiveController {
     return this._state;
   }
 
-  hostUpdated(): void {
+  hostUpdate(): void {
+    // Before the render, so what the target says goes into it rather than
+    // asking for another render (a new target's `canPlay` is false before
+    // its first ready). A target's `canPlay` can change with no event (a
+    // duck-typed target): a render, a pointerenter or a focus reads it again.
     this.sync();
-    // `canPlay` can change with no event (an adapter set on the editor): a
-    // render, a pointerenter or a focus of the control reads it again.
     this.refreshCanPlay();
   }
 

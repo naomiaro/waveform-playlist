@@ -1,15 +1,17 @@
 /**
- * Play waits for the first ready (#1203), as under `WebAudioProvider`:
- * `editor.canPlay` is false until an engine is built and no source of the
- * arrangement is pending, the first time; `daw-ready` fires then, once per
- * arrangement; a `play()` before it does nothing and queues nothing; and
- * `<daw-play-pause-button>` is unavailable until it.
+ * Play and recording wait for the first ready (#1203), as under
+ * `WebAudioProvider`: `editor.canPlay` is the arrangement's `canPlay`, false
+ * until an engine is built, no source is pending and no track is still on
+ * its way, the first time; `daw-ready` fires then, once per arrangement; a
+ * `play()` or `startRecording()` before it does nothing; and
+ * `<daw-play-pause-button>` and `<daw-record-button>` are unavailable until it.
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import { installCustomStates, unavailable } from './helpers/unavailable';
 import {
+  makeAudioFile,
   makeFakeAdapter,
   mountEditor,
   settle,
@@ -27,6 +29,7 @@ beforeAll(async () => {
   await import('../elements/daw-clip');
   await import('../elements/daw-transport');
   await import('../elements/daw-play-pause-button');
+  await import('../elements/daw-record-button');
 });
 afterAll(() => {
   customStates.restore();
@@ -38,6 +41,8 @@ type Editor = HTMLElement & {
   adapter: unknown;
   arrangement: Arrangement | null;
   play(start?: number, end?: number): Promise<void>;
+  startRecording(stream?: MediaStream, options?: { trackId?: string }): Promise<void>;
+  loadFiles(files: File[]): Promise<unknown>;
 };
 
 afterEach(() => {
@@ -68,6 +73,13 @@ async function loaded(decode: { resolve: () => void }, editor: HTMLElement) {
   decode.resolve();
   await settle(editor as unknown as Parameters<typeof settle>[0]);
 }
+
+/** The names of the tracks the arrangement played holds. */
+const trackNames = (editor: HTMLElement) =>
+  (editor as unknown as { _arrangement: Arrangement })._arrangement.getTracks().map((t) => t.name);
+
+/** The control inside a transport button's shadow root. */
+const inner = (el: Element) => el.shadowRoot?.querySelector('button') as HTMLButtonElement;
 
 const playWarnings = () =>
   vi
@@ -266,13 +278,33 @@ describe('every way the waiting ends fires daw-ready (#1203 review)', () => {
     expect(readyEvents).toHaveLength(1);
   });
 
-  it('an empty track that enters after the last load is the last change', async () => {
+  it('a <daw-track> appended while the last source loads is in at daw-ready', async () => {
     const { editor, decode, readyEvents } = await loadingEditor();
+    const namesAtReady: string[][] = [];
+    editor.addEventListener('daw-ready', () => namesAtReady.push(trackNames(editor)));
     editor.insertAdjacentHTML('beforeend', '<daw-track name="B"></daw-track>');
     decode.resolve();
     await tick(10);
     expect(editor.canPlay).toBe(true);
     expect(readyEvents).toHaveLength(1);
+    expect(namesAtReady).toEqual([['A', 'B']]);
+  });
+
+  it('a track queued in the task that ended the last load is in at daw-ready', async () => {
+    const { editor, readyEvents } = await loadingEditor();
+    const namesAtReady: string[][] = [];
+    editor.addEventListener('daw-ready', () => namesAtReady.push(trackNames(editor)));
+    const arrangement = (editor as unknown as { _arrangement: Arrangement })._arrangement;
+    // Nothing pending any more (setTracks keeps no undo state that names the
+    // source), and a track on its way, in one task.
+    arrangement.setTracks([]);
+    void (editor as unknown as { addTrack(c: { name: string }): Promise<string> }).addTrack({
+      name: 'B',
+    });
+    await tick(6);
+    await tick(6);
+    expect(readyEvents).toHaveLength(1);
+    expect(namesAtReady).toEqual([['B']]);
   });
 
   it('a page track registered while a loading handed-in arrangement plays does not hold it back', async () => {
@@ -323,7 +355,8 @@ describe('every way the waiting ends fires daw-ready (#1203 review)', () => {
     expect(playWarnings()).toHaveLength(2);
   });
 
-  it('a move that lets the adapter go makes canPlay false: play() would report the missing adapter', async () => {
+  it("a move keeps canPlay (the arrangement's); play() then reports the missing adapter", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const editor = (await mountEditor()) as unknown as Editor;
     await tick(2);
     expect(editor.canPlay).toBe(true);
@@ -331,11 +364,136 @@ describe('every way the waiting ends fires daw-ready (#1203 review)', () => {
     document.body.appendChild(editor);
     await tick(4);
     expect(editor.adapter ?? null).toBeNull();
+    expect(editor.canPlay).toBe(true);
+    const errors: Event[] = [];
+    editor.addEventListener('daw-error', (e) => errors.push(e));
+    await editor.play();
+    expect(errors).toHaveLength(1);
+    expect(playWarnings()).toHaveLength(0);
+  });
+
+  it('an adapter set to null while an engine exists does not let a play through before the first ready', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, fake } = await loadingEditor();
+    editor.adapter = null;
+    await editor.play();
+    expect(fake.adapter.play).not.toHaveBeenCalled();
+    expect(playWarnings()).toHaveLength(1);
+  });
+
+  it('loadFiles() called as the editor connects holds the first ready until its tracks have loaded', async () => {
+    const fake = makeFakeAdapter();
+    const readyEvents: Event[] = [];
+    const editor = document.createElement('daw-editor') as unknown as Editor;
+    stubPeakPipeline(editor as never);
+    editor.addEventListener('daw-ready', (event) => readyEvents.push(event));
+    editor.adapter = fake.adapter;
+    const hold = fake.holdDecode('f');
+    document.body.appendChild(editor);
+    // The page's first tracks come from a file load, in the same task.
+    const load = editor.loadFiles([makeAudioFile('f.wav', 'f')]);
+    await tick(6);
     expect(editor.canPlay).toBe(false);
+    expect(readyEvents).toHaveLength(0);
+    hold.resolve();
+    await load;
+    await settle(editor as never);
+    expect(editor.canPlay).toBe(true);
+    expect(readyEvents).toHaveLength(1);
+  });
+});
+
+describe('recording waits for the first ready (#1203)', () => {
+  it('the record button stays available during a take, also on a target not ready', async () => {
+    const target = document.createElement('div') as HTMLDivElement & Record<string, unknown>;
+    target.id = 'duck';
+    Object.assign(target, { startRecording: vi.fn(), stopRecording: vi.fn(), canPlay: false });
+    document.body.appendChild(target);
+    const transport = document.createElement('daw-transport');
+    transport.setAttribute('for', 'duck');
+    const button = document.createElement('daw-record-button') as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    transport.appendChild(button);
+    document.body.appendChild(transport);
+    await tick(4);
+    await button.updateComplete;
+    expect(inner(button).getAttribute('aria-disabled')).toBe('true');
+    target.dispatchEvent(new CustomEvent('daw-recording-start', { detail: {} }));
+    await button.updateComplete;
+    expect(inner(button).hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('startRecording() before it is refused with daw-recording-error, and the record button is unavailable', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, decode } = await loadingEditor();
+    editor.id = 'ed';
+    const transport = document.createElement('daw-transport');
+    transport.setAttribute('for', 'ed');
+    const button = document.createElement('daw-record-button') as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    transport.appendChild(button);
+    document.body.appendChild(transport);
+    await tick(4);
+    await button.updateComplete;
+    expect(inner(button).getAttribute('aria-disabled')).toBe('true');
+    expect(unavailable(inner(button))).toBe(true);
+
+    const trackId = (editor.querySelector('daw-track') as HTMLElement & { trackId: string })
+      .trackId;
+    const errors: CustomEvent[] = [];
+    editor.addEventListener('daw-recording-error', (e) => errors.push(e as CustomEvent));
+    await editor.startRecording({} as MediaStream, { trackId });
+    expect(errors).toHaveLength(1);
+    expect(errors[0].detail.error.message).toMatch(
+      /^Cannot start recording: the playlist is not ready yet/
+    );
+
+    // A press before the first ready: its click stops at the button, and no
+    // "unsupported" warning is written (the target can record).
+    const outer = vi.fn();
+    document.body.addEventListener('click', outer);
+    inner(button).click();
+    document.body.removeEventListener('click', outer);
+    expect(outer).not.toHaveBeenCalled();
+    expect(
+      vi.mocked(console.warn).mock.calls.some((args) => /does not implement/.test(String(args[0])))
+    ).toBe(false);
+
+    await loaded(decode, editor);
+    await button.updateComplete;
+    expect(inner(button).hasAttribute('aria-disabled')).toBe(false);
+    // canPlay is read before a render, never by asking for another one.
+    expect(
+      vi
+        .mocked(console.warn)
+        .mock.calls.some((args) => String(args[0]).includes('change-in-update'))
+    ).toBe(false);
   });
 });
 
 describe('daw-arrangement-change (#1203)', () => {
+  it('an arrangement swapped back in keeps its first ready: canPlay true at once, no second daw-ready', async () => {
+    const { editor, decode, readyEvents } = await loadingEditor();
+    await loaded(decode, editor);
+    expect(readyEvents).toHaveLength(1);
+    editor.arrangement = createArrangement({ tracks: [] });
+    await tick(4);
+    expect(readyEvents).toHaveLength(2);
+    editor.arrangement = null;
+    expect(editor.canPlay).toBe(true);
+    await tick(4);
+    // A later load on it publishes its sources again: still no daw-ready.
+    stubFetch({ '/b.wav': 'ok' });
+    editor.insertAdjacentHTML(
+      'beforeend',
+      '<daw-track name="B"><daw-clip src="/b.wav"></daw-clip></daw-track>'
+    );
+    await settle(editor as never);
+    expect(readyEvents).toHaveLength(2);
+  });
+
   it('a swap fires it once, after the new engine is built, with canPlay false until the new daw-ready', async () => {
     const { editor, fake, decode, readyEvents } = await loadingEditor();
     await loaded(decode, editor);
@@ -424,7 +582,6 @@ describe('<daw-play-pause-button> before the first ready (#1203)', () => {
     await button.updateComplete;
     return { ...loading, button };
   }
-  const inner = (el: Element) => el.shadowRoot?.querySelector('button') as HTMLButtonElement;
 
   it('is unavailable until daw-ready, ignores a press and stops its click', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});

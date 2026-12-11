@@ -1,6 +1,6 @@
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createArrangement } from '@waveform-playlist/engine';
+import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
@@ -24,7 +24,7 @@ function makeTrack(id: string, clips: ArrangementTrack['clips'] = []): Arrangeme
   return { id, name: id, clips } as ArrangementTrack;
 }
 
-const arrangementOf = (tracks: ArrangementTrack[]): Arrangement => createArrangement({ tracks });
+const arrangementOf = (tracks: ArrangementTrack[]): Arrangement => attachedArrangement({ tracks });
 const clipsOf = (arrangement: Arrangement, id: string) =>
   arrangement.getTracks().find((t) => t.id === id)!.clips;
 
