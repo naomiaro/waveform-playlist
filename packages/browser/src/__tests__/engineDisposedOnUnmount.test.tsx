@@ -349,19 +349,26 @@ describe('adapterRef never points at a disposed adapter (#811)', () => {
 // `onPlaybackEnded(null)`) is let go of all the same, and the throw is warned,
 // as `<daw-editor>` does: it reaches neither the unmount nor an error boundary.
 describe('an engine whose disposal throws (#1023)', () => {
-  beforeEach(reset);
+  beforeEach(() => {
+    reset();
+    engineSeenOnRelease = undefined;
+  });
 
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
   });
 
+  // What the provider's ref held when the disposal reached the adapter.
+  let engineSeenOnRelease: EditorEngine | null | undefined;
   const throwingOnRelease = () => {
     const adapter = createAdapter() as unknown as FakeAdapter & {
       onPlaybackEnded: (callback: (() => void) | null) => void;
     };
     adapter.onPlaybackEnded = (callback) => {
-      if (callback === null) throw new Error('release failed');
+      if (callback !== null) return;
+      engineSeenOnRelease = engineRef.current;
+      throw new Error('release failed');
     };
     return adapter as unknown as PlayoutAdapter;
   };
@@ -385,6 +392,8 @@ describe('an engine whose disposal throws (#1023)', () => {
     expect(() => view.unmount()).not.toThrow();
 
     expect(refs.current).toBeNull();
+    // Let go of before the disposal ran, not after it.
+    expect(engineSeenOnRelease).toBeNull();
     // The engine attempts every step: the adapter is disposed all the same.
     expect(disposeCounts()).toEqual([1]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('release failed'));

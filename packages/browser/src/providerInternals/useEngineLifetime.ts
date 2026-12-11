@@ -79,8 +79,6 @@ export interface EngineLifetime {
   pendingResumeRef: React.RefObject<PendingResume | null>;
   /** Whether the current engine's `init()` has run; false for each new engine. */
   audioInitializedRef: React.RefObject<boolean>;
-  /** Dispose the engine, leaving nothing reachable; queue a resume if it was playing. */
-  disposeEngineKeepingPlayback: () => void;
   /** The `sampleRate` prop or 48000 until the first adapter exists, then the adapter's. */
   sampleRate: number;
   /** True from mount with the `sampleRate` prop, else from the first adapter on. */
@@ -268,8 +266,10 @@ function useDisposeKeepingPlayback(
         endTime: latest.current.playbackEndTimeRef.current ?? undefined,
       };
     }
-    // Let go of both first. The adapter goes with the engine, and nothing may
-    // reach it either: the clock and the decode context read it (#811).
+    // Let go of both before disposing: the adapter goes with the engine, and
+    // nothing may reach either (the clock and the decode context read
+    // adapterRef, #811), not even code the disposal itself runs (the
+    // adapter's onPlaybackEnded(null) and dispose()).
     engineRef.current = null;
     adapterRef.current = null;
     // The engine attempts every step of its teardown (the adapter's disposal
@@ -418,7 +418,6 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
     engineBuildInFlightRef,
     pendingResumeRef,
     audioInitializedRef,
-    disposeEngineKeepingPlayback,
     sampleRate,
     isSampleRateKnown,
   };
