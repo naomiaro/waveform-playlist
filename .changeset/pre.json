@@ -77,6 +77,7 @@
     "loading-clip-body-dim-dawcore",
     "loading-clip-body-dim-ui-components",
     "media-element-fades-follow-rate",
+    "media-element-pause-ref-comment",
     "peaks-fetch-limit-browser",
     "peaks-fetch-limit-core",
     "peaks-fetch-limit-dawcore",
