@@ -72,7 +72,7 @@ const {
   barWidth, // default 1
   barGap, // default 0
   roundedBars, // default false
-  progressBarWidth, // px of the playhead line; default barWidth + barGap, at least 1
+  progressBarWidth, // px of the playhead line; default 1
 }: WaveformViewInfo = useWaveformViewInfo();
 ```
 

@@ -297,7 +297,7 @@ describe('WaveformViewOptions (#689)', () => {
       expect(playheadWidth()).toBe('3px');
     });
 
-    it('the playhead is as wide as a bar and its gap unless a width is given', async () => {
+    it('the playhead is 1 px whatever the bars are, as <daw-playhead> (#1164)', async () => {
       await mount(() => (
         <WaveformViewOptions barWidth={3} barGap={2}>
           <Root>
@@ -306,8 +306,8 @@ describe('WaveformViewOptions (#689)', () => {
           </Root>
         </WaveformViewOptions>
       ));
-      expect(seen.view.progressBarWidth).toBe(5);
-      expect(playheadWidth()).toBe('5px');
+      expect(seen.view.progressBarWidth).toBe(1);
+      expect(playheadWidth()).toBe('1px');
     });
 
     it('a prop left out is taken from the options above; one given wins, also `false` and 0', async () => {
@@ -563,12 +563,8 @@ describe('WaveformViewOptions (#689)', () => {
       // A step under one pixel is drawn: core's barStep steps one pixel. No gap is added.
       expect([seen.thin.barWidth, seen.thin.barGap]).toEqual([0.5, 0]);
       expect(seen.flat.waveHeight).toBe(80);
-      // The playhead default is worked out from the corrected bar and gap.
-      expect(seen.zero.progressBarWidth).toBe(1);
-      expect(seen.negative.progressBarWidth).toBe(2);
-      expect(seen.none.progressBarWidth).toBe(1);
-      // The playhead is at least one pixel, as the step is: 1, as in the release.
-      expect(seen.thin.progressBarWidth).toBe(1);
+      // The playhead's default does not follow the bars (#1164).
+      expect(seen.negative.progressBarWidth).toBe(1);
       const messages = warn.mock.calls.map((call) => String(call[0]));
       expect(messages.filter((m) => m.includes('barWidth')).length).toBe(1);
       // One per message: the two negative gaps are two messages.
@@ -643,7 +639,7 @@ describe('WaveformViewOptions (#689)', () => {
     it.each([
       ['waveHeight', 'tall', 'the string "tall" is replaced by 80'],
       ['barGap', 'wide', 'the string "wide" is replaced by 0'],
-      ['progressBarWidth', 'wide', 'the string "wide" is replaced by the bar and its gap'],
+      ['progressBarWidth', 'wide', 'the string "wide" is replaced by 1'],
       ['untitledTrack', true, 'a value of type boolean is replaced by'],
     ] as const)('%s of %j is named with shownValue (#1156)', async (name, value, text) => {
       const { warn } = await mount(() => (
@@ -659,9 +655,9 @@ describe('WaveformViewOptions (#689)', () => {
       ).toBe(true);
     });
 
-    it('a playhead width that cannot be drawn is the bar and its gap, at least 1', async () => {
+    it('a playhead width that cannot be drawn is the default, 1', async () => {
       await mount(() => (
-        <WaveformViewOptions barWidth={0.5} progressBarWidth={0}>
+        <WaveformViewOptions barWidth={4} barGap={2} progressBarWidth={0}>
           <Root>
             <InfoProbe />
           </Root>
@@ -690,18 +686,7 @@ describe('WaveformViewOptions (#689)', () => {
           </Root>
         </WaveformViewOptions>
       ));
-      expect([seen.view.barWidth, seen.view.barGap, seen.view.progressBarWidth]).toEqual([3, 0, 3]);
-    });
-
-    it('the playhead default is worked out from the corrected bar, not the one given', async () => {
-      await mount(() => (
-        <WaveformViewOptions barWidth={-2} barGap={5}>
-          <Root>
-            <InfoProbe />
-          </Root>
-        </WaveformViewOptions>
-      ));
-      expect([seen.view.barWidth, seen.view.barGap, seen.view.progressBarWidth]).toEqual([1, 5, 6]);
+      expect([seen.view.barWidth, seen.view.barGap]).toEqual([3, 0]);
     });
 
     it('a gap that is no number is 0, not a gap worked out from the bar', async () => {
@@ -712,11 +697,11 @@ describe('WaveformViewOptions (#689)', () => {
           </Root>
         </WaveformViewOptions>
       ));
-      expect([seen.view.barWidth, seen.view.barGap, seen.view.progressBarWidth]).toEqual([4, 0, 4]);
+      expect([seen.view.barWidth, seen.view.barGap]).toEqual([4, 0]);
     });
 
     it.each([0, -3, Number.NaN, Number.POSITIVE_INFINITY])(
-      'a playhead width of %s becomes the bar and its gap, with a warning',
+      'a playhead width of %s becomes the default, 1, with a warning',
       async (width) => {
         const { warn } = await mount(() => (
           <WaveformViewOptions barWidth={3} barGap={2} progressBarWidth={width}>
@@ -726,8 +711,8 @@ describe('WaveformViewOptions (#689)', () => {
             </Root>
           </WaveformViewOptions>
         ));
-        expect(seen.view.progressBarWidth).toBe(5);
-        expect(playheadWidth()).toBe('5px');
+        expect(seen.view.progressBarWidth).toBe(1);
+        expect(playheadWidth()).toBe('1px');
         const messages = warn.mock.calls.map((call) => String(call[0]));
         expect(
           messages.filter((m) => m.includes('<WaveformViewOptions progressBarWidth>')).length

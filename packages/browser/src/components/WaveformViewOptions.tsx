@@ -14,6 +14,7 @@ import {
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
   DEFAULT_EMPTY_TRACKS_HEIGHT,
+  DEFAULT_PLAYHEAD_WIDTH,
   DEFAULT_TRACK_CONTROL_TEXT,
   DEFAULT_WAVE_HEIGHT,
   BAR_GAP_RULE,
@@ -37,7 +38,7 @@ export interface WaveformViewOptionsValue {
   barGap?: number;
   /** Draw bars with rounded caps (radius `barWidth / 2`). Default: false */
   roundedBars?: boolean;
-  /** Width in pixels of the playhead line. Default: `barWidth + barGap`, at least 1 */
+  /** Width in pixels of the playhead line. Default: 1, whatever `barWidth` and `barGap` are */
   progressBarWidth?: number;
   /**
    * The word shown and spoken for a track whose name is empty or only
@@ -135,7 +136,7 @@ export interface ResolvedViewOptions {
  * message: a row height is cut to whole pixels and must then be from 1 to
  * `MAX_PIXELS`; a bar width must be a finite number above 0; a gap a finite
  * number of 0 or more; a playhead width that is not a finite number above 0
- * becomes the bar and its gap (at least 1); the empty tracks height is read
+ * becomes the default, 1 (core's `DEFAULT_PLAYHEAD_WIDTH`); the empty tracks height is read
  * as a row height is, except that 0 is accepted. An untitled word that is not a
  * string is replaced by the default with a warning, and an empty or blank one
  * without (core's `readableText`); `null` is not given. `<daw-editor>`'s
@@ -190,25 +191,25 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     }
     barGap = DEFAULT_BAR_GAP;
   }
-  // As wide as a bar and its gap, at least one pixel (the bars step at least
-  // one pixel too, core's barStep), unless a width is given.
-  const barAndGap = Math.max(1, barWidth + barGap);
+  // Core's default, as <daw-playhead> draws it; it does not follow the bars.
   const givenProgressBarWidth = options.progressBarWidth;
   let progressBarWidth =
-    givenProgressBarWidth == null ? barAndGap : numberUnder(givenProgressBarWidth, POSITIVE_RULE);
+    givenProgressBarWidth == null
+      ? DEFAULT_PLAYHEAD_WIDTH
+      : numberUnder(givenProgressBarWidth, POSITIVE_RULE);
   if (progressBarWidth === null) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
           `<WaveformViewOptions progressBarWidth> must be a finite number of pixels above 0: ` +
-            `${shownValue(givenProgressBarWidth)} is replaced by the bar and its gap, ${barAndGap}. ` +
+            `${shownValue(givenProgressBarWidth)} is replaced by ${DEFAULT_PLAYHEAD_WIDTH}. ` +
             'Leave <WaveformPlayhead> out to draw no playhead.'
         );
       }
     } catch {
       // No `process` (no bundler): a production page.
     }
-    progressBarWidth = barAndGap;
+    progressBarWidth = DEFAULT_PLAYHEAD_WIDTH;
   }
 
   const givenUntitled: unknown = options.untitledTrack;

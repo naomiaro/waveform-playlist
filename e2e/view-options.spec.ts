@@ -37,11 +37,10 @@ test.describe('View options', { tag: '@react' }, () => {
       expect(await rowHeights(page)).toEqual(Array(10).fill(80));
     }).toPass();
 
-    // The playhead is as wide as a bar and its gap, which each player sets
-    // itself: 1+0, 1+1, 2+1, 3+1, 4+2, 4+2, 2+2, 2+1, 2+0, 1+2.
+    // The playhead is 1 px whatever bars each player sets, as <daw-playhead> (#1164).
     await expect(page.locator('[data-playhead]')).toHaveCount(10);
     await expect(async () => {
-      expect(await playheadWidths(page)).toEqual([1, 2, 3, 4, 6, 6, 4, 3, 2, 3]);
+      expect(await playheadWidths(page)).toEqual(Array(10).fill(1));
     }).toPass();
   });
 
@@ -55,9 +54,9 @@ test.describe('View options', { tag: '@react' }, () => {
         expect(await rowHeights(page)).toEqual([120, 120, 120]);
       }).toPass();
       await expect(async () => {
-        // barWidth 2, barGap 0. Two default playheads: the second player draws
-        // its own, which is not given the width.
-        expect(await playheadWidths(page)).toEqual([2, 2]);
+        // barWidth 2, barGap 0, and no playhead width: two playheads of the
+        // default 1 px (the second player draws its own).
+        expect(await playheadWidths(page)).toEqual([1, 1]);
       }).toPass();
     }
   );

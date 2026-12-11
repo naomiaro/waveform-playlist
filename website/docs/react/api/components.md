@@ -283,16 +283,16 @@ const createAdapter = useToneAdapter();
 </WaveformViewOptions>;
 ```
 
-| Prop                | Type        | Default                         | Description                                                                                                                                                                                                             |
-| ------------------- | ----------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `waveHeight`        | `number`    | `80`                            | Height in pixels of one channel of a track                                                                                                                                                                              |
-| `barWidth`          | `number`    | `1`                             | Width in pixels of a waveform bar                                                                                                                                                                                       |
-| `barGap`            | `number`    | `0`                             | Space in pixels between two bars                                                                                                                                                                                        |
-| `roundedBars`       | `boolean`   | `false`                         | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0                                                                                                   |
-| `progressBarWidth`  | `number`    | `barWidth + barGap`, at least 1 | Width in pixels of the playhead line                                                                                                                                                                                    |
-| `untitledTrack`     | `string`    | `'Untitled'`                    | The word shown and spoken for a track whose name is empty or only whitespace: by every track control piece (`useTrack().name`: `Untitled`, `Mute, Untitled`) and in the header of a clip with no name of its own        |
-| `emptyTracksHeight` | `number`    | `200`                           | Height in pixels of the tracks area while the view has no track, with or without `<WaveformGrid />`; `0` draws no area (core's `DEFAULT_EMPTY_TRACKS_HEIGHT`, the default `min-height` of `<daw-editor>`'s scroll area) |
-| `children`          | `ReactNode` | -                               | The tree the options apply to                                                                                                                                                                                           |
+| Prop                | Type        | Default      | Description                                                                                                                                                                                                             |
+| ------------------- | ----------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `waveHeight`        | `number`    | `80`         | Height in pixels of one channel of a track                                                                                                                                                                              |
+| `barWidth`          | `number`    | `1`          | Width in pixels of a waveform bar                                                                                                                                                                                       |
+| `barGap`            | `number`    | `0`          | Space in pixels between two bars                                                                                                                                                                                        |
+| `roundedBars`       | `boolean`   | `false`      | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0                                                                                                   |
+| `progressBarWidth`  | `number`    | `1`          | Width in pixels of the playhead line                                                                                                                                                                                    |
+| `untitledTrack`     | `string`    | `'Untitled'` | The word shown and spoken for a track whose name is empty or only whitespace: by every track control piece (`useTrack().name`: `Untitled`, `Mute, Untitled`) and in the header of a clip with no name of its own        |
+| `emptyTracksHeight` | `number`    | `200`        | Height in pixels of the tracks area while the view has no track, with or without `<WaveformGrid />`; `0` draws no area (core's `DEFAULT_EMPTY_TRACKS_HEIGHT`, the default `min-height` of `<daw-editor>`'s scroll area) |
+| `children`          | `ReactNode` | -            | The tree the options apply to                                                                                                                                                                                           |
 
 The type is `WaveformViewOptionsProps`.
 
@@ -317,7 +317,7 @@ The type is `WaveformViewOptionsProps`.
 - a `waveHeight` is cut to whole pixels (80.9 draws 80); one that is then below 1 or above 2147483647, or is not a finite number, is replaced by the default, 80;
 - a `barWidth` that is not a finite number above 0 (0, a negative number, `NaN`, `Infinity`) is replaced by the default, 1;
 - a `barGap` that is not a finite number of 0 or more (a negative number, `NaN`, `Infinity`) is replaced by the default, 0;
-- a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (as corrected, at least 1). To draw no playhead, leave `<WaveformPlayhead>` out;
+- a `progressBarWidth` that is not a finite number above 0 is replaced by 1. To draw no playhead, leave `<WaveformPlayhead>` out;
 - an `emptyTracksHeight` is cut to whole pixels; one that is then below 0 or above 2147483647, or is not a finite number, is replaced by the default, 200.
 
 A value given as text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `waveHeight="40px"` is 40 and `"64.9"` is 64 (the integer rules of `<canvas height>`), `barWidth="1.5px"` is 1.5 (the float rules); text that does not start with a number is replaced by the default, with the warning. The same holds for `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>`.
@@ -417,7 +417,7 @@ import { Playhead, PlayheadWithMarker } from '@waveform-playlist/ui-components';
 
 #### Playhead
 
-A 2 px vertical line at `position`, in the theme's `playheadColor`, placed again on each render. It is not the line `<WaveformPlayhead />` draws without `renderPlayhead`: that one is `progressBarWidth` wide (by default `barWidth + barGap`, at least 1 px), moved by the provider's animation loop on every frame during playback and placed after each render at rest. To draw `Playhead` instead:
+A 2 px vertical line at `position`, in the theme's `playheadColor`, placed again on each render. It is not the line `<WaveformPlayhead />` draws without `renderPlayhead`: that one is `progressBarWidth` wide (by default 1 px), moved by the provider's animation loop on every frame during playback and placed after each render at rest. To draw `Playhead` instead:
 
 ```tsx
 <WaveformPlayhead renderPlayhead={(props) => <Playhead {...props} />} />

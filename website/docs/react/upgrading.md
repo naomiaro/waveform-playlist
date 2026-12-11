@@ -771,16 +771,16 @@ grep -rnE 'barWidth|barGap' src
 
 The two editors draw with one set of rules from core (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`) and one set of defaults. A value that cannot be drawn is replaced by its default, with one development warning per message, as before.
 
-| Option                                                                                                                       | Before                                                                                                                                                                           | After                                                                                                                         |
-| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `barGap` below 0                                                                                                             | drawn as given when `barWidth + barGap` stayed at 1 or more (`barWidth={3} barGap={-1.5}`: the bars overlapped, the playhead's default width 1.5), else raised to `1 - barWidth` | 0 (`barWidth={3} barGap={-1.5}`: the playhead's default width 3)                                                              |
-| `barWidth + barGap` under 1 with a gap of 0 or more (`barWidth={0.5}`)                                                       | the gap raised to `1 - barWidth` (0.5)                                                                                                                                           | the gap kept; the bars still step one pixel (core's `barStep`); the playhead's default width is still 1                       |
-| `waveHeight` with a fraction                                                                                                 | drawn as given (80.9, or 0.5)                                                                                                                                                    | cut to whole pixels: 80.9 draws 80; below 1 once cut (0.5), or above 2147483647, draws 80                                     |
-| `Infinity` for `waveHeight`, `barWidth`, `barGap`, `progressBarWidth`, `<WaveformTimescale height>`                          | used                                                                                                                                                                             | the default (80, 1, 0, `barWidth + barGap` with a minimum of 1, 30)                                                           |
-| `<WaveformAnnotationBoxes>` without `height`, and `AnnotationBoxesWrapper` without `height`                                  | 30 px                                                                                                                                                                            | 32 px (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`)                                                                               |
-| `<WaveformAnnotationBoxes height>` with a fraction                                                                           | drawn as given                                                                                                                                                                   | cut to whole pixels; below 1 once cut, or above 2147483647, draws 32                                                          |
-| `<WaveformTimescale height>` with a fraction                                                                                 | drawn as given (44.8, or 0.5)                                                                                                                                                    | cut to whole pixels: 44.8 draws 44; below 1 once cut (0.5), or above 2147483647, draws 30 (core's `DEFAULT_TIMESCALE_HEIGHT`) |
-| `useWaveformViewInfo().timeScaleHeight` with no root above (a `TimeScale` or `SmartScale` of ui-components drawn on its own) | 15                                                                                                                                                                               | 30, the strip's height in both editors (core's `DEFAULT_TIMESCALE_HEIGHT`)                                                    |
+| Option                                                                                                                       | Before                                                                                                                                         | After                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `barGap` below 0                                                                                                             | drawn as given when `barWidth + barGap` stayed at 1 or more (`barWidth={3} barGap={-1.5}`: the bars overlapped), else raised to `1 - barWidth` | 0                                                                                                                             |
+| `barWidth + barGap` under 1 with a gap of 0 or more (`barWidth={0.5}`)                                                       | the gap raised to `1 - barWidth` (0.5)                                                                                                         | the gap kept; the bars still step one pixel (core's `barStep`)                                                                |
+| `waveHeight` with a fraction                                                                                                 | drawn as given (80.9, or 0.5)                                                                                                                  | cut to whole pixels: 80.9 draws 80; below 1 once cut (0.5), or above 2147483647, draws 80                                     |
+| `Infinity` for `waveHeight`, `barWidth`, `barGap`, `progressBarWidth`, `<WaveformTimescale height>`                          | used                                                                                                                                           | the default (80, 1, 0, 1, 30)                                                                                                 |
+| `<WaveformAnnotationBoxes>` without `height`, and `AnnotationBoxesWrapper` without `height`                                  | 30 px                                                                                                                                          | 32 px (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`)                                                                               |
+| `<WaveformAnnotationBoxes height>` with a fraction                                                                           | drawn as given                                                                                                                                 | cut to whole pixels; below 1 once cut, or above 2147483647, draws 32                                                          |
+| `<WaveformTimescale height>` with a fraction                                                                                 | drawn as given (44.8, or 0.5)                                                                                                                  | cut to whole pixels: 44.8 draws 44; below 1 once cut (0.5), or above 2147483647, draws 30 (core's `DEFAULT_TIMESCALE_HEIGHT`) |
+| `useWaveformViewInfo().timeScaleHeight` with no root above (a `TimeScale` or `SmartScale` of ui-components drawn on its own) | 15                                                                                                                                             | 30, the strip's height in both editors (core's `DEFAULT_TIMESCALE_HEIGHT`)                                                    |
 
 The ready-made views (`<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />`) draw the 32 px row too.
 
@@ -801,6 +801,30 @@ grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|A
 ```
 
 Tests or screenshots that measure the annotation row, the timescale strip of a fractional `height`, a `TimeScale` drawn without a root, or the track rows of a fractional `waveHeight`, take the new heights.
+
+## The playhead is 1 px wide by default, as in `<daw-editor>`
+
+**Packages:** `@waveform-playlist/browser` (`<WaveformViewOptions progressBarWidth>`), `@waveform-playlist/ui-components` (`WaveformViewInfoContext`'s fallback).
+
+Without `progressBarWidth`, the playhead line was as wide as a bar and its gap (`barWidth + barGap`, at least 1): `barWidth={3} barGap={1}` drew a 4 px playhead. It is now 1 px whatever the bars are, as `<daw-playhead>` draws it; both editors read core's `DEFAULT_PLAYHEAD_WIDTH` (#1164). A `progressBarWidth` that cannot be drawn (0, a negative number, `NaN`, `Infinity`, text that is not a number) is replaced by 1 too, with the same warning as before. A width you give is drawn as before. `useWaveformViewInfo().progressBarWidth` with no root above is 1, as it was with the default bars.
+
+**Find:**
+
+```bash
+grep -rnE 'barWidth|barGap|progressBarWidth' src
+```
+
+**Replace with:** to keep a playhead as wide as the bars, give the width:
+
+```tsx
+// Before
+<WaveformViewOptions barWidth={3} barGap={1}>
+
+// After
+<WaveformViewOptions barWidth={3} barGap={1} progressBarWidth={4}>
+```
+
+Tests or screenshots that measure the playhead of a view with wider bars take the 1 px line.
 
 ## A size given as text is read as `<daw-editor>` reads it, and a part drawn alone starts at 1024 samples per pixel
 
