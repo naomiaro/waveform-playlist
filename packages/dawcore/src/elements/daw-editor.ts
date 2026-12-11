@@ -1055,10 +1055,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         this._arrangement.sources.getSnapshot().pendingCount + this._entriesWaitingForEngine(),
     });
   }
-  /** Queued tracks that enter the arrangement played at the next flush (page tracks wait while a handed-in one plays). */
+  /**
+   * Tracks of the arrangement played that have not entered it yet: queued for
+   * the next flush, and `<daw-track>` children not registered yet (a child
+   * announces itself a task after it connects, so the children inserted with
+   * an editor that builds its engine at once are not queued at its first
+   * check). Page tracks wait while a handed-in arrangement plays: not counted.
+   */
   private _entriesWaitingForEngine(): number {
-    if (!this._handedIn) return this._entryQueue.length;
-    return this._entryQueue.filter((id) => !this._trackElements.has(id)).length;
+    if (this._handedIn) {
+      return this._entryQueue.filter((id) => !this._trackElements.has(id)).length;
+    }
+    let unregistered = 0;
+    for (const el of this.querySelectorAll('daw-track')) {
+      const trackId = (el as Partial<DawTrackElement>).trackId;
+      if (typeof trackId === 'string' && this._trackElements.get(trackId) !== el) unregistered++;
+    }
+    return this._entryQueue.length + unregistered;
   }
   /** Send `daw-ready` once per arrangement, at its first ready. */
   private _checkFirstReady(): void {

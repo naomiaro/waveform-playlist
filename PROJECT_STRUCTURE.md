@@ -1000,6 +1000,8 @@ The providers use **22 separate contexts** (20 served by `WebAudioProvider`, 13 
 // 1. Whether playback is running - changes on play, pause and stop
 export interface IsPlayingContextValue {
   isPlaying: boolean;
+  /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */
+  canPlay: boolean;
 }
 
 // 1b. Refs and functions with a stable identity - the value never changes (both providers)

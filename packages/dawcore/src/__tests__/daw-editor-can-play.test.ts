@@ -66,7 +66,7 @@ async function loadingEditor() {
 
 async function loaded(decode: { resolve: () => void }, editor: HTMLElement) {
   decode.resolve();
-  await settle(editor);
+  await settle(editor as unknown as Parameters<typeof settle>[0]);
 }
 
 const playWarnings = () =>
@@ -138,6 +138,44 @@ describe('<daw-editor> canPlay and daw-ready (#1203)', () => {
     await tick(4);
     expect(editor.canPlay).toBe(true);
     expect(readyEvents).toHaveLength(1);
+  });
+
+  it('tracks appended in the task that connected the editor are waited for: an adapter set early does not make it ready empty', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    const decode = fake.holdDecode('/a.wav');
+    const readyEvents: Event[] = [];
+    const editor = document.createElement('daw-editor') as unknown as Editor;
+    stubPeakPipeline(editor as never);
+    editor.addEventListener('daw-ready', (event) => readyEvents.push(event));
+    editor.adapter = fake.adapter;
+    // The editor connects and builds its engine with no track yet; the track
+    // comes in the same task, as the children of a parsed or inserted page do.
+    document.body.appendChild(editor);
+    editor.insertAdjacentHTML('beforeend', TRACK);
+    await tick(4);
+    expect(editor.canPlay).toBe(false);
+    expect(readyEvents).toHaveLength(0);
+    await loaded(decode, editor);
+    expect(editor.canPlay).toBe(true);
+    expect(readyEvents).toHaveLength(1);
+  });
+
+  it('a track added by addTrack() in the task that connected the editor is waited for', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    const decode = fake.holdDecode('/a.wav');
+    const editor = document.createElement('daw-editor') as unknown as Editor & {
+      addTrack(config: object): Promise<string>;
+    };
+    stubPeakPipeline(editor as never);
+    editor.adapter = fake.adapter;
+    document.body.appendChild(editor);
+    void editor.addTrack({ name: 'Added', clips: [{ src: '/a.wav' }] }).catch(() => {});
+    await tick(4);
+    expect(editor.canPlay).toBe(false);
+    await loaded(decode, editor);
+    expect(editor.canPlay).toBe(true);
   });
 
   it('an editor with no tracks is ready once its engine is built', async () => {
@@ -226,7 +264,8 @@ describe('<daw-play-pause-button> before the first ready (#1203)', () => {
   });
 
   it('a target without canPlay (a duck-typed one) counts as able to play', async () => {
-    const target = document.createElement('div') as HTMLElement & Record<string, unknown>;
+    const target = document.createElement('div') as unknown as HTMLElement &
+      Record<string, unknown>;
     target.id = 'duck';
     target.play = vi.fn();
     target.pause = vi.fn();

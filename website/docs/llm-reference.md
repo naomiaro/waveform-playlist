@@ -137,6 +137,8 @@ type CreateAdapter = () => PlayoutAdapter | Promise<PlayoutAdapter>; // exported
 // See https://naomiaro.github.io/waveform-playlist/docs/react/upgrading"
 // Before the first ready, play() does nothing and queues nothing (one console.warn per mount
 // in development). Edits, the mixer, seekTo and setSelection work before ready.
+// useIsPlaying().canPlay is false until then; <PlayPauseButton /> is unavailable until then (#1203).
+// The rule is engine's canPlayArrangement, which <daw-editor> reads too.
 // A source that never settles keeps the playlist from ready (the default loader fails a request with
 // no data for 30 s; a loadSource of your own is limited only by sourceTimeout): show useArrangementSources(arrangement).pendingCount / isLoading while > 0.
 // Window event 'webaudio-provider:ready', once per mount with onReady:
@@ -203,12 +205,22 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider`; each hook reads 
 
 ```typescript
 /**
- * Whether playback is running. Its own context (#768): it changes on play,
- * pause and stop, and a component that needs a ref or a frame callback
+ * Whether playback is running, and whether a play would start. Its own
+ * context (#768): it changes on play, pause and stop, and once more at the
+ * first ready; a component that needs a ref or a frame callback
  * (`usePlaybackRefs`) must not re-render with it.
  */
 interface IsPlayingContextValue {
   isPlaying: boolean;
+  /**
+   * A press of Play would play (#1203). Under `WebAudioProvider`, false until
+   * the first ready (an engine attached and no source pending, the first
+   * time), when a play does nothing, and true from then on, also while a
+   * later engine is being built (a play then waits for it). Under
+   * `MediaElementProvider` always true: an early play waits for the player.
+   * `<PlayPauseButton />` is unavailable (`aria-disabled`) while it is false.
+   */
+  canPlay: boolean;
 }
 ```
 
@@ -2310,6 +2322,7 @@ import {
   EditorEngine,
   createArrangement,
   attachDecodeContext,
+  canPlayArrangement,
   defaultLoadSource,
 } from '@waveform-playlist/engine';
 import type {
@@ -2625,6 +2638,13 @@ interface EngineState {
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
 // Events: on(event, listener), off(event, listener)
 // isArrangement(value): boolean — exported; true for an arrangement made by createArrangement()
+// canPlayArrangement(state: CanPlayArrangementState): boolean — the first-ready rule both editors
+//   read (#1203): hasBeenReady || (engineAttached && pendingSources === 0).
+//   interface CanPlayArrangementState {
+//     readonly hasBeenReady: boolean; // the first ready has happened (per provider mount; per arrangement in <daw-editor>)
+//     readonly engineAttached: boolean;
+//     readonly pendingSources: number; // arrangement.sources pendingCount, plus tracks not entered yet
+//   }
 // Lifecycle: dispose(options?: { keepAdapter?: boolean }) — keepAdapter: stop playback, let go of the
 //   arrangement and onPlaybackEnded, empty the adapter (setTracks([])) and leave it undisposed for a
 //   new engine on another arrangement
@@ -4021,7 +4041,8 @@ interface PlayPauseButtonProps {
 }
 // One button: a press while playing pauses; otherwise it plays the highlighted selection
 // (looping off), else from the cursor. No aria-pressed: the label names the action.
-// Never unavailable, so it keeps focus and Space/Enter on it toggle playback.
+// Unavailable (aria-disabled) while not playing and useIsPlaying().canPlay is false: under
+// WebAudioProvider, before the first ready (#1203). Under MediaElementProvider never.
 const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 
 // Unavailable buttons have aria-disabled="true", never disabled (#726): they keep focus, ignore

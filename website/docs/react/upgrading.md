@@ -681,6 +681,30 @@ grep -rnE "renderTick|timeColor" src
 </WebAudioProvider>
 ```
 
+## `useIsPlaying()` has `canPlay`, and `<PlayPauseButton />` is unavailable before the first ready
+
+**Packages:** `@waveform-playlist/browser` (`IsPlayingContextValue`, `PlayPauseButton`).
+
+`IsPlayingContextValue` has a new required field, `canPlay`: a press of Play would play (#1203). Under `WebAudioProvider` it is `false` until the first ready, when `play()` does nothing (as before), and `true` from then on; under `MediaElementProvider` it is always `true`. `<PlayPauseButton />` was never unavailable, and a press during the first load did nothing without a sign: it now carries `aria-disabled="true"` until the first ready (it keeps focus, a press does nothing and its click stops at it), as `<daw-play-pause-button>` does before `<daw-editor>`'s `daw-ready`.
+
+**Find:** code that builds the value (a test's mock of `useIsPlaying`, a context value of your own), and tests that click Play before the playlist is ready:
+
+```bash
+grep -rnE 'IsPlayingContextValue|useIsPlaying|PlayPauseButton' src
+```
+
+**Replace with:** add `canPlay` where you build the value:
+
+```tsx
+// Before
+const value: IsPlayingContextValue = { isPlaying: false };
+
+// After
+const value: IsPlayingContextValue = { isPlaying: false, canPlay: true };
+```
+
+A test that clicks Play waits for it to be available (Playwright's `click()` does), or for `useTimeline().isReady`. A button of your own can read `canPlay`: `<button aria-disabled={!canPlay || undefined}>`.
+
 ## A loading clip dims its body only
 
 **Packages:** `@waveform-playlist/ui-components` (`Clip`), `@waveform-playlist/browser`.

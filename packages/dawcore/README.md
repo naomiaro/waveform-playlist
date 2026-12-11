@@ -523,11 +523,11 @@ Core orchestrator. Attributes:
 
 An invalid number attribute draws its default or is ignored, with a warning; the attribute keeps the page's text ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
+JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `canPlay` (a `play()` would play: `false` until the first ready of the arrangement played, when `daw-ready` fires), `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
 
 Methods:
 
-- Playback: `play(startTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`
+- Playback: `play(startTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`)
 - Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(trackId, clipId)`, `updateClip(trackId, clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
@@ -710,6 +710,29 @@ Changes to `@dawcore/components` a page can observe, each with what to search fo
 ### From 0.0.39 to the next release
 
 The changes since 0.0.39 that are published under `@next`.
+
+### `play()` waits for the first ready: `canPlay` and `daw-ready` on `<daw-editor>`
+
+`<daw-editor>` has a first ready, as the React `WebAudioProvider` has: the first time an engine is built and no source of the arrangement played is pending (tracks its children or `addTrack()` add in the task that connected it are waited for). It fires `daw-ready` then, once per arrangement (again after `editor.arrangement` swaps in another one), and the new read-only `canPlay` becomes `true`. Before it, `play()` does nothing and queues nothing, also from Space and from an annotation's play: before, it played whatever had loaded. A development build warns once per arrangement (`[dawcore] play() was called before the editor was ready and did nothing`). Without an adapter, `play()` still fires `daw-error` with the missing-adapter error. `<daw-play-pause-button>` is unavailable (`aria-disabled="true"`, `:state(unavailable)`) until it, and becomes available at `daw-ready`. Both editors read one rule, engine's `canPlayArrangement`.
+
+**Find:** a `play()` made while tracks load (at page load, or right after adding tracks to a new editor), and tests that click Play before the audio has loaded:
+
+```bash
+grep -rnE "\.play\(|daw-play-pause-button" --exclude-dir=node_modules .
+```
+
+**Replace with:** wait for the ready before playing:
+
+```js
+// Before
+editor.play();
+
+// After
+if (editor.canPlay) editor.play();
+else editor.addEventListener('daw-ready', () => editor.play(), { once: true });
+```
+
+A test that clicks `<daw-play-pause-button>` waits for it to be available (Playwright's `click()` does).
 
 ### Install `@waveform-playlist/core` 14
 

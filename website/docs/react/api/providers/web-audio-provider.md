@@ -274,6 +274,8 @@ The hooks marked "either provider" below are the same hooks `MediaElementProvide
 ```typescript
 interface IsPlayingContextValue {
   isPlaying: boolean;
+  /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */
+  canPlay: boolean;
 }
 ```
 

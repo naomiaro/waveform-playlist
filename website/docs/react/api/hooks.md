@@ -364,6 +364,8 @@ function useIsPlaying(): IsPlayingContextValue;
 
 interface IsPlayingContextValue {
   isPlaying: boolean;
+  /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */
+  canPlay: boolean;
 }
 ```
 
