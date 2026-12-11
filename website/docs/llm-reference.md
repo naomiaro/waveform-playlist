@@ -4216,7 +4216,7 @@ interface SmartScaleProps {
 interface RulerTick {
   /** Pixel position on the timeline. */
   pixel: number;
-  /** Major: full height. Minor: a quarter. MinorMinor: an eighth. */
+  /** Major: full height. Minor: half. MinorMinor: a quarter. */
   type: TickType;
 }
 
@@ -4849,6 +4849,17 @@ function formatRulerTime(seconds: number, digits: number): string;
  * finite number above 0, or a bound is not a finite number.
  */
 function computeTimeTicks(params: TimeTickParams): TimeTick[];
+
+// How both rulers draw a tick
+
+/**
+ * Height of a ruler tick of `type` on a ruler `height` pixels high, drawn up
+ * from the bottom: a major tick as high as the ruler, a minor tick half, a
+ * minorMinor tick a quarter.
+ */
+function rulerTickHeight(type: TickType, height: number): number;
+/** Opacity of minor and minorMinor ticks when the app gives them no colour of their own. */
+const RULER_MINOR_TICK_ALPHA = 0.6;
 
 // Beats ruler
 

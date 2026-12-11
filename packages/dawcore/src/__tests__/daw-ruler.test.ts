@@ -282,6 +282,22 @@ describe('<daw-ruler> labels', () => {
     );
   });
 
+  it('draws a line along its bottom edge in the ruler colour, inside its height', () => {
+    const DawRuler = customElements.get('daw-ruler') as unknown as {
+      styles: { cssText: string };
+    };
+    const css = DawRuler.styles.cssText.replace(/\s+/g, ' ');
+    const container = css.match(/\.container \{([^}]*)\}/)?.[1] ?? '';
+    expect(container).toMatch(/border-bottom: 1px solid var\(--daw-ruler-color, #c49a6c\)/);
+    expect(container).toMatch(/box-sizing: border-box/);
+    // The canvases end on the line, as React's TimeScale: anchored to the bottom.
+    const canvas = css.match(/canvas \{([^}]*)\}/)?.[1] ?? '';
+    expect(canvas).toMatch(/bottom: 0/);
+    expect(canvas).not.toMatch(/top:/);
+    // The canvas row above the container is cut where no ancestor clips (<daw-player>).
+    expect(container).toMatch(/overflow-y: clip/);
+  });
+
   it('spaces labels by the root font size', async () => {
     mockCanvasContext();
     const texts = (el: DawRulerElement) => labelSpans(el).map((s) => s.textContent);
@@ -298,13 +314,13 @@ describe('<daw-ruler> labels', () => {
 });
 
 describe('<daw-ruler> ticks', () => {
-  it('draws ticks from the bottom: major full height, minor a quarter, minorMinor an eighth', async () => {
+  it('draws ticks from the bottom: major full height, minor half, minorMinor a quarter', async () => {
     const { strokes } = mockCanvasContext();
     // Chunk 0 at 1024 samples per pixel: major 0, minorMinor 46, minor 234.
     await mountRuler({ duration: 60, visibleStart: 0, visibleEnd: 900, rulerHeight: 32 });
     expect(ticksAt(strokes, 0.5)).toMatchObject([{ from: [0.5, 32], to: [0.5, 0] }]);
-    expect(ticksAt(strokes, 234.5)).toMatchObject([{ from: [234.5, 32], to: [234.5, 24] }]);
-    expect(ticksAt(strokes, 46.5)).toMatchObject([{ from: [46.5, 32], to: [46.5, 28] }]);
+    expect(ticksAt(strokes, 234.5)).toMatchObject([{ from: [234.5, 32], to: [234.5, 16] }]);
+    expect(ticksAt(strokes, 46.5)).toMatchObject([{ from: [46.5, 32], to: [46.5, 24] }]);
   });
 
   it('draws only vertical ticks, no line across the ruler', async () => {

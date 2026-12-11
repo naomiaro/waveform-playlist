@@ -7,12 +7,15 @@ import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
 import { useForcedColors } from '../hooks/useForcedColors';
-import { MAX_CANVAS_WIDTH, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  MAX_CANVAS_WIDTH,
+  FORCED_SYSTEM_COLORS,
+  RULER_MINOR_TICK_ALPHA,
+  rulerTickHeight,
+} from '@waveform-playlist/core';
 import type { TickType } from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
 
-/** Opacity of minor and minorMinor ticks when `timeMinorTickColor` is not set. */
-const MINOR_TICK_ALPHA = 0.6;
 /**
  * Every tier's colour in forced colours: a system colour, which a canvas
  * resolves to the forced palette (the browser does not force what a canvas
@@ -31,7 +34,10 @@ const TimeScaleScroll = styled.div.attrs<TimeScaleScrollProps>((props) => ({
   },
 }))<TimeScaleScrollProps>`
   position: relative;
-  overflow: visible; /* Allow time labels to render above the container */
+  /* The canvases start 1 px above the container (they end on the bottom line):
+     cut that row wherever the timescale is placed. */
+  overflow-x: visible;
+  overflow-y: clip;
   border-bottom: 1px solid ${(props) => props.theme?.timeColor ?? defaultTheme.timeColor};
   box-sizing: border-box;
 `;
@@ -56,7 +62,7 @@ const TimeTickChunk = styled.canvas.attrs<TimeTickChunkProps>((props) => ({
 export interface RulerTick {
   /** Pixel position on the timeline. */
   pixel: number;
-  /** Major: full height. Minor: a quarter. MinorMinor: an eighth. */
+  /** Major: full height. Minor: half. MinorMinor: a quarter. */
   type: TickType;
 }
 
@@ -75,12 +81,6 @@ export interface TimeScaleProps {
   readonly renderChunkLabels: (chunkIndex: number) => ReactNode;
 }
 
-/** Height of a tick of `type` on a timescale `height` pixels high, drawn from the bottom. */
-function tickHeight(type: TickType, height: number): number {
-  if (type === 'major') return height;
-  return type === 'minor' ? height / 4 : height / 8;
-}
-
 /** Fills the ticks `include` accepts that lie inside the chunk, from its bottom. */
 function fillTicks(
   ctx: CanvasRenderingContext2D,
@@ -92,7 +92,7 @@ function fillTicks(
 ) {
   for (const { pixel, type } of ticks) {
     if (!include(type) || pixel < chunkLeft || pixel >= chunkRight) continue;
-    const h = tickHeight(type, height);
+    const h = rulerTickHeight(type, height);
     ctx.fillRect(pixel - chunkLeft, height - h, 1, h);
   }
 }
@@ -144,7 +144,8 @@ export const TimeScale: FunctionComponent<TimeScaleProps> = (props) => {
       // Minor and minorMinor ticks: their own colour, else the time colour
       // faded; in forced colours the system text colour, solid.
       ctx.fillStyle = forcedColors ? FORCED_TICK_COLOR : (timeMinorTickColor ?? timeColor);
-      ctx.globalAlpha = !forcedColors && timeMinorTickColor === undefined ? MINOR_TICK_ALPHA : 1;
+      ctx.globalAlpha =
+        !forcedColors && timeMinorTickColor === undefined ? RULER_MINOR_TICK_ALPHA : 1;
       fillTicks(ctx, ticks, chunkLeft, chunkRight, timeScaleHeight, (t) => t !== 'major');
       ctx.globalAlpha = 1;
 

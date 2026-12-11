@@ -237,7 +237,7 @@ const chunkLabels =
   (i: number): React.ReactNode => <span>{`${prefix} ${i}`}</span>;
 
 // The default view's timescale is core's DEFAULT_TIMESCALE_HEIGHT (30 px): a
-// major tick is that high, a minor a quarter, a minorMinor an eighth, all from
+// major tick is that high, a minor half, a minorMinor a quarter, all from
 // the bottom.
 const H = DEFAULT_TIMESCALE_HEIGHT;
 
@@ -268,13 +268,13 @@ describe('TimeScale', () => {
 
     expect(tickRects(0)).toEqual([
       [0, 0, 1, H],
-      [500, H - H / 4, 1, H / 4],
+      [500, H - H / 2, 1, H / 2],
     ]);
     expect(tickRects(1)).toEqual([
       [0, 0, 1, H],
-      [250, H - H / 8, 1, H / 8],
+      [250, H - H / 4, 1, H / 4],
     ]);
-    expect(tickRects(2)).toEqual([[999, H - H / 4, 1, H / 4]]);
+    expect(tickRects(2)).toEqual([[999, H - H / 2, 1, H / 2]]);
   });
 
   it('asks for the ticks and the labels of the visible chunks only', () => {
@@ -453,6 +453,18 @@ describe('TimeScale', () => {
     const firstLabel = children.indexOf(screen.getByText('chunk 0'));
     expect(lastCanvas).toBeGreaterThanOrEqual(0);
     expect(firstLabel).toBeGreaterThan(lastCanvas);
+  });
+
+  it('cuts the canvas row above it, and nothing at its sides, wherever it is placed', () => {
+    visibleChunks = [0];
+    render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    // The canvases sit at the bottom, above the 1 px bottom line, so they start
+    // 1 px above the container, as <daw-ruler>'s do.
+    const scroll = getComputedStyle(screen.getByText('chunk 0').closest('[aria-hidden="true"]')!);
+    expect(scroll.overflowY).toBe('clip');
+    expect(scroll.overflowX).toBe('visible');
   });
 
   it('hides its drawing and its labels from assistive technology', () => {
