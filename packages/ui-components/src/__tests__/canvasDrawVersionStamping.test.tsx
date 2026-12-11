@@ -455,6 +455,18 @@ describe('TimeScale', () => {
     expect(firstLabel).toBeGreaterThan(lastCanvas);
   });
 
+  it('cuts the canvas row above it, and nothing at its sides, wherever it is placed', () => {
+    visibleChunks = [0];
+    render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    // The canvases sit at the bottom, above the 1 px bottom line, so they start
+    // 1 px above the container, as <daw-ruler>'s do.
+    const scroll = getComputedStyle(screen.getByText('chunk 0').closest('[aria-hidden="true"]')!);
+    expect(scroll.overflowY).toBe('clip');
+    expect(scroll.overflowX).toBe('visible');
+  });
+
   it('hides its drawing and its labels from assistive technology', () => {
     visibleChunks = [0];
     const { container } = render(

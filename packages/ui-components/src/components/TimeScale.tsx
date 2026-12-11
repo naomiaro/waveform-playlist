@@ -34,7 +34,10 @@ const TimeScaleScroll = styled.div.attrs<TimeScaleScrollProps>((props) => ({
   },
 }))<TimeScaleScrollProps>`
   position: relative;
-  overflow: visible; /* Allow time labels to render above the container */
+  /* The canvases start 1 px above the container (they end on the bottom line):
+     cut that row wherever the timescale is placed. */
+  overflow-x: visible;
+  overflow-y: clip;
   border-bottom: 1px solid ${(props) => props.theme?.timeColor ?? defaultTheme.timeColor};
   box-sizing: border-box;
 `;
