@@ -94,6 +94,7 @@
     "ruler-no-middle-line-core",
     "ruler-no-middle-line-dawcore",
     "ruler-no-middle-line-ui-components",
+    "scroll-viewport-first-measure",
     "settempo-throws-engine",
     "shared-peak-bars-core",
     "shared-peak-bars-dawcore",
