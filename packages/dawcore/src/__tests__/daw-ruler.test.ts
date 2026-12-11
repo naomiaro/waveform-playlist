@@ -308,13 +308,13 @@ describe('<daw-ruler> labels', () => {
 });
 
 describe('<daw-ruler> ticks', () => {
-  it('draws ticks from the bottom: major full height, minor a quarter, minorMinor an eighth', async () => {
+  it('draws ticks from the bottom: major full height, minor half, minorMinor a quarter', async () => {
     const { strokes } = mockCanvasContext();
     // Chunk 0 at 1024 samples per pixel: major 0, minorMinor 46, minor 234.
     await mountRuler({ duration: 60, visibleStart: 0, visibleEnd: 900, rulerHeight: 32 });
     expect(ticksAt(strokes, 0.5)).toMatchObject([{ from: [0.5, 32], to: [0.5, 0] }]);
-    expect(ticksAt(strokes, 234.5)).toMatchObject([{ from: [234.5, 32], to: [234.5, 24] }]);
-    expect(ticksAt(strokes, 46.5)).toMatchObject([{ from: [46.5, 32], to: [46.5, 28] }]);
+    expect(ticksAt(strokes, 234.5)).toMatchObject([{ from: [234.5, 32], to: [234.5, 16] }]);
+    expect(ticksAt(strokes, 46.5)).toMatchObject([{ from: [46.5, 32], to: [46.5, 24] }]);
   });
 
   it('draws only vertical ticks, no line across the ruler', async () => {

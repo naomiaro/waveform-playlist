@@ -4,6 +4,7 @@ export * from './dBUtils';
 export * from './musicalTicks';
 export { beatRulerSteps, type BeatRulerSteps } from './beatRuler';
 export * from './timeRuler';
+export { rulerTickHeight, RULER_MINOR_TICK_ALPHA } from './rulerTickStyle';
 export * from './meterDetection';
 export * from './peaksGenerator';
 export * from './audioBufferUtils';

@@ -8,7 +8,7 @@
  * default, so their colour exists only once composited over the ruler's
  * background. A tick is a column that differs from the background in the
  * ruler's lower rows: a major tick also crosses the rows above a minor tick's
- * quarter height, a minorMinor tick does not reach the rows a minor tick
+ * half height, a minorMinor tick does not reach the rows a minor tick
  * reaches. A label's colour is the pixel inside its box (in the upper half
  * of the ruler, off any tick) with the most contrast against the background, the
  * core of a glyph's stroke.
@@ -223,12 +223,13 @@ async function measureRuler(page: Page, geometry: RulerGeometry): Promise<Measur
 
       const h = img.height;
       // Rows from the top of the canvases: the bottom row a tick of every
-      // tier reaches, a row only a minor or major tick reaches, and a row
-      // above every minor tick (a quarter of the height), and the last row of
-      // the upper half, which only a major tick reaches.
+      // tier reaches, a row only a minor or major tick reaches (above a
+      // minorMinor tick's quarter of the height), a row above every minor
+      // tick (half the height), below the labels, which only a major tick
+      // reaches, and the last row of the upper half.
       const bottomRow = h - 3;
-      const minorRow = h - 6;
-      const majorRow = Math.floor((h * 3) / 4) - 4;
+      const minorRow = h - Math.floor((h * 3) / 8);
+      const majorRow = Math.floor(h / 2) - 2;
       const halfRow = Math.floor(h / 2);
 
       // The background: the most frequent colour of the major row.

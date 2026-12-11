@@ -237,7 +237,7 @@ const chunkLabels =
   (i: number): React.ReactNode => <span>{`${prefix} ${i}`}</span>;
 
 // The default view's timescale is core's DEFAULT_TIMESCALE_HEIGHT (30 px): a
-// major tick is that high, a minor a quarter, a minorMinor an eighth, all from
+// major tick is that high, a minor half, a minorMinor a quarter, all from
 // the bottom.
 const H = DEFAULT_TIMESCALE_HEIGHT;
 
@@ -268,13 +268,13 @@ describe('TimeScale', () => {
 
     expect(tickRects(0)).toEqual([
       [0, 0, 1, H],
-      [500, H - H / 4, 1, H / 4],
+      [500, H - H / 2, 1, H / 2],
     ]);
     expect(tickRects(1)).toEqual([
       [0, 0, 1, H],
-      [250, H - H / 8, 1, H / 8],
+      [250, H - H / 4, 1, H / 4],
     ]);
-    expect(tickRects(2)).toEqual([[999, H - H / 4, 1, H / 4]]);
+    expect(tickRects(2)).toEqual([[999, H - H / 2, 1, H / 2]]);
   });
 
   it('asks for the ticks and the labels of the visible chunks only', () => {

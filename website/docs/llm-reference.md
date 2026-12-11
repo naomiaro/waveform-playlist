@@ -4850,6 +4850,17 @@ function formatRulerTime(seconds: number, digits: number): string;
  */
 function computeTimeTicks(params: TimeTickParams): TimeTick[];
 
+// How both rulers draw a tick
+
+/**
+ * Height of a ruler tick of `type` on a ruler `height` pixels high, drawn up
+ * from the bottom: a major tick as high as the ruler, a minor tick half, a
+ * minorMinor tick a quarter.
+ */
+function rulerTickHeight(type: TickType, height: number): number;
+/** Opacity of minor and minorMinor ticks when the app gives them no colour of their own. */
+const RULER_MINOR_TICK_ALPHA = 0.6;
+
 // Beats ruler
 
 /** The tick tiers of one zoom in one meter. */

@@ -9,6 +9,8 @@ import {
   DEFAULT_TIMESCALE_HEIGHT,
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
+  RULER_MINOR_TICK_ALPHA,
+  rulerTickHeight,
 } from '@waveform-playlist/core';
 import type { MeterEntry, TickType } from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
@@ -26,8 +28,6 @@ interface RulerTick {
 }
 
 const DEFAULT_RULER_COLOR = '#c49a6c';
-/** Opacity of minor and minorMinor ticks when `--daw-ruler-minor-tick-color` is not set. */
-const MINOR_TICK_ALPHA = 0.6;
 /**
  * Every tier's colour in forced colours: a system colour, which a canvas
  * resolves to the forced palette (the browser does not force what a canvas
@@ -233,7 +233,7 @@ export class DawRulerElement extends LitElement {
       // Minor and minorMinor ticks: their own colour, else the ruler colour
       // faded; in forced colours the system text colour, solid.
       ctx.strokeStyle = minorTickColor || rulerColor;
-      ctx.globalAlpha = minorTickColor ? 1 : MINOR_TICK_ALPHA;
+      ctx.globalAlpha = minorTickColor ? 1 : RULER_MINOR_TICK_ALPHA;
       this._strokeTicks(ctx, chunkTicks, chunkLeft, (type) => type !== 'major');
       ctx.globalAlpha = 1;
     }
@@ -250,7 +250,7 @@ export class DawRulerElement extends LitElement {
     for (const tick of ticks) {
       if (!include(tick.type)) continue;
       const x = tick.pixel - chunkLeft + 0.5;
-      const tickH = tick.type === 'major' ? h : tick.type === 'minor' ? h / 4 : h / 8;
+      const tickH = rulerTickHeight(tick.type, h);
       ctx.beginPath();
       ctx.moveTo(x, h);
       ctx.lineTo(x, h - tickH);
