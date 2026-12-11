@@ -65,7 +65,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
       const splitSample = Math.round(splitTime * sampleRate);
       const snappedSplit = calculateSplitPoint(splitSample, samplesPerPixel) / sampleRate;
 
-      // Pre-flight validation before sending to engine (engine also validates internally).
+      // Validate before committing to the arrangement, which also validates the split.
       // Duplicated here to provide early user feedback via console.warn.
       if (!canSplitAt(clip, snappedSplit, MIN_CLIP_DURATION_SECONDS)) {
         console.warn('Split point is invalid (outside bounds or too close to edge)');

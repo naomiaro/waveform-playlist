@@ -7,7 +7,7 @@ import type { ClipPeaks } from '../WebAudioProvider';
 /**
  * A clip trim drag in progress (#812): where the dragged clip would be if the
  * pointer were released now. View-only: the tracks are not changed until the
- * release, which commits the same geometry through one `engine.trimClip`.
+ * release, which commits the same geometry through one `arrangement.trimClip` call.
  */
 export interface TrimPreview {
   trackId: string;
