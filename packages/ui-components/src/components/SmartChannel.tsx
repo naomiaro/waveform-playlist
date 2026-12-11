@@ -46,7 +46,7 @@ export interface SmartChannelProps {
    * channel is drawn as a piano roll and `renderMode` is not used. Pass the
    * same array while the notes are unchanged: a new array is redrawn.
    */
-  midiNotes?: MidiNoteData[];
+  midiNotes?: readonly MidiNoteData[];
   /** Sample rate for MIDI note time → pixel conversion */
   sampleRate?: number;
   /** Clip offset in seconds for MIDI note positioning */

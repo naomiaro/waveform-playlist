@@ -136,6 +136,7 @@ function makeTrack(id: string): ClipTrack {
     offset: 0,
   } as AudioClip;
   return {
+    kind: 'audio',
     id,
     name: id,
     clips: [clip],
@@ -143,7 +144,7 @@ function makeTrack(id: string): ClipTrack {
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 const WEB_AUDIO_TRACKS = [makeTrack('track-1')];
 

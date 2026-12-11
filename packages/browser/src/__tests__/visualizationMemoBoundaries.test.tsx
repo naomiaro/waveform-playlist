@@ -121,7 +121,7 @@ function makeClip(id: string, overrides: Partial<AudioClip> = {}): AudioClip {
 }
 
 function makeTrack(id: string, clips: AudioClip[]): ClipTrack {
-  return { id, name: id, clips, muted: false, soloed: false, volume: 1, pan: 0 } as ClipTrack;
+  return { kind: 'audio', id, name: id, clips, muted: false, soloed: false, volume: 1, pan: 0 } satisfies ClipTrack;
 }
 
 function createFakeAdapter(): PlayoutAdapter {

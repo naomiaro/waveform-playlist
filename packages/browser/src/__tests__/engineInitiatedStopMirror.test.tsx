@@ -55,6 +55,7 @@ function makeClip(startSeconds: number, durationSeconds: number, id: string): Au
 
 function makeTrack(id: string, clips: AudioClip[]): ClipTrack {
   return {
+    kind: 'audio',
     id,
     name: id,
     clips,
@@ -62,7 +63,7 @@ function makeTrack(id: string, clips: AudioClip[]): ClipTrack {
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
 interface FakeAdapter extends PlayoutAdapter {

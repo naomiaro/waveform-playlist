@@ -24,6 +24,7 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 function makeTrack(trackName: string, clipName?: string, over: Partial<AudioClip> = {}): ClipTrack {
   const clip = { id: 'c1', start: 0, duration: 1, offset: 0, name: clipName, ...over } as AudioClip;
   return {
+    kind: 'audio',
     id: 't1',
     name: trackName,
     clips: [clip],
@@ -31,7 +32,7 @@ function makeTrack(trackName: string, clipName?: string, over: Partial<AudioClip
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
 const VIEW = (

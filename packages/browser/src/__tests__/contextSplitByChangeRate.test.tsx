@@ -57,6 +57,7 @@ function makeTrack(id: string, seconds = 1): ClipTrack {
     offset: 0,
   } as AudioClip;
   return {
+    kind: 'audio',
     id,
     name: id,
     clips: [clip],
@@ -64,7 +65,7 @@ function makeTrack(id: string, seconds = 1): ClipTrack {
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
 function createFakeAdapter(): PlayoutAdapter {

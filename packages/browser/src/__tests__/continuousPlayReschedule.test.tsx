@@ -33,6 +33,7 @@ const SAMPLE_RATE = 48000;
 
 function makeTrack(id: string, seconds: number): ClipTrack {
   return {
+    kind: 'audio',
     id,
     name: id,
     clips: [
@@ -47,7 +48,7 @@ function makeTrack(id: string, seconds: number): ClipTrack {
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
 interface LoggingAdapter {

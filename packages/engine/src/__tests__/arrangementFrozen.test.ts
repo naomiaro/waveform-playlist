@@ -71,10 +71,13 @@ describe('outside production builds', () => {
     const tracks = arrangement.getTracks() as ClipTrack[];
     expect(() => tracks.push(track('C', []))).toThrow(TypeError);
     expect(() => {
+      // @ts-expect-error The type refuses the write too.
       tracks[0].name = 'renamed';
     }).toThrow(TypeError);
+    // @ts-expect-error The type refuses the write too.
     expect(() => tracks[0].clips.push(clip('late', 0))).toThrow(TypeError);
     expect(() => {
+      // @ts-expect-error The type refuses the write too.
       tracks[0].clips[0].start = 7;
     }).toThrow(TypeError);
     expect(arrangement.getTracks()[0].name).toBe('A');
@@ -110,6 +113,7 @@ describe('outside production builds', () => {
     arrangement.addTrack(added);
     expectFrozen(given, false);
     expectTrackFrozen(added, false);
+    // @ts-expect-error The type refuses the write too.
     given[0].name = 'still mine';
     expect(arrangement.getTracks()[0].name).toBe('A');
   });
@@ -130,6 +134,7 @@ describe('outside production builds', () => {
     expect(tracks[0].volume).toBe(0.4);
     expectFrozen(tracks, true);
     expect(() => {
+      // @ts-expect-error The type refuses the write too.
       (tracks as ClipTrack[])[0].volume = 1;
     }).toThrow(TypeError);
   });

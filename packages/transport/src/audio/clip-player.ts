@@ -40,7 +40,7 @@ export interface ClipEvent extends SchedulerEvent {
 
 interface TrackClipState {
   track: PlayoutTrack;
-  clips: AudioClip[];
+  clips: readonly AudioClip[];
 }
 
 export class ClipPlayer implements SchedulerListener<ClipEvent> {

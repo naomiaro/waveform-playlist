@@ -73,7 +73,7 @@ export interface ClipPeaks {
   durationSamples: number;
   fadeIn?: Fade;
   fadeOut?: Fade;
-  midiNotes?: MidiNoteData[];
+  midiNotes?: readonly MidiNoteData[];
   /**
    * The rate of the clip's source: its `AudioBuffer`'s, else its own
    * pre-computed peaks', else the provider's. `offsetSamples` and

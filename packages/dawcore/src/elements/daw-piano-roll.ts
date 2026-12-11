@@ -50,7 +50,7 @@ export class DawPianoRollElement extends LitElement {
   private _dpr = new DevicePixelRatioController(this);
   /** Forced colours, followed: a change redraws the notes in the system text colour (#1140). */
   private _forcedColors = new ForcedColorsController(this);
-  @property({ attribute: false }) midiNotes: MidiNoteData[] = [];
+  @property({ attribute: false }) midiNotes: readonly MidiNoteData[] = [];
   @property({ type: Number, attribute: false }) length = 0;
   @property({ type: Number, attribute: false }) waveHeight = DEFAULT_WAVE_HEIGHT;
   @property({ attribute: 'samples-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })

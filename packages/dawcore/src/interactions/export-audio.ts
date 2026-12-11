@@ -47,7 +47,7 @@ interface ExportTrack {
   panLaw?: PanLaw;
   muted: boolean;
   soloed: boolean;
-  clips: ExportClip[];
+  clips: readonly ExportClip[];
 }
 
 /** What the editor provides to the export pipeline. */
@@ -55,7 +55,7 @@ export interface ExportAudioHost {
   effectiveSampleRate: number;
   /** Natural session duration in seconds. */
   duration: number;
-  tracks: ExportTrack[];
+  tracks: readonly ExportTrack[];
   /** Master output gain (engine setMasterVolume). Default 1. Without it the
    *  export renders louder/quieter than what the user mixed against. */
   masterVolume?: number;

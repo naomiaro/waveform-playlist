@@ -44,6 +44,7 @@ function makeClip(id: string): AudioClip {
 
 function makeTrack(id: string): ClipTrack {
   return {
+    kind: 'audio',
     id,
     name: id,
     clips: [makeClip(id + '-clip')],
@@ -51,7 +52,7 @@ function makeTrack(id: string): ClipTrack {
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
 interface FakeAdapter extends PlayoutAdapter {

@@ -27,6 +27,7 @@ const DURATION_SECONDS = 150;
 
 const TRACKS: ClipTrack[] = [
   {
+    kind: 'audio',
     id: 'track-1',
     name: 'track-1',
     clips: [
@@ -41,7 +42,7 @@ const TRACKS: ClipTrack[] = [
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack,
+  } satisfies ClipTrack,
 ];
 
 function createFakeAdapter(): PlayoutAdapter {

@@ -87,6 +87,7 @@ function makeClip(id: string, startSample: number): AudioClip {
 
 const TRACKS: ClipTrack[] = [
   {
+    kind: 'audio',
     id: 'track-1',
     name: 'track-1',
     clips: [makeClip('clip-a', 0), makeClip('clip-b', SAMPLE_RATE * 2)],
@@ -94,7 +95,7 @@ const TRACKS: ClipTrack[] = [
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack,
+  } satisfies ClipTrack,
 ];
 
 function createFakeAdapter(): PlayoutAdapter {

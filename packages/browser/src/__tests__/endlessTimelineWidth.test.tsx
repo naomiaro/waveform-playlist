@@ -28,6 +28,7 @@ const SAMPLES_PER_PIXEL = 1000;
 // One second of audio: 48 px at 1000 samples per pixel.
 const TRACKS: ClipTrack[] = [
   {
+    kind: 'audio',
     id: 'track-1',
     name: 'track-1',
     clips: [
@@ -42,7 +43,7 @@ const TRACKS: ClipTrack[] = [
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack,
+  } satisfies ClipTrack,
 ];
 
 // What the fake transport's clock says; the provider's frames read it.

@@ -156,16 +156,16 @@ function carveLoadedClip(clip: AudioClip, from: number, to: number, tailId: Tail
   }
 
   if (keepTail) {
+    // The start changed: the stale authoritative tick position must not
+    // survive (the engine derives it again from `start` when the clip enters).
+    const { startTick: _staleTick, ...untimed } = clip;
     const tail: AudioClip = {
-      ...clip,
+      ...untimed,
       id: keepHead ? tailId(clip.id) : clip.id,
       start: clipTimeSeconds(to),
       duration: clipTimeSeconds(clipEnd - to),
       offset: clipTimeSeconds(clipTimeUnits(clip.offset) + to - clipStart),
     };
-    // The start changed: the stale authoritative tick position must not
-    // survive (the engine derives it again from `start` when the clip enters).
-    delete tail.startTick;
     result.push(tail);
   }
   // Neither head nor tail: fully covered, dropped.

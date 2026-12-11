@@ -163,8 +163,11 @@ describe('createToneAdapter', () => {
     it('skips clips without audioBuffer', () => {
       const adapter = createToneAdapter();
       const playable = makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 });
-      const peaksOnly = makeClip({ id: 'c2', startSample: 44100, durationSamples: 44100 });
-      delete (peaksOnly as Partial<AudioClip>).audioBuffer;
+      const { audioBuffer: _audioBuffer, ...peaksOnly } = makeClip({
+        id: 'c2',
+        startSample: 44100,
+        durationSamples: 44100,
+      });
 
       adapter.setTracks([makeTrack('t1', [playable, peaksOnly])]);
 
@@ -176,8 +179,11 @@ describe('createToneAdapter', () => {
 
     it('skips tracks with no playable clips', () => {
       const adapter = createToneAdapter();
-      const peaksOnly = makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 });
-      delete (peaksOnly as Partial<AudioClip>).audioBuffer;
+      const { audioBuffer: _audioBuffer, ...peaksOnly } = makeClip({
+        id: 'c1',
+        startSample: 0,
+        durationSamples: 44100,
+      });
 
       adapter.setTracks([makeTrack('t1', [peaksOnly])]);
 

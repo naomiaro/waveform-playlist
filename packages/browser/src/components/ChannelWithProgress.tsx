@@ -83,7 +83,7 @@ export interface ChannelWithProgressProps extends SmartChannelProps {
   /** Duration in samples of the clip */
   clipDurationSamples: number;
   /** MIDI note data for piano-roll rendering */
-  midiNotes?: MidiNoteData[];
+  midiNotes?: readonly MidiNoteData[];
   /** The view's sample rate, the one `samplesPerPixel` counts in (for MIDI note positioning) */
   clipSampleRate?: number;
   /** Clip offset in seconds (for MIDI note positioning) */

@@ -2144,7 +2144,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const refused: Array<{ clipId: string; error: Error }> = [];
     const others = this._arrangement.getTracks().filter((t) => t.id !== trackId);
     const kind = trackKind(track);
-    const clips: ArrangementTrack['clips'] = [];
+    const clips: (AudioClip | LoadingClip)[] = [];
     // Where each later clip will be: the held clip for one that moves in; one
     // held of the other kind is refused and will be nowhere on this track.
     const isMidiOf = (c: AudioClip | LoadingClip) => 'midiNotes' in c && c.midiNotes != null;

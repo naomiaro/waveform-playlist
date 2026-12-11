@@ -47,6 +47,7 @@ function makeClip(id: string): AudioClip {
 // (state did follow, but to the wrong slot).
 function makeTrack(id: string, muted: boolean, volume: number): ClipTrack {
   return {
+    kind: 'audio',
     id,
     name: id,
     clips: [makeClip(id + '-clip')],
@@ -54,7 +55,7 @@ function makeTrack(id: string, muted: boolean, volume: number): ClipTrack {
     soloed: false,
     volume,
     pan: 0,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
 function createFakeAdapter(): PlayoutAdapter {

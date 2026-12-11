@@ -71,6 +71,11 @@ function clip(id: string, startSample: number, durationSamples: number): AudioCl
 function makeTracks(): ClipTrack[] {
   return [
     {
+      kind: 'audio',
+      muted: false,
+      soloed: false,
+      volume: 1,
+      pan: 0,
       id: 'track-1',
       name: 'Track 1',
       clips: [
@@ -78,7 +83,7 @@ function makeTracks(): ClipTrack[] {
         clip('a', 0, SAMPLE_RATE / 2),
         clip('c', 3 * SAMPLE_RATE, SAMPLE_RATE),
       ],
-    } as ClipTrack,
+    } satisfies ClipTrack,
   ];
 }
 

@@ -132,6 +132,7 @@ function makeTrack(id: string): ClipTrack {
     waveformData: makeWaveformData(400),
   } as AudioClip;
   return {
+    kind: 'audio',
     id,
     name: id,
     clips: [clip],
@@ -139,7 +140,7 @@ function makeTrack(id: string): ClipTrack {
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
 function createFakeAdapter(): PlayoutAdapter {

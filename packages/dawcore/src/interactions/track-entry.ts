@@ -31,7 +31,7 @@ import { isDomClip } from '../types';
  * Keep only notes with finite, in-range fields; warn for each one dropped.
  * Prevents NaN reaching the timeline.
  */
-export function validMidiNotes(notes: MidiNoteData[]): MidiNoteData[] {
+export function validMidiNotes(notes: readonly MidiNoteData[]): MidiNoteData[] {
   return notes.filter((n) => {
     const ok =
       Number.isFinite(n.time) &&

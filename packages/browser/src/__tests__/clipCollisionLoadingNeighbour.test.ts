@@ -15,7 +15,7 @@ const a: AudioClip = {
 };
 
 function moved(loading: LoadingClip, dx: number): number {
-  const track = { id: 't', name: 't', kind: 'audio', clips: [a, loading] } as ArrangementTrack;
+  const track = { muted: false, soloed: false, volume: 1, pan: 0, id: 't', name: 't', kind: 'audio', clips: [a, loading] } satisfies ArrangementTrack;
   const modifier = new ClipCollisionModifier({} as never, {
     tracks: () => [track],
     samplesPerPixel: SPP,

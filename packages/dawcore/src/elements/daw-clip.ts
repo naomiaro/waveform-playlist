@@ -99,10 +99,10 @@ export class DawClipElement extends LitElement {
 
   /** MIDI notes — JS property only, not reflected (note arrays are too large for attributes). */
   @property({ attribute: false, noAccessor: true })
-  get midiNotes(): MidiNoteData[] | null {
+  get midiNotes(): readonly MidiNoteData[] | null {
     return this._linked('midiNotes');
   }
-  set midiNotes(value: MidiNoteData[] | null) {
+  set midiNotes(value: readonly MidiNoteData[] | null) {
     this._request('midiNotes', value ?? null);
   }
 
