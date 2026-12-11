@@ -10,9 +10,9 @@ export interface TransportState {
   /** The take is paused (`daw-recording-pause` until resume, complete or error). */
   recordingPaused: boolean;
   /**
-   * A play would start: the target's `canPlay` (#1203), true again at its
-   * `daw-ready`; a target without `canPlay` (`<daw-player>`, a duck-typed
-   * one) counts as able to play.
+   * A play would start: the target's `canPlay` (#1203), read again at its
+   * `daw-ready` and `daw-arrangement-change`; a target without `canPlay`
+   * (`<daw-player>`, a duck-typed one) counts as able to play.
    */
   canPlay: boolean;
 }
@@ -124,13 +124,10 @@ export class TransportStateController implements ReactiveController {
     on('daw-recording-pause', (s) => ({ ...s, recordingPaused: true }));
     on('daw-recording-resume', (s) => ({ ...s, recordingPaused: false }));
     on('daw-ready', (s) => ({ ...s, canPlay: readCanPlay(target) }));
+    on('daw-arrangement-change', (s) => ({ ...s, canPlay: readCanPlay(target) }));
   }
 
-  /**
-   * Read the target's `canPlay` again: it changes with no event when the
-   * editor is given another arrangement. A control calls it before it
-   * decides a press.
-   */
+  /** Read the target's `canPlay` again: a control calls it before it decides a press. */
   refreshCanPlay(): void {
     if (this._target) this._set({ ...this._state, canPlay: readCanPlay(this._target) });
   }

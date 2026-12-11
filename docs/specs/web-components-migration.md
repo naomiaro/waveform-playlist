@@ -478,6 +478,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 
 ```typescript
 'daw-ready'; // The first ready of the arrangement played (an engine built, no source pending), once per arrangement (#1203); each track fires daw-track-ready
+'daw-arrangement-change'; // editor.arrangement swapped (#1203): canPlay is the new arrangement's, false until its daw-ready
 'daw-play'; // Playback started
 'daw-pause'; // Playback paused
 'daw-stop'; // Playback stopped

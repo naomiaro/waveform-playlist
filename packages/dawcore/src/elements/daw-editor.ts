@@ -1029,6 +1029,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._notifyTrackControls();
     this.requestUpdate();
   }
+  /** @internal The end of a swap: the page and the transport controls read `canPlay` again (#1203). */
+  _announceArrangementChange(): void {
+    this.dispatchEvent(
+      new CustomEvent('daw-arrangement-change', { bubbles: true, composed: true })
+    );
+  }
   /** @internal */
   _buildEngineIfReady(): void {
     if (this._externalAdapter && this.isConnected && !this._engine) this._buildEngineReporting();

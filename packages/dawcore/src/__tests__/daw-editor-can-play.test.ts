@@ -222,6 +222,80 @@ describe('<daw-editor> canPlay and daw-ready (#1203)', () => {
   });
 });
 
+describe('daw-arrangement-change (#1203)', () => {
+  it('a swap fires it once, after the new engine is built, with canPlay false until the new daw-ready', async () => {
+    const { editor, fake, decode, readyEvents } = await loadingEditor();
+    await loaded(decode, editor);
+    const seen: Array<{ canPlay: boolean; engine: boolean }> = [];
+    editor.addEventListener('daw-arrangement-change', (event) => {
+      expect(event.bubbles && event.composed).toBe(true);
+      const e = editor as unknown as { engine: unknown };
+      seen.push({ canPlay: editor.canPlay, engine: e.engine !== null });
+    });
+    stubFetch({ '/c.wav': 'ok' });
+    const hold = fake.holdDecode('/c.wav');
+    editor.arrangement = createArrangement({
+      tracks: [
+        {
+          ...createTrack({
+            name: 'C',
+            clips: [{ id: 'c1', src: '/c.wav', start: 0, duration: 1, offset: 0 } as never],
+          }),
+          id: 'c-1',
+        },
+      ],
+    });
+    expect(seen).toEqual([{ canPlay: false, engine: true }]);
+    await tick(4);
+    expect(editor.canPlay).toBe(false);
+    expect(readyEvents).toHaveLength(1);
+    hold.resolve();
+    await settle(editor as never);
+    expect(editor.canPlay).toBe(true);
+    expect(readyEvents).toHaveLength(2);
+    // Back to the own arrangement: one more.
+    editor.arrangement = null;
+    expect(seen).toHaveLength(2);
+  });
+
+  it('<daw-play-pause-button> turns unavailable at the swap, and available at the new daw-ready', async () => {
+    const { editor, fake, decode } = await loadingEditor();
+    await loaded(decode, editor);
+    editor.id = 'ed';
+    const transport = document.createElement('daw-transport');
+    transport.setAttribute('for', 'ed');
+    const button = document.createElement('daw-play-pause-button') as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    transport.appendChild(button);
+    document.body.appendChild(transport);
+    await tick(4);
+    await button.updateComplete;
+    const innerButton = () => button.shadowRoot?.querySelector('button') as HTMLButtonElement;
+    expect(innerButton().hasAttribute('aria-disabled')).toBe(false);
+
+    stubFetch({ '/c.wav': 'ok' });
+    const hold = fake.holdDecode('/c.wav');
+    editor.arrangement = createArrangement({
+      tracks: [
+        {
+          ...createTrack({
+            name: 'C',
+            clips: [{ id: 'c1', src: '/c.wav', start: 0, duration: 1, offset: 0 } as never],
+          }),
+          id: 'c-1',
+        },
+      ],
+    });
+    await button.updateComplete;
+    expect(innerButton().getAttribute('aria-disabled')).toBe('true');
+    hold.resolve();
+    await settle(editor as never);
+    await button.updateComplete;
+    expect(innerButton().hasAttribute('aria-disabled')).toBe(false);
+  });
+});
+
 describe('<daw-play-pause-button> before the first ready (#1203)', () => {
   async function withButton() {
     const loading = await loadingEditor();
