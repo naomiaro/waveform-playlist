@@ -445,7 +445,7 @@ function AnimatedPlayhead() {
 }
 ```
 
-For static positioning when playback is stopped (initial render, after pause/seek), read `visualTimeRef.current` instead — the loop keeps it current outside of playback too. A component that does so must also call `useCurrentTime()`, so that it re-renders when the resting position changes.
+For static positioning when playback is stopped (initial render, after pause/seek), read `visualTimeRef.current` instead — the provider writes it on a seek, a pause and a stop, so it is current outside of playback too. A component that does so must also call `useCurrentTime()`, so that it re-renders when the resting position changes.
 
 ### useEngineRefs
 
