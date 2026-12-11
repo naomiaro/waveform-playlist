@@ -11,7 +11,10 @@ import { vi } from 'vitest';
  * elements keep jsdom's answer. Undone by `vi.restoreAllMocks()`.
  */
 export function giveScrollAreasAWidth(width: number = window.innerWidth): void {
-  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')?.get;
+  // jsdom defines the getter on Element.prototype; reading it there, not from
+  // HTMLElement.prototype where the spy goes, keeps a second call from
+  // finding the spy itself.
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')?.get;
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
     this: HTMLElement
   ) {

@@ -4291,7 +4291,7 @@ interface ScrollViewport {
   visibleEnd: number; // Right edge including overscan buffer
 }
 
-// ScrollViewportProvider — wraps scrollable container
+// ScrollViewportProvider — wraps scrollable container (render it around the container, not inside it)
 interface ScrollViewportProviderProps {
   containerRef: React.RefObject<HTMLElement | null>;
   children: React.ReactNode;

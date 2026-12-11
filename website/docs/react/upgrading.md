@@ -565,7 +565,7 @@ grep -rnwE 'Channel|SmartChannel|SpectrogramChannel|PianoRollChannel|TimeScale|S
 
 (and keep the hits with no `WaveformFrame` or `ScrollViewportProvider` above them.)
 
-**Replace with:** a `ScrollViewportProvider` around the element that scrolls, given that element. Put it outside the element: the provider measures it when it mounts, and from inside, the element's ref is not attached yet at that point.
+**Replace with:** a `ScrollViewportProvider` around the element that scrolls, given that element. Put it around the element, not inside it: the provider measures it when it mounts, and from inside, the element's ref is not attached yet at that point.
 
 ```tsx
 // Before
