@@ -169,19 +169,25 @@ Both paths accept the same config shape (from `@waveform-playlist/core`):
 
 ```typescript
 interface SpectrogramConfig {
-  fftSize?: 256 | 512 | 1024 | 2048 | 4096 | 8192; // Default: 2048
-  hopSize?: number; // Default: fftSize / 4
-  windowFunction?: 'hann' | 'hamming' | 'blackman' | 'rectangular' | 'bartlett' | 'blackman-harris'; // Default: 'hann'
-  alpha?: number; // Window-function parameter (0-1)
-  frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
-  minFrequency?: number; // Default: 0
-  maxFrequency?: number; // Default: sampleRate / 2
-  gainDb?: number; // Display brightness boost. Default: 20
-  rangeDb?: number; // Signal range. Default: 80
-  zeroPaddingFactor?: number; // FFT length multiplier. Default: 2
-  labels?: boolean; // Frequency axis labels
-  labelsColor?: string;
-  labelsBackground?: string;
+  readonly fftSize?: 256 | 512 | 1024 | 2048 | 4096 | 8192; // Default: 2048
+  readonly hopSize?: number; // Default: fftSize / 4
+  readonly windowFunction?:
+    | 'hann'
+    | 'hamming'
+    | 'blackman'
+    | 'rectangular'
+    | 'bartlett'
+    | 'blackman-harris'; // Default: 'hann'
+  readonly alpha?: number; // Window-function parameter (0-1)
+  readonly frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
+  readonly minFrequency?: number; // Default: 0
+  readonly maxFrequency?: number; // Default: sampleRate / 2
+  readonly gainDb?: number; // Display brightness boost. Default: 20
+  readonly rangeDb?: number; // Signal range. Default: 80
+  readonly zeroPaddingFactor?: number; // FFT length multiplier. Default: 2
+  readonly labels?: boolean; // Frequency axis labels
+  readonly labelsColor?: string;
+  readonly labelsBackground?: string;
 }
 ```
 

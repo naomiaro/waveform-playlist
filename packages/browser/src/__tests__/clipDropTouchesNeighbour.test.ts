@@ -11,7 +11,16 @@ function clip(id: string, start: number, duration: number): AudioClip {
 
 /** Drags `a` far past `b` and drops it: the modifier's transform, then the drop's delta, then the move. */
 function dropped(a: AudioClip, b: AudioClip, rate: number, samplesPerPixel: number): AudioClip[] {
-  const track = { muted: false, soloed: false, volume: 1, pan: 0, id: 't', name: 't', kind: 'audio', clips: [a, b] } satisfies ArrangementTrack;
+  const track = {
+    muted: false,
+    soloed: false,
+    volume: 1,
+    pan: 0,
+    id: 't',
+    name: 't',
+    kind: 'audio',
+    clips: [a, b],
+  } satisfies ArrangementTrack;
   const arrangement = createArrangement();
   arrangement.setTracks([track]);
   const modifier = new ClipCollisionModifier({} as never, {

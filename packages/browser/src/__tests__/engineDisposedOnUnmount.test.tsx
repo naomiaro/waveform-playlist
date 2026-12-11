@@ -41,7 +41,16 @@ function makeClip(id: string, startSample = 0): AudioClip {
 }
 
 function makeTrack(id: string, clips: AudioClip[]): ClipTrack {
-  return { kind: 'audio', id, name: id, clips, muted: false, soloed: false, volume: 1, pan: 0 } satisfies ClipTrack;
+  return {
+    kind: 'audio',
+    id,
+    name: id,
+    clips,
+    muted: false,
+    soloed: false,
+    volume: 1,
+    pan: 0,
+  } satisfies ClipTrack;
 }
 
 function makeAdapter() {

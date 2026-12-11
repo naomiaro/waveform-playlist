@@ -541,7 +541,7 @@ Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`
 
 ### `<daw-clip>`
 
-Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
+Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
 
 ### `<daw-piano-roll>`
 
@@ -1383,6 +1383,24 @@ await expect(editor.locator('.clip-header span', { hasText: /^Piano$/ })).toHave
 
 // After
 await expect(editor.locator('.clip-header span', { hasText: /^Piano \((1|2)\)$/ })).toHaveCount(2);
+```
+
+### Notes, spectrogram settings and the arrangement's tracks are read-only types
+
+For a page written in TypeScript only: nothing changes at run time. The notes the editor hands out are `readonly MidiNoteData[]`, with read-only fields: `<daw-clip>`'s and `<daw-piano-roll>`'s `midiNotes` and the `midiNotes` of a clip in `editor.tracks`. The fields of a `SpectrogramConfig` (`editor.spectrogramConfig`, `<daw-track>`'s `spectrogramConfig`) and the entries of a custom colour map are `readonly` too, and so is every field of the tracks and clips `editor.arrangement.getTracks()` returns (`@waveform-playlist/core`'s `ClipTrack`, `AudioClip`, `LoadingClip`). What the editor takes accepts read-only arrays: `addTrack({ midi: { notes } })`, `updateClip(trackId, clipId, { midiNotes })` and a `midiNotes` set.
+
+**Find:** TypeScript reports each write (`TS2540` `Cannot assign to '…' because it is a read-only property`, `TS2339` `Property 'push' does not exist on type 'readonly MidiNoteData[]'`) and each read-only array given to a mutable type (`TS2322`, `TS4104`).
+
+**Replace with:** a new value, set whole:
+
+```ts
+// Before
+clipEl.midiNotes?.push(note);
+if (editor.spectrogramConfig) editor.spectrogramConfig.fftSize = 4096;
+
+// After
+clipEl.midiNotes = [...(clipEl.midiNotes ?? []), note];
+editor.spectrogramConfig = { ...editor.spectrogramConfig, fftSize: 4096 };
 ```
 
 ### From 0.0.38 to 0.0.39

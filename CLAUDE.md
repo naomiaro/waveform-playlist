@@ -436,12 +436,12 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 ```typescript
 interface AudioClip {
-  startTick?: number; // Position on timeline (ticks, authoritative when present)
-  start: number; // Position on timeline (seconds), a derived cache when startTick is present
-  duration: number; // How much of the audio plays (seconds)
-  offset: number; // Where in the audio playing starts (seconds)
-  sourceDuration: number; // Length of the whole source (seconds)
-  // ... other properties
+  readonly startTick?: number; // Position on timeline (ticks, authoritative when present)
+  readonly start: number; // Position on timeline (seconds), a derived cache when startTick is present
+  readonly duration: number; // How much of the audio plays (seconds)
+  readonly offset: number; // Where in the audio playing starts (seconds)
+  readonly sourceDuration: number; // Length of the whole source (seconds)
+  // ... other properties, all readonly: an edit makes a new clip
 }
 ```
 

@@ -58,9 +58,9 @@ export interface Track {
  */
 export interface Fade {
   /** Duration of the fade in seconds */
-  duration: number;
+  readonly duration: number;
   /** Type of fade curve (default: 'linear') */
-  type?: FadeType;
+  readonly type?: FadeType;
 }
 
 export type FadeType = 'logarithmic' | 'linear' | 'sCurve' | 'exponential';

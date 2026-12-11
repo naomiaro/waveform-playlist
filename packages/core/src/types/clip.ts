@@ -162,28 +162,28 @@ export type ClipSource = string | Blob;
  */
 export interface LoadingClip {
   /** Unique identifier for this clip */
-  id: string;
+  readonly id: string;
 
   /** The audio to load */
-  src: ClipSource;
+  readonly src: ClipSource;
 
   /** Position on the timeline, in seconds. Default 0. */
-  start?: number;
+  readonly start?: number;
 
   /** Duration in seconds. Default: the rest of the source after `offset`, on the grid. */
-  duration?: number;
+  readonly duration?: number;
 
   /** Start within the source, in seconds. Default 0. */
-  offset?: number;
+  readonly offset?: number;
 
-  name?: string;
-  gain?: number;
-  fadeIn?: Fade;
-  fadeOut?: Fade;
-  color?: string;
+  readonly name?: string;
+  readonly gain?: number;
+  readonly fadeIn?: Fade;
+  readonly fadeOut?: Fade;
+  readonly color?: string;
 
   /** Pre-computed peaks, drawn while the audio loads */
-  waveformData?: WaveformDataObject;
+  readonly waveformData?: WaveformDataObject;
 }
 
 /**
@@ -558,15 +558,15 @@ function generateId(): string {
  */
 export interface MidiNoteData {
   /** MIDI note number (0-127) */
-  midi: number;
+  readonly midi: number;
   /** Note name in scientific pitch notation ("C4", "G#3") */
-  name: string;
+  readonly name: string;
   /** Start time in seconds, relative to clip start */
-  time: number;
+  readonly time: number;
   /** Duration in seconds */
-  duration: number;
+  readonly duration: number;
   /** Velocity (0-1 normalized) */
-  velocity: number;
+  readonly velocity: number;
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. Enables per-note routing in flattened tracks. */
-  channel?: number;
+  readonly channel?: number;
 }

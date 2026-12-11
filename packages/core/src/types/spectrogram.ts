@@ -8,7 +8,9 @@
 export type FFTSize = 256 | 512 | 1024 | 2048 | 4096 | 8192;
 
 /** A single color map entry: [r, g, b] or [r, g, b, a] */
-export type ColorMapEntry = [number, number, number] | [number, number, number, number];
+export type ColorMapEntry =
+  | readonly [number, number, number]
+  | readonly [number, number, number, number];
 
 /**
  * Computed spectrogram data ready for rendering.
@@ -39,38 +41,44 @@ export interface SpectrogramData {
  */
 export interface SpectrogramConfig {
   /** FFT size: 256–8192, must be power of 2. Default: 2048 */
-  fftSize?: FFTSize;
+  readonly fftSize?: FFTSize;
   /** Hop size between frames in samples. Default: fftSize / 4 */
-  hopSize?: number;
+  readonly hopSize?: number;
   /** Window function applied before FFT. Default: 'hann' */
-  windowFunction?: 'hann' | 'hamming' | 'blackman' | 'rectangular' | 'bartlett' | 'blackman-harris';
+  readonly windowFunction?:
+    | 'hann'
+    | 'hamming'
+    | 'blackman'
+    | 'rectangular'
+    | 'bartlett'
+    | 'blackman-harris';
   /** Window function parameter (0-1), used by some window functions */
-  alpha?: number;
+  readonly alpha?: number;
   /** Frequency axis scale. Default: 'mel' */
-  frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb';
+  readonly frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb';
   /** Minimum frequency in Hz. Default: 0 */
-  minFrequency?: number;
+  readonly minFrequency?: number;
   /** Maximum frequency in Hz. Default: sampleRate / 2 */
-  maxFrequency?: number;
+  readonly maxFrequency?: number;
   /** Display brightness boost in dB. Default: 20 */
-  gainDb?: number;
+  readonly gainDb?: number;
   /** Signal range in dB. Default: 80 */
-  rangeDb?: number;
+  readonly rangeDb?: number;
   /** Zero padding factor: actual FFT length = fftSize * zeroPaddingFactor. Default: 2 */
-  zeroPaddingFactor?: number;
+  readonly zeroPaddingFactor?: number;
   /** Show frequency axis labels. Default: false */
-  labels?: boolean;
+  readonly labels?: boolean;
   /** Label text color */
-  labelsColor?: string;
+  readonly labelsColor?: string;
   /** Label background color */
-  labelsBackground?: string;
+  readonly labelsBackground?: string;
 }
 
 /** Built-in color map names */
 export type ColorMapName = 'viridis' | 'magma' | 'inferno' | 'grayscale' | 'igray' | 'roseus';
 
 /** Color map can be a named preset or a custom array of [r, g, b, a?] entries */
-export type ColorMapValue = ColorMapName | ColorMapEntry[];
+export type ColorMapValue = ColorMapName | readonly ColorMapEntry[];
 
 /** Subset of SpectrogramConfig fields that affect FFT computation (used for cache keys) */
 export type SpectrogramComputeConfig = Pick<

@@ -218,11 +218,11 @@ function carveLoadingClip(
       id: keepHead ? tailId(clip.id) : clip.id,
       start: clipTimeSeconds(to),
       offset: clipTimeSeconds(clipTimeUnits(clip.offset ?? 0) + carved),
+      // Up to the end the clip declared, counted as an end is: the unit of start + duration.
+      ...(duration !== undefined && {
+        duration: clipTimeSeconds(clipTimeUnits((clip.start ?? 0) + duration) - to),
+      }),
     };
-    // Up to the end the clip declared, counted as an end is: the unit of start + duration.
-    if (duration !== undefined) {
-      tail.duration = clipTimeSeconds(clipTimeUnits((clip.start ?? 0) + duration) - to);
-    }
     if (end === null) return { kept: [...result, tail], dropped: [] };
     const fitted = endingBy(tail, end);
     // Less than a unit of the peaks left after the tail's offset: its length

@@ -335,9 +335,27 @@ describe('a drag finds its track by the id in the drag data', () => {
   // Upper holds clip `x` at 0 s, lower clip `y` at 3 s (a clip id is on one
   // track only, #1034).
   const upper = () =>
-    ({ kind: 'audio', muted: false, soloed: false, volume: 1, pan: 0, id: 'upper', name: 'Upper', clips: [clip('x', 0, SAMPLE_RATE)] }) satisfies ClipTrack;
+    ({
+      kind: 'audio',
+      muted: false,
+      soloed: false,
+      volume: 1,
+      pan: 0,
+      id: 'upper',
+      name: 'Upper',
+      clips: [clip('x', 0, SAMPLE_RATE)],
+    }) satisfies ClipTrack;
   const lower = () =>
-    ({ kind: 'audio', muted: false, soloed: false, volume: 1, pan: 0, id: 'lower', name: 'Lower', clips: [clip('y', 3 * SAMPLE_RATE, SAMPLE_RATE)] }) satisfies ClipTrack;
+    ({
+      kind: 'audio',
+      muted: false,
+      soloed: false,
+      volume: 1,
+      pan: 0,
+      id: 'lower',
+      name: 'Lower',
+      clips: [clip('y', 3 * SAMPLE_RATE, SAMPLE_RATE)],
+    }) satisfies ClipTrack;
 
   function setup() {
     // Drawn as [upper, lower]; reordered to [lower, upper] before the drag

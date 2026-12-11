@@ -605,7 +605,7 @@ midi-program     Number    —        MIDI program number (0-127)
 **Properties (JS only):**
 
 ```typescript
-clip.midiNotes: MidiNoteData[] | null        // Parsed MIDI notes
+clip.midiNotes: readonly MidiNoteData[] | null // Parsed MIDI notes
 clip.start / duration / offset / gain / name / midiNotes / midiChannel / midiProgram  // Live (#848): the arrangement's values while it holds the clip (after a drag, clip.start is where the clip is); a set is one undo step and never writes the attribute
 ```
 
@@ -1284,19 +1284,25 @@ Complex object — JS property, not attributes. Global defaults on the editor, p
 
 ```typescript
 interface SpectrogramConfig {
-  fftSize?: 256 | 512 | 1024 | 2048 | 4096 | 8192; // Default: 2048
-  hopSize?: number; // Default: fftSize / 4
-  windowFunction?: 'hann' | 'hamming' | 'blackman' | 'rectangular' | 'bartlett' | 'blackman-harris';
-  frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
-  alpha?: number; // Window function parameter (0-1), used by some window functions
-  minFrequency?: number; // Default: 0
-  maxFrequency?: number; // Default: sampleRate / 2
-  gainDb?: number; // Default: 20
-  rangeDb?: number; // Default: 80
-  zeroPaddingFactor?: number; // FFT length = fftSize * zeroPaddingFactor. Default: 2
-  labels?: boolean; // Show frequency axis labels. Default: false
-  labelsColor?: string;
-  labelsBackground?: string;
+  readonly fftSize?: 256 | 512 | 1024 | 2048 | 4096 | 8192; // Default: 2048
+  readonly hopSize?: number; // Default: fftSize / 4
+  readonly windowFunction?:
+    | 'hann'
+    | 'hamming'
+    | 'blackman'
+    | 'rectangular'
+    | 'bartlett'
+    | 'blackman-harris';
+  readonly frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
+  readonly alpha?: number; // Window function parameter (0-1), used by some window functions
+  readonly minFrequency?: number; // Default: 0
+  readonly maxFrequency?: number; // Default: sampleRate / 2
+  readonly gainDb?: number; // Default: 20
+  readonly rangeDb?: number; // Default: 80
+  readonly zeroPaddingFactor?: number; // FFT length = fftSize * zeroPaddingFactor. Default: 2
+  readonly labels?: boolean; // Show frequency axis labels. Default: false
+  readonly labelsColor?: string;
+  readonly labelsBackground?: string;
 }
 ```
 
@@ -1809,13 +1815,13 @@ interface TrackConfig {
   renderMode?: TrackRenderMode;  // how an audio track is drawn; ignored for a MIDI track
   spectrogramConfig?: SpectrogramConfig | null;
   clips?: ClipConfig[];  // omit for empty track
-  midi?: { notes: MidiNoteData[]; channel?: number; program?: number };  // a MIDI track with one clip of these notes. Creation-only
+  midi?: { notes: readonly MidiNoteData[]; channel?: number; program?: number };  // a MIDI track with one clip of these notes. Creation-only
 }
 
 interface ClipConfig {
   src?: string;            // URL — fetched + decoded
   peaksSrc?: string;       // URL for .dat/.json peaks
-  midiNotes?: MidiNoteData[]; // for MIDI/piano-roll tracks
+  midiNotes?: readonly MidiNoteData[]; // for MIDI/piano-roll tracks
   midiChannel?: number;    // 0-indexed, 9 = percussion
   midiProgram?: number;    // 0-127
   start?: number;          // seconds, default 0
