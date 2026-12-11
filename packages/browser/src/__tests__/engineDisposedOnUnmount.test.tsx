@@ -344,3 +344,66 @@ describe('adapterRef never points at a disposed adapter (#811)', () => {
     expect(disposeCounts()).toEqual([1]);
   });
 });
+
+// #1023: an engine whose disposal throws (here its adapter's
+// `onPlaybackEnded(null)`) is let go of all the same, and the throw is warned,
+// as `<daw-editor>` does: it reaches neither the unmount nor an error boundary.
+describe('an engine whose disposal throws (#1023)', () => {
+  beforeEach(reset);
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  const throwingOnRelease = () => {
+    const adapter = createAdapter() as unknown as FakeAdapter & {
+      onPlaybackEnded: (callback: (() => void) | null) => void;
+    };
+    adapter.onPlaybackEnded = (callback) => {
+      if (callback === null) throw new Error('release failed');
+    };
+    return adapter as unknown as PlayoutAdapter;
+  };
+
+  it('an unmount does not throw, warns, and leaves no engine reachable', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const onError = vi.fn();
+    const view = render(
+      <TestProvider
+        arrangement={arrangement}
+        sampleRate={SAMPLE_RATE}
+        createAdapter={throwingOnRelease}
+        onError={onError}
+      >
+        <Probe />
+      </TestProvider>
+    );
+    await waitFor(() => expect(isReady).toBe(true));
+    const refs = engineRef;
+
+    expect(() => view.unmount()).not.toThrow();
+
+    expect(refs.current).toBeNull();
+    // The engine attempts every step: the adapter is disposed all the same.
+    expect(disposeCounts()).toEqual([1]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('release failed'));
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('a rebuild in the same mount builds the next engine, and the provider stays mounted', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = render(<App createAdapter={throwingOnRelease} />);
+    await waitFor(() => expect(isReady).toBe(true));
+    const first = engineRef.current;
+
+    view.rerender(<App createAdapter={createAdapterB} />);
+    await waitFor(() => expect(adapters).toHaveLength(2));
+    await waitFor(() => expect(engineRef.current).not.toBeNull());
+
+    expect(engineRef.current).not.toBe(first);
+    expect(disposeCounts()).toEqual([1, 0]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('release failed'));
+    expect(isReady).toBe(true);
+  });
+});

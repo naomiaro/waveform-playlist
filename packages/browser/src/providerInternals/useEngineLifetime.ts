@@ -268,11 +268,19 @@ function useDisposeKeepingPlayback(
         endTime: latest.current.playbackEndTimeRef.current ?? undefined,
       };
     }
-    engine.dispose();
+    // Let go of both first. The adapter goes with the engine, and nothing may
+    // reach it either: the clock and the decode context read it (#811).
     engineRef.current = null;
-    // The adapter went with the engine. Nothing may reach it either: the
-    // clock and the decode context read it (#811).
     adapterRef.current = null;
+    // The engine attempts every step of its teardown (the adapter's disposal
+    // included) and throws the first error at the end. This runs in an effect
+    // cleanup, where a throw would take the editor down: it is warned, as
+    // `<daw-editor>` does, and the next build goes ahead (#1023).
+    try {
+      engine.dispose();
+    } catch (error) {
+      console.warn('[waveform-playlist] Error disposing the engine: ' + String(error));
+    }
   }, [engineRef, adapterRef, pendingResumeRef, latest]);
 }
 
