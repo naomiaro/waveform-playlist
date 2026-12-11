@@ -156,13 +156,15 @@ export const ScrollViewportProvider = ({ containerRef, children }: ScrollViewpor
   // useSyncExternalStore's check after mount (a passive effect: they have not
   // subscribed yet). A paint before that check draws the seeded range, the
   // first 2.5 window widths, which covers a scroll area no wider than that; a
-  // wider one (a scaled or zoomed-out ancestor) misses chunks until the check.
-  // update() tells later listeners on the next animation frame. Without this
-  // effect, the first measurement waits for the ResizeObserver set up below.
-  // The ref is set here when the element's ref was attached earlier in the
-  // commit: when this provider wraps the element, or when the element comes
-  // before the provider outside it. React attaches a ref after the layout
-  // effects of the element's children, and before those of its parents.
+  // wider one (a scaled or zoomed-out ancestor, a fixed width past the window)
+  // has no chunk drawn past them until the check. update() tells later
+  // listeners on the next animation frame. Without this effect, the first
+  // measurement waits for the ResizeObserver set up below.
+  // The ref is set here when the element's ref is already attached: in an
+  // earlier commit, or earlier in this one, as when this provider wraps the
+  // element. It is not when the element is an ancestor of the provider mounting
+  // in the same commit: React attaches a ref after the layout effects of the
+  // element's children, and before those of its parents.
   useLayoutEffect(() => {
     measure();
   }, [measure]);
