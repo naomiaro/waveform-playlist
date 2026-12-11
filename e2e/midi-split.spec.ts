@@ -98,6 +98,9 @@ test.describe('MIDI Clip Splitting Example', { tag: ['@react', '@midi'] }, () =>
     await expect(page.locator('[data-track-row][data-track-kind="midi"]')).toHaveCount(3, {
       timeout: 30000,
     });
+    // The rows are drawn before the engine is attached; a Play before the
+    // first ready does nothing and queues nothing (#1201)
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   test('renders three MIDI tracks, one clip each, with a header named after its track', async ({
