@@ -920,6 +920,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _follow(arrangement: Arrangement): void {
     this._unfollow();
+    // A hold on the arrangement followed until now is let go (a swap, a
+    // reconnect); the engine build that can make this one ready takes it
+    // again when tracks wait (`_buildEngine`).
+    this._releaseWaitingHold();
     // An arrangement that was ready already (the editor's own, swapped back
     // in) has had its first ready: no daw-ready for it again (#1203).
     this._readyAnnounced = arrangement.canPlay;
@@ -1043,7 +1047,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** A refused play warned already, for the arrangement played. */
   private _warnedPlayBeforeReady = false;
   /** The hold on the arrangement played while tracks wait to enter it. */
-  private _waitingHold: { arrangement: Arrangement; release: () => void } | null = null;
+  private _waitingHold: (() => void) | null = null;
   /**
    * Read-only: a `play()` would play (#1203): the `canPlay` of the
    * arrangement played (engine's `Arrangement.canPlay`, which the React
@@ -1083,22 +1087,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Hold the first ready of the arrangement played while tracks wait to
-   * enter it (`holdFirstReady()`), and let it go when none does; a hold on an
-   * arrangement swapped out is let go.
+   * enter it (`holdFirstReady()`), and let it go when none does. A swap and
+   * a disconnect let it go (`_follow`, `disconnectedCallback`): a hold left on
+   * an arrangement this editor no longer plays keeps it from ever being ready.
    */
   private _syncWaitingHold(): void {
     const arrangement = this._arrangement;
-    if (this._waitingHold && this._waitingHold.arrangement !== arrangement) {
-      this._waitingHold.release();
-      this._waitingHold = null;
-    }
     const waiting = !arrangement.canPlay && this._entriesWaitingForEngine() > 0;
     if (waiting && !this._waitingHold) {
-      this._waitingHold = { arrangement, release: arrangement.holdFirstReady() };
-    } else if (!waiting && this._waitingHold) {
-      this._waitingHold.release();
-      this._waitingHold = null;
+      this._waitingHold = arrangement.holdFirstReady();
+    } else if (!waiting) {
+      this._releaseWaitingHold();
     }
+  }
+  private _releaseWaitingHold(): void {
+    this._waitingHold?.();
+    this._waitingHold = null;
   }
   /** `_syncWaitingHold` once what this task changes is done. */
   private _queueHoldSync(): void {
@@ -2621,6 +2625,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // keep it alive and run its listeners (review of #919).
     this._unfollow();
     this._unfollow = () => {};
+    // No hold on the arrangement outlives the connection (#1203): it may be
+    // played by another editor meanwhile; a reconnect takes it again.
+    this._releaseWaitingHold();
     // The listeners of this connection go, and its waits end: a track's
     // load wait resolves (the track is kept and loads after a reparent).
     this._connection.abort(abortError('<daw-editor> was disconnected'));

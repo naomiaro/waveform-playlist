@@ -403,6 +403,44 @@ describe('every way the waiting ends fires daw-ready (#1203 review)', () => {
   });
 });
 
+describe('a hold on the first ready does not outlive the editor playing it (#1203 review)', () => {
+  /** An editor without an adapter that plays `handed` with a track queued for it. */
+  async function queuedOnHanded() {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({ adapter: null, before: (e) => stubPeakPipeline(e) });
+    const handed = createArrangement({ tracks: [] });
+    editor.arrangement = handed;
+    await tick(2);
+    void editor.addTrack({ name: 'X' }).catch(() => {});
+    await tick(2);
+    return { editor, handed };
+  }
+  async function playedByAnotherEditor(handed: Arrangement) {
+    const other = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    other.arrangement = handed;
+    await tick(6);
+    return other;
+  }
+
+  it('a removed editor lets go of its hold', async () => {
+    const { editor, handed } = await queuedOnHanded();
+    expect(handed.canPlay).toBe(false);
+    editor.remove();
+    await tick(4);
+    const other = await playedByAnotherEditor(handed);
+    expect(handed.canPlay).toBe(true);
+    expect(other.canPlay).toBe(true);
+  });
+
+  it('a swap to another arrangement lets go of the hold on the one swapped out', async () => {
+    const { editor, handed } = await queuedOnHanded();
+    editor.arrangement = null;
+    await tick(4);
+    await playedByAnotherEditor(handed);
+    expect(handed.canPlay).toBe(true);
+  });
+});
+
 describe('recording waits for the first ready (#1203)', () => {
   it('the record button stays available during a take, also on a target not ready', async () => {
     const target = document.createElement('div') as HTMLDivElement & Record<string, unknown>;

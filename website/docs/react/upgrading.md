@@ -714,7 +714,7 @@ The first ready is now a fact of the arrangement (#1203): `arrangement.canPlay` 
 **Find:** code that builds the sources value or an arrangement of its own (a test's mock), and apps that add their first tracks after an `await`:
 
 ```bash
-grep -rnE 'ArrangementSourcesValue|: Arrangement = \{|useCreateArrangement' src
+grep -rnE 'ArrangementSourcesValue|: Arrangement = \{|as (unknown as )?Arrangement\b|implements Arrangement\b|useCreateArrangement' src
 ```
 
 **Replace with:** add the new members where you build them, and hold the first ready while tracks are on their way:
@@ -743,6 +743,7 @@ useEffect(() => {
   const release = arrangement.holdFirstReady();
   fetchProject()
     .then((tracks) => arrangement.setTracks(tracks))
+    .catch(reportError)
     .finally(release);
 }, [arrangement]);
 ```
@@ -751,7 +752,7 @@ useEffect(() => {
 
 **Packages:** `@waveform-playlist/recording` (`useIntegratedRecording`).
 
-`startRecording()` before the playlist's first ready resolves `false` and sets the hook's `error` (`Cannot start recording: the playlist is not ready yet. …`), recording nothing (#1203); before, the take started, and an overdub played the tracks that had loaded. The rule is engine's `takeRefusal`, which `<daw-editor>` uses too. A nameless track is now named "Untitled" in the hook's refusals, where its id was named before.
+`startRecording()` before the playlist's first ready resolves `false` and sets the hook's `error` (`Cannot start recording: the playlist is not ready yet. …`), recording nothing (#1203); before, the take started and recorded without playback (`play()` already did nothing before the first ready). The rule is engine's `takeRefusal`, which `<daw-editor>` uses too. A nameless track is now named "Untitled" in the hook's refusals, where its id was named before.
 
 **Find:** a record button that is available during the first load, and code that matches a refusal by the track's id:
 

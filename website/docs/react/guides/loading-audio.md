@@ -153,6 +153,7 @@ interface ArrangementSourcesValue {
   pendingCount: number;
   failedCount: number;
   isLoading: boolean; // true while a source is pending
+  canPlay: boolean; // false until the first ready, then true for good (#1203)
 }
 ```
 
@@ -333,7 +334,7 @@ function MyEditor() {
 }
 ```
 
-The provider is rendered after the track is in because the playlist's [ready](#ready) happens once per mount: a provider mounted over an empty arrangement is ready at once, with no tracks.
+The provider is rendered after the track is in because the playlist's [ready](#ready) is the arrangement's first: a provider mounted over an empty arrangement is ready at once, with no tracks. To render the provider at once instead, hold the first ready while the track is on its way: `const release = arrangement.holdFirstReady()`, and call `release()` once the track is in (also when the fetch fails).
 
 `loadWaveformData` rejects when the file cannot be read, and the `catch` above then adds the track without peaks. That includes a request that stops arriving: no response, or no new bytes, for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`. A download that keeps arriving is never cut off. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time, and `signal` to abort the fetch: `loadWaveformData(url, { signal, stallTimeout: 10_000 })`. A response that is not ok rejects with `Failed to fetch <url>: <status>`.
 
@@ -456,7 +457,7 @@ Waveform Playlist supports all formats supported by the Web Audio API:
 
 ## Ready
 
-"Ready" is when the playlist can play. It happens **once per mount of the provider**: the first time an engine is attached and no source of the arrangement is still pending.
+"Ready" is when the playlist can play. It is **the arrangement's first ready** (`arrangement.canPlay`): the first time an engine is attached, no source of the arrangement is still pending and no `arrangement.holdFirstReady()` hold is open. `onReady` and the `webaudio-provider:ready` window event fire once per mount of the provider, when it is ready; a provider mounted again on an arrangement that was ready is ready as soon as its engine is attached.
 
 - A source that failed counts as settled: a playlist with a failed file is ready, and the error is in `useArrangementSources`.
 - An empty arrangement is ready as soon as its engine is attached. A file added during the first load extends the wait; one added after the first ready does not bring the playlist back to "not ready".

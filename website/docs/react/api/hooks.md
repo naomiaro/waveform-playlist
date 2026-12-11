@@ -615,6 +615,7 @@ interface ArrangementSourcesValue {
   pendingCount: number;
   failedCount: number;
   isLoading: boolean; // true while a source is pending
+  canPlay: boolean; // false until the first ready, then true for good (#1203)
 }
 
 interface ArrangementSourceState {
@@ -623,7 +624,7 @@ interface ArrangementSourceState {
 }
 ```
 
-Where each source the arrangement's clips name is. It is the same object until a status changes or a source is added or dropped. The argument is required. A failed source is reported here and nowhere else: it does not call the provider's `onError`. `arrangement.retry(src)` starts a failed source again.
+Where each source the arrangement's clips name is. It is the same object until a status changes, a source is added or dropped, or `canPlay` turns true (the first ready). The argument is required. A failed source is reported here and nowhere else: it does not call the provider's `onError`. `arrangement.retry(src)` starts a failed source again.
 
 ```tsx
 import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';

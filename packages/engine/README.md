@@ -196,7 +196,7 @@ When a source is loaded, every loading clip that names it becomes an `AudioClip`
 
 If the adapter throws while an engine applies audio that arrived, there is no caller to fail: the engine logs `[waveform-playlist] The playout adapter failed while loaded audio was applied:` with the error, still emits the `statechange`, and sends the adapter every track at the next track change.
 
-`arrangement.sources` is a `ValueSource` (`getSnapshot()` and `subscribe(listener)`, the shape `useSyncExternalStore` takes). Its value is `{ sources, pendingCount, failedCount, isLoading, canPlay }`, where `sources` is a `ReadonlyMap` from each source to `{ status: 'pending' | 'loaded' | 'failed', error? }`. It is the same object until a source is added or dropped or a status changes, and it is published after the subscribers of `arrangement.subscribe` have been told, so a listener of `sources` that sees `loaded` finds the loaded clip in `getTracks()`. The other way round, a listener of `arrangement.subscribe` that finds the loaded clip still reads its source as `pending` in `sources`. The order of the entries of `sources` means nothing.
+`arrangement.sources` is a `ValueSource` (`getSnapshot()` and `subscribe(listener)`, the shape `useSyncExternalStore` takes). Its value is `{ sources, pendingCount, failedCount, isLoading, canPlay }`, where `sources` is a `ReadonlyMap` from each source to `{ status: 'pending' | 'loaded' | 'failed', error? }`. It is the same object until a source is added or dropped, a status changes or `canPlay` turns true, and it is published after the subscribers of `arrangement.subscribe` have been told, so a listener of `sources` that sees `loaded` finds the loaded clip in `getTracks()`. The other way round, a listener of `arrangement.subscribe` that finds the loaded clip still reads its source as `pending` in `sources`. The order of the entries of `sources` means nothing.
 
 A source is `failed` in two cases:
 
@@ -423,6 +423,8 @@ interface Arrangement {
   // loading
   readonly sources: ValueSource<ArrangementSourcesValue>;
   retry(src: ClipSource): void; // start a source whose load failed again
+  readonly canPlay: boolean; // the first ready has happened (#1203)
+  holdFirstReady(): () => void; // keep the first ready back; call the result to let it go
 }
 
 interface MixerChangeOptions {
@@ -442,6 +444,7 @@ interface ArrangementSourcesValue {
   pendingCount: number;
   failedCount: number;
   isLoading: boolean; // true while a source is pending
+  canPlay: boolean; // false until the first ready, then true for good (#1203)
 }
 
 type LoadSource = (

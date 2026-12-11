@@ -8,6 +8,7 @@ import type { ArrangementTrack, ClipSource, LoadingClip } from '@waveform-playli
 import { attachDecodeContext, createArrangement, takeRefusal } from '../index';
 import type { Arrangement, LoadSource } from '../index';
 import { ARRANGEMENT_ATTACH_TIME_BASE } from '../arrangement/attach';
+import { ArrangementImpl } from '../arrangement/Arrangement';
 import type { ArrangementTimeBase } from '../arrangement/attach';
 
 const RATE = 48000;
@@ -100,6 +101,13 @@ describe('Arrangement canPlay: the first ready (#1203)', () => {
     const detach = attachEngine(arrangement);
     await flush();
     detach();
+    expect(arrangement.canPlay).toBe(true);
+  });
+
+  it('an arrangement built with a time base counts as attached', async () => {
+    const arrangement = new ArrangementImpl({ timeBase });
+    expect(arrangement.canPlay).toBe(false);
+    await flush();
     expect(arrangement.canPlay).toBe(true);
   });
 
