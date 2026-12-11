@@ -5,6 +5,7 @@ import { NativePlayoutAdapter } from '@dawcore/transport';
 import styles from './wc-example.module.css';
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace JSX {
     interface IntrinsicElements {
       'daw-editor': any;
