@@ -1405,9 +1405,9 @@ editor.spectrogramConfig = { ...editor.spectrogramConfig, fftSize: 4096 };
 
 ### `editor.tracks` lists a waiting track's clips as copies
 
-A track added through the editor (`addTrack()`, `loadFiles()`, a dropped file) that has not entered the arrangement yet is listed in `editor.tracks` with copies of its clips, as a track of the arrangement already was. Before, the listed `clips` array and its clip objects were the ones the editor kept for the track, so `editor.tracks[i].clips[0].start = 5` or `editor.tracks[i].clips.push(…)` changed what that track entered with.
+A track that has not entered the arrangement yet is listed in `editor.tracks` with copies of its clips, as a track of the arrangement already was. Before, for a track added through the editor (`addTrack()`, `loadFiles()`, a dropped file), the listed `clips` array and its clip objects were the ones the editor kept for the track, so `editor.tracks[i].clips[0].start = 5` or `editor.tracks[i].clips.push(…)` changed what that track entered with; for a waiting `<daw-track>`, a clip given to it with `editor.addClip()` was listed as the editor's own object, and a write to its fields changed what the clip entered with.
 
-**Find:** writes to a listed track's clips:
+**Find:** writes to a listed track's clips. The search below finds them when they are written through `editor.tracks`; also look at every variable that holds a track read from `editor.tracks` (`const [t] = editor.tracks`, `editor.tracks.find(…)`, a loop over it):
 
 ```bash
 grep -rnE --exclude-dir=node_modules "\.tracks(\[[^]]*\]|\.at\([^)]*\))?\.clips" .

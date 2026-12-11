@@ -214,7 +214,7 @@ describe('addClip(trackId, config, { signal }) (D3)', () => {
 
 describe('editor.tracks lists a waiting track as a copy', () => {
   it('a write to a listed clip does not change what the track enters with', async () => {
-    const ed: Editor = await mountEditor({ before: (e) => stubPeakPipeline(e) }); // no adapter
+    const ed: Editor = await mountEditor({ adapter: null, before: (e) => stubPeakPipeline(e) });
     editors.push(ed);
     const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
     const trackPromise = ed.addTrack({
@@ -231,6 +231,34 @@ describe('editor.tracks lists a waiting track as a copy', () => {
     const arrangement: Arrangement = ed.arrangement;
     const entered = arrangement.getTracks().find((t) => t.id === trackId);
     expect(entered?.clips.map((c) => c.start)).toEqual([1]);
+  });
+
+  it('a write to a clip added to a waiting <daw-track> does not change what it enters with', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const ed: Editor = await mountEditor({ adapter: null, before: (e) => stubPeakPipeline(e) });
+    editors.push(ed);
+    // A <daw-track> appended behind a track waiting for an adapter waits too;
+    // a clip added to it meanwhile is kept with it and enters with it.
+    const first = ed.addTrack({ name: 'W', kind: 'midi', clips: [{ midiNotes: [], duration: 1 }] });
+    const late = document.createElement('daw-track') as HTMLElement & { trackId: string };
+    late.setAttribute('name', 'E');
+    ed.appendChild(late);
+    await tick(3);
+    const added = ed.addClip(late.trackId, { src: '/a.wav', start: 3, duration: 1 });
+    await tick(2);
+    const listedClips = () =>
+      ed.tracks.find((t: { trackId: string }) => t.trackId === late.trackId).clips;
+    listedClips().at(-1).start = 77;
+    expect(listedClips().map((c: { start: number }) => c.start)).toEqual([3]);
+    ed.adapter = makeFakeAdapter().adapter;
+    await first;
+    const clipId = await added;
+    const arrangement: Arrangement = ed.arrangement;
+    const clip = arrangement
+      .getTracks()
+      .flatMap((t) => t.clips)
+      .find((c) => c.id === clipId);
+    expect(clip?.start).toBe(3);
   });
 });
 
