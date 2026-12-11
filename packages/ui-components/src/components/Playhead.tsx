@@ -146,8 +146,7 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
         // WebAudioProvider the audible time while playing and the commanded
         // position at rest; under MediaElementProvider the same ref as
         // usePlaybackRefs().currentTimeRef. The provider updates it on every
-        // frame of playback and on seek and stop (on pause too under
-        // WebAudioProvider).
+        // frame of playback and on seek, pause and stop.
         const time = visualTimeRef.current;
         const pos = (time * sampleRate) / samplesPerPixel;
         containerRef.current.style.transform = `translate3d(${pos}px, 0, 0)`;

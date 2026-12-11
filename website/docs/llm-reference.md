@@ -3978,8 +3978,8 @@ interface PlayheadProps {
   color?: string; // theme.playheadColor
   isPlaying: boolean;
   // Time to draw at, seconds; kept current per frame of playback and on a
-  // seek, a stop and the end of playback. MediaElement: the same ref as
-  // usePlaybackRefs().currentTimeRef (after a pause: the last reported time).
+  // seek, a pause, a stop and the end of playback. MediaElement: the same ref
+  // as usePlaybackRefs().currentTimeRef.
   visualTimeRef: React.RefObject<number>;
   samplesPerPixel: number; // x = (time * sampleRate) / samplesPerPixel
   sampleRate: number;
