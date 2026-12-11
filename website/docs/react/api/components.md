@@ -389,13 +389,10 @@ interface PlayheadProps {
   isPlaying: boolean;
   /**
    * The time to draw the playhead at, in seconds. The provider keeps it current
-   * on every frame of playback, and on a seek, a stop and the end of playback
-   * (after a pause under MediaElementProvider it is not rewritten: it
-   * holds the last time the loop or the element's `timeupdate` reported,
-   * normally within a frame of the paused position). Under
-   * WebAudioProvider it is the audible time while playing (raw minus
-   * output latency and look-ahead); under MediaElementProvider it is
-   * the same ref as usePlaybackRefs().currentTimeRef.
+   * on every frame of playback, and on a seek, a pause, a stop and the end
+   * of playback. Under WebAudioProvider it is the audible time while playing
+   * (raw minus output latency and look-ahead); under MediaElementProvider it
+   * is the same ref as usePlaybackRefs().currentTimeRef.
    */
   visualTimeRef: React.RefObject<number>;
   /** For converting time to pixels: (time * sampleRate) / samplesPerPixel */
