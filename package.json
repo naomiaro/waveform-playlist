@@ -17,7 +17,7 @@
     "test:areas": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"scripts/e2e/*.test.mjs\" && node scripts/e2e/check-areas.mjs",
     "format": "prettier --write \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\"",
     "format:check": "prettier --check \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\"",
-    "lint": "prettier --check \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\" && eslint \"packages/**/src/**/*.{ts,tsx}\"",
+    "lint": "prettier --check \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\" && eslint \"packages/**/src/**/*.{ts,tsx}\" \"website/src/**/*.{ts,tsx}\"",
     "storybook": "pnpm --filter @waveform-playlist/ui-components storybook",
     "website": "pnpm --filter website start",
     "test:unit": "pnpm -r --filter './packages/*' --if-present run test",

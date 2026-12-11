@@ -6,7 +6,7 @@ on:
     # a fix to the released version.
     branches: [dev, main]
     # Nothing below is read by the jobs here (package build, lint of
-    # packages/*/src, the listing of e2e/, unit tests), so a pull request that changes only these
+    # packages/*/src and website/src, the listing of e2e/, unit tests), so a pull request that changes only these
     # paths starts no run and shows no checks. Its Markdown is checked by
     # markdown.yml.
     paths-ignore:
