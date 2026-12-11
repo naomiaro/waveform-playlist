@@ -829,46 +829,50 @@ interface MediaElementTrackContextValue {
 
 ```typescript
 // From @waveform-playlist/core
+// Every field of a track, a clip and a loading clip is readonly, and so are their arrays (clips,
+// midiNotes) and what they point to (Fade, MidiNoteData, SpectrogramConfig, a custom ColorMapValue):
+// the arrangement shares them with its undo history. A change is a new object through the arrangement
+// or the engine: arrangement.updateTrack(id, (t) => ({ ...t, name })), addClip, moveClip, trimClip, splitClip.
 type TrackKind = 'audio' | 'midi';
 
 interface ClipTrack {
-  id: string;
-  kind: TrackKind;        // Required. A track holds audio clips or MIDI clips (clips with midiNotes), never both
-  name: string;
-  clips: AudioClip[];
-  muted: boolean;
-  soloed: boolean;
-  volume: number;         // 0.0 to 1.0+
-  pan: number;            // -1.0 to 1.0
-  panLaw?: PanLaw;        // The law the track ENTERS with (default 'auto'); the arrangement's mixer holds the live value
-  color?: string;
-  height?: number;
-  renderMode?: RenderMode;  // Audio tracks only. A MIDI track is always drawn as a piano roll
-  spectrogramConfig?: SpectrogramConfig;
-  spectrogramColorMap?: ColorMapValue;
+  readonly id: string;
+  readonly kind: TrackKind;        // Required. A track holds audio clips or MIDI clips (clips with midiNotes), never both
+  readonly name: string;
+  readonly clips: readonly AudioClip[];
+  readonly muted: boolean;
+  readonly soloed: boolean;
+  readonly volume: number;         // 0.0 to 1.0+
+  readonly pan: number;            // -1.0 to 1.0
+  readonly panLaw?: PanLaw;        // The law the track ENTERS with (default 'auto'); the arrangement's mixer holds the live value
+  readonly color?: string;
+  readonly height?: number;
+  readonly renderMode?: RenderMode;  // Audio tracks only. A MIDI track is always drawn as a piano roll
+  readonly spectrogramConfig?: SpectrogramConfig;
+  readonly spectrogramColorMap?: ColorMapValue;
 }
 
 // A clip's times are SECONDS. It holds no sample count and no sample rate, so it means the same on a
 // 44.1 kHz and on a 48 kHz machine.
 interface AudioClip {
-  id: string;
-  audioBuffer?: AudioBuffer;
-  start: number;            // Where it starts on the timeline (a cached projection of startTick when that is present)
-  startTick?: number;       // Timeline position in ticks; authoritative when present
-  duration: number;         // How much of its audio plays
-  offset: number;           // Where in its audio playing starts
-  sourceDuration: number;   // Length of the whole source (the bound of a right trim): the buffer's duration when there is one
-  gain: number;
-  fadeIn?: Fade; fadeOut?: Fade;
-  name?: string; color?: string;
-  waveformData?: WaveformDataObject;   // Pre-computed peaks
-  midiNotes?: MidiNoteData[];          // Present: a MIDI clip (midiChannel?, midiProgram?)
-  src?: ClipSource;                    // The source the clip was loaded from
+  readonly id: string;
+  readonly audioBuffer?: AudioBuffer;
+  readonly start: number;            // Where it starts on the timeline (a cached projection of startTick when that is present)
+  readonly startTick?: number;       // Timeline position in ticks; authoritative when present
+  readonly duration: number;         // How much of its audio plays
+  readonly offset: number;           // Where in its audio playing starts
+  readonly sourceDuration: number;   // Length of the whole source (the bound of a right trim): the buffer's duration when there is one
+  readonly gain: number;
+  readonly fadeIn?: Fade; readonly fadeOut?: Fade;
+  readonly name?: string; readonly color?: string;
+  readonly waveformData?: WaveformDataObject;   // Pre-computed peaks
+  readonly midiNotes?: readonly MidiNoteData[]; // Present: a MIDI clip (midiChannel?, midiProgram?)
+  readonly src?: ClipSource;                    // The source the clip was loaded from
 }
 
 createClipFromSeconds(options: {
   start: number; duration?: number /* default: the rest of the source after offset, on the grid */; offset?: number /* default 0 */;
-  audioBuffer?: AudioBuffer; waveformData?: WaveformDataObject; midiNotes?: MidiNoteData[]; src?: ClipSource;
+  audioBuffer?: AudioBuffer; waveformData?: WaveformDataObject; midiNotes?: readonly MidiNoteData[]; src?: ClipSource;
   sourceDuration?: number;  // Required (else it throws) when there is neither an audioBuffer nor waveformData; ignored beside an audioBuffer
   startTick?: number; gain?: number; name?: string; color?: string; fadeIn?: Fade; fadeOut?: Fade; /* … */
 }): AudioClip;
@@ -909,7 +913,7 @@ clipTimelineSamples(clip, rate): { startSample: number; durationSamples: number 
 clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate; clip is { start, offset, duration }, the end is clipSourceEndUnits
 // Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
 
-createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; clips?: AudioClip[]; /* … */ }): ClipTrack;
+createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; clips?: readonly AudioClip[]; /* … */ }): ClipTrack;
 clipKind(clip): TrackKind;              // 'midi' when clip.midiNotes != null
 trackKind(track): TrackKind;            // track.kind, or 'audio' when it is missing (plain JS)
 assertTrackKind(track): void;           // Throws when a clip is not of the track's kind
@@ -942,20 +946,20 @@ createSourceLoader<K, V>(options: {
 type ClipSource = string | Blob;        // A string is a URL; a Blob or File is keyed by identity
 
 interface LoadingClip {                 // Times in seconds
-  id: string;
-  src: ClipSource;
-  start?: number;                       // Default 0
-  duration?: number;                    // Default: the rest of the source after offset
-  offset?: number;                      // Default 0
-  name?: string;
-  gain?: number;
-  fadeIn?: Fade;
-  fadeOut?: Fade;
-  color?: string;
-  waveformData?: WaveformDataObject;    // Pre-computed peaks
+  readonly id: string;
+  readonly src: ClipSource;
+  readonly start?: number;                       // Default 0
+  readonly duration?: number;                    // Default: the rest of the source after offset
+  readonly offset?: number;                      // Default 0
+  readonly name?: string;
+  readonly gain?: number;
+  readonly fadeIn?: Fade;
+  readonly fadeOut?: Fade;
+  readonly color?: string;
+  readonly waveformData?: WaveformDataObject;    // Pre-computed peaks
 }
 
-type ArrangementTrack = Omit<ClipTrack, 'clips'> & { clips: (AudioClip | LoadingClip)[] };
+type ArrangementTrack = Omit<ClipTrack, 'clips'> & { readonly clips: readonly (AudioClip | LoadingClip)[] };
 
 isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip;  // True for a clip that names a src and has neither audioBuffer nor midiNotes (also with waveformData)
 
@@ -1046,7 +1050,7 @@ interface ClipPeaks {
   fadeIn?: Fade;
   fadeOut?: Fade;
   /** MIDI note data — present for clips rendered as piano roll. */
-  midiNotes?: MidiNoteData[];
+  midiNotes?: readonly MidiNoteData[];
   /** The rate of the clip's source: its AudioBuffer's, else its own pre-computed peaks',
    *  else the provider's. offsetSamples and sourceSamples are counted at it. */
   sampleRate?: number;
@@ -4350,25 +4354,31 @@ interface SpectrogramProviderProps {
 ```typescript
 // From @waveform-playlist/core
 type FFTSize = 256 | 512 | 1024 | 2048 | 4096 | 8192;
-type ColorMapEntry = [number, number, number] | [number, number, number, number];
+type ColorMapEntry = readonly [number, number, number] | readonly [number, number, number, number];
 type ColorMapName = 'viridis' | 'magma' | 'inferno' | 'grayscale' | 'igray' | 'roseus';
-type ColorMapValue = ColorMapName | ColorMapEntry[];
+type ColorMapValue = ColorMapName | readonly ColorMapEntry[];
 type RenderMode = 'waveform' | 'spectrogram' | 'both';
 
 interface SpectrogramConfig {
-  fftSize?: FFTSize; // Default: 2048
-  hopSize?: number; // Default: fftSize / 4
-  windowFunction?: 'hann' | 'hamming' | 'blackman' | 'rectangular' | 'bartlett' | 'blackman-harris';
-  alpha?: number; // Window function parameter (0-1)
-  frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
-  minFrequency?: number; // Default: 0
-  maxFrequency?: number; // Default: sampleRate / 2
-  gainDb?: number; // Default: 20
-  rangeDb?: number; // Default: 80
-  zeroPaddingFactor?: number; // Default: 2
-  labels?: boolean; // Default: false
-  labelsColor?: string;
-  labelsBackground?: string;
+  readonly fftSize?: FFTSize; // Default: 2048
+  readonly hopSize?: number; // Default: fftSize / 4
+  readonly windowFunction?:
+    | 'hann'
+    | 'hamming'
+    | 'blackman'
+    | 'rectangular'
+    | 'bartlett'
+    | 'blackman-harris';
+  readonly alpha?: number; // Window function parameter (0-1)
+  readonly frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
+  readonly minFrequency?: number; // Default: 0
+  readonly maxFrequency?: number; // Default: sampleRate / 2
+  readonly gainDb?: number; // Default: 20
+  readonly rangeDb?: number; // Default: 80
+  readonly zeroPaddingFactor?: number; // Default: 2
+  readonly labels?: boolean; // Default: false
+  readonly labelsColor?: string;
+  readonly labelsBackground?: string;
 }
 
 interface SpectrogramData {

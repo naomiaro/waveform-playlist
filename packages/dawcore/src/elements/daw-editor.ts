@@ -1857,9 +1857,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   get tracks(): TrackWithId[] {
     const listed = this._arrangement.getTracks().map((track) => this._listTrack(track));
+    // A waiting track's clips are copies, as `_listTrack`'s are: the stored
+    // descriptor is what the track enters with, so a page's write to the
+    // listed value must not reach it.
     const waiting = this._waitingTrackIds().flatMap((trackId) => {
       const descriptor = this._pendingDescriptor(trackId);
-      return descriptor ? [{ trackId, ...descriptor, ...this._mixOf(trackId) }] : [];
+      if (!descriptor) return [];
+      const clips = descriptor.clips.map((clip) => ({ ...clip }));
+      return [{ trackId, ...descriptor, clips, ...this._mixOf(trackId) }];
     });
     return [...listed, ...waiting];
   }
@@ -2144,7 +2149,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const refused: Array<{ clipId: string; error: Error }> = [];
     const others = this._arrangement.getTracks().filter((t) => t.id !== trackId);
     const kind = trackKind(track);
-    const clips: ArrangementTrack['clips'] = [];
+    const clips: (AudioClip | LoadingClip)[] = [];
     // Where each later clip will be: the held clip for one that moves in; one
     // held of the other kind is refused and will be nowhere on this track.
     const isMidiOf = (c: AudioClip | LoadingClip) => 'midiNotes' in c && c.midiNotes != null;

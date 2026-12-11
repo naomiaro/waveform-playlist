@@ -198,8 +198,17 @@ function makeClip(id: string): AudioClip {
 }
 
 const WA_TRACKS: ClipTrack[] = [
-  { id: 't1', name: 't1', clips: [makeClip('a')], muted: false, soloed: false, volume: 1, pan: 0 },
-] as ClipTrack[];
+  {
+    id: 't1',
+    name: 't1',
+    kind: 'audio',
+    clips: [makeClip('a')],
+    muted: false,
+    soloed: false,
+    volume: 1,
+    pan: 0,
+  },
+];
 
 function createFakeAdapter() {
   let now = 0;

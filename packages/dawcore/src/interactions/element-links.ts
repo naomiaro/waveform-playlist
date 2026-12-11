@@ -37,7 +37,7 @@ export interface ClipLinkValues {
   offset: number;
   gain: number;
   name: string;
-  midiNotes: MidiNoteData[] | null;
+  midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;
 }

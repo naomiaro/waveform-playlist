@@ -137,9 +137,9 @@ Each fade is defined with just two properties:
 ```typescript
 interface Fade {
   /** Duration of the fade in seconds */
-  duration: number;
+  readonly duration: number;
   /** Type of fade curve (default: 'linear') */
-  type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'
+  readonly type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'
 }
 ```
 
@@ -341,9 +341,9 @@ type FadeType = 'linear' | 'logarithmic' | 'exponential' | 'sCurve';
 // Fade interface - simple duration-based API
 interface Fade {
   /** Duration of the fade in seconds */
-  duration: number;
+  readonly duration: number;
   /** Type of fade curve (default: 'linear') */
-  type?: FadeType;
+  readonly type?: FadeType;
 }
 
 // audioTrack() options with fades (from @waveform-playlist/core)

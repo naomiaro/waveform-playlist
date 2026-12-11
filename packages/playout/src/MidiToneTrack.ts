@@ -46,7 +46,7 @@ export interface PlayableTrack {
 }
 
 export interface MidiClipInfo {
-  notes: MidiNoteData[];
+  notes: readonly MidiNoteData[];
   startTime: number; // When this clip starts relative to track start (seconds)
   duration: number; // Clip duration (seconds)
   offset: number; // Trim offset into the MIDI data (seconds)

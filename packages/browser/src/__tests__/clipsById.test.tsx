@@ -51,6 +51,11 @@ function clip(id: string, startSample: number, durationSamples: number): AudioCl
 function makeTracks(): ClipTrack[] {
   return [
     {
+      kind: 'audio',
+      muted: false,
+      soloed: false,
+      volume: 1,
+      pan: 0,
       id: 'track-1',
       name: 'Track 1',
       clips: [
@@ -58,7 +63,7 @@ function makeTracks(): ClipTrack[] {
         clip('b', 2 * SAMPLE_RATE, 2 * SAMPLE_RATE),
         clip('c', 6 * SAMPLE_RATE, SAMPLE_RATE),
       ],
-    } as ClipTrack,
+    } satisfies ClipTrack,
   ];
 }
 
@@ -330,9 +335,27 @@ describe('a drag finds its track by the id in the drag data', () => {
   // Upper holds clip `x` at 0 s, lower clip `y` at 3 s (a clip id is on one
   // track only, #1034).
   const upper = () =>
-    ({ id: 'upper', name: 'Upper', clips: [clip('x', 0, SAMPLE_RATE)] }) as ClipTrack;
+    ({
+      kind: 'audio',
+      muted: false,
+      soloed: false,
+      volume: 1,
+      pan: 0,
+      id: 'upper',
+      name: 'Upper',
+      clips: [clip('x', 0, SAMPLE_RATE)],
+    }) satisfies ClipTrack;
   const lower = () =>
-    ({ id: 'lower', name: 'Lower', clips: [clip('y', 3 * SAMPLE_RATE, SAMPLE_RATE)] }) as ClipTrack;
+    ({
+      kind: 'audio',
+      muted: false,
+      soloed: false,
+      volume: 1,
+      pan: 0,
+      id: 'lower',
+      name: 'Lower',
+      clips: [clip('y', 3 * SAMPLE_RATE, SAMPLE_RATE)],
+    }) satisfies ClipTrack;
 
   function setup() {
     // Drawn as [upper, lower]; reordered to [lower, upper] before the drag

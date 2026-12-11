@@ -24,7 +24,7 @@ export interface MidiTrackShape {
  */
 export function createMidiTrack(
   shape: MidiTrackShape,
-  notes: MidiNoteData[],
+  notes: readonly MidiNoteData[],
   name: string,
   noteDuration: number,
   midiChannel?: number,

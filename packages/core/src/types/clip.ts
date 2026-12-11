@@ -71,7 +71,7 @@ export interface WaveformDataObject {
  */
 export interface AudioClip {
   /** Unique identifier for this clip */
-  id: string;
+  readonly id: string;
 
   /**
    * The audio buffer containing the audio data, and the clip's source: when
@@ -79,26 +79,26 @@ export interface AudioClip {
    * Optional for peaks-first rendering (see `audioTrack({ src, waveformData })`).
    * Required for an audio clip to play (a MIDI clip has none: it plays its notes).
    */
-  audioBuffer?: AudioBuffer;
+  readonly audioBuffer?: AudioBuffer;
 
   /**
    * Position on the timeline where this clip starts, in seconds. A cached
    * projection of `startTick` when that is present.
    */
-  start: number;
+  readonly start: number;
 
   /**
    * Position on timeline in ticks (authoritative when present).
    * When set, `start` is recomputed from it after a tempo change.
    * Optional: the engine gives a clip without one a tick when it enters.
    */
-  startTick?: number;
+  readonly startTick?: number;
 
   /** How much of the audio plays, in seconds */
-  duration: number;
+  readonly duration: number;
 
   /** Where in the audio playing starts, in seconds: the "trim start" point */
-  offset: number;
+  readonly offset: number;
 
   /**
    * Length of the whole source, in seconds (the bound of a right trim). With
@@ -111,22 +111,22 @@ export interface AudioClip {
    * number of 0 or more; the factory ignores one given beside a buffer
    * without checking it.
    */
-  sourceDuration: number;
+  readonly sourceDuration: number;
 
   /** Optional fade in effect */
-  fadeIn?: Fade;
+  readonly fadeIn?: Fade;
 
   /** Optional fade out effect */
-  fadeOut?: Fade;
+  readonly fadeOut?: Fade;
 
   /** Clip-specific gain/volume multiplier (0.0 to 1.0+) */
-  gain: number;
+  readonly gain: number;
 
   /** Optional label/name for this clip */
-  name?: string;
+  readonly name?: string;
 
   /** Optional color for visual distinction */
-  color?: string;
+  readonly color?: string;
 
   /**
    * Pre-computed waveform data from waveform-data.js library.
@@ -134,23 +134,23 @@ export interface AudioClip {
    * Supports resampling to different zoom levels and slicing for clip trimming.
    * Load with: `const waveformData = await loadWaveformData('/path/to/peaks.dat')`
    */
-  waveformData?: WaveformDataObject;
+  readonly waveformData?: WaveformDataObject;
 
   /**
    * MIDI note data — when present, this clip plays MIDI instead of audio.
    * The playout adapter uses this field to detect MIDI clips and route them
    * to MidiToneTrack (PolySynth) instead of ToneTrack (AudioBufferSourceNode).
    */
-  midiNotes?: MidiNoteData[];
+  readonly midiNotes?: readonly MidiNoteData[];
 
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
-  midiChannel?: number;
+  readonly midiChannel?: number;
 
   /** MIDI program number (0-127). GM instrument number for SoundFont playback. */
-  midiProgram?: number;
+  readonly midiProgram?: number;
 
   /** The source this clip's audio came from (a URL, Blob or File), when it is known. */
-  src?: ClipSource;
+  readonly src?: ClipSource;
 }
 
 /** What a loading clip names. A string is a URL; a Blob or File is keyed by identity. */
@@ -162,28 +162,28 @@ export type ClipSource = string | Blob;
  */
 export interface LoadingClip {
   /** Unique identifier for this clip */
-  id: string;
+  readonly id: string;
 
   /** The audio to load */
-  src: ClipSource;
+  readonly src: ClipSource;
 
   /** Position on the timeline, in seconds. Default 0. */
-  start?: number;
+  readonly start?: number;
 
   /** Duration in seconds. Default: the rest of the source after `offset`, on the grid. */
-  duration?: number;
+  readonly duration?: number;
 
   /** Start within the source, in seconds. Default 0. */
-  offset?: number;
+  readonly offset?: number;
 
-  name?: string;
-  gain?: number;
-  fadeIn?: Fade;
-  fadeOut?: Fade;
-  color?: string;
+  readonly name?: string;
+  readonly gain?: number;
+  readonly fadeIn?: Fade;
+  readonly fadeOut?: Fade;
+  readonly color?: string;
 
   /** Pre-computed peaks, drawn while the audio loads */
-  waveformData?: WaveformDataObject;
+  readonly waveformData?: WaveformDataObject;
 }
 
 /**
@@ -211,7 +211,7 @@ export type PlayoutTrack = Omit<ClipTrack, TrackViewField>;
 
 /** A track whose clips are loaded (`AudioClip`) or not loaded yet (`LoadingClip`). */
 export type ArrangementTrack = Omit<ClipTrack, 'clips'> & {
-  clips: (AudioClip | LoadingClip)[];
+  readonly clips: readonly (AudioClip | LoadingClip)[];
 };
 
 /**
@@ -232,7 +232,7 @@ export type TrackKind = 'audio' | 'midi';
  */
 export interface ClipTrack {
   /** Unique identifier for this track */
-  id: string;
+  readonly id: string;
 
   /**
    * What the track holds. Every clip on an audio track is an audio clip and
@@ -240,47 +240,47 @@ export interface ClipTrack {
    * that breaks this. An empty track has a kind too, which decides what may be
    * recorded or added to it. A MIDI track is drawn as a piano roll.
    */
-  kind: TrackKind;
+  readonly kind: TrackKind;
 
   /** Display name for this track */
-  name: string;
+  readonly name: string;
 
   /** Array of audio clips on this track */
-  clips: AudioClip[];
+  readonly clips: readonly AudioClip[];
 
   /** Whether this track is muted */
-  muted: boolean;
+  readonly muted: boolean;
 
   /** Whether this track is soloed */
-  soloed: boolean;
+  readonly soloed: boolean;
 
   /** Track volume (0.0 to 1.0+) */
-  volume: number;
+  readonly volume: number;
 
   /** Stereo pan (-1.0 = left, 0 = center, 1.0 = right) */
-  pan: number;
+  readonly pan: number;
 
   /**
    * The pan law this track enters with (default `'auto'`: decided by its
    * first decoded audio). While the track is in an arrangement, the
    * arrangement's mixer holds the value (#684).
    */
-  panLaw?: PanLaw;
+  readonly panLaw?: PanLaw;
 
   /** Optional track color for visual distinction */
-  color?: string;
+  readonly color?: string;
 
   /** Track height in pixels (for UI) */
-  height?: number;
+  readonly height?: number;
 
   /** Visualization render mode. Default: 'waveform' */
-  renderMode?: RenderMode;
+  readonly renderMode?: RenderMode;
 
   /** Per-track spectrogram configuration (FFT size, window, frequency scale, etc.) */
-  spectrogramConfig?: SpectrogramConfig;
+  readonly spectrogramConfig?: SpectrogramConfig;
 
   /** Per-track spectrogram color map name or custom color array */
-  spectrogramColorMap?: ColorMapValue;
+  readonly spectrogramColorMap?: ColorMapValue;
 }
 
 /**
@@ -315,7 +315,7 @@ export interface CreateClipOptionsSeconds {
    */
   sourceDuration?: number;
   /** MIDI note data — passed through to the created AudioClip */
-  midiNotes?: MidiNoteData[];
+  midiNotes?: readonly MidiNoteData[];
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
   midiChannel?: number;
   /** MIDI program number (0-127). GM instrument for SoundFont playback. */
@@ -379,7 +379,7 @@ export interface CreateTrackOptions {
   name: string;
   /** What the track holds. Default: 'audio'. */
   kind?: TrackKind;
-  clips?: AudioClip[];
+  clips?: readonly AudioClip[];
   muted?: boolean;
   soloed?: boolean;
   volume?: number;
@@ -558,15 +558,15 @@ function generateId(): string {
  */
 export interface MidiNoteData {
   /** MIDI note number (0-127) */
-  midi: number;
+  readonly midi: number;
   /** Note name in scientific pitch notation ("C4", "G#3") */
-  name: string;
+  readonly name: string;
   /** Start time in seconds, relative to clip start */
-  time: number;
+  readonly time: number;
   /** Duration in seconds */
-  duration: number;
+  readonly duration: number;
   /** Velocity (0-1 normalized) */
-  velocity: number;
+  readonly velocity: number;
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. Enables per-note routing in flattened tracks. */
-  channel?: number;
+  readonly channel?: number;
 }

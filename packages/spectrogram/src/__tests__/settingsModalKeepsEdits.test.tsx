@@ -45,6 +45,7 @@ const SAMPLE_RATE = 48000;
 // No spectrogramConfig on the track, none on the integration, no override.
 const TRACKS: ClipTrack[] = [
   {
+    kind: 'audio',
     id: 'track-1',
     name: 'track-1',
     clips: [
@@ -59,7 +60,7 @@ const TRACKS: ClipTrack[] = [
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack,
+  } satisfies ClipTrack,
 ];
 
 const createAdapter = () =>

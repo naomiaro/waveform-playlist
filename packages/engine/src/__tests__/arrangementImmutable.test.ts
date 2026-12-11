@@ -188,7 +188,9 @@ describe('a change replaces only what changed', () => {
       expect(stored.clips).not.toBe(given.clips);
       expect(stored.clips[0]).not.toBe(ticked);
 
+      // @ts-expect-error The type refuses the write too.
       given.name = 'changed by the caller';
+      // @ts-expect-error The type refuses the write too.
       given.clips.push(clip('late', 0));
       ticked.start = 7;
       expect(stored.name).toBe('A');

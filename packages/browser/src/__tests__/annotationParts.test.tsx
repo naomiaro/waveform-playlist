@@ -129,6 +129,7 @@ const SECONDS = 4;
 
 const TRACKS: ClipTrack[] = [
   {
+    kind: 'audio',
     id: 't1',
     name: 't1',
     clips: [
@@ -143,7 +144,7 @@ const TRACKS: ClipTrack[] = [
     soloed: false,
     volume: 1,
     pan: 0,
-  } as ClipTrack,
+  } satisfies ClipTrack,
 ];
 
 const SOURCE_SCALE = 441;

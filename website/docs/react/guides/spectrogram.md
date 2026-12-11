@@ -134,7 +134,7 @@ Set `spectrogramConfig` on an individual `<daw-track>` to override the editor-wi
 
 ```javascript
 const track = editor.querySelector('daw-track');
-track.spectrogramConfig = { colorMap: 'magma', minFrequency: 80, maxFrequency: 8000 };
+track.spectrogramConfig = { minFrequency: 80, maxFrequency: 8000 };
 ```
 
 Reset by assigning `null`:
@@ -169,23 +169,29 @@ Both paths accept the same config shape (from `@waveform-playlist/core`):
 
 ```typescript
 interface SpectrogramConfig {
-  fftSize?: 256 | 512 | 1024 | 2048 | 4096 | 8192; // Default: 2048
-  hopSize?: number; // Default: fftSize / 4
-  windowFunction?: 'hann' | 'hamming' | 'blackman' | 'rectangular' | 'bartlett' | 'blackman-harris'; // Default: 'hann'
-  alpha?: number; // Window-function parameter (0-1)
-  frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
-  minFrequency?: number; // Default: 0
-  maxFrequency?: number; // Default: sampleRate / 2
-  gainDb?: number; // Display brightness boost. Default: 20
-  rangeDb?: number; // Signal range. Default: 80
-  zeroPaddingFactor?: number; // FFT length multiplier. Default: 2
-  labels?: boolean; // Frequency axis labels
-  labelsColor?: string;
-  labelsBackground?: string;
+  readonly fftSize?: 256 | 512 | 1024 | 2048 | 4096 | 8192; // Default: 2048
+  readonly hopSize?: number; // Default: fftSize / 4
+  readonly windowFunction?:
+    | 'hann'
+    | 'hamming'
+    | 'blackman'
+    | 'rectangular'
+    | 'bartlett'
+    | 'blackman-harris'; // Default: 'hann'
+  readonly alpha?: number; // Window-function parameter (0-1)
+  readonly frequencyScale?: 'linear' | 'logarithmic' | 'mel' | 'bark' | 'erb'; // Default: 'mel'
+  readonly minFrequency?: number; // Default: 0
+  readonly maxFrequency?: number; // Default: sampleRate / 2
+  readonly gainDb?: number; // Display brightness boost. Default: 20
+  readonly rangeDb?: number; // Signal range. Default: 80
+  readonly zeroPaddingFactor?: number; // FFT length multiplier. Default: 2
+  readonly labels?: boolean; // Frequency axis labels
+  readonly labelsColor?: string;
+  readonly labelsBackground?: string;
 }
 ```
 
-**`colorMap` is NOT inside `SpectrogramConfig`** — it's a separate prop on `<SpectrogramProvider>` (React) or a separate property `editor.spectrogramColorMap` / `track.spectrogramColorMap` (Web Components). Mixing it into `SpectrogramConfig` will fail typecheck.
+**`colorMap` is NOT inside `SpectrogramConfig`** — in React it's the `colorMap` prop of `<SpectrogramProvider>`, and a track's own `spectrogramColorMap` (an `audioTrack()` option) takes its place for that track; in Web Components it's the editor-wide `editor.spectrogramColorMap` (a `<daw-track>` has no colour map of its own). Mixing it into `SpectrogramConfig` will fail typecheck.
 
 ## Color Maps
 
@@ -200,7 +206,9 @@ type ColorMapName = 'viridis' | 'magma' | 'inferno' | 'grayscale' | 'igray' | 'r
 Pass an array of `[r, g, b]` or `[r, g, b, a]` entries (values 0-255) for a custom palette:
 
 ```typescript
-const fire = [
+import type { ColorMapValue } from '@waveform-playlist/core';
+
+const fire: ColorMapValue = [
   [0, 0, 0],         // black (silence)
   [128, 0, 0],       // dark red
   [255, 64, 0],      // orange

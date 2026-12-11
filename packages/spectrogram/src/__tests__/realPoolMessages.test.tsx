@@ -108,7 +108,17 @@ function clip(id: string, audioBuffer: AudioBuffer, offsetSamples = 0): AudioCli
 }
 
 function spectrogramTrack(clips: AudioClip[]): ClipTrack {
-  return { id: 't1', name: 't1', kind: 'audio', renderMode: 'spectrogram', clips } as ClipTrack;
+  return {
+    muted: false,
+    soloed: false,
+    volume: 1,
+    pan: 0,
+    id: 't1',
+    name: 't1',
+    kind: 'audio',
+    renderMode: 'spectrogram',
+    clips,
+  } satisfies ClipTrack;
 }
 
 function canvas(clipId: string, channelIndex: number): SpectrogramCanvasRegistration {

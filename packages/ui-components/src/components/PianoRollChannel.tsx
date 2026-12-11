@@ -50,7 +50,7 @@ const Wrapper = styled.div.attrs<WrapperProps>((props) => ({
 
 export interface PianoRollChannelProps {
   index: number;
-  midiNotes: MidiNoteData[];
+  midiNotes: readonly MidiNoteData[];
   length: number;
   waveHeight: number;
   devicePixelRatio: number;

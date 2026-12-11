@@ -80,7 +80,7 @@ function mapNotes(track: Midi['tracks'][number]): MidiNoteData[] {
  * testing (large-array regression); NOT part of the public API — do not
  * re-export from index.ts.
  */
-export function getTrackDuration(notes: MidiNoteData[]): number {
+export function getTrackDuration(notes: readonly MidiNoteData[]): number {
   // No spread into Math.max — dense files (black MIDI, long captures) have
   // enough notes to overflow the argument stack (RangeError at ~130k args).
   let max = 0;

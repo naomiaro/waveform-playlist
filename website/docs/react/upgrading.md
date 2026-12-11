@@ -1156,6 +1156,79 @@ arrangement.updateTrack('a', nextTrack, {
 });
 ```
 
+## Tracks, clips and what they hold are read-only types
+
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/browser`, `@waveform-playlist/playout`.
+
+The tracks and clips the arrangement and the engine hand out are shared with the undo history. Since v17 the tracks arrays (`getState().tracks`, `arrangement.getTracks()`) are typed read-only and, outside production builds, a write to a track or a clip throws; but TypeScript still accepted `track.clips.push(clip)`, `track.name = 'x'` or `clip.start = 3`, and a write into a fade or a note changed the undo history silently in every build. The types now refuse all of these:
+
+- Every field of `ClipTrack`, `AudioClip` and `LoadingClip` is `readonly`, and so are their arrays: `ClipTrack.clips` and `ArrangementTrack.clips` (`readonly AudioClip[]`, `readonly (AudioClip | LoadingClip)[]`) and `AudioClip.midiNotes` (`readonly MidiNoteData[]`).
+- So is what they point to: every field of `Fade`, `MidiNoteData` and `SpectrogramConfig`, and a custom colour map (`ColorMapValue` is `ColorMapName | readonly ColorMapEntry[]`, each entry a `readonly` tuple).
+- Where notes are handed on, they are read-only too: browser's `ClipPeaks.midiNotes` and playout's `MidiClipInfo.notes`.
+- The inputs take read-only arrays, so a value read from a track can be passed straight back: `createTrack({ clips })`, `createClipFromSeconds({ midiNotes })` and `createClipFromTicks({ midiNotes })`.
+
+Only the types change. Plain JavaScript behaves as before: the development freeze is unchanged, and it still does not freeze fades, notes or the spectrogram config.
+
+**Find:** TypeScript reports each place. A write to a field is `TS2540` (`Cannot assign to 'name' because it is a read-only property`), an array method that writes is `TS2339` (`Property 'push' does not exist on type 'readonly AudioClip[]'`), a `delete` is `TS2704`, and a read-only array passed to a mutable type is `TS2345` for an argument (`Argument of type 'readonly MidiNoteData[]' is not assignable to parameter of type 'MidiNoteData[]'`), `TS4104` for an assignment, also as a property of an object literal (`The type 'readonly AudioClip[]' is 'readonly' and cannot be assigned to the mutable type 'AudioClip[]'`), and `TS2322` or `TS2345` when an object holding it, such as a whole track, goes where a type with a mutable array is expected. A cast of an object that lacks a required field and holds a mutable array, such as `{ id, name, clips } as ClipTrack` with `clips: AudioClip[]`, can now be `TS2352` (`neither type sufficiently overlaps`): the cast compiled only because a `ClipTrack` could be written into the object's own type. To list the casts:
+
+```bash
+grep -rnE "as (ClipTrack|AudioClip|LoadingClip|ArrangementTrack)\b" src
+```
+
+**Replace with:** build a new object with a spread. A track the arrangement or the engine holds is changed through it ([`getState().tracks` is read-only](#getstatetracks-is-read-only) shows how):
+
+```ts
+// Before
+const track = createTrack({ name: 'Bass' });
+track.clips.push(clip);
+clip.fadeIn = { duration: 0.5 };
+
+// After
+const track = createTrack({
+  name: 'Bass',
+  clips: [{ ...clip, fadeIn: { duration: 0.5 } }],
+});
+```
+
+```ts
+// Before
+delete clip.startTick;
+
+// After
+const { startTick: _startTick, ...withoutTick } = clip;
+```
+
+```ts
+// Before
+const clips: AudioClip[] = track.clips;
+function lastNote(notes: MidiNoteData[]) {}
+lastNote(clip.midiNotes ?? []);
+
+// After
+const clips: readonly AudioClip[] = track.clips;
+function lastNote(notes: readonly MidiNoteData[]) {}
+lastNote(clip.midiNotes ?? []);
+// or, for an array of your own to sort or splice:
+const mine = [...track.clips];
+```
+
+```ts
+// Before
+const track = { id: 't', name: 't', clips } as ClipTrack;
+
+// After: give every required field, and let the compiler check it
+const track = {
+  id: 't',
+  name: 't',
+  kind: 'audio',
+  clips,
+  muted: false,
+  soloed: false,
+  volume: 1,
+  pan: 0,
+} satisfies ClipTrack;
+```
+
 ## The annotation store refuses a time below 0 or at 2^22 seconds and past
 
 **Packages:** `@waveform-playlist/core` (`createAnnotationStore`, `updateAnnotationsIfValid`, `annotationEntryProblem`, `AnnotationProblem`), and so the `annotationStore` of both providers.

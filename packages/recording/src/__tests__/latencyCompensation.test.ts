@@ -60,7 +60,16 @@ async function recordTake(input: TakeInput): Promise<TakeResult> {
   env.rawAudioContext.outputLatency = input.outputLatency;
   env.context.lookAhead = input.lookAhead;
   const existing = input.clips ?? [];
-  const track = { id: TRACK_ID, name: TRACK_ID, clips: existing } as ArrangementTrack;
+  const track = {
+    kind: 'audio',
+    muted: false,
+    soloed: false,
+    volume: 1,
+    pan: 0,
+    id: TRACK_ID,
+    name: TRACK_ID,
+    clips: existing,
+  } satisfies ArrangementTrack;
   const arrangement: Arrangement = createArrangement({ tracks: [track] });
   const { result } = renderHook(() =>
     useIntegratedRecording(arrangement, TRACK_ID, {

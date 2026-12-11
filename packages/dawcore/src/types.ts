@@ -105,7 +105,7 @@ interface BaseClipDescriptor {
   fadeIn: number;
   fadeOut: number;
   fadeType: FadeType;
-  midiNotes: MidiNoteData[] | null;
+  midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;
 }
@@ -221,7 +221,7 @@ export interface TrackConfig {
    * (the clip's id is in `editor.tracks`).
    */
   midi?: {
-    notes: MidiNoteData[];
+    notes: readonly MidiNoteData[];
     channel?: number;
     program?: number;
   };
@@ -244,7 +244,7 @@ export interface ClipConfig {
   fadeIn?: number;
   fadeOut?: number;
   fadeType?: FadeType;
-  midiNotes?: MidiNoteData[];
+  midiNotes?: readonly MidiNoteData[];
   midiChannel?: number;
   midiProgram?: number;
 }

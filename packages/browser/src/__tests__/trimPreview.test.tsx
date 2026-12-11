@@ -551,6 +551,11 @@ function hookClip(id: string, startSample: number, durationSamples: number): Aud
 function hookTracks(): ClipTrack[] {
   return [
     {
+      kind: 'audio',
+      muted: false,
+      soloed: false,
+      volume: 1,
+      pan: 0,
       id: 'track-1',
       name: 'Track 1',
       clips: [
@@ -558,7 +563,7 @@ function hookTracks(): ClipTrack[] {
         hookClip('a', 0, SAMPLE_RATE / 2),
         hookClip('c', 3 * SAMPLE_RATE, SAMPLE_RATE),
       ],
-    } as ClipTrack,
+    } satisfies ClipTrack,
   ];
 }
 

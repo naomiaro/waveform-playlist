@@ -37,12 +37,15 @@ function makeClip(overrides: {
 /** Helper to build a minimal ClipTrack for testing. */
 function makeTrack(clips: AudioClip[]): ClipTrack {
   return {
+    kind: 'audio',
+    volume: 1,
+    pan: 0,
     id: 'track-1',
     name: 'Track 1',
     clips,
     muted: false,
     soloed: false,
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
 /** Creates a modifier instance with the given options. */

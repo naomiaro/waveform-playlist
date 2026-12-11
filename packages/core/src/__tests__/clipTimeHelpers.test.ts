@@ -79,6 +79,7 @@ describe('clipPixelWidth', () => {
 
 function makeTrack(clips: Partial<AudioClip>[]): ClipTrack {
   return {
+    kind: 'audio',
     id: 't1',
     name: 'Track 1',
     volume: 1,
@@ -91,7 +92,7 @@ function makeTrack(clips: Partial<AudioClip>[]): ClipTrack {
         ...c,
       })
     ),
-  } as ClipTrack;
+  } satisfies ClipTrack;
 }
 
 function makeFakeBuffer(numberOfChannels: number) {

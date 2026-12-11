@@ -541,7 +541,7 @@ Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`
 
 ### `<daw-clip>`
 
-Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
+Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
 
 ### `<daw-piano-roll>`
 
@@ -1383,6 +1383,48 @@ await expect(editor.locator('.clip-header span', { hasText: /^Piano$/ })).toHave
 
 // After
 await expect(editor.locator('.clip-header span', { hasText: /^Piano \((1|2)\)$/ })).toHaveCount(2);
+```
+
+### Notes, spectrogram settings and the arrangement's tracks are read-only types
+
+For a page written in TypeScript only: nothing changes at run time. The notes the editor hands out are `readonly MidiNoteData[]`, with read-only fields: `<daw-clip>`'s and `<daw-piano-roll>`'s `midiNotes` and the `midiNotes` of a clip in `editor.tracks`. The fields of a `SpectrogramConfig` (`editor.spectrogramConfig`, `<daw-track>`'s `spectrogramConfig`) and the entries of a custom colour map are `readonly` too, and so is every field of the tracks and clips `editor.arrangement.getTracks()` returns (`@waveform-playlist/core`'s `ClipTrack`, `AudioClip`, `LoadingClip`). What the editor takes accepts read-only arrays: `addTrack({ midi: { notes } })`, `updateClip(trackId, clipId, { midiNotes })` and a `midiNotes` set.
+
+**Find:** TypeScript reports each write (`TS2540` `Cannot assign to '…' because it is a read-only property`, `TS2339` `Property 'push' does not exist on type 'readonly MidiNoteData[]'`) and each read-only array passed to a mutable type (`TS2345` for an argument, `TS4104` for an assignment, also as a property of an object literal, and `TS2322` or `TS2345` for an object holding it, such as a whole track, given where a mutable array is expected).
+
+**Replace with:** a new value, set whole:
+
+```ts
+// Before
+clipEl.midiNotes?.push(note);
+if (editor.spectrogramConfig) editor.spectrogramConfig.fftSize = 4096;
+
+// After
+clipEl.midiNotes = [...(clipEl.midiNotes ?? []), note];
+editor.spectrogramConfig = { ...editor.spectrogramConfig, fftSize: 4096 };
+```
+
+### `editor.tracks` lists a waiting track's clips as copies
+
+A track that has not entered the arrangement yet is listed in `editor.tracks` with copies of its clips, as a track of the arrangement already was. Before, for a track added through the editor (`addTrack()`, `loadFiles()`, a dropped file), the listed `clips` array and its clip objects were the ones the editor kept for the track, so `editor.tracks[i].clips[0].start = 5` or `editor.tracks[i].clips.push(…)` changed what that track entered with; for a waiting `<daw-track>`, a clip given to it with `editor.addClip()` was listed as the editor's own object, and a write to its fields changed what the clip entered with.
+
+**Find:** writes to a listed track's clips. The search below finds them when they are written through `editor.tracks`; also look at every variable that holds a track read from `editor.tracks` (`const [t] = editor.tracks`, `editor.tracks.find(…)`, a loop over it):
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.tracks(\[[^]]*\]|\.at\([^)]*\))?\.clips" .
+```
+
+**Replace with:** declare the clip with the value it should have, or change it through the editor once the track has entered (`updateClip` warns and changes nothing for a track that has not):
+
+```js
+// Before
+editor.addTrack({ name: 'Bass', clips: [{ src: '/bass.mp3' }] });
+editor.tracks.at(-1).clips[0].start = 5;
+
+// After
+const trackId = await editor.addTrack({ name: 'Bass', clips: [{ src: '/bass.mp3', start: 5 }] });
+// or, once it has entered:
+const track = editor.tracks.find((t) => t.trackId === trackId);
+editor.updateClip(trackId, track.clips[0].clipId, { start: 5 });
 ```
 
 ### From 0.0.38 to 0.0.39
