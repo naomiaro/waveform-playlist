@@ -175,8 +175,11 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
           {trackControlsSlots}
         </ControlsColumn>
       )}
-      <ScrollArea data-scroll-container="true" ref={handleRef}>
-        <ScrollViewportProvider containerRef={scrollAreaRef}>
+      {/* The provider wraps the scroll area, not the other way round: it reads
+          the area's ref in a layout effect, and React attaches a child's ref
+          before its parent's layout effects run. */}
+      <ScrollViewportProvider containerRef={scrollAreaRef}>
+        <ScrollArea data-scroll-container="true" ref={handleRef}>
           <ScrollContainerInner $backgroundColor={backgroundColor} $width={tracksWidth}>
             {timescale && (
               <TimescaleWrapper $width={timescaleWidth} $backgroundColor={timescaleBackgroundColor}>
@@ -196,8 +199,8 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
               )}
             </TracksContainer>
           </ScrollContainerInner>
-        </ScrollViewportProvider>
-      </ScrollArea>
+        </ScrollArea>
+      </ScrollViewportProvider>
     </Wrapper>
   );
 };
