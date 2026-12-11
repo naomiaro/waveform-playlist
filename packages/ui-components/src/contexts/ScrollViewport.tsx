@@ -117,6 +117,13 @@ const NULL_SNAPSHOT = () => null;
 const SERVER_VISIBLE_RANGE = initialVisibleRange(SERVER_WINDOW_WIDTH);
 
 type ScrollViewportProviderProps = {
+  /**
+   * The element that scrolls. Render the provider around that element, not
+   * inside it: the provider measures it on mount, in a layout effect, and
+   * React has not attached the element's ref yet when the layout effects of
+   * its children run. Inside it, the first measurement waits for the
+   * `ResizeObserver`, one animation frame later.
+   */
   containerRef: React.RefObject<HTMLElement | null>;
   children: ReactNode;
 };
@@ -147,7 +154,10 @@ export const ScrollViewportProvider = ({ containerRef, children }: ScrollViewpor
   // the seeded width (see ViewportStore); this replaces it with the
   // container's own, and when that changes the state, update() tells the
   // listeners on the next animation frame. Without it, the first measurement
-  // waits for the ResizeObserver set up below.
+  // waits for the ResizeObserver set up below. The ref is set here only when
+  // the container is outside this provider (an ancestor's ref, or this
+  // provider wrapping the element): React attaches a ref after the layout
+  // effects of the element's children, and before those of its parents.
   useLayoutEffect(() => {
     measure();
   }, [measure]);

@@ -6,6 +6,7 @@
 // selection overlay and not the waveform.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { giveScrollAreasAWidth } from './helpers/scrollAreaWidth';
 import { render, act, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
@@ -192,6 +193,9 @@ beforeEach(() => {
     frames.delete(id);
   };
 });
+
+// jsdom lays nothing out: the scroll area gets the width the viewport starts from.
+beforeEach(() => giveScrollAreasAWidth());
 
 afterEach(async () => {
   await act(async () => {

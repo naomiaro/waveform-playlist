@@ -7,7 +7,8 @@
 // props and provider options, the recording session hook, and the
 // development warnings for a part that is not where it can work.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { giveScrollAreasAWidth } from './helpers/scrollAreaWidth';
 import { TestProvider } from './helpers/arrangementProvider';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
@@ -333,6 +334,9 @@ async function mountMediaElement(
   await act(async () => {});
   return { warn, rerender: () => view.rerender(ui()) };
 }
+
+// jsdom lays nothing out: the scroll area gets the width the viewport starts from.
+beforeEach(() => giveScrollAreasAWidth());
 
 afterEach(async () => {
   await act(async () => {

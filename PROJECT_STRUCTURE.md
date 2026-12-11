@@ -327,7 +327,7 @@ interface AudioClip {
   - `TrackControls/` - Mute, solo, volume, pan controls
   - `BeatsAndBarsProvider` - Context for BPM, time signature and scale mode (no snap value: that is `ClipInteractionProvider`'s `snap`). Drives `SmartScale` beats/bars mode, and gives browser's `useSnapFunction` the tempo of a musical snap value. `useBeatsAndBars()` hook for consumers.
 - **Virtual Scrolling:**
-  - `ScrollViewportProvider` wraps the scrollable container, tracks scroll position via `useSyncExternalStore` with RAF-throttled listener + ResizeObserver
+  - `ScrollViewportProvider` wraps the scrollable container (as its parent: it measures the container on mount), tracks scroll position via `useSyncExternalStore` with RAF-throttled listener + ResizeObserver
   - `useScrollViewport()` returns full viewport state; `useScrollViewportSelector()` for fine-grained subscriptions
   - `useVisibleChunkIndices(totalWidth, chunkWidth, originX?)` returns memoized array of visible chunk indices, computed by core's `getVisibleChunkIndices`. `originX` converts local chunk coordinates to global viewport space. Without a provider it uses core's `initialVisibleRange()`; a server render uses the first 2.5 × 1024 px
   - `ClipViewportOriginProvider` wraps each clip's channels, supplying the clip's pixel `left` offset. Without it, clips not at position 0 get incorrect chunk culling
