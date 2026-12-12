@@ -337,7 +337,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
   const { phase: playbackPhase, isPlaying, setIsPlaying, markPaused } = usePlaybackPhase();
   const [currentTime, setCurrentTime] = useState(0);
   // Live track-reorder drag preview (view-level only; see the
-  // "Track Reordering" section of packages/browser/CLAUDE.md). Set by
+  // "Track Reordering" in packages/browser/notes/track-controls-and-reorder.md). Set by
   // ClipInteractionProvider's onDragOver, cleared on drag end/cancel.
   // The committed order is untouched until drop.
   const [trackDragPreview, setTrackDragPreview] = useState<TrackDragPreview | null>(null);

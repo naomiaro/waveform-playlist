@@ -374,7 +374,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
 
       // Canceled (Escape, focus loss, unmount): nothing was changed but the
       // preview. A canceled move needs nothing: the Feedback plugin puts the
-      // clip back and the engine was never told.
+      // clip back and no arrangement edit has been committed.
       if (event.canceled || !data) {
         if (drag) preview?.publish(null);
         return;
