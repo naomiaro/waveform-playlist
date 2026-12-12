@@ -113,6 +113,28 @@ describe('daw-editor: the arrangement and the engine', () => {
     expect(editor.engine.canUndo).toBe(true);
   });
 
+  it('a new engine starts at the cursor the editor shows, so Play and Stop use it (#1120)', async () => {
+    const first = makeFakeAdapter();
+    const editor = (await mountEditor({ adapter: first.adapter })) as any;
+    editor.seekTo(5);
+    expect(editor.currentTime).toBe(5);
+
+    // The editor leaves the document and comes back with a fresh adapter: the
+    // arrangement and the cursor are kept, and a new engine is built.
+    editor.remove();
+    document.body.appendChild(editor);
+    await tick(2);
+    const second = makeFakeAdapter();
+    editor.adapter = second.adapter;
+
+    expect(editor.currentTime).toBe(5);
+    expect(editor.engine.getCurrentTime()).toBe(5);
+    await editor.play();
+    expect(second.adapter.play).toHaveBeenCalledWith(5, undefined);
+    editor.stop();
+    expect(second.adapter.seek).toHaveBeenLastCalledWith(5);
+  });
+
   it('an engine whose dispose throws is still let go of: the disconnect warns and a fresh adapter builds a new engine (#934)', async () => {
     const first = makeFakeAdapter();
     // engine.dispose() finishes its teardown and then throws this.
