@@ -2482,6 +2482,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Follow the arrangement played again (a disconnect let it go, #848),
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
+    // Tracks still on their way (a loadMidi() or an addTrack() queued) hold
+    // its first ready again, also while this editor has no adapter (#1203).
+    this._syncWaitingHold();
     this._requestMissingPreviews();
     this._refreshLinkStates();
     this._recomputeDuration();

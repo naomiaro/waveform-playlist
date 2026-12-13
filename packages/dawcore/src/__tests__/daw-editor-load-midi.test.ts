@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vite
 import type { Mock } from 'vitest';
 import type { DawEditorElement } from '../elements/daw-editor';
 import { createTrack } from '@waveform-playlist/core';
-import { createArrangement, type PlayoutAdapter } from '@waveform-playlist/engine';
+import {
+  createArrangement,
+  type Arrangement,
+  type PlayoutAdapter,
+} from '@waveform-playlist/engine';
 
 // Mock @dawcore/midi so we don't need a real binary fixture.
 vi.mock('@dawcore/midi', () => ({
@@ -234,6 +238,95 @@ describe('<daw-editor>.loadMidi', () => {
     await load;
     expect(next.getTracks()).toHaveLength(0);
     fresh.remove();
+  });
+
+  /** A parse per URL, resolved or rejected by the test. */
+  function heldParses() {
+    const held = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+    mockParseMidiUrl.mockImplementation(
+      (url: string) =>
+        new Promise((resolve, reject) => {
+          held.set(url, { resolve, reject });
+        })
+    );
+    return held;
+  }
+  const ticks = async (n: number) => {
+    for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+
+  it('two loads into one arrangement: the first ready waits for the one still loading (#1203)', async () => {
+    const held = heldParses();
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    const trackCountsAtReady: number[] = [];
+    document.body.appendChild(fresh);
+    const arrangement = (fresh as unknown as { _arrangement: Arrangement })._arrangement;
+    fresh.addEventListener('daw-ready', () =>
+      trackCountsAtReady.push(arrangement.getTracks().length)
+    );
+    const first = fresh.loadMidi('/midi/one.mid');
+    await ticks(4);
+    const second = fresh.loadMidi('/midi/two.mid').catch(() => {});
+    await ticks(6);
+    held.get('/midi/two.mid')!.reject(new Error('bad midi'));
+    await second;
+    await ticks(6);
+    expect(trackCountsAtReady).toEqual([]);
+    held.get('/midi/one.mid')!.resolve(makeParsedMidi({ tracks: 1 }));
+    await first;
+    await ticks(6);
+    expect(trackCountsAtReady).toEqual([1]);
+    fresh.remove();
+  });
+
+  it('a load into the arrangement swapped in is not held back by one left by the swap (#1203)', async () => {
+    const held = heldParses();
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    document.body.appendChild(fresh);
+    const left = fresh.loadMidi('/midi/left.mid').catch(() => {});
+    await ticks(4);
+    const next = createArrangement({ tracks: [] });
+    fresh.arrangement = next;
+    const current = fresh.loadMidi('/midi/current.mid');
+    await ticks(6);
+    expect(next.canPlay).toBe(false);
+    held.get('/midi/current.mid')!.resolve(makeParsedMidi({ tracks: 1 }));
+    await current;
+    await ticks(6);
+    expect(next.canPlay).toBe(true);
+    expect(next.getTracks()).toHaveLength(1);
+    held.get('/midi/left.mid')!.resolve(makeParsedMidi({ tracks: 1 }));
+    await left;
+    fresh.remove();
+  });
+
+  it('a move takes the hold again for a load in progress, also without an adapter (#1203)', async () => {
+    const handed = createArrangement({ tracks: [] });
+    const moved = document.createElement('daw-editor') as DawEditorElement;
+    moved.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    document.body.appendChild(moved);
+    let parse!: (value: unknown) => void;
+    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    moved.arrangement = handed;
+    // Never awaited: without an engine its track cannot enter (it waits for one).
+    void moved.loadMidi('/midi/moving.mid').catch(() => {});
+    await ticks(4);
+    const other = document.createElement('daw-editor') as DawEditorElement;
+    other.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    document.body.appendChild(other);
+    other.arrangement = handed;
+    await ticks(4);
+    // A move in one task: the disconnect lets the adapter go.
+    const parent = document.createElement('div');
+    document.body.appendChild(parent);
+    parent.appendChild(moved);
+    await ticks(6);
+    expect(handed.canPlay).toBe(false);
+    parse(makeParsedMidi({ tracks: 1 }));
+    parent.remove();
+    other.remove();
   });
 
   it('parses a URL source via parseMidiUrl with the signal', async () => {
