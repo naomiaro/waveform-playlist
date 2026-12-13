@@ -52,6 +52,12 @@ export interface UseReadyOnceOptions {
   /** From `useEngineLifetime`: false from the start of each build until its engine is assigned. */
   isEngineAttached: boolean;
   arrangement: Arrangement;
+  /**
+   * The arrangements announced by this mount of the provider: owned by the
+   * outer `WebAudioProvider`, above the key that mounts everything below it
+   * again for each arrangement.
+   */
+  announced: WeakSet<Arrangement>;
   /** The latest committed `onReady` (QG). */
   onReadyRef: React.RefObject<(() => void) | undefined>;
   /** The latest committed `onError` (QG). */
@@ -75,12 +81,10 @@ export interface ReadyOnce {
 }
 
 export function useReadyOnce(options: UseReadyOnceOptions): ReadyOnce {
-  const { isEngineAttached, arrangement, onReadyRef, onErrorRef, trackCount, duration } = options;
+  const { isEngineAttached, arrangement, announced, onReadyRef, onErrorRef, trackCount, duration } =
+    options;
   const { canPlay } = useArrangementSources(arrangement);
   const isReady = isEngineAttached && canPlay;
-  // The arrangements announced by this mount. A ref, so that StrictMode's
-  // second run of the effect and an <Activity> reveal do not fire again.
-  const announcedRef = useRef<WeakSet<Arrangement> | null>(null);
   const warnedPlayRef = useRef(false);
 
   // Read at call time, from the arrangement: a descendant that plays from a
@@ -102,13 +106,14 @@ export function useReadyOnce(options: UseReadyOnceOptions): ReadyOnce {
 
   useEffect(() => {
     if (!isReady) return;
-    const announced = (announcedRef.current ??= new WeakSet());
+    // StrictMode's second run of the effect and an <Activity> reveal find
+    // the arrangement announced already.
     if (announced.has(arrangement)) return;
     announced.add(arrangement);
     const detail: ReadyEventDetail = { trackCount, duration };
     window.dispatchEvent(new CustomEvent<ReadyEventDetail>(READY_EVENT, { detail }));
     callReadyCallback(onReadyRef.current, onErrorRef.current);
-  }, [isReady, arrangement, trackCount, duration, onReadyRef, onErrorRef]);
+  }, [isReady, arrangement, announced, trackCount, duration, onReadyRef, onErrorRef]);
 
   return { isReady, canPlay, refusePlayBeforeFirstReady };
 }

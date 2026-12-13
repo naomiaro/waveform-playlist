@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vite
 import type { Mock } from 'vitest';
 import type { DawEditorElement } from '../elements/daw-editor';
 import { createTrack } from '@waveform-playlist/core';
-import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { createArrangement, type PlayoutAdapter } from '@waveform-playlist/engine';
 
 // Mock @dawcore/midi so we don't need a real binary fixture.
 vi.mock('@dawcore/midi', () => ({
@@ -112,6 +112,41 @@ describe('<daw-editor>.loadMidi', () => {
     expect(fresh.canPlay).toBe(true);
     expect(ready).toHaveLength(1);
     fresh.remove();
+  });
+
+  it('a removed editor lets go of the hold of a loadMidi() that never ends (#1203)', async () => {
+    const handed = createArrangement({ tracks: [] });
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    document.body.appendChild(fresh);
+    fresh.arrangement = handed;
+    mockParseMidiUrl.mockReturnValueOnce(new Promise(() => {}));
+    void fresh.loadMidi('/midi/stalled.mid', { stallTimeout: Infinity }).catch(() => {});
+    for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
+    fresh.remove();
+    const other = document.createElement('daw-editor') as DawEditorElement;
+    other.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    document.body.appendChild(other);
+    other.arrangement = handed;
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(handed.canPlay).toBe(true);
+    other.remove();
+  });
+
+  it('an editor out of the page takes no lasting hold for a loadMidi() (#1203)', async () => {
+    const handed = createArrangement({ tracks: [] });
+    const detached = document.createElement('daw-editor') as DawEditorElement;
+    document.body.appendChild(detached);
+    detached.remove();
+    detached.arrangement = handed;
+    mockParseMidiUrl.mockReturnValueOnce(new Promise(() => {}));
+    void detached.loadMidi('/midi/stalled.mid', { stallTimeout: Infinity }).catch(() => {});
+    const other = document.createElement('daw-editor') as DawEditorElement;
+    other.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    document.body.appendChild(other);
+    other.arrangement = handed;
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(handed.canPlay).toBe(true);
+    other.remove();
   });
 
   it('parses a URL source via parseMidiUrl with the signal', async () => {

@@ -480,6 +480,20 @@ describe('canPlay and the Play button before the first ready (#1203)', () => {
     expect(probe.canPlay).toBe(true);
   });
 
+  it('onReady comes once for each arrangement the provider plays: not again for a change back (#1203)', async () => {
+    const onReady = vi.fn();
+    const first = testArrangement([track('A', [clip('a1', 0, 4)])]);
+    const second = testArrangement([track('B', [clip('b1', 0, 4)])]);
+    const view = renderWithArrangement([], { arrangement: first, onReady, children: CHILDREN });
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+    view.update({ arrangement: second });
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(2));
+    view.update({ arrangement: first });
+    await waitFor(() => expect(probe.timeline.isReady).toBe(true));
+    await settle();
+    expect(onReady).toHaveBeenCalledTimes(2);
+  });
+
   it("an app's holdFirstReady() keeps canPlay false until it is released", async () => {
     const arrangement = testArrangement([track('A', [clip('a1', 0, 4)])]);
     // The app fetches more of its project before the first ready.

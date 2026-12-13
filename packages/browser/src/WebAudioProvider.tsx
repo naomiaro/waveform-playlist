@@ -251,7 +251,10 @@ export interface WebAudioProviderProps {
 export const WebAudioProvider: React.FC<WebAudioProviderProps> = (props) => {
   // A new arrangement object is a new playlist: everything below mounts again.
   const key = useArrangementKey(props.arrangement);
-  return <ProviderOnArrangement key={key} {...props} />;
+  // The arrangements this mount has announced ready (#1203): kept above the
+  // key, so a change back to one of them announces nothing, as <daw-editor>.
+  const [announced] = useState(() => new WeakSet<Arrangement>());
+  return <ProviderOnArrangement key={key} {...props} announced={announced} />;
 };
 
 // Resting (non-playing) cursor positions display the raw time unchanged.
@@ -270,7 +273,12 @@ interface EngineFollowers {
   follow: (engine: EditorEngine) => void;
 }
 
-const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
+interface ProviderOnArrangementProps extends WebAudioProviderProps {
+  /** The arrangements announced ready by this provider's mount. */
+  announced: WeakSet<Arrangement>;
+}
+
+const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const {
     arrangement,
     mono = false,
@@ -517,6 +525,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
   const { isReady, canPlay, refusePlayBeforeFirstReady } = useReadyOnce({
     isEngineAttached,
     arrangement,
+    announced: props.announced,
     onReadyRef,
     onErrorRef,
     trackCount: tracks.length,

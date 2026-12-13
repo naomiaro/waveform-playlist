@@ -112,8 +112,7 @@ interface BuildContext {
   /** Called with a new engine's adapter once the engine is assigned. */
   onAssigned: (adapter: PlayoutAdapter) => void;
   setSampleRate: (rate: number) => void;
-  /** The arrangement the assigned engine plays, or `null` while none is assigned. */
-  setAttachedTo: (arrangement: Arrangement | null) => void;
+  setIsEngineAttached: (attached: boolean) => void;
   bumpEngineEpoch: () => void;
 }
 
@@ -155,7 +154,7 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
     ctx.engineRef.current = engine;
     ctx.engineBuildInFlightRef.current = false;
     ctx.onAssigned(adapter);
-    ctx.setAttachedTo(ctx.arrangement);
+    ctx.setIsEngineAttached(true);
     // Starts any play queued for this engine (the provider's resume effect).
     ctx.bumpEngineEpoch();
   } catch (error) {
@@ -354,7 +353,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
   const pendingResumeRef = useRef<PendingResume | null>(null);
   const audioInitializedRef = useRef(false);
   const [engineEpoch, setEngineEpoch] = useState(0);
-  const [attachedTo, setAttachedTo] = useState<Arrangement | null>(null);
+  const [isEngineAttached, setIsEngineAttached] = useState(false);
   const bumpEngineEpoch = useCallback(() => setEngineEpoch((epoch) => epoch + 1), []);
   const { sampleRate, isSampleRateKnown, setSampleRate } = useKnownSampleRate(sampleRateProp);
   const onAssigned = useDecodeContext(arrangement, adapterRef);
@@ -368,7 +367,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
   useEffect(() => {
     const run: BuildRun = { cancelled: false };
     engineBuildInFlightRef.current = true;
-    setAttachedTo(null);
+    setIsEngineAttached(false);
     const ctx: BuildContext = {
       arrangement,
       createAdapter,
@@ -381,7 +380,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
       audioInitializedRef,
       onAssigned,
       setSampleRate,
-      setAttachedTo,
+      setIsEngineAttached,
       bumpEngineEpoch,
     };
     void buildEngine(ctx, run);
@@ -407,18 +406,15 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
     adapterRef,
     engineEpoch,
     bumpEngineEpoch,
-    // The state goes to null only when a build starts, so it is still set
+    // The state goes false only when a build starts, so it is still true
     // after a cleanup disposed the engine without a new build yet (an
     // <Activity> hide): a render then must not see an engine. The ref is
-    // non-null only between an assignment (followed by the state's set) and
+    // non-null only between an assignment (followed by the state's true) and
     // the dispose that nulls it, which every dispose does; a render can read
     // a null that is newer than the state, never a stale non-null. Clearing
     // the state in the cleanup instead left published tracks stale after a
     // reveal in the final review's random probe (#812).
-    // An engine built on the arrangement of this render: after a change of
-    // the `arrangement` prop the render before the new build's effect has
-    // the old engine still assigned, and must not count it (#1203).
-    isEngineAttached: attachedTo === arrangement && engineRef.current !== null,
+    isEngineAttached: isEngineAttached && engineRef.current !== null,
     engineBuildInFlightRef,
     pendingResumeRef,
     audioInitializedRef,

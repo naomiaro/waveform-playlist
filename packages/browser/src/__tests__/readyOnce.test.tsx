@@ -17,8 +17,12 @@ vi.mock('../workers/peaksWorker', () => ({
 }));
 
 import { render, act, cleanup } from '@testing-library/react';
-import React, { StrictMode, useLayoutEffect, useRef } from 'react';
-import { createArrangement, type PlayoutAdapter } from '@waveform-playlist/engine';
+import React, { StrictMode, useLayoutEffect, useRef, useState } from 'react';
+import {
+  createArrangement,
+  type Arrangement,
+  type PlayoutAdapter,
+} from '@waveform-playlist/engine';
 import { useReadyOnce } from '../providerInternals/useReadyOnce';
 import { useArrangementView } from '../providerInternals/useArrangementView';
 import {
@@ -58,9 +62,11 @@ const Probe: React.FC<ReadyProps> = (props) => {
     baseScale: 256,
     placeholderSampleRate: lifetime.isSampleRateKnown ? lifetime.sampleRate : null,
   });
+  const [announced] = useState(() => new WeakSet<Arrangement>());
   isReady = useReadyOnce({
     isEngineAttached: lifetime.isEngineAttached,
     arrangement: props.arrangement,
+    announced,
     onReadyRef,
     onErrorRef,
     trackCount: view.tracks.length,
@@ -356,40 +362,6 @@ describe('useReadyOnce', () => {
     });
     expect(onReady).toHaveBeenCalledTimes(1);
     expect(events).toHaveLength(1);
-  });
-
-  it('a change of the arrangement prop announces the new one once its engine is attached, and not one announced already (#1203)', async () => {
-    const first = createArrangement({ tracks: [track('A', [clip('a1', 0)])] });
-    const second = await readyElsewhere();
-    const factory = adapterFactory();
-    const onReady = vi.fn();
-    const view = render(
-      <Probe arrangement={first} createAdapter={factory.createAdapter} onReady={onReady} />
-    );
-    await act(flush);
-    expect(onReady).toHaveBeenCalledTimes(1);
-
-    const held = factory.holdNext();
-    view.rerender(
-      <Probe arrangement={second} createAdapter={factory.createAdapter} onReady={onReady} />
-    );
-    await act(flush);
-    // The engine of `first` does not count for `second`, which can play already.
-    expect(isReady).toBe(false);
-    expect(onReady).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      held.open();
-      await flush();
-    });
-    expect(onReady).toHaveBeenCalledTimes(2);
-
-    view.rerender(
-      <Probe arrangement={first} createAdapter={factory.createAdapter} onReady={onReady} />
-    );
-    await act(flush);
-    expect(isReady).toBe(true);
-    expect(onReady).toHaveBeenCalledTimes(2);
-    expect(events).toHaveLength(2);
   });
 
   it('an empty arrangement is ready when the engine is attached', async () => {

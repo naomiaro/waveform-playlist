@@ -1124,9 +1124,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private async _holdingFirstReady<T>(work: () => Promise<T>): Promise<T> {
     const release = this._arrangement.holdFirstReady();
+    // A disconnect lets the hold go, as the waiting hold's: a load that never
+    // ends on a removed editor must not keep the arrangement from being
+    // ready in another editor. A swap ends the load itself.
+    const { signal } = this._connection;
+    if (signal.aborted) release();
+    else signal.addEventListener('abort', release, { once: true });
     try {
       return await work();
     } finally {
+      signal.removeEventListener('abort', release);
       release();
     }
   }
