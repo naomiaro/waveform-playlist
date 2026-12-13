@@ -193,6 +193,49 @@ describe('<daw-editor>.loadMidi', () => {
     fresh.remove();
   });
 
+  it('a loadMidi() started after the engine build holds a first ready still to come (#1203)', async () => {
+    const handed = createArrangement({ tracks: [] });
+    // Something else keeps it not ready (a source still loading, say).
+    const other = handed.holdFirstReady();
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    fresh.arrangement = handed;
+    const trackCountsAtReady: number[] = [];
+    fresh.addEventListener('daw-ready', () => trackCountsAtReady.push(handed.getTracks().length));
+    document.body.appendChild(fresh);
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    let parse!: (value: unknown) => void;
+    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    const load = fresh.loadMidi('/midi/later.mid');
+    other();
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(handed.canPlay).toBe(false);
+    parse(makeParsedMidi({ tracks: 1 }));
+    await load;
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(trackCountsAtReady).toEqual([1]);
+    fresh.remove();
+  });
+
+  it('a loadMidi() left by a swap does not hold the arrangement swapped in (#1203)', async () => {
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    document.body.appendChild(fresh);
+    let parse!: (value: unknown) => void;
+    // A parse that does not follow its signal: the load ends only when it settles.
+    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    const load = fresh.loadMidi('/midi/left.mid').catch(() => {});
+    for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
+    const next = createArrangement({ tracks: [] });
+    fresh.arrangement = next;
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(next.canPlay).toBe(true);
+    parse(makeParsedMidi({ tracks: 1 }));
+    await load;
+    expect(next.getTracks()).toHaveLength(0);
+    fresh.remove();
+  });
+
   it('parses a URL source via parseMidiUrl with the signal', async () => {
     const ctrl = new AbortController();
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));

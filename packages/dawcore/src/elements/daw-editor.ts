@@ -1088,7 +1088,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _entriesWaitingForEngine(): number {
     if (this._handedIn) {
       return (
-        this._midiLoadsInProgress +
+        this._midiLoadsOnArrangement() +
         this._entryQueue.filter((id) => !this._trackElements.has(id)).length
       );
     }
@@ -1097,7 +1097,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const trackId = (el as Partial<DawTrackElement>).trackId;
       if (typeof trackId === 'string' && this._trackElements.get(trackId) !== el) unregistered++;
     }
-    return this._midiLoadsInProgress + this._entryQueue.length + unregistered;
+    return this._midiLoadsOnArrangement() + this._entryQueue.length + unregistered;
   }
   /**
    * Hold the first ready of the arrangement played while tracks wait to
@@ -1124,20 +1124,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _queueHoldSync(): void {
     queueMicrotask(() => this._syncWaitingHold());
   }
-  /** `loadMidi()` calls in progress: counted as tracks on their way. */
-  private _midiLoadsInProgress = 0;
+  /**
+   * The arrangement each `loadMidi()` in progress adds its tracks to (the one
+   * played when it was called): counted as tracks on their way to it only.
+   * A swap ends such a load; until it has, it does not hold the arrangement
+   * swapped in.
+   */
+  private _midiLoadTargets: readonly Arrangement[] = [];
+  private _midiLoadsOnArrangement(): number {
+    return this._midiLoadTargets.filter((target) => target === this._arrangement).length;
+  }
   /**
    * Run `work` (a MIDI load, whose tracks are queued only once the file is
    * fetched and parsed) counted as tracks on their way, so the waiting hold
    * keeps the first ready back, through a disconnect and a reconnect too.
    */
   private async _whileMidiLoads<T>(work: () => Promise<T>): Promise<T> {
-    this._midiLoadsInProgress++;
+    const target = this._arrangement;
+    this._midiLoadTargets = [...this._midiLoadTargets, target];
     this._syncWaitingHold();
     try {
       return await work();
     } finally {
-      this._midiLoadsInProgress--;
+      const index = this._midiLoadTargets.indexOf(target);
+      this._midiLoadTargets = this._midiLoadTargets.filter((_, i) => i !== index);
       this._syncWaitingHold();
     }
   }
