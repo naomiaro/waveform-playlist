@@ -431,6 +431,26 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
     expect(editor._arrangement.canUndo).toBe(false);
   });
 
+  it('a <daw-track> moved and removed in one task leaves the arrangement (#991)', async () => {
+    const editor = await pageEditor();
+    const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    editor.insertBefore(c, a);
+    c.remove(); // same task: the observer sees c both added and removed
+    await flush();
+    expect(domNames(editor)).toEqual(['A', 'B']);
+    expect(names(editor)).toEqual(['A', 'B']);
+    expect(editor.tracks).toHaveLength(2);
+  });
+
+  it('a <daw-track> removed and put back in one task stays (a move, #612)', async () => {
+    const editor = await pageEditor();
+    const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    c.remove();
+    editor.insertBefore(c, a);
+    await flush();
+    expect(names(editor)).toEqual(['C', 'A', 'B']);
+  });
+
   it('undo of a reorder moves no element', async () => {
     const editor = await pageEditor();
     const [a, , c] = [...editor.querySelectorAll('daw-track')];

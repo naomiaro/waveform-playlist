@@ -2428,7 +2428,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
       const movedTrackIds = new Set<string>();
       for (const [trackId, trackEl] of removedTracks) {
-        if (addedTrackIds.has(trackId)) {
+        // Added and removed in one batch is a move only if the element is
+        // still in the editor: one moved and then removed has left (#991).
+        if (addedTrackIds.has(trackId) && trackEl.isConnected && this.contains(trackEl)) {
           movedTrackIds.add(trackId); // move, not removal
           // A removeTrack() mark the page undid by putting it back: read and gone.
           this._editRemovals.delete(trackEl);
