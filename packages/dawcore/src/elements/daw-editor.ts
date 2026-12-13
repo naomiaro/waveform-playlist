@@ -1087,11 +1087,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * progress (their tracks are queued once the file is fetched and parsed).
    * Page tracks wait while a handed-in arrangement plays: not counted.
    */
+  /**
+   * Queued ids still waiting: an entry a swap ended (`_abortEntry`) leaves its
+   * id in the queue, where it enters nothing, and is not on its way.
+   */
+  private _waitingQueue(): readonly string[] {
+    return this._entryQueue.filter((id) => this._pending.has(id));
+  }
   private _entriesWaitingForEngine(): number {
     if (this._handedIn) {
       return (
         this._midiLoadsOnArrangement() +
-        this._entryQueue.filter((id) => !this._trackElements.has(id)).length
+        this._waitingQueue().filter((id) => !this._trackElements.has(id)).length
       );
     }
     let unregistered = 0;
@@ -1099,7 +1106,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const trackId = (el as Partial<DawTrackElement>).trackId;
       if (typeof trackId === 'string' && this._trackElements.get(trackId) !== el) unregistered++;
     }
-    return this._midiLoadsOnArrangement() + this._entryQueue.length + unregistered;
+    return this._midiLoadsOnArrangement() + this._waitingQueue().length + unregistered;
   }
   /**
    * Hold the first ready of the arrangement played while tracks wait to

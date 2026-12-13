@@ -20,6 +20,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import type { DawEditorElement } from '../elements/daw-editor';
 
 let customStates: ReturnType<typeof installCustomStates>;
 
@@ -496,6 +497,35 @@ describe('a hold on the first ready does not outlive the editor playing it (#120
     await tick(6);
     return other;
   }
+
+  it('a track a swap ended does not hold the arrangement swapped in', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({ adapter: null, before: (e) => stubPeakPipeline(e) });
+    void editor.addTrack({ name: 'Ended by the swap' }).catch(() => {});
+    await tick(2);
+    const handed = createArrangement({ tracks: [] });
+    editor.arrangement = handed;
+    await tick(2);
+    const other = await playedByAnotherEditor(handed);
+    expect(handed.canPlay).toBe(true);
+    editor.remove();
+    other.remove();
+  });
+
+  it('a track a swap ended out of the page does not hold the arrangement at connect', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = document.createElement('daw-editor') as DawEditorElement;
+    stubPeakPipeline(editor);
+    void editor.addTrack({ name: 'Ended by the swap' }).catch(() => {});
+    const handed = createArrangement({ tracks: [] });
+    editor.arrangement = handed;
+    document.body.appendChild(editor);
+    await tick(2);
+    const other = await playedByAnotherEditor(handed);
+    expect(handed.canPlay).toBe(true);
+    editor.remove();
+    other.remove();
+  });
 
   it('a removed editor lets go of its hold', async () => {
     const { editor, handed } = await queuedOnHanded();
