@@ -1081,19 +1081,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this.dispatchEvent(new CustomEvent('daw-ready', { bubbles: true, composed: true }));
   }
   /**
-   * Tracks of the arrangement played that have not entered it yet: queued for
-   * the next flush, `<daw-track>` children not registered yet (a child
-   * announces itself a task after it connects), and the `loadMidi()` calls in
-   * progress (their tracks are queued once the file is fetched and parsed).
-   * Page tracks wait while a handed-in arrangement plays: not counted.
-   */
-  /**
    * Queued ids still waiting: an entry a swap ended (`_abortEntry`) leaves its
    * id in the queue, where it enters nothing, and is not on its way.
    */
   private _waitingQueue(): readonly string[] {
     return this._entryQueue.filter((id) => this._pending.has(id));
   }
+  /**
+   * Tracks of the arrangement played that have not entered it yet: queued for
+   * the next flush, `<daw-track>` children not registered yet (a child
+   * announces itself a task after it connects), and the `loadMidi()` calls in
+   * progress (their tracks are queued once the file is fetched and parsed).
+   * Page tracks wait while a handed-in arrangement plays: not counted.
+   */
   private _entriesWaitingForEngine(): number {
     if (this._handedIn) {
       return (
@@ -4122,6 +4122,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /** Settle the wait for a track's entry: entered (`ENTERED`), or refused or gone (the reason).*/
   private _settleEntry(trackId: string, outcome: unknown): void {
+    // An entry that ends without entering (an abort, a removeTrack(), a failed
+    // engine build, a swap) is no longer on its way: the hold follows (#1203).
+    if (outcome !== ENTERED) this._queueHoldSync();
     const waiter = this._entryWaiters.get(trackId);
     if (!waiter) return;
     this._entryWaiters.delete(trackId);

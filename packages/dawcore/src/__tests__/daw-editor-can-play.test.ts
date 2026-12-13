@@ -527,6 +527,47 @@ describe('a hold on the first ready does not outlive the editor playing it (#120
     other.remove();
   });
 
+  it('an addTrack() its signal ends lets go of the hold', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({ adapter: null, before: (e) => stubPeakPipeline(e) });
+    const handed = createArrangement({ tracks: [] });
+    editor.arrangement = handed;
+    const controller = new AbortController();
+    void editor.addTrack({ name: 'Aborted' }, { signal: controller.signal }).catch(() => {});
+    await tick(2);
+    controller.abort();
+    const other = await playedByAnotherEditor(handed);
+    expect(handed.canPlay).toBe(true);
+    editor.remove();
+    other.remove();
+  });
+
+  it('a queued track removed by removeTrack() lets go of the hold', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, handed } = await queuedOnHanded();
+    const [queuedId] = (editor as unknown as { _entryQueue: readonly string[] })._entryQueue;
+    editor.removeTrack(queuedId);
+    const other = await playedByAnotherEditor(handed);
+    expect(handed.canPlay).toBe(true);
+    editor.remove();
+    other.remove();
+  });
+
+  it('a queued track a failed engine build ends lets go of the hold', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { editor, handed } = await queuedOnHanded();
+    const { adapter } = makeFakeAdapter();
+    (adapter as unknown as { setTempo: () => void }).setTempo = () => {
+      throw new Error('build fails');
+    };
+    editor.adapter = adapter as never;
+    await tick(2);
+    const other = await playedByAnotherEditor(handed);
+    expect(handed.canPlay).toBe(true);
+    editor.remove();
+    other.remove();
+  });
+
   it('a removed editor lets go of its hold', async () => {
     const { editor, handed } = await queuedOnHanded();
     expect(handed.canPlay).toBe(false);
