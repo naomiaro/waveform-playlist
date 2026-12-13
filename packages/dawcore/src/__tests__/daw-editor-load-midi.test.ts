@@ -149,6 +149,50 @@ describe('<daw-editor>.loadMidi', () => {
     other.remove();
   });
 
+  it('a move during a loadMidi() keeps the first ready back until its tracks are in (#1203)', async () => {
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    const ready: Event[] = [];
+    fresh.addEventListener('daw-ready', (e) => ready.push(e));
+    let parse!: (value: unknown) => void;
+    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    document.body.appendChild(fresh);
+    const load = fresh.loadMidi('/midi/moved.mid');
+    for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
+    const parent = document.createElement('div');
+    document.body.appendChild(parent);
+    parent.appendChild(fresh);
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(fresh.canPlay).toBe(false);
+    expect(ready).toHaveLength(0);
+    parse(makeParsedMidi({ tracks: 1 }));
+    await load;
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(fresh.canPlay).toBe(true);
+    expect(ready).toHaveLength(1);
+    parent.remove();
+  });
+
+  it('a loadMidi() into a handed-in arrangement holds its first ready (#1203)', async () => {
+    const handed = createArrangement({ tracks: [] });
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    document.body.appendChild(fresh);
+    let parse!: (value: unknown) => void;
+    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    fresh.arrangement = handed;
+    const load = fresh.loadMidi('/midi/handed.mid');
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(handed.canPlay).toBe(false);
+    parse(makeParsedMidi({ tracks: 1 }));
+    await load;
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(handed.canPlay).toBe(true);
+    expect(handed.getTracks()).toHaveLength(1);
+    fresh.remove();
+  });
+
   it('parses a URL source via parseMidiUrl with the signal', async () => {
     const ctrl = new AbortController();
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));

@@ -1080,30 +1080,36 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Tracks of the arrangement played that have not entered it yet: queued for
-   * the next flush, and `<daw-track>` children not registered yet (a child
-   * announces itself a task after it connects). Page tracks wait while a
-   * handed-in arrangement plays: not counted.
+   * the next flush, `<daw-track>` children not registered yet (a child
+   * announces itself a task after it connects), and the `loadMidi()` calls in
+   * progress (their tracks are queued once the file is fetched and parsed).
+   * Page tracks wait while a handed-in arrangement plays: not counted.
    */
   private _entriesWaitingForEngine(): number {
     if (this._handedIn) {
-      return this._entryQueue.filter((id) => !this._trackElements.has(id)).length;
+      return (
+        this._midiLoadsInProgress +
+        this._entryQueue.filter((id) => !this._trackElements.has(id)).length
+      );
     }
     let unregistered = 0;
     for (const el of this.querySelectorAll('daw-track')) {
       const trackId = (el as Partial<DawTrackElement>).trackId;
       if (typeof trackId === 'string' && this._trackElements.get(trackId) !== el) unregistered++;
     }
-    return this._entryQueue.length + unregistered;
+    return this._midiLoadsInProgress + this._entryQueue.length + unregistered;
   }
   /**
    * Hold the first ready of the arrangement played while tracks wait to
    * enter it (`holdFirstReady()`), and let it go when none does. A swap and
-   * a disconnect let it go (`_follow`, `disconnectedCallback`): a hold left on
-   * an arrangement this editor no longer plays keeps it from ever being ready.
+   * a disconnect let it go (`_follow`, `disconnectedCallback`), and an editor
+   * out of the page takes none: a hold left on an arrangement this editor no
+   * longer plays keeps it from ever being ready. A reconnect takes it again
+   * at its engine build.
    */
   private _syncWaitingHold(): void {
     const arrangement = this._arrangement;
-    const waiting = !arrangement.canPlay && this._entriesWaitingForEngine() > 0;
+    const waiting = this.isConnected && !arrangement.canPlay && this._entriesWaitingForEngine() > 0;
     if (waiting && !this._waitingHold) {
       this._waitingHold = arrangement.holdFirstReady();
     } else if (!waiting) {
@@ -1118,23 +1124,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _queueHoldSync(): void {
     queueMicrotask(() => this._syncWaitingHold());
   }
+  /** `loadMidi()` calls in progress: counted as tracks on their way. */
+  private _midiLoadsInProgress = 0;
   /**
    * Run `work` (a MIDI load, whose tracks are queued only once the file is
-   * fetched and parsed) with the first ready of the arrangement played held.
+   * fetched and parsed) counted as tracks on their way, so the waiting hold
+   * keeps the first ready back, through a disconnect and a reconnect too.
    */
-  private async _holdingFirstReady<T>(work: () => Promise<T>): Promise<T> {
-    const release = this._arrangement.holdFirstReady();
-    // A disconnect lets the hold go, as the waiting hold's: a load that never
-    // ends on a removed editor must not keep the arrangement from being
-    // ready in another editor. A swap ends the load itself.
-    const { signal } = this._connection;
-    if (signal.aborted) release();
-    else signal.addEventListener('abort', release, { once: true });
+  private async _whileMidiLoads<T>(work: () => Promise<T>): Promise<T> {
+    this._midiLoadsInProgress++;
+    this._syncWaitingHold();
     try {
       return await work();
     } finally {
-      signal.removeEventListener('abort', release);
-      release();
+      this._midiLoadsInProgress--;
+      this._syncWaitingHold();
     }
   }
   /**
@@ -4650,7 +4654,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * fails for any reason.
    */
   async loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiLoadResult> {
-    return this._holdingFirstReady(() => loadMidiImpl(this, source, options));
+    return this._whileMidiLoads(() => loadMidiImpl(this, source, options));
   }
   // --- Programmatic Track API ---
   /**
