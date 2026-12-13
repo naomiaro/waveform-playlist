@@ -921,9 +921,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _follow(arrangement: Arrangement): void {
     this._unfollow();
     // A hold on the arrangement followed until now is let go (a swap, a
-    // reconnect); the engine build that can make this one ready takes it
-    // again when tracks wait (`_buildEngine`).
+    // reconnect), and one is taken on this one when tracks still wait for it
+    // (a loadMidi() in progress, an addTrack() made while out of the page,
+    // children not registered), also while this editor has no adapter.
     this._releaseWaitingHold();
+    this._syncWaitingHold();
     const stopSources = arrangement.sources.subscribe(() => {
       this._announceLoading();
       this._announceFirstReady(arrangement);
@@ -1104,8 +1106,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * enter it (`holdFirstReady()`), and let it go when none does. A swap and
    * a disconnect let it go (`_follow`, `disconnectedCallback`), and an editor
    * out of the page takes none: a hold left on an arrangement this editor no
-   * longer plays keeps it from ever being ready. A reconnect takes it again
-   * at its engine build.
+   * longer plays keeps it from ever being ready. A swap and a reconnect take
+   * it again on the arrangement played (`_follow`).
    */
   private _syncWaitingHold(): void {
     const arrangement = this._arrangement;
@@ -2482,9 +2484,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Follow the arrangement played again (a disconnect let it go, #848),
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
-    // Tracks still on their way (a loadMidi() or an addTrack() queued) hold
-    // its first ready again, also while this editor has no adapter (#1203).
-    this._syncWaitingHold();
     this._requestMissingPreviews();
     this._refreshLinkStates();
     this._recomputeDuration();
@@ -2684,7 +2683,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._entryGroups.delete(trackId);
       this._settleEntry(
         trackId,
-        new Error('<daw-editor> was disconnected before the file entered')
+        new Error('<daw-editor> was disconnected before the track entered')
       );
     }
     // Those tracks are gone: no delivery says so.

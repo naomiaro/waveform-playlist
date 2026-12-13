@@ -329,6 +329,28 @@ describe('<daw-editor>.loadMidi', () => {
     other.remove();
   });
 
+  it('a swap back takes the hold again for a load in progress, also without an adapter (#1203)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const handed = createArrangement({ tracks: [] });
+    const editor = document.createElement('daw-editor') as DawEditorElement;
+    document.body.appendChild(editor);
+    editor.arrangement = handed;
+    // A parse that does not follow its signal: the load is in progress until it settles.
+    mockParseMidiUrl.mockReturnValueOnce(new Promise(() => {}));
+    void editor.loadMidi('/midi/away-and-back.mid').catch(() => {});
+    await ticks(4);
+    editor.arrangement = createArrangement({ tracks: [] });
+    editor.arrangement = handed;
+    const other = document.createElement('daw-editor') as DawEditorElement;
+    other.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
+    document.body.appendChild(other);
+    other.arrangement = handed;
+    await ticks(6);
+    expect(handed.canPlay).toBe(false);
+    editor.remove();
+    other.remove();
+  });
+
   it('parses a URL source via parseMidiUrl with the signal', async () => {
     const ctrl = new AbortController();
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
