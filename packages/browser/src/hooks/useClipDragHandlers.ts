@@ -33,7 +33,6 @@ interface ClipDragData {
   trackId?: string;
   boundary?: Boundary;
   trackIndex: number;
-  clipIndex: number;
 }
 
 /** A clip's times, in seconds. */
