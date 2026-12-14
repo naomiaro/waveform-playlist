@@ -4,7 +4,7 @@
  * length of its source by more than a sample at 44100 Hz, and no edit of a
  * clip it holds makes one.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   CLIP_TIME_UNITS_PER_SECOND,
   clipRunsPastSource,
@@ -263,6 +263,18 @@ describe('a MIDI clip takes no audioBuffer (#1096)', () => {
 // The random edits run 200 seeds of 60 edits: a quarter of a second here, over
 // 5 s (vitest's default limit) on a busy CI runner.
 describe('no edit makes a clip that runs past its source (#1093)', { timeout: 60_000 }, () => {
+  // Random edits legitimately attempt to split clips too short to split, and the engine
+  // warns on every attempt. In CI vitest intercepts and prints each one (1,087 in the
+  // failing run), which made this test flaky at the default 5 s timeout. Silence the
+  // expected warnings and assert their text instead (#1138).
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   // A small seeded generator (mulberry32), so a failure names the same steps on every run.
   const random = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -356,5 +368,13 @@ describe('no edit makes a clip that runs past its source (#1093)', { timeout: 60
         }
       }
     }
+    // The warnings silenced above must all be the expected "too short to split"
+    // message: no unrelated warning may slip through while console.warn is mocked.
+    expect(warn.mock.calls.length).toBeGreaterThan(0);
+    expect(
+      warn.mock.calls.every((call: unknown[]) =>
+        /^\[waveform-playlist\/engine\] splitClip: cannot split clip /.test(String(call[0]))
+      )
+    ).toBe(true);
   });
 });
