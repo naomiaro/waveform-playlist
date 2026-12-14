@@ -601,6 +601,43 @@ describe('a hold on the first ready does not outlive the editor playing it (#120
     other.remove();
   });
 
+  /** An editor without an adapter whose `<daw-track>` children wait, its arrangement played by another. */
+  async function waitingPageTracks(html: string) {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({ adapter: null, before: (e) => stubPeakPipeline(e), html });
+    await tick(2);
+    const own = editor.arrangement as Arrangement;
+    const other = await playedByAnotherEditor(own);
+    expect(own.canPlay).toBe(false);
+    return { editor, own, other };
+  }
+
+  it('a waiting <daw-track> moved and then removed in one task lets go of the hold', async () => {
+    const { editor, own } = await waitingPageTracks(
+      '<daw-track name="A"></daw-track><daw-track name="B"></daw-track>'
+    );
+    const a = editor.querySelector('daw-track[name="A"]') as HTMLElement;
+    editor.appendChild(a);
+    a.remove();
+    await tick(6);
+    // B still waits.
+    expect(own.canPlay).toBe(false);
+    (editor.querySelector('daw-track') as HTMLElement).remove();
+    await tick(6);
+    expect(own.canPlay).toBe(true);
+  });
+
+  it('a waiting <daw-track> moved into another editor lets go of the hold, and enters there', async () => {
+    const { editor, own } = await waitingPageTracks('<daw-track name="A"></daw-track>');
+    const third = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    await tick(4);
+    third.appendChild(editor.querySelector('daw-track') as HTMLElement);
+    await tick(8);
+    expect(own.canPlay).toBe(true);
+    expect(trackNames(third)).toEqual(['A']);
+    expect(third.canPlay).toBe(true);
+  });
+
   it('a swap to another arrangement lets go of the hold on the one swapped out', async () => {
     const { editor, handed } = await queuedOnHanded();
     editor.arrangement = null;
