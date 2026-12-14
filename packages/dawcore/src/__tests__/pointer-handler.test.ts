@@ -417,6 +417,43 @@ describe('PointerHandler', () => {
       const seekEvent = host.events.find((e) => (e as CustomEvent).type === 'daw-seek');
       expect(seekEvent).toBeDefined();
     });
+
+    it('releases pointer capture and detaches listeners when clipHandler.onPointerUp throws (#1228)', () => {
+      const mockClipHandler = {
+        tryHandle: vi.fn().mockReturnValue(true),
+        onPointerMove: vi.fn(),
+        onPointerUp: vi.fn(() => {
+          throw new Error('adapter failed');
+        }),
+        onPointerCancel: vi.fn(),
+        isActive: true,
+      };
+      host = createMockHost({ _clipHandler: mockClipHandler });
+      handler = new PointerHandler(host);
+
+      const timeline = host.shadowRoot!.querySelector('.timeline')! as HTMLElement;
+      const clipHeader = document.createElement('div');
+      clipHeader.classList.add('clip-header');
+      timeline.appendChild(clipHeader);
+
+      timeline.addEventListener('pointerdown', handler.onPointerDown as EventListener);
+      clipHeader.dispatchEvent(pointerEvent('pointerdown', { clientX: 150, pointerId: 7 }));
+      expect(timeline.setPointerCapture).toHaveBeenCalledWith(7);
+
+      expect(() =>
+        timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 170, pointerId: 7 }))
+      ).toThrow('adapter failed');
+
+      expect(mockClipHandler.onPointerUp).toHaveBeenCalledTimes(1);
+      expect(timeline.releasePointerCapture).toHaveBeenCalledWith(7);
+      expect(handler.cancelClipDrag()).toBe(false);
+
+      // Listeners were detached: subsequent move/up do not reach clipHandler
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 190, pointerId: 7 }));
+      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 190, pointerId: 7 }));
+      expect(mockClipHandler.onPointerMove).not.toHaveBeenCalled();
+      expect(mockClipHandler.onPointerUp).toHaveBeenCalledTimes(1);
+    });
   });
 
   // pointercancel fires INSTEAD of pointerup on touch interruption / pen
