@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v17 to v18
 
-The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no change of its own besides its peer on `browser` 18.
+The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.
 
 ## Rename first: the snap value is `snap`, a value of core's `SnapTo`
 
