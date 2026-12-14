@@ -49,14 +49,18 @@ export function trackHoldingClip(
  * Move a clip from one track to another: one undo step (a transaction, or
  * part of the app's when one is open: review of #995). Returns the error that
  * refused it (a clip of the other kind, or one that would overlap a clip of
- * the track it moves to: #859) and changes nothing then.
+ * the track it moves to: #859) and changes nothing then. A playout adapter
+ * that throws after the move was made does not stop it: its first error goes
+ * to `onAdapterError` once the move is done.
  */
 export function moveClipToTrack(
   arrangement: Arrangement,
   fromTrackId: string,
   toTrackId: string,
   clipId: string,
-  toKind: TrackKind
+  toKind: TrackKind,
+  onAdapterError: (error: unknown) => void = (error) =>
+    console.error('[dawcore] The playout adapter failed while a clip moved:', error)
 ): Error | null {
   const tracks = arrangement.getTracks();
   const clip = tracks.find((t) => t.id === fromTrackId)?.clips.find((c) => c.id === clipId);
@@ -95,8 +99,6 @@ export function moveClipToTrack(
     return err instanceof Error ? err : new Error(String(err));
   }
   if (own) arrangement.commitTransaction();
-  if (adapterErrors.length > 0) {
-    console.error('[dawcore] The playout adapter failed while a clip moved:', adapterErrors[0]);
-  }
+  if (adapterErrors.length > 0) onAdapterError(adapterErrors[0]);
   return null;
 }

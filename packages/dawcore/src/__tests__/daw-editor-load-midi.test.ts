@@ -98,7 +98,7 @@ describe('<daw-editor>.loadMidi', () => {
     editor.remove();
   });
 
-  it('an adapter that throws as a track enters fails no loadMidi() track, and none is left behind (#1130)', async () => {
+  it('an adapter that throws as a track enters fails the loadMidi() call, and no track is left behind (#1130)', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const fresh = document.createElement('daw-editor') as DawEditorElement;
     const adapter = { ...makeMockAdapter(), addTrack: vi.fn() };
@@ -108,12 +108,15 @@ describe('<daw-editor>.loadMidi', () => {
     });
     fresh.adapter = adapter as unknown as PlayoutAdapter;
     document.body.appendChild(fresh);
+    const reported: unknown[] = [];
+    fresh.addEventListener('daw-error', (e) => reported.push((e as CustomEvent).detail));
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
 
-    const result = await fresh.loadMidi('/midi/two.mid');
+    await expect(fresh.loadMidi('/midi/two.mid')).rejects.toBe(down);
 
-    expect(result.trackIds).toHaveLength(2);
-    expect(fresh.tracks.map((t) => t.name)).toEqual(['Track 1', 'Track 2']);
+    // Both tracks are taken out, the one the adapter threw on included.
+    expect(fresh.tracks).toEqual([]);
+    expect(reported).toEqual([{ operation: 'adapter', error: down }]);
     expect(error.mock.calls.some((c) => c[1] === down)).toBe(true);
     error.mockRestore();
     fresh.remove();

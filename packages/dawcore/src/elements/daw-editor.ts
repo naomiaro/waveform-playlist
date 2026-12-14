@@ -3318,7 +3318,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._refreshLinkStates();
       return true;
     }
-    const error = moveClipToTrack(arrangement, fromTrackId, trackId, clipId, toExtras.kind);
+    const error = moveClipToTrack(arrangement, fromTrackId, trackId, clipId, toExtras.kind, (e) =>
+      this._reportAdapterError(e, 'a clip moved')
+    );
     if (error) {
       // Refused (a clip of the other kind, or one that would overlap: #859):
       // nothing changes, no undo step,
@@ -4094,10 +4096,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     const adapterFailure = adapterErrors.length > 0 ? { error: adapterErrors[0] } : null;
     if (adapterFailure) {
-      console.error(
-        '[dawcore] The playout adapter failed while track "' + trackId + '" entered:',
-        adapterFailure.error
-      );
+      this._reportAdapterError(adapterFailure.error, 'track "' + trackId + '" entered');
     }
     this._settleEntry(trackId, ENTERED, adapterFailure);
     for (const clipDesc of built.descriptor.clips) {
@@ -4188,10 +4187,41 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._previewPeaks = next;
   }
   /**
-   * Who waits for a track to enter (addTrack, a dropped file).
+   * A playout adapter that threw after the arrangement made a change (a track
+   * entering, a clip moving): the change stands, and the page hears of it
+   * with `daw-error` (`operation: 'adapter'`). The adapter may not hold that
+   * track; to start again, the page removes the editor from the document
+   * (which disposes the engine and its adapter), inserts it again and sets a
+   * fresh `editor.adapter`: the new engine is sent every track.
+   */
+  private _reportAdapterError(error: unknown, during: string): void {
+    console.error('[dawcore] The playout adapter failed while ' + during + ':', error);
+    this.dispatchEvent(
+      new CustomEvent<DawErrorDetail>('daw-error', {
+        bubbles: true,
+        composed: true,
+        detail: { operation: 'adapter', error },
+      })
+    );
+  }
+  /**
+   * The adapter's error of a track that entered while it threw, kept for the
+   * loader that queued the track (a dropped file, a `loadMidi()` track), which
+   * takes it with `_takeEntryAdapterError` once the track has entered.
+   */
+  private _entryAdapterErrors = new Map<string, { error: unknown }>();
+  /** The adapter's error of a track that entered while it threw, once (see above). */
+  _takeEntryAdapterError(trackId: string): { error: unknown } | undefined {
+    const failure = this._entryAdapterErrors.get(trackId);
+    this._entryAdapterErrors.delete(trackId);
+    return failure;
+  }
+  /**
+   * Who waits for a track to enter (addTrack, a dropped file, a loadMidi() track).
    * `adapterErrorRejects`: a track that entered while the playout adapter
    * threw rejects the wait with the adapter's error (addTrack, the
    * maintainer's choice on #1221: the track stays, the caller hears of it).
+   * Without it the wait resolves and the error is kept for the loader.
    */
   private _entryWaiters = new Map<
     string,
@@ -4225,7 +4255,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // false: a signal's reason is passed on as it is; review of #919).
     if (outcome !== ENTERED) waiter.reject(outcome);
     else if (adapterFailure && waiter.adapterErrorRejects) waiter.reject(adapterFailure.error);
-    else waiter.resolve(trackId);
+    else {
+      if (adapterFailure) this._entryAdapterErrors.set(trackId, adapterFailure);
+      waiter.resolve(trackId);
+    }
   }
   /**
    * A dropped file as a track with no element (a File cannot be an attribute):
@@ -4274,6 +4307,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * back (a dropped file that could not be loaded was never a declaration).
    */
   _discardTrack(trackId: string, from: Arrangement = this._arrangement): void {
+    this._entryAdapterErrors.delete(trackId);
     // From the arrangement it entered: after a swap that is no longer the one
     // played (review of #919). The editor shows nothing of that one, so only
     // its own record of the track goes (no event, no playhead change).
@@ -4820,9 +4854,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * `addTrack`, and for `loadMidi()` the tracks of one call: with a `group`
    * they are one undo step together (#994); without one, no step.
    * `adapterErrorRejects` (addTrack only): a track that entered while the
-   * playout adapter threw rejects with the adapter's error. `loadMidi()`
-   * leaves it out: it removes the tracks that resolved when one rejects, and
-   * would leave that one behind.
+   * playout adapter threw rejects with the adapter's error and stays.
+   * `loadMidi()` leaves it out and takes the error with
+   * `_takeEntryAdapterError`: it removes every track of the call then.
    */
   _addTrack(
     given: TrackConfig = {},

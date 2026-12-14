@@ -711,19 +711,21 @@ Changes to `@dawcore/components` a page can observe, each with what to search fo
 
 The changes since 0.0.40.
 
-### A playout adapter that throws while a track enters fails no entry
+### A playout adapter that throws while a track enters is reported with `daw-error`
 
-When the adapter's `addTrack` or `updateTrack` threw for a track entering the arrangement, the arrangement had already made the change, but the editor reported the entry as failed: it warned `Failed to add track`, sent `daw-track-error` and then the track's ready events, `loadFiles()` listed the file in `failed`, and `loadMidi()` rejected after removing the call's other tracks (the one the adapter threw on stayed). A `<daw-clip>` the page had moved into the entering track ended on neither track.
+When the adapter's `addTrack` or `updateTrack` threw as a track entered the arrangement, the arrangement had already made the change, but the editor reported the entry as failed: it warned `Failed to add track` and sent `daw-track-error` (and then the track's ready events, for a track with audio clips); `editor.addTrack()` rejected; `loadFiles()` listed the file in `failed` and left its track in; `loadMidi()` rejected after taking out the call's other tracks, and left in the one the adapter threw on. A `<daw-clip>` the page had moved into the entering track stayed on its old track, or, when `updateTrack` threw, ended on neither track. A clip moved between tracks that had entered logged the adapter's error and sent nothing.
 
-Now the entry goes on: the adapter's error is logged with `console.error`, no `daw-track-error` is sent, the moved clip arrives on the new track, `loadFiles()` lists the file in `loaded` and `loadMidi()` keeps every track of the call. `editor.addTrack()` still rejects with the adapter's error, and the track stays in the arrangement. A track the arrangement refuses is reported as before.
+Now every such failure sends `daw-error` with `operation: 'adapter'` (and logs it), and none sends `daw-track-error`: the track entered or the clip moved. `editor.addTrack()` still rejects with the adapter's error and the track stays; `loadFiles()` lists the file in `failed` and takes its track out, as for a file that cannot be loaded; `loadMidi()` takes out every track of the call and rejects with the adapter's error. The moved clip arrives on the new track.
 
-**Find:** a page that read `daw-track-error`, or a `failed` entry of `loadFiles()`, as a failure of the adapter:
+The adapter may not hold a track it threw on. To start again, remove the editor from the document (which disposes the engine and its adapter), insert it again and set a fresh `editor.adapter`: the new engine is sent every track.
+
+**Find:** a page that read `daw-track-error`, or a `loadFiles()` or `loadMidi()` failure, as a failure of the adapter:
 
 ```bash
-grep -rnE "daw-track-error|loadFiles\(" src
+grep -rnE "daw-track-error|daw-error|load(Files|Midi)\s*\(" src
 ```
 
-**Replace with:** nothing to change for a track whose audio failed, which still sends `daw-track-error`. An adapter's failure as a track enters reaches the page only as the rejection of `editor.addTrack()` and in the console.
+**Replace with:** listen for `daw-error` with `operation: 'adapter'`. `daw-track-error` is sent for a track whose audio failed, as before.
 
 ### From 0.0.39 to 0.0.40
 
