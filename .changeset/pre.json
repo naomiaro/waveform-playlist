@@ -36,6 +36,7 @@
     "annotation-widgets-browser",
     "annotation-widgets-core",
     "annotation-widgets-dawcore",
+    "attach-shared-clips-engine",
     "bounded-peer-ranges",
     "button-fallback-spectrogram",
     "carve-tail-free-id-core",
