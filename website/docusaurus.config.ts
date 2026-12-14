@@ -153,9 +153,9 @@ const versionDropdown = {
 };
 
 const releaseAnnouncement = {
-  id: 'v17_release',
+  id: 'v18_release',
   content:
-    '🎉 <strong>v17 Released!</strong> — the arrangement owns your tracks, clip times are seconds, and every view follows playback. See the <a href="https://github.com/naomiaro/waveform-playlist/releases/tag/v17.0.0">release notes</a> and the <a href="https://naomiaro.github.io/waveform-playlist/docs/react/upgrading">upgrade guide</a>.',
+    '🎉 <strong>v18 Released!</strong> — the React and web-component editors share one set of rules, work from the keyboard and in high-contrast themes, and each provider has its own entry. See the <a href="https://github.com/naomiaro/waveform-playlist/releases/tag/v18.0.0">release notes</a> and the <a href="https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#from-v17-to-v18">upgrade guide</a>.',
   isCloseable: true,
 };
 

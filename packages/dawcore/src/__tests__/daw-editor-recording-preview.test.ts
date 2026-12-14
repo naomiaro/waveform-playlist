@@ -114,6 +114,18 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect(header!.textContent).toContain('Take 1');
   });
 
+  it('a blank clipName is no name: the header reads Recording…, as in the React editor (#1179)', async () => {
+    await setup(true);
+    stubSession(fakeSession(trackId, { clipName: '   ' }));
+    editor.requestUpdate();
+    await editor.updateComplete;
+
+    const header = editor.shadowRoot!.querySelector(
+      '.clip-container.recording-preview .clip-header'
+    );
+    expect(header!.textContent!.trim()).toBe('Recording…');
+  });
+
   it('renders no header (and no offset) when clip-headers is off', async () => {
     await setup(false);
     stubSession(fakeSession(trackId));

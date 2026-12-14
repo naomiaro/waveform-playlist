@@ -17,6 +17,7 @@ export type {
   UseMicrophoneLevelReturn,
   UseIntegratedRecordingReturn,
   IntegratedRecordingOptions,
+  StartRecordingOptions,
 } from './hooks';
 
 // Types
