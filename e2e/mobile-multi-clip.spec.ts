@@ -241,11 +241,7 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
         expect(initialBox).toBeTruthy();
       }).toPass({ timeout: 5000 });
 
-      // Get the clip container to track position change
       const clipContainer = page.locator('[data-clip-container]').first();
-      const initialLeft = await clipContainer.evaluate((el) => {
-        return parseFloat(window.getComputedStyle(el).left) || 0;
-      });
 
       // Perform drag operation (move right by 50px)
       await header.hover();

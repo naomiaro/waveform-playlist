@@ -68,11 +68,7 @@ test.describe('Mobile Annotations Example', { tag: ['@react', '@annotations'] },
       // Wait for annotations to render
       await page.waitForTimeout(500);
 
-      // Check for annotation box container
-      const annotationArea = page
-        .locator('[class*="AnnotationBox"], [class*="annotation"]')
-        .first();
-      // Even if specific class isn't found, waveform should have loaded
+      // Waveform should have loaded
       const waveform = page.locator('canvas').first();
       await expect(waveform).toBeVisible();
     });
@@ -81,11 +77,6 @@ test.describe('Mobile Annotations Example', { tag: ['@react', '@annotations'] },
       // Mobile annotations have simplified +/- buttons
       // These appear on hover/focus on annotation boxes
       await page.waitForTimeout(500);
-
-      // The action buttons (+/-) are part of the annotation controls
-      // They may be in the annotation list area
-      const plusButtons = page.getByRole('button', { name: '+' });
-      const minusButtons = page.getByRole('button', { name: '−' });
 
       // At least check that the annotation area exists
       const annotationListArea = page.locator('canvas');
