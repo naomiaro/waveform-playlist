@@ -25,10 +25,14 @@ import path from 'node:path';
  * line is asserted, so a new base class in that chain fails too. The base
  * files may not contain the word `start` at all. Every file is also checked
  * for a `start` that is named without being called on the spot: `['start']`,
- * `.start.call/apply/bind`, and the `(_a = x.start) === null || … _a.call(x)`
- * form Tone's build gives `x.start?.()`. What it cannot see: a start in
- * `ToneAudioNode` or above, and a start through a method name built at run
- * time.
+ * `.start.call/apply/bind`, `x.start` read as a value (the
+ * `(_a = x.start) === null || … _a.call(x)` form Tone's build gives
+ * `x.start?.()`, `x.start || noop`) and `const { start } = x`. What it cannot
+ * see: a start in `ToneAudioNode` or above, a start through a method name
+ * built at run time or a renamed destructuring (`const { start: s } = x`), and
+ * a base class swapped through an aliased import with the `extends` line
+ * unchanged. Phaser and Vibrato are checked to start themselves, not for
+ * which calls they make.
  */
 const require = createRequire(import.meta.url);
 const esmDir = path.dirname(require.resolve('tone'));
@@ -50,11 +54,19 @@ const startCalls = (source: string): string[] =>
     .filter((line) => /\.start\s*(?:\?\.\s*)?\(/.test(line));
 
 /**
- * A start made without a direct call: `x['start']()`, `x.start.call(this)`, and
- * `start` read as a value (`(_a = x.start) === null`, the build of `x.start?.()`).
+ * A start made without a direct call: `x['start']()`, `x.start.call(this)`, `start`
+ * read as a value (`(_a = x.start) === null`, the build of `x.start?.()`), and
+ * `const { start } = x`.
  */
-const INDIRECT_START =
-  /\[\s*['"`]start['"`]\s*\]|\.start\s*\.\s*(?:call|apply|bind)\b|\.start\s*[)\],;=]/;
+const INDIRECT_START = new RegExp(
+  [
+    /\[\s*['"`]start['"`]\s*\]/.source, // x['start']
+    /\.start\s*\.\s*(?:call|apply|bind)\b/.source, // x.start.call(…)
+    /\.start\s*[)\],;=!]/.source, // read as a value: (_a = x.start) === null, f(x.start)
+    /\.start\s*(?:\|\||&&|\?\?|\?(?!\.))/.source, // x.start || noop
+    /[{,]\s*start\s*[,}]/.source, // const { start } = x
+  ].join('|')
+);
 
 /** The two calls inside a stereo effect's own `start(time)` method. */
 const STEREO_START_METHOD = ['this._lfoL.start(time);', 'this._lfoR.start(time);'];
