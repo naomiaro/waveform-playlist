@@ -25,7 +25,7 @@ interface UseClipDragHandlersOptions {
 
 type Boundary = 'left' | 'right';
 
-/** What dnd-kit's source data holds for a clip (see `Clip` in ui-components). */
+/** The fields of a clip's dnd-kit source data that these handlers read (see `Clip` in ui-components). */
 interface ClipDragData {
   kind?: string;
   clipId: string;
@@ -33,7 +33,6 @@ interface ClipDragData {
   trackId?: string;
   boundary?: Boundary;
   trackIndex: number;
-  clipIndex: number;
 }
 
 /** A clip's times, in seconds. */
@@ -249,8 +248,9 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         return;
       }
 
-      // By id: `clipIndex` is a position in the drawn row, which can hold
-      // placeholders that are not loaded clips.
+      // By id: the drag data's `clipIndex` (set by `Clip`, not read here) is a
+      // position in the drawn row, which can hold placeholders that are not
+      // loaded clips.
       const clips = loadedClipsOf(track);
       const clip = clips.find((c) => c.id === data.clipId);
       if (!clip) return;
@@ -374,7 +374,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
 
       // Canceled (Escape, focus loss, unmount): nothing was changed but the
       // preview. A canceled move needs nothing: the Feedback plugin puts the
-      // clip back and the engine was never told.
+      // clip back and no arrangement edit has been committed.
       if (event.canceled || !data) {
         if (drag) preview?.publish(null);
         return;
