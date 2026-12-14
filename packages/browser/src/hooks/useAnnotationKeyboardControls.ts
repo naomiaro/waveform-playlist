@@ -602,8 +602,8 @@ export function useAnnotationKeyboardControls({
     focusedId: string;
     /** Where a removed focused item finds its neighbours: while the focused
      *  id is listed, the ids after the batch's last change (the drawn ids
-     *  before its first; items added in the batch included); from the change that removes it, those ids with
-     *  the later renames applied. */
+     *  before its first; items added in the batch included); from the change
+     *  that removes it, those ids with the later renames applied. */
     order: readonly string[];
     memory: string | null;
     /** The memory when the batch began, in the drawn ids. */
