@@ -16,18 +16,19 @@ import path from 'node:path';
  * this one reads the real build's source. It runs in CI against the stable
  * line and against `tone@next`.
  *
- * What it sees: every `.start(` call (also `?.start(` and `.start (`) in the
- * effect files it checks (Chorus, Tremolo, AutoPanner, AutoFilter, Phaser,
- * Vibrato, LFOEffect, LFOStereoEffect) and in the base classes of the effect
- * chain (`Effect`, `StereoEffect`, `StereoFeedbackEffect`, `FeedbackEffect`),
- * so an effect that starts its LFO from a base class in a later Tone release
- * fails here. The four base files may not contain the word `start` at all,
- * which also catches `['start']`, `.start.call(...)` and the form Tone's build
- * gives `this.start?.()` (`_a.call(this)`). The other files are checked for
- * `['start']` and `.start.call/apply/bind`. What it cannot see: a start in a
- * base class that is not in the list above (the `extends` lines of the
- * stereo and mono chains are asserted, so a new base class fails there), and
- * a start through a method name built at run time.
+ * What it sees: every call of `start` (`.start(`, `?.start(`, `.start?.(`,
+ * `.start (`) in the effect files it checks (Chorus, Tremolo, AutoPanner,
+ * AutoFilter, Phaser, Vibrato, LFOEffect, and LFOStereoEffect from 15.5.x) and
+ * in the base classes between them and `ToneAudioNode` (`Effect`,
+ * `StereoEffect`, `StereoFeedbackEffect`), so an effect that starts its LFO
+ * from a base class in a later Tone release fails here. Each file's `extends`
+ * line is asserted, so a new base class in that chain fails too. The base
+ * files may not contain the word `start` at all. Every file is also checked
+ * for a `start` that is named without being called on the spot: `['start']`,
+ * `.start.call/apply/bind`, and the `(_a = x.start) === null || … _a.call(x)`
+ * form Tone's build gives `x.start?.()`. What it cannot see: a start in
+ * `ToneAudioNode` or above, and a start through a method name built at run
+ * time.
  */
 const require = createRequire(import.meta.url);
 const esmDir = path.dirname(require.resolve('tone'));
@@ -46,10 +47,14 @@ const startCalls = (source: string): string[] =>
   source
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => /\.start\s*\(/.test(line));
+    .filter((line) => /\.start\s*(?:\?\.\s*)?\(/.test(line));
 
-/** A start made without the `.start(` spelling: `x['start']()`, `x.start.call(this)`. */
-const INDIRECT_START = /\[\s*['"`]start['"`]\s*\]|\.start\s*\.\s*(?:call|apply|bind)\b/;
+/**
+ * A start made without a direct call: `x['start']()`, `x.start.call(this)`, and
+ * `start` read as a value (`(_a = x.start) === null`, the build of `x.start?.()`).
+ */
+const INDIRECT_START =
+  /\[\s*['"`]start['"`]\s*\]|\.start\s*\.\s*(?:call|apply|bind)\b|\.start\s*[)\],;=]/;
 
 /** The two calls inside a stereo effect's own `start(time)` method. */
 const STEREO_START_METHOD = ['this._lfoL.start(time);', 'this._lfoR.start(time);'];
@@ -96,26 +101,38 @@ describe('HAS_START_METHOD', () => {
 });
 
 describe('Tone.js ' + version + ': the base classes and LFO start nothing', () => {
-  it.each([
-    'effect/Effect.js',
-    'effect/StereoEffect.js',
-    'effect/StereoFeedbackEffect.js',
-    'effect/FeedbackEffect.js',
-  ])('%s does not start an LFO', (file) => {
-    const base = code(file);
-    expect(startCalls(base), file).toEqual([]);
-    expect(base, file).not.toMatch(/\bstart\b/);
-    expect(base, file).not.toMatch(INDIRECT_START);
-    expect(base, file).not.toMatch(AUTOSTART);
-  });
+  it.each(['effect/Effect.js', 'effect/StereoEffect.js', 'effect/StereoFeedbackEffect.js'])(
+    '%s does not start an LFO',
+    (file) => {
+      const base = code(file);
+      expect(startCalls(base), file).toEqual([]);
+      expect(base, file).not.toMatch(/\bstart\b/);
+      expect(base, file).not.toMatch(INDIRECT_START);
+      expect(base, file).not.toMatch(AUTOSTART);
+    }
+  );
 
-  it.each([
-    ['effect/StereoFeedbackEffect.js', /extends StereoEffect /],
-    ['effect/FeedbackEffect.js', /extends Effect /],
-    ['effect/Chorus.js', /extends StereoFeedbackEffect /],
-    ['effect/Vibrato.js', /extends Effect /],
-    ['effect/LFOEffect.js', /extends Effect /],
-  ])('%s keeps the base class this test reads', (file, extendsLine) => {
+  it.each(
+    (
+      [
+        ['effect/Effect.js', /^export class Effect extends ToneAudioNode /m],
+        ['effect/StereoEffect.js', /^export class StereoEffect extends ToneAudioNode /m],
+        [
+          'effect/StereoFeedbackEffect.js',
+          /^export class StereoFeedbackEffect extends StereoEffect /m,
+        ],
+        ['effect/Chorus.js', /^export class Chorus extends StereoFeedbackEffect /m],
+        ['effect/Vibrato.js', /^export class Vibrato extends Effect /m],
+        ['effect/LFOEffect.js', /^export class LFOEffect extends Effect /m],
+        ['effect/AutoPanner.js', /^export class AutoPanner extends LFOEffect /m],
+        ['effect/AutoFilter.js', /^export class AutoFilter extends LFOEffect /m],
+        // 15.1.x: StereoEffect; 15.5.x: LFOStereoEffect, read below when it exists.
+        ['effect/Tremolo.js', /^export class Tremolo extends (?:StereoEffect|LFOStereoEffect) /m],
+        ['effect/Phaser.js', /^export class Phaser extends (?:StereoEffect|LFOStereoEffect) /m],
+        ['effect/LFOStereoEffect.js', /^export class LFOStereoEffect extends StereoEffect /m],
+      ] as const
+    ).filter(([file]) => existsSync(path.join(esmDir, file)))
+  )('%s keeps the base class this test reads', (file, extendsLine) => {
     expect(code(file), file).toMatch(extendsLine);
   });
 
@@ -126,19 +143,20 @@ describe('Tone.js ' + version + ': the base classes and LFO start nothing', () =
     expect(lfo).not.toMatch(AUTOSTART);
   });
 
-  it.each([
-    'Chorus',
-    'Tremolo',
-    'AutoPanner',
-    'AutoFilter',
-    'Phaser',
-    'Vibrato',
-    'LFOEffect',
-    'LFOStereoEffect',
-  ])('%s starts nothing through an indirect call', (name) => {
-    // LFOStereoEffect exists from 15.5.x only
+  it.each(
+    // LFOStereoEffect exists from 15.5.x only.
+    [
+      'Chorus',
+      'Tremolo',
+      'AutoPanner',
+      'AutoFilter',
+      'Phaser',
+      'Vibrato',
+      'LFOEffect',
+      'LFOStereoEffect',
+    ].filter((name) => existsSync(path.join(esmDir, `effect/${name}.js`)))
+  )('%s starts nothing through an indirect call', (name) => {
     const file = `effect/${name}.js`;
-    if (!existsSync(path.join(esmDir, file))) return;
     expect(code(file), file).not.toMatch(INDIRECT_START);
   });
 });
