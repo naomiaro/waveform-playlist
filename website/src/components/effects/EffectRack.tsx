@@ -136,7 +136,7 @@ export const EffectRack: React.FC<EffectRackProps> = ({
 
           <ChainInfo>
             Signal chain: Input
-            {activeEffects.map((effect, index) => (
+            {activeEffects.map((effect) => (
               <React.Fragment key={effect.instanceId}>
                 <ChainArrow>→</ChainArrow>
                 {effect.definition.name}

@@ -708,6 +708,57 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
     expect(arrangement.getTracks()[1]).toBe(trackB); // one object in both states, as before
   });
 
+  it('states go on sharing a clip they hold in two track objects (#996)', () => {
+    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 48000)])] });
+    const first = engineAt(arrangement, 192);
+    const before = loaded(arrangement)[0].clips[0];
+    // The undo state holds the track from before a2: another track object, the same a1.
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [...t.clips, clip('a2', 144000)] }));
+    expect(loaded(arrangement)[0].clips[0]).toBe(before);
+    first.dispose();
+    engineAt(arrangement, 960);
+    const a1 = loaded(arrangement)[0].clips[0];
+    expect(a1.startTick).toBe(1920); // converted from 384
+    arrangement.undo();
+    expect(loaded(arrangement)[0].clips[0]).toBe(a1); // one object in both states, as before
+  });
+
+  it('a clip taken out of every state then leaves no redo that changes nothing (#996)', () => {
+    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 48000)])] });
+    const first = engineAt(arrangement, 192);
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [...t.clips, clip('a2', 144000)] }));
+    arrangement.undo(); // a2 is in the redo state only
+    first.dispose();
+    engineAt(arrangement, 960);
+    expect(arrangement.canRedo).toBe(true);
+    arrangement.removeClip('A', 'a2', { undoable: false });
+    expect(arrangement.canRedo).toBe(false);
+  });
+
+  it('a clip added over an older one of its id then leaves no undo that changes nothing (#996)', () => {
+    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 48000)])] });
+    const first = engineAt(arrangement, 192);
+    arrangement.addClip('A', clip('a2', 144000)); // not an undo step
+    arrangement.removeClip('A', 'a2'); // a step: a2 is in the undo state only
+    first.dispose();
+    engineAt(arrangement, 960);
+    expect(arrangement.canUndo).toBe(true);
+    arrangement.addClip('A', clip('a2', 240000)); // the older a2 goes from every state first
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a clip two states share gets its first tick as one object too (#996)', () => {
+    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 48000)])] });
+    // No engine yet, so no clip has a tick.
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [...t.clips, clip('a2', 144000)] }));
+    arrangement.undo(); // a2 is in the redo state only
+    engineAt(arrangement, 960);
+    expect(loaded(arrangement)[0].clips[0].startTick).toBe(1920);
+    expect(arrangement.canRedo).toBe(true);
+    arrangement.removeClip('A', 'a2', { undoable: false });
+    expect(arrangement.canRedo).toBe(false);
+  });
+
   it('tracks whose ticks come out the same are left as they are, and nobody is told', () => {
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0)])] }); // tick 0
     engineAt(arrangement, 192).dispose();

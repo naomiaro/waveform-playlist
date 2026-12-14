@@ -1483,6 +1483,20 @@ const track = editor.tracks.find((t) => t.trackId === trackId);
 editor.updateClip(trackId, track.clips[0].clipId, { start: 5 });
 ```
 
+### A `<daw-track>` or `<daw-annotation-track>` outside the editor's light DOM is ignored
+
+A `<daw-track>` or `<daw-annotation-track>` declares a track only in the light DOM of `<daw-editor>` (a direct child, or inside a page element in the editor). One inside a shadow root of an element in the editor, such as the render output of a Lit component placed in the editor, or one slotted into the editor, is ignored, with a warning (`[dawcore] daw-editor: a <daw-track> outside the light DOM of <daw-editor> (in a shadow root, or slotted into it) is ignored; …`, and the same with `<daw-annotation-track>`). Before, a `<daw-track>` in a shadow root entered the arrangement, but removing its element did not take the track out, and the editor dropped it when the editor itself was removed from the page and put back; a `<daw-annotation-track>` there had its lane drawn and kept it after its element was removed.
+
+**Find:** run the page and look for the warning above in the console. To list the files that may render such a track, the files that write `<daw-track` or `<daw-annotation-track` and also make a shadow root or a component:
+
+```bash
+grep -rlE --null "<daw-(annotation-)?track" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.html' --include='*.vue' --include='*.svelte' --exclude-dir=node_modules . | xargs -0 grep -lE "attachShadow|shadowRoot|LitElement|customElement"
+```
+
+Check whether each renders these elements inside a component that sits in `<daw-editor>`.
+
+**Replace with:** render the `<daw-track>` and `<daw-annotation-track>` elements as children of `<daw-editor>` (or inside a plain element in it), not in a shadow root and not through a slot.
+
 ### From 0.0.38 to 0.0.39
 
 The changes between 0.0.38 and 0.0.39. Do the renames of the first entry before the others (the rest of this part uses the new names), then install the new peers.

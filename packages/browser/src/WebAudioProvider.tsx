@@ -347,9 +347,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // Stopped, playing or paused (#726): `isPlaying` is derived, and Stop reads the phase.
   const { phase: playbackPhase, isPlaying, setIsPlaying, markPaused } = usePlaybackPhase();
   const [currentTime, setCurrentTime] = useState(0);
-  // Live track-reorder drag preview (view-level only; see the
-  // "Track Reordering" section of packages/browser/CLAUDE.md). Set by
-  // ClipInteractionProvider's onDragOver, cleared on drag end/cancel.
+  // Live track-reorder drag preview (view-level only; see the "Track
+  // Reordering" section of packages/browser/notes/track-controls-and-reorder.md).
+  // Set by ClipInteractionProvider's onDragOver, cleared on drag end/cancel.
   // The committed order is untouched until drop.
   const [trackDragPreview, setTrackDragPreview] = useState<TrackDragPreview | null>(null);
 
@@ -596,7 +596,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // `currentTimeRef`; display gets the guard-clamped raw version on `visualTimeRef`
   // (compensation happens in the animation loop via engine.getAudibleTime() while playing).
   // Use this at every pause/seek/stop/loop site — never assign one ref alone
-  // (browser/CLAUDE.md: "Display uses visualTimeRef").
+  // (packages/browser/notes/playback-and-engine.md, "Playhead outputLatency
+  // Compensation": "Display uses visualTimeRef").
   const setCurrentTimeRefs = useCallback((rawTime: number) => {
     currentTimeRef.current = rawTime;
     visualTimeRef.current = toVisualTime(rawTime);

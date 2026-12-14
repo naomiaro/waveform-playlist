@@ -87,6 +87,9 @@ async function makeEditor(trackCount = 1, attrs: Record<string, string> = {}) {
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
+/** An annotation track, with the flag the editor sets while it draws it. */
+type DrawnTrack = HTMLElement & { _isDrawnByEditor?: boolean };
+
 describe('<daw-editor> annotation lanes', () => {
   it('renders a lane with positioned boxes for a declarative annotation track', async () => {
     const editor = await makeEditor(); // loaded editor with ≥1 track
@@ -451,6 +454,59 @@ describe('<daw-editor> annotation lanes', () => {
     const track = editor.querySelector('#regions') as any;
     track.selectNext();
     expect(track.activeAnnotationId).toBeTruthy(); // fully functional, no list anywhere
+    editor.remove();
+  });
+
+  it('a <daw-annotation-track> in a shadow root inside the editor is refused with a warning (#978)', async () => {
+    const editor = await makeEditor();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).innerHTML =
+      '<daw-annotation-track><daw-annotation start="0" end="1">x</daw-annotation></daw-annotation-track>';
+    editor.appendChild(host);
+    await flush();
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('.annotation-lane')).toBeNull();
+    const track = host.shadowRoot!.querySelector<DrawnTrack>('daw-annotation-track')!;
+    expect(track._isDrawnByEditor).toBeFalsy();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('shadow root'));
+    editor.remove();
+  });
+
+  it('an annotation track taken out of a removed wrapper in the same task loses its lane (#991)', async () => {
+    const editor = await makeEditor();
+    editor.innerHTML +=
+      '<div><daw-annotation-track><daw-annotation start="0" end="1">x</daw-annotation></daw-annotation-track></div>';
+    await flush();
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('.annotation-lane')).toBeTruthy();
+    const track = editor.querySelector('daw-annotation-track') as DrawnTrack;
+    // The observer reads the removed wrapper when it runs: the track is no longer in it.
+    track.parentElement!.remove();
+    track.remove();
+    await flush();
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('.annotation-lane')).toBeNull();
+    expect(track._isDrawnByEditor).toBe(false);
+    editor.remove();
+  });
+
+  it('an annotation track taken out of a wrapper moved out of the editor loses its lane, also while still on the page (#991)', async () => {
+    const editor = await makeEditor();
+    editor.innerHTML +=
+      '<div><daw-annotation-track><daw-annotation start="0" end="1">x</daw-annotation></daw-annotation-track></div>';
+    await flush();
+    await editor.updateComplete;
+    const track = editor.querySelector('daw-annotation-track') as DrawnTrack;
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    outside.appendChild(track.parentElement!);
+    outside.appendChild(track); // connected, in no record the editor gets
+    await flush();
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('.annotation-lane')).toBeNull();
+    expect(track._isDrawnByEditor).toBe(false);
+    outside.remove();
     editor.remove();
   });
 
