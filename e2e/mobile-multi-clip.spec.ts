@@ -361,4 +361,198 @@ test.describe('Mobile Multi-Clip Example — while the peaks load', { tag: '@rea
       await expect.poll(() => region!.evaluate((el) => el.textContent)).toBe('');
     }
   );
+
+  // A status region added with its text already in it is not announced: the
+  // region goes on the page empty and the first text follows in a later
+  // frame.
+  test(
+    'the status region is added empty and its first text arrives later',
+    ACCESSIBILITY,
+    async ({ page, baseURL }) => {
+      await page.addInitScript(() => {
+        const log: { what: string; text: string; frame: number }[] = [];
+        (window as unknown as { __statusLog: typeof log }).__statusLog = log;
+        let frame = 0;
+        const count = () => {
+          frame++;
+          requestAnimationFrame(count);
+        };
+        requestAnimationFrame(count);
+        new MutationObserver((records) => {
+          for (const record of records) {
+            const target = record.target as Element;
+            for (const node of record.addedNodes) {
+              if (!(node instanceof Element)) continue;
+              const regions = node.matches('[role="status"]')
+                ? [node]
+                : [...node.querySelectorAll('[role="status"]')];
+              for (const region of regions) {
+                log.push({ what: 'region added', text: region.textContent ?? '', frame });
+              }
+              if (target.matches?.('[role="status"]')) {
+                log.push({ what: 'text added', text: target.textContent ?? '', frame });
+              }
+            }
+          }
+        }).observe(document, { childList: true, subtree: true });
+      });
+      let release: () => void = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let held = 0;
+      await page.route('**/media/audio/AlbertKader_Ubiquitous/*.dat', async (route) => {
+        held++;
+        await released;
+        await route.continue().catch(() => {});
+      });
+
+      await page.goto(`${baseURL}/examples/mobile-multi-clip`);
+      await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
+      await expect(
+        page.getByRole('status').filter({ hasText: '(Loading: 0/3 files)' })
+      ).toHaveCount(1);
+      expect(held).toBeGreaterThan(0);
+
+      const log = await page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __statusLog: { what: string; text: string; frame: number }[];
+            }
+          ).__statusLog
+      );
+      expect(log[0]).toMatchObject({ what: 'region added', text: '' });
+      const firstText = log.find((entry) => entry.what === 'text added');
+      expect(firstText).toMatchObject({ text: '(Loading: 0/3 files)' });
+      // A later render of the same frame is not enough: a frame is drawn
+      // between the empty region and its text.
+      expect(firstText!.frame).toBeGreaterThan(log[0].frame);
+      release();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  );
+
+  // In a narrow instructions box the heading moves down a line so the badge
+  // fits above it. The room is in rem, as the badge is: a larger default font
+  // size grows both.
+  for (const rootFontPx of [16, 24]) {
+    test(
+      `at 320 px wide with a ${rootFontPx} px root font the badge does not cover the heading`,
+      ACCESSIBILITY,
+      async ({ page, baseURL }) => {
+        await page.setViewportSize({ width: 320, height: 800 });
+        let release: () => void = () => {};
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route('**/media/audio/AlbertKader_Ubiquitous/*.dat', async (route) => {
+          await released;
+          await route.continue().catch(() => {});
+        });
+
+        await page.goto(`${baseURL}/examples/mobile-multi-clip`);
+        await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
+        // A stylesheet, not an inline style on <html>: hydration removes that.
+        await page.addStyleTag({ content: `html { font-size: ${rootFontPx}px !important; }` });
+        await expect
+          .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+          .toBe(`${rootFontPx}px`);
+        const badge = page.getByRole('status').getByText('(Loading: 0/3 files)');
+        await expect(badge).toBeVisible();
+
+        const headingTop = () =>
+          page.evaluate(() => {
+            const heading = [...document.querySelectorAll('strong')].find(
+              (el) => el.textContent === 'Touch Controls'
+            )!;
+            const range = document.createRange();
+            range.selectNodeContents(heading);
+            return range.getBoundingClientRect().top;
+          });
+        await expect(async () => {
+          const overlap = await page.evaluate(() => {
+            const heading = [...document.querySelectorAll('strong')].find(
+              (el) => el.textContent === 'Touch Controls'
+            )!;
+            const range = document.createRange();
+            range.selectNodeContents(heading);
+            const h = range.getBoundingClientRect();
+            const b = document.querySelector('[role="status"] span')!.getBoundingClientRect();
+            return !(
+              b.right <= h.left ||
+              h.right <= b.left ||
+              b.bottom <= h.top ||
+              h.bottom <= b.top
+            );
+          });
+          expect(overlap).toBe(false);
+        }).toPass({ timeout: 5000 });
+        const topWhileLoading = await headingTop();
+
+        release();
+        await expect(badge).toHaveCount(0, { timeout: 30000 });
+        // The line is kept after the loading ends: nothing moves.
+        expect(await headingTop()).toBe(topWhileLoading);
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+      }
+    );
+  }
+
+  // Where the box has room for both, the heading keeps its line beside the
+  // badge: the line is added only where the badge would touch the heading.
+  for (const { width, rootFontPx } of [
+    { width: 360, rootFontPx: 16 },
+    { width: 480, rootFontPx: 24 },
+  ]) {
+    test(
+      `at ${width} px wide with a ${rootFontPx} px root font the heading stays beside the badge`,
+      ACCESSIBILITY,
+      async ({ page, baseURL }) => {
+        await page.setViewportSize({ width, height: 800 });
+        let release: () => void = () => {};
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route('**/media/audio/AlbertKader_Ubiquitous/*.dat', async (route) => {
+          await released;
+          await route.continue().catch(() => {});
+        });
+
+        await page.goto(`${baseURL}/examples/mobile-multi-clip`);
+        await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
+        await page.addStyleTag({ content: `html { font-size: ${rootFontPx}px !important; }` });
+        await expect
+          .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+          .toBe(`${rootFontPx}px`);
+        await expect(page.getByRole('status').getByText('(Loading: 0/3 files)')).toBeVisible();
+
+        await expect(async () => {
+          const { besideBadge, overlap } = await page.evaluate(() => {
+            const heading = [...document.querySelectorAll('strong')].find(
+              (el) => el.textContent === 'Touch Controls'
+            )!;
+            const range = document.createRange();
+            range.selectNodeContents(heading);
+            const h = range.getBoundingClientRect();
+            const b = document.querySelector('[role="status"] span')!.getBoundingClientRect();
+            return {
+              besideBadge: h.top < b.bottom,
+              overlap: !(
+                b.right <= h.left ||
+                h.right <= b.left ||
+                b.bottom <= h.top ||
+                h.bottom <= b.top
+              ),
+            };
+          });
+          expect(besideBadge).toBe(true);
+          expect(overlap).toBe(false);
+        }).toPass({ timeout: 5000 });
+
+        release();
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+      }
+    );
+  }
 });

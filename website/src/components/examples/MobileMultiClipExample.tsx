@@ -109,6 +109,22 @@ const Instructions = styled.div`
     display: inline;
     margin-bottom: 0;
   }
+
+  /* The badge (about 10.75rem wide) shares the first line with the heading.
+     In a box too narrow for both, the heading moves down a line and the badge
+     sits above it. The line is kept whether or not the badge shows, so
+     nothing moves when the loading ends. Both need the badge's width, in rem
+     as the badge is (a larger default font size grows it), plus about 98 px
+     in px: the heading's text at its fixed 14 px (about 102 px), less the
+     4 px the badge reaches into the box's padding; 106 px leaves 8 px
+     between them. */
+  container-type: inline-size;
+
+  @container (max-width: calc(10.75rem + 106px)) {
+    > strong {
+      margin-top: 1.75rem;
+    }
+  }
 `;
 
 // Simplified audio files for mobile - fewer tracks (with BBC peaks)
