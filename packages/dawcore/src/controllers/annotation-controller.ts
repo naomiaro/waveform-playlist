@@ -138,7 +138,12 @@ export class AnnotationController implements ReactiveController {
     // store, which the subscription sees.)
     this._removalObserver = new MutationObserver((mutations) => {
       const removed = mutations.flatMap((m) => Array.from(m.removedNodes, removedTracks).flat());
-      const dropped = removed.filter((track) => this._tracks.includes(track));
+      // A track no record names left too: taken out of a removed wrapper
+      // before this callback, which reads the wrapper only now (#991).
+      const left = this._tracks.filter((track) => !this._host.contains(track));
+      const dropped = this._tracks.filter(
+        (track) => removed.includes(track) || left.includes(track)
+      );
       for (const track of dropped) this._dropTrack(track);
       if (dropped.length > 0) this._host.requestUpdate();
     });

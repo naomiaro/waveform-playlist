@@ -2712,6 +2712,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   // --- Annotation Events ---
   private _onAnnotationTrackConnected = (e: CustomEvent<{ element: HTMLElement }>) => {
+    // As for a <daw-track>: only the editor's light DOM declares (#978). One in
+    // a shadow root, or slotted in, could not reach the editor afterwards, and
+    // its removal would not be seen.
+    if (!this.contains(e.detail.element)) {
+      console.warn(
+        '[dawcore] daw-editor: a <daw-annotation-track> outside the light DOM of <daw-editor> ' +
+          '(in a shadow root, or slotted into it) is ignored; make it a descendant of the editor itself.'
+      );
+      return;
+    }
     this._annotations.handleTrackConnected(e.detail.element as DawAnnotationTrackElement);
   };
   private _onAnnotationSelect = (e: CustomEvent<{ annotation: { start: number } | null }>) => {
