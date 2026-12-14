@@ -512,6 +512,85 @@ describe('review of #995, round 4: the move order and its errors', () => {
     }
   );
 
+  it.each([false, true])(
+    'an entering track takes over a moved clip when adapter.updateTrack throws (inside an app transaction: %s)',
+    async (inApp) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+      const fake = makeFakeAdapter();
+      const editor = await mount(fake, TWO_CLIPS);
+      await settle(editor);
+      const a = editor._arrangement;
+      const trackA = editor.querySelector('daw-track');
+      const [firstClip, secondClip] = trackA.querySelectorAll('daw-clip');
+      const trackErrors: CustomEvent[] = [];
+      editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
+
+      if (inApp) a.beginTransaction();
+      (fake.adapter.updateTrack as Mock).mockImplementationOnce(() => {
+        throw new Error('adapter down');
+      });
+      const late = document.createElement('daw-track');
+      late.setAttribute('name', 'Late');
+      late.appendChild(firstClip);
+      editor.appendChild(late);
+      await tick(3);
+      if (inApp) a.commitTransaction();
+
+      expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([firstClip.clipId]);
+      expect(trackErrors).toEqual([]);
+      expect(warn.mock.calls.some((c) => /Failed to add track/.test(String(c[0])))).toBe(false);
+      expect(
+        error.mock.calls.some((c) => /adapter failed while entering track/.test(String(c[0])))
+      ).toBe(true);
+
+      a.undo();
+      expect(ids(editor, 'A')).toEqual([firstClip.clipId, secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([]);
+      a.redo();
+      expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([firstClip.clipId]);
+    }
+  );
+
+  it.each([false, true])(
+    'an entering track still takes over a moved clip when adapter.addTrack throws (inside an app transaction: %s)',
+    async (inApp) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+      const fake = makeFakeAdapter();
+      const editor = await mount(fake, TWO_CLIPS);
+      await settle(editor);
+      const a = editor._arrangement;
+      const trackA = editor.querySelector('daw-track');
+      const [firstClip, secondClip] = trackA.querySelectorAll('daw-clip');
+      const trackErrors: CustomEvent[] = [];
+      editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
+
+      if (inApp) a.beginTransaction();
+      (fake.adapter.addTrack as Mock).mockImplementationOnce(() => {
+        throw new Error('adapter down');
+      });
+      const late = document.createElement('daw-track');
+      late.setAttribute('name', 'Late');
+      late.appendChild(firstClip);
+      editor.appendChild(late);
+      await tick(3);
+      if (inApp) a.commitTransaction();
+
+      expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([firstClip.clipId]);
+      expect(trackErrors).toEqual([]);
+      expect(warn.mock.calls.some((c) => /Failed to add track/.test(String(c[0])))).toBe(false);
+      expect(
+        error.mock.calls.some((c) => /adapter failed while entering track/.test(String(c[0])))
+      ).toBe(true);
+    }
+  );
+
   it('a clip removeClip() removed while the editor was detached leaves no mark', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);

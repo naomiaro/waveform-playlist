@@ -4025,23 +4025,46 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     for (const clip of entering.clips) {
       if (isLoadingClip(clip)) this._announcer.expectClip(clip.id);
     }
+    let adapterError: unknown = null;
     try {
       // Without the clips it takes over: those arrive with the move below.
       const arriving = moved.movedIds.size
         ? { ...entering, clips: entering.clips.filter((c) => !moved.movedIds.has(c.id)) }
         : entering;
-      this._arrangement.addTrack(arriving, { index, undoable });
+      const hadTrack = this._arrangement.getTracks().some((t) => t.id === trackId);
+      try {
+        this._arrangement.addTrack(arriving, { index, undoable });
+      } catch (err) {
+        // A throw that did not add the track is an arrangement refusal
+        // (rethrow); one after the track entered is the playout adapter's
+        // listener throwing, so the entry and any clip take-over go on.
+        if (hadTrack || !this._arrangement.getTracks().some((t) => t.id === trackId)) throw err;
+        adapterError ??= err;
+      }
       if (moved.from.size > 0) {
+        // Same rule as moveClipToTrack: a throw that changed nothing is an
+        // arrangement refusal (rethrow); one after the track changed is the
+        // playout adapter's listener throwing, and the take-over completes so
+        // no clip is left on neither track (#1130).
+        const update = (id: string, next: Parameters<Arrangement['updateTrack']>[1]) => {
+          const before = this._arrangement.getTracks().find((t) => t.id === id);
+          try {
+            this._arrangement.updateTrack(id, next);
+          } catch (err) {
+            if (this._arrangement.getTracks().find((t) => t.id === id) === before) throw err;
+            adapterError ??= err;
+          }
+        };
         this._inOneStep([this._arrangement], () => {
           for (const [fromId, clipIds] of moved.from) {
-            this._arrangement.updateTrack(fromId, (t) => ({
+            update(fromId, (t) => ({
               ...t,
               clips: t.clips.filter((c) => !clipIds.has(c.id)),
             }));
             for (const clipId of clipIds) this._forgetClip(fromId, clipId);
           }
           // In the order the page declared them.
-          this._arrangement.updateTrack(trackId, (t) => ({
+          update(trackId, (t) => ({
             ...t,
             clips: entering.clips.map((c) =>
               moved.movedIds.has(c.id) ? c : (t.clips.find((held) => held.id === c.id) ?? c)
@@ -4075,6 +4098,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (clipDesc.peaksSrc && clipDesc.clipId && clipSourceOf(clipDesc)) {
         this._requestPreview(clipDesc.clipId, clipDesc.peaksSrc);
       }
+    }
+    if (adapterError) {
+      console.error(
+        '[dawcore] The playout adapter failed while entering track "' + trackId + '":',
+        adapterError
+      );
     }
     return true;
   }
