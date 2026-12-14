@@ -242,6 +242,9 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
       }).toPass({ timeout: 5000 });
 
       const clipContainer = page.locator('[data-clip-container]').first();
+      const leftOf = () =>
+        clipContainer.evaluate((el) => parseFloat(window.getComputedStyle(el).left) || 0);
+      const initialLeft = await leftOf();
 
       // Perform drag operation (move right by 50px)
       await header.hover();
@@ -252,14 +255,8 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
       );
       await page.mouse.up();
 
-      // Check that clip position changed
-      const newLeft = await clipContainer.evaluate((el) => {
-        return parseFloat(window.getComputedStyle(el).left) || 0;
-      });
-
-      // Position should have changed (allowing for collision constraints)
-      // The drag may be constrained, so we just verify it was processed
-      expect(typeof newLeft).toBe('number');
+      // The clip moved right.
+      await expect.poll(leftOf).toBeGreaterThan(initialLeft);
     });
 
     test('dragging boundary trims the clip', async ({ page }) => {

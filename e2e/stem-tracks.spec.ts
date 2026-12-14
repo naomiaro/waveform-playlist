@@ -285,12 +285,14 @@ test.describe('Stem Tracks Example', { tag: '@react' }, () => {
     });
 
     test('zooming changes waveform scale', async ({ page }) => {
-      // Get initial timescale markers
-      const timescaleText = await page.locator('text=0:10').first().boundingBox();
-      expect(timescaleText).toBeTruthy();
+      // The 0:10 label moves right when the view zooms in.
+      const label = page.locator('text=0:10').first();
+      const before = await label.boundingBox();
+      expect(before).toBeTruthy();
 
-      // Zoom in
       await page.getByRole('button', { name: 'Zoom In' }).click();
+
+      await expect.poll(async () => (await label.boundingBox())?.x ?? 0).toBeGreaterThan(before!.x);
     });
   });
 
