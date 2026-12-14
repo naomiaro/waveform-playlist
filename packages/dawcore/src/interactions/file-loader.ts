@@ -22,6 +22,12 @@ export interface FileLoaderHost {
    * files of one `group` enter as one undo step; without a group, no step.
    */
   _addDroppedFile(file: File, group?: object): Promise<string>;
+  /**
+   * The playout adapter's error, when it threw as the track entered: the
+   * track is in, and the file is reported failed and taken out like a file
+   * whose audio failed. Once per track.
+   */
+  _takeEntryAdapterError(trackId: string): { error: unknown } | undefined;
   /** Resolves when the track has loaded or the editor was disconnected; rejects when its audio failed. */
   _whenTrackLoaded(trackId: string): Promise<void>;
   /** Take a track out for good: no undo step, and no undo brings it back. */
@@ -94,7 +100,11 @@ export async function loadFiles(
     // The wait for its audio starts when the track enters, not when the loop
     // below reaches it: a swap in between must end every wait of the call,
     // and a wait started after it would watch the new arrangement (#994).
-    const loading = adding.then((id) => host._whenTrackLoaded(id));
+    const loading = adding.then((id) => {
+      const adapterFailure = host._takeEntryAdapterError(id);
+      if (adapterFailure) throw adapterFailure.error;
+      return host._whenTrackLoaded(id);
+    });
     loading.catch(() => {}); // read below, in order
     queued.push({ file, adding, loading });
   }

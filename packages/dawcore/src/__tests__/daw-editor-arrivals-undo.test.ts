@@ -507,10 +507,313 @@ describe('review of #995, round 4: the move order and its errors', () => {
       expect(ids(editor, 'A')).toEqual([]);
       expect(ids(editor, 'B')).toEqual([clipEl.clipId]);
       expect(
-        error.mock.calls.some((c) => /adapter failed while a clip moved/.test(String(c[0])))
+        error.mock.calls.some((c) =>
+          /adapter failed while a <daw-clip> moved to another track/.test(String(c[0]))
+        )
       ).toBe(true);
     }
   );
+
+  it.each([false, true])(
+    'an entering track takes over a moved clip when adapter.updateTrack throws (inside an app transaction: %s)',
+    async (inApp) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+      const fake = makeFakeAdapter();
+      const editor = await mount(fake, TWO_CLIPS);
+      await settle(editor);
+      const a = editor._arrangement;
+      const trackA = editor.querySelector('daw-track');
+      const [firstClip, secondClip] = trackA.querySelectorAll('daw-clip');
+      const trackErrors: CustomEvent[] = [];
+      editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
+
+      if (inApp) a.beginTransaction();
+      (fake.adapter.updateTrack as Mock).mockImplementationOnce(() => {
+        throw new Error('adapter down');
+      });
+      const late = document.createElement('daw-track');
+      late.setAttribute('name', 'Late');
+      late.appendChild(firstClip);
+      editor.appendChild(late);
+      await tick(3);
+      if (inApp) a.commitTransaction();
+
+      expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([firstClip.clipId]);
+      expect(trackErrors).toEqual([]);
+      expect(warn.mock.calls.some((c) => /Failed to add track/.test(String(c[0])))).toBe(false);
+      expect(
+        error.mock.calls.some((c) =>
+          /adapter failed while track "[^"]+" entered/.test(String(c[0]))
+        )
+      ).toBe(true);
+
+      a.undo();
+      expect(ids(editor, 'A')).toEqual([firstClip.clipId, secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([]);
+      a.redo();
+      expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([firstClip.clipId]);
+    }
+  );
+
+  it.each([false, true])(
+    'an entering track still takes over a moved clip when adapter.addTrack throws (inside an app transaction: %s)',
+    async (inApp) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+      const fake = makeFakeAdapter();
+      const editor = await mount(fake, TWO_CLIPS);
+      await settle(editor);
+      const a = editor._arrangement;
+      const trackA = editor.querySelector('daw-track');
+      const [firstClip, secondClip] = trackA.querySelectorAll('daw-clip');
+      const trackErrors: CustomEvent[] = [];
+      editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
+
+      if (inApp) a.beginTransaction();
+      (fake.adapter.addTrack as Mock).mockImplementationOnce(() => {
+        throw new Error('adapter down');
+      });
+      const late = document.createElement('daw-track');
+      late.setAttribute('name', 'Late');
+      late.appendChild(firstClip);
+      editor.appendChild(late);
+      await tick(3);
+      if (inApp) a.commitTransaction();
+
+      expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([firstClip.clipId]);
+      expect(trackErrors).toEqual([]);
+      expect(warn.mock.calls.some((c) => /Failed to add track/.test(String(c[0])))).toBe(false);
+      expect(
+        error.mock.calls.some((c) =>
+          /adapter failed while track "[^"]+" entered/.test(String(c[0]))
+        )
+      ).toBe(true);
+
+      // The track entered with no step; the take-over is one.
+      a.undo();
+      expect(ids(editor, 'A')).toEqual([firstClip.clipId, secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([]);
+      a.redo();
+      expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+      expect(ids(editor, 'Late')).toEqual([firstClip.clipId]);
+    }
+  );
+
+  it('a clip put into a track before the track is appended moves with no warning and no daw-clip-error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
+    await settle(editor);
+    const [firstClip, secondClip] = editor.querySelector('daw-track').querySelectorAll('daw-clip');
+    const clipErrors: CustomEvent[] = [];
+    editor.addEventListener('daw-clip-error', (e: Event) => clipErrors.push(e as CustomEvent));
+
+    const late = document.createElement('daw-track');
+    late.setAttribute('name', 'Late');
+    late.appendChild(firstClip);
+    editor.appendChild(late);
+    await tick(3);
+
+    expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+    expect(ids(editor, 'Late')).toEqual([firstClip.clipId]);
+    expect(clipErrors).toEqual([]);
+    expect(warn.mock.calls.some((c) => /cannot move into/.test(String(c[0])))).toBe(false);
+  });
+
+  it('editor.addTrack() rejects with the adapter error when the adapter throws as the track enters, and the track stays', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    const editor = await mount(fake, TWO_CLIPS);
+    await settle(editor);
+    const trackErrors: CustomEvent[] = [];
+    editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
+    const down = new Error('adapter down');
+    (fake.adapter.addTrack as Mock).mockImplementationOnce(() => {
+      throw down;
+    });
+
+    const reported: unknown[] = [];
+    editor.addEventListener('daw-error', (e: Event) => reported.push((e as CustomEvent).detail));
+
+    await expect(
+      editor.addTrack({ name: 'Added', kind: 'midi', midi: { notes: [] } })
+    ).rejects.toBe(down);
+
+    expect(names(editor)).toEqual(['A', 'Added']);
+    expect(trackErrors).toEqual([]);
+    expect(reported).toEqual([{ operation: 'adapter', error: down }]);
+    expect(error.mock.calls.some((c) => c[1] === down)).toBe(true);
+  });
+
+  it('a page track the adapter throws on enters, and the page hears of it with daw-error', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok', '/c.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    const editor = await mount(fake, TWO_CLIPS);
+    await settle(editor);
+    const reported: unknown[] = [];
+    const trackErrors: Event[] = [];
+    editor.addEventListener('daw-error', (e: Event) => reported.push((e as CustomEvent).detail));
+    editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e));
+    const down = new Error('adapter down');
+    (fake.adapter.addTrack as Mock).mockImplementationOnce(() => {
+      throw down;
+    });
+
+    const late = document.createElement('daw-track');
+    late.setAttribute('name', 'Late');
+    late.innerHTML = '<daw-clip src="/c.wav" duration="1"></daw-clip>';
+    editor.appendChild(late);
+    await tick(3);
+
+    expect(names(editor)).toEqual(['A', 'Late']);
+    expect(trackErrors).toEqual([]);
+    expect(reported).toEqual([{ operation: 'adapter', error: down }]);
+  });
+
+  it('after daw-error from the adapter, a reinserted editor with a fresh adapter sends the new engine every track', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    const editor = await mount(fake, TWO_CLIPS);
+    await settle(editor);
+    (fake.adapter.addTrack as Mock).mockImplementationOnce(() => {
+      throw new Error('adapter down');
+    });
+    await editor.addTrack({ name: 'Added', kind: 'midi', midi: { notes: [] } }).catch(() => {});
+
+    const parent = editor.parentNode;
+    editor.remove();
+    parent.appendChild(editor);
+    const fresh = makeFakeAdapter();
+    editor.adapter = fresh.adapter;
+    await tick(3);
+
+    // Two tracks in the arrangement, and the new engine sends both.
+    expect(names(editor)).toEqual(['A', 'Added']);
+    const held = editor._arrangement.getTracks().map((t: { id: string }) => t.id);
+    const sent = (fresh.adapter.setTracks as Mock).mock.lastCall?.[0] as Array<{ id: string }>;
+    expect(sent.map((t) => t.id)).toEqual(held);
+  });
+
+  it('a clip moved between entered tracks while the adapter throws moves, with daw-error', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    const editor = await mount(fake, TWO_CLIPS + '<daw-track name="B"></daw-track>');
+    await settle(editor);
+    const [trackA, trackB] = editor.querySelectorAll('daw-track');
+    const [firstClip, secondClip] = trackA.querySelectorAll('daw-clip');
+    const reported: unknown[] = [];
+    editor.addEventListener('daw-error', (e: Event) => reported.push((e as CustomEvent).detail));
+    const down = new Error('adapter down');
+    (fake.adapter.updateTrack as Mock).mockImplementationOnce(() => {
+      throw down;
+    });
+
+    trackB.appendChild(firstClip);
+    await tick(3);
+
+    expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+    expect(ids(editor, 'B')).toEqual([firstClip.clipId]);
+    expect(reported).toEqual([{ operation: 'adapter', error: down }]);
+  });
+
+  it('loadFiles() lists a file whose track the adapter threw on as failed, and takes the track out', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fake = makeFakeAdapter();
+    const editor = await mount(fake, MIDI_TRACK);
+    const reported: unknown[] = [];
+    editor.addEventListener('daw-error', (e: Event) => reported.push((e as CustomEvent).detail));
+    const down = new Error('adapter down');
+    (fake.adapter.addTrack as Mock).mockImplementationOnce(() => {
+      throw down;
+    });
+
+    const result = await editor.loadFiles([makeAudioFile('one.wav'), makeAudioFile('two.wav')]);
+
+    expect(result.loaded).toHaveLength(1);
+    expect(result.failed.map((f: { error: unknown }) => f.error)).toEqual([down]);
+    expect(names(editor)).toEqual(['Keys', 'two']);
+    expect(reported).toEqual([{ operation: 'adapter', error: down }]);
+    // The kept error was taken: nothing stays behind for the track.
+    expect(editor._entryAdapterErrors.size).toBe(0);
+  });
+
+  it('loadFiles() fails such a file without waiting for its audio', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fake = makeFakeAdapter();
+    const editor = await mount(fake, MIDI_TRACK);
+    const down = new Error('adapter down');
+    (fake.adapter.addTrack as Mock).mockImplementationOnce(() => {
+      throw down;
+    });
+    // Its audio never decodes: a wait for it would never end.
+    (fake.adapter.audioContext.decodeAudioData as Mock).mockImplementationOnce(
+      () => new Promise(() => {})
+    );
+
+    const result = await editor.loadFiles([makeAudioFile('one.wav')]);
+
+    expect(result.failed.map((f: { error: unknown }) => f.error)).toEqual([down]);
+    expect(names(editor)).toEqual(['Keys']);
+  });
+
+  it('a track the arrangement refuses is still a failed entry: daw-track-error, and addTrack() rejects', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
+    await settle(editor);
+    const trackErrors: CustomEvent[] = [];
+    editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
+    // A refusal changes nothing; no real refusal reaches this point (the
+    // editor checks a track before it adds it), so one is made.
+    const refused = new Error('refused');
+    vi.spyOn(editor._arrangement, 'addTrack').mockImplementationOnce(() => {
+      throw refused;
+    });
+
+    await expect(
+      editor.addTrack({ name: 'Added', kind: 'midi', midi: { notes: [] } })
+    ).rejects.toBe(refused);
+
+    expect(names(editor)).toEqual(['A']);
+    expect(trackErrors.map((e) => e.detail.error)).toEqual([refused]);
+  });
+
+  it('a take-over the arrangement refuses is still a failed entry (daw-track-error)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
+    await settle(editor);
+    const a = editor._arrangement;
+    const [firstClip] = editor.querySelector('daw-track').querySelectorAll('daw-clip');
+    const trackErrors: CustomEvent[] = [];
+    editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
+    const refused = new Error('refused');
+    vi.spyOn(a, 'updateTrack').mockImplementationOnce(() => {
+      throw refused;
+    });
+
+    const late = document.createElement('daw-track');
+    late.setAttribute('name', 'Late');
+    late.appendChild(firstClip);
+    editor.appendChild(late);
+    await tick(3);
+
+    expect(trackErrors.map((e) => e.detail.error)).toEqual([refused]);
+  });
 
   it('a clip removeClip() removed while the editor was detached leaves no mark', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
