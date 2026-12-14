@@ -309,8 +309,9 @@ export function useIntegratedRecording(
 
         const started = await startRecRef.current();
         // The take runs from here, a render before `isRecording` says so: a
-        // second start in that gap must not re-capture the track, the start
-        // position or the name (the next render writes the same value).
+        // second start in that gap must not take the running take's name, or
+        // clear its `recordingTrackId` when useRecording refuses it (the next
+        // render writes the same value).
         if (started && !isStale()) isRecordingRef.current = true;
         // useRecording refuses a start that a cleanup made stale, as here.
         if (!started && !isStale()) {
