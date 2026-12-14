@@ -440,25 +440,20 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
     expect(domNames(editor)).toEqual(['A', 'B']);
     expect(names(editor)).toEqual(['A', 'B']);
     expect(editor.tracks).toHaveLength(2);
+    // The page's removal: gone for good, no undo step (#994).
+    expect(editor._arrangement.canUndo).toBe(false);
   });
 
   it('a <daw-track> removed and put back in one task stays (a move, #612)', async () => {
     const editor = await pageEditor();
     const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    const removed = vi.fn();
+    editor.addEventListener('daw-track-removed', removed);
     c.remove();
     editor.insertBefore(c, a);
     await flush();
     expect(names(editor)).toEqual(['C', 'A', 'B']);
-  });
-
-  it('a <daw-track> moved and removed by the page in one task is no undo step (#991, #994)', async () => {
-    const editor = await pageEditor();
-    const [a, , c] = [...editor.querySelectorAll('daw-track')];
-    editor.insertBefore(c, a);
-    c.remove();
-    await flush();
-    expect(names(editor)).toEqual(['A', 'B']);
-    expect(editor._arrangement.canUndo).toBe(false);
+    expect(removed).not.toHaveBeenCalled();
   });
 
   it('a <daw-track> moved and then removed with removeTrack() in one task is one undo step (#991)', async () => {
@@ -483,6 +478,37 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
     await flush();
     expect(names(editor)).toEqual(['A', 'B']);
     outside.remove();
+  });
+
+  it('a <daw-track> taken out of a removed wrapper in the same task leaves the arrangement (#991)', async () => {
+    const editor = await pageEditor();
+    const wrapper = document.createElement('div');
+    editor.insertBefore(wrapper, editor.firstElementChild);
+    const [a] = [...editor.querySelectorAll('daw-track')];
+    wrapper.appendChild(a);
+    await flush();
+    expect(names(editor)).toEqual(['A', 'B', 'C']);
+    // The observer looks inside the removed wrapper when it runs: A is no longer there.
+    wrapper.remove();
+    a.remove();
+    await flush();
+    expect(names(editor)).toEqual(['B', 'C']);
+    expect(editor._arrangement.canUndo).toBe(false);
+  });
+
+  it('a <daw-track> taken out of a removed wrapper that is put back in the same task leaves (#991)', async () => {
+    const editor = await pageEditor();
+    const wrapper = document.createElement('div');
+    editor.insertBefore(wrapper, editor.firstElementChild);
+    const [a] = [...editor.querySelectorAll('daw-track')];
+    wrapper.appendChild(a);
+    await flush();
+    wrapper.remove();
+    a.remove();
+    editor.appendChild(wrapper);
+    await flush();
+    expect(domNames(editor)).toEqual(['B', 'C']);
+    expect(names(editor)).toEqual(['B', 'C']);
   });
 
   it('undo of a reorder moves no element', async () => {

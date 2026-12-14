@@ -2384,8 +2384,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
     // Detect track + clip removal via MutationObserver (detached elements can't
     // bubble events). A node present in BOTH removedNodes and addedNodes within
-    // one batch is a MOVE (insertBefore fires remove+insert) — treated as a
-    // reorder, never a teardown (#612).
+    // one batch, and still inside the editor when the batch is handled, is a
+    // MOVE (insertBefore fires remove+insert) — treated as a reorder, never a
+    // teardown (#612). One moved and then removed or moved out is a removal (#991).
     this._childObserver = new MutationObserver((mutations) => {
       // A child added or removed: the slot assignment is redone (#484).
       if (mutations.some((m) => m.target === this)) this.requestUpdate();
@@ -2436,23 +2437,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           this._editRemovals.delete(trackEl);
           continue;
         }
-        // The track and what its children declared go together: a child
-        // may be the element of another track's clip (after an Undo of a
-        // move), which goes with it (the maintainer's choice, #848).
-        const children = (clipsOfRemoved.get(trackId) ?? []).filter((c) => !c.isConnected);
-        // Only the arrangement that holds the track (a page track's children
-        // declare clips of the same one): an app's open transaction on
-        // another is left alone (review of #919).
-        // The page's removal is not an undo step (#994); one the editor's
-        // removeTrack() made is.
-        const asEdit = this._editRemovals.delete(trackEl);
-        this._inOneStep([this._historyOf(trackId)], () => {
-          this._onTrackRemoved(trackId, false, asEdit);
-          for (const clip of children) {
-            removedClips.delete(clip);
-            this._onClipRemovedFromDom(clip, asEdit);
-          }
-        });
+        this._removeLeftTrack(trackId, trackEl, clipsOfRemoved.get(trackId) ?? [], removedClips);
+      }
+      // A <daw-track> no record names: taken out of a removed wrapper before
+      // this callback, which looks inside the wrapper only now (#991). After
+      // a batch every registered element is inside the editor.
+      for (const [trackId, trackEl] of [...this._trackElements]) {
+        if (this.contains(trackEl)) continue;
+        const clips = [...trackEl.querySelectorAll('daw-clip')] as DawClipElement[];
+        this._removeLeftTrack(trackId, trackEl, clips, removedClips);
       }
       for (const clip of removedClips) {
         // A clip that moved with its track, or into another track of this
@@ -2799,6 +2792,36 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * acts on the own arrangement, a request on the one played, and what the
    * editor keeps by id stays with the track that is still there.
    */
+  /**
+   * A `<daw-track>` that left the editor: its track goes, with the clips its
+   * children declared (`clips`, those still out of the page are taken out of
+   * `removedClips`, which the observer handles next).
+   */
+  private _removeLeftTrack(
+    trackId: string,
+    trackEl: DawTrackElement,
+    clips: readonly DawClipElement[],
+    removedClips: Set<DawClipElement>
+  ): void {
+    // The track and what its children declared go together: a child
+    // may be the element of another track's clip (after an Undo of a
+    // move), which goes with it (the maintainer's choice, #848).
+    const children = clips.filter((c) => !c.isConnected);
+    // Only the arrangement that holds the track (a page track's children
+    // declare clips of the same one): an app's open transaction on
+    // another is left alone (review of #919).
+    // The page's removal is not an undo step (#994); one the editor's
+    // removeTrack() made is.
+    const asEdit = this._editRemovals.delete(trackEl);
+    this._inOneStep([this._historyOf(trackId)], () => {
+      this._onTrackRemoved(trackId, false, asEdit);
+      for (const clip of children) {
+        removedClips.delete(clip);
+        this._onClipRemovedFromDom(clip, asEdit);
+      }
+    });
+  }
+
   private _onTrackRemoved(trackId: string, fromPlayed = false, asEdit = false) {
     // Captured before the cleanup below — gates the outbound event so it only
     // fires for a track that was actually registered.
