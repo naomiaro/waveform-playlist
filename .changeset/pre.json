@@ -1,0 +1,28 @@
+{
+  "mode": "pre",
+  "tag": "next",
+  "initialVersions": {
+    "@waveform-playlist/debug-standalone-midi": "0.0.0",
+    "@waveform-playlist/example-media-element-player": "0.0.0",
+    "@waveform-playlist/example-react-starter": "0.0.0",
+    "@waveform-playlist/annotations": "15.0.0",
+    "@waveform-playlist/browser": "18.0.0",
+    "@waveform-playlist/core": "14.0.0",
+    "@dawcore/components": "0.0.40",
+    "@dawcore/faust": "0.0.2",
+    "@dawcore/midi": "0.0.7",
+    "@dawcore/spectrogram": "0.0.10",
+    "@dawcore/wam": "0.0.6",
+    "@waveform-playlist/engine": "15.0.0",
+    "@waveform-playlist/media-element-playout": "14.0.0",
+    "@waveform-playlist/playout": "14.0.0",
+    "@waveform-playlist/recording": "15.0.0",
+    "@waveform-playlist/spectrogram": "16.0.0",
+    "@dawcore/transport": "0.0.17",
+    "@waveform-playlist/ui-components": "16.0.0",
+    "@waveform-playlist/webaudio-peaks": "13.0.0",
+    "@waveform-playlist/worklets": "13.0.1",
+    "website": "0.0.0"
+  },
+  "changesets": []
+}
