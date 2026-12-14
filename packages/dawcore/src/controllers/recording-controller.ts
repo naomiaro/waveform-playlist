@@ -35,8 +35,11 @@ export interface RecordingOptions {
   latencyOffset?: number;
   /**
    * Display name for the take: shown in the live-preview clip header while
-   * recording (falls back to "Recording…") and used as the finalized clip's
-   * name (falls back to "Recording").
+   * recording and used as the finalized clip's name, trimmed. With no name
+   * (none, or empty or only whitespace) the header reads "Recording…" and the
+   * clip is named "Recording" (core's `recordingPreviewName` and
+   * `recordedClipName`, as in the React editor's `startRecording({ clipName })`
+   * and `recordingState.clipName`).
    */
   clipName?: string;
 }

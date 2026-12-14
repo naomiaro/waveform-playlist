@@ -263,6 +263,66 @@ describe('a take is an edit of the arrangement (#812)', () => {
   });
 });
 
+describe('the take is named as in <daw-editor> (#1179)', () => {
+  async function takeName(clipName?: string) {
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = await mount(arrangement);
+    await act(async () => {
+      await rendered.result.current.startRecording(
+        clipName === undefined ? undefined : { clipName }
+      );
+    });
+    const whileRecording = rendered.result.current.recordingClipName;
+    act(() => pushSamples(1024));
+    await act(async () => {
+      await rendered.result.current.stopRecording();
+    });
+    const take = clipsOf(arrangement, 'track-1')[0] as AudioClip;
+    return { saved: take.name, whileRecording, after: rendered.result.current.recordingClipName };
+  }
+
+  it('without a clipName the clip is saved as Recording', async () => {
+    expect(await takeName()).toEqual({ saved: 'Recording', whileRecording: null, after: null });
+  });
+
+  it('a clipName names the clip, trimmed, and is recordingClipName while the take runs', async () => {
+    expect(await takeName('  Vocal take ')).toEqual({
+      saved: 'Vocal take',
+      whileRecording: '  Vocal take ',
+      after: null,
+    });
+  });
+
+  it('a blank clipName is no name', async () => {
+    expect((await takeName('   ')).saved).toBe('Recording');
+  });
+});
+
+describe('a second start before the first take is drawn (#1179)', () => {
+  it('is refused and leaves the running take its name and its recordingTrackId', async () => {
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = renderHook(() => useIntegratedRecording(arrangement, 'track-1', {}));
+    await act(async () => {
+      await rendered.result.current.requestMicAccess();
+    });
+    let first = false;
+    let second = true;
+    await act(async () => {
+      first = await rendered.result.current.startRecording({ clipName: 'A' });
+      // No render in between: the second start sees what the first left.
+      second = await rendered.result.current.startRecording({ clipName: 'B' });
+    });
+    expect([first, second]).toEqual([true, false]);
+    expect(rendered.result.current.recordingTrackId).toBe('track-1');
+    expect(rendered.result.current.recordingClipName).toBe('A');
+    act(() => pushSamples(1024));
+    await act(async () => {
+      await rendered.result.current.stopRecording();
+    });
+    expect(clipsOf(arrangement, 'track-1').map((c) => c.name)).toEqual(['A']);
+  });
+});
+
 describe('startRecording refuses before anything is recorded (#812)', () => {
   async function refusal(arrangement: Arrangement, selected = 'track-1') {
     const rendered = await mount(arrangement, selected);

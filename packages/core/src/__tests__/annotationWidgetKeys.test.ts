@@ -6,6 +6,7 @@ import {
   annotationBoxName,
   annotationRowKey,
   annotationFocusAfterChange,
+  annotationIdAfterChange,
   DEFAULT_ANNOTATION_WIDGET_LABEL,
 } from '../annotations/widgetKeys';
 import { DEFAULT_ANNOTATION_SHORTCUTS } from '../annotations/shortcuts';
@@ -180,6 +181,34 @@ describe('DEFAULT_ANNOTATION_WIDGET_LABEL', () => {
   });
 });
 
+describe('annotationIdAfterChange', () => {
+  it('keeps an id the annotations after the change still hold, also when it was renamed (a swap)', () => {
+    const swap = new Map([
+      ['a', 'b'],
+      ['b', 'a'],
+    ]);
+    expect(annotationIdAfterChange('a', ['b', 'a'], swap)).toBe('a');
+  });
+
+  it('follows the rename of an id that is gone', () => {
+    expect(annotationIdAfterChange('a', ['b'], new Map([['a', 'b']]))).toBe('b');
+  });
+
+  it('keeps the id of a framework node reuse that is still listed', () => {
+    // [a, b, c] with a deleted by index keys: N1.id = b, N2.id = c, N3 removed.
+    const reuse = new Map([
+      ['a', 'b'],
+      ['b', 'c'],
+    ]);
+    expect(annotationIdAfterChange('b', ['b', 'c'], reuse)).toBe('b');
+    expect(annotationIdAfterChange('a', ['b', 'c'], reuse)).toBe('b');
+  });
+
+  it('is undefined for an id that is gone and was not renamed', () => {
+    expect(annotationIdAfterChange('a', ['b'], new Map())).toBeUndefined();
+  });
+});
+
 describe('annotationFocusAfterChange', () => {
   const removed = (id: string) => ({ id, removed: true });
 
@@ -208,6 +237,14 @@ describe('annotationFocusAfterChange', () => {
       id: 'b2',
       removed: false,
     });
+  });
+
+  it('keeps focus on an id that is still there when ids are swapped', () => {
+    const swap = new Map([
+      ['a', 'b'],
+      ['b', 'a'],
+    ]);
+    expect(annotationFocusAfterChange('a', ['a', 'b'], ['b', 'a'], swap)).toBeNull();
   });
 
   it('finds a neighbour renamed in the same change under its new id', () => {

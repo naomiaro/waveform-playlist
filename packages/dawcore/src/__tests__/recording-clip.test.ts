@@ -311,6 +311,21 @@ describe('addRecordedClip peak scale (audit wave 5)', () => {
   });
 });
 
+describe('addRecordedClip: the clip name (#1179)', () => {
+  for (const [given, saved] of [
+    [undefined, 'Recording'],
+    ['   ', 'Recording'],
+    ['  Take 1 ', 'Take 1'],
+  ] as const) {
+    it(`clipName ${JSON.stringify(given)} saves the clip as ${saved}, as the React editor does`, async () => {
+      const host = makeHost({ _arrangement: arrangementWith() });
+      addRecordedClip(host, 't1', makeBuffer(48000), 0, 1, 0, given);
+      await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
+      expect(trackOf(host).clips[0].name).toBe(saved);
+    });
+  }
+});
+
 describe('addRecordedClip: a take in seconds', () => {
   it('a buffer at another rate than the editor starts where the take started and is as long as the buffer', async () => {
     // The editor counts at 48000; the worklet captured at 44100.

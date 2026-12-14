@@ -192,6 +192,21 @@ describe('<daw-annotation-list>', () => {
     expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Renamed edit']);
   });
 
+  it('an edit stays on its id when the ids are swapped (core rule, as focus and the selection)', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    const first = track.querySelector('#a')!;
+    const second = track.querySelector('#b')!;
+    first.setAttribute('id', 'b');
+    second.setAttribute('id', 'a');
+    await flush();
+    span.textContent = 'Swapped edit';
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.find((x) => x.id === 'a')!.lines).toEqual(['Swapped edit']);
+    expect(track.annotations.find((x) => x.id === 'b')!.lines).not.toEqual(['Swapped edit']);
+  });
+
   it('an edit commits to the new id after a rename in the same task as the blur', async () => {
     await makeEditable();
     const span = spanOf();

@@ -64,6 +64,7 @@ import {
   isPositiveFinite,
   isGridDrawn,
   DEFAULT_EMPTY_TRACKS_HEIGHT,
+  recordingPreviewName,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -5800,7 +5801,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     >
       ${hdrH > 0
         ? html`<div class="clip-header" data-track-id=${trackId}>
-            <span>${rs.clipName ?? 'Recording…'}</span>
+            <span>${recordingPreviewName(rs.clipName)}</span>
           </div>`
         : ''}
       ${rs.peaks.map((chPeaks, ch) => {

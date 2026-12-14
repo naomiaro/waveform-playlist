@@ -4,7 +4,12 @@
  */
 
 import type { PeakData } from '@waveform-playlist/core';
-import { clipSourceSamples, createClipFromSeconds, withTake } from '@waveform-playlist/core';
+import {
+  clipSourceSamples,
+  createClipFromSeconds,
+  recordedClipName,
+  withTake,
+} from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
 import type {
@@ -73,7 +78,7 @@ export function addRecordedClip(
     duration: durSamples / buf.sampleRate,
     offset: 0, // offset already applied by slicing
     gain: 1,
-    name: clipName ?? 'Recording',
+    name: recordedClipName(clipName),
   });
   host._clipBuffers = new Map(host._clipBuffers).set(clip.id, trimmedBuf);
   // Record the offsets like every other clip-insertion path — without this

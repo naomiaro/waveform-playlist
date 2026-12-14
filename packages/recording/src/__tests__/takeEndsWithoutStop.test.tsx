@@ -517,6 +517,48 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     expect(requestedDevice()).toEqual({ exact: 'dev-b' });
   });
 
+  it('a start parked in the worklet load after it captured its name, across a hide: no name is reported (#1179)', async () => {
+    const arrangement = arrangementOf('track-1');
+    const { result, hide, show } = renderHookInActivity(() =>
+      useIntegratedRecording(arrangement, 'track-1')
+    );
+    await act(async () => {
+      await result.current.requestMicAccess();
+    });
+    let release!: () => void;
+    workletsModule.addRecordingWorkletModule.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve))
+    );
+    let starting!: Promise<boolean>;
+    act(() => {
+      starting = result.current.startRecording({ clipName: 'A' });
+    });
+    await act(async () => {
+      hide();
+    });
+    await act(async () => {
+      show();
+    });
+    let started: boolean | undefined;
+    await act(async () => {
+      release();
+      started = await starting;
+    });
+
+    expect(started).toBe(false);
+    expect(result.current.isRecording).toBe(false);
+    expect(result.current.recordingClipName).toBeNull(); // Nothing is left marked as recording: the mic and a new take are free.
+    await act(async () => {
+      await result.current.requestMicAccess();
+    });
+    expect(result.current.error).toBeNull();
+    let again: boolean | undefined;
+    await act(async () => {
+      again = await result.current.startRecording({ clipName: 'B' });
+    });
+    expect(again).toBe(true);
+  });
+
   it('does not start a take when the start was waiting on the audio context across a hide', async () => {
     const arrangement = arrangementOf('track-1');
     const { result, hide, show } = renderHookInActivity(() =>
