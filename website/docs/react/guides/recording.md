@@ -531,6 +531,14 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 
 At the end of a take, a track that was removed meanwhile gives `Recording completed but track "<id>" no longer exists. The recorded audio could not be saved.`, and a track the arrangement refuses the take on gives `Recording completed but the take could not be saved on track "<id>": <reason>` (with the arrangement's error as `cause`). Both are logged as console warnings and set `error`; the take is not kept.
 
+### Naming the Take
+
+The clip is saved with the name given to `startRecording({ clipName })`, trimmed; without one (or with an empty or blank one) it is named `Recording`. `recordingClipName` returns the name the running take was started with, for the live preview's header (`recordingState.clipName`, below), which reads `Recording…` when there is none. `<daw-editor>` names its takes the same way (`startRecording(stream, { clipName })`). To translate the two default words, pass the translated name with each take:
+
+```tsx
+startRecording({ clipName: t('Recording') });
+```
+
 ## Latency Compensation
 
 When recording, there is typically a small delay between when audio enters the microphone and when it is captured. By default, `useIntegratedRecording` automatically compensates for this delay using `AudioContext.outputLatency` plus Tone.js scheduler lookahead (~0.1 s).
@@ -581,7 +589,7 @@ import {
 
 const LATENCY = 0.023; // your measured latency, in seconds
 
-const { isRecording, progress, recordingTrackId, ... } =
+const { isRecording, progress, recordingTrackId, recordingClipName, ... } =
   useIntegratedRecording(arrangement, selectedTrackId, {
     currentTime,
     latencyOffset: LATENCY,
@@ -610,6 +618,8 @@ useRecordingSession({ isRecording, trackId: recordingTrackId });
           progress,
           bits: 16,
           latencyOffset: LATENCY, // must match the value above
+          // The name the take was started with: the header reads it, else 'Recording…'.
+          clipName: recordingClipName,
         }}
       />
     ) : null}

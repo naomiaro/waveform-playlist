@@ -23,6 +23,7 @@ import {
 } from '@waveform-playlist/ui-components';
 import {
   isGridDrawn,
+  recordingPreviewName,
   resolveRecordingOffsetSamples,
   shownClipName,
   type Peaks,
@@ -288,7 +289,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
       clipId={previewClipId}
       trackIndex={trackIndex}
       clipIndex={clipIndex}
-      name="Recording..."
+      name={recordingPreviewName(recordingState.clipName)}
       startSample={recordingState.startSample}
       durationSamples={previewDuration}
       samplesPerPixel={samplesPerPixel}

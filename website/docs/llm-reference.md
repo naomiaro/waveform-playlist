@@ -1223,7 +1223,9 @@ interface AnnotationStore {
 }
 
 interface AnnotationStoreChange {
-  /** Old id to new id, for each annotation `rename` gave a new id. */
+  /** Old id to new id, for each annotation `rename` gave a new id. What holds an id (the selection,
+   *  focus, the Tab stop) follows a rename only when its id is gone after the change: an id still
+   *  listed, as in a swap from a store of the app's own, keeps it (`annotationIdAfterChange`). */
   readonly renamed: ReadonlyMap<string, string>;
 }
 
@@ -2051,7 +2053,8 @@ function useAnnotationKeyboardControls(options: {
   onKeyDown: (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => void;
   /** For the same element: tells the hook it is the widget, so that when the focused annotation
    *  is removed focus moves to the next one (else the previous), the Tab stop while nothing is selected, and
-   *  a renamed one keeps focus. Without it focus is not moved. One identity. */
+   *  a renamed one keeps focus under its new id (an id still listed, as in a swap, keeps it).
+   *  Without it focus is not moved. One identity. */
   onFocus: (event: React.FocusEvent<HTMLElement>) => void;
   /** The Tab stop: the selected annotation, else the one selected last (while it is in the
    *  list), else the first; null without annotations. */
@@ -2918,6 +2921,13 @@ interface IntegratedRecordingOptions {
   latencyOffset?: number;
 }
 
+interface StartRecordingOptions {
+  /** The take's name: its clip's name, and the preview's header when passed on as
+   *  recordingState.clipName. Trimmed; none, empty or only whitespace: 'Recording' for the
+   *  clip, 'Recording…' for the preview. Translate the defaults by passing a name with each take. */
+  clipName?: string;
+}
+
 interface UseIntegratedRecordingReturn {
   isRecording: boolean;
   isPaused: boolean;
@@ -2925,6 +2935,11 @@ interface UseIntegratedRecordingReturn {
    *  startRecording() was called. The target cannot be switched mid-take.
    *  null whenever isRecording is false. Use it for recordingState.trackId. */
   recordingTrackId: string | null;
+  /** The clipName the running take was started with (startRecording({ clipName })), as given;
+   *  null when it was started without one and whenever isRecording is false. Use it for
+   *  recordingState.clipName, so the preview's header shows the take's name, which the clip is
+   *  saved with (no name: the header reads 'Recording…', the clip is 'Recording'). */
+  recordingClipName: string | null;
   /** Live microphone levels. Stable identity; the hook does not re-render as
    *  they change. Array length = metered channel count. */
   meter: MeterSource;
@@ -2949,8 +2964,10 @@ interface UseIntegratedRecordingReturn {
    *  track is selected, before the playlist's first ready (arrangement.canPlay,
    *  #1203), when the arrangement holds no track of the selected id,
    *  for a MIDI track, and for a track holding a clip whose audio is not loaded
-   *  (still loading, failed, or a clip that cannot be made from it). */
-  startRecording: () => Promise<boolean>;
+   *  (still loading, failed, or a clip that cannot be made from it).
+   *  options.clipName names the take: the clip is saved with it, trimmed, else
+   *  'Recording' (core's recordedClipName, as <daw-editor>). */
+  startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
   /** Stops the take and adds it to the track it was started on: one undo step.
    *  A track gone by then, or one the arrangement refuses the take on, sets
    *  `error` ("Recording completed but …") and keeps nothing. Never rejects.
@@ -3038,8 +3055,9 @@ interface RecordingOptions {
    *  When omitted, the auto-computed outputLatency value is used. */
   latencyOffset?: number;
   /** Display name for the take: shown in the live-preview clip header while
-   *  recording (falls back to "Recording…") and used as the finalized clip's
-   *  name (falls back to "Recording"). */
+   *  recording and used as the finalized clip's name, trimmed. None, empty or
+   *  only whitespace: "Recording…" in the header, "Recording" for the clip
+   *  (core's recordingPreviewName / recordedClipName, as the React editor). */
   clipName?: string;
 }
 ```
@@ -3327,8 +3345,17 @@ function annotationBoxName(label: string, start: number, end: number): string;
 // The list's row keys (the grid pattern, not remappable): F2 on a row → 'enter' (focus into its
 // fields and buttons), Escape inside an entered row → 'leave'. Any modifier held: null.
 function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'leave' | null;
+// The id a holder of `id` has after a change, in both editors (the selection, the Tab stop memory,
+// focus, <daw-annotation-list>'s row being edited): its own while `after` holds it, a swap included, else the id
+// `renamed` gave it; undefined when it is gone and was not renamed.
+function annotationIdAfterChange(
+  id: string,
+  after: readonly string[],
+  renamed: ReadonlyMap<string, string>
+): string | undefined;
 // Where focus goes when the annotations change while focus is on focusedId, in both editors:
-// renamed (old id → new id, as a store reports it) keeps focus under the new id; a removed one
+// an id still in `after` keeps focus (a swap included); one that is gone and was renamed
+// (old id → new id, as a store reports it) keeps focus under the new id; a removed one
 // passes it to the next annotation of `before` still in `after`, else the nearest before it.
 // null when the annotation is still there or none is left.
 interface AnnotationFocusTarget {
@@ -3710,6 +3737,9 @@ interface WaveformRecordingState {
   /** Latency to skip in the live preview, in seconds. Pass the same value given to
    *  useIntegratedRecording so preview and finalized clip match. Omit for the auto-computed value. */
   latencyOffset?: number;
+  /** The take's name, drawn in the preview's header: useIntegratedRecording's recordingClipName.
+   *  Trimmed; none, null, empty or only whitespace: 'Recording…' (core's recordingPreviewName). */
+  clipName?: string | null;
 }
 
 interface WaveformAnnotationBoxesProps {
@@ -4640,6 +4670,13 @@ function shownTrackName(name: unknown, untitled: string): string;
  *  shownTrackName(trackName, untitled). A clip name that is empty, only whitespace or
  *  not a string is no name. */
 function shownClipName(clipName: unknown, trackName: unknown, untitled: string): string;
+/** A recorded take's clip name and its live preview's header, in both editors (#1179): the
+ *  page's clipName, trimmed; else 'Recording' / 'Recording…'. Empty, only whitespace or not a
+ *  string is no name. */
+const DEFAULT_RECORDING_CLIP_NAME = 'Recording';
+const DEFAULT_RECORDING_PREVIEW_NAME = 'Recording…';
+function recordedClipName(clipName: unknown): string;
+function recordingPreviewName(clipName: unknown): string;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
 // Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,

@@ -1,5 +1,0 @@
----
-'@waveform-playlist/engine': patch
----
-
-An engine that attaches to an arrangement no longer splits a clip that two states share (#996). When two states the arrangement holds (the current tracks, an undo or redo state, an open transaction's base) held one clip in two track objects, as after an edit to the track that kept the clip, an engine that changed the clip's tick gave each state its own copy: an engine with another ppqn, or any engine that gave a tick to a clip that had none (one that entered, moved, was split or trimmed at its start, or whose audio arrived, while no engine was attached). The history compares clips by identity, so when another clip that told the two states apart was later taken out of the saved states, an undo or redo step that changes nothing could remain (`canUndo` or `canRedo` stayed `true`), for example after `removeClip(…, { undoable: false })`, or after an `addClip` that is not an undo step and brings a clip id a saved state holds. The clip is now converted once and stays one object in every state.

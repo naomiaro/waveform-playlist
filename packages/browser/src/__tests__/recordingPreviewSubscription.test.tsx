@@ -29,7 +29,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
     Clip: (props: React.ComponentProps<typeof actual.Clip>) => {
       // The preview's clip id is generated (`useId()`): counted under a name
       // of this test's, found by the header text only the preview has.
-      const name = props.name === 'Recording...' ? 'recording-preview' : props.clipId;
+      const name = props.name === 'Recording…' ? 'recording-preview' : props.clipId;
       counts.clip[name] = (counts.clip[name] ?? 0) + 1;
       counts.clipDuration[name] = props.durationSamples;
       return createElement(actual.Clip, props);
@@ -166,7 +166,7 @@ function progressAt(seconds: number, channels = 1): RecordingProgress {
   };
 }
 
-async function mountRecording(initial: RecordingProgress) {
+async function mountRecording(initial: RecordingProgress, clipName?: string | null) {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const adapter = createFakeAdapter();
@@ -184,6 +184,7 @@ async function mountRecording(initial: RecordingProgress) {
     progress: source,
     bits: 16 as const,
     latencyOffset: 0,
+    clipName,
   };
   render(
     <TestProvider
@@ -226,6 +227,24 @@ describe('recordingDisplayEnd', () => {
 });
 
 describe('live recording preview (#695)', () => {
+  it("the preview's header is recordingState.clipName, else Recording…, as in <daw-editor> (#1179)", async () => {
+    const named = await mountRecording(progressAt(0.5), '  Vocal take ');
+    await act(async () => {
+      named.publish(progressAt(0.6));
+    });
+    expect(document.body.textContent).toContain('Vocal take');
+    expect(counts.clip['recording-preview']).toBeUndefined();
+    await act(async () => {
+      cleanup();
+    });
+    resetCounts();
+    const blank = await mountRecording(progressAt(0.5), '   ');
+    await act(async () => {
+      blank.publish(progressAt(0.6));
+    });
+    expect(counts.clip['recording-preview']).toBe(1);
+  });
+
   it('draws the preview from the source, sized by its duration', async () => {
     const { publish } = await mountRecording({ duration: 0, peaks: [new Int16Array(0)] });
     await act(async () => {
