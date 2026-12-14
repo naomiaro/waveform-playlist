@@ -705,7 +705,25 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in two parts: [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from 0.0.38, apply that part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in three parts: [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+
+### From 0.0.40 to 0.0.41
+
+The changes since 0.0.40.
+
+### A playout adapter that throws while a track enters fails no entry
+
+When the adapter's `addTrack` or `updateTrack` threw for a track entering the arrangement, the arrangement had already made the change, but the editor reported the entry as failed: it warned `Failed to add track`, sent `daw-track-error` and then the track's ready events, `loadFiles()` listed the file in `failed`, and `loadMidi()` rejected after removing the call's other tracks (the one the adapter threw on stayed). A `<daw-clip>` the page had moved into the entering track ended on neither track.
+
+Now the entry goes on: the adapter's error is logged with `console.error`, no `daw-track-error` is sent, the moved clip arrives on the new track, `loadFiles()` lists the file in `loaded` and `loadMidi()` keeps every track of the call. `editor.addTrack()` still rejects with the adapter's error, and the track stays in the arrangement. A track the arrangement refuses is reported as before.
+
+**Find:** a page that read `daw-track-error`, or a `failed` entry of `loadFiles()`, as a failure of the adapter:
+
+```bash
+grep -rnE "daw-track-error|loadFiles\(" src
+```
+
+**Replace with:** nothing to change for a track whose audio failed, which still sends `daw-track-error`. An adapter's failure as a track enters reaches the page only as the rejection of `editor.addTrack()` and in the console.
 
 ### From 0.0.39 to 0.0.40
 

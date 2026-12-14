@@ -11,6 +11,29 @@ import type { TrackKind } from '@waveform-playlist/core';
 import { clipKindError } from './track-entry';
 
 /** The track of an arrangement that holds a clip, other than `exceptTrackId`. */
+/**
+ * One `updateTrack` past a playout adapter that throws. A throw that changed
+ * nothing is the arrangement refusing the update: it is rethrown. A throw after
+ * the change was made is a listener's (the arrangement hands the adapter's
+ * error to the caller once every listener has run): the update stands and the
+ * error goes to `onAdapterError`, so a move or a take-over can finish and no
+ * clip is left on neither track.
+ */
+export function updateTrackPastAdapter(
+  arrangement: Arrangement,
+  trackId: string,
+  next: Parameters<Arrangement['updateTrack']>[1],
+  onAdapterError: (error: unknown) => void
+): void {
+  const before = arrangement.getTracks().find((t) => t.id === trackId);
+  try {
+    arrangement.updateTrack(trackId, next);
+  } catch (err) {
+    if (arrangement.getTracks().find((t) => t.id === trackId) === before) throw err;
+    onAdapterError(err);
+  }
+}
+
 export function trackHoldingClip(
   arrangement: Arrangement,
   clipId: string,
@@ -57,20 +80,11 @@ export function moveClipToTrack(
   // Joined, not replaced, when the app has a transaction open.
   const own = arrangement.inTransaction !== true;
   if (own) arrangement.beginTransaction();
-  let adapterError: unknown = null;
-  // One update: a throw that changed nothing is a refusal (rethrown); one
-  // after the change was made is the playout adapter's (the arrangement
-  // throws a listener's error to the caller once delivered), and the move
-  // goes on, so the clip always ends up on one of the two tracks (review of #995).
-  const update = (trackId: string, next: Parameters<Arrangement['updateTrack']>[1]) => {
-    const before = arrangement.getTracks().find((t) => t.id === trackId);
-    try {
-      arrangement.updateTrack(trackId, next);
-    } catch (err) {
-      if (arrangement.getTracks().find((t) => t.id === trackId) === before) throw err;
-      adapterError ??= err;
-    }
-  };
+  const adapterErrors: unknown[] = [];
+  // The move goes on past an adapter's throw, so the clip always ends up on
+  // one of the two tracks (review of #995).
+  const update = (trackId: string, next: Parameters<Arrangement['updateTrack']>[1]) =>
+    updateTrackPastAdapter(arrangement, trackId, next, (error) => adapterErrors.push(error));
   try {
     // The remove first: the arrangement refuses a clip id that another track
     // holds (#1034), so the clip is never on two tracks, not for a moment.
@@ -81,8 +95,8 @@ export function moveClipToTrack(
     return err instanceof Error ? err : new Error(String(err));
   }
   if (own) arrangement.commitTransaction();
-  if (adapterError) {
-    console.error('[dawcore] The playout adapter failed while a clip moved:', adapterError);
+  if (adapterErrors.length > 0) {
+    console.error('[dawcore] The playout adapter failed while a clip moved:', adapterErrors[0]);
   }
   return null;
 }

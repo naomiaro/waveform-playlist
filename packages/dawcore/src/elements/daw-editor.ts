@@ -157,7 +157,11 @@ import { LoadAnnouncer } from '../interactions/load-announcer';
 import { clipSeconds, loadedTrack, mixOf } from '../interactions/arrangement-view';
 import { normalizeHandedIn, swapArrangement } from '../interactions/arrangement-swap';
 import { clipDragChanged, trackDragChanged } from '../interactions/drag-watch';
-import { moveClipToTrack, trackHoldingClip } from '../interactions/clip-rehome';
+import {
+  moveClipToTrack,
+  trackHoldingClip,
+  updateTrackPastAdapter,
+} from '../interactions/clip-rehome';
 import { abortError, isAbortError, PlaySignals, reasonOf } from '../interactions/abort';
 import {
   refreshLinkStates,
@@ -4025,36 +4029,29 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     for (const clip of entering.clips) {
       if (isLoadingClip(clip)) this._announcer.expectClip(clip.id);
     }
-    let adapterError: unknown = null;
+    // A playout adapter that throws after the arrangement made a change: the
+    // track has entered (or the clip has moved), so the entry goes on and the
+    // error is logged; an addTrack() call rejects with it (#1130).
+    const adapterErrors: unknown[] = [];
+    const onAdapterError = (error: unknown) => adapterErrors.push(error);
     try {
       // Without the clips it takes over: those arrive with the move below.
       const arriving = moved.movedIds.size
         ? { ...entering, clips: entering.clips.filter((c) => !moved.movedIds.has(c.id)) }
         : entering;
-      const hadTrack = this._arrangement.getTracks().some((t) => t.id === trackId);
       try {
         this._arrangement.addTrack(arriving, { index, undoable });
       } catch (err) {
-        // A throw that did not add the track is an arrangement refusal
-        // (rethrow); one after the track entered is the playout adapter's
-        // listener throwing, so the entry and any clip take-over go on.
-        if (hadTrack || !this._arrangement.getTracks().some((t) => t.id === trackId)) throw err;
-        adapterError ??= err;
+        // Not added: the arrangement refused it. Added: the adapter threw.
+        // (`_isEntered` above returned for an id the arrangement held.)
+        if (!this._arrangement.getTracks().some((t) => t.id === trackId)) throw err;
+        onAdapterError(err);
       }
       if (moved.from.size > 0) {
-        // Same rule as moveClipToTrack: a throw that changed nothing is an
-        // arrangement refusal (rethrow); one after the track changed is the
-        // playout adapter's listener throwing, and the take-over completes so
-        // no clip is left on neither track (#1130).
-        const update = (id: string, next: Parameters<Arrangement['updateTrack']>[1]) => {
-          const before = this._arrangement.getTracks().find((t) => t.id === id);
-          try {
-            this._arrangement.updateTrack(id, next);
-          } catch (err) {
-            if (this._arrangement.getTracks().find((t) => t.id === id) === before) throw err;
-            adapterError ??= err;
-          }
-        };
+        // As in moveClipToTrack: the take-over completes past an adapter's
+        // throw, so no clip is left on neither track.
+        const update = (id: string, next: Parameters<Arrangement['updateTrack']>[1]) =>
+          updateTrackPastAdapter(this._arrangement, id, next, onAdapterError);
         this._inOneStep([this._arrangement], () => {
           for (const [fromId, clipIds] of moved.from) {
             update(fromId, (t) => ({
@@ -4092,18 +4089,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
       return false;
     }
-    this._settleEntry(trackId, ENTERED);
+    const adapterFailure = adapterErrors.length > 0 ? { error: adapterErrors[0] } : null;
+    if (adapterFailure) {
+      console.error(
+        '[dawcore] The playout adapter failed while track "' + trackId + '" entered:',
+        adapterFailure.error
+      );
+    }
+    this._settleEntry(trackId, ENTERED, adapterFailure);
     for (const clipDesc of built.descriptor.clips) {
       if (clipDesc.clipId && moved.movedIds.has(clipDesc.clipId)) continue; // loaded as it is
       if (clipDesc.peaksSrc && clipDesc.clipId && clipSourceOf(clipDesc)) {
         this._requestPreview(clipDesc.clipId, clipDesc.peaksSrc);
       }
-    }
-    if (adapterError) {
-      console.error(
-        '[dawcore] The playout adapter failed while entering track "' + trackId + '":',
-        adapterError
-      );
     }
     return true;
   }
@@ -4186,18 +4184,34 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     next.delete(clipId);
     this._previewPeaks = next;
   }
-  /** Who waits for a track to enter (addTrack, a dropped file). */
+  /**
+   * Who waits for a track to enter (addTrack, a dropped file).
+   * `adapterErrorRejects`: a track that entered while the playout adapter
+   * threw rejects the wait with the adapter's error (addTrack, the
+   * maintainer's choice on #1221: the track stays, the caller hears of it).
+   */
   private _entryWaiters = new Map<
     string,
-    { resolve: (trackId: string) => void; reject: (error: unknown) => void }
+    {
+      resolve: (trackId: string) => void;
+      reject: (error: unknown) => void;
+      adapterErrorRejects: boolean;
+    }
   >();
-  private _waitForEntry(trackId: string): Promise<string> {
+  private _waitForEntry(trackId: string, adapterErrorRejects = false): Promise<string> {
     return new Promise<string>((resolve, reject) => {
-      this._entryWaiters.set(trackId, { resolve, reject });
+      this._entryWaiters.set(trackId, { resolve, reject, adapterErrorRejects });
     });
   }
-  /** Settle the wait for a track's entry: entered (`ENTERED`), or refused or gone (the reason).*/
-  private _settleEntry(trackId: string, outcome: unknown): void {
+  /**
+   * Settle the wait for a track's entry: entered (`ENTERED`, with the adapter's
+   * error when it threw during the entry), or refused or gone (the reason).
+   */
+  private _settleEntry(
+    trackId: string,
+    outcome: unknown,
+    adapterFailure: { error: unknown } | null = null
+  ): void {
     // An entry that ends without entering (an abort, a removeTrack(), a failed
     // engine build, a swap) is no longer on its way: the hold follows (#1203).
     if (outcome !== ENTERED) this._queueHoldSync();
@@ -4206,8 +4220,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._entryWaiters.delete(trackId);
     // Anything but ENTERED rejects, also a falsy abort reason ('', 0, null,
     // false: a signal's reason is passed on as it is; review of #919).
-    if (outcome === ENTERED) waiter.resolve(trackId);
-    else waiter.reject(outcome);
+    if (outcome !== ENTERED) waiter.reject(outcome);
+    else if (adapterFailure && waiter.adapterErrorRejects) waiter.reject(adapterFailure.error);
+    else waiter.resolve(trackId);
   }
   /**
    * A dropped file as a track with no element (a File cannot be an attribute):
@@ -4796,16 +4811,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // null options are options not given (#1074), as in every loader.
     const opts = options ?? {};
     // `undoable: true`: a group of one, entered as one step (#994).
-    return this._addTrack(given, opts, opts.undoable === true ? {} : undefined);
+    return this._addTrack(given, opts, opts.undoable === true ? {} : undefined, true);
   }
   /**
    * `addTrack`, and for `loadMidi()` the tracks of one call: with a `group`
    * they are one undo step together (#994); without one, no step.
+   * `adapterErrorRejects` (addTrack only): a track that entered while the
+   * playout adapter threw rejects with the adapter's error. `loadMidi()`
+   * leaves it out: it removes the tracks that resolved when one rejects, and
+   * would leave that one behind.
    */
   _addTrack(
     given: TrackConfig = {},
     options: EditorCallOptions = {},
-    group?: object
+    group?: object,
+    adapterErrorRejects = false
   ): Promise<string> {
     // A volume or pan the rules refuse is left out, with a warning (#980).
     const config = withValidNumbers(given, TRACK_NUMBERS, 'editor.addTrack');
@@ -4860,7 +4880,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     };
     this._pending = new Map(this._pending).set(trackId, { descriptor, mix });
     if (group) this._entryGroups.set(trackId, group);
-    const entered = this._waitForEntry(trackId);
+    const entered = this._waitForEntry(trackId, adapterErrorRejects);
     // It goes into the arrangement played now: a swap before it enters ends
     // the call (the maintainer's choice, #848: capture it).
     this._endEntryOnSwap(trackId, entered);

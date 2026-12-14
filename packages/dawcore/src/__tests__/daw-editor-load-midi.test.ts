@@ -98,6 +98,27 @@ describe('<daw-editor>.loadMidi', () => {
     editor.remove();
   });
 
+  it('an adapter that throws as a track enters fails no loadMidi() track, and none is left behind (#1130)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fresh = document.createElement('daw-editor') as DawEditorElement;
+    const adapter = { ...makeMockAdapter(), addTrack: vi.fn() };
+    const down = new Error('adapter down');
+    adapter.addTrack.mockImplementationOnce(() => {
+      throw down;
+    });
+    fresh.adapter = adapter as unknown as PlayoutAdapter;
+    document.body.appendChild(fresh);
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+
+    const result = await fresh.loadMidi('/midi/two.mid');
+
+    expect(result.trackIds).toHaveLength(2);
+    expect(fresh.tracks.map((t) => t.name)).toEqual(['Track 1', 'Track 2']);
+    expect(error.mock.calls.some((c) => c[1] === down)).toBe(true);
+    error.mockRestore();
+    fresh.remove();
+  });
+
   it('holds the first ready of an editor whose first tracks come from it (#1203)', async () => {
     const fresh = document.createElement('daw-editor') as DawEditorElement;
     fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
