@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -16,9 +16,18 @@ import path from 'node:path';
  * this one reads the real build's source. It runs in CI against the stable
  * line and against `tone@next`.
  *
- * When one of these fails after a Tone.js update, read the constructor before
- * touching the pattern: `EFFECTS_WITH_A_STOPPED_LFO` in
- * `effects/effectFactory.ts` may need to change, not the test.
+ * What it sees: every `.start(` call (also `?.start(` and `.start (`) in the
+ * effect files it checks (Chorus, Tremolo, AutoPanner, AutoFilter, Phaser,
+ * Vibrato, LFOEffect, LFOStereoEffect) and in the base classes of the effect
+ * chain (`Effect`, `StereoEffect`, `StereoFeedbackEffect`, `FeedbackEffect`),
+ * so an effect that starts its LFO from a base class in a later Tone release
+ * fails here. The four base files may not contain the word `start` at all,
+ * which also catches `['start']`, `.start.call(...)` and the form Tone's build
+ * gives `this.start?.()` (`_a.call(this)`). The other files are checked for
+ * `['start']` and `.start.call/apply/bind`. What it cannot see: a start in a
+ * base class that is not in the list above (the `extends` lines of the
+ * stereo and mono chains are asserted, so a new base class fails there), and
+ * a start through a method name built at run time.
  */
 const require = createRequire(import.meta.url);
 const esmDir = path.dirname(require.resolve('tone'));
@@ -37,7 +46,10 @@ const startCalls = (source: string): string[] =>
   source
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => /\.start\(/.test(line));
+    .filter((line) => /\.start\s*\(/.test(line));
+
+/** A start made without the `.start(` spelling: `x['start']()`, `x.start.call(this)`. */
+const INDIRECT_START = /\[\s*['"`]start['"`]\s*\]|\.start\s*\.\s*(?:call|apply|bind)\b/;
 
 /** The two calls inside a stereo effect's own `start(time)` method. */
 const STEREO_START_METHOD = ['this._lfoL.start(time);', 'this._lfoR.start(time);'];
@@ -80,6 +92,54 @@ describe('HAS_START_METHOD', () => {
     ['an LFO started', '        this._lfo.start(time);'],
   ])('does not match %s', (_name, line) => {
     expect('class A {\n' + line + '\n    }\n}').not.toMatch(HAS_START_METHOD);
+  });
+});
+
+describe('Tone.js ' + version + ': the base classes and LFO start nothing', () => {
+  it.each([
+    'effect/Effect.js',
+    'effect/StereoEffect.js',
+    'effect/StereoFeedbackEffect.js',
+    'effect/FeedbackEffect.js',
+  ])('%s does not start an LFO', (file) => {
+    const base = code(file);
+    expect(startCalls(base), file).toEqual([]);
+    expect(base, file).not.toMatch(/\bstart\b/);
+    expect(base, file).not.toMatch(INDIRECT_START);
+    expect(base, file).not.toMatch(AUTOSTART);
+  });
+
+  it.each([
+    ['effect/StereoFeedbackEffect.js', /extends StereoEffect /],
+    ['effect/FeedbackEffect.js', /extends Effect /],
+    ['effect/Chorus.js', /extends StereoFeedbackEffect /],
+    ['effect/Vibrato.js', /extends Effect /],
+    ['effect/LFOEffect.js', /extends Effect /],
+  ])('%s keeps the base class this test reads', (file, extendsLine) => {
+    expect(code(file), file).toMatch(extendsLine);
+  });
+
+  it('LFO does not start its oscillator by itself', () => {
+    const lfo = code('source/oscillator/LFO.js');
+    expect(startCalls(lfo)).toEqual(['this._oscillator.start(time);']);
+    expect(lfo).not.toMatch(INDIRECT_START);
+    expect(lfo).not.toMatch(AUTOSTART);
+  });
+
+  it.each([
+    'Chorus',
+    'Tremolo',
+    'AutoPanner',
+    'AutoFilter',
+    'Phaser',
+    'Vibrato',
+    'LFOEffect',
+    'LFOStereoEffect',
+  ])('%s starts nothing through an indirect call', (name) => {
+    // LFOStereoEffect exists from 15.5.x only
+    const file = `effect/${name}.js`;
+    if (!existsSync(path.join(esmDir, file))) return;
+    expect(code(file), file).not.toMatch(INDIRECT_START);
   });
 });
 
