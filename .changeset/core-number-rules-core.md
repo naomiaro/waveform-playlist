@@ -10,5 +10,3 @@ New exports, so the rules both editors use exist once (#1181, #1183, #1184):
 - `SERVER_WINDOW_WIDTH` (1024): the window width assumed where there is no `window`, by `initialViewportWidth` and ui-components' server render, which must draw the same chunks.
 - `isPositiveFinite(value)`: a finite number above 0 (a type guard; a numeric string is not). Core's own finite-and-above-0 tests call it (the rulers, snaps, `isValidTempo`, clip durations, the label width, the time clamps, the visible chunks); which values pass is unchanged.
 - `waveformDataSeconds(data)`: the seconds pre-computed peaks cover, or `undefined` when they cannot be used (no peaks, a `sample_rate` that is not a finite number above 0, a `duration` that is not a finite number of 0 or more). It was `loadingClipSpan`'s private rule; browser's placeholder records used a copy of it.
-
-`drawnPixels(value)` takes any value and reads text by HTML's integer rules: `drawnPixels('40px')` is 40, `drawnPixels('abc')` is `null`. Numbers are read as before.

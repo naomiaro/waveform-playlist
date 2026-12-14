@@ -705,15 +705,15 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in two parts: [from 0.0.39 to the next release](#from-0039-to-the-next-release) (published under `@next`) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from 0.0.38, apply that part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in two parts: [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from 0.0.38, apply that part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
 
-### From 0.0.39 to the next release
+### From 0.0.39 to 0.0.40
 
-The changes since 0.0.39 that are published under `@next`.
+The changes since 0.0.39.
 
 ### Install `@waveform-playlist/engine` 15
 
-`@dawcore/components` now imports `takeRefusal` from `@waveform-playlist/engine` and reads `arrangement.canPlay`, which engine 14 does not have: its peer range is `>=15.0.0-next.10 <16.0.0-0`, and engine 14 is outside it.
+`@dawcore/components` now imports `takeRefusal` from `@waveform-playlist/engine` and reads `arrangement.canPlay`, which engine 14 does not have: its peer range is `>=15.0.0 <16.0.0-0`, and engine 14 is outside it.
 
 **Find:**
 
@@ -721,7 +721,7 @@ The changes since 0.0.39 that are published under `@next`.
 grep -n '"@waveform-playlist/engine"' package.json
 ```
 
-**Replace with:** `npm install @waveform-playlist/engine@next`, then check that the version installed is `15.0.0-next.10` or later.
+**Replace with:** `npm install @waveform-playlist/engine@15`.
 
 ### `play()` does nothing before the first ready: `canPlay` and `daw-ready` on `<daw-editor>`
 
@@ -767,9 +767,21 @@ if (editor.canPlay) editor.startRecording(stream);
 else editor.addEventListener('daw-ready', () => editor.startRecording(stream), { once: true });
 ```
 
+### A track that a removal ends before it entered says "before the track entered"
+
+A track queued by `addTrack()`, `loadFiles()` or a drop, which the editor's removal from the page ends before it entered, now reports `<daw-editor> was disconnected before the track entered` (it said `before the file entered`): the `addTrack()` rejection, the `error` of the file's `failed` entry in `loadFiles()`' result, and the console warning.
+
+**Find:**
+
+```bash
+grep -rn "before the file entered" --exclude-dir=node_modules .
+```
+
+**Replace with:** match `before the track entered`.
+
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the annotation widgets' keys with names 14.0.0-next.9 does not have (`annotationWidgetAction`, `annotationIndexAfter`, `annotationBoxName`, `annotationRowKey`, `DEFAULT_ANNOTATION_WIDGET_LABEL`, `registerShortcutsFirst`, `takenBeforeAnnotationKeys`, `FORCED_SYSTEM_COLORS.focusRing`), the warnings' value names and the ruler band height with names 14.0.0-next.14 does not have (`shownValue`, `DEFAULT_TIMESCALE_HEIGHT`), and the number readers and view defaults with names 14.0.0-next.15 does not have (`numberUnder`, `WHOLE_PIXELS_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `PLAYBACK_RATE_RULE`, `DEFAULT_SAMPLES_PER_PIXEL`, `DEFAULT_ZOOM_LEVELS`, `DEFAULT_SAMPLE_RATE`, `isPositiveFinite`), and the timeline grid with names 14.0.0-next.17 does not have (`isGridDrawn`, `beatStripeRanges`, `DEFAULT_EMPTY_TRACKS_HEIGHT`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14 (its peer range is `>=14.0.0 <15.0.0-0`; it admitted core 13): the ruler, the grid and the visual elements, the snap, the meter and `ppqn` checks, the forced-colours drawing, the loaders' fetches, the waveform bars and piano-roll notes, the drawn sizes, the track controls' texts, the annotation widgets' keys, the warnings' value names, the number readers and the timeline grid import functions core 13 does not have (among them `computeTimeTicks`, `snapSample`, `meterProblem`, `isValidPpqn`, `FORCED_SYSTEM_COLORS`, `fetchPeaksFile`, `barStep`, `drawnPixels`, `DEFAULT_TRACK_CONTROL_TEXT`, `annotationWidgetAction`, `annotationIdAfterChange`, `shownValue`, `numberUnder`, `isGridDrawn` and `recordedClipName`). With core 13 installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -780,7 +792,7 @@ grep -n '"@waveform-playlist/core"' package.json
 **Replace with:**
 
 ```bash
-npm install @dawcore/components@next @waveform-playlist/core@next
+npm install @dawcore/components @waveform-playlist/core@14
 ```
 
 ### A loading clip dims its body only
@@ -1167,11 +1179,11 @@ grep -rnE --exclude-dir=node_modules "peaks-src|peaksSrc|daw-ready" .
 
 **Replace with:** nothing has to change. A page that waits for `daw-ready` before it enables its controls now enables them when the peaks stall too, as it already did when their fetch failed; a page that needs the waveform watches the console warning above.
 
-### `editor.loadMidi()` fails a file that stops arriving; install `@dawcore/midi` 0.0.7-next.5 (#1074)
+### `editor.loadMidi()` fails a file that stops arriving; install `@dawcore/midi` 0.0.7 (#1074)
 
 `editor.loadMidi(url)` rejects with an `Error` whose `name` is `'TimeoutError'` when the MIDI file receives no data for 30 seconds, and adds no tracks. `editor.loadMidi(url, { stallTimeout })` sets the time in milliseconds (`Infinity` for no limit); a `File` is not timed, and a `stallTimeout` that is not a number above 0 rejects for a `File` as for a URL. Before, the call waited for ever.
 
-The editor passes the signal and the limit to `@dawcore/midi`'s `parseMidiUrl` in its options, `parseMidiUrl(url, { signal, stallTimeout })`, which `@dawcore/midi` takes from 0.0.7-next.5 (it took the signal as a third argument). With an older `@dawcore/midi` installed, an abort of `loadMidi`'s `signal` no longer cancels the fetch. The other way round, an older `@dawcore/components` (0.0.39 and the prereleases before this one), which calls `parseMidiUrl(url, undefined, signal)`, loads MIDI URLs with this `@dawcore/midi` under the default 30-second stall limit. Its abort of `loadMidi(url)` still rejects with the abort and adds no tracks once the fetch ends, but it no longer cancels the fetch, so a fetch that hangs rejects at 30 seconds with the `TimeoutError`. Upgrade `@dawcore/components` to cancel the fetch on an abort, and to set a `stallTimeout` other than 30 seconds. A page that calls `parseMidiUrl` itself moves its signal into the options too: a third argument is now ignored, and a signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError` that names the new shape (as `editor.loadMidi(url, signal)` does). A response that is not ok now rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials (it was `Failed to fetch MIDI file <url>: …`), and a network failure with an `Error` whose message is `Failed to fetch <url>`, not `fetch`'s bare `TypeError` (`error instanceof TypeError` no longer matches it).
+The editor passes the signal and the limit to `@dawcore/midi`'s `parseMidiUrl` in its options, `parseMidiUrl(url, { signal, stallTimeout })`, which `@dawcore/midi` takes from 0.0.7 (it took the signal as a third argument). With an older `@dawcore/midi` installed, an abort of `loadMidi`'s `signal` no longer cancels the fetch. The other way round, `@dawcore/components` 0.0.39, which calls `parseMidiUrl(url, undefined, signal)`, loads MIDI URLs with this `@dawcore/midi` under the default 30-second stall limit. Its abort of `loadMidi(url)` still rejects with the abort and adds no tracks once the fetch ends, but it no longer cancels the fetch, so a fetch that hangs rejects at 30 seconds with the `TimeoutError`. Upgrade `@dawcore/components` to cancel the fetch on an abort, and to set a `stallTimeout` other than 30 seconds. A page that calls `parseMidiUrl` itself moves its signal into the options too: a third argument is now ignored, and a signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError` that names the new shape (as `editor.loadMidi(url, signal)` does). A response that is not ok now rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials (it was `Failed to fetch MIDI file <url>: …`), and a network failure with an `Error` whose message is `Failed to fetch <url>`, not `fetch`'s bare `TypeError` (`error instanceof TypeError` no longer matches it).
 
 **Find:**
 
@@ -1182,7 +1194,7 @@ grep -rnE --exclude-dir=node_modules "loadMidi|parseMidiUrl|@dawcore/midi" .
 **Replace with:**
 
 ```bash
-npm install @dawcore/midi@next
+npm install @dawcore/midi
 ```
 
 ```js

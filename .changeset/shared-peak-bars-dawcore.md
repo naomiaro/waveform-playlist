@@ -8,5 +8,3 @@
 - **A bar whose peaks share a sign stays on its side of the centre line.** It was drawn mirrored across the centre line; bars that cross the line are drawn exactly as before.
 - **The redraw of changed peaks (during a recording) also redraws a bar that reaches a fraction of a pixel into the next canvas chunk** (chunks are 1000 px). Before, that part of the bar was left out until a full draw.
 - **`<daw-piano-roll>` draws its notes with square corners on a canvas without `roundRect`** (Safari before 16, Firefox before 112). It used to throw there.
-
-The peer range on `@waveform-playlist/core` starts at 14.0.0-next.7, the first version with `barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects` and `addBarToPath`.

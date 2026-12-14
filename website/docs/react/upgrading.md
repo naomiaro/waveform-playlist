@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v17 to the next major
 
-The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `playout`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
+The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
 
 ## Rename first: the snap value is `snap`, a value of core's `SnapTo`
 
@@ -106,7 +106,7 @@ What a leftover does: TypeScript stops at the import (`Module '"@waveform-playli
 **Find:**
 
 ```bash
-grep -rnwE "ClipInteractionOptions|ClipInteractionOptionsProps|ClipInteractionProvider|ClipInteractionProviderProps|DefaultTrackControls|DefaultTrackControlsProps|EditorControlsContextValue|EngineRefsContextValue|LoopButton|LoopContextValue|MasterVolumeControl|MixerContextValue|RecordingSessionOptions|SelectedTrackIdContextValue|SetLoopRegionButton|SpectrogramIntegration|SpectrogramIntegrationContext|TimelineContextValue|TrackContextValue|TrackDragPreview|TrackMenuButton|TrackMuteButton|TrackName|TrackPanSlider|TrackRemoveButton|TrackRemoveButtonProps|TrackReorderGrip|TrackReorderGripProps|TrackReorderHandle|TrackReorderPreviewContextValue|TrackSliderProps|TrackSoloButton|TrackState|TrackToggleButtonProps|TrackVolumeSlider|UndoRedoContextValue|UseClipSplittingResult|UseCreateArrangementOptions|Waveform|WaveformEditor|WaveformEditorProps|WaveformLoopRegion|WaveformProps|WaveformRecordingPreview|WaveformRecordingPreviewProps|WaveformRecordingState|WaveformRoot|WaveformRootProps|WaveformTrackControls|WaveformTrackControlsProps|WebAudioProvider|WebAudioProviderProps|ZoomInButton|ZoomOutButton|useArrangement|useArrangementSources|useArrangementTracks|useClipDragHandlers|useClipInteractionEnabled|useClipSplitting|useCreateArrangement|useEditorControls|useEngineRefs|useLoop|useMixer|useRecordingSession|useSelectedTrackId|useSpectrogramIntegration|useTimeline|useTrack|useTrackReorderHandle|useTrackReorderPreview|useUndoRedo|MediaElementProvider|MediaElementProviderProps|MediaElementTrackConfig|MediaElementTrackContextValue|MediaElementWaveform|MediaElementWaveformProps|MediaElementWaveformRoot|MediaElementWaveformRootProps|PlaybackRateContextValue|PlaybackRateSelect|useMediaElementTrack|usePlaybackRate" src
+grep -rnwE "ClipInteractionOptions|ClipInteractionOptionsProps|ClipInteractionProvider|ClipInteractionProviderProps|DefaultTrackControls|DefaultTrackControlsProps|EditorControlsContextValue|EngineRefsContextValue|LoopButton|LoopContextValue|MasterVolumeControl|MixerContextValue|RecordingSessionOptions|SelectedTrackIdContextValue|SetLoopRegionButton|SpectrogramIntegration|SpectrogramIntegrationContext|TimelineContextValue|TrackContextValue|TrackDragPreview|TrackMenuButton|TrackMuteButton|TrackName|TrackPanSlider|TrackRemoveButton|TrackRemoveButtonProps|TrackReorderGrip|TrackReorderHandle|TrackReorderPreviewContextValue|TrackSoloButton|TrackState|TrackVolumeSlider|UndoRedoContextValue|UseClipSplittingResult|UseCreateArrangementOptions|Waveform|WaveformEditor|WaveformEditorProps|WaveformLoopRegion|WaveformProps|WaveformRecordingPreview|WaveformRecordingPreviewProps|WaveformRecordingState|WaveformRoot|WaveformRootProps|WaveformTrackControls|WaveformTrackControlsProps|WebAudioProvider|WebAudioProviderProps|ZoomInButton|ZoomOutButton|useArrangement|useArrangementSources|useArrangementTracks|useClipDragHandlers|useClipInteractionEnabled|useClipSplitting|useCreateArrangement|useEditorControls|useEngineRefs|useLoop|useMixer|useRecordingSession|useSelectedTrackId|useSpectrogramIntegration|useTimeline|useTrack|useTrackReorderHandle|useTrackReorderPreview|useUndoRedo|MediaElementProvider|MediaElementProviderProps|MediaElementTrackConfig|MediaElementTrackContextValue|MediaElementWaveform|MediaElementWaveformProps|MediaElementWaveformRoot|MediaElementWaveformRootProps|PlaybackRateContextValue|PlaybackRateSelect|useMediaElementTrack|usePlaybackRate" src
 ```
 
 Change the hits that are in an import from `@waveform-playlist/browser`; a name of the table that you import, as a type too, goes to its entry.
@@ -1342,13 +1342,13 @@ arrangement.updateTrack('a', nextTrack, {
 
 ## Tracks, clips and what they hold are read-only types
 
-**Packages:** `@waveform-playlist/core`, `@waveform-playlist/browser`, `@waveform-playlist/playout`.
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/browser`, `@waveform-playlist/playout`, `@waveform-playlist/ui-components`.
 
 The tracks and clips the arrangement and the engine hand out are shared with the undo history. Since v17 the tracks arrays (`getState().tracks`, `arrangement.getTracks()`) are typed read-only and, outside production builds, a write to a track or a clip throws; but TypeScript still accepted `track.clips.push(clip)`, `track.name = 'x'` or `clip.start = 3`, and a write into a fade or a note changed the undo history silently in every build. The types now refuse all of these:
 
 - Every field of `ClipTrack`, `AudioClip` and `LoadingClip` is `readonly`, and so are their arrays: `ClipTrack.clips` and `ArrangementTrack.clips` (`readonly AudioClip[]`, `readonly (AudioClip | LoadingClip)[]`) and `AudioClip.midiNotes` (`readonly MidiNoteData[]`).
 - So is what they point to: every field of `Fade`, `MidiNoteData` and `SpectrogramConfig`, and a custom colour map (`ColorMapValue` is `ColorMapName | readonly ColorMapEntry[]`, each entry a `readonly` tuple).
-- Where notes are handed on, they are read-only too: browser's `ClipPeaks.midiNotes` and playout's `MidiClipInfo.notes`.
+- Where notes are handed on, they are read-only too: browser's `ClipPeaks.midiNotes`, playout's `MidiClipInfo.notes`, and ui-components' `PianoRollChannelProps.midiNotes` and `SmartChannelProps.midiNotes`.
 - The inputs take read-only arrays, so a value read from a track can be passed straight back: `createTrack({ clips })`, `createClipFromSeconds({ midiNotes })` and `createClipFromTicks({ midiNotes })`.
 
 Only the types change. Plain JavaScript behaves as before: the development freeze is unchanged, and it still does not freeze fades, notes or the spectrogram config.
@@ -1572,7 +1572,7 @@ A clip header showed its track's name for every clip, and nothing for a track wi
 | `MediaElementProvider`, a `track` with no `name` | `Track`  | `Untitled`   |
 | a split half of the clip `Vocals`                | `Vocals` | `Vocals (1)` |
 
-`audioTrack()` and `loadMidiTracks` give a track's clip the track's name, so its header reads the same when it loads, with two changes after it: a split names the halves after the clip, `Vocals (1)` and `Vocals (2)`, and each header now shows that (it showed `Vocals` on both); and a track renamed with `arrangement.updateTrack` keeps its clip's old name in the header (it followed the track). `<daw-editor>` draws both the same way. A clip with a `name` of its own (`createClipFromSeconds({ name })`, a clip object you build) shows that name, and so does a take recorded with `useIntegratedRecording`, which is named `Recording` and the time it was saved (#1179).
+`audioTrack()` and `loadMidiTracks` give a track's clip the track's name, so its header reads the same when it loads, with two changes after it: a split names the halves after the clip, `Vocals (1)` and `Vocals (2)`, and each header now shows that (it showed `Vocals` on both); and a track renamed with `arrangement.updateTrack` keeps its clip's old name in the header (it followed the track). `<daw-editor>` draws both the same way. A clip with a `name` of its own (`createClipFromSeconds({ name })`, a clip object you build) shows that name, and so does a take recorded with `useIntegratedRecording`, which is named `Recording`, or the `clipName` given to `startRecording` (#1179). A `name` that is empty, only whitespace or, from plain JavaScript, not a string counts as none, and the header shows the track's name.
 
 **Find:**
 
@@ -1852,6 +1852,34 @@ const options: AnnotationListOptions = { editable: true, isContinuousPlay: false
 import type { AnnotationListProp } from '@waveform-playlist/browser';
 const options: AnnotationListProp = { editable: true, isContinuousPlay: false };
 ```
+
+## The sample rate assumed without one is 48000
+
+**Packages:** `@waveform-playlist/ui-components`, `@waveform-playlist/media-element-playout`.
+
+Where no sample rate is given or known, the rate assumed is core's `DEFAULT_SAMPLE_RATE`, 48000, the rate the rest of the library already assumed: ui-components' `Clip` when its `sampleRate` prop is left out (it sizes the fade overlays), and `MediaElementPlayout.sampleRate` for a track without peaks. Both assumed 44100.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "<Clip\b|MediaElementPlayout|\.sampleRate|44100" src
+```
+
+**Replace with:** pass the rate where it matters: `<Clip sampleRate={44100} … />`, or give the media-element track its peaks, whose `sample_rate` the player reports.
+
+## At most two peaks files are fetched at once
+
+**Packages:** `@waveform-playlist/browser`.
+
+`loadWaveformData`, `loadPeaksFromWaveformData` and `getWaveformDataMetadata` fetch at most two peaks files at once on the page (#1151), as `<daw-editor>` does. A call beyond that waits for one to end; its stall limit starts when its own fetch does, so waiting does not count against it. Before, every call fetched at once.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "loadWaveformData|loadPeaksFromWaveformData|getWaveformDataMetadata" src
+```
+
+**Replace with:** nothing for most apps. A call that must not wait passes `stallTimeout: Infinity` in its options: it neither waits nor takes a place, and has no stall limit.
 
 ## From v16 to v17
 
