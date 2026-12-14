@@ -113,12 +113,13 @@ const Instructions = styled.div`
   /* The badge (about 10.75rem wide) shares the first line with the heading.
      In a box too narrow for both, the heading moves down a line and the badge
      sits above it. The line is kept whether or not the badge shows, so
-     nothing moves when the loading ends. In rem, as the badge is: with a
-     larger default font size the badge grows, and so do the width and the
-     line that make room for it. */
+     nothing moves when the loading ends. Both need the badge's width, in rem
+     as the badge is (a larger default font size grows it), plus about 98 px
+     in px: the heading's text at its fixed 14 px and the padding beside the
+     badge; 106 px leaves 8 px between them. */
   container-type: inline-size;
 
-  @container (max-width: 20rem) {
+  @container (max-width: calc(10.75rem + 106px)) {
     > strong {
       margin-top: 1.75rem;
     }

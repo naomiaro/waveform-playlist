@@ -363,15 +363,21 @@ test.describe('Mobile Multi-Clip Example — while the peaks load', { tag: '@rea
   );
 
   // A status region added with its text already in it is not announced: the
-  // region goes on the page empty and the first text follows in a mutation
-  // of its own.
+  // region goes on the page empty and the first text follows in a later
+  // frame.
   test(
     'the status region is added empty and its first text arrives later',
     ACCESSIBILITY,
     async ({ page, baseURL }) => {
       await page.addInitScript(() => {
-        const log: { what: string; text: string }[] = [];
+        const log: { what: string; text: string; frame: number }[] = [];
         (window as unknown as { __statusLog: typeof log }).__statusLog = log;
+        let frame = 0;
+        const count = () => {
+          frame++;
+          requestAnimationFrame(count);
+        };
+        requestAnimationFrame(count);
         new MutationObserver((records) => {
           for (const record of records) {
             const target = record.target as Element;
@@ -381,10 +387,10 @@ test.describe('Mobile Multi-Clip Example — while the peaks load', { tag: '@rea
                 ? [node]
                 : [...node.querySelectorAll('[role="status"]')];
               for (const region of regions) {
-                log.push({ what: 'region added', text: region.textContent ?? '' });
+                log.push({ what: 'region added', text: region.textContent ?? '', frame });
               }
               if (target.matches?.('[role="status"]')) {
-                log.push({ what: 'text added', text: target.textContent ?? '' });
+                log.push({ what: 'text added', text: target.textContent ?? '', frame });
               }
             }
           }
@@ -409,10 +415,19 @@ test.describe('Mobile Multi-Clip Example — while the peaks load', { tag: '@rea
       expect(held).toBeGreaterThan(0);
 
       const log = await page.evaluate(
-        () => (window as unknown as { __statusLog: { what: string; text: string }[] }).__statusLog
+        () =>
+          (
+            window as unknown as {
+              __statusLog: { what: string; text: string; frame: number }[];
+            }
+          ).__statusLog
       );
-      expect(log[0]).toEqual({ what: 'region added', text: '' });
-      expect(log).toContainEqual({ what: 'text added', text: '(Loading: 0/3 files)' });
+      expect(log[0]).toMatchObject({ what: 'region added', text: '' });
+      const firstText = log.find((entry) => entry.what === 'text added');
+      expect(firstText).toMatchObject({ text: '(Loading: 0/3 files)' });
+      // A later render of the same frame is not enough: a frame is drawn
+      // between the empty region and its text.
+      expect(firstText!.frame).toBeGreaterThan(log[0].frame);
       release();
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
@@ -479,6 +494,63 @@ test.describe('Mobile Multi-Clip Example — while the peaks load', { tag: '@rea
         await expect(badge).toHaveCount(0, { timeout: 30000 });
         // The line is kept after the loading ends: nothing moves.
         expect(await headingTop()).toBe(topWhileLoading);
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+      }
+    );
+  }
+
+  // Where the box has room for both, the heading keeps its line beside the
+  // badge: the line is added only where the badge would touch the heading.
+  for (const { width, rootFontPx } of [
+    { width: 360, rootFontPx: 16 },
+    { width: 480, rootFontPx: 24 },
+  ]) {
+    test(
+      `at ${width} px wide with a ${rootFontPx} px root font the heading stays beside the badge`,
+      ACCESSIBILITY,
+      async ({ page, baseURL }) => {
+        await page.setViewportSize({ width, height: 800 });
+        let release: () => void = () => {};
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route('**/media/audio/AlbertKader_Ubiquitous/*.dat', async (route) => {
+          await released;
+          await route.continue().catch(() => {});
+        });
+
+        await page.goto(`${baseURL}/examples/mobile-multi-clip`);
+        await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
+        await page.addStyleTag({ content: `html { font-size: ${rootFontPx}px !important; }` });
+        await expect
+          .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+          .toBe(`${rootFontPx}px`);
+        await expect(page.getByRole('status').getByText('(Loading: 0/3 files)')).toBeVisible();
+
+        await expect(async () => {
+          const { besideBadge, overlap } = await page.evaluate(() => {
+            const heading = [...document.querySelectorAll('strong')].find(
+              (el) => el.textContent === 'Touch Controls'
+            )!;
+            const range = document.createRange();
+            range.selectNodeContents(heading);
+            const h = range.getBoundingClientRect();
+            const b = document.querySelector('[role="status"] span')!.getBoundingClientRect();
+            return {
+              besideBadge: h.top < b.bottom,
+              overlap: !(
+                b.right <= h.left ||
+                h.right <= b.left ||
+                b.bottom <= h.top ||
+                h.bottom <= b.top
+              ),
+            };
+          });
+          expect(besideBadge).toBe(true);
+          expect(overlap).toBe(false);
+        }).toPass({ timeout: 5000 });
+
+        release();
         await page.unrouteAll({ behavior: 'ignoreErrors' });
       }
     );
