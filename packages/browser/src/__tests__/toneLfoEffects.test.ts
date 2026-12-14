@@ -25,7 +25,7 @@ import path from 'node:path';
  * line is asserted, so a new base class in that chain fails too. The base
  * files may not contain the word `start` at all. Every file is also checked
  * for a `start` that is named without being called on the spot: `['start']`,
- * `.start.call/apply/bind`, `x.start` read as a value (the
+ * `.start.call/apply/bind` (also `?.call`), `x.start` read as a value (the
  * `(_a = x.start) === null || … _a.call(x)` form Tone's build gives
  * `x.start?.()`, `x.start || noop`) and `const { start } = x`. What it cannot
  * see: a start in `ToneAudioNode` or above, a start through a method name
@@ -61,10 +61,10 @@ const startCalls = (source: string): string[] =>
 const INDIRECT_START = new RegExp(
   [
     /\[\s*['"`]start['"`]\s*\]/.source, // x['start']
-    /\.start\s*\.\s*(?:call|apply|bind)\b/.source, // x.start.call(…)
+    /\.start\s*\??\.\s*(?:call|apply|bind)\b/.source, // x.start.call(…), x.start?.call(…)
     /\.start\s*[)\],;=!]/.source, // read as a value: (_a = x.start) === null, f(x.start)
     /\.start\s*(?:\|\||&&|\?\?|\?(?!\.))/.source, // x.start || noop
-    /[{,]\s*start\s*[,}]/.source, // const { start } = x
+    /\b(?:const|let|var)\s*\{[^}]*\bstart\s*[,}]/.source, // const { start } = x
   ].join('|')
 );
 
