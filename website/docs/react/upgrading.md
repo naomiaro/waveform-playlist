@@ -1,17 +1,17 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v17 to the next major, and from v16 to v17, with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v17 to v18, and from v16 to v17, with its before/after'
 ---
 
 # Upgrading
 
-This page lists every breaking change of the React packages, in two parts: [from v17 to the next major](#from-v17-to-the-next-major), published under `@next`, and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from v16, apply the v16 to v17 part first, then the other. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React packages, in two parts: [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from v16, apply the v16 to v17 part first, then the other. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
 
-## From v17 to the next major
+## From v17 to v18
 
-The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
+The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no change of its own besides its peer on `browser` 18.
 
 ## Rename first: the snap value is `snap`, a value of core's `SnapTo`
 
@@ -4099,7 +4099,7 @@ function MyTrackPanel() {
 </WaveformTrackControls>;
 ```
 
-`useTrack()` always returns a value: `name` is "Track N" (N is the position, from 1) for a track without a name (from the next major `Untitled`: see [A track with an empty name is `Untitled`, not `Track N`](#a-track-with-an-empty-name-is-untitled-not-track-n)). While a track's audio is still loading, its panel is drawn and works: the values are the arrangement's mix for the track and a value set then is kept, so a panel needs no loading case (the `if (!state) return null` of the "Before" goes). While a take is recorded onto the track, `isRecording` is true: the built-in mute button is unavailable then (`aria-disabled="true"`), and a mute control of your own can do the same. The props a panel took from the closure of `renderTrackControls` (a callback, a manager object) are props of the element among the children now; keep them stable (see the behaviour table).
+`useTrack()` always returns a value: `name` is "Track N" (N is the position, from 1) for a track without a name (from v18 `Untitled`: see [A track with an empty name is `Untitled`, not `Track N`](#a-track-with-an-empty-name-is-untitled-not-track-n)). While a track's audio is still loading, its panel is drawn and works: the values are the arrangement's mix for the track and a value set then is kept, so a panel needs no loading case (the `if (!state) return null` of the "Before" goes). While a take is recorded onto the track, `isRecording` is true: the built-in mute button is unavailable then (`aria-disabled="true"`), and a mute control of your own can do the same. The props a panel took from the closure of `renderTrackControls` (a callback, a manager object) are props of the element among the children now; keep them stable (see the behaviour table).
 
 Where the panel was the default one rebuilt by hand with one change, compose it from the pieces:
 
