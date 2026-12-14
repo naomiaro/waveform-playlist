@@ -300,11 +300,8 @@ describe('the take is named as in <daw-editor> (#1179)', () => {
 
 describe('a second start before the first take is drawn (#1179)', () => {
   it('is refused and leaves the running take its name and its recordingTrackId', async () => {
-    const arrangement = arrangementOf([track('track-1'), track('track-2')]);
-    const rendered = renderHook(
-      ({ id }: { id: string }) => useIntegratedRecording(arrangement, id, {}),
-      { initialProps: { id: 'track-1' } }
-    );
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = renderHook(() => useIntegratedRecording(arrangement, 'track-1', {}));
     await act(async () => {
       await rendered.result.current.requestMicAccess();
     });
