@@ -2732,12 +2732,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return;
     }
     // A <daw-track> declares a track only in the editor's light DOM. One in a
-    // shadow root inside it reaches the editor through its composed event,
-    // but the child observer and contains() do not see it: refused (#991).
+    // shadow root inside it, or slotted into it, reaches the editor through
+    // its composed event, but the child observer and contains() do not see
+    // it: refused (#991).
     if (!this.contains(trackEl)) {
       console.warn(
-        '[dawcore] daw-editor: a <daw-track> inside a shadow root is ignored; ' +
-          'put it in the light DOM of <daw-editor>.'
+        '[dawcore] daw-editor: a <daw-track> outside the light DOM of <daw-editor> ' +
+          '(in a shadow root, or slotted into it) is ignored; make it a descendant of the editor itself.'
       );
       return;
     }

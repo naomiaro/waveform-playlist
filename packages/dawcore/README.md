@@ -1427,17 +1427,19 @@ const track = editor.tracks.find((t) => t.trackId === trackId);
 editor.updateClip(trackId, track.clips[0].clipId, { start: 5 });
 ```
 
-### A `<daw-track>` inside a shadow root in the editor is ignored
+### A `<daw-track>` outside the editor's light DOM is ignored
 
-A `<daw-track>` declares a track only in the light DOM of `<daw-editor>` (a direct child, or inside a page element in the editor). One inside a shadow root of an element in the editor is ignored, with a warning (`[dawcore] daw-editor: a <daw-track> inside a shadow root is ignored; …`). Before, such a track entered the arrangement, but removing its element did not take the track out, and the editor dropped it when the editor itself was removed from the page and put back.
+A `<daw-track>` declares a track only in the light DOM of `<daw-editor>` (a direct child, or inside a page element in the editor). One inside a shadow root of an element in the editor, such as the render output of a Lit component placed in the editor, or one slotted into the editor, is ignored, with a warning (`[dawcore] daw-editor: a <daw-track> outside the light DOM of <daw-editor> (in a shadow root, or slotted into it) is ignored; …`). Before, a track in a shadow root entered the arrangement, but removing its element did not take the track out, and the editor dropped it when the editor itself was removed from the page and put back.
 
-**Find:** pages or components that render `<daw-track>` in a shadow root inside `<daw-editor>`:
+**Find:** run the page and look for the warning above in the console. To list the files that may render such a track, the files that write `<daw-track` and also make a shadow root or a component:
 
 ```bash
-grep -rlE "attachShadow|shadowRoot" --include='*.ts' --include='*.js' --include='*.html' --exclude-dir=node_modules . | xargs grep -l "daw-track"
+grep -rl --null "<daw-track" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.html' --include='*.vue' --include='*.svelte' --exclude-dir=node_modules . | xargs -0 grep -lE "attachShadow|shadowRoot|LitElement|customElement"
 ```
 
-**Replace with:** render the `<daw-track>` elements as children of `<daw-editor>` (or inside a plain element in it), not in a shadow root.
+Check whether each renders its `<daw-track>` elements inside a component that sits in `<daw-editor>`.
+
+**Replace with:** render the `<daw-track>` elements as children of `<daw-editor>` (or inside a plain element in it), not in a shadow root and not through a slot.
 
 ### From 0.0.38 to 0.0.39
 
