@@ -578,6 +578,29 @@ describe('a hold on the first ready does not outlive the editor playing it (#120
     expect(other.canPlay).toBe(true);
   });
 
+  it('a waiting <daw-track> taken out of a removed wrapper lets go of the hold', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mountEditor({
+      adapter: null,
+      before: (e) => stubPeakPipeline(e),
+      html: '<div><daw-track name="Wrapped"></daw-track></div>',
+    });
+    await tick(2);
+    const own = editor.arrangement as Arrangement;
+    const other = await playedByAnotherEditor(own);
+    expect(own.canPlay).toBe(false);
+    // The observer's record names only the wrapper, and the track is no
+    // longer inside it when the callback reads it.
+    const wrapper = editor.firstElementChild as HTMLElement;
+    const track = wrapper.firstElementChild as HTMLElement;
+    wrapper.remove();
+    track.remove();
+    await tick(6);
+    expect(own.canPlay).toBe(true);
+    editor.remove();
+    other.remove();
+  });
+
   it('a swap to another arrangement lets go of the hold on the one swapped out', async () => {
     const { editor, handed } = await queuedOnHanded();
     editor.arrangement = null;
