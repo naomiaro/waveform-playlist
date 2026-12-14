@@ -4317,6 +4317,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._selectionStartTime !== 0 || this._selectionEndTime !== 0) {
       engine.setSelection(this._selectionStartTime, this._selectionEndTime);
     }
+    // ...and starts where the editor's cursor is: a new engine is at 0, and
+    // Play (no start time) and Stop would use that, not the cursor shown (#1120).
+    if (this._currentTime !== 0) engine.seek(this._currentTime);
     // A kept arrangement (a reconnect) already has tracks: draw them now,
     // and give a spectrogram track its audio again (the controller went with
     // the disconnect).
