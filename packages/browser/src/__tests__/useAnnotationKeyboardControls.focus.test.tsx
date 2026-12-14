@@ -477,6 +477,33 @@ describe('useAnnotationKeyboardControls: ids held through renames (#1172)', () =
     expect(document.activeElement).toBe(view.getByTestId('item-c'));
   });
 
+  it('items added in the batch are neighbours: an insert at the front, then the focused middle item removed', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-b').focus());
+    act(() => {
+      emit(ids('x', 'a', 'b', 'c', 'd'), [
+        ['a', 'x'],
+        ['b', 'a'],
+        ['c', 'b'],
+        ['d', 'c'],
+      ]);
+      emit(ids('x', 'a', 'c', 'd'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-c'));
+  });
+
+  it('items added in the batch are neighbours: an add with no renames, then the focused item removed', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-d').focus());
+    act(() => {
+      emit(ids('a', 'b', 'c', 'y', 'd'));
+      emit(ids('a', 'b', 'c', 'y'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-y'));
+  });
+
   it('an insert in the middle by index keys, then the focused item and its old neighbour removed: focus goes to the inserted one', () => {
     const { store, emit } = appStore(ANNOTATIONS);
     const view = render(<StoreWidget store={store} />);

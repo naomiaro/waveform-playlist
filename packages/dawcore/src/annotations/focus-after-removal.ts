@@ -10,11 +10,10 @@ import type { IdsChange } from './track-flush';
 
 /**
  * The changes since the widget was last drawn (one batch): the item focused
- * when the batch began, under its id now, the order drawn then with every
- * rename of the batch applied, and the track's Tab stop memory. The ids held
+ * when the batch began, under its id now, the order its neighbours are
+ * found in (see `order`), and the track's Tab stop memory. The ids held
  * (focus, the memory) follow a rename only when they are gone (core's
- * `annotationIdAfterChange`); the order follows every rename, to find a
- * removed item's neighbours. Each change
+ * `annotationIdAfterChange`). Each change
  * decides again from this, so a page that reads the annotations between two
  * changes (two flushes) gets the result of one change.
  */
@@ -23,10 +22,10 @@ export interface FocusBatch {
   readonly drawnId: string;
   /** That id after the batch's renames, by core's rule. */
   readonly focusedId: string;
-  /** The ids in drawn order, with the batch's renames applied. A held
-   *  focused id whose own entry was renamed away (an insert by index keys
-   *  renames each item one along, and a new item takes the id) puts the ids
-   *  after that change here instead, so that the order always holds it. */
+  /** Where a removed focused item finds its neighbours: while the focused
+   *  id is listed, the ids after the batch's last change (items added in the
+   *  batch included); from the change that removes it, those ids with the
+   *  later renames applied. */
   readonly order: readonly string[];
   readonly memory: string | null;
   /** The order drawn when the batch began, renames not applied. */
@@ -81,8 +80,8 @@ export interface FocusDecision {
 }
 
 /**
- * One change of the batch: its renames are applied to the order, and to the
- * focused id and the memory by core's rule (`annotationIdAfterChange`: only
+ * One change of the batch: its renames are applied to the focused id and the
+ * memory by core's rule (`annotationIdAfterChange`: only
  * an id that has left the list follows its rename), and the
  * annotation focused when the batch began, under its id now, decides. Removed:
  * its neighbour (core's rule) takes focus and the Tab stop memory. Still there
@@ -99,15 +98,12 @@ export function decideFocus(
   const held = (id: string) => annotationIdAfterChange(id, after, change.renamed) ?? id;
   const focusedId = held(batch.focusedId);
   const renamedOrder = batch.order.map((id) => change.renamed.get(id) ?? id);
-  const next: FocusBatch =
-    change.renamed.size === 0
-      ? batch
-      : {
-          ...batch,
-          focusedId,
-          order: renamedOrder.includes(focusedId) ? renamedOrder : after,
-          memory: batch.memory === null ? null : held(batch.memory),
-        };
+  const next: FocusBatch = {
+    ...batch,
+    focusedId,
+    order: after.includes(focusedId) ? after : renamedOrder,
+    memory: batch.memory === null ? null : held(batch.memory),
+  };
   // The batch so far changed nothing (one change from what was drawn): no move, the memory as it began.
   if (batchChangedNothing(batch, after))
     return { batch: next, focus: null, memory: batch.startMemory };

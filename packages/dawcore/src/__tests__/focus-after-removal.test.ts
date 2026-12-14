@@ -95,4 +95,28 @@ describe('decideFocus: ids held follow core rule (annotationIdAfterChange)', () 
     const second = decideFocus(first.batch, NO_ID_CHANGE, ['a', 'y']);
     expect(second.focus).toBe('y');
   });
+
+  it('items added in the batch are neighbours: an insert at the front, then the focused middle item removed', () => {
+    const batch = beginFocusBatch(['a', 'b', 'c'], 'b', null, null);
+    if (!batch) throw new Error('no batch');
+    const insert = {
+      renamed: new Map([
+        ['a', 'x'],
+        ['b', 'a'],
+        ['c', 'b'],
+      ]),
+      removed: new Set<string>(),
+    };
+    const first = decideFocus(batch, insert, ['x', 'a', 'b', 'c']);
+    const second = decideFocus(first.batch, NO_ID_CHANGE, ['x', 'a', 'c']);
+    expect(second.focus).toBe('c');
+  });
+
+  it('items added in the batch are neighbours: an add with no renames, then the focused item removed', () => {
+    const batch = beginFocusBatch(['a', 'b'], 'b', null, null);
+    if (!batch) throw new Error('no batch');
+    const first = decideFocus(batch, NO_ID_CHANGE, ['a', 'y', 'b']);
+    const second = decideFocus(first.batch, NO_ID_CHANGE, ['a', 'y']);
+    expect(second.focus).toBe('y');
+  });
 });

@@ -589,22 +589,21 @@ export function useAnnotationKeyboardControls({
   const ownsMemoryRef = useRef(tabStopOwner === null);
   const changeFocusRef = useRef<{ widget: HTMLElement; id: string } | null>(null);
   // The store changes since the last commit (one batch, before React draws):
-  // the item focused when the batch began, under its id now, the order drawn
-  // then with every rename of the batch applied, and the Tab stop memory
-  // then. Ids held (focus, the memory) follow a rename only when they are
-  // gone (core's `annotationIdAfterChange`); the order follows every rename,
-  // to find a removed item's neighbours. Each change decides again from
-  // this; the commit ends the batch.
+  // the item focused when the batch began, under its id now, the order its
+  // neighbours are found in (see `order`), and the Tab stop memory then. Ids
+  // held (focus, the memory) follow a rename only when they are gone (core's
+  // `annotationIdAfterChange`). Each change decides again from this; the
+  // commit ends the batch.
   const batchRef = useRef<{
     widget: HTMLElement;
     /** The id focused when the batch began, as drawn. */
     drawnFocusedId: string;
     /** That id after the batch's renames, by core's rule. */
     focusedId: string;
-    /** The ids in drawn order, with the batch's renames applied. A held
-     *  focused id whose own entry was renamed away (an insert by index keys
-     *  renames each item one along, and a new item takes the id) puts the
-     *  ids after that change here instead, so that the order always holds it. */
+    /** Where a removed focused item finds its neighbours: while the focused
+     *  id is listed, the ids after the batch's last change (items added in
+     *  the batch included); from the change that removes it, those ids with
+     *  the later renames applied. */
     order: readonly string[];
     memory: string | null;
     /** The memory when the batch began, in the drawn ids. */
@@ -666,15 +665,14 @@ export function useAnnotationKeyboardControls({
       }
       if (renamed && renamed.size > 0) {
         const held = (id: string) => annotationIdAfterChange(id, after, renamed) ?? id;
-        const focusedId = held(batch.focusedId);
-        const order = batch.order.map((id) => renamed.get(id) ?? id);
         batch = {
           ...batch,
-          focusedId,
-          order: order.includes(focusedId) ? order : after,
+          focusedId: held(batch.focusedId),
+          order: batch.order.map((id) => renamed.get(id) ?? id),
           memory: batch.memory === null ? null : held(batch.memory),
         };
       }
+      if (after.includes(batch.focusedId)) batch = { ...batch, order: after };
       const focusedNow = batch.focusedId;
       const moved = annotationFocusAfterChange(focusedNow, batch.order, after);
       // Removed: its neighbour takes focus and the Tab stop memory. Renamed
