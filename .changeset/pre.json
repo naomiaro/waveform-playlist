@@ -64,6 +64,7 @@
     "drawn-sizes-ui-components",
     "engine-dispose-throw-warns",
     "engine-play-restarts",
+    "engine-starts-at-cursor-dawcore",
     "fetch-stall-browser",
     "fetch-stall-core",
     "fetch-stall-dawcore",
