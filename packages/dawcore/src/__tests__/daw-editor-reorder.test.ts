@@ -451,6 +451,40 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
     expect(names(editor)).toEqual(['C', 'A', 'B']);
   });
 
+  it('a <daw-track> moved and removed by the page in one task is no undo step (#991, #994)', async () => {
+    const editor = await pageEditor();
+    const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    editor.insertBefore(c, a);
+    c.remove();
+    await flush();
+    expect(names(editor)).toEqual(['A', 'B']);
+    expect(editor._arrangement.canUndo).toBe(false);
+  });
+
+  it('a <daw-track> moved and then removed with removeTrack() in one task is one undo step (#991)', async () => {
+    const editor = await pageEditor();
+    const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    editor.insertBefore(c, a);
+    editor.removeTrack(c.trackId);
+    await flush();
+    expect(domNames(editor)).toEqual(['A', 'B']);
+    expect(names(editor)).toEqual(['A', 'B']);
+    editor._arrangement.undo();
+    expect(names(editor)).toEqual(['A', 'B', 'C']);
+  });
+
+  it('a <daw-track> moved and then moved out of the editor in one task leaves the arrangement (#991)', async () => {
+    const editor = await pageEditor();
+    const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    editor.insertBefore(c, a);
+    outside.appendChild(c); // still connected, no longer in the editor
+    await flush();
+    expect(names(editor)).toEqual(['A', 'B']);
+    outside.remove();
+  });
+
   it('undo of a reorder moves no element', async () => {
     const editor = await pageEditor();
     const [a, , c] = [...editor.querySelectorAll('daw-track')];
