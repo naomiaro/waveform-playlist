@@ -115,8 +115,9 @@ const Instructions = styled.div`
      sits above it. The line is kept whether or not the badge shows, so
      nothing moves when the loading ends. Both need the badge's width, in rem
      as the badge is (a larger default font size grows it), plus about 98 px
-     in px: the heading's text at its fixed 14 px and the padding beside the
-     badge; 106 px leaves 8 px between them. */
+     in px: the heading's text at its fixed 14 px (about 102 px), less the
+     4 px the badge reaches into the box's padding; 106 px leaves 8 px
+     between them. */
   container-type: inline-size;
 
   @container (max-width: calc(10.75rem + 106px)) {
