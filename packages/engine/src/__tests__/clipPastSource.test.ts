@@ -260,8 +260,9 @@ describe('a MIDI clip takes no audioBuffer (#1096)', () => {
   });
 });
 
-// The random edits run 200 seeds of 60 edits: a quarter of a second here, over
-// 5 s (vitest's default limit) on a busy CI runner.
+// The random edits run 40 and 200 seeds of 60 edits: a quarter of a second
+// here, and over 5 s (vitest's default limit) in one CI run, for a reason not
+// measured (#1138).
 describe('no edit makes a clip that runs past its source (#1093)', { timeout: 60_000 }, () => {
   // Random edits try to split clips too short to split, and the engine warns on
   // each (about 1,100 warnings in the two tests), which vitest writes through its
