@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import {
+  annotationIdAfterChange,
   annotationRowKey,
   createAnnotationLookup,
   formatAnnotationTime,
@@ -336,14 +337,18 @@ export class DawAnnotationListElement extends LitElement {
     this._editTrack = null;
   }
 
-  /** A row being edited keeps its id through a rename and is dropped with its annotation
-   *  (the edit ends then: its subscription goes at once, not at the next blur). */
+  /** A row being edited follows a rename of its id when the id is gone, as focus does
+   *  (core's `annotationIdAfterChange`: a swap keeps the id), and is dropped with its
+   *  annotation (the edit ends then: its subscription goes at once, not at the next blur). */
   private _followEdit(change: IdsChange): void {
     const id = this._editingId;
     if (id === null) return;
     if (change.removed.has(id)) {
       this._endEdit();
-    } else this._editingId = change.renamed.get(id) ?? id;
+      return;
+    }
+    const after = this._listOf(this._editTrack).map((a) => a.id);
+    this._editingId = annotationIdAfterChange(id, after, change.renamed) ?? id;
   }
 
   private _onSelect = (e: CustomEvent<DawAnnotationSelectDetail>): void => {

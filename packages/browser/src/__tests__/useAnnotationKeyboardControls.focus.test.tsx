@@ -423,10 +423,30 @@ describe('useAnnotationKeyboardControls: the provider memory and a swap', () => 
           ['b', 'a'],
         ])
       );
-      // The remembered annotation (the first) is now named b.
-      expect(view.getByTestId('item-b').tabIndex).toBe(0);
+      // Both ids are still listed: the memory stays on the id a (core's
+      // `annotationIdAfterChange`, both editors' rule), now the second.
+      expect(view.getByTestId('item-a').tabIndex).toBe(0);
+      expect(view.getByTestId('item-b').tabIndex).toBe(-1);
     });
   }
+
+  it('ids a and b swapped with focus and the selection on a: both stay on the id a', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<ProviderHost store={store} />);
+    act(() => hostSelect('a'));
+    act(() => view.getByTestId('item-a').focus());
+    const swapped = ANNOTATIONS.map((x) =>
+      x.id === 'a' ? { ...x, id: 'b' } : x.id === 'b' ? { ...x, id: 'a' } : x
+    );
+    act(() =>
+      emit(swapped, [
+        ['a', 'b'],
+        ['b', 'a'],
+      ])
+    );
+    expect(document.activeElement).toBe(view.getByTestId('item-a'));
+    expect(view.getByTestId('item-a').tabIndex).toBe(0);
+  });
 });
 
 // Chained renames in one change (c→d, d→e) from a store of the app's own:

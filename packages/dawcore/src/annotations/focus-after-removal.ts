@@ -5,21 +5,24 @@
  * both editors share, applied to the changes a track makes before the widget
  * is drawn again. Internal.
  */
-import { annotationFocusAfterChange } from '@waveform-playlist/core';
+import { annotationFocusAfterChange, annotationIdAfterChange } from '@waveform-playlist/core';
 import type { IdsChange } from './track-flush';
 
 /**
  * The changes since the widget was last drawn (one batch): the item focused
- * when the batch began, the order drawn then with every rename of the batch
- * applied, and the track's Tab stop memory (renamed by the track's rule). Each change
+ * when the batch began, under its id now, the order drawn then with every
+ * rename of the batch applied, and the track's Tab stop memory. The ids held
+ * (focus, the memory) follow a rename only when they are gone (core's
+ * `annotationIdAfterChange`); the order follows every rename, to find a
+ * removed item's neighbours. Each change
  * decides again from this, so a page that reads the annotations between two
  * changes (two flushes) gets the result of one change.
  */
 export interface FocusBatch {
-  /** The focused item's index in `order`. */
-  readonly focusedIndex: number;
-  /** The id the focused item had when it was drawn. */
+  /** The id focused when the batch began, as drawn. */
   readonly drawnId: string;
+  /** That id after the batch's renames, by core's rule. */
+  readonly focusedId: string;
   readonly order: readonly string[];
   readonly memory: string | null;
   /** The order drawn when the batch began, renames not applied. */
@@ -40,9 +43,8 @@ export function beginFocusBatch(
   memory: string | null,
   startMemory: string | null
 ): FocusBatch | null {
-  const focusedIndex = drawn.indexOf(focusedId);
-  if (focusedIndex < 0) return null;
-  return { focusedIndex, drawnId: focusedId, order: drawn, memory, drawn, startMemory };
+  if (!drawn.includes(focusedId)) return null;
+  return { drawnId: focusedId, focusedId, order: drawn, memory, drawn, startMemory };
 }
 
 /**
@@ -69,8 +71,8 @@ export interface FocusDecision {
 
 /**
  * One change of the batch: its renames are applied to the order, and to the
- * memory by the track's rule (`TrackSelection.settle`: only an id that has
- * left the list follows its rename), and the
+ * focused id and the memory by core's rule (`annotationIdAfterChange`: only
+ * an id that has left the list follows its rename), and the
  * annotation focused when the batch began, under its id now, decides. Removed:
  * its neighbour (core's rule) takes focus and the Tab stop memory. Still there
  * under a new id: it keeps focus. Otherwise focus is not moved and the memory
@@ -83,22 +85,20 @@ export function decideFocus(
   change: IdsChange,
   after: readonly string[]
 ): FocusDecision {
-  const rename = (id: string) => change.renamed.get(id) ?? id;
+  const held = (id: string) => annotationIdAfterChange(id, after, change.renamed) ?? id;
   const next: FocusBatch =
     change.renamed.size === 0
       ? batch
       : {
           ...batch,
-          order: batch.order.map(rename),
-          memory:
-            batch.memory === null || after.includes(batch.memory)
-              ? batch.memory
-              : rename(batch.memory),
+          focusedId: held(batch.focusedId),
+          order: batch.order.map((id) => change.renamed.get(id) ?? id),
+          memory: batch.memory === null ? null : held(batch.memory),
         };
   // The batch so far changed nothing (one change from what was drawn): no move, the memory as it began.
   if (batchChangedNothing(batch, after))
     return { batch: next, focus: null, memory: batch.startMemory };
-  const focusedNow = next.order[next.focusedIndex];
+  const focusedNow = next.focusedId;
   const moved = annotationFocusAfterChange(focusedNow, next.order, after);
   if (moved) return { batch: next, focus: moved.id, memory: moved.id };
   const renamed = focusedNow !== next.drawnId && after.includes(focusedNow);

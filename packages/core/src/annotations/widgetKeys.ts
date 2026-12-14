@@ -138,10 +138,31 @@ export interface AnnotationFocusTarget {
 const NO_RENAMES: ReadonlyMap<string, string> = new Map();
 
 /**
+ * The id that whatever holds `id` (the selection, the Tab stop memory, focus,
+ * a row being edited) holds after a change of the annotations, in both
+ * editors: its own while the annotations `after` the change still hold it,
+ * else the id the change renamed it to (`renamed`: old id to new id, as an
+ * annotation store reports it). `undefined` when it is gone and was not
+ * renamed. In a swap (`a` to `b` and `b` to `a`) the holder stays on its id;
+ * in a framework's node reuse (`a` deleted from `a, b, c` by renaming `a` to
+ * `b` and `b` to `c`) a holder of `b` stays on `b`, and one of `a` moves to
+ * `b`.
+ */
+export function annotationIdAfterChange(
+  id: string,
+  after: readonly string[],
+  renamed: ReadonlyMap<string, string>
+): string | undefined {
+  return after.includes(id) ? id : renamed.get(id);
+}
+
+/**
  * Where focus goes in an annotation widget when the annotations change while
- * focus is on `focusedId`, in both editors (maintainer): a renamed annotation
- * keeps focus under its new id (`renamed`: old id to new id, as an
- * annotation store reports it); a removed one passes it to the next
+ * focus is on `focusedId`, in both editors (maintainer): focus stays on an id
+ * that is still there, also when the change renamed it (a swap: see
+ * {@link annotationIdAfterChange}); an id that is gone keeps focus under the
+ * id it was renamed to (`renamed`: old id to new id, as an annotation store
+ * reports it); a removed one passes it to the next
  * annotation, in the order `before` the change, that is still there, else to
  * the nearest one before it that is still there. `null` when focus stays:
  * the annotation is still there, or none is left.
@@ -152,10 +173,10 @@ export function annotationFocusAfterChange(
   after: readonly string[],
   renamed: ReadonlyMap<string, string> = NO_RENAMES
 ): AnnotationFocusTarget | null {
-  const newId = renamed.get(focusedId);
-  if (newId !== undefined) return { id: newId, removed: false };
   const left = new Set(after);
   if (left.has(focusedId)) return null;
+  const newId = renamed.get(focusedId);
+  if (newId !== undefined) return { id: newId, removed: false };
   // Others renamed in the same change are found under their new ids.
   const order = before.map((id) => renamed.get(id) ?? id);
   const index = before.indexOf(focusedId);
