@@ -491,6 +491,25 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
+  it('an annotation track taken out of a wrapper moved out of the editor loses its lane, also while still on the page (#991)', async () => {
+    const editor = await makeEditor();
+    editor.innerHTML +=
+      '<div><daw-annotation-track><daw-annotation start="0" end="1">x</daw-annotation></daw-annotation-track></div>';
+    await flush();
+    await editor.updateComplete;
+    const track = editor.querySelector('daw-annotation-track') as DrawnTrack;
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    outside.appendChild(track.parentElement!);
+    outside.appendChild(track); // connected, in no record the editor gets
+    await flush();
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('.annotation-lane')).toBeNull();
+    expect(track._isDrawnByEditor).toBe(false);
+    outside.remove();
+    editor.remove();
+  });
+
   it('renders the annotation track name in the controls-column lane spacer', async () => {
     const editor = await makeEditor();
     editor.innerHTML +=
