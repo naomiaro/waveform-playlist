@@ -286,7 +286,7 @@ test.describe('Stem Tracks Example', { tag: '@react' }, () => {
 
     test('zooming changes waveform scale', async ({ page }) => {
       // The 0:10 label moves right when the view zooms in.
-      const label = page.locator('text=0:10').first();
+      const label = page.getByText('0:10', { exact: true }).first();
       const before = await label.boundingBox();
       expect(before).toBeTruthy();
 

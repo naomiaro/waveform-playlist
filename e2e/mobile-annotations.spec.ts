@@ -69,7 +69,7 @@ test.describe('Mobile Annotations Example', { tag: ['@react', '@annotations'] },
         .getByRole('listbox', { name: 'Annotations', exact: true })
         .getByRole('option');
       await expect(boxes.first()).toBeVisible();
-      expect(await boxes.count()).toBeGreaterThan(1);
+      await expect(boxes.nth(1)).toBeVisible();
     });
 
     test('annotation action buttons exist', async ({ page }) => {
