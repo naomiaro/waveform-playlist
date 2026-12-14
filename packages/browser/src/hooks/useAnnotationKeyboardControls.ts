@@ -601,8 +601,8 @@ export function useAnnotationKeyboardControls({
     /** That id after the batch's renames, by core's rule. */
     focusedId: string;
     /** Where a removed focused item finds its neighbours: while the focused
-     *  id is listed, the ids after the batch's last change (items added in
-     *  the batch included); from the change that removes it, those ids with
+     *  id is listed, the ids after the batch's last change (the drawn ids
+     *  before its first; items added in the batch included); from the change that removes it, those ids with
      *  the later renames applied. */
     order: readonly string[];
     memory: string | null;

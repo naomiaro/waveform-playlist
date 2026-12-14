@@ -23,8 +23,8 @@ export interface FocusBatch {
   /** That id after the batch's renames, by core's rule. */
   readonly focusedId: string;
   /** Where a removed focused item finds its neighbours: while the focused
-   *  id is listed, the ids after the batch's last change (items added in the
-   *  batch included); from the change that removes it, those ids with the
+   *  id is listed, the ids after the batch's last change (the drawn ids before
+   *  its first; items added in the batch included); from the change that removes it, those ids with the
    *  later renames applied. */
   readonly order: readonly string[];
   readonly memory: string | null;
@@ -80,8 +80,8 @@ export interface FocusDecision {
 }
 
 /**
- * One change of the batch: its renames are applied to the focused id and the
- * memory by core's rule (`annotationIdAfterChange`: only
+ * One change of the batch: `order` is updated (see `FocusBatch.order`), and
+ * its renames are applied to the focused id and the memory by core's rule (`annotationIdAfterChange`: only
  * an id that has left the list follows its rename), and the
  * annotation focused when the batch began, under its id now, decides. Removed:
  * its neighbour (core's rule) takes focus and the Tab stop memory. Still there
