@@ -629,11 +629,15 @@ describe('a hold on the first ready does not outlive the editor playing it (#120
 
   it('a waiting <daw-track> moved into another editor lets go of the hold, and enters there', async () => {
     const { editor, own } = await waitingPageTracks('<daw-track name="A"></daw-track>');
-    const third = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    // No adapter yet, so the track arriving there is on its way and holds it.
+    const third = await mountEditor({ adapter: null, before: (e) => stubPeakPipeline(e) });
     await tick(4);
     third.appendChild(editor.querySelector('daw-track') as HTMLElement);
     await tick(8);
     expect(own.canPlay).toBe(true);
+    expect(third.canPlay).toBe(false);
+    third.adapter = makeFakeAdapter().adapter as never;
+    await tick(8);
     expect(trackNames(third)).toEqual(['A']);
     expect(third.canPlay).toBe(true);
   });
