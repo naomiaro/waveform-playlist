@@ -305,7 +305,7 @@ export class AnnotationController implements ReactiveController {
    * between two changes makes two of them): each decides again from it
    * (`decideFocus`). A removed annotation passes focus and the Tab stop
    * memory to its neighbour (core's `annotationFocusAfterChange`); a renamed
-   * one keeps focus; otherwise nothing moves and the memory is the batch's.
+   * one whose old id is gone keeps focus (an id still listed keeps it); otherwise nothing moves and the memory is the batch's.
    * Only focus on a box of this track's lane counts.
    */
   private _onIdsChanged(track: DawAnnotationTrackElement, change: IdsChange): void {

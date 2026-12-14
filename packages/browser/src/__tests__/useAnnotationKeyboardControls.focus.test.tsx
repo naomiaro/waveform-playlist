@@ -389,6 +389,137 @@ describe('useAnnotationKeyboardControls: a batch React does not draw', () => {
   });
 });
 
+// Without a provider the hook owns the memory; a selection made and cleared
+// leaves it on that annotation.
+let ownSelect: (id: string | null) => void = () => {};
+const SelectingWidget: React.FC<{ store: AnnotationStore }> = ({ store }) => {
+  const [active, setActive] = React.useState<string | null>(null);
+  ownSelect = setActive;
+  return (
+    <>
+      <button>elsewhere</button>
+      <StoreWidget store={store} activeAnnotationId={active} />
+    </>
+  );
+};
+const tabStop = (view: ReturnType<typeof render>) =>
+  view
+    .getAllByRole('option')
+    .filter((el) => el.tabIndex === 0)
+    .map((el) => el.dataset.annotationId);
+
+describe('useAnnotationKeyboardControls: ids held through renames (#1172)', () => {
+  const ids = (...list: string[]) =>
+    list.map((id, i) => ({ id, start: i, end: i + 1, lines: [id] }));
+
+  it("the hook's own memory stays on an id still listed when ids are swapped", () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<SelectingWidget store={store} />);
+    act(() => ownSelect('a'));
+    act(() => ownSelect(null));
+    act(() => view.getByText('elsewhere').focus());
+    act(() =>
+      emit(ids('b', 'a', 'c', 'd'), [
+        ['a', 'b'],
+        ['b', 'a'],
+      ])
+    );
+    expect(tabStop(view)).toEqual(['a']);
+  });
+
+  it('a batch that removes the focused item and then swaps the memory keeps the memory on its id', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<SelectingWidget store={store} />);
+    act(() => ownSelect('a'));
+    act(() => ownSelect(null));
+    act(() => view.getByTestId('item-b').focus());
+    act(() => {
+      emit(ids('a', 'c', 'd'));
+      emit(ids('d', 'b', 'c', 'a'), [
+        ['a', 'd'],
+        ['d', 'a'],
+      ]);
+    });
+    expect(tabStop(view)).toEqual(['a']);
+  });
+
+  it('an insert by index keys and then a removal of the focused item, in one batch: focus goes to its neighbour', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-d').focus());
+    act(() => {
+      // A framework that inserts x at the front by index renames every item one along.
+      emit(ids('x', 'a', 'b', 'c', 'd'), [
+        ['a', 'x'],
+        ['b', 'a'],
+        ['c', 'b'],
+        ['d', 'c'],
+      ]);
+      emit(ids('x', 'a', 'b', 'c'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-c'));
+  });
+
+  it('the same, then an edit notification in the same batch: focus stays on the neighbour', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-d').focus());
+    act(() => {
+      emit(ids('x', 'a', 'b', 'c', 'd'), [
+        ['a', 'x'],
+        ['b', 'a'],
+        ['c', 'b'],
+        ['d', 'c'],
+      ]);
+      emit(ids('x', 'a', 'b', 'c'));
+      emit(ids('x', 'a', 'b', 'c'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-c'));
+  });
+
+  it('items added in the batch are neighbours: an insert at the front, then the focused middle item removed', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-b').focus());
+    act(() => {
+      emit(ids('x', 'a', 'b', 'c', 'd'), [
+        ['a', 'x'],
+        ['b', 'a'],
+        ['c', 'b'],
+        ['d', 'c'],
+      ]);
+      emit(ids('x', 'a', 'c', 'd'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-c'));
+  });
+
+  it('items added in the batch are neighbours: an add with no renames, then the focused item removed', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-d').focus());
+    act(() => {
+      emit(ids('a', 'b', 'c', 'y', 'd'));
+      emit(ids('a', 'b', 'c', 'y'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-y'));
+  });
+
+  it('an insert in the middle by index keys, then the focused item and its old neighbour removed: focus goes to the inserted one', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-d').focus());
+    act(() => {
+      // y inserted after b: c and d move one along.
+      emit(ids('a', 'b', 'y', 'c', 'd'), [
+        ['c', 'y'],
+        ['d', 'c'],
+      ]);
+      emit(ids('a', 'b', 'y'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-y'));
+  });
+});
+
 // Under a provider the provider owns the memory and follows the store's
 // renames; the hook must not apply a rename a second time.
 const ProviderHost: React.FC<{ store: AnnotationStore }> = ({ store }) => {
@@ -423,10 +554,30 @@ describe('useAnnotationKeyboardControls: the provider memory and a swap', () => 
           ['b', 'a'],
         ])
       );
-      // The remembered annotation (the first) is now named b.
-      expect(view.getByTestId('item-b').tabIndex).toBe(0);
+      // Both ids are still listed: the memory stays on the id a (core's
+      // `annotationIdAfterChange`, both editors' rule), now the second.
+      expect(view.getByTestId('item-a').tabIndex).toBe(0);
+      expect(view.getByTestId('item-b').tabIndex).toBe(-1);
     });
   }
+
+  it('ids a and b swapped with focus and the selection on a: both stay on the id a', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<ProviderHost store={store} />);
+    act(() => hostSelect('a'));
+    act(() => view.getByTestId('item-a').focus());
+    const swapped = ANNOTATIONS.map((x) =>
+      x.id === 'a' ? { ...x, id: 'b' } : x.id === 'b' ? { ...x, id: 'a' } : x
+    );
+    act(() =>
+      emit(swapped, [
+        ['a', 'b'],
+        ['b', 'a'],
+      ])
+    );
+    expect(document.activeElement).toBe(view.getByTestId('item-a'));
+    expect(view.getByTestId('item-a').tabIndex).toBe(0);
+  });
 });
 
 // Chained renames in one change (c→d, d→e) from a store of the app's own:
