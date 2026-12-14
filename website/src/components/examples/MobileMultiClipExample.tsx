@@ -110,15 +110,17 @@ const Instructions = styled.div`
     margin-bottom: 0;
   }
 
-  /* The badge (about 172 px wide) shares the first line with the heading.
+  /* The badge (about 10.75rem wide) shares the first line with the heading.
      In a box too narrow for both, the heading moves down a line and the badge
      sits above it. The line is kept whether or not the badge shows, so
-     nothing moves when the loading ends. */
+     nothing moves when the loading ends. In rem, as the badge is: with a
+     larger default font size the badge grows, and so do the width and the
+     line that make room for it. */
   container-type: inline-size;
 
-  @container (max-width: 320px) {
+  @container (max-width: 20rem) {
     > strong {
-      margin-top: 28px;
+      margin-top: 1.75rem;
     }
   }
 `;

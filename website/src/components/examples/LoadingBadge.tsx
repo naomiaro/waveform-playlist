@@ -87,14 +87,14 @@ export const LoadingBadge: React.FC<LoadingBadgeProps> = ({
   placement = 'editor',
   children,
 }) => {
-  const [regionMounted, setRegionMounted] = React.useState(false);
+  const [regionSettled, setRegionSettled] = React.useState(false);
   React.useEffect(() => {
-    const timer = setTimeout(() => setRegionMounted(true), REGION_SETTLE_MS);
+    const timer = setTimeout(() => setRegionSettled(true), REGION_SETTLE_MS);
     return () => clearTimeout(timer);
   }, []);
   return (
     <Region role="status" style={PLACEMENTS[placement]}>
-      {regionMounted && active ? <Badge>{children}</Badge> : null}
+      {regionSettled && active ? <Badge>{children}</Badge> : null}
     </Region>
   );
 };
