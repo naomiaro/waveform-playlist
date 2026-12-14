@@ -818,6 +818,8 @@ A take is saved as a clip named `Recording`, where it was named `Recording` and 
 
 `startRecording` now takes an options object, so TypeScript no longer accepts it as a click handler: `onClick={startRecording}` fails with `TS2322` (`Type 'MouseEvent<…>' has no properties in common with type 'StartRecordingOptions'`). Call it from an arrow function: `onClick={() => startRecording()}`. At run time a click event passed to it names nothing, as before.
 
+`UseIntegratedRecordingReturn` has the new required field `recordingClipName`: code that builds it (a test's mock of `useIntegratedRecording`) adds `recordingClipName: null`.
+
 **Find:** code that reads a take's clip name, tests that look for the old words, and `startRecording` passed as a handler:
 
 ```bash

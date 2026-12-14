@@ -547,7 +547,16 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
 
     expect(started).toBe(false);
     expect(result.current.isRecording).toBe(false);
-    expect(result.current.recordingClipName).toBeNull();
+    expect(result.current.recordingClipName).toBeNull(); // Nothing is left marked as recording: the mic and a new take are free.
+    await act(async () => {
+      await result.current.requestMicAccess();
+    });
+    expect(result.current.error).toBeNull();
+    let again: boolean | undefined;
+    await act(async () => {
+      again = await result.current.startRecording({ clipName: 'B' });
+    });
+    expect(again).toBe(true);
   });
 
   it('does not start a take when the start was waiting on the audio context across a hide', async () => {
