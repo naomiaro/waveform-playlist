@@ -70,7 +70,7 @@ function MidiPlaylist() {
   if (error) return <p>Error: {error}</p>;
   if (!loaded) return <p>Loading MIDI…</p>;
 
-  // Rendered once the tracks are in: the playlist's ready happens once per mount
+  // Rendered once the tracks are in: the playlist's first ready is the arrangement's
   return (
     <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
       {/* your UI */}

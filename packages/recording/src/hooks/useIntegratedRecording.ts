@@ -7,7 +7,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useRecordingWithTakeEnded } from './useRecording';
 import { useMicrophoneAccess } from './useMicrophoneAccess';
 import { useMicrophoneLevel } from './useMicrophoneLevel';
-import { takeNotSaved, takeRefusal } from './takeTarget';
+import { takeNotSaved } from './takeTarget';
 import type { MicrophoneDevice } from '../types';
 import {
   type AudioClip,
@@ -16,7 +16,7 @@ import {
   resolveRecordingOffsetSamples,
   withTake,
 } from '@waveform-playlist/core';
-import type { Arrangement } from '@waveform-playlist/engine';
+import { takeRefusal, type Arrangement } from '@waveform-playlist/engine';
 import {
   resumeGlobalAudioContext,
   getGlobalAudioContext,
@@ -114,7 +114,8 @@ export interface UseIntegratedRecordingReturn {
    *  pipeline actually started — callers that synchronize playback with
    *  recording (overdub) should check this before starting playback.
    *  Resolves `false` and sets `error`, recording nothing, when no track is
-   *  selected, when the arrangement holds no track of the selected id, for a
+   *  selected, before the playlist's first ready (`arrangement.canPlay`,
+   *  #1203), when the arrangement holds no track of the selected id, for a
    *  MIDI track, and for a track that holds a clip whose audio is not loaded
    *  (still loading, failed to load, or a clip that cannot be made from it). */
   startRecording: () => Promise<boolean>;

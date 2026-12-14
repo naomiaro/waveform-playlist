@@ -398,7 +398,7 @@ describe('AudioPosition registers under its own id (#685)', () => {
 
     render(
       <PlaybackRefsContext value={refs}>
-        <IsPlayingContext value={{ isPlaying: true }}>
+        <IsPlayingContext value={{ isPlaying: true, canPlay: true }}>
           <CurrentTimeContext value={{ currentTime: 0 }}>
             <DisplaySettingsContext
               value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll: false }}

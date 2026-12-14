@@ -42,10 +42,13 @@ test.describe('dawcore shortcuts and focused shadow-DOM controls', TAGS, () => {
       () => {
         const editor = document.querySelector('daw-editor') as unknown as {
           tracks?: unknown[];
+          canPlay?: boolean;
           shadowRoot: ShadowRoot | null;
         } | null;
+        // Space plays from the first ready on (#1203): canPlay.
         return (
           !!editor &&
+          editor.canPlay === true &&
           (editor.tracks?.length ?? 0) >= 4 &&
           !!editor.shadowRoot?.querySelector('daw-track-controls')
         );

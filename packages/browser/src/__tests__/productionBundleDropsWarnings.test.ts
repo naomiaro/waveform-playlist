@@ -88,6 +88,13 @@ const UI_COMPONENTS_WARNINGS = [
 ];
 const UI_COMPONENTS_ENTRIES = [join(pkgRoot, '../ui-components/src/index.tsx')];
 
+/** The dawcore package's warnings, from its own entry. */
+const DAWCORE_WARNINGS = [
+  // <daw-editor> play() before the first ready
+  'play() was called before the editor was ready',
+];
+const DAWCORE_ENTRIES = [join(pkgRoot, '../dawcore/src/index.ts')];
+
 async function build_(entryPoints: string[], production: boolean) {
   return build({
     entryPoints,
@@ -125,6 +132,8 @@ describe('development warnings (#1033)', () => {
     expect(SPECTROGRAM_WARNINGS.filter((text) => !spectrogram.includes(text))).toEqual([]);
     const uiComponents = await bundle(false, UI_COMPONENTS_ENTRIES);
     expect(UI_COMPONENTS_WARNINGS.filter((text) => !uiComponents.includes(text))).toEqual([]);
+    const dawcore = await bundle(false, DAWCORE_ENTRIES);
+    expect(DAWCORE_WARNINGS.filter((text) => !dawcore.includes(text))).toEqual([]);
   });
 
   it('do not depend on a global `process` in a development bundle', async () => {
@@ -137,6 +146,7 @@ describe('development warnings (#1033)', () => {
       [join(pkgRoot, '../engine/src/index.ts')],
       SPECTROGRAM_ENTRIES,
       UI_COMPONENTS_ENTRIES,
+      DAWCORE_ENTRIES,
     ];
     for (const entryPoints of entries) {
       expect(await bundle(false, entryPoints)).not.toMatch(/typeof process/);
@@ -169,6 +179,8 @@ describe('development warnings (#1033)', () => {
     expect(SPECTROGRAM_WARNINGS.filter((text) => spectrogram.includes(text))).toEqual([]);
     const uiComponents = await bundle(true, UI_COMPONENTS_ENTRIES);
     expect(UI_COMPONENTS_WARNINGS.filter((text) => uiComponents.includes(text))).toEqual([]);
+    const dawcore = await bundle(true, DAWCORE_ENTRIES);
+    expect(DAWCORE_WARNINGS.filter((text) => dawcore.includes(text))).toEqual([]);
   });
 
   it('print nothing, and throw nothing, where there is no `process` at all (no bundler)', () => {

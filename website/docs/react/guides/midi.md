@@ -72,7 +72,7 @@ function MidiPlayer() {
 }
 ```
 
-The provider is rendered after the tracks are in because the playlist's [ready](/docs/react/guides/loading-audio#ready) happens once per mount and waits only for audio sources: a provider mounted over the empty arrangement would be ready at once. A dropped `.mid` file later is `loadMidiTracks(file, …)` followed by `arrangement.addTrack(track, { undoable: true })` for each track, inside `beginTransaction()` / `commitTransaction()`: the user's drop is one undo step (an add without `{ undoable: true }` is none).
+The provider is rendered after the tracks are in because the playlist's [ready](/docs/react/guides/loading-audio#ready) is the arrangement's first and waits only for audio sources: a provider mounted over the empty arrangement would be ready at once (or hold it with `arrangement.holdFirstReady()` while the file loads). A dropped `.mid` file later is `loadMidiTracks(file, …)` followed by `arrangement.addTrack(track, { undoable: true })` for each track, inside `beginTransaction()` / `commitTransaction()`: the user's drop is one undo step (an add without `{ undoable: true }` is none).
 
 `loadMidiTracks` takes no sample rate: a clip's times are seconds, which mean the same on every `AudioContext`.
 

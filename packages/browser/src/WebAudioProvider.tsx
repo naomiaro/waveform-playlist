@@ -206,8 +206,11 @@ export interface WebAudioProviderProps {
    */
   annotationList?: AnnotationListProp;
   /**
-   * Called once per mount, the first time an engine is attached and no source
-   * of the arrangement is still pending. Read when it is called: a new
+   * Called once per mount for each arrangement the provider plays, when an
+   * engine is attached to it and it can play (its first ready,
+   * `arrangement.canPlay`, #1203): again after a change of the `arrangement`
+   * prop to one this mount has not announced, and on a mount on an
+   * arrangement that was ready already. Read when it is called: a new
    * function identity builds nothing.
    */
   onReady?: () => void;
@@ -248,7 +251,10 @@ export interface WebAudioProviderProps {
 export const WebAudioProvider: React.FC<WebAudioProviderProps> = (props) => {
   // A new arrangement object is a new playlist: everything below mounts again.
   const key = useArrangementKey(props.arrangement);
-  return <ProviderOnArrangement key={key} {...props} />;
+  // The arrangements this mount has announced ready (#1203): kept above the
+  // key, so a change back to one of them announces nothing, as <daw-editor>.
+  const [announced] = useState(() => new WeakSet<Arrangement>());
+  return <ProviderOnArrangement key={key} {...props} announced={announced} />;
 };
 
 // Resting (non-playing) cursor positions display the raw time unchanged.
@@ -267,7 +273,12 @@ interface EngineFollowers {
   follow: (engine: EditorEngine) => void;
 }
 
-const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
+interface ProviderOnArrangementProps extends WebAudioProviderProps {
+  /** The arrangements announced ready by this provider's mount. */
+  announced: WeakSet<Arrangement>;
+}
+
+const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const {
     arrangement,
     mono = false,
@@ -511,9 +522,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });
   const { tracks, duration } = view;
-  const { isReady, refusePlayBeforeFirstReady } = useReadyOnce({
+  const { isReady, canPlay, refusePlayBeforeFirstReady } = useReadyOnce({
     isEngineAttached,
     arrangement,
+    announced: props.announced,
     onReadyRef,
     onErrorRef,
     trackCount: tracks.length,
@@ -1376,9 +1388,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = (props) => {
   // change when it does: a component that reads `sampleRate` must not render
   // on every step of a volume slider.
 
-  // Changes on play, pause and stop only. Not on a seek: the resting cursor
-  // position has its own context (#740).
-  const isPlayingValue: IsPlayingContextValue = useMemo(() => ({ isPlaying }), [isPlaying]);
+  // Changes on play, pause and stop, and at the first ready (`canPlay`). Not
+  // on a seek: the resting cursor position has its own context (#740).
+  const isPlayingValue: IsPlayingContextValue = useMemo(
+    () => ({ isPlaying, canPlay }),
+    [isPlaying, canPlay]
+  );
   const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
     () => ({ phase: playbackPhase }),
     [playbackPhase]

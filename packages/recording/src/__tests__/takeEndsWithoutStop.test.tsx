@@ -3,7 +3,7 @@
 // state says what happened to the worklet and the stream.
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createArrangement } from '@waveform-playlist/engine';
+import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
@@ -30,7 +30,7 @@ const { playoutModule } = await import('./helpers/recordingEnv');
 const audioTrack = (id: string): ArrangementTrack =>
   ({ id, name: id, kind: 'audio', clips: [] }) as unknown as ArrangementTrack;
 const arrangementOf = (...ids: string[]): Arrangement =>
-  createArrangement({ tracks: ids.map(audioTrack) });
+  attachedArrangement({ tracks: ids.map(audioTrack) });
 const clipsOf = (arrangement: Arrangement, id: string) =>
   arrangement.getTracks().find((t) => t.id === id)!.clips as AudioClip[];
 

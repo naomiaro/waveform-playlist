@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 //
-// "Ready" for a provider on an arrangement (#812, QE): `onReady` and the
-// `webaudio-provider:ready` event fire ONCE per mount, the first time an engine
-// is attached and no source is pending; `isReady` then means "an engine is
-// attached", and goes false and true again around each later engine.
+// "Ready" for a provider on an arrangement (#812, QE, #1203): `onReady` and the
+// `webaudio-provider:ready` event fire once per mount for each arrangement
+// played, when an engine is attached to it and it can play (its first ready);
+// `isReady` then means "an engine is attached", and goes false and true again
+// around each later engine.
 import './jsdom-polyfills'; // must be first
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -16,8 +17,12 @@ vi.mock('../workers/peaksWorker', () => ({
 }));
 
 import { render, act, cleanup } from '@testing-library/react';
-import React, { StrictMode, useLayoutEffect, useRef } from 'react';
-import { createArrangement, type PlayoutAdapter } from '@waveform-playlist/engine';
+import React, { StrictMode, useLayoutEffect, useRef, useState } from 'react';
+import {
+  createArrangement,
+  type Arrangement,
+  type PlayoutAdapter,
+} from '@waveform-playlist/engine';
 import { useReadyOnce } from '../providerInternals/useReadyOnce';
 import { useArrangementView } from '../providerInternals/useArrangementView';
 import {
@@ -57,9 +62,11 @@ const Probe: React.FC<ReadyProps> = (props) => {
     baseScale: 256,
     placeholderSampleRate: lifetime.isSampleRateKnown ? lifetime.sampleRate : null,
   });
+  const [announced] = useState(() => new WeakSet<Arrangement>());
   isReady = useReadyOnce({
     isEngineAttached: lifetime.isEngineAttached,
     arrangement: props.arrangement,
+    announced,
     onReadyRef,
     onErrorRef,
     trackCount: view.tracks.length,
@@ -321,6 +328,38 @@ describe('useReadyOnce', () => {
     );
     await act(flush);
     expect(isReady).toBe(true);
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(events).toHaveLength(1);
+  });
+
+  /** An arrangement whose first ready happened under another mount, now unmounted. */
+  async function readyElsewhere() {
+    const arrangement = createArrangement({ tracks: [track('B', [clip('b1', 0)])] });
+    const view = render(
+      <Probe arrangement={arrangement} createAdapter={adapterFactory().createAdapter} />
+    );
+    await act(flush);
+    expect(arrangement.canPlay).toBe(true);
+    view.unmount();
+    events = [];
+    return arrangement;
+  }
+
+  it('a mount on an arrangement that was ready announces it once its own engine is attached (#1203)', async () => {
+    const arrangement = await readyElsewhere();
+    const factory = adapterFactory();
+    const held = factory.holdNext();
+    const onReady = vi.fn();
+    render(
+      <Probe arrangement={arrangement} createAdapter={factory.createAdapter} onReady={onReady} />
+    );
+    await act(flush);
+    expect(isReady).toBe(false);
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => {
+      held.open();
+      await flush();
+    });
     expect(onReady).toHaveBeenCalledTimes(1);
     expect(events).toHaveLength(1);
   });

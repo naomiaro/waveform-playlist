@@ -1,4 +1,4 @@
-import { html } from 'lit';
+import { html, nothing } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
 import { TransportStateController } from '../controllers/transport-state-controller';
@@ -8,8 +8,10 @@ import { TransportStateController } from '../controllers/transport-state-control
  * the `play` slot ("Play") while stopped or paused, the `pause` slot
  * ("Pause") while playing; no `aria-pressed`. During a recording it pauses
  * and resumes the take (`togglePauseRecording`), and a paused take shows
- * "Play". It is never unavailable, so focus stays on it and Space or Enter on
- * it toggles playback.
+ * "Play". While a press would not play (the target's `canPlay` is false: a
+ * `<daw-editor>` before its first ready, #1203) it is unavailable: the inner
+ * button gets `aria-disabled="true"`, keeps focus, ignores a press, and the
+ * click stops at it. A target without `canPlay` counts as able to play.
  *
  * ```html
  * <daw-play-pause-button>
@@ -28,9 +30,20 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
     return recording ? !recordingPaused : phase === 'playing';
   }
 
+  protected override get _unavailable(): boolean {
+    // A take (paused or not) is paused and resumed whatever the playlist's
+    // ready: only a press that would play waits for `canPlay`.
+    const { recording, canPlay } = this._transport.state;
+    return super._unavailable || (!recording && !this._pausing && !canPlay);
+  }
+
   render() {
     return html`
-      <button part="button" @click=${this._onClick}>
+      <button
+        part="button"
+        aria-disabled=${this._unavailable ? 'true' : nothing}
+        @click=${this._onClick}
+      >
         ${this._pausing
           ? html`<slot name="pause">Pause</slot>`
           : html`<slot name="play">Play</slot>`}
@@ -38,7 +51,15 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
     `;
   }
 
-  private _onClick() {
+  private _onClick(event: Event) {
+    // Follow a swapped target, and an editor given another arrangement, before
+    // deciding (a key press brings no pointerenter).
+    this._transport.sync();
+    this._transport.refreshCanPlay();
+    if (this._unavailable) {
+      event.stopPropagation();
+      return;
+    }
     const target = this.target;
     if (!target) {
       console.warn(

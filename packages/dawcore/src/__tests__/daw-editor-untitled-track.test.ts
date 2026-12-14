@@ -448,10 +448,11 @@ describe('a developer message names a nameless track "Untitled"', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const editor = (await mountEditor()) as any;
     const trackId = await editor.addTrack({ kind: 'midi' });
+    await vi.waitFor(() => expect(editor.canPlay).toBe(true));
     const errors: any[] = [];
     editor.addEventListener('daw-recording-error', (e: CustomEvent) => errors.push(e.detail));
     await editor.startRecording({} as MediaStream, { trackId });
     expect(errors).toHaveLength(1);
-    expect(errors[0].error.message).toMatch(/Cannot record onto MIDI track "Untitled"/);
+    expect(errors[0].error.message).toMatch(/Cannot start recording: "Untitled" is a MIDI track/);
   });
 });

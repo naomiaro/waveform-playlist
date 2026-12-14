@@ -176,7 +176,7 @@ There is no `onTracksChange`: a clip move, trim or split, a reorder, an undo and
 
 **Type:** `() => void`
 
-Called once per mount of the provider: the first time an engine is attached and no source of the arrangement is still pending. A source whose load failed counts as settled. An empty arrangement is ready as soon as its engine is attached. It is not called again after a later engine build, a StrictMode remount or an `<Activity>` hide and reveal. At the same moment the provider dispatches the window event `webaudio-provider:ready` and `useTimeline().isReady` turns true (see [Loading Audio](/docs/react/guides/loading-audio#ready)).
+Called once per mount of the provider for each arrangement it plays, when an engine is attached to it and it can play: the arrangement's first ready (`arrangement.canPlay`), when no source is still pending and no `arrangement.holdFirstReady()` hold is open. A source whose load failed counts as settled. An empty arrangement is ready as soon as its engine is attached. It is called again after a change of the `arrangement` prop to one this mount has not announced, and on a mount on an arrangement that was ready already (when that mount's engine is attached); not after a later engine build, a StrictMode remount or an `<Activity>` hide and reveal. At the same moment the provider dispatches the window event `webaudio-provider:ready` and `useTimeline().isReady` turns true (see [Loading Audio](/docs/react/guides/loading-audio#ready)).
 
 `play()` does nothing before that moment. `play()` called from `onReady` itself works.
 
@@ -274,6 +274,8 @@ The hooks marked "either provider" below are the same hooks `MediaElementProvide
 ```typescript
 interface IsPlayingContextValue {
   isPlaying: boolean;
+  /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */
+  canPlay: boolean;
 }
 ```
 
@@ -643,7 +645,7 @@ interface WebAudioProviderProps {
   annotationList?: AnnotationListProp; // { editable?, linkEndpoints?, isContinuousPlay?, shortcuts? }
 
   // Callbacks (read when called: a new identity builds nothing)
-  /** Once per mount: the first time an engine is attached and no source is pending. */
+  /** Once per mount for each arrangement played: an engine attached to it, and it can play. */
   onReady?: () => void;
   /** The engine or its adapter could not be built, or onReady threw. Not for a source that
    *  fails to load (see useArrangementSources). The provider already logs the error. */

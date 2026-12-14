@@ -373,6 +373,7 @@ editor.sampleRate: number            // Read-only: the adapter context's rate (w
 editor.arrangement: Arrangement      // The arrangement played. Set one to play it in place of the one the children declare; null goes back (see Element Lifecycle)
 editor.tracks: TrackWithId[]         // {trackId, name, …} for every track incl. element-less (dropped/programmatic); the trackId keys the per-track APIs (addTrackEffect, removeTrack, updateTrack, …)
 editor.isPlaying: boolean            // Playback state
+editor.canPlay: boolean              // Read-only: the arrangement's canPlay; play() and startRecording() wait for it (#1203)
 editor.isPaused: boolean             // Read-only: a play was paused and not stopped since (#726)
 editor.isRecording: boolean          // Recording state (any track recording)
 editor.recordingStream: MediaStream | null  // The mic stream (from getUserMedia) that startRecording() and <daw-record-button> use when none is passed
@@ -476,7 +477,8 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 **Events:**
 
 ```typescript
-'daw-ready'; // All tracks loaded — not implemented on <daw-editor> yet (#468; <daw-player> fires it); each track fires daw-track-ready
+'daw-ready'; // The first ready of the arrangement played (an engine built, no source pending, no track on its way), sent once by each editor for each arrangement it plays, when an engine is built on it and it can play (#1203); each track fires daw-track-ready
+'daw-arrangement-change'; // editor.arrangement swapped (#1203): canPlay is the new arrangement's, false while it loads, until its daw-ready
 'daw-play'; // Playback started
 'daw-pause'; // Playback paused
 'daw-stop'; // Playback stopped
@@ -2234,7 +2236,7 @@ Note: `<daw-undo-button>` and `<daw-redo-button>` (also #466) are to handle this
 
 All frameworks just need `import '@dawcore/components'` to register the custom elements. No wrapper packages needed.
 
-The samples show the design: on `<daw-editor>`, `daw-ready` and `daw-tracks-change` are not implemented yet (#468), nor is the `record-armed` attribute of `<daw-track>` (#469).
+The samples show the design: on `<daw-editor>`, `daw-tracks-change` is not implemented yet (#468), nor is the `record-armed` attribute of `<daw-track>` (#469).
 
 ### Vanilla JS
 
@@ -2435,7 +2437,7 @@ Create `@dawcore/components` package with core elements:
 - [x] CSS custom properties theme system
 - [x] Playback: play/pause/stop/seek via element methods
 - [x] Recording core: start/stop/pause/resume via editor methods, worklet capture, live waveform preview (arming surface — epic #453)
-- [x] Custom events for state changes (recording/track/clip/effect events; `daw-timeupdate` — #459; not yet: `daw-ready` and `daw-tracks-change` on the editor — #468, `daw-record-arm` — #469)
+- [x] Custom events for state changes (recording/track/clip/effect events; `daw-timeupdate` — #459; `daw-ready` on the editor — #1203; not yet: `daw-tracks-change` on the editor — #468, `daw-record-arm` — #469)
 - [ ] Accessibility — ARIA roles/labels, keyboard track navigation, live region, focus indicators → **epic #456**
 - [x] `<daw-player>` — lightweight single-track HTMLMediaElement player → core done (#473); follow-ups: effects (#475), `<daw-playback-rate>` (#476), transport-compat tests (#474), annotations (#477)
 - [ ] `<daw-playback-rate>` — playback speed transport element → #476

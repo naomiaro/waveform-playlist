@@ -585,6 +585,7 @@ interface ArrangementSourcesValue {
   pendingCount: number;
   failedCount: number;
   isLoading: boolean; // true while a source is pending
+  canPlay: boolean; // false until the first ready, then true for good (#1203)
 }
 
 interface ArrangementSourceState {
@@ -593,7 +594,7 @@ interface ArrangementSourceState {
 }
 ```
 
-It is the same object until a source is added or dropped, a status changes, or a failed source gets another error. A new value is published after the subscribers of `arrangement.subscribe()` have been told about the change it belongs to, so a listener of `sources` that sees `loaded` finds the loaded clip in `getTracks()`. The other way round, a listener of `arrangement.subscribe()` that finds the loaded clip still reads its source as `pending` in `sources`. The order of the entries of `sources` means nothing.
+It is the same object until a source is added or dropped, a status changes, a failed source gets another error, or `canPlay` turns true. A new value is published after the subscribers of `arrangement.subscribe()` have been told about the change it belongs to, so a listener of `sources` that sees `loaded` finds the loaded clip in `getTracks()`. The other way round, a listener of `arrangement.subscribe()` that finds the loaded clip still reads its source as `pending` in `sources`. The order of the entries of `sources` means nothing.
 
 A source is `failed` in two cases:
 
@@ -606,6 +607,23 @@ A source is `failed` in two cases:
 For the second case, replace or remove the clip with `updateTrack()`: the failure is cleared at once. Only clips in the current tracks count, so an undo step that still holds the clip does not keep the failure, and an undo that brings the clip back brings the failure back.
 
 `retry(src)` does nothing for a source that is pending or loaded, and for one no clip names.
+
+#### The first ready: `canPlay` and `holdFirstReady()`
+
+`arrangement.canPlay` (also `canPlay` in the `sources` value) is `false` until the first time an engine is attached, no source is pending and no hold is open, and `true` from then on, never `false` again (#1203). It is checked in a microtask after each change, so tracks added in the same task as the attach count. A source that only an undo or redo state names counts as pending. Both editors read it: React's `useIsPlaying().canPlay` and `<daw-editor>`'s `canPlay` and `daw-ready`; Play does nothing before it, and a recorded take does not start before it.
+
+`arrangement.holdFirstReady()` returns a function that releases the hold: an app that creates the arrangement and then fetches its tracks keeps the first ready back with it. Holds add up, a second call of the same function does nothing, and after the first ready a hold does nothing.
+
+```typescript
+const release = arrangement.holdFirstReady();
+try {
+  arrangement.setTracks(await fetchProject());
+} finally {
+  release();
+}
+```
+
+`takeRefusal(arrangement, trackId)` says why a recorded take cannot start on a track, or returns `null`: before the first ready, a track the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded. Both editors refuse a start with it.
 
 #### How a source is loaded
 
@@ -1191,6 +1209,7 @@ interface ArrangementSourcesValue {
   pendingCount: number;
   failedCount: number;
   isLoading: boolean;
+  canPlay: boolean; // false until the first ready, then true for good (#1203)
 }
 
 interface AddTrackOptions {
@@ -1347,6 +1366,8 @@ interface Arrangement {
   // loading
   readonly sources: ValueSource<ArrangementSourcesValue>;
   retry(src: ClipSource): void;
+  readonly canPlay: boolean; // the first ready has happened (#1203)
+  holdFirstReady(): () => void; // keep the first ready back; call the result to let it go
 }
 ```
 

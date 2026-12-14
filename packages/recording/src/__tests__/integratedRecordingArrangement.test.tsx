@@ -5,7 +5,8 @@
 // audio is not loaded (a punch-in can only carve loaded clips).
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { attachDecodeContext, createArrangement } from '@waveform-playlist/engine';
+import { attachDecodeContext } from '@waveform-playlist/engine';
+import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
 import { clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
@@ -54,7 +55,7 @@ function loadedClip(id: string, startSample: number, durationSamples: number): A
 const DECODE_CONTEXT = { sampleRate: RATE } as unknown as BaseAudioContext;
 
 function arrangementOf(tracks: ArrangementTrack[], loadSource?: LoadSource): Arrangement {
-  const arrangement = createArrangement({
+  const arrangement = attachedArrangement({
     tracks,
     loadSource: loadSource ?? (() => new Promise<AudioBuffer>(() => {})),
   });
@@ -279,7 +280,17 @@ describe('startRecording refuses before anything is recorded (#812)', () => {
   }
 
   it('refuses over a pending clip, a failed load and an unusable clip, each with its own message', async () => {
-    const pending = arrangementOf([track('track-1', [{ id: 'p', src: '/pending.wav' }], 'Vocals')]);
+    // The first load pending: the playlist is not ready yet (#1203).
+    const first = arrangementOf([track('track-1', [{ id: 'p', src: '/pending.wav' }], 'Vocals')]);
+    expect(await refusal(first)).toBe(
+      'Cannot start recording: the playlist is not ready yet. Start the take once it is ' +
+        '(`canPlay`: `useIsPlaying().canPlay`, or `daw-ready` on `<daw-editor>`).'
+    );
+
+    // A clip added after the first ready, still loading.
+    const pending = arrangementOf([track('track-1', [], 'Vocals')]);
+    await waitFor(() => expect(pending.canPlay).toBe(true));
+    pending.addClip('track-1', { id: 'p', src: '/pending.wav' } as never);
     expect(await refusal(pending)).toBe(
       'Cannot start recording: "Vocals" holds a clip whose audio is still loading ("p"). ' +
         'Start the take once it has loaded.'

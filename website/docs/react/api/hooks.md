@@ -99,7 +99,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 
 | Hook                                              | Returns                                                                                                                     | The component re-renders on                                                                                                                                                             |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`useIsPlaying()`](#useisplaying)                 | `isPlaying`                                                                                                                 | play, pause, stop                                                                                                                                                                       |
+| [`useIsPlaying()`](#useisplaying)                 | `isPlaying`, `canPlay`                                                                                                      | play, pause, stop, the first ready                                                                                                                                                      |
 | [`useCurrentTime()`](#usecurrenttime)             | `currentTime`                                                                                                               | a seek, a pause, a stop, a selection whose start moves                                                                                                                                  |
 | [`useSelection()`](#useselection)                 | `selectionStart`, `selectionEnd`                                                                                            | every pointer move of a selection drag                                                                                                                                                  |
 | [`useActiveAnnotation()`](#useactiveannotation)   | `activeAnnotationId`, `playingAnnotationId`                                                                                 | every annotation boundary during playback; a change of the selected annotation                                                                                                          |
@@ -357,13 +357,15 @@ interface UndoRedoContextValue {
 
 ### useIsPlaying
 
-Whether playback is running. The value changes on play, pause and stop.
+Whether playback is running, and whether a press of Play would play (`canPlay`). The value changes on play, pause and stop, and once at the first ready.
 
 ```typescript
 function useIsPlaying(): IsPlayingContextValue;
 
 interface IsPlayingContextValue {
   isPlaying: boolean;
+  /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */
+  canPlay: boolean;
 }
 ```
 
@@ -613,6 +615,7 @@ interface ArrangementSourcesValue {
   pendingCount: number;
   failedCount: number;
   isLoading: boolean; // true while a source is pending
+  canPlay: boolean; // false until the first ready, then true for good (#1203)
 }
 
 interface ArrangementSourceState {
@@ -621,7 +624,7 @@ interface ArrangementSourceState {
 }
 ```
 
-Where each source the arrangement's clips name is. It is the same object until a status changes or a source is added or dropped. The argument is required. A failed source is reported here and nowhere else: it does not call the provider's `onError`. `arrangement.retry(src)` starts a failed source again.
+Where each source the arrangement's clips name is. It is the same object until a status changes, a source is added or dropped, or `canPlay` turns true (the first ready). The argument is required. A failed source is reported here and nowhere else: it does not call the provider's `onError`. `arrangement.retry(src)` starts a failed source again.
 
 ```tsx
 import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';
@@ -1388,7 +1391,7 @@ function useIntegratedRecording(
 
 The hook keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. At the end it adds the take to the track it was started on with one `arrangement.updateTrack()`, so a take, together with the clips it trims, removes or splits (punch-in), is one undo step.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio). Each message starts with `Cannot start recording: ` and names the track, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` At the end of a take, a track that is gone (`Recording completed but track "t1" no longer exists. The recorded audio could not be saved.`) or one the arrangement refuses the take on (`Recording completed but the take could not be saved on track "t1": …`, with the arrangement's error as `cause`) sets `error` and keeps nothing.
+`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, before the playlist's first ready (`arrangement.canPlay`, `useIsPlaying().canPlay`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio). Each message starts with `Cannot start recording: ` and names the track, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` At the end of a take, a track that is gone (`Recording completed but track "t1" no longer exists. The recorded audio could not be saved.`) or one the arrangement refuses the take on (`Recording completed but the take could not be saved on track "t1": …`, with the arrangement's error as `cause`) sets `error` and keeps nothing.
 
 #### Options
 
