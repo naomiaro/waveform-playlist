@@ -2053,7 +2053,8 @@ function useAnnotationKeyboardControls(options: {
   onKeyDown: (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => void;
   /** For the same element: tells the hook it is the widget, so that when the focused annotation
    *  is removed focus moves to the next one (else the previous), the Tab stop while nothing is selected, and
-   *  a renamed one keeps focus. Without it focus is not moved. One identity. */
+   *  a renamed one keeps focus under its new id (an id still listed, as in a swap, keeps it).
+   *  Without it focus is not moved. One identity. */
   onFocus: (event: React.FocusEvent<HTMLElement>) => void;
   /** The Tab stop: the selected annotation, else the one selected last (while it is in the
    *  list), else the first; null without annotations. */
@@ -3330,7 +3331,7 @@ function annotationBoxName(label: string, start: number, end: number): string;
 // fields and buttons), Escape inside an entered row → 'leave'. Any modifier held: null.
 function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'leave' | null;
 // The id a holder of `id` has after a change, in both editors (the selection, the Tab stop memory,
-// focus, a row being edited): its own while `after` holds it, a swap included, else the id
+// focus, <daw-annotation-list>'s row being edited): its own while `after` holds it, a swap included, else the id
 // `renamed` gave it; undefined when it is gone and was not renamed.
 function annotationIdAfterChange(
   id: string,

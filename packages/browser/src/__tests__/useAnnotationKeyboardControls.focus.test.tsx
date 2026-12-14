@@ -389,6 +389,78 @@ describe('useAnnotationKeyboardControls: a batch React does not draw', () => {
   });
 });
 
+// Without a provider the hook owns the memory; a selection made and cleared
+// leaves it on that annotation.
+let ownSelect: (id: string | null) => void = () => {};
+const SelectingWidget: React.FC<{ store: AnnotationStore }> = ({ store }) => {
+  const [active, setActive] = React.useState<string | null>(null);
+  ownSelect = setActive;
+  return (
+    <>
+      <button>elsewhere</button>
+      <StoreWidget store={store} activeAnnotationId={active} />
+    </>
+  );
+};
+const tabStop = (view: ReturnType<typeof render>) =>
+  view
+    .getAllByRole('option')
+    .filter((el) => el.tabIndex === 0)
+    .map((el) => el.dataset.annotationId);
+
+describe('useAnnotationKeyboardControls: ids held through renames (#1172)', () => {
+  const ids = (...list: string[]) =>
+    list.map((id, i) => ({ id, start: i, end: i + 1, lines: [id] }));
+
+  it("the hook's own memory stays on an id still listed when ids are swapped", () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<SelectingWidget store={store} />);
+    act(() => ownSelect('a'));
+    act(() => ownSelect(null));
+    act(() => view.getByText('elsewhere').focus());
+    act(() =>
+      emit(ids('b', 'a', 'c', 'd'), [
+        ['a', 'b'],
+        ['b', 'a'],
+      ])
+    );
+    expect(tabStop(view)).toEqual(['a']);
+  });
+
+  it('a batch that removes the focused item and then swaps the memory keeps the memory on its id', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<SelectingWidget store={store} />);
+    act(() => ownSelect('a'));
+    act(() => ownSelect(null));
+    act(() => view.getByTestId('item-b').focus());
+    act(() => {
+      emit(ids('a', 'c', 'd'));
+      emit(ids('d', 'b', 'c', 'a'), [
+        ['a', 'd'],
+        ['d', 'a'],
+      ]);
+    });
+    expect(tabStop(view)).toEqual(['a']);
+  });
+
+  it('an insert by index keys and then a removal of the focused item, in one batch: focus goes to its neighbour', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-d').focus());
+    act(() => {
+      // A framework that inserts x at the front by index renames every item one along.
+      emit(ids('x', 'a', 'b', 'c', 'd'), [
+        ['a', 'x'],
+        ['b', 'a'],
+        ['c', 'b'],
+        ['d', 'c'],
+      ]);
+      emit(ids('x', 'a', 'b', 'c'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-c'));
+  });
+});
+
 // Under a provider the provider owns the memory and follows the store's
 // renames; the hook must not apply a rename a second time.
 const ProviderHost: React.FC<{ store: AnnotationStore }> = ({ store }) => {

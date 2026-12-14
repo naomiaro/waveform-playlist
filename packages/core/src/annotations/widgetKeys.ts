@@ -139,7 +139,7 @@ const NO_RENAMES: ReadonlyMap<string, string> = new Map();
 
 /**
  * The id that whatever holds `id` (the selection, the Tab stop memory, focus,
- * a row being edited) holds after a change of the annotations, in both
+ * `<daw-annotation-list>`'s row being edited) holds after a change of the annotations, in both
  * editors: its own while the annotations `after` the change still hold it,
  * else the id the change renamed it to (`renamed`: old id to new id, as an
  * annotation store reports it). `undefined` when it is gone and was not

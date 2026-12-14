@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { beginFocusBatch, decideFocus } from '../annotations/focus-after-removal';
+import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
 
 const swap = {
   renamed: new Map([
@@ -28,18 +28,35 @@ describe('decideFocus: ids held follow core rule (annotationIdAfterChange)', () 
     expect(decided.memory).toBe('x');
   });
 
-  it('node reuse that deletes a: focus on b stays on b, focus on a moves to b', () => {
+  it('node reuse that deletes a (renames only, as a track reports it): focus on b stays on b, focus on a moves to b', () => {
     const reuse = {
       renamed: new Map([
         ['a', 'b'],
         ['b', 'c'],
       ]),
-      removed: new Set(['c']),
+      removed: new Set<string>(),
     };
     const onB = beginFocusBatch(['a', 'b', 'c'], 'b', null, null);
     const onA = beginFocusBatch(['a', 'b', 'c'], 'a', null, null);
     if (!onB || !onA) throw new Error('no batch');
     expect(decideFocus(onB, reuse, ['b', 'c']).focus).toBeNull();
     expect(decideFocus(onA, reuse, ['b', 'c']).focus).toBe('b');
+  });
+
+  it('an insert by index keys and then a removal of the focused item: focus goes to its neighbour', () => {
+    const batch = beginFocusBatch(['a', 'b'], 'b', null, null);
+    if (!batch) throw new Error('no batch');
+    const insert = {
+      renamed: new Map([
+        ['a', 'x'],
+        ['b', 'a'],
+      ]),
+      removed: new Set<string>(),
+    };
+    const first = decideFocus(batch, insert, ['x', 'a', 'b']);
+    expect(first.focus).toBeNull();
+    const second = decideFocus(first.batch, NO_ID_CHANGE, ['x', 'a']);
+    expect(second.focus).toBe('a');
+    expect(second.memory).toBe('a');
   });
 });

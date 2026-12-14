@@ -27,6 +27,9 @@ export interface FocusBatch {
   readonly memory: string | null;
   /** The order drawn when the batch began, renames not applied. */
   readonly drawn: readonly string[];
+  /** The ids after the batch's last change: where a held focused id that
+   *  `order` lost (another id renamed onto its place) finds its neighbours. */
+  readonly lastAfter: readonly string[];
   /** The Tab stop memory before the batch's first change. */
   readonly startMemory: string | null;
 }
@@ -44,7 +47,15 @@ export function beginFocusBatch(
   startMemory: string | null
 ): FocusBatch | null {
   if (!drawn.includes(focusedId)) return null;
-  return { drawnId: focusedId, focusedId, order: drawn, memory, drawn, startMemory };
+  return {
+    drawnId: focusedId,
+    focusedId,
+    order: drawn,
+    memory,
+    drawn,
+    startMemory,
+    lastAfter: drawn,
+  };
 }
 
 /**
@@ -86,7 +97,7 @@ export function decideFocus(
   after: readonly string[]
 ): FocusDecision {
   const held = (id: string) => annotationIdAfterChange(id, after, change.renamed) ?? id;
-  const next: FocusBatch =
+  const renamedBatch: FocusBatch =
     change.renamed.size === 0
       ? batch
       : {
@@ -95,11 +106,15 @@ export function decideFocus(
           order: batch.order.map((id) => change.renamed.get(id) ?? id),
           memory: batch.memory === null ? null : held(batch.memory),
         };
+  const next: FocusBatch = { ...renamedBatch, lastAfter: after };
   // The batch so far changed nothing (one change from what was drawn): no move, the memory as it began.
   if (batchChangedNothing(batch, after))
     return { batch: next, focus: null, memory: batch.startMemory };
   const focusedNow = next.focusedId;
-  const moved = annotationFocusAfterChange(focusedNow, next.order, after);
+  // A held id another id was renamed onto in `order` (an insert by index
+  // keys) finds its neighbours in the ids after the change before this one.
+  const before = next.order.includes(focusedNow) ? next.order : batch.lastAfter;
+  const moved = annotationFocusAfterChange(focusedNow, before, after);
   if (moved) return { batch: next, focus: moved.id, memory: moved.id };
   const renamed = focusedNow !== next.drawnId && after.includes(focusedNow);
   return { batch: next, focus: renamed ? focusedNow : null, memory: next.memory };

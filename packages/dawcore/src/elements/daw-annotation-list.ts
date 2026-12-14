@@ -275,7 +275,7 @@ export class DawAnnotationListElement extends LitElement {
    * row focused and the order drawn, and each decides again from it
    * (`decideFocus`): a removed annotation passes focus and the Tab stop
    * memory to its neighbour (core's `annotationFocusAfterChange`), a renamed
-   * one keeps focus, otherwise nothing moves and the memory is the batch's.
+   * one whose old id is gone keeps focus (an id still listed keeps it), otherwise nothing moves and the memory is the batch's.
    */
   private _moveFocusAfter(change: IdsChange): void {
     const track = this._watchedTrack;

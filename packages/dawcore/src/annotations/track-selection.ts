@@ -1,4 +1,4 @@
-/** A track's selection, a holder of an id: it follows a rename and clears when its id goes. Internal. */
+/** A track's selection, a holder of an id: it follows a rename whose old id is gone and clears when its id goes. Internal. */
 import { annotationIdAfterChange } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { dispatchSelect } from './track-events';
