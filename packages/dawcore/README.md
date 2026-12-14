@@ -1427,6 +1427,18 @@ const track = editor.tracks.find((t) => t.trackId === trackId);
 editor.updateClip(trackId, track.clips[0].clipId, { start: 5 });
 ```
 
+### A `<daw-track>` inside a shadow root in the editor is ignored
+
+A `<daw-track>` declares a track only in the light DOM of `<daw-editor>` (a direct child, or inside a page element in the editor). One inside a shadow root of an element in the editor is ignored, with a warning (`[dawcore] daw-editor: a <daw-track> inside a shadow root is ignored; …`). Before, such a track entered the arrangement, but removing its element did not take the track out, and the editor dropped it when the editor itself was removed from the page and put back.
+
+**Find:** pages or components that render `<daw-track>` in a shadow root inside `<daw-editor>`:
+
+```bash
+grep -rlE "attachShadow|shadowRoot" --include='*.ts' --include='*.js' --include='*.html' --exclude-dir=node_modules . | xargs grep -l "daw-track"
+```
+
+**Replace with:** render the `<daw-track>` elements as children of `<daw-editor>` (or inside a plain element in it), not in a shadow root.
+
 ### From 0.0.38 to 0.0.39
 
 The changes between 0.0.38 and 0.0.39. Do the renames of the first entry before the others (the rest of this part uses the new names), then install the new peers.

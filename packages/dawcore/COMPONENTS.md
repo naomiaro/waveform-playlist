@@ -113,7 +113,7 @@ Data elements declare timeline content as HTML. Their children are light-DOM chi
 
 ### `<daw-track>`
 
-Declares a track. Must be a direct child of `<daw-editor>`.
+Declares a track. Place it in the light DOM of `<daw-editor>`, usually as a direct child (a custom controls row needs that); one inside a page element in the editor declares a track too. A `<daw-track>` inside a shadow root in the editor is ignored, with a warning.
 
 **Attributes:**
 

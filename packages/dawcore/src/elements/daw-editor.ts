@@ -2731,6 +2731,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       console.warn('[dawcore] Invalid daw-track-connected event detail: ' + String(e.detail));
       return;
     }
+    // A <daw-track> declares a track only in the editor's light DOM. One in a
+    // shadow root inside it reaches the editor through its composed event,
+    // but the child observer and contains() do not see it: refused (#991).
+    if (!this.contains(trackEl)) {
+      console.warn(
+        '[dawcore] daw-editor: a <daw-track> inside a shadow root is ignored; ' +
+          'put it in the light DOM of <daw-editor>.'
+      );
+      return;
+    }
     this._registerTrackElement(trackId, trackEl as DawTrackElement);
   };
   /**
@@ -2785,14 +2795,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._notifyTrackControls();
   }
   /**
-   * A track leaves: its `<daw-track>` went (`fromPlayed` false), or
-   * `removeTrack()` / the strip's remove button asked for the track of the
-   * arrangement played (`fromPlayed` true). The two differ only while a
-   * handed-in arrangement shares a page track's id (#966): a page removal
-   * acts on the own arrangement, a request on the one played, and what the
-   * editor keeps by id stays with the track that is still there.
-   */
-  /**
    * A `<daw-track>` that left the editor: its track goes, with the clips its
    * children declared (`clips`, those still out of the page are taken out of
    * `removedClips`, which the observer handles next).
@@ -2822,6 +2824,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
   }
 
+  /**
+   * A track leaves: its `<daw-track>` went (`fromPlayed` false), or
+   * `removeTrack()` / the strip's remove button asked for the track of the
+   * arrangement played (`fromPlayed` true). The two differ only while a
+   * handed-in arrangement shares a page track's id (#966): a page removal
+   * acts on the own arrangement, a request on the one played, and what the
+   * editor keeps by id stays with the track that is still there.
+   */
   private _onTrackRemoved(trackId: string, fromPlayed = false, asEdit = false) {
     // Captured before the cleanup below — gates the outbound event so it only
     // fires for a track that was actually registered.

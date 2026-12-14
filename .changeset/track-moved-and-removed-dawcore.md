@@ -2,4 +2,6 @@
 '@dawcore/components': patch
 ---
 
-`<daw-editor>`: a `<daw-track>` now leaves the arrangement in three cases where the editor kept its track (#991): the page moves it and then removes it in the same task, moves it and then moves it out of the editor, or removes a wrapper element that holds it and takes it out of that wrapper in the same task. Before, `editor.tracks` listed a track with no element and `daw-track-removed` did not fire. An `editor.removeTrack()` right after a move, in the same task, was lost the same way; it now removes the track as one undo step.
+`<daw-editor>`: a `<daw-track>` that left the editor now always takes its track out of the arrangement (#991). The editor kept the track when the page moved the element and then removed it, or moved it out of the editor, in the same task, and when the page removed (or moved out of the editor) a wrapper element holding it and took the track out of that wrapper in the same task. `editor.tracks` then listed a track with no element and `daw-track-removed` did not fire. An `editor.removeTrack()` in such a task (right after a move, or after the wrapper left) was lost the same way; it now removes the track as one undo step.
+
+A `<daw-track>` inside a shadow root in the editor is now ignored, with a warning: a `<daw-track>` declares a track only in the editor's light DOM. Before, it entered, but removing its element did not take the track out.
