@@ -453,7 +453,7 @@ test.describe('Mobile Multi-Clip Example — while the peaks load', { tag: '@rea
 
         await page.goto(`${baseURL}/examples/mobile-multi-clip`);
         await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
-        // A stylesheet, not an inline style on <html>: hydration removes that.
+        // A stylesheet once the page has loaded: an init script has no <html> to style yet.
         await page.addStyleTag({ content: `html { font-size: ${rootFontPx}px !important; }` });
         await expect
           .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
