@@ -92,6 +92,7 @@
     "provider-entries-browser",
     "provider-entries-spectrogram",
     "provider-entries-ui-components",
+    "quiet-trims-clear",
     "rate-element-decides-browser",
     "rate-element-decides-dawcore",
     "rate-element-decides-media-element-playout",
