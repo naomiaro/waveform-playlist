@@ -1223,7 +1223,9 @@ interface AnnotationStore {
 }
 
 interface AnnotationStoreChange {
-  /** Old id to new id, for each annotation `rename` gave a new id. */
+  /** Old id to new id, for each annotation `rename` gave a new id. What holds an id (the selection,
+   *  focus, the Tab stop) follows a rename only when its id is gone after the change: an id still
+   *  listed, as in a swap from a store of the app's own, keeps it (`annotationIdAfterChange`). */
   readonly renamed: ReadonlyMap<string, string>;
 }
 
@@ -2051,7 +2053,8 @@ function useAnnotationKeyboardControls(options: {
   onKeyDown: (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => void;
   /** For the same element: tells the hook it is the widget, so that when the focused annotation
    *  is removed focus moves to the next one (else the previous), the Tab stop while nothing is selected, and
-   *  a renamed one keeps focus. Without it focus is not moved. One identity. */
+   *  a renamed one keeps focus under its new id (an id still listed, as in a swap, keeps it).
+   *  Without it focus is not moved. One identity. */
   onFocus: (event: React.FocusEvent<HTMLElement>) => void;
   /** The Tab stop: the selected annotation, else the one selected last (while it is in the
    *  list), else the first; null without annotations. */
@@ -3342,8 +3345,17 @@ function annotationBoxName(label: string, start: number, end: number): string;
 // The list's row keys (the grid pattern, not remappable): F2 on a row → 'enter' (focus into its
 // fields and buttons), Escape inside an entered row → 'leave'. Any modifier held: null.
 function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'leave' | null;
+// The id a holder of `id` has after a change, in both editors (the selection, the Tab stop memory,
+// focus, <daw-annotation-list>'s row being edited): its own while `after` holds it, a swap included, else the id
+// `renamed` gave it; undefined when it is gone and was not renamed.
+function annotationIdAfterChange(
+  id: string,
+  after: readonly string[],
+  renamed: ReadonlyMap<string, string>
+): string | undefined;
 // Where focus goes when the annotations change while focus is on focusedId, in both editors:
-// renamed (old id → new id, as a store reports it) keeps focus under the new id; a removed one
+// an id still in `after` keeps focus (a swap included); one that is gone and was renamed
+// (old id → new id, as a store reports it) keeps focus under the new id; a removed one
 // passes it to the next annotation of `before` still in `after`, else the nearest before it.
 // null when the annotation is still there or none is left.
 interface AnnotationFocusTarget {

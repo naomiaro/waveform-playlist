@@ -56,7 +56,12 @@ export interface AnnotationStore {
 
 /** What a change of an annotation store was, given to its subscribers. */
 export interface AnnotationStoreChange {
-  /** Old id to new id, for each annotation `rename` gave a new id. */
+  /**
+   * Old id to new id, for each annotation `rename` gave a new id. What holds
+   * an id (the selection, focus, the Tab stop) follows a rename only when its
+   * id is gone after the change: an id still listed, as in a swap from a
+   * store of the app's own, keeps it (`annotationIdAfterChange`).
+   */
   readonly renamed: ReadonlyMap<string, string>;
 }
 

@@ -7,7 +7,11 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { createAnnotationLookup, createValueSource } from '@waveform-playlist/core';
+import {
+  annotationIdAfterChange,
+  createAnnotationLookup,
+  createValueSource,
+} from '@waveform-playlist/core';
 import type {
   AnnotationData,
   AnnotationLookup,
@@ -150,15 +154,23 @@ function resolveRequest(request: SelectionRequest, holds: (id: string) => boolea
   return null;
 }
 
-/** The request with the store's renames applied along its chain; the same object when none applies. */
+/**
+ * The request with the store's renames applied along its chain by core's rule
+ * (`annotationIdAfterChange`: an id still listed after the change is kept, a
+ * swap included); the same object when none applies.
+ */
 function renameRequest(
   request: SelectionRequest,
+  after: readonly string[],
   renamed: ReadonlyMap<string, string>
 ): SelectionRequest {
-  const to = request.id !== null ? renamed.get(request.id) : undefined;
-  const previous = request.previous && renameRequest(request.previous, renamed);
-  if (to === undefined && previous === request.previous) return request;
-  return { ...request, id: to ?? request.id, previous };
+  const id =
+    request.id === null
+      ? null
+      : (annotationIdAfterChange(request.id, after, renamed) ?? request.id);
+  const previous = request.previous && renameRequest(request.previous, after, renamed);
+  if (id === request.id && previous === request.previous) return request;
+  return { ...request, id, previous };
 }
 
 /**
@@ -233,8 +245,9 @@ export function useAnnotationState({
   // The store state the Tab stop memory was last written for (a widget's
   // write is an id from after that change).
   const memoryWrittenForRef = useRef<readonly AnnotationData[] | null>(null);
-  // A rename the store reports moves the selection with the annotation. A
-  // layout effect, so the subscription to a new store is made before any
+  // A rename the store reports moves the selection with the annotation when
+  // its id is gone (core's `annotationIdAfterChange`, both editors' rule: an
+  // id still listed keeps the selection, as in a swap). A layout effect, so the subscription to a new store is made before any
   // passive effect of the tree runs (a child's effect that renames in it).
   // A child's LAYOUT effect runs before this one: a rename it makes in a
   // store given in the same commit is not seen (the store keeps no history
@@ -250,14 +263,17 @@ export function useAnnotationState({
       memoryWrittenForRef.current = null;
       const renamed = change?.renamed;
       if (!renamed || renamed.size === 0) return;
-      setRequest((r) => renameRequest(r, renamed));
+      const after = annotationStore.getAnnotations().map((a) => a.id);
+      setRequest((r) => renameRequest(r, after, renamed));
       // The widgets' Tab stop memory follows its annotation too, unless a
       // widget's listener has already written it for this change (an id
       // from after the change). Listener order depends on when each
       // subscribed: written first, it is kept here; written after, the
       // plain write lands after this update and wins.
       if (writtenForThis) return;
-      setLastTabStopId((last) => (last === null ? null : (renamed.get(last) ?? last)));
+      setLastTabStopId((last) =>
+        last === null ? null : (annotationIdAfterChange(last, after, renamed) ?? last)
+      );
     });
   }, [annotationStore]);
 
