@@ -25,13 +25,13 @@ import path from 'node:path';
  * line is asserted, so a new base class in that chain fails too. The base
  * files may not contain the word `start` at all. Every file is also checked
  * for a `start` that is named without being called on the spot: `['start']`,
- * `.start.call/apply/bind` (also `?.call`), `x.start` read as a value (the
+ * `.start.call/apply/bind` (also with `?.`), `x.start` read as a value (the
  * `(_a = x.start) === null || … _a.call(x)` form Tone's build gives
  * `x.start?.()`, `x.start || noop`) and `const { start } = x`. What it cannot
  * see: a start in `ToneAudioNode` or above, a start through a method name
- * built at run time or a renamed destructuring (`const { start: s } = x`), and
- * a base class swapped through an aliased import with the `extends` line
- * unchanged. Phaser and Vibrato are checked to start themselves, not for
+ * built at run time, a renamed or nested destructuring
+ * (`const { start: s } = x`, `const { a: { b }, start } = x`), and a base
+ * class swapped through an aliased import with the `extends` line unchanged. Phaser and Vibrato are checked to start themselves, not for
  * which calls they make.
  */
 const require = createRequire(import.meta.url);
