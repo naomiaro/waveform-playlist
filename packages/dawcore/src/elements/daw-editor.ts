@@ -3319,7 +3319,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return true;
     }
     const error = moveClipToTrack(arrangement, fromTrackId, trackId, clipId, toExtras.kind, (e) =>
-      this._reportAdapterError(e, 'a clip moved')
+      this._reportAdapterError(e, 'a <daw-clip> moved to another track')
     );
     if (error) {
       // Refused (a clip of the other kind, or one that would overlap: #859):
@@ -4188,7 +4188,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * A playout adapter that threw after the arrangement made a change (a track
-   * entering, a clip moving): the change stands, and the page hears of it
+   * entering, a `<daw-clip>` the page moved into another track): the change stands, and the page hears of it
    * with `daw-error` (`operation: 'adapter'`). The adapter may not hold that
    * track; to start again, the page removes the editor from the document
    * (which disposes the engine and its adapter), inserts it again and sets a

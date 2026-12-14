@@ -507,7 +507,9 @@ describe('review of #995, round 4: the move order and its errors', () => {
       expect(ids(editor, 'A')).toEqual([]);
       expect(ids(editor, 'B')).toEqual([clipEl.clipId]);
       expect(
-        error.mock.calls.some((c) => /adapter failed while a clip moved/.test(String(c[0])))
+        error.mock.calls.some((c) =>
+          /adapter failed while a <daw-clip> moved to another track/.test(String(c[0]))
+        )
       ).toBe(true);
     }
   );
@@ -744,6 +746,28 @@ describe('review of #995, round 4: the move order and its errors', () => {
     expect(result.failed.map((f: { error: unknown }) => f.error)).toEqual([down]);
     expect(names(editor)).toEqual(['Keys', 'two']);
     expect(reported).toEqual([{ operation: 'adapter', error: down }]);
+    // The kept error was taken: nothing stays behind for the track.
+    expect(editor._entryAdapterErrors.size).toBe(0);
+  });
+
+  it('loadFiles() fails such a file without waiting for its audio', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fake = makeFakeAdapter();
+    const editor = await mount(fake, MIDI_TRACK);
+    const down = new Error('adapter down');
+    (fake.adapter.addTrack as Mock).mockImplementationOnce(() => {
+      throw down;
+    });
+    // Its audio never decodes: a wait for it would never end.
+    (fake.adapter.audioContext.decodeAudioData as Mock).mockImplementationOnce(
+      () => new Promise(() => {})
+    );
+
+    const result = await editor.loadFiles([makeAudioFile('one.wav')]);
+
+    expect(result.failed.map((f: { error: unknown }) => f.error)).toEqual([down]);
+    expect(names(editor)).toEqual(['Keys']);
   });
 
   it('a track the arrangement refuses is still a failed entry: daw-track-error, and addTrack() rejects', async () => {

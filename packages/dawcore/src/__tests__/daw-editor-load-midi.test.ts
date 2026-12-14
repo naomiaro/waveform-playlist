@@ -117,6 +117,9 @@ describe('<daw-editor>.loadMidi', () => {
     // Both tracks are taken out, the one the adapter threw on included.
     expect(fresh.tracks).toEqual([]);
     expect(reported).toEqual([{ operation: 'adapter', error: down }]);
+    expect(
+      (fresh as unknown as { _entryAdapterErrors: Map<string, unknown> })._entryAdapterErrors.size
+    ).toBe(0);
     expect(error.mock.calls.some((c) => c[1] === down)).toBe(true);
     error.mockRestore();
     fresh.remove();
