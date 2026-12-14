@@ -5684,6 +5684,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       isPlaying: this._isPlaying,
       engine: this._engine,
       dispatchEvent: (e: Event) => this.dispatchEvent(e),
+      reportAdapterError: (error: unknown) =>
+        this._reportAdapterError(error, 'splitting a clip'),
       stop: () => {
         // Suppressed settle: without it every split during playback leaks a
         // backward-jumping daw-timeupdate (30→0→30) before play(time) resumes.

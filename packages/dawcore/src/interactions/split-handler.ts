@@ -1,6 +1,6 @@
 import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import type { DawClipSplitDetail } from '../events';
+import type { DawClipSplitDetail, DawErrorDetail } from '../events';
 
 // ---------------------------------------------------------------------------
 // Contracts
@@ -23,6 +23,8 @@ export interface SplitHost {
   readonly isPlaying: boolean;
   readonly engine: SplitEngineContract | null;
   dispatchEvent(event: Event): boolean;
+  /** Report a playout adapter failure after the arrangement already committed the split. */
+  reportAdapterError?: (error: unknown) => void;
   stop(): void;
   play(time: number): void;
 }
@@ -106,11 +108,19 @@ function performSplit(host: SplitHost, time: number): boolean {
   const originalClipId = clip.id;
   const clipIdsBefore = new Set(track.clips.map((c) => c.id));
 
-  engine.splitClip(selectedTrackId, originalClipId, time);
+  let splitError: unknown;
+  let threw = false;
+  try {
+    engine.splitClip(selectedTrackId, originalClipId, time);
+  } catch (err) {
+    splitError = err;
+    threw = true;
+  }
 
   const stateAfter = engine.getState();
   const trackAfter = stateAfter.tracks.find((t) => t.id === selectedTrackId);
   if (!trackAfter) {
+    if (threw) throw splitError;
     console.warn(
       '[dawcore] splitAtPlayhead: track "' + selectedTrackId + '" disappeared after split'
     );
@@ -121,6 +131,7 @@ function performSplit(host: SplitHost, time: number): boolean {
   const leftClip = trackAfter.clips.find((c) => c.id === originalClipId);
   const newClips = trackAfter.clips.filter((c) => !clipIdsBefore.has(c.id));
   if (!leftClip || newClips.length !== 1) {
+    if (threw) throw splitError;
     if (newClips.length > 0) {
       console.warn(
         '[dawcore] splitAtPlayhead: expected the original clip and 1 new clip after split but got ' +
@@ -129,6 +140,21 @@ function performSplit(host: SplitHost, time: number): boolean {
       );
     }
     return false;
+  }
+
+  if (threw) {
+    if (host.reportAdapterError) {
+      host.reportAdapterError(splitError);
+    } else {
+      console.error('[dawcore] The playout adapter failed while splitting a clip:', splitError);
+      host.dispatchEvent(
+        new CustomEvent<DawErrorDetail>('daw-error', {
+          bubbles: true,
+          composed: true,
+          detail: { operation: 'adapter', error: splitError },
+        })
+      );
+    }
   }
   const leftClipId = leftClip.id;
   const rightClipId = newClips[0].id;
