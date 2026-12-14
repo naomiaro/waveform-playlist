@@ -284,6 +284,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 - **Commit messages with backticks:** never inline them in a double-quoted `git commit -m "…"` — the shell command-substitutes them and the word is silently deleted. Use `git commit -F - << 'EOF'` (quoted delimiter).
 - **Text with backticks in a shell-fed script:** the same trap applies to `python3 - <<EOF` and `cat <<EOF`: with an unquoted delimiter the shell runs every backticked word as a command and silently deletes it (the only sign is `command not found` lines). Always quote the delimiter (`<<'EOF'`) and pass paths in as arguments (`python3 - "$FILE" <<'EOF'` … `sys.argv[1]`).
 - **A command refused by the permission check runs none of its parts.** In auto mode `gh pr merge` ("Merge Without Review") and `gh issue create` ("External System Writes") are refused until the maintainer says in the conversation to merge or to file. Do not work around a refusal: carry on with other work and tell them. A file written by an earlier `cat <<'EOF'` in the same refused command does not exist, so do not report its path.
+- **`gh pr merge` cannot merge a PR that changes `.github/workflows/`:** GitHub answers `refusing to allow an OAuth App to create or update workflow … without workflow scope`, because the CLI's token has no `workflow` scope. The other merges of the same command still run. Tell the maintainer: they merge it in the browser (with the squash message's `Co-authored-by:` lines), or run `! gh auth refresh -s workflow` and the merge is retried.
 
 #### zsh and macOS
 

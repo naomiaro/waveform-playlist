@@ -185,6 +185,7 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 ## Adapter Pluggability
 
 - **`editor.adapter` required** — Set a `PlayoutAdapter` before use. No default adapter created. Without one, the `audioContext` getter and the engine build throw `noAdapterError()`, whose text gives the install command, the import and the `editor.adapter = …` line for each of the two adapters; `play()` catches it, warns and fires `daw-error` (`operation: 'play'`).
+- **An adapter set over a built engine is not used** — the setter warns, disposes the effect chains and stores the value (`editor.adapter` returns it), but the engine keeps the adapter it was built with. A new engine is built only by a connect with an adapter and no engine: to start again on a fresh adapter, a page removes the editor, inserts it again and sets the adapter (the recovery `daw-error` with `operation: 'adapter'` documents).
 - **AudioContext from adapter** — `editor.audioContext` reads `adapter.audioContext`. No setter, no owned context. Adapter owns the AudioContext lifecycle.
 - **No `transport` getter** — Consumers access transport-specific APIs on their own adapter reference (e.g., `adapter.transport.setMetronomeEnabled(true)` for `NativePlayoutAdapter`).
 - **No `sample-rate` attribute** — Sample rate determined by adapter's AudioContext. `sampleRate` is a derived getter.
