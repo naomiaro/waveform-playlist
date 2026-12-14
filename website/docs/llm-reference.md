@@ -2934,7 +2934,8 @@ interface UseIntegratedRecordingReturn {
   recordingTrackId: string | null;
   /** The clipName the running take was started with (startRecording({ clipName })), as given;
    *  null when it was started without one and whenever isRecording is false. Use it for
-   *  recordingState.clipName, so the preview's header shows the name the clip is saved with. */
+   *  recordingState.clipName, so the preview's header shows the take's name, which the clip is
+   *  saved with (no name: the header reads 'Recording…', the clip is 'Recording'). */
   recordingClipName: string | null;
   /** Live microphone levels. Stable identity; the hook does not re-render as
    *  they change. Array length = metered channel count. */

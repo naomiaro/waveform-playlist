@@ -92,8 +92,9 @@ export interface UseIntegratedRecordingReturn {
    * The `clipName` the running take was started with (`startRecording({
    * clipName })`), as given; `null` when it was started without one and
    * whenever `isRecording` is false. Pass it to the live preview as
-   * `recordingState.clipName`, so its header shows the name the clip will be
-   * saved with.
+   * `recordingState.clipName`, so its header shows the take's name, which the
+   * clip is saved with (with no name the header reads `Recording…` and the
+   * clip is saved as `Recording`).
    */
   recordingClipName: string | null;
   /**
@@ -307,6 +308,10 @@ export function useIntegratedRecording(
         setRecordingClipName(clipName);
 
         const started = await startRecRef.current();
+        // The take runs from here, a render before `isRecording` says so: a
+        // second start in that gap must not re-capture the track, the start
+        // position or the name (the next render writes the same value).
+        if (started && !isStale()) isRecordingRef.current = true;
         // useRecording refuses a start that a cleanup made stale, as here.
         if (!started && !isStale()) {
           setRecordingTrackId(null);

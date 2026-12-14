@@ -38,7 +38,8 @@ export interface RecordingOptions {
    * recording and used as the finalized clip's name, trimmed. With no name
    * (none, or empty or only whitespace) the header reads "Recording…" and the
    * clip is named "Recording" (core's `recordingPreviewName` and
-   * `recordedClipName`, as in the React editor's `startRecording({ clipName })`).
+   * `recordedClipName`, as in the React editor's `startRecording({ clipName })`
+   * and `recordingState.clipName`).
    */
   clipName?: string;
 }

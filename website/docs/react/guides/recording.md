@@ -517,14 +517,6 @@ function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null 
 
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
-### Naming the Take
-
-The clip is saved with the name given to `startRecording({ clipName })`, trimmed; without one (or with an empty or blank one) it is named `Recording`. `recordingClipName` returns the name the running take was started with, for the live preview's header (`recordingState.clipName`, below), which reads `Recording…` when there is none. `<daw-editor>` names its takes the same way (`startRecording(stream, { clipName })`). To translate the two default words, pass the translated name with each take:
-
-```tsx
-startRecording({ clipName: t('Recording') });
-```
-
 `startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Each message starts with `Cannot start recording: ` and names the track (a track with no name is "Untitled"):
 
 | Case                                              | Message                                                                                                                                                    |
@@ -538,6 +530,14 @@ startRecording({ clipName: t('Recording') });
 | A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.`                                         |
 
 At the end of a take, a track that was removed meanwhile gives `Recording completed but track "<id>" no longer exists. The recorded audio could not be saved.`, and a track the arrangement refuses the take on gives `Recording completed but the take could not be saved on track "<id>": <reason>` (with the arrangement's error as `cause`). Both are logged as console warnings and set `error`; the take is not kept.
+
+### Naming the Take
+
+The clip is saved with the name given to `startRecording({ clipName })`, trimmed; without one (or with an empty or blank one) it is named `Recording`. `recordingClipName` returns the name the running take was started with, for the live preview's header (`recordingState.clipName`, below), which reads `Recording…` when there is none. `<daw-editor>` names its takes the same way (`startRecording(stream, { clipName })`). To translate the two default words, pass the translated name with each take:
+
+```tsx
+startRecording({ clipName: t('Recording') });
+```
 
 ## Latency Compensation
 

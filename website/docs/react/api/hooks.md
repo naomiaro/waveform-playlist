@@ -1516,7 +1516,7 @@ function RecordingControls() {
           </option>
         ))}
       </select>
-      <button onClick={isRecording ? stopRecording : startRecording}>
+      <button onClick={isRecording ? stopRecording : () => startRecording()}>
         {isRecording ? 'Stop' : 'Record'}
       </button>
       {isRecording && <ElapsedTime progress={progress} />}

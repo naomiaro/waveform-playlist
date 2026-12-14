@@ -298,6 +298,36 @@ describe('the take is named as in <daw-editor> (#1179)', () => {
   });
 });
 
+describe('a second start before the first take is drawn (#1179)', () => {
+  it('is refused and leaves the running take its track, its name and its preview', async () => {
+    const arrangement = arrangementOf([track('track-1'), track('track-2')]);
+    const rendered = renderHook(
+      ({ id }: { id: string }) => useIntegratedRecording(arrangement, id, {}),
+      { initialProps: { id: 'track-1' } }
+    );
+    await act(async () => {
+      await rendered.result.current.requestMicAccess();
+    });
+    let first = false;
+    let second = true;
+    await act(async () => {
+      first = await rendered.result.current.startRecording({ clipName: 'A' });
+      // No render in between: the second start sees what the first left.
+      rendered.rerender({ id: 'track-2' });
+      second = await rendered.result.current.startRecording({ clipName: 'B' });
+    });
+    expect([first, second]).toEqual([true, false]);
+    expect(rendered.result.current.recordingTrackId).toBe('track-1');
+    expect(rendered.result.current.recordingClipName).toBe('A');
+    act(() => pushSamples(1024));
+    await act(async () => {
+      await rendered.result.current.stopRecording();
+    });
+    expect(clipsOf(arrangement, 'track-1').map((c) => c.name)).toEqual(['A']);
+    expect(clipsOf(arrangement, 'track-2')).toEqual([]);
+  });
+});
+
 describe('startRecording refuses before anything is recorded (#812)', () => {
   async function refusal(arrangement: Arrangement, selected = 'track-1') {
     const rendered = await mount(arrangement, selected);

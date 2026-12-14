@@ -136,7 +136,10 @@ function Recorder({
   return (
     <div>
       <button onClick={() => requestMicAccess()}>Enable Microphone</button>
-      <button onClick={isRecording ? stopRecording : startRecording} disabled={!selectedTrackId}>
+      <button
+        onClick={isRecording ? stopRecording : () => startRecording()}
+        disabled={!selectedTrackId}
+      >
         {isRecording ? (
           <>
             Stop (<ElapsedTime progress={progress} />)
