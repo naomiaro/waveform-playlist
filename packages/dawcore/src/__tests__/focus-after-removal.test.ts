@@ -59,4 +59,40 @@ describe('decideFocus: ids held follow core rule (annotationIdAfterChange)', () 
     expect(second.focus).toBe('a');
     expect(second.memory).toBe('a');
   });
+
+  it('the same, then a further change in the batch: focus stays on the neighbour', () => {
+    const batch = beginFocusBatch(['a', 'b', 'c', 'd'], 'd', null, null);
+    if (!batch) throw new Error('no batch');
+    const insert = {
+      renamed: new Map([
+        ['a', 'x'],
+        ['b', 'a'],
+        ['c', 'b'],
+        ['d', 'c'],
+      ]),
+      removed: new Set<string>(),
+    };
+    const first = decideFocus(batch, insert, ['x', 'a', 'b', 'c', 'd']);
+    const second = decideFocus(first.batch, NO_ID_CHANGE, ['x', 'a', 'b', 'c']);
+    expect(second.focus).toBe('c');
+    const rename = { renamed: new Map([['x', 'y']]), removed: new Set<string>() };
+    const third = decideFocus(second.batch, rename, ['y', 'a', 'b', 'c']);
+    expect(third.focus).toBe('c');
+    expect(third.memory).toBe('c');
+  });
+
+  it('an insert in the middle by index keys, then the focused item and its old neighbour removed: the inserted one', () => {
+    const batch = beginFocusBatch(['a', 'b', 'c'], 'c', null, null);
+    if (!batch) throw new Error('no batch');
+    const insert = {
+      renamed: new Map([
+        ['b', 'y'],
+        ['c', 'b'],
+      ]),
+      removed: new Set<string>(),
+    };
+    const first = decideFocus(batch, insert, ['a', 'y', 'b', 'c']);
+    const second = decideFocus(first.batch, NO_ID_CHANGE, ['a', 'y']);
+    expect(second.focus).toBe('y');
+  });
 });

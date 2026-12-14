@@ -601,10 +601,11 @@ export function useAnnotationKeyboardControls({
     drawnFocusedId: string;
     /** That id after the batch's renames, by core's rule. */
     focusedId: string;
+    /** The ids in drawn order, with the batch's renames applied. A held
+     *  focused id whose own entry was renamed away (an insert by index keys
+     *  renames each item one along, and a new item takes the id) puts the
+     *  ids after that change here instead, so that the order always holds it. */
     order: readonly string[];
-    /** The ids after the batch's last change: where a held focused id that
-     *  `order` lost (another id renamed onto its place) finds its neighbours. */
-    lastAfter: readonly string[];
     memory: string | null;
     /** The memory when the batch began, in the drawn ids. */
     startMemory: string | null;
@@ -658,7 +659,6 @@ export function useAnnotationKeyboardControls({
           drawnFocusedId: focusedId,
           focusedId,
           order: drawnIdsRef.current,
-          lastAfter: drawnIdsRef.current,
           memory: lastSelectedIdRef.current,
           startMemory: lastSelectedIdRef.current,
           memoryMoved: false,
@@ -666,18 +666,17 @@ export function useAnnotationKeyboardControls({
       }
       if (renamed && renamed.size > 0) {
         const held = (id: string) => annotationIdAfterChange(id, after, renamed) ?? id;
+        const focusedId = held(batch.focusedId);
+        const order = batch.order.map((id) => renamed.get(id) ?? id);
         batch = {
           ...batch,
-          focusedId: held(batch.focusedId),
-          order: batch.order.map((id) => renamed.get(id) ?? id),
+          focusedId,
+          order: order.includes(focusedId) ? order : after,
           memory: batch.memory === null ? null : held(batch.memory),
         };
       }
       const focusedNow = batch.focusedId;
-      // A held id another id was renamed onto in `order` (an insert by index
-      // keys) finds its neighbours in the ids after the change before this one.
-      const before = batch.order.includes(focusedNow) ? batch.order : batch.lastAfter;
-      const moved = annotationFocusAfterChange(focusedNow, before, after);
+      const moved = annotationFocusAfterChange(focusedNow, batch.order, after);
       // Removed: its neighbour takes focus and the Tab stop memory. Renamed
       // (and still there): it keeps focus under the new id. Otherwise nothing
       // moves, and the memory is what it was when the batch began.
@@ -699,7 +698,7 @@ export function useAnnotationKeyboardControls({
         batch = { ...batch, memoryMoved: false };
       }
       changeFocusRef.current = targetId === null ? null : { widget: batch.widget, id: targetId };
-      batchRef.current = { ...batch, lastAfter: after };
+      batchRef.current = batch;
     });
   }, [store]);
 

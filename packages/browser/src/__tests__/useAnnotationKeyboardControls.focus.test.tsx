@@ -459,6 +459,38 @@ describe('useAnnotationKeyboardControls: ids held through renames (#1172)', () =
     });
     expect(document.activeElement).toBe(view.getByTestId('item-c'));
   });
+
+  it('the same, then an edit notification in the same batch: focus stays on the neighbour', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-d').focus());
+    act(() => {
+      emit(ids('x', 'a', 'b', 'c', 'd'), [
+        ['a', 'x'],
+        ['b', 'a'],
+        ['c', 'b'],
+        ['d', 'c'],
+      ]);
+      emit(ids('x', 'a', 'b', 'c'));
+      emit(ids('x', 'a', 'b', 'c'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-c'));
+  });
+
+  it('an insert in the middle by index keys, then the focused item and its old neighbour removed: focus goes to the inserted one', () => {
+    const { store, emit } = appStore(ANNOTATIONS);
+    const view = render(<StoreWidget store={store} />);
+    act(() => view.getByTestId('item-d').focus());
+    act(() => {
+      // y inserted after b: c and d move one along.
+      emit(ids('a', 'b', 'y', 'c', 'd'), [
+        ['c', 'y'],
+        ['d', 'c'],
+      ]);
+      emit(ids('a', 'b', 'y'));
+    });
+    expect(document.activeElement).toBe(view.getByTestId('item-y'));
+  });
 });
 
 // Under a provider the provider owns the memory and follows the store's
