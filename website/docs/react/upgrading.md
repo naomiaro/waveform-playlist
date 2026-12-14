@@ -802,9 +802,43 @@ grep -rnE 'startRecording|Cannot start recording' src
 
 // After
 const { canPlay } = useIsPlaying();
-<button aria-disabled={!canPlay || undefined} onClick={canPlay ? startRecording : undefined}>
+<button
+  aria-disabled={!canPlay || undefined}
+  onClick={canPlay ? () => startRecording() : undefined}
+>
   Record
 </button>;
+```
+
+## A recorded take is named `Recording`, or the `clipName` given to `startRecording`
+
+**Packages:** `@waveform-playlist/recording` (`useIntegratedRecording`), `@waveform-playlist/browser` (`<WaveformRecordingPreview>`).
+
+A take is saved as a clip named `Recording`, where it was named `Recording` and the time it stopped in the user's locale (`Recording 10:23:45 AM`); the live preview's header reads `Recording…` (one ellipsis character), where it read `Recording...`. `startRecording({ clipName })` names the take, and `recordingClipName` passed on as `recordingState.clipName` puts that name in the preview's header. `<daw-editor>` names its takes the same way (#1179).
+
+`startRecording` now takes an options object, so TypeScript no longer accepts it as a click handler: `onClick={startRecording}` fails with `TS2322` (`Type 'MouseEvent<…>' has no properties in common with type 'StartRecordingOptions'`). Call it from an arrow function: `onClick={() => startRecording()}`. At run time a click event passed to it names nothing, as before.
+
+`UseIntegratedRecordingReturn` has the new required field `recordingClipName`: code that builds it (a test's mock of `useIntegratedRecording`) adds `recordingClipName: null`.
+
+**Find:** code that reads a take's clip name, tests that look for the old words, and `startRecording` passed as a handler:
+
+```bash
+grep -rnE 'Recording( |\.\.\.)|startRecording([^A-Za-z]|$)' src
+```
+
+**Replace with:** an arrow function for a handler, and a name of your own where the time mattered:
+
+```tsx
+// Before
+<button onClick={startRecording}>Record</button>; // clip named "Recording 10:23:45 AM"
+
+// After: the name is given when the take starts, so the time is the start's
+// (it was the time the take stopped)
+<button onClick={() => startRecording({ clipName: `Recording ${new Date().toLocaleTimeString()}` })}>
+  Record
+</button>;
+// and in the preview
+recordingState={{ ..., clipName: recordingClipName }}
 ```
 
 ## A loading clip dims its body only

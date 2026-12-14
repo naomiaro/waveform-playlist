@@ -125,7 +125,7 @@ function RecordingControls() {
   return (
     <>
       <button onClick={requestMicAccess}>Enable Mic</button>
-      <button onClick={isRecording ? stopRecording : startRecording}>
+      <button onClick={isRecording ? stopRecording : () => startRecording()}>
         {isRecording ? 'Stop' : 'Record'}
       </button>
       <SegmentedVUMeter meter={meter} />

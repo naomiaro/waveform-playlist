@@ -11,6 +11,7 @@ export { useIntegratedRecording } from './useIntegratedRecording';
 export type {
   UseIntegratedRecordingReturn,
   IntegratedRecordingOptions,
+  StartRecordingOptions,
 } from './useIntegratedRecording';
 
 export { useRecordingProgress } from './useRecordingProgress';

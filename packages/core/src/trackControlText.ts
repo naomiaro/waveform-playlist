@@ -102,6 +102,38 @@ export function shownClipName(clipName: unknown, trackName: unknown, untitled: s
   );
 }
 
+/** The name a recorded take is saved with when the page names none, in both editors. */
+export const DEFAULT_RECORDING_CLIP_NAME = 'Recording';
+
+/** The header of a take's live preview when the page names none, in both editors. */
+export const DEFAULT_RECORDING_PREVIEW_NAME = 'Recording…';
+
+/**
+ * The name a recorded take's clip is saved with, the same in both editors:
+ * the page's `clipName` for the take, trimmed; else
+ * {@link DEFAULT_RECORDING_CLIP_NAME}. A name that is empty, only whitespace
+ * or (from plain JavaScript) not a string is no name.
+ */
+export function recordedClipName(clipName: unknown): string {
+  return (
+    (typeof clipName === 'string' ? readableText(clipName) : undefined) ??
+    DEFAULT_RECORDING_CLIP_NAME
+  );
+}
+
+/**
+ * The header of a take's live preview, the same in both editors: the page's
+ * `clipName` for the take, trimmed; else
+ * {@link DEFAULT_RECORDING_PREVIEW_NAME}. A name that is empty, only
+ * whitespace or not a string is no name.
+ */
+export function recordingPreviewName(clipName: unknown): string {
+  return (
+    (typeof clipName === 'string' ? readableText(clipName) : undefined) ??
+    DEFAULT_RECORDING_PREVIEW_NAME
+  );
+}
+
 /**
  * The spoken name of a mix control: its word, then the track's name
  * (`Mute, Vocals`); the word alone when `trackName` is empty (a control
