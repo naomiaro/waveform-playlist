@@ -3289,7 +3289,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const entered = arrangement.getTracks().some((t) => t.id === trackId);
     // Into a track waiting to enter: the clip moves when it enters, as it is
     // (the maintainer's choice c, #848; _enterTrack: the move is one step).
-    if (!entered && this._pending.has(trackId)) return true;
+    // A track not registered yet waits too: a clip put into a <daw-track>
+    // before the track is appended announces itself first, and the track's
+    // entry takes it over.
+    if (!entered && (this._pending.has(trackId) || !this._trackElements.has(trackId))) return true;
     const toExtras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!entered || !toExtras) {
       // Into a detached track (removed through the arrangement): refused. The clip

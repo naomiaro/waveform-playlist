@@ -10,7 +10,6 @@ import type { Arrangement } from '@waveform-playlist/engine';
 import type { TrackKind } from '@waveform-playlist/core';
 import { clipKindError } from './track-entry';
 
-/** The track of an arrangement that holds a clip, other than `exceptTrackId`. */
 /**
  * One `updateTrack` past a playout adapter that throws. A throw that changed
  * nothing is the arrangement refusing the update: it is rethrown. A throw after
@@ -34,6 +33,7 @@ export function updateTrackPastAdapter(
   }
 }
 
+/** The track of an arrangement that holds a clip, other than `exceptTrackId`. */
 export function trackHoldingClip(
   arrangement: Arrangement,
   clipId: string,

@@ -603,6 +603,27 @@ describe('review of #995, round 4: the move order and its errors', () => {
     }
   );
 
+  it('a clip put into a track before the track is appended moves with no warning and no daw-clip-error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
+    await settle(editor);
+    const [firstClip, secondClip] = editor.querySelector('daw-track').querySelectorAll('daw-clip');
+    const clipErrors: CustomEvent[] = [];
+    editor.addEventListener('daw-clip-error', (e: Event) => clipErrors.push(e as CustomEvent));
+
+    const late = document.createElement('daw-track');
+    late.setAttribute('name', 'Late');
+    late.appendChild(firstClip);
+    editor.appendChild(late);
+    await tick(3);
+
+    expect(ids(editor, 'A')).toEqual([secondClip.clipId]);
+    expect(ids(editor, 'Late')).toEqual([firstClip.clipId]);
+    expect(clipErrors).toEqual([]);
+    expect(warn.mock.calls.some((c) => /cannot move into/.test(String(c[0])))).toBe(false);
+  });
+
   it('editor.addTrack() rejects with the adapter error when the adapter throws as the track enters, and the track stays', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
