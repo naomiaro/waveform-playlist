@@ -147,6 +147,7 @@
     "track-control-names-core",
     "track-control-names-dawcore",
     "track-control-names-ui-components",
+    "track-moved-and-removed-dawcore",
     "viewport-bounded-rulers-browser",
     "viewport-bounded-rulers-core",
     "viewport-bounded-rulers-dawcore",
