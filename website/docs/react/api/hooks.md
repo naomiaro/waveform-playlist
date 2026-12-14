@@ -1415,6 +1415,9 @@ interface UseIntegratedRecordingReturn {
   // The track the running take will be added to (the one selected when
   // startRecording() was called); null whenever isRecording is false.
   recordingTrackId: string | null;
+  // The clipName the running take was started with, as given; null without one
+  // and whenever isRecording is false. Pass it on as recordingState.clipName.
+  recordingClipName: string | null;
 
   // Live microphone levels: { levels, peakLevels, rmsLevels } per channel (0-1).
   // A source, not state: the hook does not re-render as levels change.
@@ -1439,8 +1442,8 @@ interface UseIntegratedRecordingReturn {
 
   // Controls
   /** Resolves true when the capture pipeline actually started; false (and sets error)
-   *  when the take is refused. */
-  startRecording: () => Promise<boolean>;
+   *  when the take is refused. options.clipName names the take (else 'Recording'). */
+  startRecording: (options?: { clipName?: string }) => Promise<boolean>;
   /** Stops the take and adds it to the track it was started on: one undo step.
    *  A take that ends by itself (microphone unplugged, component hidden or
    *  unmounted mid-take) is added the same way. */

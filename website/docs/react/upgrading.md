@@ -807,6 +807,30 @@ const { canPlay } = useIsPlaying();
 </button>;
 ```
 
+## A recorded take is named `Recording`, or the `clipName` given to `startRecording`
+
+**Packages:** `@waveform-playlist/recording` (`useIntegratedRecording`), `@waveform-playlist/browser` (`<WaveformRecordingPreview>`).
+
+A take is saved as a clip named `Recording`, where it was named `Recording` and the time it stopped in the user's locale (`Recording 10:23:45 AM`); the live preview's header reads `Recording…` (one ellipsis character), where it read `Recording...`. `startRecording({ clipName })` names the take, and `recordingClipName` passed on as `recordingState.clipName` puts that name in the preview's header. `<daw-editor>` names its takes the same way (#1179).
+
+**Find:** code that reads a take's clip name, and tests that look for the old words:
+
+```bash
+grep -rnE 'Recording \$\{|Recording [0-9]|Recording\.\.\.|startRecording\(' src
+```
+
+**Replace with:** name the take yourself where the time mattered:
+
+```tsx
+// Before
+startRecording(); // clip named "Recording 10:23:45 AM"
+
+// After
+startRecording({ clipName: `Recording ${new Date().toLocaleTimeString()}` });
+// and in the preview
+recordingState={{ ..., clipName: recordingClipName }}
+```
+
 ## A loading clip dims its body only
 
 **Packages:** `@waveform-playlist/ui-components` (`Clip`), `@waveform-playlist/browser`.

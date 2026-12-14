@@ -24,6 +24,13 @@ export interface WaveformRecordingState {
    * given to useIntegratedRecording so preview and finalized clip match.
    */
   latencyOffset?: number;
+  /**
+   * The take's name, drawn in the preview's header: `useIntegratedRecording`'s
+   * `recordingClipName`, the name the clip will be saved with. Trimmed; with no
+   * name (none, `null`, or empty or only whitespace) the header reads
+   * `Recording…` (core's `recordingPreviewName`, as in `<daw-editor>`).
+   */
+  clipName?: string | null;
 }
 
 interface PositionedRowProps {

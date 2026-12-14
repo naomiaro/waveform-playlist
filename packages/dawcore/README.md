@@ -404,7 +404,7 @@ A recorded take has no `<daw-clip>` element; its engine clip id is the `clipId` 
 
 `daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when peak generation for the take fails (`daw-error` with `operation: 'recording-peaks'`), and when the track was removed in the meantime.
 
-During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, default "Recording…"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
+During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, trimmed, default "Recording…"; the clip is saved with the same name, default "Recording"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
 
 ## Single-Track Player
 
@@ -1496,6 +1496,18 @@ grep -rlE --null "<daw-(annotation-)?track" --include='*.ts' --include='*.tsx' -
 Check whether each renders these elements inside a component that sits in `<daw-editor>`.
 
 **Replace with:** render the `<daw-track>` and `<daw-annotation-track>` elements as children of `<daw-editor>` (or inside a plain element in it), not in a shadow root and not through a slot.
+
+### A blank `clipName` names the take `Recording`
+
+`editor.startRecording(stream, { clipName })` trims the name. An empty or blank one is no name: the clip is saved as `Recording` and the preview's header reads `Recording…`, as with no `clipName` (core's `recordedClipName` and `recordingPreviewName`, which the React editor's `startRecording({ clipName })` uses too; #1179). Before, the name was kept as given: a blank name left the preview's header blank, and the clip was saved with it.
+
+**Find:**
+
+```bash
+grep -rn "clipName" --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing to change unless a blank name was meant to hide the preview's header; give the take the name to show instead.
 
 ### From 0.0.38 to 0.0.39
 

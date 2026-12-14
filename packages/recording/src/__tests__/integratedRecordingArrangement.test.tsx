@@ -263,6 +263,41 @@ describe('a take is an edit of the arrangement (#812)', () => {
   });
 });
 
+describe('the take is named as in <daw-editor> (#1179)', () => {
+  async function takeName(clipName?: string) {
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = await mount(arrangement);
+    await act(async () => {
+      await rendered.result.current.startRecording(
+        clipName === undefined ? undefined : { clipName }
+      );
+    });
+    const whileRecording = rendered.result.current.recordingClipName;
+    act(() => pushSamples(1024));
+    await act(async () => {
+      await rendered.result.current.stopRecording();
+    });
+    const take = clipsOf(arrangement, 'track-1')[0] as AudioClip;
+    return { saved: take.name, whileRecording, after: rendered.result.current.recordingClipName };
+  }
+
+  it('without a clipName the clip is saved as Recording', async () => {
+    expect(await takeName()).toEqual({ saved: 'Recording', whileRecording: null, after: null });
+  });
+
+  it('a clipName names the clip, trimmed, and is recordingClipName while the take runs', async () => {
+    expect(await takeName('  Vocal take ')).toEqual({
+      saved: 'Vocal take',
+      whileRecording: '  Vocal take ',
+      after: null,
+    });
+  });
+
+  it('a blank clipName is no name', async () => {
+    expect((await takeName('   ')).saved).toBe('Recording');
+  });
+});
+
 describe('startRecording refuses before anything is recorded (#812)', () => {
   async function refusal(arrangement: Arrangement, selected = 'track-1') {
     const rendered = await mount(arrangement, selected);

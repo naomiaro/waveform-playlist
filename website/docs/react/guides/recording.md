@@ -517,6 +517,14 @@ function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null 
 
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
+### Naming the Take
+
+The clip is saved with the name given to `startRecording({ clipName })`, trimmed; without one (or with an empty or blank one) it is named `Recording`. `recordingClipName` returns the name the running take was started with, for the live preview's header (`recordingState.clipName`, below), which reads `Recording…` when there is none. `<daw-editor>` names its takes the same way (`startRecording(stream, { clipName })`). To translate the two default words, pass the translated name with each take:
+
+```tsx
+startRecording({ clipName: t('Recording') });
+```
+
 `startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Each message starts with `Cannot start recording: ` and names the track (a track with no name is "Untitled"):
 
 | Case                                              | Message                                                                                                                                                    |
@@ -581,7 +589,7 @@ import {
 
 const LATENCY = 0.023; // your measured latency, in seconds
 
-const { isRecording, progress, recordingTrackId, ... } =
+const { isRecording, progress, recordingTrackId, recordingClipName, ... } =
   useIntegratedRecording(arrangement, selectedTrackId, {
     currentTime,
     latencyOffset: LATENCY,
@@ -610,6 +618,8 @@ useRecordingSession({ isRecording, trackId: recordingTrackId });
           progress,
           bits: 16,
           latencyOffset: LATENCY, // must match the value above
+          // The name the take was started with: the header reads it, else 'Recording…'.
+          clipName: recordingClipName,
         }}
       />
     ) : null}

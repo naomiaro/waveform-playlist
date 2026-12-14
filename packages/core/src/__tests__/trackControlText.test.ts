@@ -3,6 +3,8 @@ import {
   callTextFunction,
   DEFAULT_TRACK_CONTROL_TEXT as t,
   readableText,
+  recordedClipName,
+  recordingPreviewName,
   shownClipName,
   shownTrackName,
   trackControlName,
@@ -130,5 +132,24 @@ describe('track control text', () => {
     expect(core.callTextFunction).toBe(callTextFunction);
     expect(core.DEFAULT_TRACK_CONTROL_TEXT).toBe(t);
     expect(core.trackControlName).toBe(trackControlName);
+  });
+});
+
+describe('recorded take names (#1179)', () => {
+  it("is the page's name, trimmed", () => {
+    expect(recordedClipName('  Vocal take ')).toBe('Vocal take');
+    expect(recordingPreviewName('  Vocal take ')).toBe('Vocal take');
+  });
+
+  it('is the default word for no name: none, blank, or not a string', () => {
+    for (const none of [undefined, '', '   ', 42, null]) {
+      expect(recordedClipName(none)).toBe('Recording');
+      expect(recordingPreviewName(none)).toBe('Recording\u2026');
+    }
+  });
+
+  it('exports the two defaults from the package entry', () => {
+    expect(core.DEFAULT_RECORDING_CLIP_NAME).toBe('Recording');
+    expect(core.DEFAULT_RECORDING_PREVIEW_NAME).toBe('Recording\u2026');
   });
 });
