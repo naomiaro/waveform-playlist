@@ -86,6 +86,7 @@ function createMockHost(
       return true;
     }),
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
+    _reportAdapterError: vi.fn(),
     isMidiClip: vi.fn().mockReturnValue(false),
     events,
     ...overrides,
