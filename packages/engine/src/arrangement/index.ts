@@ -21,6 +21,8 @@ export type { ArrangementSourceState, ArrangementSourcesValue } from './sources'
 export { attachDecodeContext, isArrangement } from './attach';
 export { defaultLoadSource } from './loadSource';
 export { takeRefusal } from './takeRefusal';
+export { callPastAdapter } from './adapterFailure';
+export type { AdapterFailure } from './adapterFailure';
 export { assertClipsOfTrackKind, assertNoOverlappingClips, findClipOverlap } from './validate';
 export type { ClipOverlap } from './validate';
 export type { LoadSource } from './loadSource';

@@ -1,14 +1,15 @@
 /**
- * A playout adapter that throws after the arrangement made a change (#1130,
- * #1224). The arrangement tells its listeners once the change is made, and
- * throws the first listener's error to the caller after every listener has
- * heard (the engine's listener throws when its adapter does). The change
- * stands, and the editor reports the error with `daw-error`
- * (`operation: 'adapter'`).
+ * A playout adapter that throws after the arrangement made a change. The
+ * arrangement tells its listeners once a change is made, and throws the first
+ * listener's error to the caller after every listener has heard; the engine's
+ * listener throws when its adapter does. So a call can throw and still have
+ * made its change. Both editors tell that apart from a refusal with
+ * `callPastAdapter`: the change stands, and the editor reports the error
+ * (dawcore: `daw-error` with `operation: 'adapter'`).
  */
-import type { Arrangement } from '@waveform-playlist/engine';
+import type { Arrangement } from './types';
 
-/** The adapter's error of a change that stands. */
+/** The adapter's (a listener's) error of a change that stands. */
 export interface AdapterFailure {
   readonly error: unknown;
 }

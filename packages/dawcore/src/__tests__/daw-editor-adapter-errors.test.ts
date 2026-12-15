@@ -2,7 +2,8 @@
 // The change stands (ruling on #1130), and the page hears of it with
 // `daw-error` (`operation: 'adapter'`), as for a track that enters, a
 // `<daw-clip>` the page moves or a split (#1130, #1227). A user's drag or
-// trim then sends its own event, as for a change that worked.
+// trim then sends its own event, as for a change that worked. A call that is
+// not a load returns normally, as splitAtPlayhead() does (maintainer).
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
 import { isLoadingClip } from '@waveform-playlist/core';
@@ -13,6 +14,7 @@ import {
   restoreFetch,
   settle,
   stubFetch,
+  stripControl,
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
@@ -39,6 +41,10 @@ type Editor = HTMLElement & {
   updateComplete: Promise<boolean>;
   updateTrack(trackId: string, partial: Record<string, unknown>): void;
   addClip(trackId: string, config: Record<string, unknown>): Promise<string>;
+  removeTrack(trackId: string): void;
+  reorderTrack(trackId: string, toIndex: number): void;
+  removeClip(trackId: string, clipId: string): void;
+  updateClip(trackId: string, clipId: string, partial: Record<string, unknown>): void;
   undo(): void;
   redo(): void;
 };
@@ -46,8 +52,12 @@ type Editor = HTMLElement & {
 const SR = 48000;
 const SPP = 1024;
 
-/** One track, clip A at 0-1 s and clip B at 2-3 s, loaded. */
-async function setup(): Promise<{
+const TWO_CLIPS =
+  '<daw-track name="T"><daw-clip src="/a.wav" start="0" duration="1"></daw-clip>' +
+  '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>';
+
+/** By default one track, clip A at 0-1 s and clip B at 2-3 s, loaded. */
+async function setup(html = TWO_CLIPS): Promise<{
   editor: Editor;
   fake: FakeAdapter;
   pipeline: Record<string, Mock>;
@@ -66,16 +76,15 @@ async function setup(): Promise<{
       e.setAttribute('clip-headers', '');
       e.setAttribute('samples-per-pixel', String(SPP));
     },
-    html:
-      '<daw-track name="T"><daw-clip src="/a.wav" start="0" duration="1"></daw-clip>' +
-      '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>',
+    html,
   });
   const editor = mounted as unknown as Editor;
   editors.push(editor);
   await settle(mounted);
   await editor.updateComplete;
   const trackId = editor._arrangement.getTracks()[0].id;
-  const a = (editor.querySelector('daw-clip') as unknown as { clipId: string }).clipId;
+  const a =
+    (editor.querySelector('daw-clip') as unknown as { clipId: string } | null)?.clipId ?? '';
   return { editor, fake, pipeline, trackId, a };
 }
 
@@ -102,7 +111,13 @@ function adapterDown(fake: FakeAdapter): Error {
 
 function record(editor: HTMLElement): Array<[string, unknown]> {
   const events: Array<[string, unknown]> = [];
-  for (const type of ['daw-error', 'daw-clip-move', 'daw-clip-trim', 'daw-clip-error']) {
+  for (const type of [
+    'daw-error',
+    'daw-clip-move',
+    'daw-clip-trim',
+    'daw-clip-error',
+    'daw-track-removed',
+  ]) {
     editor.addEventListener(type, (e) => events.push([type, (e as CustomEvent).detail]));
   }
   return events;
@@ -194,7 +209,7 @@ describe('<daw-editor>: updateTrack() while the adapter throws (#1224)', () => {
     const events = record(editor);
     const down = adapterDown(fake);
 
-    expect(() => editor.updateTrack(trackId, { volume: 0.5, pan: -0.5 })).toThrow(down);
+    expect(() => editor.updateTrack(trackId, { volume: 0.5, pan: -0.5 })).not.toThrow();
 
     const mix = editor._arrangement.getMixer().get(trackId);
     expect(mix?.volume).toBe(0.5);
@@ -211,7 +226,7 @@ describe('<daw-editor>: updateTrack() while the adapter throws (#1224)', () => {
 
     expect(() => {
       trackEl.muted = true;
-    }).toThrow(down);
+    }).not.toThrow();
 
     expect(editor._arrangement.getMixer().get(trackId)?.muted).toBe(true);
     expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
@@ -257,9 +272,9 @@ describe('<daw-editor>: undo() and redo() while the adapter throws (#1224)', () 
     const down = adapterDown(fake);
     const volume = () => editor._arrangement.getMixer().get(trackId)?.volume;
 
-    expect(() => editor.undo()).toThrow(down);
+    expect(() => editor.undo()).not.toThrow();
     expect(volume()).toBe(1);
-    expect(() => editor.redo()).toThrow(down);
+    expect(() => editor.redo()).not.toThrow();
     expect(volume()).toBe(0.5);
 
     expect(events).toEqual([
@@ -303,5 +318,153 @@ describe('<daw-editor>: a revert that throws while the editor disconnects (#1224
     editor.remove();
 
     expect(cancel).toHaveBeenCalled();
+  });
+});
+
+describe('<daw-editor>: a user gesture while the adapter throws sends one daw-error (#1224)', () => {
+  it('a Mute click in the strip', async () => {
+    const { editor, fake, trackId } = await setup();
+    const events = record(editor);
+    const down = adapterDown(fake);
+    const mute = await stripControl(editor, trackId, 'daw-mute-button');
+
+    mute.click();
+
+    expect(editor._arrangement.getMixer().get(trackId)?.muted).toBe(true);
+    expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
+  });
+
+  it('Ctrl+Z of <daw-keyboard-shortcuts undo>', async () => {
+    const { editor, fake, trackId } = await setup(
+      TWO_CLIPS + '<daw-keyboard-shortcuts undo></daw-keyboard-shortcuts>'
+    );
+    editor.updateTrack(trackId, { volume: 0.5 });
+    await tick();
+    const events = record(editor);
+    const down = adapterDown(fake);
+
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })
+    );
+
+    expect(editor._arrangement.getMixer().get(trackId)?.volume).toBe(1);
+    expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
+  });
+});
+
+describe('<daw-editor>: removals while the adapter throws (#1224)', () => {
+  it('removeTrack(): the track goes; daw-error, then daw-track-removed', async () => {
+    const { editor, fake, trackId } = await setup();
+    const events = record(editor);
+    const down = adapterDown(fake);
+
+    editor.removeTrack(trackId);
+    await tick();
+
+    expect(editor._arrangement.getTracks()).toHaveLength(0);
+    expect(events).toEqual([
+      ['daw-error', { operation: 'adapter', error: down }],
+      ['daw-track-removed', { trackId }],
+    ]);
+  });
+
+  it('removeClip(): the clip goes; daw-error', async () => {
+    const { editor, fake, trackId, a } = await setup();
+    const events = record(editor);
+    const down = adapterDown(fake);
+
+    editor.removeClip(trackId, a);
+    await tick();
+
+    const held = editor._arrangement.getTracks()[0].clips.map((c) => c.id);
+    expect(held).not.toContain(a);
+    expect(held).toHaveLength(1);
+    expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
+  });
+});
+
+describe('<daw-editor>: clip changes while the adapter throws (#1224)', () => {
+  it('updateClip(): the change stands; daw-error, no daw-clip-error', async () => {
+    const { editor, fake, trackId, a } = await setup();
+    const events = record(editor);
+    const down = adapterDown(fake);
+
+    expect(() => editor.updateClip(trackId, a, { gain: 0.5 })).not.toThrow();
+
+    expect(clipOf(editor, a).gain).toBe(0.5);
+    expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
+  });
+
+  it('a <daw-clip> property set: the same', async () => {
+    const { editor, fake, a } = await setup();
+    const events = record(editor);
+    const down = adapterDown(fake);
+    const clipEl = editor.querySelector('daw-clip') as unknown as { start: number };
+
+    clipEl.start = 0.5;
+    await tick();
+
+    expect(clipOf(editor, a).start).toBe(0.5);
+    expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
+  });
+
+  it('a <daw-track src> change: the new clip stands; daw-error', async () => {
+    const { editor, fake } = await setup('<daw-track name="S" src="/a.wav"></daw-track>');
+    const before = editor._arrangement.getTracks()[0].clips.map((c) => c.id);
+    const events = record(editor);
+    const down = adapterDown(fake);
+    const trackEl = editor.querySelector('daw-track') as unknown as {
+      src: string;
+      updateComplete: Promise<boolean>;
+    };
+
+    trackEl.src = '/b.wav';
+    await trackEl.updateComplete;
+    await tick();
+
+    const after = editor._arrangement.getTracks()[0].clips.map((c) => c.id);
+    expect(after).toHaveLength(1);
+    expect(after[0]).not.toBe(before[0]);
+    expect(events.filter(([type]) => type === 'daw-error')).toEqual([
+      ['daw-error', { operation: 'adapter', error: down }],
+    ]);
+  });
+});
+
+describe('<daw-editor>: a clip still loading does not reach the adapter (#1224)', () => {
+  it('updateClip() of a loading clip with the adapter down sends no daw-error', async () => {
+    const { editor, fake, trackId } = await setup();
+    const held = fake.holdDecode('/c.wav');
+    stubFetch({ '/c.wav': 'ok' });
+    void editor.addClip(trackId, { src: '/c.wav', start: 4, duration: 1 }).catch(() => {});
+    await tick();
+    const loading = editor._arrangement.getTracks()[0].clips.find((c) => isLoadingClip(c));
+    expect(loading).toBeDefined();
+    const events = record(editor);
+    adapterDown(fake);
+
+    editor.updateClip(trackId, loading!.id, { start: 5 });
+
+    const after = editor._arrangement.getTracks()[0].clips.find((c) => c.id === loading!.id);
+    expect(after?.start).toBe(5);
+    expect(events).toEqual([]);
+    held.resolve();
+  });
+});
+
+describe('<daw-editor>: a reorder does not reach the adapter (#1224)', () => {
+  it('reorderTrack() with the adapter down sends no daw-error', async () => {
+    const { editor, fake } = await setup(
+      '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>' +
+        '<daw-track name="B"><daw-clip src="/b.wav" duration="1"></daw-clip></daw-track>'
+    );
+    const events = record(editor);
+    adapterDown(fake);
+    const [first] = editor._arrangement.getTracks().map((t) => t.id);
+
+    editor.reorderTrack(first, 1);
+
+    expect(editor._arrangement.getTracks()[1].id).toBe(first);
+    expect(events).toEqual([]);
   });
 });
