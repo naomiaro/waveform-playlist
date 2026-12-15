@@ -748,6 +748,36 @@ describe('review of #995, round 4: the move order and its errors', () => {
     expect(editor._entryAdapterErrors.size).toBe(0);
   });
 
+  it('loadFiles() takes such a track out also when the adapter throws on its removal (#1224)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fake = makeFakeAdapter();
+    const editor = await mount(fake, MIDI_TRACK);
+    const reported: unknown[] = [];
+    editor.addEventListener('daw-error', (e: Event) => reported.push((e as CustomEvent).detail));
+    const down = new Error('adapter down');
+    const stillDown = new Error('adapter still down');
+    (fake.adapter.addTrack as Mock).mockImplementationOnce(() => {
+      throw down;
+    });
+    // After a failed call the engine may send every track (setTracks) in place of the removal.
+    for (const method of ['removeTrack', 'setTracks']) {
+      (fake.adapter[method] as Mock).mockImplementationOnce(() => {
+        throw stillDown;
+      });
+    }
+
+    const result = await editor.loadFiles([makeAudioFile('one.wav')]);
+
+    expect(result.failed.map((f: { error: unknown }) => f.error)).toEqual([down]);
+    expect(names(editor)).toEqual(['Keys']);
+    // The entry's error, then the removal's: both changes stand.
+    expect(reported).toEqual([
+      { operation: 'adapter', error: down },
+      { operation: 'adapter', error: stillDown },
+    ]);
+  });
+
   it('loadFiles() fails such a file without waiting for its audio', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -71,6 +71,9 @@ function createMockHost(
       getTracks: () =>
         ((engine as MockEngine | null)?.getState?.().tracks ?? []) as readonly ArrangementTrack[],
       subscribe: vi.fn(() => () => {}),
+      // The mock engine changes nothing here: every throw from it is a refusal.
+      tracksVersion: 0,
+      mixerVersion: 0,
     },
     shadowRoot: shadow,
     scaleMode: 'temporal' as const,
@@ -86,6 +89,7 @@ function createMockHost(
       return true;
     }),
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
+    _reportAdapterError: vi.fn(),
     _isMidiClip: vi.fn().mockReturnValue(false),
     events,
     ...overrides,
@@ -258,6 +262,49 @@ describe('ClipPointerHandler', () => {
       handler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
 
       expect(handler.isActive).toBe(true);
+    });
+  });
+
+  describe('a drop the engine refuses (#1224)', () => {
+    // The track is the same object after the throw: nothing changed, so the
+    // throw is a refusal, not the playout adapter's (that one is reported
+    // with daw-error and the drop's event: daw-editor-adapter-errors.test.ts).
+    it('a refused move is thrown, with no daw-clip-move and no adapter report', () => {
+      const refusal = new Error('refused');
+      (engine.moveClip as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw refusal;
+      });
+      handler.tryHandle(
+        makeClipEl('clip-1', 'track-1'),
+        pointerEvent('pointerdown', { clientX: 100 })
+      );
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
+
+      expect(() => handler.onPointerUp(pointerEvent('pointerup', { clientX: 150 }))).toThrow(
+        refusal
+      );
+
+      expect(host._reportAdapterError).not.toHaveBeenCalled();
+      expect(host.events.find((e) => e.type === 'daw-clip-move')).toBeUndefined();
+    });
+
+    it('a refused trim is thrown, with no daw-clip-trim and no adapter report', () => {
+      const refusal = new Error('refused');
+      (engine.trimClip as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw refusal;
+      });
+      handler.tryHandle(
+        makeBoundaryEl('clip-1', 'track-1', 'right'),
+        pointerEvent('pointerdown', { clientX: 100 })
+      );
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 90 }));
+
+      expect(() => handler.onPointerUp(pointerEvent('pointerup', { clientX: 90 }))).toThrow(
+        refusal
+      );
+
+      expect(host._reportAdapterError).not.toHaveBeenCalled();
+      expect(host.events.find((e) => e.type === 'daw-clip-trim')).toBeUndefined();
     });
   });
 

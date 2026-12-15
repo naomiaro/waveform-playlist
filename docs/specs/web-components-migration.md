@@ -351,6 +351,7 @@ gain-scaled-waveforms Boolean  false    Draw each clip's waveform scaled by its 
 clip-headers         Boolean   false    Show clip name headers
 clip-header-height   Number    20       Height of the clip headers in px
 interactive-clips    Boolean   false    Enable clip move / trim by pointer (a split is splitAtPlayhead(), not gated by this)
+timeline-label       String    Timeline The spoken name of the scroll area, a role="region" that is a Tab stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex; #1122)
 track-reordering     Boolean   false    Enable the grips and move buttons (the strip's, and every <daw-track-grip> / <daw-move-track-button> linked to this editor)
 file-drop            Boolean   false    Accept dropped audio files (MIDI: #492)
 time-format          String    hh:mm:ss.sss  The starting time display format ('hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'); editor.timeFormat is live and never writes it
@@ -494,7 +495,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-time-format-change'; // editor.timeFormat changed: detail: {format}
 'daw-selection'; // Selection changed: detail: {start, end}
 'daw-track-select'; // Track selected: detail: {trackId}
-'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'recording-peaks', 'adapter' (the playout adapter threw while a track entered or while a `<daw-clip>` the page moved into another track moved there; the change stands), 'keyboard-shortcut' or 'annotation-shortcut' (from a <daw-annotation-track>); the last two also carry key
+'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'recording-peaks', 'adapter' (the playout adapter threw on a change the arrangement made: a track entered, a `<daw-clip>` the page moved into another track moved there, a split, a clip move or trim the user dropped, `updateTrack()` or a `<daw-track>` property set that reaches the adapter (the mix; a rename only when the adapter threw on the last track change sent to it), `addClip()`, `updateClip()` or a `<daw-clip>` set, a `<daw-track src>` change, a track's or a clip's removal, `undo()` or `redo()`, a recording's take or its mute; the change stands, a method returns normally and only the loads, `addTrack()`, `addClip()` and `loadMidi()`, reject; not reported: audio that arrives after a load, #1237), 'keyboard-shortcut' or 'annotation-shortcut' (from a <daw-annotation-track>); the last two also carry key
 'daw-tracks-change'; // Tracks mutated: detail: {tracks} — not implemented (#468); today editor.arrangement.subscribe(listener) runs after every change (an edit, undo, redo)
 'daw-zoom'; // Zoom changed: detail: {samplesPerPixel} — not implemented (#462)
 // Effect events (bubble from <daw-track> for per-track, dispatched on <daw-editor> for master)

@@ -1,0 +1,5 @@
+---
+'@waveform-playlist/browser': minor
+---
+
+New `<WaveformViewOptions timelineLabel>` (#1122): the spoken name of each view's scroll area, which is now a `role="region"` and a Tab stop while its content is wider than it (`tabindex="0"`; `-1` while everything fits), under both providers and in `<Waveform />`, `<WaveformEditor />` and `<MediaElementWaveform />`. Default `Timeline`; an empty or blank text keeps it, one that is not a string keeps it with a development warning; inherited from the `<WaveformViewOptions>` above, like the other options. Tab reaches the timeline in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on a view whose timeline holds focusable content, such as clip headers or annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. A page with several views gives each its own name with a `<WaveformViewOptions timelineLabel>` around its root, so a screen reader's list of landmarks can tell them apart. See "From v18 to v19" in the upgrade guide.

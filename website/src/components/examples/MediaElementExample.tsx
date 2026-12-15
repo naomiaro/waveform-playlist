@@ -337,11 +337,13 @@ export function MediaElementExample() {
                   </SpeedButton>
                 </ControlGroup>
               </Controls>
-              <MediaElementWaveformRoot>
-                <WaveformTracks />
-                <WaveformSelection />
-                <WaveformPlayhead />
-              </MediaElementWaveformRoot>
+              <WaveformViewOptions timelineLabel="Default playhead">
+                <MediaElementWaveformRoot>
+                  <WaveformTracks />
+                  <WaveformSelection />
+                  <WaveformPlayhead />
+                </MediaElementWaveformRoot>
+              </WaveformViewOptions>
             </MediaElementProvider>
           </Section>
         )}
@@ -355,12 +357,14 @@ export function MediaElementExample() {
               theme={{ ...theme, playheadColor: '#00bcd4' }}
             >
               <PlaybackControls />
-              <MediaElementWaveformRoot>
-                <WaveformTimescale />
-                <WaveformTracks />
-                <WaveformSelection />
-                <WaveformPlayhead renderPlayhead={PlayheadWithMarker} />
-              </MediaElementWaveformRoot>
+              <WaveformViewOptions timelineLabel="Custom playhead">
+                <MediaElementWaveformRoot>
+                  <WaveformTimescale />
+                  <WaveformTracks />
+                  <WaveformSelection />
+                  <WaveformPlayhead renderPlayhead={PlayheadWithMarker} />
+                </MediaElementWaveformRoot>
+              </WaveformViewOptions>
             </MediaElementProvider>
           </Section>
         )}
@@ -376,11 +380,13 @@ export function MediaElementExample() {
             >
               <EffectWiring />
               <PlaybackControls />
-              <MediaElementWaveformRoot>
-                <WaveformTracks />
-                <WaveformSelection />
-                <WaveformPlayhead />
-              </MediaElementWaveformRoot>
+              <WaveformViewOptions timelineLabel="Tone.js effect">
+                <MediaElementWaveformRoot>
+                  <WaveformTracks />
+                  <WaveformSelection />
+                  <WaveformPlayhead />
+                </MediaElementWaveformRoot>
+              </WaveformViewOptions>
             </MediaElementProvider>
           </Section>
         )}

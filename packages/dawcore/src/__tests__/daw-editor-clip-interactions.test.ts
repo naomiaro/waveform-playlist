@@ -45,6 +45,7 @@ function createMockHost(overrides: Partial<SplitHost> = {}): SplitHost & { event
     currentTime: 0,
     isPlaying: false,
     engine: null,
+    arrangement: { tracksVersion: 0, mixerVersion: 0 },
     reportAdapterError: vi.fn(),
     stop: vi.fn(),
     play: vi.fn(),
@@ -315,16 +316,23 @@ describe('splitAtPlayhead', () => {
   });
 
   describe('a playout adapter that throws (#1227)', () => {
-    /** An engine whose splitClip throws; getState gives `after` once it has run. */
+    /**
+     * An engine whose splitClip throws; getState gives `after` once it has
+     * run, and the arrangement's tracks version moves when `after` is
+     * another track (a refusal changes nothing).
+     */
     function throwingEngine(track: ClipTrack, after: ClipTrack, error: Error) {
       let split = false;
-      return {
+      const arrangement = { tracksVersion: 0, mixerVersion: 0 };
+      const engine = {
         getState: vi.fn(() => ({ tracks: [split ? after : track] })),
         splitClip: vi.fn(() => {
           split = true;
+          if (after !== track) arrangement.tracksVersion += 1;
           throw error;
         }),
       };
+      return { engine, arrangement };
     }
 
     it('after the track changed: reports the error, then dispatches daw-clip-split, returns true', () => {
@@ -336,7 +344,7 @@ describe('splitAtPlayhead', () => {
       const adapterError = new Error('adapter down');
       const calls: unknown[][] = [];
       const host = createMockHost({
-        engine: throwingEngine(track, trackAfter, adapterError),
+        ...throwingEngine(track, trackAfter, adapterError),
         currentTime: 1.0,
         reportAdapterError: (error) => calls.push(['reportAdapterError', error]),
         dispatchEvent: (event) => {
@@ -366,7 +374,7 @@ describe('splitAtPlayhead', () => {
       const trackAfter = makeTrack('track-1', [makeClip('clip-1', 0, 96000)]);
       const adapterError = new Error('adapter down');
       const host = createMockHost({
-        engine: throwingEngine(track, trackAfter, adapterError),
+        ...throwingEngine(track, trackAfter, adapterError),
         currentTime: 1.0,
       });
 
@@ -379,7 +387,7 @@ describe('splitAtPlayhead', () => {
       const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const track = makeTrack('track-1', [makeClip('clip-1', 0, 96000)]);
       const host = createMockHost({
-        engine: throwingEngine(track, track, new Error('refused')),
+        ...throwingEngine(track, track, new Error('refused')),
         currentTime: 1.0,
       });
 
@@ -404,6 +412,7 @@ describe('splitAtPlayhead', () => {
       currentTime: 0.5,
       isPlaying: false,
       engine: null,
+      arrangement: { tracksVersion: 0, mixerVersion: 0 },
       reportAdapterError: vi.fn(),
       stop: vi.fn(),
       play: vi.fn(),

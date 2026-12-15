@@ -25,9 +25,15 @@
     "website": "0.0.0"
   },
   "changesets": [
+    "adapter-error-edits",
+    "adapter-failure-engine",
     "adapter-throw-on-entry",
     "clip-drag-adapter-throw-cleanup",
     "shorthand-clip-reparent-dawcore",
-    "split-adapter-error"
+    "split-adapter-error",
+    "timeline-region-browser",
+    "timeline-region-core",
+    "timeline-region-dawcore",
+    "timeline-region-ui-components"
   ]
 }

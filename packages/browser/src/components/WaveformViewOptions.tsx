@@ -15,6 +15,7 @@ import {
   DEFAULT_BAR_WIDTH,
   DEFAULT_EMPTY_TRACKS_HEIGHT,
   DEFAULT_PLAYHEAD_WIDTH,
+  DEFAULT_TIMELINE_LABEL,
   DEFAULT_TRACK_CONTROL_TEXT,
   DEFAULT_WAVE_HEIGHT,
   BAR_GAP_RULE,
@@ -26,6 +27,7 @@ import {
   numberUnder,
   readableText,
   shownValue,
+  timelineLabel as shownTimelineLabel,
 } from '@waveform-playlist/core';
 import { warnOnce } from './partWarnings';
 
@@ -52,6 +54,14 @@ export interface WaveformViewOptionsValue {
    * without `<WaveformGrid />`. 0 draws no area. Default: 200
    */
   emptyTracksHeight?: number;
+  /**
+   * The spoken name of the view's scroll area, a `role="region"` that is a
+   * Tab stop while it has something to scroll (#1122). Default: `Timeline`
+   * (core's `DEFAULT_TIMELINE_LABEL`). An empty or blank text keeps the
+   * default. A region is a landmark: give each view on a page its own name,
+   * with a `<WaveformViewOptions>` around each root.
+   */
+  timelineLabel?: string;
 }
 
 export interface WaveformViewOptionsProps extends WaveformViewOptionsValue {
@@ -84,6 +94,7 @@ export const WaveformViewOptions: React.FC<WaveformViewOptionsProps> = ({
   progressBarWidth: ownProgressBarWidth,
   untitledTrack: ownUntitledTrack,
   emptyTracksHeight: ownEmptyTracksHeight,
+  timelineLabel: ownTimelineLabel,
 }) => {
   const above = use(WaveformViewOptionsContext);
   const waveHeight = ownWaveHeight ?? above.waveHeight;
@@ -93,7 +104,8 @@ export const WaveformViewOptions: React.FC<WaveformViewOptionsProps> = ({
   const progressBarWidth = ownProgressBarWidth ?? above.progressBarWidth;
   const untitledTrack = ownUntitledTrack ?? above.untitledTrack;
   const emptyTracksHeight = ownEmptyTracksHeight ?? above.emptyTracksHeight;
-  // Memoized on the seven values: the component that renders this usually
+  const timelineLabel = ownTimelineLabel ?? above.timelineLabel;
+  // Memoized on the eight values: the component that renders this usually
   // holds the tracks and renders whenever they change.
   const value = useMemo<WaveformViewOptionsValue>(
     () => ({
@@ -104,8 +116,18 @@ export const WaveformViewOptions: React.FC<WaveformViewOptionsProps> = ({
       progressBarWidth,
       untitledTrack,
       emptyTracksHeight,
+      timelineLabel,
     }),
-    [waveHeight, barWidth, barGap, roundedBars, progressBarWidth, untitledTrack, emptyTracksHeight]
+    [
+      waveHeight,
+      barWidth,
+      barGap,
+      roundedBars,
+      progressBarWidth,
+      untitledTrack,
+      emptyTracksHeight,
+      timelineLabel,
+    ]
   );
   return <WaveformViewOptionsContext value={value}>{children}</WaveformViewOptionsContext>;
 };
@@ -119,6 +141,7 @@ export interface ResolvedViewOptions {
   progressBarWidth: number;
   untitledTrack: string;
   emptyTracksHeight: number;
+  timelineLabel: string;
 }
 
 /**
@@ -140,7 +163,9 @@ export interface ResolvedViewOptions {
  * as a row height is, except that 0 is accepted. An untitled word that is not a
  * string is replaced by the default with a warning, and an empty or blank one
  * without (core's `readableText`); `null` is not given. `<daw-editor>`'s
- * `trackControlStrings.untitledTrack` resolves the same way.
+ * `trackControlStrings.untitledTrack` resolves the same way. The timeline
+ * label is read as the untitled word is, with `Timeline` as its default
+ * (core's `timelineLabel`, which `<daw-editor timeline-label>` uses too).
  */
 export function useResolvedViewOptions(): ResolvedViewOptions {
   const options = use(WaveformViewOptionsContext);
@@ -229,6 +254,21 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     (typeof givenUntitled === 'string' ? readableText(givenUntitled) : undefined) ??
     DEFAULT_TRACK_CONTROL_TEXT.untitledTrack;
 
+  const givenTimelineLabel: unknown = options.timelineLabel;
+  if (givenTimelineLabel != null && typeof givenTimelineLabel !== 'string') {
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `<WaveformViewOptions timelineLabel> must be a string: ${shownValue(givenTimelineLabel)} ` +
+            `is replaced by ${DEFAULT_TIMELINE_LABEL}.`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+  }
+  const timelineLabel = shownTimelineLabel(givenTimelineLabel);
+
   const givenEmptyTracksHeight = options.emptyTracksHeight ?? DEFAULT_EMPTY_TRACKS_HEIGHT;
   let emptyTracksHeight = numberUnder(givenEmptyTracksHeight, WHOLE_PIXELS_OR_ZERO_RULE);
   if (emptyTracksHeight === null) {
@@ -255,5 +295,6 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     progressBarWidth,
     untitledTrack,
     emptyTracksHeight,
+    timelineLabel,
   };
 }
