@@ -6,7 +6,7 @@
 // not a load returns normally, as splitAtPlayhead() does (maintainer).
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
-import { isLoadingClip } from '@waveform-playlist/core';
+import { createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   makeFakeAdapter,
@@ -563,5 +563,74 @@ describe('<daw-editor>: a reorder does not reach the adapter (#1224)', () => {
 
     expect(editor._arrangement.getTracks()[1].id).toBe(first);
     expect(events).toEqual([]);
+  });
+});
+
+// The entry tells a refusal from an adapter throw by the arrangement's
+// versions (callPastAdapter), not by whether the track is there: the two
+// differ when the page changes the tracks from inside the entry.
+describe('<daw-editor>: a track entry the page changes from inside (#1224)', () => {
+  it('a track whose id the page adds during the entry is refused: daw-track-error, no daw-error', async () => {
+    const { editor } = await setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const events = record(editor);
+    const trackErrors: Error[] = [];
+    editor.addEventListener('daw-track-error', (e) =>
+      trackErrors.push((e as CustomEvent<{ error: Error }>).detail.error)
+    );
+    const track = document.createElement('daw-track');
+    track.setAttribute('name', 'D');
+    // Two overlapping clips: the second is refused before the add, with daw-clip-error.
+    track.innerHTML =
+      '<daw-clip src="/a.wav" start="0" duration="2"></daw-clip>' +
+      '<daw-clip src="/b.wav" start="1" duration="1"></daw-clip>';
+    let added = false;
+    editor.addEventListener('daw-clip-error', () => {
+      const id = (track as unknown as { trackId?: string }).trackId;
+      if (added || !id) return;
+      added = true;
+      editor._arrangement.addTrack({ ...createTrack({ name: 'dup', clips: [] }), id });
+    });
+
+    editor.appendChild(track);
+    await tick(4);
+
+    expect(added).toBe(true);
+    expect(trackErrors.map((e) => e.message)).toEqual([
+      expect.stringContaining('Duplicate track id'),
+    ]);
+    expect(events.filter(([type]) => type === 'daw-error')).toEqual([]);
+  });
+
+  it('a track a subscriber removes as it is added, adapter down: addTrack() rejects with the adapter error, one daw-error', async () => {
+    const { editor, fake } = await setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const events = record(editor);
+    const trackErrors: unknown[] = [];
+    editor.addEventListener('daw-track-error', (e) => trackErrors.push(e));
+    const down = adapterDown(fake);
+    let once = true;
+    editor._arrangement.subscribe((info) => {
+      if (!once || info.type !== 'add') return;
+      once = false;
+      const tracks = editor._arrangement.getTracks();
+      const last = tracks[tracks.length - 1];
+      try {
+        if (last) editor._arrangement.removeTrack(last.id);
+      } catch {
+        // the adapter throws on the removal too
+      }
+    });
+    const addTrack = (
+      editor as unknown as { addTrack(c: Record<string, unknown>): Promise<string> }
+    ).addTrack;
+
+    await expect(addTrack.call(editor, { name: 'S' })).rejects.toBe(down);
+    await tick(3);
+
+    expect(events.filter(([type]) => type === 'daw-error')).toEqual([
+      ['daw-error', { operation: 'adapter', error: down }],
+    ]);
+    expect(trackErrors).toEqual([]);
   });
 });
