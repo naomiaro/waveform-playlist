@@ -1,0 +1,31 @@
+diff --git a/dist/client/client/theme/SearchBar/SearchBar.jsx b/dist/client/client/theme/SearchBar/SearchBar.jsx
+index 10ef222e098d751b8f0d402585c6643909af9ed3..770fa29109fa5b7962715d33dd9704b202e80a47 100644
+--- a/dist/client/client/theme/SearchBar/SearchBar.jsx
++++ b/dist/client/client/theme/SearchBar/SearchBar.jsx
+@@ -120,6 +120,9 @@ export default function SearchBar({ handleSearchBarToggle, }) {
+             askAi ? fetchOpenAskAI() : Promise.resolve(null),
+             fetchIndexesByWorker(versionUrl, searchContext),
+         ]);
++        const shouldFocusAfterLoad = focusAfterIndexLoaded.current &&
++            document.activeElement === searchBarRef.current;
++        focusAfterIndexLoaded.current = false;
+         if (openAskAIModule) {
+             setAskAIWidgetComponent(() => openAskAIModule.AskAIWidget);
+         }
+@@ -262,7 +265,7 @@ export default function SearchBar({ handleSearchBarToggle, }) {
+         });
+         indexStateMap.current.set(searchContext, "done");
+         setLoading(false);
+-        if (focusAfterIndexLoaded.current) {
++        if (shouldFocusAfterLoad) {
+             const input = searchBarRef.current;
+             if (input.value) {
+                 search.current?.autocomplete.open();
+@@ -322,6 +325,7 @@ export default function SearchBar({ handleSearchBarToggle, }) {
+         }
+     }, [handleSearchBarToggle, loadIndex]);
+     const onInputBlur = useCallback(() => {
++        focusAfterIndexLoaded.current = false;
+         setFocused(false);
+         handleSearchBarToggle?.(false);
+     }, [handleSearchBarToggle]);

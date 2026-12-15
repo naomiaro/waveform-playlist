@@ -12,6 +12,11 @@ overrides:
   uuid@<11.1.1: ^11.1.1
   websocket-driver@^0.7.4: ^0.8.3
 
+patchedDependencies:
+  '@easyops-cn/docusaurus-search-local@0.55.3':
+    hash: y2h37hphsqmml6z5dwkcqxwjhq
+    path: patches/@easyops-cn__docusaurus-search-local@0.55.3.patch
+
 importers:
 
   .:
@@ -885,7 +890,7 @@ importers:
         version: 3.10.2(@swc/core@1.15.41)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)
       '@easyops-cn/docusaurus-search-local':
         specifier: ^0.55.3
-        version: 0.55.3(@docusaurus/faster@3.10.2)(@docusaurus/theme-common@3.10.2)(@mdx-js/react@3.1.1)(@swc/core@1.15.41)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)(typescript@5.6.3)
+        version: 0.55.3(patch_hash=y2h37hphsqmml6z5dwkcqxwjhq)(@docusaurus/faster@3.10.2)(@docusaurus/theme-common@3.10.2)(@mdx-js/react@3.1.1)(@swc/core@1.15.41)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)(typescript@5.6.3)
       babel-loader:
         specifier: ^10.1.1
         version: 10.1.1(@babel/core@7.29.13)(webpack@5.107.2)
@@ -5893,7 +5898,7 @@ packages:
       immediate: 3.3.0
     dev: true
 
-  /@easyops-cn/docusaurus-search-local@0.55.3(@docusaurus/faster@3.10.2)(@docusaurus/theme-common@3.10.2)(@mdx-js/react@3.1.1)(@swc/core@1.15.41)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)(typescript@5.6.3):
+  /@easyops-cn/docusaurus-search-local@0.55.3(patch_hash=y2h37hphsqmml6z5dwkcqxwjhq)(@docusaurus/faster@3.10.2)(@docusaurus/theme-common@3.10.2)(@mdx-js/react@3.1.1)(@swc/core@1.15.41)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)(typescript@5.6.3):
     resolution: {integrity: sha512-PlMKmxuonvZ1C+/zJS1hJaF1xaxD1TsUvOMzpP6DdQMtZqmTaYjcLGM12ePzl0m1rp3AgfTBeDbFNHQhwnH/dA==}
     engines: {node: '>=12'}
     peerDependencies:
@@ -5948,6 +5953,7 @@ packages:
       - utf-8-validate
       - webpack-cli
     dev: true
+    patched: true
 
   /@emnapi/core@1.11.0:
     resolution: {integrity: sha512-l9Oo58x0HOP5znGzVhYW9U3e5wVuA4LAZU2AGezTmkhO1CgQRFDhDg4nneHsu/t3WniXg9QrG2nIXL/ZS8ln8Q==}
