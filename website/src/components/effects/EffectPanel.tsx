@@ -115,7 +115,6 @@ const Slider = styled.input`
   height: 6px;
   border-radius: 3px;
   background: var(--ifm-color-emphasis-200, #e0e0e0);
-  outline: none;
   -webkit-appearance: none;
   appearance: none;
 

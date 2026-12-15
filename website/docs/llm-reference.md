@@ -78,7 +78,7 @@ interface WebAudioProviderProps {
   samplesPerPixel?: number; // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: 1024 with one warning
   zoomLevels?: number[];
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
-  theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }
+  theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }; a key given as undefined or null keeps the default
   /** The owner of the annotations (#867): make it with `useCreateAnnotationStore`
    *  (see "Annotation Store") and change the annotations with its methods. The
    *  provider publishes what it holds and writes nothing back. Without it there
@@ -183,7 +183,7 @@ interface MediaElementProviderProps {
   playbackRate?: number; // Default: 1 (also for undefined/null). Any finite number goes to the audio element, which decides which rates play (a refused one keeps the rate that plays, with a warning). Text is read by HTML's float rules ('1.5' is 1.5). Not a finite number: plays at 1 with one console warning
   preservesPitch?: boolean; // Default: true (set false for external pitch processor)
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
-  theme?: Partial<WaveformTheme>;
+  theme?: Partial<WaveformTheme>; // merged over defaultTheme as on WebAudioProvider
   annotationStore?: AnnotationStore; // the same prop as on WebAudioProvider
   annotationList?: AnnotationListProp; // the same prop as on WebAudioProvider
   onReady?: () => void; // the media element has loaded its metadata; once per player. Pass a stable function

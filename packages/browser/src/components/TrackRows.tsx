@@ -371,7 +371,7 @@ const TrackRow = React.memo(function TrackRow({
   const theme = useTheme() as WaveformTheme;
   const rowColor =
     kind === 'midi'
-      ? theme.pianoRollBackgroundColor || '#1a1a2e'
+      ? theme.pianoRollBackgroundColor || defaultTheme.pianoRollBackgroundColor
       : waveformColorToCss(theme.waveOutlineColor);
   // Over the grid a row has no background of its own, and the selected one a
   // tint the lines show through. Its clips stay solid: each clip box takes

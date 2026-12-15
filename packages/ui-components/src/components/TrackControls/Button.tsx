@@ -22,8 +22,7 @@ export const Button = styled.button.attrs({
   transition:
     color 0.15s ease-in-out,
     background-color 0.15s ease-in-out,
-    border-color 0.15s ease-in-out,
-    box-shadow 0.15s ease-in-out;
+    border-color 0.15s ease-in-out;
   cursor: pointer;
 
   &:disabled,
@@ -43,11 +42,6 @@ export const Button = styled.button.attrs({
           background-color: #c82333;
           border-color: #bd2130;
         }
-
-        &:focus {
-          outline: none;
-          box-shadow: 0 0 0 0.2rem rgba(225, 83, 97, 0.5);
-        }
       `;
     } else if (props.$variant === 'info') {
       return `
@@ -59,11 +53,6 @@ export const Button = styled.button.attrs({
         &:hover:not([aria-disabled='true']) {
           background-color: #0f6f7f;
           border-color: #0f6f7f;
-        }
-
-        &:focus {
-          outline: none;
-          box-shadow: 0 0 0 0.2rem rgba(58, 176, 195, 0.5);
         }
       `;
     } else {
@@ -79,11 +68,6 @@ export const Button = styled.button.attrs({
           color: ${props.theme.backgroundColor};
           background-color: ${props.theme.textColor};
           border-color: ${props.theme.textColor};
-        }
-
-        &:focus {
-          outline: none;
-          box-shadow: 0 0 0 0.2rem ${props.theme.inputFocusBorder}33;
         }
       `;
     }

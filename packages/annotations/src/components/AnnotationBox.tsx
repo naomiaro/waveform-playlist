@@ -1,5 +1,6 @@
 import React, { FunctionComponent } from 'react';
 import styled, { type DefaultTheme } from 'styled-components';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
@@ -38,7 +39,7 @@ interface BoxProps {
 // the box the playhead is in while playing (a tint of the box colour, same
 // border), and any other box. A box that is both shows the selected look.
 const restingBackground = (props: BoxProps & { theme?: DefaultTheme }) =>
-  props.theme?.annotationBoxBackground || 'rgba(255, 255, 255, 0.85)';
+  props.theme?.annotationBoxBackground || defaultTheme.annotationBoxBackground;
 const playingBackground = (props: BoxProps & { theme?: DefaultTheme }) =>
   props.theme?.annotationBoxPlayingBackground ||
   `color-mix(in srgb, ${props.$color} 30%, ${restingBackground(props)})`;
@@ -51,13 +52,15 @@ const Box = styled.div<BoxProps>`
   height: 100%;
   background: ${(props) =>
     props.$isActive
-      ? props.theme?.annotationBoxActiveBackground || 'rgba(255, 200, 100, 0.95)'
+      ? props.theme?.annotationBoxActiveBackground || defaultTheme.annotationBoxActiveBackground
       : props.$isPlaying
         ? playingBackground(props)
         : restingBackground(props)};
   border: ${(props) => (props.$isActive ? '3px' : '2px')} solid
     ${(props) =>
-      props.$isActive ? props.theme?.annotationBoxActiveBorder || '#ff9800' : props.$color};
+      props.$isActive
+        ? props.theme?.annotationBoxActiveBorder || defaultTheme.annotationBoxActiveBorder
+        : props.$color};
   border-radius: 4px;
   cursor: pointer;
   pointer-events: auto;
@@ -75,15 +78,17 @@ const Box = styled.div<BoxProps>`
 
   &:hover {
     background: ${(props) =>
-      props.theme?.annotationBoxHoverBackground || 'rgba(255, 255, 255, 0.98)'};
-    border-color: ${(props) => props.theme?.annotationBoxActiveBorder || '#ff9800'};
+      props.theme?.annotationBoxHoverBackground || defaultTheme.annotationBoxHoverBackground};
+    border-color: ${(props) =>
+      props.theme?.annotationBoxActiveBorder || defaultTheme.annotationBoxActiveBorder};
     border-width: 3px;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
   }
 
   /* The lane's focused option (#723): an outline, which forced colours keep. */
   &:focus-visible {
-    outline: 2px solid ${(props) => props.theme?.annotationLabelColor || '#2a2a2a'};
+    outline: 2px solid
+      ${(props) => props.theme?.annotationLabelColor || defaultTheme.annotationLabelColor};
     outline-offset: 1px;
   }
 
@@ -97,7 +102,7 @@ const Box = styled.div<BoxProps>`
 const Label = styled.span`
   font-size: 12px;
   font-weight: 600;
-  color: ${(props) => props.theme?.annotationLabelColor || '#2a2a2a'};
+  color: ${(props) => props.theme?.annotationLabelColor || defaultTheme.annotationLabelColor};
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -123,7 +128,7 @@ const ResizeHandle = styled.div<ResizeHandleStyledProps>`
   z-index: 120;
   background: ${(props) =>
     props.$isDragging
-      ? props.theme?.annotationResizeHandleColor || 'rgba(0, 0, 0, 0.2)'
+      ? props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor
       : 'transparent'};
   border-radius: 4px;
   touch-action: none; /* Important for @dnd-kit on touch devices */
@@ -139,8 +144,9 @@ const ResizeHandle = styled.div<ResizeHandleStyledProps>`
     height: 60%;
     background: ${(props) =>
       props.$isDragging
-        ? props.theme?.annotationResizeHandleActiveColor || 'rgba(0, 0, 0, 0.8)'
-        : props.theme?.annotationResizeHandleColor || 'rgba(0, 0, 0, 0.4)'};
+        ? props.theme?.annotationResizeHandleActiveColor ||
+          defaultTheme.annotationResizeHandleActiveColor
+        : props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor};
     border-radius: 2px;
     opacity: ${(props) => (props.$isDragging ? 1 : 0.6)};
     transition:
@@ -149,13 +155,15 @@ const ResizeHandle = styled.div<ResizeHandleStyledProps>`
   }
 
   &:hover {
-    background: ${(props) => props.theme?.annotationResizeHandleColor || 'rgba(0, 0, 0, 0.1)'};
+    background: ${(props) =>
+      props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor};
   }
 
   &:hover::before {
     opacity: 1;
     background: ${(props) =>
-      props.theme?.annotationResizeHandleActiveColor || 'rgba(0, 0, 0, 0.7)'};
+      props.theme?.annotationResizeHandleActiveColor ||
+      defaultTheme.annotationResizeHandleActiveColor};
   }
 `;
 

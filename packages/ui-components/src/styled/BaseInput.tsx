@@ -14,10 +14,7 @@ export const BaseInput = styled.input`
   background-color: ${(props) => props.theme.inputBackground};
   border: 1px solid ${(props) => props.theme.inputBorder};
   border-radius: ${(props) => props.theme.borderRadius};
-  outline: none;
-  transition:
-    border-color 0.15s ease-in-out,
-    box-shadow 0.15s ease-in-out;
+  transition: border-color 0.15s ease-in-out;
 
   &::placeholder {
     color: ${(props) => props.theme.inputPlaceholder};
@@ -25,7 +22,6 @@ export const BaseInput = styled.input`
 
   &:focus {
     border-color: ${(props) => props.theme.inputFocusBorder};
-    box-shadow: 0 0 0 2px ${(props) => props.theme.inputFocusBorder}33;
   }
 
   &:disabled {

@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import { defaultTheme } from '../wfpl-theme';
 
 /**
  * ControlButton - A colored action button for prominent actions like Play, Pause, Record.
@@ -8,8 +9,8 @@ import styled from 'styled-components';
  */
 export const BaseControlButton = styled.button`
   padding: 0.5rem 1rem;
-  background: ${(props) => props.theme.buttonBackground || '#0070e0'};
-  color: ${(props) => props.theme.buttonText || 'white'};
+  background: ${(props) => props.theme.buttonBackground || defaultTheme.buttonBackground};
+  color: ${(props) => props.theme.buttonText || defaultTheme.buttonText};
   border: none;
   border-radius: ${(props) => props.theme.borderRadius};
   cursor: pointer;
@@ -19,12 +20,8 @@ export const BaseControlButton = styled.button`
   transition: background-color 0.15s ease-in-out;
 
   &:hover:not(:disabled):not([aria-disabled='true']) {
-    background: ${(props) => props.theme.buttonHoverBackground || '#005bb5'};
-  }
-
-  &:focus {
-    outline: none;
-    box-shadow: 0 0 0 2px ${(props) => props.theme.buttonBackground || '#0070e0'}66;
+    background: ${(props) =>
+      props.theme.buttonHoverBackground || defaultTheme.buttonHoverBackground};
   }
 
   &:disabled,

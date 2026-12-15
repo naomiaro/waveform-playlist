@@ -189,6 +189,12 @@ const createAdapter = useToneAdapter();
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} theme={customTheme}>
 ```
 
+A key given as `undefined` or `null` is not given: it keeps the default theme's value.
+
+## Focus Ring
+
+The controls (buttons, sliders, selects, inputs) show the browser's own focus ring, as `<daw-editor>`'s controls do: no theme key colours it. `inputFocusBorder` is the border colour of a focused text input or select, drawn as well as the ring. To restyle the ring, write a `:focus-visible` rule of your own, with an `outline` (forced colours keep an outline and drop a `box-shadow`) at least 3:1 against what is next to it (WCAG 1.4.11).
+
 ## Docusaurus Integration
 
 Automatically sync with Docusaurus theme:
@@ -401,6 +407,7 @@ interface WaveformTheme {
   inputBorder: string;
   inputText: string;
   inputPlaceholder: string;
+  /** The border of a focused text input or select. The focus ring of every control is the browser's own. */
   inputFocusBorder: string;
 
   // Button colors
@@ -596,8 +603,9 @@ When the user's system shows pages in forced colours (a high-contrast theme; the
 | Loop region     | The same see-through fill, with dashed 2 px `Highlight` edges and `Highlight` triangles: the shape tells it from the selection                                      | `loopRegionColor`, `loopMarkerColor`                                                                                                              |
 | Grid lines      | `GrayText`, the major lines solid and the others dashed; no stripes                                                                                                 | `gridMajorLineColor`, `gridMinorLineColor`, `gridHighlightColor`                                                                                  |
 | Fades           | A see-through `GrayText` fill over the faded part, with a solid 1 px `GrayText` line along the fade curve                                                           | `fadeOverlayColor` (and `FadeOverlay`'s `color` prop)                                                                                             |
+| Focus ring      | The browser's ring in its forced colour; on the Volume, Pan and master volume sliders and on a select, a 2 px `Highlight` outline                                   | —                                                                                                                                                 |
 
-The spectrogram keeps its colours, which are the data: its canvases and the frequency labels beside it (`SpectrogramLabels`) are drawn as in the normal theme. Most other parts are elements, and the browser gives them the system colours itself. Two are known to fall short in Chromium's forced-colours emulation (the browser these were run in): the Volume and Pan sliders disappear ([#1149](https://github.com/naomiaro/waveform-playlist/issues/1149)), and the selected track's tint disappears ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)). The fades are SVG, whose `fill` Chromium does not force, so the editor colours them itself (the table above). `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
+The spectrogram keeps its colours, which are the data: its canvases and the frequency labels beside it (`SpectrogramLabels`) are drawn as in the normal theme. Most other parts are elements, and the browser gives them the system colours itself. The sliders and the select draw themselves in system colours (a `GrayText` track and a `CanvasText` thumb; `CanvasText` text, border and arrow). One part is known to fall short in Chromium's forced-colours emulation (the browser these were run in): the selected track's tint disappears ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)). The fades are SVG, whose `fill` Chromium does not force, so the editor colours them itself (the table above). `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
 
 ## Best Practices
 

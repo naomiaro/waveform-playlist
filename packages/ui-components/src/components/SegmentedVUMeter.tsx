@@ -96,7 +96,12 @@ function segmentVisual(
   return {
     backgroundColor: isPeak ? PEAK_COLOR : active || coloredInactive ? color : INACTIVE_COLOR,
     opacity: isPeak || active ? '1' : coloredInactive ? String(INACTIVE_OPACITY) : '1',
-    boxShadow: active || isPeak ? `0 0 4px ${isPeak ? PEAK_COLOR : color}40` : 'none',
+    // The glow is the segment's colour at 25 %: color-mix, since a colour stop
+    // need not be hex (#818).
+    boxShadow:
+      active || isPeak
+        ? `0 0 4px color-mix(in srgb, ${isPeak ? PEAK_COLOR : color} 25%, transparent)`
+        : 'none',
   };
 }
 

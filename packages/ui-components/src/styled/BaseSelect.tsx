@@ -28,7 +28,6 @@ export const BaseSelect = styled.select`
   background-color: ${(props) => props.theme.inputBackground};
   border: 1px solid ${(props) => props.theme.inputBorder};
   border-radius: ${(props) => props.theme.borderRadius};
-  outline: none;
   cursor: pointer;
   appearance: none;
   /* currentColor (the select's text colour) when there is no theme */
@@ -38,13 +37,10 @@ export const BaseSelect = styled.select`
   background-position:
     right calc(0.75rem + 6px) center,
     right calc(0.75rem + 1px) center;
-  transition:
-    border-color 0.15s ease-in-out,
-    box-shadow 0.15s ease-in-out;
+  transition: border-color 0.15s ease-in-out;
 
   &:focus {
     border-color: ${(props) => props.theme.inputFocusBorder};
-    box-shadow: 0 0 0 2px ${(props) => props.theme.inputFocusBorder}33;
   }
 
   &:disabled {
@@ -61,7 +57,8 @@ export const BaseSelect = styled.select`
   /* Forced colours drop a background image that is not a url(), so the arrow
      would be gone: the select opts out and draws itself, its arrow and its
      options in system colours, an outline in core's focus-ring colour on
-     focus, and GrayText when disabled, as a native control does. */
+     keyboard focus (the opt-out would keep the browser's ring in its own
+     colour), and GrayText when disabled, as a native control does. */
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     color: CanvasText;
@@ -71,9 +68,11 @@ export const BaseSelect = styled.select`
 
     &:focus {
       border-color: CanvasText;
+    }
+
+    &:focus-visible {
       outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
       outline-offset: 1px;
-      box-shadow: none;
     }
 
     &:disabled {

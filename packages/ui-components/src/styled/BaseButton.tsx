@@ -18,18 +18,12 @@ export const BaseButton = styled.button`
   border: 1px solid ${(props) => props.theme.buttonBorder};
   border-radius: ${(props) => props.theme.borderRadius};
   cursor: pointer;
-  outline: none;
   transition:
     background-color 0.15s ease-in-out,
-    border-color 0.15s ease-in-out,
-    box-shadow 0.15s ease-in-out;
+    border-color 0.15s ease-in-out;
 
   &:hover:not(:disabled):not([aria-disabled='true']) {
     background-color: ${(props) => props.theme.buttonHoverBackground};
-  }
-
-  &:focus {
-    box-shadow: 0 0 0 2px ${(props) => props.theme.inputFocusBorder}33;
   }
 
   &:disabled,

@@ -11,6 +11,7 @@ import {
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import styled from 'styled-components';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import type {
   AnnotationData,
   AnnotationAction,
@@ -25,13 +26,13 @@ interface ContainerProps {
 
 /** The colour of the active row and of the focus rings (theme: `annotationTextItemActiveColor`). */
 const activeColor = (props: { theme?: { annotationTextItemActiveColor?: string } }) =>
-  props.theme?.annotationTextItemActiveColor || '#ff9800';
+  props.theme?.annotationTextItemActiveColor || defaultTheme.annotationTextItemActiveColor;
 /** That colour at an opacity, as the tints and glows of the active row use it. */
 const activeTint = (percent: number) => (props: Parameters<typeof activeColor>[0]) =>
   `color-mix(in srgb, ${activeColor(props)} ${percent}%, transparent)`;
 
 const Container = styled.div<ContainerProps>`
-  background: ${(props) => props.theme?.backgroundColor || '#fff'};
+  background: ${(props) => props.theme?.backgroundColor || defaultTheme.backgroundColor};
   ${(props) => (props.$height ? `height: ${props.$height}px;` : 'max-height: 200px;')}
   overflow-y: auto;
   padding: 8px;
@@ -72,14 +73,15 @@ const AnnotationItem = styled.div<{ $isActive?: boolean; $isPlaying?: boolean }>
     background: ${(props) =>
       props.$isActive
         ? activeTint(20)(props)
-        : props.theme?.annotationTextItemHoverBackground || 'rgba(0, 0, 0, 0.05)'};
+        : props.theme?.annotationTextItemHoverBackground ||
+          defaultTheme.annotationTextItemHoverBackground};
     border-left-color: ${(props) =>
-      props.$isActive ? activeColor(props) : props.theme?.borderColor || '#ddd'};
+      props.$isActive ? activeColor(props) : props.theme?.borderColor || defaultTheme.borderColor};
   }
 
   /* The list's focused row (#723): an outline, which forced colours keep. */
   &:focus-visible {
-    outline: 2px solid ${(props) => props.theme?.textColor || '#333'};
+    outline: 2px solid ${(props) => props.theme?.textColor || defaultTheme.textColor};
     /* Inside the row: the list scrolls, and clips a ring drawn outside it. */
     outline-offset: -2px;
   }
@@ -94,7 +96,7 @@ const AnnotationItem = styled.div<{ $isActive?: boolean; $isPlaying?: boolean }>
 /** A custom row's cell: the focusable part of the row. */
 const CustomCell = styled.div`
   &:focus-visible {
-    outline: 2px solid ${(props) => props.theme?.textColor || '#333'};
+    outline: 2px solid ${(props) => props.theme?.textColor || defaultTheme.textColor};
     /* Inside the row: the list scrolls, and clips a ring drawn outside it. */
     outline-offset: -2px;
   }
@@ -122,13 +124,15 @@ const AnnotationInfo = styled.div`
 const AnnotationIdLabel = styled.span<{ $isEditable?: boolean }>`
   font-size: 11px;
   font-weight: 600;
-  color: ${(props) => props.theme?.textColorMuted || '#666'};
+  color: ${(props) => props.theme?.textColorMuted || defaultTheme.textColorMuted};
   background: transparent;
   padding: 2px 6px;
   border-radius: 3px;
   min-width: 20px;
   outline: ${(props) =>
-    props.$isEditable ? `1px dashed ${props.theme?.borderColor || '#ddd'}` : 'none'};
+    props.$isEditable
+      ? `1px dashed ${props.theme?.borderColor || defaultTheme.borderColor}`
+      : 'none'};
 
   &[contenteditable='true']:focus {
     outline: 2px solid ${activeColor};
@@ -139,7 +143,7 @@ const AnnotationIdLabel = styled.span<{ $isEditable?: boolean }>`
 const TimeRange = styled.span`
   font-size: 12px;
   font-weight: 500;
-  color: ${(props) => props.theme?.textColorMuted || '#555'};
+  color: ${(props) => props.theme?.textColorMuted || defaultTheme.textColorMuted};
   font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
   letter-spacing: 0.5px;
 `;
@@ -150,9 +154,9 @@ const AnnotationControls = styled.div`
 `;
 
 const ControlButton = styled.button`
-  background: ${(props) => props.theme?.surfaceColor || '#f5f5f5'};
-  border: 1px solid ${(props) => props.theme?.borderColor || '#ccc'};
-  color: ${(props) => props.theme?.textColor || '#333'};
+  background: ${(props) => props.theme?.surfaceColor || defaultTheme.surfaceColor};
+  border: 1px solid ${(props) => props.theme?.borderColor || defaultTheme.borderColor};
+  color: ${(props) => props.theme?.textColor || defaultTheme.textColor};
   padding: 4px 8px;
   font-size: 14px;
   cursor: pointer;
@@ -160,8 +164,8 @@ const ControlButton = styled.button`
   transition: all 0.15s ease;
 
   &:hover {
-    background: ${(props) => props.theme?.inputBackground || '#3d3d3d'};
-    border-color: ${(props) => props.theme?.textColorMuted || '#999'};
+    background: ${(props) => props.theme?.inputBackground || defaultTheme.inputBackground};
+    border-color: ${(props) => props.theme?.textColorMuted || defaultTheme.textColorMuted};
     transform: scale(1.05);
   }
 
@@ -173,11 +177,13 @@ const ControlButton = styled.button`
 const AnnotationTextContent = styled.div<{ $isEditable?: boolean }>`
   font-size: 14px;
   line-height: 1.6;
-  color: ${(props) => props.theme?.textColor || '#2a2a2a'};
+  color: ${(props) => props.theme?.textColor || defaultTheme.textColor};
   white-space: pre-wrap;
   word-break: break-word;
   outline: ${(props) =>
-    props.$isEditable ? `1px dashed ${props.theme?.borderColor || '#ddd'}` : 'none'};
+    props.$isEditable
+      ? `1px dashed ${props.theme?.borderColor || defaultTheme.borderColor}`
+      : 'none'};
   padding: ${(props) => (props.$isEditable ? '6px' : '0')};
   border-radius: 3px;
   min-height: 20px;

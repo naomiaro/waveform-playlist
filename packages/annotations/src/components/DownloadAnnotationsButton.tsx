@@ -1,29 +1,24 @@
 import React from 'react';
 import styled from 'styled-components';
 import { useAnnotations } from '@waveform-playlist/browser';
-import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
+import { defaultTheme, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { serializeAeneas } from '../parsers/aeneas';
 
 const StyledButton = styled.button`
   padding: 0.5rem 1rem;
-  background: ${(props) => props.theme?.surfaceColor || '#f5f5f5'};
-  color: ${(props) => props.theme?.textColor || '#333'};
-  border: 1px solid ${(props) => props.theme?.borderColor || '#ccc'};
-  border-radius: ${(props) => props.theme?.borderRadius || '4px'};
+  background: ${(props) => props.theme?.surfaceColor || defaultTheme.surfaceColor};
+  color: ${(props) => props.theme?.textColor || defaultTheme.textColor};
+  border: 1px solid ${(props) => props.theme?.borderColor || defaultTheme.borderColor};
+  border-radius: ${(props) => props.theme?.borderRadius || defaultTheme.borderRadius};
   cursor: pointer;
   font-family: ${(props) => props.theme?.fontFamily || 'inherit'};
-  font-size: ${(props) => props.theme?.fontSize || '14px'};
+  font-size: ${(props) => props.theme?.fontSize || defaultTheme.fontSize};
   font-weight: 500;
   transition: all 0.15s ease;
 
   &:hover:not(:disabled):not([aria-disabled='true']) {
-    background: ${(props) => props.theme?.inputBackground || '#3d3d3d'};
-    border-color: ${(props) => props.theme?.textColorMuted || '#999'};
-  }
-
-  &:focus {
-    outline: none;
-    box-shadow: 0 0 0 2px ${(props) => props.theme?.inputFocusBorder || '#007bff'}44;
+    background: ${(props) => props.theme?.inputBackground || defaultTheme.inputBackground};
+    border-color: ${(props) => props.theme?.textColorMuted || defaultTheme.textColorMuted};
   }
 
   &:disabled,

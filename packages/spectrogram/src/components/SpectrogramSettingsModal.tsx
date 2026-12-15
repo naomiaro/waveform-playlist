@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useId, useLayoutEffect, useState } from 'react';
 import styled from 'styled-components';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import {
   SPECTROGRAM_DEFAULTS,
   type SpectrogramConfig,
@@ -30,7 +31,7 @@ const StyledDialog = styled.dialog`
   border: 1px solid rgba(128, 128, 128, 0.4);
   border-radius: 8px;
   padding: 1.5rem;
-  background: ${(p) => p.theme.timescaleBackgroundColor ?? '#222'};
+  background: ${(p) => p.theme.timescaleBackgroundColor ?? defaultTheme.timescaleBackgroundColor};
   color: ${(p) => p.theme.textColor ?? 'inherit'};
   min-width: 380px;
   max-width: 500px;
@@ -108,8 +109,9 @@ const ModalButton = styled.button<{ $primary?: boolean }>`
   border-radius: 4px;
   cursor: pointer;
   font-size: 0.85rem;
-  background: ${(p) => (p.$primary ? (p.theme.buttonBackground ?? '#0070e0') : 'transparent')};
-  color: ${(p) => (p.$primary ? (p.theme.buttonText ?? '#fff') : 'inherit')};
+  background: ${(p) =>
+    p.$primary ? (p.theme.buttonBackground ?? defaultTheme.buttonBackground) : 'transparent'};
+  color: ${(p) => (p.$primary ? (p.theme.buttonText ?? defaultTheme.buttonText) : 'inherit')};
   ${(p) => (p.$primary && p.theme.buttonBorder ? `border-color: ${p.theme.buttonBorder};` : '')}
 
   &:hover {

@@ -31,7 +31,8 @@ const HeaderContainer = styled.div<HeaderContainerProps>`
     props.$interactive &&
     `
     &:hover {
-      background: ${props.theme.clipHeaderBackgroundColor}dd;
+      /* The header's colour at 87 %: color-mix, since a theme colour need not be hex (#818). */
+      background: color-mix(in srgb, ${props.theme.clipHeaderBackgroundColor} 87%, transparent);
     }
 
     &:active {

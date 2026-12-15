@@ -33,11 +33,6 @@ const RailButton = styled.button.attrs({ type: 'button' })`
   align-items: center;
   justify-content: center;
   border-radius: ${(props) => props.theme.borderRadius};
-
-  &:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 0.2rem ${(props) => props.theme.inputFocusBorder}33;
-  }
 `;
 
 const ChevronButton = styled(RailButton)`
