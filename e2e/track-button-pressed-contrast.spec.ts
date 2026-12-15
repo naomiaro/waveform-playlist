@@ -17,6 +17,14 @@
  * (`Highlight` / `HighlightText`); the test checks the pressed fill against
  * an unpressed button's and the word on it.
  *
+ * A pressed button that opts out of forced colours also keeps the browser's
+ * focus ring in its normal colour, drawn on the button's edge, over the fill
+ * (run before the fix: dawcore's ring was the browser's blue on the
+ * `Highlight` fill, React's the variant's faint shadow). In forced colours a
+ * keyboard focus on a pressed button rings it in core's
+ * `FORCED_SYSTEM_COLORS.focusRing`, outside the button: the test checks the
+ * ring against the ground beside it.
+ *
  * axe scans the pages with nothing pressed, so it cannot see these states.
  */
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -121,6 +129,32 @@ function expectForcedPressed(pressed: Sample, unpressed: Sample, what: string) {
   ).toBeGreaterThanOrEqual(TEXT_MIN_RATIO);
 }
 
+/** Where the ring is read: inside a 2 px outline drawn 2 px outside the button. */
+const RING_OUTSIDE_PX = 3;
+/** Where the ground beside it is read: past the ring. */
+const GROUND_OUTSIDE_PX = 8;
+
+/**
+ * A keyboard focus on a pressed button in forced colours: the ring beside
+ * the button against the ground past it, and the same pixel unfocused.
+ */
+async function expectForcedFocusRing(page: Page, button: Locator, what: string) {
+  expect(await button.getAttribute('aria-pressed'), what).toBe('true');
+  await page.mouse.move(0, 0);
+  await button.evaluate((b) => (b as HTMLElement).blur());
+  await page.keyboard.press('Shift');
+  await button.focus();
+  expect(await button.evaluate((b) => b.matches(':focus-visible')), what).toBe(true);
+  await page.waitForTimeout(SETTLE_MS);
+  const box = (await button.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const ring = await pixel(page, box.x - RING_OUTSIDE_PX, y);
+  const ground = await pixel(page, box.x - GROUND_OUTSIDE_PX, y);
+  expect(ratio(ring, ground), `${what}: ring ${ring} on ground ${ground}`).toBeGreaterThanOrEqual(
+    FILL_MIN_RATIO
+  );
+}
+
 // --- dawcore -------------------------------------------------------------
 
 /** A dawcore-native page whose editor strip has drawn its Mute and Solo. */
@@ -182,6 +216,19 @@ test.describe('dawcore: a pressed Mute and Solo', WEBCOMPONENTS_TAGS, () => {
         `dawcore forced ${scheme}`
       );
     });
+
+    test(`forced colours: a keyboard focus rings a pressed button, ${scheme} scheme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme, forcedColors: 'active' });
+      await openDawcore(page, 'basic.html');
+      const mute = page
+        .locator('daw-editor daw-track-controls')
+        .first()
+        .locator('daw-mute-button button');
+      await mute.click();
+      await expectForcedFocusRing(page, mute, `dawcore forced focus ${scheme}`);
+    });
   }
 });
 
@@ -225,6 +272,17 @@ test.describe('React: a pressed Mute and Solo', REACT_TAGS, () => {
         await sample(page, reactButton(page, 'Solo')),
         `React forced ${scheme}`
       );
+    });
+
+    test(`forced colours: a keyboard focus rings a pressed button, ${scheme} scheme`, async ({
+      page,
+      baseURL,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme, forcedColors: 'active' });
+      await openReact(page, baseURL);
+      const mute = reactButton(page, 'Mute');
+      await mute.click();
+      await expectForcedFocusRing(page, mute, `React forced focus ${scheme}`);
     });
   }
 });

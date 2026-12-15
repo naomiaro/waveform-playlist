@@ -101,5 +101,11 @@ export const Button = styled.button.attrs({
       background-color: ${FORCED_SYSTEM_COLORS.pressedFill};
       border-color: ${FORCED_SYSTEM_COLORS.pressedFill};
     }
+    /* The opt-out keeps the browser's focus ring in its normal colour, on the
+       button's edge over the fill: ring a keyboard focus outside it. */
+    &[aria-pressed='true']:focus-visible {
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
+      outline-offset: 2px;
+    }
   }
 `;

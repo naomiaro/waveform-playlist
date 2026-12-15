@@ -1,7 +1,10 @@
 // #493: in forced colours the browser paints a pressed and an unpressed
 // toggle (Mute, Solo) in the same button colours, so the state was lost. A
 // pressed button opts out and takes core's pressed colours, also under the
-// pointer; an unpressed one keeps the browser's.
+// pointer; an unpressed one keeps the browser's. The opt-out also keeps the
+// browser's focus ring in its normal colour, on the button's edge over the
+// fill: a keyboard focus on a pressed button rings it in core's focusRing
+// colour, outside the button.
 import React from 'react';
 import { render, cleanup } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
@@ -39,6 +42,8 @@ const PRESSED =
   `forced-color-adjust: none; color: ${FORCED_SYSTEM_COLORS.pressedText}; ` +
   `background-color: ${FORCED_SYSTEM_COLORS.pressedFill}; border-color: ${FORCED_SYSTEM_COLORS.pressedFill}`;
 
+const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}; outline-offset: 2px`;
+
 describe.each(['danger', 'info', 'outline'] as const)(
   'forced colours: a %s track button',
   (variant) => {
@@ -51,12 +56,15 @@ describe.each(['danger', 'info', 'outline'] as const)(
         </ThemeProvider>
       );
       const rules = forcedRules(getByRole('button'));
-      expect(rules.map((r) => r.declarations)).toEqual([PRESSED]);
+      expect(rules.map((r) => r.declarations)).toEqual([PRESSED, FOCUSED]);
       const selectors = rules[0].selector.split(',').map((s) => s.replace(/\.[\w-]+/g, '&').trim());
       expect(selectors).toEqual([
         "&[aria-pressed='true']",
         "&[aria-pressed='true']:hover:not([aria-disabled='true'])",
       ]);
+      expect(rules[1].selector.replace(/\.[\w-]+/g, '&').trim()).toBe(
+        "&[aria-pressed='true']:focus-visible"
+      );
     });
   }
 );

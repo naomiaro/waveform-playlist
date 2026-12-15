@@ -31,7 +31,7 @@ const baseVar = (name: keyof typeof BASE_DEFAULTS): string => `var(${name}, ${BA
 
 export const THEME_DEFAULTS = Object.freeze({
   ...BASE_DEFAULTS,
-  /** The track controls' quieter text: a slider's word and readout, the remove and grip glyphs at rest. A solid colour, 70 % of the text over the controls background (4.5:1 or more where the text colour has 7:1). */
+  /** The track controls' quieter text: a slider's word and readout, the remove and grip glyphs at rest. A solid colour, 70 % of the text over the controls background: 6.36:1 on the default palette; on a light background a text under about 11:1 gives under 4.5:1, so such a page sets this property itself. */
   '--daw-controls-text-muted': `color-mix(in srgb, ${baseVar('--daw-controls-text')} 70%, ${baseVar('--daw-controls-background')})`,
   /** Mute, Solo and the move buttons. */
   '--daw-controls-button-background': 'rgba(255, 255, 255, 0.06)',
@@ -50,7 +50,7 @@ export const THEME_DEFAULTS = Object.freeze({
   '--daw-track-border': 'rgba(255, 255, 255, 0.05)',
 });
 
-export type ThemeProperty = keyof typeof THEME_DEFAULTS;
+type ThemeProperty = keyof typeof THEME_DEFAULTS;
 
 /** The properties `<daw-editor>` declares on its `:host`. */
 export const HOST_THEME_PROPERTIES = Object.freeze(

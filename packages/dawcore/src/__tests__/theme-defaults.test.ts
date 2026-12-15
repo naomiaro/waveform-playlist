@@ -104,10 +104,24 @@ describe('theme defaults', () => {
     });
 
     it('no slider word or readout is dimmed with an opacity', () => {
-      const slider = sheets.find((s) => s.tag === 'daw-volume-slider')?.css ?? '';
-      const labelCell = /\.label-cell\s*\{([^}]*)\}/.exec(slider);
-      expect(labelCell?.[1]).toBeDefined();
-      expect(labelCell?.[1]).not.toMatch(/opacity\s*:/);
+      // Every rule of each slider's sheet: only the unavailable state may
+      // dim with an opacity (the word, the readout and the cell they share
+      // take the solid muted colour).
+      for (const tag of ['daw-volume-slider', 'daw-pan-slider']) {
+        const sheet = (sheets.find((s) => s.tag === tag)?.css ?? '').replace(
+          /\/\*[\s\S]*?\*\//g,
+          ''
+        );
+        const rules = [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+        expect(rules.length, tag).toBeGreaterThan(5);
+        const dimmed = rules
+          .filter(([, , body]) => /(^|[;\s])opacity\s*:/.test(body))
+          .map(([, selector]) => selector.trim());
+        expect(dimmed.length, tag).toBeGreaterThan(0);
+        for (const selector of dimmed) {
+          expect(selector, tag).toContain("[aria-disabled='true']");
+        }
+      }
     });
   });
 
