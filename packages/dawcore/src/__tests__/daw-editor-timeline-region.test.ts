@@ -132,6 +132,31 @@ describe('<daw-editor> timeline region (#1122)', () => {
     editor.timelineLabel = 'Other';
     await editor.updateComplete;
     expect(area.getAttribute('tabindex')).toBe('0');
+    // The render made no second observer, and the one there still follows.
+    sizes.scrollWidth = 800;
+    resized(area);
+    expect(area.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('warns once in development about a timelineLabel that is not a string', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor } = await mount();
+    const about = () => warn.mock.calls.filter(([m]) => String(m).includes('timelineLabel'));
+    editor.timelineLabel = 'Takes';
+    await editor.updateComplete;
+    editor.timelineLabel = null;
+    await editor.updateComplete;
+    expect(about()).toEqual([]);
+    editor.timelineLabel = 42;
+    await editor.updateComplete;
+    expect(about()).toEqual([
+      ['[dawcore] <daw-editor> timelineLabel must be a string: 42 is replaced by Timeline.'],
+    ]);
+    editor.timelineLabel = 'Takes';
+    await editor.updateComplete;
+    editor.timelineLabel = 42;
+    await editor.updateComplete;
+    expect(about().length).toBe(1);
   });
 
   it('stops watching when removed, and watches again when put back', async () => {

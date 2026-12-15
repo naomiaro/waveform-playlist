@@ -642,6 +642,8 @@ describe('WaveformViewOptions (#689)', () => {
       ['progressBarWidth', 'wide', 'the string "wide" is replaced by 1'],
       ['untitledTrack', true, 'a value of type boolean is replaced by'],
       ['timelineLabel', 7, ': 7 is replaced by Timeline'],
+      ['timelineLabel', false, 'a value of type boolean is replaced by Timeline'],
+      ['timelineLabel', { text: 'Takes' }, 'a value of type object is replaced by Timeline'],
     ] as const)('%s of %j is named with shownValue (#1156)', async (name, value, text) => {
       const { warn } = await mount(() => (
         <WaveformViewOptions {...{ [name]: value }}>

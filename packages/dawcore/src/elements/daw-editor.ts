@@ -66,6 +66,7 @@ import {
   DEFAULT_EMPTY_TRACKS_HEIGHT,
   recordingPreviewName,
   timelineLabel as shownTimelineLabel,
+  DEFAULT_TIMELINE_LABEL,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -2755,6 +2756,24 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // children's reconnect finds their descriptors and enters nothing again.
   }
   willUpdate(changedProperties: Map<string, unknown>) {
+    const givenTimelineLabel: unknown = this.timelineLabel;
+    if (
+      changedProperties.has('timelineLabel') &&
+      givenTimelineLabel != null &&
+      typeof givenTimelineLabel !== 'string'
+    ) {
+      try {
+        if (process.env.NODE_ENV !== 'production') {
+          warnOnce(
+            this,
+            `[dawcore] <daw-editor> timelineLabel must be a string: ${shownValue(givenTimelineLabel)} ` +
+              `is replaced by ${DEFAULT_TIMELINE_LABEL}.`
+          );
+        }
+      } catch {
+        // No `process` (no bundler): a production page.
+      }
+    }
     if (changedProperties.has('eagerResume')) {
       this._audioResume.target = this.eagerResume;
     }

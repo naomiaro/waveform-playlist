@@ -9,16 +9,26 @@ import { render, cleanup, act } from '@testing-library/react';
 import { WaveformFrame } from '../components/WaveformFrame';
 
 // jsdom lays nothing out: the scroll area's sizes come from here.
-const sizes = { scrollWidth: 0, clientWidth: 0 };
+const sizes = { scrollWidth: 0, clientWidth: 0, scrollHeight: 0, clientHeight: 0 };
 const isArea = (el: Element) => el.hasAttribute('data-scroll-container');
 const observed: Element[] = [];
 let notify: (() => void) | null = null;
+/**
+ * Observers that watch the scroll area's content (the frame's own: the
+ * viewport's observer watches the area alone), and those disconnected.
+ */
+const areaObservers = new Set<object>();
+const disconnected = new Set<object>();
 
 beforeEach(() => {
   sizes.scrollWidth = 0;
   sizes.clientWidth = 0;
+  sizes.scrollHeight = 0;
+  sizes.clientHeight = 0;
   observed.length = 0;
   notify = null;
+  areaObservers.clear();
+  disconnected.clear();
   vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
     this: HTMLElement
   ) {
@@ -29,6 +39,16 @@ beforeEach(() => {
   ) {
     return isArea(this) ? sizes.clientWidth : 0;
   });
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return isArea(this) ? sizes.scrollHeight : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return isArea(this) ? sizes.clientHeight : 0;
+  });
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -37,9 +57,12 @@ beforeEach(() => {
       }
       observe(el: Element) {
         observed.push(el);
+        if (el.parentElement && isArea(el.parentElement)) areaObservers.add(this);
       }
       unobserve() {}
-      disconnect() {}
+      disconnect() {
+        disconnected.add(this);
+      }
     }
   );
 });
@@ -95,6 +118,26 @@ describe('WaveformFrame timeline region (#1122)', () => {
     sizes.scrollWidth = 600;
     act(() => notify?.());
     expect(el.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('ignores content taller than the area: it does not scroll up and down', () => {
+    // The area's overflow-y is hidden (the page scrolls vertically), so
+    // height alone gives the keyboard nothing to scroll.
+    sizes.scrollWidth = 800;
+    sizes.clientWidth = 800;
+    sizes.scrollHeight = 400;
+    sizes.clientHeight = 40;
+    const { container } = render(<WaveformFrame tracksWidth={800} />);
+    expect(area(container).getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('stops watching sizes when it unmounts', () => {
+    const { unmount } = render(<WaveformFrame tracksWidth={800} />);
+    expect(areaObservers.size).toBe(1);
+    const [observer] = areaObservers;
+    expect(disconnected.has(observer)).toBe(false);
+    unmount();
+    expect(disconnected.has(observer)).toBe(true);
   });
 
   it('measures again when the tracks width changes', () => {

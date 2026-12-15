@@ -1,13 +1,55 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v17 to v18, and from v16 to v17, with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
 ---
 
 # Upgrading
 
-This page lists every breaking change of the React packages, in two parts: [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from v16, apply the v16 to v17 part first, then the other. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React packages, in three parts: [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
+
+## From v18 to v19
+
+The changes since v18.0.0, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`).
+
+## The timeline's scroll area is a region named `Timeline`, and a Tab stop while it has something to scroll
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+Each view's scroll area (the element with `data-scroll-container`, in `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />` and a hand-built `WaveformFrame`) is now `role="region"`, named by the new `<WaveformViewOptions timelineLabel>` (`WaveformFrame`'s `timelineLabel` prop; `Timeline` when it is not given, empty or blank). It has `tabindex="0"` while its content is wider than it, and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on a view whose timeline holds focusable content, such as clip headers or annotation boxes) and in Safari it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. The browser draws its own focus ring on it.
+
+A region is a landmark: on a page with several views, each needs its own name, or a screen reader's list of landmarks shows several `Timeline` regions (axe reports `landmark-unique`).
+
+**Find:** pages with more than one view, and tests that count Tab stops or read the landmarks:
+
+```bash
+grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame)[ />]|WaveformRoot>|getByRole\(['\"]region|keyboard\.press\(['\"]Tab|\.tab\(\)" src
+```
+
+**Replace with:** a `<WaveformViewOptions timelineLabel>` around each view of such a page, and one more Tab stop in the counts.
+
+```tsx
+// Before
+<WebAudioProvider arrangement={takes} createAdapter={createAdapter}>
+  <Waveform />
+</WebAudioProvider>
+<WebAudioProvider arrangement={comp} createAdapter={createAdapter}>
+  <Waveform />
+</WebAudioProvider>
+
+// After
+<WebAudioProvider arrangement={takes} createAdapter={createAdapter}>
+  <WaveformViewOptions timelineLabel="Takes">
+    <Waveform />
+  </WaveformViewOptions>
+</WebAudioProvider>
+<WebAudioProvider arrangement={comp} createAdapter={createAdapter}>
+  <WaveformViewOptions timelineLabel="Comp">
+    <Waveform />
+  </WaveformViewOptions>
+</WebAudioProvider>
+```
 
 ## From v17 to v18
 

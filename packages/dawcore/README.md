@@ -712,19 +712,35 @@ Changes to `@dawcore/components` a page can observe, each with what to search fo
 
 The changes since 0.0.40.
 
+### Install `@waveform-playlist/core` 14.1
+
+`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.0 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have. With core 14.0 installed the editor's modules cannot import them.
+
+**Find:**
+
+```bash
+grep -n '"@waveform-playlist/core"' package.json
+```
+
+**Replace with:**
+
+```bash
+npm install @dawcore/components @waveform-playlist/core@^14.1.0
+```
+
 ### The editor's scroll area is a region named `Timeline` and a Tab stop while it has something to scroll
 
-The scroll area in `<daw-editor>`'s shadow root (`.scroll-area`) is now `role="region"`, named by the new `timeline-label` attribute (`timelineLabel` property; `Timeline` when it is empty, blank or not set). It has `tabindex="0"` while its content is wider or taller than it (the timeline always runs past the visible width, so in practice always), and `tabindex="-1"` while everything fits. A keyboard user can now Tab to it and scroll it with the arrow keys in every browser: before, Chromium and Firefox stopped on it only by their own rules (Chromium only while it held nothing focusable), and WebKit never did. On a page with annotation boxes or other focusable content in the timeline, the area is one more Tab stop, before that content. The browser draws its own focus ring on it.
+The scroll area in `<daw-editor>`'s shadow root (`.scroll-area`) is now `role="region"`, named by the new `timeline-label` attribute (`timelineLabel` property; `Timeline` when it is empty, blank or not set). It has `tabindex="0"` while its content is wider or taller than it (the timeline always runs past the visible width, so in practice always), and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on an editor whose timeline holds focusable content, such as annotation boxes) and in Safari it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. The browser draws its own focus ring on it. A `timelineLabel` set from JavaScript to a value that is not a string is replaced by `Timeline`, with a warning in development.
 
 A region is a landmark: a page with two editors gives each its own `timeline-label`, or a screen reader's list of landmarks shows two `Timeline` regions (axe's `landmark-unique`).
 
 **Find:** a page with more than one editor, and tests that count Tab stops or read the tree of landmarks:
 
 ```bash
-grep -rnE "<daw-editor|getByRole\(['\"]region|keyboard\.press\(['\"]Tab" src
+grep -rnE "<daw-editor|getByRole\(['\"]region|keyboard\.press\(['\"]Tab|\.tab\(\)" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
 ```
 
-**Replace with:** `<daw-editor timeline-label="Takes">` on each editor of such a page, and one more Tab stop in the counts.
+**Replace with:** `<daw-editor timeline-label="Takes">` on each editor of such a page, and, in tests that run in Chromium (on an editor whose timeline holds focusable content) or in Safari, one more Tab stop in the counts.
 
 ### A playout adapter that throws while a track enters, a `<daw-clip>` moves to another track or a clip is split is reported with `daw-error`
 

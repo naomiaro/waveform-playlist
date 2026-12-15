@@ -3919,7 +3919,8 @@ interface WaveformViewOptionsProps {
    *  `<WaveformGrid />`. 0 draws no area. Default: 200 (core's DEFAULT_EMPTY_TRACKS_HEIGHT) */
   emptyTracksHeight?: number;
   /** The spoken name of the view's scroll area, a role="region" (a landmark) that is a Tab
-   *  stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex).
+   *  stop while its content is wider than it, tabindex -1 otherwise (core's timelineTabIndex,
+   *  given the width only: the area does not scroll vertically).
    *  Default: 'Timeline' (core's DEFAULT_TIMELINE_LABEL); an empty or blank text keeps it,
    *  one that is not a string keeps it with a development warning. Give each view on a page
    *  its own name. ui-components' WaveformFrame takes the same `timelineLabel` prop. */

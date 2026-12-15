@@ -147,8 +147,9 @@ export interface WaveformFrameProps {
  * The scroll area's `tabindex` by core's rule (#1122): 0 while its content
  * overflows it, else -1. Measured in the commit (so the first paint has it)
  * and again when the area or its content is resized (a narrower window, a
- * zoom). The area's own overflow-y is hidden and its height follows its
- * content, so only the width decides here.
+ * zoom). The area's overflow-y is hidden (the page scrolls vertically), so
+ * content taller than the area gives the keyboard nothing to scroll: only the
+ * width goes to the rule.
  */
 function useTimelineTabIndex(
   areaRef: RefObject<HTMLDivElement | null>,
@@ -157,7 +158,9 @@ function useTimelineTabIndex(
   const [tabIndex, setTabIndex] = useState<0 | -1>(-1);
   const measure = useCallback(() => {
     const area = areaRef.current;
-    if (area) setTabIndex(timelineTabIndex(area));
+    if (!area) return;
+    const { scrollWidth, clientWidth } = area;
+    setTabIndex(timelineTabIndex({ scrollWidth, clientWidth, scrollHeight: 0, clientHeight: 0 }));
   }, [areaRef]);
 
   useLayoutEffect(() => {

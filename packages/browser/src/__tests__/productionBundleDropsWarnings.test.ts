@@ -93,6 +93,8 @@ const UI_COMPONENTS_ENTRIES = [join(pkgRoot, '../ui-components/src/index.tsx')];
 const DAWCORE_WARNINGS = [
   // <daw-editor> play() before the first ready
   'play() was called before the editor was ready',
+  // <daw-editor> timelineLabel that is not a string
+  '<daw-editor> timelineLabel must be a string: ',
 ];
 const DAWCORE_ENTRIES = [join(pkgRoot, '../dawcore/src/index.ts')];
 
