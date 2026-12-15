@@ -19,11 +19,22 @@ const DAWCORE_TAGS = { tag: ['@webcomponents', '@accessibility'] };
 const DAWCORE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 /**
- * Starts the Tab sequence inside the docs page's `<main>`. Tabbing through
- * the site's search box makes the search plugin focus it again when its index
- * has loaded (#1244), which would take focus off the area mid-test.
+ * Starts the Tab sequence inside the docs page's `<main>`, once the site's
+ * search index has loaded. A focus on the search box while the index loads
+ * makes the search plugin focus the box again when loading ends (#1244),
+ * which takes focus off the area mid-test; a focus that came back to the
+ * page some other way (a re-render) can Tab through the box. Hovering the
+ * box loads the index without that focus.
  */
 async function startInMain(page: Page) {
+  const search = page.locator('input.navbar__search-input');
+  await search.hover();
+  // Loaded: the plugin has wrapped the input in its own element.
+  await expect
+    .poll(() => search.evaluate((input) => !input.parentElement?.matches('.navbar__search')), {
+      timeout: 30000,
+    })
+    .toBe(true);
   await page.locator('main').evaluate((main) => {
     main.tabIndex = -1;
     main.focus();
