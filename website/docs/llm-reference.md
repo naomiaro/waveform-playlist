@@ -4794,8 +4794,9 @@ const DEFAULT_TIMESCALE_HEIGHT = 30; // the timescale strip (dawcore's ruler)
 const DEFAULT_EMPTY_TRACKS_HEIGHT = 200; // the tracks area with no track (<WaveformViewOptions emptyTracksHeight>, dawcore's scroll-area min-height)
 const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions progressBarWidth>, <daw-playhead>); it does not follow the bars
 // Track buttons (trackButtonLook.ts), the same in both editors:
-const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button keeps; content in it takes this / 100 as its opacity
-const PRESSED_FOCUS_RING_OFFSET = 2; // px: a pressed Mute or Solo draws the browser's focus ring this far outside its fill
+const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button (or a track slider) keeps; content in it takes this / 100 as its opacity
+const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
+const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute or Solo, pressed or not, draws the browser's focus ring this far outside the button
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

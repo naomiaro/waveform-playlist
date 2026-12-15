@@ -8,7 +8,7 @@ import type { CSSResultGroup, PropertyValues } from 'lit';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
 import { themeVar } from '../styles/theme';
-import { PRESSED_RING_OFFSET, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
+import { TOGGLE_RING_OFFSET, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 import type { TrackControlState } from '../interactions/track-control-host';
 
 export abstract class TrackButtonElement extends TrackControlElement {
@@ -53,10 +53,11 @@ export abstract class TrackButtonElement extends TrackControlElement {
       border-color: var(--_pressed-color);
       color: ${themeVar('--daw-controls-pressed-text')};
     }
-    /* A pressed toggle's ring outside its fill, which the browser's ring does
-       not reach 3:1 against (core's offset, as in the React editor). */
-    button[aria-pressed='true']:focus-visible {
-      outline-offset: ${PRESSED_RING_OFFSET};
+    /* A toggle's ring outside its fill, which the browser's ring does not
+       reach 3:1 against when pressed; unpressed too, as in the React editor,
+       whose hover fill is solid (core's offset). */
+    button[aria-pressed]:focus-visible {
+      outline-offset: ${TOGGLE_RING_OFFSET};
     }
     /* Forced colours would paint both states in the button colours: a
        pressed button takes core's system colours instead (#493). */

@@ -23,7 +23,11 @@ import { BaseControlButton } from '../styled/BaseControlButton';
 import { BaseInput } from '../styled/BaseInput';
 import { BaseSelect } from '../styled/BaseSelect';
 import { BaseSlider } from '../styled/BaseSlider';
-import { PRESSED_FOCUS_RING_OFFSET, UNAVAILABLE_TRACK_BUTTON_SHARE } from '@waveform-playlist/core';
+import {
+  TOGGLE_FOCUS_RING_OFFSET,
+  UNAVAILABLE_TRACK_BUTTON_SHARE,
+  UNAVAILABLE_TRANSPORT_BUTTON_SHARE,
+} from '@waveform-playlist/core';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 afterEach(cleanup);
@@ -139,12 +143,17 @@ describe('focus rings and theme colours', () => {
       expect.arrayContaining(['#fff', rgbTheme.textColor])
     );
     expect(at('0.3').length).toBeGreaterThanOrEqual(3);
-    // BaseButton and BaseControlButton at 60 %.
-    expect(at('0.6').length).toBeGreaterThanOrEqual(2);
-    expect(at('0.6').map(({ body }) => body.match(/color:\s*([^;]+)/)?.[1].trim())).toEqual(
-      expect.arrayContaining([rgbTheme.buttonText])
+    // BaseButton at 60 %; BaseControlButton (the transport buttons) at
+    // core's transport share, 40 %, as dawcore's transport buttons.
+    expect(at('0.6').length).toBeGreaterThanOrEqual(1);
+    expect(at('0.4').length).toBeGreaterThanOrEqual(1);
+    expect(
+      [...at('0.6'), ...at('0.4')].map(({ body }) => body.match(/color:\s*([^;]+)/)?.[1].trim())
+    ).toEqual(expect.arrayContaining([rgbTheme.buttonText]));
+    expect(css()).toContain(
+      `color-mix(in srgb, ${rgbTheme.buttonText} ${UNAVAILABLE_TRANSPORT_BUTTON_SHARE}%, transparent)`
     );
-    for (const { selector, body } of [...at('0.3'), ...at('0.6')]) {
+    for (const { selector, body } of [...at('0.3'), ...at('0.6'), ...at('0.4')]) {
       expect(selector).toMatch(/^:where\(/);
       expect(body).toMatch(/(^|;)\s*color:/);
     }
@@ -168,12 +177,19 @@ describe('focus rings and theme colours', () => {
     }
   });
 
-  it("a pressed toggle's focus ring is drawn outside its fill", () => {
+  // Pressed or not: the outline variant's hover fill is solid, and the
+  // browser's ring at offset 0 lands on it.
+  it("a toggle's focus ring is drawn outside its fill, pressed or not", () => {
     renderControls();
     expect(css()).toMatch(
-      new RegExp(
-        `aria-pressed=['"]true['"]\\]:focus-visible\\{outline-offset:${PRESSED_FOCUS_RING_OFFSET}px;\\}`
-      )
+      new RegExp(`aria-pressed\\]:focus-visible\\{outline-offset:${TOGGLE_FOCUS_RING_OFFSET}px;\\}`)
+    );
+  });
+
+  it("a disabled track slider keeps core's track share", () => {
+    renderControls();
+    expect(css()).toMatch(
+      new RegExp(`:disabled\\{opacity:${UNAVAILABLE_TRACK_BUTTON_SHARE / 100};`)
     );
   });
 

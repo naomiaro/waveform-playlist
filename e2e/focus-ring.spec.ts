@@ -127,7 +127,11 @@ async function settled(page: Page) {
  * hidden. A focus style that is not the ring (an input's border colour) is in
  * both shots and counts for nothing. Returns the count.
  */
-async function ringPixels(page: Page, control: Locator) {
+/**
+ * `hovered`: the pointer rests on the control while both shots are taken
+ * (a solid hover fill under a ring at offset 0 hides it).
+ */
+async function ringPixels(page: Page, control: Locator, { hovered = false } = {}) {
   await control.scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);
   await control.evaluate((el) => (el as HTMLElement).blur());
@@ -142,6 +146,10 @@ async function ringPixels(page: Page, control: Locator) {
   await control.focus();
   const focused = await deepFocus(page);
   expect(await focused.evaluate((el) => (el as Element).matches(':focus-visible'))).toBe(true);
+  if (hovered) {
+    await control.hover();
+    expect(await focused.evaluate((el) => (el as Element).matches(':hover'))).toBe(true);
+  }
   let count = 0;
   await expect
     .poll(
@@ -161,6 +169,7 @@ async function ringPixels(page: Page, control: Locator) {
     )
     .toBeGreaterThanOrEqual(MIN_RING_SHARE * 2 * (box.width + box.height));
   await control.evaluate((el) => (el as HTMLElement).blur());
+  await page.mouse.move(0, 0);
   return count;
 }
 
@@ -199,7 +208,17 @@ async function appIconOpacity(holder: Locator, control: Locator, label?: string)
 async function pressedRingPixels(page: Page, control: Locator) {
   await control.click();
   await expect(control).toHaveAttribute('aria-pressed', 'true');
-  return ringPixels(page, control);
+  await ringPixels(page, control);
+  return ringPixels(page, control, { hovered: true });
+}
+
+/**
+ * A toggle (Mute, Solo) that is not pressed, focused under the pointer: its
+ * ring must border what is outside the hover fill (core's offset).
+ */
+async function hoveredToggleRingPixels(page: Page, control: Locator) {
+  await expect(control).toHaveAttribute('aria-pressed', 'false');
+  return ringPixels(page, control, { hovered: true });
 }
 
 /** `ringPixels` for a control that must be unavailable (`aria-disabled`) and keep focus. */
@@ -248,12 +267,17 @@ test.describe('Focus ring of the React controls', TAGS, () => {
         await test.step('Stop, unavailable while stopped', () => unavailableRingPixels(page, stop));
         await test.step("an app's icon in Stop is dimmed, the ring is not", async () => {
           // In forced colours GrayText is the dimming: the icon keeps opacity 1.
-          expect(await appIconOpacity(stop, stop)).toBe(forced ? '1' : '0.6');
+          expect(await appIconOpacity(stop, stop)).toBe(forced ? '1' : '0.4');
           await unavailableRingPixels(page, stop);
         });
         await test.step('move up, unavailable on the first track', () =>
           unavailableRingPixels(page, page.getByRole('button', { name: 'Move track up Loop 1' })));
-        await test.step('Mute, pressed', () =>
+        await test.step('Mute, under the pointer', () =>
+          hoveredToggleRingPixels(
+            page,
+            page.getByRole('button', { name: 'Mute, Kick', exact: true })
+          ));
+        await test.step('Mute, pressed (and under the pointer)', () =>
           pressedRingPixels(page, page.getByRole('button', { name: 'Mute, Kick', exact: true })));
       });
 
@@ -348,7 +372,9 @@ test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
         });
         await test.step('move down, unavailable on the last track', () =>
           unavailableRingPixels(page, moveDown));
-        await test.step('mute, pressed', () =>
+        await test.step('mute, under the pointer', () =>
+          hoveredToggleRingPixels(page, page.getByRole('button', { name: /^Mute/ }).first()));
+        await test.step('mute, pressed (and under the pointer)', () =>
           pressedRingPixels(page, page.getByRole('button', { name: /^Mute/ }).first()));
       });
 

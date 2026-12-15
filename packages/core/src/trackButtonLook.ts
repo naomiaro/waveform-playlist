@@ -1,7 +1,10 @@
 /**
- * How both editors draw two states of a track button (React's track-control
- * `Button`, dawcore's `<daw-mute-button>`, `<daw-solo-button>`, and the
- * remove and move buttons and the grip of both).
+ * How both editors draw the unavailable and focused states of their track
+ * and transport controls. The track buttons that can be unavailable are, in
+ * React, Mute, Solo and the reorder rail's buttons (its remove button,
+ * `CloseButton`, has no unavailable state); in dawcore, `<daw-mute-button>`,
+ * `<daw-solo-button>`, `<daw-remove-track-button>`,
+ * `<daw-move-track-button>` and `<daw-track-grip>`.
  */
 
 /**
@@ -10,13 +13,24 @@
  * `transparent` at this share, and content the page puts into it (React
  * children, dawcore's slotted content) takes an opacity of this share / 100.
  * Never an opacity on the button itself, which would fade its focus ring:
- * the button keeps focus (#1108).
+ * the button keeps focus (#1108). The track sliders take it too: dawcore's
+ * `<daw-volume-slider>` and `<daw-pan-slider>` on their track and thumb
+ * while unavailable, React's track-control `Slider` while `disabled`.
  */
 export const UNAVAILABLE_TRACK_BUTTON_SHARE = 30;
 
 /**
- * How far, in CSS pixels, the browser's focus ring of a pressed toggle
- * (Mute, Solo) is drawn outside the button: at 0 it lands on the pressed
- * fill, which it does not reach 3:1 against; outside, it borders the strip.
+ * The share, in per cent, of its colours an unavailable transport button
+ * keeps (React's `BaseControlButton`: Play, Pause, Stop, the zoom and
+ * export buttons; dawcore's transport buttons), in the same way as
+ * {@link UNAVAILABLE_TRACK_BUTTON_SHARE}.
  */
-export const PRESSED_FOCUS_RING_OFFSET = 2;
+export const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40;
+
+/**
+ * How far, in CSS pixels, the browser's focus ring of a toggle (Mute,
+ * Solo), pressed or not, is drawn outside the button: at 0 it lands on the
+ * pressed fill, or on React's solid hover fill under the pointer, which it
+ * does not reach 3:1 against; outside, it borders the strip.
+ */
+export const TOGGLE_FOCUS_RING_OFFSET = 2;

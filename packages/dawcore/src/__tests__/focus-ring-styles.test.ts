@@ -5,8 +5,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
   FORCED_SYSTEM_COLORS,
-  PRESSED_FOCUS_RING_OFFSET,
+  TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
+  UNAVAILABLE_TRANSPORT_BUTTON_SHARE,
 } from '@waveform-playlist/core';
 
 const TAGS = [
@@ -136,19 +137,76 @@ describe('focus rings of the dawcore controls', () => {
     }
   );
 
-  // A pressed toggle's ring is drawn outside its fill (core's offset), as in
-  // the React editor; the share of an unavailable one is core's.
+  // A toggle's ring is drawn outside its fill (core's offset), pressed or
+  // not, as in the React editor; an unavailable one keeps core's share in
+  // each colour, the pressed one included (its word, fill and border).
   it.each(['daw-mute-button', 'daw-solo-button'])(
-    "%s: a pressed toggle's ring is outside its fill; an unavailable one keeps core's share",
+    "%s: a toggle's ring is outside its fill; an unavailable one keeps core's share",
     (tag) => {
-      const text = styleText(tag).replace(/\s+/g, ' ');
+      const text = styleText(tag)
+        .replace(/\s+/g, ' ')
+        .replace(/\(\s+/g, '(')
+        .replace(/\s+\)/g, ')');
       const outside = text.split('@media (forced-colors: active)')[0];
       expect(outside).toMatch(
         new RegExp(
-          `button\\[aria-pressed='true'\\]:focus-visible \\{ outline-offset: ${PRESSED_FOCUS_RING_OFFSET}px; \\}`
+          `button\\[aria-pressed\\]:focus-visible \\{ outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px; \\}`
         )
       );
-      expect(text).toContain(`${UNAVAILABLE_TRACK_BUTTON_SHARE}%, transparent`);
+      const share = `${UNAVAILABLE_TRACK_BUTTON_SHARE}%`;
+      // The rule out of forced colours: the one that mixes colours.
+      const rule = (selector: string) =>
+        Array.from(text.matchAll(/([^{}]+)\{([^{}]*)\}/g)).find(
+          ([, sel, body]) => sel.trim() === selector && body.includes('color-mix')
+        )?.[2] ?? '';
+      const unavailable = rule("button[aria-disabled='true']");
+      expect(unavailable).toContain(`var(--daw-controls-text, #e0d4c8) ${share}, transparent)`);
+      expect(unavailable).toMatch(
+        new RegExp(
+          `background: color-mix\\(in srgb, var\\(--daw-controls-button-background[^;]*\\) ${share}, transparent\\)`
+        )
+      );
+      expect(unavailable).toMatch(
+        new RegExp(
+          `border-color: color-mix\\(in srgb, var\\(--daw-controls-button-border[^;]*\\) ${share}, transparent\\)`
+        )
+      );
+      const pressed = rule("button[aria-pressed='true'][aria-disabled='true']");
+      expect(pressed).toMatch(
+        new RegExp(
+          `color: color-mix\\(in srgb, var\\(--daw-controls-pressed-text[^)]*\\) ${share}, transparent\\)`
+        )
+      );
+      expect(pressed).toContain(
+        `background: color-mix(in srgb, var(--_pressed-color) ${share}, transparent)`
+      );
+      expect(pressed).toContain(
+        `border-color: color-mix(in srgb, var(--_pressed-color) ${share}, transparent)`
+      );
+    }
+  );
+
+  // The transport buttons keep core's transport share, as React's
+  // BaseControlButton; the track sliders core's track share, as React's.
+  it.each(['daw-stop-button', 'daw-play-pause-button'])(
+    "%s: an unavailable one keeps core's transport share",
+    (tag) => {
+      const text = styleText(tag).replace(/\s+/g, ' ').replace(/\s+\)/g, ')');
+      expect(text).toContain(`${UNAVAILABLE_TRANSPORT_BUTTON_SHARE}%, transparent)`);
+      expect(text).toMatch(new RegExp(`opacity: ${UNAVAILABLE_TRANSPORT_BUTTON_SHARE / 100};`));
+    }
+  );
+
+  it.each(['daw-volume-slider', 'daw-pan-slider'])(
+    "%s: an unavailable one keeps core's track share",
+    (tag) => {
+      const text = styleText(tag).replace(/\s+/g, ' ');
+      const dims = Array.from(
+        text.matchAll(/aria-disabled='true'\]::[^{]*\{ opacity: ([0-9.]+); \}/g)
+      );
+      expect(dims.length).toBe(2);
+      for (const [, value] of dims)
+        expect(Number(value)).toBe(UNAVAILABLE_TRACK_BUTTON_SHARE / 100);
     }
   );
 

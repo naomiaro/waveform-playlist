@@ -1,5 +1,5 @@
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, UNAVAILABLE_TRANSPORT_BUTTON_SHARE } from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
 
 /**
@@ -7,7 +7,8 @@ import { defaultTheme } from '../wfpl-theme';
  * and border. Not `opacity`, which would fade the focus ring with them: an
  * `aria-disabled` button keeps focus, and its ring stays at full strength.
  */
-const DIM_SHARE = 60;
+/** Core's share for an unavailable transport button, the same in dawcore. */
+const DIM_SHARE = UNAVAILABLE_TRANSPORT_BUTTON_SHARE;
 const dimmed = (colour: string, share = DIM_SHARE) =>
   `color-mix(in srgb, ${colour} ${share}%, transparent)`;
 

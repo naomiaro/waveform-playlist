@@ -1,5 +1,9 @@
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  UNAVAILABLE_TRACK_BUTTON_SHARE,
+} from '@waveform-playlist/core';
 import { BaseSlider } from '../../styled/index';
 
 /**
@@ -43,8 +47,10 @@ export const Slider = styled(BaseSlider)`
     border-radius: 3px;
   }
 
+  /* Core's track share, as dawcore's track sliders (a disabled slider has
+     no focus, so an opacity on it fades no ring). */
   &:disabled {
-    opacity: 0.5;
+    opacity: ${UNAVAILABLE_TRACK_BUTTON_SHARE / 100};
     cursor: not-allowed;
   }
 

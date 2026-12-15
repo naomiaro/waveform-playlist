@@ -10,6 +10,10 @@ import {
 } from '../utils/transport-capability';
 import { setCustomState } from '../interactions/element-links';
 import { themeVar } from '../styles/theme';
+import {
+  UNAVAILABLE_TRANSPORT_OPACITY,
+  UNAVAILABLE_TRANSPORT_PERCENT,
+} from '../styles/track-button-look';
 
 /**
  * Base class for transport button elements.
@@ -134,7 +138,11 @@ export class DawTransportButton extends LitElement {
        opacity, which would fade the focus ring of an unavailable button. */
     button:disabled,
     button[aria-disabled='true'] {
-      color: color-mix(in srgb, ${themeVar('--daw-controls-text')} 40%, transparent);
+      color: color-mix(
+        in srgb,
+        ${themeVar('--daw-controls-text')} ${UNAVAILABLE_TRANSPORT_PERCENT},
+        transparent
+      );
       cursor: default;
     }
     /* The page's content slotted into an unavailable button is dimmed by an
@@ -144,7 +152,7 @@ export class DawTransportButton extends LitElement {
     button:disabled ::slotted(*),
     button[aria-disabled='true'] ::slotted(*) {
       color: ${themeVar('--daw-controls-text')};
-      opacity: 0.4;
+      opacity: ${UNAVAILABLE_TRANSPORT_OPACITY};
     }
     /* Forced colours replace the dimmed colour: GrayText, as a disabled
        native control is drawn. */

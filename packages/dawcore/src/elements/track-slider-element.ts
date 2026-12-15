@@ -21,6 +21,7 @@ import { TrackControlElement } from './track-control-element';
 import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
 import { themeVar } from '../styles/theme';
+import { UNAVAILABLE_OPACITY } from '../styles/track-button-look';
 
 type Formatter = (value: number) => string;
 
@@ -99,12 +100,12 @@ export abstract class TrackSliderElement extends TrackControlElement {
     }
     input[type='range'][aria-disabled='true']::-webkit-slider-runnable-track,
     input[type='range'][aria-disabled='true']::-webkit-slider-thumb {
-      opacity: 0.3;
+      opacity: ${UNAVAILABLE_OPACITY};
     }
     /* Their own rule: a list naming an unknown pseudo-element is dropped whole. */
     input[type='range'][aria-disabled='true']::-moz-range-track,
     input[type='range'][aria-disabled='true']::-moz-range-thumb {
-      opacity: 0.3;
+      opacity: ${UNAVAILABLE_OPACITY};
     }
     input[type='range']::-webkit-slider-runnable-track {
       height: 3px;
