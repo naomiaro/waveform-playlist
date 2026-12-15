@@ -25,6 +25,9 @@
     "website": "0.0.0"
   },
   "changesets": [
-    "adapter-throw-on-entry"
+    "adapter-throw-on-entry",
+    "clip-drag-adapter-throw-cleanup",
+    "shorthand-clip-reparent-dawcore",
+    "split-adapter-error"
   ]
 }
