@@ -65,9 +65,9 @@ engine.pause();
 engine.stop(); // returns to the position playback started from, or to where a seek() while stopped or paused moved it
 
 // Clip editing (all undoable, all emit statechange)
-engine.moveClip('track-1', track.clips[0].id, 1); // shift 1 s right (seconds)
-engine.trimClip('track-1', track.clips[0].id, 'left', 0.5); // 0.5 s off the left
-engine.splitClip('track-1', track.clips[0].id, 2); // at 2 s on the timeline
+engine.moveClip(track.clips[0].id, 1); // shift 1 s right (seconds)
+engine.trimClip(track.clips[0].id, 'left', 0.5); // 0.5 s off the left
+engine.splitClip(track.clips[0].id, 2); // at 2 s on the timeline
 
 engine.undo();
 engine.redo();
@@ -85,7 +85,7 @@ import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 const arrangement = createArrangement({ tracks: [track], undoLimit: 50 });
 
 // No engine is needed to edit
-arrangement.moveClip('track-1', track.clips[0].id, 1); // one second
+arrangement.moveClip(track.clips[0].id, 1); // one second
 arrangement.setTrackVolume('track-1', 0.5);
 
 // Read: nothing returned is a copy
@@ -113,7 +113,7 @@ A different tempo is not converted. A tick is the musical position, so an engine
 
 An arrangement plays through one engine at a time: building a second engine on it while the first has not been disposed logs a warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The engine's own `undoLimit` option is ignored, with a warning, when an arrangement is passed; set it on `createArrangement({ undoLimit })`. The `arrangement` option accepts only an arrangement made by `createArrangement()`. The engine recognises one by a versioned `Symbol.for` key and not by `instanceof`, so an arrangement made by another installed copy of this package (an app and a library that pin different versions) is accepted as long as both copies use the same key version. The key version changed with the mixer undo steps (`/v2`), with `addTrack`'s `index` (`/v3`) and again when `addTrack` became no undo step by default and `addClip` was added (`/v4`): an engine and an arrangement from copies on either side of such a change refuse each other.
 
-The engine's track, clip, mixer, recording and history methods call the arrangement's, so a change made through either reaches the adapter and emits `statechange`. `addTrack(track, options?)` makes no undo step unless `{ undoable: true }`: content the app loads is written into every undo and redo state as well, so no undo, redo or abort takes it out, and the redo steps are kept (in an older state the track goes after the nearest track before it that the state holds, first when none; an older state that holds another track of its id loses that track first). Pass `{ undoable: true }` for a user's own add (a dropped file, a "new track" button), and wrap the tracks of one gesture in `beginTransaction()` / `commitTransaction()` to make them one step. The arrangement's `addClip(trackId, clip, options?)` adds a clip at the end of a track's clips the same way: checked as `updateTrack` checks a track (a clip of the other kind, a clip id the track holds or an overlap throws before anything changes; an unknown track id changes nothing), no step unless `{ undoable: true }`, written into every saved state that holds the track except one where it would overlap a clip of the track. The engine has no `addClip`. The arrangement's `removeTrack` also takes `{ undoable: false }` (no undo step, and the track is taken out of every undo and redo state, so no undo brings it back: for a dropped file that could not be decoded), `removeClip(trackId, clipId, options?)` removes a clip (an undo step; `{ undoable: false }` takes it out of every state in the same way), and its `updateTrack` takes a function of the current track: `arrangement.updateTrack(id, (track) => ({ ...track, name: 'Bass' }))`.
+The engine's track, clip, mixer, recording and history methods call the arrangement's, so a change made through either reaches the adapter and emits `statechange`. `addTrack(track, options?)` makes no undo step unless `{ undoable: true }`: content the app loads is written into every undo and redo state as well, so no undo, redo or abort takes it out, and the redo steps are kept (in an older state the track goes after the nearest track before it that the state holds, first when none; an older state that holds another track of its id loses that track first). Pass `{ undoable: true }` for a user's own add (a dropped file, a "new track" button), and wrap the tracks of one gesture in `beginTransaction()` / `commitTransaction()` to make them one step. The arrangement's `addClip(trackId, clip, options?)` adds a clip at the end of a track's clips the same way: checked as `updateTrack` checks a track (a clip of the other kind, a clip id the track holds or an overlap throws before anything changes; an unknown track id changes nothing), no step unless `{ undoable: true }`, written into every saved state that holds the track except one where it would overlap a clip of the track. The engine has no `addClip`. The arrangement's `removeTrack` also takes `{ undoable: false }` (no undo step, and the track is taken out of every undo and redo state, so no undo brings it back: for a dropped file that could not be decoded), `removeClip(clipId, options?)` removes a clip (an undo step; `{ undoable: false }` takes it out of every state in the same way), and its `updateTrack` takes a function of the current track: `arrangement.updateTrack(id, (track) => ({ ...track, name: 'Bass' }))`.
 
 ### Mixer moves are undo steps
 
@@ -273,22 +273,11 @@ class EditorEngine {
   selectTrack(trackId: string | null): void;
 
   // Clip editing (undoable)
-  moveClip(trackId: string, clipId: string, delta: number, skipAdapter?: boolean): number;
-  trimClip(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number,
-    skipAdapter?: boolean
-  ): void;
-  splitClip(trackId: string, clipId: string, at: number): void; // seconds
-  constrainTrimDelta(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number
-  ): number;
-  getClipBounds(trackId: string, clipId: string): ClipBounds | null;
+  moveClip(clipId: string, delta: number, skipAdapter?: boolean): number;
+  trimClip(clipId: string, boundary: 'left' | 'right', delta: number, skipAdapter?: boolean): void;
+  splitClip(clipId: string, at: number): void; // seconds
+  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
+  getClipBounds(clipId: string): ClipBounds | null;
 
   // Playback (no-ops without an adapter)
   init(): Promise<void>;
@@ -374,7 +363,7 @@ interface Arrangement {
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void; // { index }: where it enters (default: the end); not an undo step unless { undoable: true }
   addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void; // at the end of the track's clips; not an undo step unless { undoable: true }
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
-  removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void; // an undo step; undoable: false takes it out of every state
+  removeClip(clipId: string, options?: RemoveClipOptions): void; // an undo step; undoable: false takes it out of every state
   updateTrack(
     trackId: string,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
@@ -386,16 +375,11 @@ interface Arrangement {
   reorderTrack(trackId: string, toIndex: number): void;
 
   // clips (a clip that is still loading cannot be edited)
-  moveClip(trackId: string, clipId: string, delta: number): number;
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
-  splitClip(trackId: string, clipId: string, at: number): void; // seconds; the left half keeps clipId
-  getClipBounds(trackId: string, clipId: string): ClipBounds | null;
-  constrainTrimDelta(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number
-  ): number;
+  moveClip(clipId: string, delta: number): number;
+  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void;
+  splitClip(clipId: string, at: number): void; // seconds; the left half keeps clipId
+  getClipBounds(clipId: string): ClipBounds | null;
+  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
 
   // mixer (each call is an undo step; see MixerChangeOptions)
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;

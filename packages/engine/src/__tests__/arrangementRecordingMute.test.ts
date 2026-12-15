@@ -100,7 +100,7 @@ describe('the recording mute', () => {
     expect(arrangement.canUndo).toBe(false);
     expect(arrangement.canRedo).toBe(false);
 
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     expect(arrangement.recordingTrackIds.has('A')).toBe(true);
     expect(mutedInState(engine)).toBe(true);
@@ -111,7 +111,7 @@ describe('the recording mute', () => {
 
   it('the recording mute keeps the redo states', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.setTrackRecording('A', true);
     expect(arrangement.canRedo).toBe(true);
@@ -195,7 +195,7 @@ describe('the recording mute', () => {
   it('an undo of a move with a mute change in one step keeps the recording track muted', () => {
     const { arrangement, adapter, engine } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackMute('A', true);
     arrangement.commitTransaction();
     arrangement.setTrackRecording('A', true);

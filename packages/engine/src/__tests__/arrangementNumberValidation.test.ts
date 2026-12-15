@@ -277,9 +277,9 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
       expect(entered(arrangement).gain).toBe(1);
       expect(entered(arrangement).sourceDuration).toBe(1);
 
-      arrangement.trimClip('A', 'c1', 'right', 0.25);
+      arrangement.trimClip('c1', 'right', 0.25);
       expect(entered(arrangement).duration).toBe(1);
-      arrangement.trimClip('A', 'c1', 'right', -0.25);
+      arrangement.trimClip('c1', 'right', -0.25);
       expect(entered(arrangement).duration).toBe(0.75);
     });
 
@@ -356,13 +356,13 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
       engine.on('statechange', (s) => states.push(s));
       const before = snapshot(arrangement);
 
-      expect(() => arrangement.moveClip('A', 'c1', badDelta)).toThrow(TypeError);
-      expect(() => engine.moveClip('A', 'c1', badDelta)).toThrow(TypeError);
-      expect(() => arrangement.trimClip('A', 'c1', 'left', badDelta)).toThrow(TypeError);
-      expect(() => arrangement.trimClip('A', 'c1', 'right', badDelta)).toThrow(TypeError);
-      expect(() => engine.trimClip('A', 'c1', 'left', badDelta)).toThrow(TypeError);
-      expect(() => arrangement.splitClip('A', 'c1', badDelta)).toThrow(TypeError);
-      expect(() => engine.splitClip('A', 'c1', badDelta)).toThrow(TypeError);
+      expect(() => arrangement.moveClip('c1', badDelta)).toThrow(TypeError);
+      expect(() => engine.moveClip('c1', badDelta)).toThrow(TypeError);
+      expect(() => arrangement.trimClip('c1', 'left', badDelta)).toThrow(TypeError);
+      expect(() => arrangement.trimClip('c1', 'right', badDelta)).toThrow(TypeError);
+      expect(() => engine.trimClip('c1', 'left', badDelta)).toThrow(TypeError);
+      expect(() => arrangement.splitClip('c1', badDelta)).toThrow(TypeError);
+      expect(() => engine.splitClip('c1', badDelta)).toThrow(TypeError);
 
       expect(snapshot(arrangement)).toEqual(before);
       expect((arrangement.getTracks()[0].clips[0] as AudioClip).start).toBe(0);
@@ -775,7 +775,7 @@ describe('a loading clip of the old shape is refused, not loaded with its sample
 it('the shortest clip is a tenth of a second at every rate: a trim is clamped there, not refused', () => {
   const clip = makeClip('c1', { duration: 0.6, sourceDuration: 2 });
   const arrangement = createArrangement({ tracks: [makeTrack('A', [clip])] });
-  arrangement.trimClip('A', 'c1', 'right', -0.6);
+  arrangement.trimClip('c1', 'right', -0.6);
   expect((arrangement.getTracks()[0].clips[0] as AudioClip).duration).toBe(0.1);
 });
 

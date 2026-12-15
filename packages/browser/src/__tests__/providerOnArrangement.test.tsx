@@ -266,7 +266,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     );
 
     expect(moveClip).toHaveBeenCalledTimes(1);
-    expect(moveClip.mock.calls[0].slice(0, 2)).toEqual(['A', 'a2']);
+    expect(moveClip.mock.calls[0][0]).toBe('a2');
     expect(startOf(0, 'a1')).toBe(0);
     expect(startOf(0, 'a2')).toBe(3 * RATE);
   });
@@ -419,7 +419,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
 
     // A split: one split.
     act(() => {
-      probe.split.splitClipAt('A', 'a1', 2);
+      probe.split.splitClipAt('a1', 2);
     });
     expect(writes()).toEqual({ splitClip: 1 });
 

@@ -125,7 +125,7 @@ describe('an outside change cancels a React drag (#848)', () => {
     const view = mount([track('A', [clip('c', 2, 1)])]);
     await act(flush);
     act(() => {
-      view.arrangement.moveClip('A', 'c', 0.5);
+      view.arrangement.moveClip('c', 0.5);
     });
     const moveClip = vi.spyOn(view.arrangement, 'moveClip');
     await startDrag(draggableOf('c'));
@@ -199,9 +199,9 @@ describe('dragChanged (#848)', () => {
   it('an edit of another clip is not a change for a clip drag', () => {
     const arrangement = arrangementOf();
     const snapshot = dragSnapshot(arrangement, { trackIndex: 0, clipId: 'c' })!;
-    arrangement.moveClip('B', 'd', 100 / RATE);
+    arrangement.moveClip('d', 100 / RATE);
     expect(dragChanged(arrangement, snapshot)).toBe(false);
-    arrangement.moveClip('A', 'c', 100 / RATE);
+    arrangement.moveClip('c', 100 / RATE);
     expect(dragChanged(arrangement, snapshot)).toBe(true);
   });
 });

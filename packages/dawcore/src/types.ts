@@ -217,7 +217,7 @@ export interface TrackConfig {
    * `{ kind: 'midi', clips: [{ midiNotes, midiChannel, midiProgram }] }`.
    *
    * Creation-only — ignored by `updateTrack`. To modify notes after the
-   * track is built, use `editor.updateClip(trackId, clipId, { midiNotes })`
+   * track is built, use `editor.updateClip(clipId, { midiNotes })`
    * (the clip's id is in `editor.tracks`).
    */
   midi?: {

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import type { DawClipElement } from '../elements/daw-clip';
+import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawTrackElement } from '../elements/daw-track';
 import {
   appendTrackElement,
@@ -648,7 +649,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       const editor = await shorthandEditor();
       const s = editor.querySelector('daw-track');
       const clip = editor._arrangement.getTracks().find((t: any) => t.id === s.trackId).clips[0];
-      editor._arrangement.splitClip(s.trackId, clip.id, 1);
+      editor._arrangement.splitClip(clip.id, 1);
       await settle(editor);
       await reparent(editor);
       expect(counts(editor)).toEqual([
@@ -696,8 +697,8 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
     });
 
     it('a <daw-clip> removed after an undone move, its clip brought back by Redo, still goes at reconnect', async () => {
-      // The Redo bringing the clip back is #1233; the sweep removes it because
-      // another track still takes the clip, so its id stays counted as declared.
+      // No Redo brings the clip back (#1233, the tests below); the sweep at the
+      // reconnect finds nothing of it either.
       stubFetch({ '/a.wav': 'ok' });
       const editor = document.createElement('daw-editor') as any;
       editor.adapter = makeFakeAdapter().adapter;
@@ -798,5 +799,236 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       await flush();
       expect(counts(editor)).toEqual([['P', 1]]);
     });
+  });
+});
+
+describe('editor.removeClip of a <daw-clip> the page has already removed: the page removal wins (maintainer, 2026-12-14)', () => {
+  const clipsOf = (editor: DawEditorElement) =>
+    editor.arrangement.getTracks().map((t) => t.clips.length);
+
+  async function oneClip() {
+    stubFetch({ '/a.wav': 'ok' });
+    const editor = document.createElement('daw-editor') as DawEditorElement;
+    editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+    (editor as unknown as { _peakPipeline: unknown })._peakPipeline = makeMockPeakPipeline();
+    editor.innerHTML = '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>';
+    document.body.appendChild(editor);
+    await settle(editor);
+    await vi.waitFor(() => expect(clipsOf(editor)).toEqual([1]));
+    expect(editor.arrangement.canUndo).toBe(false);
+    return { editor, clip: editor.querySelector('daw-clip') as DawClipElement };
+  }
+
+  it('on a detached editor: gone for good, with no undo step', async () => {
+    const { editor, clip } = await oneClip();
+    editor.remove();
+    clip.remove();
+    editor.removeClip(clip.clipId);
+    expect(clipsOf(editor)).toEqual([0]);
+    expect(editor.arrangement.canUndo).toBe(false);
+    document.body.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+    await settle(editor);
+    expect(clipsOf(editor)).toEqual([0]);
+    expect(editor.arrangement.canUndo).toBe(false);
+  });
+
+  it('on a connected editor, before the editor has seen the element go: gone for good, with no undo step', async () => {
+    const { editor, clip } = await oneClip();
+    clip.remove();
+    editor.removeClip(clip.clipId);
+    await settle(editor);
+    expect(clipsOf(editor)).toEqual([0]);
+    expect(editor.arrangement.canUndo).toBe(false);
+  });
+
+  for (const reconnect of [false, true]) {
+    it(`a detached editor.removeClip, Undo${reconnect ? ' after a reconnect' : ''}, and removeClip again: each one undo step`, async () => {
+      const { editor, clip } = await oneClip();
+      editor.remove();
+      editor.removeClip(clip.clipId); // its element is in the editor: the user's edit
+      expect(clipsOf(editor)).toEqual([0]);
+      if (reconnect) {
+        document.body.appendChild(editor);
+        editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+        await settle(editor);
+      }
+      editor.arrangement.undo(); // the clip is back, with no element
+      expect(clipsOf(editor)).toEqual([1]);
+      editor.removeClip(clip.clipId);
+      expect(clipsOf(editor)).toEqual([0]);
+      expect(editor.arrangement.canUndo).toBe(true);
+      editor.arrangement.undo();
+      expect(clipsOf(editor)).toEqual([1]);
+    });
+  }
+
+  it('after the page removal, a clip the app adds under the same id is an undo step to remove', async () => {
+    const { editor, clip } = await oneClip();
+    const held = editor.arrangement.getTracks()[0].clips[0];
+    const trackId = editor.arrangement.getTracks()[0].id;
+    editor.remove();
+    clip.remove();
+    editor.removeClip(clip.clipId); // the page's removal: gone for good
+    expect(clipsOf(editor)).toEqual([0]);
+    editor.arrangement.addClip(trackId, held, { undoable: true });
+    expect(clipsOf(editor)).toEqual([1]);
+    editor.removeClip(clip.clipId); // no <daw-clip> declares it now: the user's edit
+    expect(clipsOf(editor)).toEqual([0]);
+    editor.arrangement.undo();
+    expect(clipsOf(editor)).toEqual([1]);
+  });
+
+  it('a <daw-clip> still in the editor: one undo step, its element removed', async () => {
+    const { editor, clip } = await oneClip();
+    editor.removeClip(clip.clipId);
+    await settle(editor);
+    expect(clip.isConnected).toBe(false);
+    expect(clipsOf(editor)).toEqual([0]);
+    expect(editor.arrangement.canUndo).toBe(true);
+  });
+});
+
+describe('a <daw-clip> the page removes after a move to another track is gone for good (#1233)', () => {
+  const counts = (editor: DawEditorElement) =>
+    editor.arrangement.getTracks().map((t) => [t.name, t.clips.length]);
+
+  /** Tracks X (with one `<daw-clip>`) and Y, and the clip's element moved into Y. */
+  async function movedClip() {
+    stubFetch({ '/a.wav': 'ok' });
+    const editor = document.createElement('daw-editor') as DawEditorElement;
+    editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+    (editor as unknown as { _peakPipeline: unknown })._peakPipeline = makeMockPeakPipeline();
+    editor.innerHTML =
+      '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>' +
+      '<daw-track name="Y"></daw-track>';
+    document.body.appendChild(editor);
+    await settle(editor);
+    const clip = editor.querySelector('daw-clip') as DawClipElement;
+    await vi.waitFor(() =>
+      expect(counts(editor)).toEqual([
+        ['X', 1],
+        ['Y', 0],
+      ])
+    );
+    editor.querySelectorAll('daw-track')[1].appendChild(clip);
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 1],
+    ]);
+    return { editor, clip };
+  }
+
+  it('no Undo brings it back', async () => {
+    const { editor, clip } = await movedClip();
+    clip.remove();
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    while (editor.arrangement.canUndo) {
+      editor.undo();
+      await settle(editor);
+      expect(counts(editor)).toEqual([
+        ['X', 0],
+        ['Y', 0],
+      ]);
+    }
+  });
+
+  it('editor.removeClip(clipId) after the move was undone: the element goes with the clip, one undo step', async () => {
+    const { editor, clip } = await movedClip();
+    editor.undo(); // the clip is on X again; its element stays in Y
+    await settle(editor);
+    editor.removeClip(clip.clipId);
+    await settle(editor);
+    expect(clip.isConnected).toBe(false);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    editor.undo(); // the user's edit: the clip comes back, with no element
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 1],
+      ['Y', 0],
+    ]);
+  });
+
+  it('editor.removeClip(clipId) after the move was undone: its undo step survives a reconnect', async () => {
+    const { editor, clip } = await movedClip();
+    editor.undo();
+    await settle(editor);
+    editor.removeClip(clip.clipId);
+    await settle(editor);
+    editor.remove();
+    document.body.appendChild(editor);
+    // A disconnect disposes the engine with its adapter: a fresh one plays on.
+    editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    expect(editor.arrangement.canUndo).toBe(true);
+    editor.undo();
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 1],
+      ['Y', 0],
+    ]);
+  });
+
+  it('editor.removeClip(clipId) on a detached editor after the move was undone: one undo step, as connected', async () => {
+    const { editor, clip } = await movedClip();
+    editor.undo(); // the clip is on X again; its element stays in Y
+    await settle(editor);
+    const steps = (editor.arrangement as unknown as { _history: { undo: unknown[] } })._history.undo
+      .length;
+    editor.remove();
+    editor.removeClip(clip.clipId);
+    expect(clip.isConnected).toBe(false);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    document.body.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    expect(
+      (editor.arrangement as unknown as { _history: { undo: unknown[] } })._history.undo.length
+    ).toBe(steps + 1);
+    editor.undo(); // the user's edit: the clip comes back, with no element
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 1],
+      ['Y', 0],
+    ]);
+  });
+
+  it('removed after the move was undone: it goes at once, and no Redo brings it back', async () => {
+    const { editor, clip } = await movedClip();
+    editor.undo();
+    await settle(editor);
+    clip.remove();
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    while (editor.arrangement.canRedo) {
+      editor.redo();
+      await settle(editor);
+      expect(counts(editor)).toEqual([
+        ['X', 0],
+        ['Y', 0],
+      ]);
+    }
   });
 });

@@ -184,11 +184,11 @@ describe('what is drawn for a nameless track', () => {
   it('a clip named only whitespace: the header text is the track name (#1109)', async () => {
     const editor = (await mountEditor()) as any;
     editor.setAttribute('clip-headers', '');
-    const id = await editor.addTrack({ name: 'Vocals', midi: { notes: NOTES } });
+    await editor.addTrack({ name: 'Vocals', midi: { notes: NOTES } });
     await tick(2);
     await editor.updateComplete;
     const clipId = editor.shadowRoot.querySelector('[data-clip-id]').dataset.clipId;
-    editor.updateClip(id, clipId, { name: '   ' });
+    editor.updateClip(clipId, { name: '   ' });
     await tick(2);
     await editor.updateComplete;
     const header = editor.shadowRoot.querySelector('.clip-header span');
@@ -363,7 +363,7 @@ describe('a developer message names a nameless track "Untitled"', () => {
     const trackId: string = loaded[0];
     editor.updateTrack(trackId, { name: '' });
     const clipId: string = editor._arrangement.getTracks()[0].clips[0].id;
-    editor.updateClip(trackId, clipId, { midiNotes: NOTES });
+    editor.updateClip(clipId, { midiNotes: NOTES });
     expect(errors).toHaveLength(1);
     expect(errors[0].error.message).toMatch(/MIDI clip \(no src\) on audio track "Untitled"/);
   });
@@ -417,7 +417,7 @@ describe('a developer message names a nameless track "Untitled"', () => {
     editor.appendChild(a);
     await tick(3);
     await settle(editor);
-    move = () => editor.updateClip(a.trackId, x.clipId, { start: 2.5 });
+    move = () => editor.updateClip(x.clipId, { start: 2.5 });
     // Y at 2-3, Z at 2.2 (refused at entry: the listener moves X), then X.
     await namelessMidiTrack(editor, midiClipEl(2), midiClipEl(2.2), x);
     await settle(editor);

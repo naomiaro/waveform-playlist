@@ -121,7 +121,7 @@ describe('a MIDI clip without a duration (#1065)', () => {
     const track = midiTrack(clip);
     editor.appendChild(track);
     await settled(editor, track.trackId);
-    editor.updateClip(track.trackId, clip.clipId, {
+    editor.updateClip(clip.clipId, {
       midiNotes: [{ midi: 62, name: 'D4', time: 0, duration: 0.25, velocity: 0.8 }],
       duration: 0,
     });

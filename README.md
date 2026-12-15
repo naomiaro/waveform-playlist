@@ -97,7 +97,7 @@ function App() {
 - [**Getting Started**](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) - Installation and basic usage
 - [**Guides**](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/loading-audio) - In-depth tutorials
 - [**API Reference**](https://naomiaro.github.io/waveform-playlist/next/docs/react/api/components) - Component and hook documentation
-- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17 and from v17 to v18, one section per change
+- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17, from v17 to v18 and from v18 to v19, one section per change
 
 ## Community
 

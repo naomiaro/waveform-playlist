@@ -11,7 +11,53 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`).
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `engine` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
+
+## The clip methods take a clip id, and no track id
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+A clip id is unique across the tracks of an arrangement, so the clip methods find a clip by its id alone, on whichever track holds it. The track id argument is gone from the arrangement's `removeClip`, `moveClip`, `trimClip`, `splitClip`, `getClipBounds` and `constrainTrimDelta`, from the same methods of `EditorEngine` except `removeClip` (which `EditorEngine` does not have), and from `useClipSplitting().splitClipAt`. `addClip(trackId, clip, options?)` keeps its track id: it names where the new clip goes.
+
+| Before                                                            | After                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------- |
+| `arrangement.removeClip(trackId, clipId, options?)`               | `arrangement.removeClip(clipId, options?)`               |
+| `moveClip(trackId, clipId, delta)`                                | `moveClip(clipId, delta)`                                |
+| `trimClip(trackId, clipId, boundary, delta)`                      | `trimClip(clipId, boundary, delta)`                      |
+| `splitClip(trackId, clipId, at)`                                  | `splitClip(clipId, at)`                                  |
+| `getClipBounds(trackId, clipId)`                                  | `getClipBounds(clipId)`                                  |
+| `constrainTrimDelta(trackId, clipId, boundary, delta)`            | `constrainTrimDelta(clipId, boundary, delta)`            |
+| `engine.moveClip(trackId, clipId, delta, skipAdapter?)`           | `engine.moveClip(clipId, delta, skipAdapter?)`           |
+| `engine.trimClip(trackId, clipId, boundary, delta, skipAdapter?)` | `engine.trimClip(clipId, boundary, delta, skipAdapter?)` |
+| `useClipSplitting().splitClipAt(trackId, clipId, splitTime)`      | `splitClipAt(clipId, splitTime)`                         |
+
+An id no track holds changes nothing, as an unknown track id or clip id did: `moveClip`, `trimClip` and `splitClip` warn (the warning names the clip id), `moveClip` and `constrainTrimDelta` return 0, `getClipBounds` returns `null`, `removeClip` does nothing and `splitClipAt` returns `false`.
+
+Called with the old arguments, TypeScript reports each call. In plain JavaScript, `moveClip`, `trimClip` and `splitClip` throw a `TypeError` and change nothing: the clip id lands where the number goes (`moveClip: delta must be a finite number, got the string "…"`). `removeClip`, `getClipBounds`, `constrainTrimDelta` and `splitClipAt` read the track id as the clip id and change nothing, with no warning: `removeClip` does nothing, `getClipBounds` returns `null`, `constrainTrimDelta` returns 0 and `splitClipAt` returns `false`.
+
+`removeClip(clipId, { undoable: false })` also takes the clip out of every saved state on every track: a clip removed for good after a move to another track no longer comes back through Undo or Redo.
+
+**Find:**
+
+```bash
+grep -rnwE "removeClip|moveClip|trimClip|splitClip|getClipBounds|constrainTrimDelta|splitClipAt" src
+```
+
+**Replace with:** drop the track id, the first argument.
+
+```typescript
+// Before
+arrangement.moveClip(track.id, clip.id, 0.5);
+arrangement.removeClip(track.id, clip.id, { undoable: false });
+const { splitClipAt } = useClipSplitting();
+splitClipAt(track.id, clip.id, 2);
+
+// After
+arrangement.moveClip(clip.id, 0.5);
+arrangement.removeClip(clip.id, { undoable: false });
+const { splitClipAt } = useClipSplitting();
+splitClipAt(clip.id, 2);
+```
 
 ## The timeline's scroll area is a region named `Timeline`, and a Tab stop while it has something to scroll
 

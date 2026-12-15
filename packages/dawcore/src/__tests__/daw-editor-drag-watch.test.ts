@@ -110,8 +110,7 @@ describe('<daw-editor> an outside change cancels a drag (#848)', () => {
     const editor = await mount(TWO_CLIPS);
     await settle(editor as never);
     const [a] = clipIds(editor);
-    const trackId = editor._arrangement.getTracks()[0].id;
-    editor._arrangement.moveClip(trackId, a, 12000 / SR);
+    editor._arrangement.moveClip(a, 12000 / SR);
     await dragClip(editor, a, 10);
     editor._arrangement.undo();
     expect(editor._clipPointer.isDragging).toBe(false);

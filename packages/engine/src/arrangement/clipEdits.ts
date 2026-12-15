@@ -48,35 +48,36 @@ function neighboursOf(track: ArrangementTrack, clip: AudioClip) {
   return { sortedClips, sortedIndex: sortedClips.indexOf(clip) };
 }
 
-/** The loaded clip of that id, or undefined (also for a clip that is still loading). */
-function loadedClip(tracks: Tracks, trackId: string, clipId: string): AudioClip | undefined {
-  const clip = tracks.find((t) => t.id === trackId)?.clips.find((c) => c.id === clipId);
-  return clip && !isLoadingClip(clip) ? clip : undefined;
+/**
+ * The track that holds a clip of that id: a clip id is unique across the
+ * tracks (#1034), so the id alone finds the clip.
+ */
+export function trackOfClip(tracks: Tracks, clipId: string): ArrangementTrack | undefined {
+  return tracks.find((t) => t.clips.some((c) => c.id === clipId));
+}
+
+/** The loaded clip of that id and its track, or undefined (also for a clip that is still loading). */
+function loadedClip(
+  tracks: Tracks,
+  clipId: string
+): { track: ArrangementTrack; clip: AudioClip } | undefined {
+  const track = trackOfClip(tracks, clipId);
+  const clip = track?.clips.find((c) => c.id === clipId);
+  return track && clip && !isLoadingClip(clip) ? { track, clip } : undefined;
 }
 
 /** The clip, or null with a warning naming the operation that asked. */
-function findClip(
-  tracks: Tracks,
-  trackId: string,
-  clipId: string,
-  operation: string
-): Found | null {
-  const track = tracks.find((t) => t.id === trackId);
+function findClip(tracks: Tracks, clipId: string, operation: string): Found | null {
+  const track = trackOfClip(tracks, clipId);
   if (!track) {
-    console.warn(`[waveform-playlist/engine] ${operation}: track "${trackId}" not found`);
+    console.warn(`[waveform-playlist/engine] ${operation}: clip "${clipId}" not found`);
     return null;
   }
   const clipIndex = track.clips.findIndex((c) => c.id === clipId);
-  if (clipIndex === -1) {
-    console.warn(
-      `[waveform-playlist/engine] ${operation}: clip "${clipId}" not found in track "${trackId}"`
-    );
-    return null;
-  }
   const clip = track.clips[clipIndex];
   if (isLoadingClip(clip)) {
     console.warn(
-      `[waveform-playlist/engine] ${operation}: clip "${clipId}" in track "${trackId}" is still loading ` +
+      `[waveform-playlist/engine] ${operation}: clip "${clipId}" in track "${track.id}" is still loading ` +
         'and cannot be edited until its audio has loaded'
     );
     return null;
@@ -90,8 +91,8 @@ function withTrackClips(tracks: Tracks, trackId: string, clips: AnyClip[]): Trac
 }
 
 /** A clip's full bounds for trim constraint computation. Null if not found. */
-export function clipBounds(tracks: Tracks, trackId: string, clipId: string): ClipBounds | null {
-  const clip = loadedClip(tracks, trackId, clipId);
+export function clipBounds(tracks: Tracks, clipId: string): ClipBounds | null {
+  const clip = loadedClip(tracks, clipId)?.clip;
   if (!clip) return null;
   return {
     offset: clip.offset,
@@ -104,15 +105,14 @@ export function clipBounds(tracks: Tracks, trackId: string, clipId: string): Cli
 /** How far a trim may go, from the clip's current state and its neighbours. 0 if not found. */
 export function constrainTrim(
   tracks: Tracks,
-  trackId: string,
   clipId: string,
   boundary: 'left' | 'right',
   delta: number,
   time: ClipEditTime
 ): number {
-  const track = tracks.find((t) => t.id === trackId);
-  const clip = loadedClip(tracks, trackId, clipId);
-  if (!track || !clip) return 0;
+  const found = loadedClip(tracks, clipId);
+  if (!found) return 0;
+  const { track, clip } = found;
   const { sortedClips, sortedIndex } = neighboursOf(track, clip);
   return constrainBoundaryTrim(clip, delta, boundary, sortedClips, sortedIndex, time.minDuration);
 }
@@ -120,12 +120,11 @@ export function constrainTrim(
 /** Move a clip. Null when it cannot move; otherwise the tracks and the delta applied. */
 export function moveClip(
   tracks: Tracks,
-  trackId: string,
   clipId: string,
   delta: number,
   time: ClipEditTime
 ): { tracks: Tracks; delta: number } | null {
-  const found = findClip(tracks, trackId, clipId, 'moveClip');
+  const found = findClip(tracks, clipId, 'moveClip');
   if (!found) return null;
   const { track, clip, clipIndex } = found;
   const { sortedClips, sortedIndex } = neighboursOf(track, clip);
@@ -141,22 +140,21 @@ export function moveClip(
     startTick: clip.startTick !== undefined ? time.tickAt(start) : undefined,
   };
   const clips = track.clips.map((c, i) => (i === clipIndex ? moved : c));
-  return { tracks: withTrackClips(tracks, trackId, clips), delta: applied };
+  return { tracks: withTrackClips(tracks, track.id, clips), delta: applied };
 }
 
 /** Trim one edge of a clip. Null when nothing changes. */
 export function trimClip(
   tracks: Tracks,
-  trackId: string,
   clipId: string,
   boundary: 'left' | 'right',
   delta: number,
   time: ClipEditTime
 ): Tracks | null {
-  const found = findClip(tracks, trackId, clipId, 'trimClip');
+  const found = findClip(tracks, clipId, 'trimClip');
   if (!found) return null;
   const { track, clip, clipIndex } = found;
-  const constrained = constrainTrim(tracks, trackId, clipId, boundary, delta, time);
+  const constrained = constrainTrim(tracks, clipId, boundary, delta, time);
   if (constrained === 0) return null;
 
   const change = clipTimeUnits(constrained);
@@ -178,18 +176,17 @@ export function trimClip(
     };
   }
   const clips = track.clips.map((c, i) => (i === clipIndex ? trimmed : c));
-  return withTrackClips(tracks, trackId, clips);
+  return withTrackClips(tracks, track.id, clips);
 }
 
 /** Split a clip in two at a time in seconds. Null (with a warning) when it cannot be split there. */
 export function splitClip(
   tracks: Tracks,
-  trackId: string,
   clipId: string,
   at: number,
   time: ClipEditTime
 ): Tracks | null {
-  const found = findClip(tracks, trackId, clipId, 'splitClip');
+  const found = findClip(tracks, clipId, 'splitClip');
   if (!found) return null;
   const { track, clip, clipIndex } = found;
   if (!canSplitAt(clip, at, time.minDuration)) {
@@ -206,5 +203,5 @@ export function splitClip(
     clip.startTick !== undefined ? { ...half, startTick: time.tickAt(half.start) } : half;
   const clips: AnyClip[] = [...track.clips];
   clips.splice(clipIndex, 1, withTick(left), withTick(right));
-  return withTrackClips(tracks, trackId, clips);
+  return withTrackClips(tracks, track.id, clips);
 }

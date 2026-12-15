@@ -124,7 +124,7 @@ describe('moveClipToTrack (#1034)', () => {
       ],
     });
     arrangement.beginTransaction();
-    arrangement.removeClip('A', 'a2');
+    arrangement.removeClip('a2');
     expect(moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio')).toBeInstanceOf(Error);
     arrangement.commitTransaction();
 

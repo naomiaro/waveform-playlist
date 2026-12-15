@@ -86,7 +86,7 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
     const arrangement = createArrangement({
       tracks: [trackOf([pastSource({ offset: 0, duration: 3, audioBuffer })])],
     });
-    arrangement.splitClip('t', 'c', 1);
+    arrangement.splitClip('c', 1);
     const halves = arrangement.getTracks()[0].clips as AudioClip[];
     expect(halves.map((h) => [h.offset, h.duration, h.sourceDuration])).toEqual([
       [0, 1, 3],
@@ -118,7 +118,7 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
       };
       const arrangement = createArrangement({ tracks: [trackOf([clip as unknown as AudioClip])] });
       expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(3);
-      arrangement.trimClip('t', 'c', 'right', 5);
+      arrangement.trimClip('c', 'right', 5);
       expect(arrangement.getTracks()[0].clips[0].duration).toBe(2);
       expect(() => arrangement.setTracks(arrangement.getTracks())).not.toThrow();
     }
@@ -129,7 +129,7 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
     const arrangement = createArrangement({
       tracks: [trackOf([pastSource({ offset: 0, duration: 2, audioBuffer })])],
     });
-    arrangement.trimClip('t', 'c', 'right', -0.5);
+    arrangement.trimClip('c', 'right', -0.5);
     arrangement.undo();
     const clip = arrangement.getTracks()[0].clips[0] as AudioClip;
     expect([clip.duration, clip.sourceDuration]).toEqual([2, 3]);
@@ -151,7 +151,7 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
     const arrangement = createArrangement({ tracks: [trackOf([atMargin])] });
     for (const at of [0.25, 0.5, 0.75]) {
       const { clips } = arrangement.getTracks()[0];
-      arrangement.splitClip('t', clips[clips.length - 1].id, at);
+      arrangement.splitClip(clips[clips.length - 1].id, at);
     }
     expect(arrangement.getTracks()[0].clips).toHaveLength(4);
     expect(() => arrangement.setTracks(arrangement.getTracks())).not.toThrow();
@@ -202,8 +202,8 @@ describe('a right trim stops at the end of the audio (#1096)', () => {
   it('when the declared length is longer', () => {
     const clip = pastSource({ offset: 0.5, duration: 1, audioBuffer });
     const arrangement = createArrangement({ tracks: [trackOf([clip])] });
-    expect(arrangement.constrainTrimDelta('t', 'c', 'right', 6)).toBe(1.5);
-    arrangement.trimClip('t', 'c', 'right', 6);
+    expect(arrangement.constrainTrimDelta('c', 'right', 6)).toBe(1.5);
+    arrangement.trimClip('c', 'right', 6);
     const edited = arrangement.getTracks()[0].clips[0] as AudioClip;
     expect([edited.offset + edited.duration, edited.sourceDuration]).toEqual([3, 3]);
   });
@@ -211,7 +211,7 @@ describe('a right trim stops at the end of the audio (#1096)', () => {
   it('when the declared length is shorter', () => {
     const clip = pastSource({ offset: 0.5, duration: 1, sourceDuration: 2, audioBuffer });
     const arrangement = createArrangement({ tracks: [trackOf([clip])] });
-    arrangement.trimClip('t', 'c', 'right', 6);
+    arrangement.trimClip('c', 'right', 6);
     const edited = arrangement.getTracks()[0].clips[0] as AudioClip;
     expect(edited.offset + edited.duration).toBe(3);
   });
@@ -315,13 +315,13 @@ describe('no edit makes a clip that runs past its source (#1093)', { timeout: 60
         const clip = held[Math.floor(next() * held.length)];
         const pick = next();
         if (pick < 0.3) {
-          arrangement.trimClip('t', clip.id, 'right', (next() - 0.2) * 30);
+          arrangement.trimClip(clip.id, 'right', (next() - 0.2) * 30);
         } else if (pick < 0.55) {
-          arrangement.trimClip('t', clip.id, 'left', (next() - 0.8) * 30);
+          arrangement.trimClip(clip.id, 'left', (next() - 0.8) * 30);
         } else if (pick < 0.8) {
-          arrangement.splitClip('t', clip.id, clip.start + next() * clip.duration);
+          arrangement.splitClip(clip.id, clip.start + next() * clip.duration);
         } else {
-          arrangement.moveClip('t', clip.id, (next() - 0.5) * 10);
+          arrangement.moveClip(clip.id, (next() - 0.5) * 10);
         }
         for (const c of arrangement.getTracks()[0].clips as AudioClip[]) {
           expect(clipRunsPastSource(c, c.sourceDuration), `seed ${seed}, step ${step}`).toBe(false);
@@ -361,13 +361,13 @@ describe('no edit makes a clip that runs past its source (#1093)', { timeout: 60
         const clip = held[Math.floor(next() * held.length)];
         const pick = next();
         if (pick < 0.3) {
-          arrangement.trimClip('t', clip.id, 'right', (next() - 0.2) * 30);
+          arrangement.trimClip(clip.id, 'right', (next() - 0.2) * 30);
         } else if (pick < 0.55) {
-          arrangement.trimClip('t', clip.id, 'left', (next() - 0.8) * 30);
+          arrangement.trimClip(clip.id, 'left', (next() - 0.8) * 30);
         } else if (pick < 0.8) {
-          arrangement.splitClip('t', clip.id, clip.start + next() * clip.duration);
+          arrangement.splitClip(clip.id, clip.start + next() * clip.duration);
         } else {
-          arrangement.moveClip('t', clip.id, (next() - 0.5) * 10);
+          arrangement.moveClip(clip.id, (next() - 0.5) * 10);
         }
         for (const c of arrangement.getTracks()[0].clips as AudioClip[]) {
           expect(clipRunsPastSource(c, c.audioBuffer!.duration), `seed ${seed}, step ${step}`).toBe(

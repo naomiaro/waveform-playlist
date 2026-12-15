@@ -483,11 +483,10 @@ describe("daw-editor's methods on the arrangement (#848)", () => {
     await vi.waitFor(() =>
       expect(isLoadingClip(editor._arrangement.getTracks()[0].clips[0])).toBe(false)
     );
-    const trackId = editor._arrangement.getTracks()[0].id;
     const [loadedId, loadingId] = [...editor.querySelectorAll('daw-clip')].map(
       (c: any) => c.clipId
     );
-    editor.updateClip(trackId, loadedId, { start: 0.5 });
+    editor.updateClip(loadedId, { start: 0.5 });
     await tick();
     const clips = editor._arrangement.getTracks()[0].clips;
     expect(clips.map((c: { id: string }) => c.id)).toEqual([loadedId, loadingId]);
@@ -500,8 +499,7 @@ describe("daw-editor's methods on the arrangement (#848)", () => {
     stubFetch({ '/a.wav': 'ok' });
     fake.holdDecode('/a.wav');
     const editor = await mount(fake, audioTrack('A', '/a.wav'));
-    const trackId = editor._arrangement.getTracks()[0].id;
-    editor.removeClip(trackId, editor.querySelector('daw-clip').clipId);
+    editor.removeClip(editor.querySelector('daw-clip').clipId);
     await tick();
     expect(editor._arrangement.getTracks()[0].clips).toEqual([]);
   });
@@ -678,7 +676,7 @@ describe('review fixes (#917)', () => {
       (err: Error) => err.message
     );
     await tick();
-    editor.removeClip(trackId, editor._arrangement.getTracks()[0].clips[1].id);
+    editor.removeClip(editor._arrangement.getTracks()[0].clips[1].id);
     expect(await outcome).toMatch(/removed before/);
   });
 
@@ -740,7 +738,7 @@ describe('review fixes, round 1 fuzz (#917)', () => {
     // (D5): A's clip (0 to 2 s) is moved to 5 s (one step), the new clip goes
     // into the gap at 1 s, and the Undo of the move takes it out.
     const clipA = editor._arrangement.getTracks()[0].clips[0].id;
-    editor._arrangement.moveClip(trackId, clipA, 5);
+    editor._arrangement.moveClip(clipA, 5);
     fake.holdDecode('/b.wav');
     const outcome = editor.addClip(trackId, { src: '/b.wav', start: 1, duration: 1 }).then(
       () => 'resolved',
@@ -834,7 +832,7 @@ describe('review fixes, round 2 (#917)', () => {
       .addClip(trackId, { src: '/b.wav', start: 10, duration: 1 })
       .catch(() => 'rejected');
     await vi.waitFor(() => expect(editor._arrangement.getTracks()[0].clips).toHaveLength(2));
-    editor.removeClip(trackId, editor._arrangement.getTracks()[0].clips[1].id);
+    editor.removeClip(editor._arrangement.getTracks()[0].clips[1].id);
     expect(await outcome).toBe('rejected');
     const types = (spy: typeof added) =>
       spy.mock.calls
@@ -866,7 +864,7 @@ describe('review fixes, round 3 (#917)', () => {
     await tick(2);
     // addClip makes no <daw-clip> (#848): removeClip takes it off the queued track.
     const clipId = editor.tracks[0].clips[0].clipId;
-    editor.removeClip(trackId, clipId);
+    editor.removeClip(clipId);
     expect(await outcome).toMatch(/removed before/);
   });
 
@@ -941,7 +939,7 @@ describe('review fixes, round 4 (#917)', () => {
     const trackId = editor._arrangement.getTracks()[0].id;
     const outcome = pending(editor.addClip(trackId, { src: '/b.wav', start: 10, duration: 1 }));
     const added = editor._arrangement.getTracks()[0].clips.at(-1);
-    editor.removeClip(trackId, added.id);
+    editor.removeClip(added.id);
     expect(await outcome).toMatch(/removed before/);
   });
 });

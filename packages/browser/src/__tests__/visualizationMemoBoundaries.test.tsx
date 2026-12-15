@@ -310,7 +310,7 @@ describe('the shell and the channels follow only the groups they draw (#768)', (
 
     // The right edge of b moves in by half a second: its trim release.
     await act(async () => {
-      arrangement.trimClip('t1', 'b', 'right', -0.5);
+      arrangement.trimClip('b', 'right', -0.5);
     });
     await waitFor(() => expect(probe.data.duration).toBeLessThan(before));
 
@@ -445,7 +445,7 @@ describe('visualization memo boundaries (#693)', () => {
     ]);
 
     await act(async () => {
-      arrangement.trimClip('t1', 'a', 'right', -0.5);
+      arrangement.trimClip('a', 'right', -0.5);
     });
     await waitFor(() => expect(probe.data.isReady).toBe(true));
 

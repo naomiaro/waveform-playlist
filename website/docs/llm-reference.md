@@ -2185,11 +2185,11 @@ function useClipSplitting(): UseClipSplittingResult; // no options: tracks and e
 
 interface UseClipSplittingResult {
   splitClipAtPlayhead: () => boolean;
-  splitClipAt: (trackId: string, clipId: string, splitTime: number) => boolean;
+  splitClipAt: (clipId: string, splitTime: number) => boolean; // the clip on whichever track holds it
 }
 ```
 
-Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), snapped at the provider's zoom level (`useZoom()`): an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes ids and returns `false`, changing nothing, for a track id or clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine. It throws, changing nothing, in the rare case that the id generated for the new right half is already a clip's (the arrangement refuses a duplicate clip id).
+Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), snapped at the provider's zoom level (`useZoom()`): an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes the clip's id (the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine. It throws, changing nothing, in the rare case that the id generated for the new right half is already a clip's (the arrangement refuses a duplicate clip id).
 
 ---
 
@@ -2523,7 +2523,7 @@ interface Arrangement {
   addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void; // At the end of the track's clips. Not an undo step unless { undoable: true }.
   // Nothing for an id no track has; throws, changing nothing, for a clip of the other kind, a clip id any track holds or an overlap. Arrangement only
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
-  removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void; // An undo step; nothing when the current tracks do not hold the clip
+  removeClip(clipId: string, options?: RemoveClipOptions): void; // An undo step; nothing when the current tracks do not hold the clip
   updateTrack( // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called; removedClips is still checked and may throw). The mix stays; a track given a new id takes its mix with it.
     // In both forms a clip object the track already holds is kept as it is; every other clip is copied
     trackId: string,
@@ -2536,16 +2536,11 @@ interface Arrangement {
   // getClipBounds is null, constrainTrimDelta is 0; a move or trim of a loaded clip stops at it
   // (its span, or its start when its length is unknown; #859)
   // delta and at are seconds
-  moveClip(trackId: string, clipId: string, delta: number): number; // Returns the delta actually applied
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
-  splitClip(trackId: string, clipId: string, at: number): void; // the left half keeps clipId, the right half gets a new id; throws, changing nothing, should a clip already have it
-  getClipBounds(trackId: string, clipId: string): ClipBounds | null;
-  constrainTrimDelta(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number
-  ): number;
+  moveClip(clipId: string, delta: number): number; // Returns the delta actually applied
+  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void;
+  splitClip(clipId: string, at: number): void; // the left half keeps clipId, the right half gets a new id; throws, changing nothing, should a clip already have it
+  getClipBounds(clipId: string): ClipBounds | null;
+  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
 
   // mixer (each call is an undo step, or a part of an open transaction; see
   // `MixerChangeOptions` for one step made of many calls, and for a value
@@ -2609,10 +2604,11 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v4'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v6'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
-// was added: copies of different key versions refuse each other).
+// was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id: copies of different key versions
+// refuse each other).
 
 interface EngineState {
   tracks: readonly ClipTrack[]; // Each track with its current mixer values (muted while a take records onto it) and without clips that are still loading. Shared, not a copy: never write to it. Frozen outside production builds

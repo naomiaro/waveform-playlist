@@ -220,7 +220,7 @@ describe('the clips never change a decided law', () => {
     const arrangement = createArrangement({
       tracks: [track('t', [audio('a', 1), audio('b', 2, SECOND)])],
     });
-    arrangement.removeClip('t', 'b');
+    arrangement.removeClip('b');
     expect(law(arrangement, 't')).toBe('stereo');
   });
 
@@ -493,5 +493,152 @@ describe('a clip that finishes loading', () => {
 
     expect(arrangement.getMixer().get('t')?.volume).toBe(1);
     expect(law(arrangement, 't')).toBe('stereo');
+  });
+});
+
+// Maintainer's ruling (2026-12-14, a): a step that differs from its neighbour
+// only by the pan law of a track that holds no clips in either state is a
+// repeat. Only the tracks a purge takes the clip from are looked at, so a
+// law the user set on an empty track stays a step.
+describe('a purge that leaves only a law on a track with no clips drops the step', () => {
+  /** X holds a mono clip, Y is empty; the clip is moved to Y (Y decides mono), then undone. */
+  function movedAndUndone() {
+    const arrangement = createArrangement({ tracks: [track('X', [audio('c', 1)]), track('Y')] });
+    const clip = arrangement.getTracks()[0].clips[0];
+    arrangement.beginTransaction();
+    arrangement.updateTrack('X', withClips([]));
+    arrangement.updateTrack('Y', withClips([clip]));
+    arrangement.commitTransaction();
+    expect(law(arrangement, 'Y')).toBe('mono');
+    arrangement.undo();
+    expect(law(arrangement, 'Y')).toBe('auto');
+    expect(arrangement.canRedo).toBe(true);
+    return arrangement;
+  }
+
+  it('the redo step that differs only by the law of the emptied track goes', () => {
+    const arrangement = movedAndUndone();
+    arrangement.removeClip('c', { undoable: false });
+    expect(arrangement.getTracks().map((t) => t.clips.length)).toEqual([0, 0]);
+    expect(arrangement.canRedo).toBe(false);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a step that differs by the law of a track that still holds audio stays', () => {
+    const arrangement = createArrangement({
+      tracks: [track('X', [audio('c', 1), audio('d', 1, 2 * SECOND)])],
+    });
+    arrangement.setTrackPanLaw('X', 'stereo');
+    arrangement.removeClip('c', { undoable: false }); // X still holds d
+    expect(arrangement.canUndo).toBe(true);
+    arrangement.undo();
+    expect(law(arrangement, 'X')).toBe('mono');
+  });
+
+  it('a law step on the track the purge empties goes with its audio', () => {
+    const arrangement = createArrangement({ tracks: [track('X', [audio('c', 1)])] });
+    arrangement.setTrackPanLaw('X', 'stereo');
+    arrangement.removeClip('c', { undoable: false });
+    expect(arrangement.canUndo).toBe(false);
+    expect(law(arrangement, 'X')).toBe('stereo');
+  });
+
+  it('a law step on a track whose only clip loads with nothing of its audio left goes with the clip', async () => {
+    const { arrangement, settle } = await withLoads([
+      track('t', [{ id: 'L', src: 'past.opus', start: 0, duration: 1, offset: 5 }]),
+    ]);
+    arrangement.setTrackPanLaw('t', 'stereo');
+    expect(arrangement.canUndo).toBe(true);
+
+    await settle('past.opus', 1); // 4 s of audio: nothing from 5 s on, the clip goes
+
+    expect(arrangement.getTracks()[0].clips).toEqual([]);
+    expect(law(arrangement, 't')).toBe('stereo');
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a law the user set on an empty track stays a step through a purge of another track', () => {
+    const arrangement = createArrangement({ tracks: [track('X', [audio('c', 1)]), track('Y')] });
+    arrangement.setTrackPanLaw('Y', 'stereo');
+    expect(arrangement.canUndo).toBe(true);
+    arrangement.removeClip('c', { undoable: false });
+    expect(arrangement.canUndo).toBe(true);
+    arrangement.undo();
+    expect(law(arrangement, 'Y')).toBe('auto');
+  });
+});
+
+describe('a purge inside a transaction leaves no law-only step at the commit', () => {
+  it('the clip moved to an empty track and purged there: the commit pushes no step', () => {
+    const arrangement = createArrangement({ tracks: [track('X', [audio('c', 1)]), track('Y')] });
+    const clip = arrangement.getTracks()[0].clips[0];
+    arrangement.beginTransaction();
+    arrangement.updateTrack('X', withClips([]));
+    arrangement.updateTrack('Y', withClips([clip]));
+    expect(law(arrangement, 'Y')).toBe('mono');
+    arrangement.removeClip('c', { undoable: false });
+    arrangement.commitTransaction();
+    expect(arrangement.getTracks().map((t) => t.clips.length)).toEqual([0, 0]);
+    expect(law(arrangement, 'Y')).toBe('mono');
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('two purges in one transaction: neither emptied track leaves a law-only step', () => {
+    const arrangement = createArrangement({
+      tracks: [track('X', [audio('c', 1), audio('d', 2, 2 * SECOND)]), track('Y'), track('Z')],
+    });
+    const [c, d] = arrangement.getTracks()[0].clips;
+    arrangement.beginTransaction();
+    arrangement.updateTrack('X', withClips([]));
+    arrangement.updateTrack('Y', withClips([c]));
+    arrangement.updateTrack('Z', withClips([d]));
+    arrangement.removeClip('c', { undoable: false });
+    arrangement.removeClip('d', { undoable: false });
+    arrangement.commitTransaction();
+    expect([law(arrangement, 'Y'), law(arrangement, 'Z')]).toEqual(['mono', 'stereo']);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a load that purges the only clip of a track: the law set in the transaction leaves no step', async () => {
+    const { arrangement, settle } = await withLoads([
+      track('t', [{ id: 'L', src: 'past.opus', start: 0, duration: 1, offset: 5 }]),
+    ]);
+    arrangement.beginTransaction();
+    arrangement.setTrackPanLaw('t', 'stereo');
+    await settle('past.opus', 1); // nothing of the audio from 5 s on: the clip goes
+    arrangement.commitTransaction();
+    expect(arrangement.getTracks()[0].clips).toEqual([]);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('an add that purges a clip id an undo step holds on an empty track lets that track off', () => {
+    const arrangement = createArrangement({
+      tracks: [track('X', [audio('c', 1)]), track('Y'), track('Z')],
+    });
+    const c = arrangement.getTracks()[0].clips[0];
+    arrangement.beginTransaction();
+    arrangement.updateTrack('X', withClips([]));
+    arrangement.updateTrack('Y', withClips([c]));
+    arrangement.commitTransaction(); // an undo step; Y decides mono
+    arrangement.removeClip('c'); // an undo step: only saved states hold c
+    arrangement.beginTransaction();
+    arrangement.setTrackPanLaw('Y', 'stereo'); // Y holds no clips
+    arrangement.addClip('Z', c, { undoable: false }); // the purge of the id reaches Y's saved states
+    arrangement.commitTransaction();
+    expect(law(arrangement, 'Y')).toBe('stereo');
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a law the user set in the same transaction on a track the purge does not touch is a step', () => {
+    const arrangement = createArrangement({
+      tracks: [track('X', [audio('c', 1)]), track('Y'), track('Z')],
+    });
+    arrangement.beginTransaction();
+    arrangement.setTrackPanLaw('Z', 'stereo');
+    arrangement.removeClip('c', { undoable: false });
+    arrangement.commitTransaction();
+    expect(arrangement.canUndo).toBe(true);
+    arrangement.undo();
+    expect(law(arrangement, 'Z')).toBe('auto');
   });
 });

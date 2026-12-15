@@ -302,7 +302,7 @@ describe('a trim previews in the view (#812)', () => {
     dispatch('onDragEnd', trimEvent(25));
 
     expect(writes.trimClip).toHaveBeenCalledTimes(1);
-    expect(writes.trimClip).toHaveBeenCalledWith('t1', 'b', 'left', (25 * SPP) / SAMPLE_RATE);
+    expect(writes.trimClip).toHaveBeenCalledWith('b', 'left', (25 * SPP) / SAMPLE_RATE);
     expect(probe.preview()).toBeNull();
     expect(tracksChanged).toHaveBeenCalledTimes(1);
     const committed = clipOf(tracksChanged.mock.calls[0][0] as ClipTrack[], 'b');
@@ -464,7 +464,7 @@ describe('a trim previews in the view (#812)', () => {
     dispatch('onDragEnd', moveEvent(50));
 
     expect(writes.moveClip).toHaveBeenCalledTimes(1);
-    expect(writes.moveClip).toHaveBeenCalledWith('t1', 'b', (50 * SPP) / SAMPLE_RATE);
+    expect(writes.moveClip).toHaveBeenCalledWith('b', (50 * SPP) / SAMPLE_RATE);
     expect(writes.beginTransaction).not.toHaveBeenCalled();
     expect(writes.commitTransaction).not.toHaveBeenCalled();
     expect(writes.abortTransaction).not.toHaveBeenCalled();
@@ -622,9 +622,7 @@ function renderHandlers(
   // the tracks and records the edits.
   const engine = {
     getTracks: () => tracks,
-    constrainTrimDelta: vi.fn((_t: string, _c: string, _b: Boundary, delta: number) =>
-      constrain(delta)
-    ),
+    constrainTrimDelta: vi.fn((_c: string, _b: Boundary, delta: number) => constrain(delta)),
     trimClip: vi.fn(),
     moveClip: vi.fn(),
     // An open trim follows changes of the tracks (#859); these never change.
@@ -706,7 +704,6 @@ describe('the preview is computed as the release commits', () => {
     // 10 px is 0.21 s, which the track allows.
     const preview = release(-10);
     expect(engine.constrainTrimDelta).toHaveBeenLastCalledWith(
-      'track-1',
       'b',
       'left',
       (-10 * SPP) / SAMPLE_RATE
@@ -717,7 +714,7 @@ describe('the preview is computed as the release commits', () => {
       offsetSamples: SAMPLE_RATE - limit,
     });
     expect(engine.trimClip).toHaveBeenCalledTimes(1);
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', -0.1);
+    expect(engine.trimClip).toHaveBeenCalledWith('b', 'left', -0.1);
   });
 });
 

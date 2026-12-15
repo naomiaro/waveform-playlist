@@ -17,17 +17,12 @@ export interface ClipBounds {
 /** Narrow engine contract for clip move/trim interactions. */
 export interface ClipEngineContract {
   /** Move a clip by seconds; returns the delta actually applied. One undo step. */
-  moveClip(trackId: string, clipId: string, delta: number): number;
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
+  moveClip(clipId: string, delta: number): number;
+  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void;
   /** Get a clip's full bounds for trim constraint computation. */
-  getClipBounds(trackId: string, clipId: string): ClipBounds | null;
+  getClipBounds(clipId: string): ClipBounds | null;
   /** Constrain a trim delta using the engine's collision/bounds logic. */
-  constrainTrimDelta(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number
-  ): number;
+  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
 }
 
 /** Peak data returned by _reextractClipPeaks for imperative waveform updates. */
@@ -80,7 +75,7 @@ export interface ClipPointerHost {
    * Returns true if the clip is a MIDI clip (has midiNotes).
    * Trim handles are inert for MIDI clips — note slicing is not yet implemented.
    */
-  isMidiClip(trackId: string, clipId: string): boolean;
+  _isMidiClip(clipId: string): boolean;
 }
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
@@ -216,7 +211,7 @@ export class ClipPointerHandler {
       // Trim is not supported for MIDI clips — note slicing is a follow-up PR.
       // Consume the event: no trim drag starts, but prevent the click from
       // falling through to the timeline seek handler.
-      if (this._host.isMidiClip(trackId, clipId)) return true;
+      if (this._host._isMidiClip(clipId)) return true;
 
       this._beginDrag(edge === 'left' ? 'trim-left' : 'trim-right', clipId, trackId, e);
       this._boundaryEl = boundary;
@@ -255,11 +250,10 @@ export class ClipPointerHandler {
    */
   private _startDrag(): boolean {
     const engine = this._host.engine;
-    const trackId = this._trackId;
     const clipId = this._clipId;
     // Snapshot clip start position for snap calculations
     if (engine) {
-      const bounds = engine.getClipBounds(trackId, clipId);
+      const bounds = engine.getClipBounds(clipId);
       if (!bounds) return false;
       this._originalStart = bounds.start;
       this._originalOffset = bounds.offset;
@@ -361,7 +355,7 @@ export class ClipPointerHandler {
       const anchor =
         boundary === 'left' ? this._originalStart : this._originalStart + this._originalDuration;
       const rawDelta = this._snapDeltaToSeconds(totalDeltaPx, anchor);
-      const delta = engine.constrainTrimDelta(this._trackId, this._clipId, boundary, rawDelta);
+      const delta = engine.constrainTrimDelta(this._clipId, boundary, rawDelta);
       const deltaPx = this._secondsToPx(anchor, delta);
 
       this._cumulativeDelta = delta;
@@ -454,7 +448,7 @@ export class ClipPointerHandler {
         const boundary = this._mode === 'trim-left' ? 'left' : 'right';
         if (engine) {
           this._pastAdapter('trimming a clip', () =>
-            engine.trimClip(this._trackId, this._clipId, boundary, this._cumulativeDelta)
+            engine.trimClip(this._clipId, boundary, this._cumulativeDelta)
           );
           this._host.dispatchEvent(
             new CustomEvent('daw-clip-trim', {
@@ -494,7 +488,7 @@ export class ClipPointerHandler {
     const before = startOf();
     let applied = 0;
     this._pastAdapter('moving a clip', () => {
-      applied = engine.moveClip(this._trackId, this._clipId, this._cumulativeDelta);
+      applied = engine.moveClip(this._clipId, this._cumulativeDelta);
     });
     if (applied !== 0) return applied;
     const after = startOf();

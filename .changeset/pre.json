@@ -29,11 +29,18 @@
     "adapter-failure-engine",
     "adapter-throw-on-entry",
     "clip-drag-adapter-throw-cleanup",
+    "clip-methods-by-id-browser",
+    "clip-methods-by-id-dawcore",
+    "clip-methods-by-id-engine",
+    "clip-methods-by-id-recording",
+    "forced-pressed-core",
+    "forced-pressed-ui-components",
     "shorthand-clip-reparent-dawcore",
     "split-adapter-error",
     "timeline-region-browser",
     "timeline-region-core",
     "timeline-region-dawcore",
-    "timeline-region-ui-components"
+    "timeline-region-ui-components",
+    "track-control-colours-dawcore"
   ]
 }

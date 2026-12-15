@@ -485,7 +485,7 @@ describe('the arrangement value is the one given and never changes (#812)', () =
 
     await act(async () => {
       probe.editor.setTrackVolume('track-1', 0.4);
-      arrangement.moveClip('track-1', 'track-1-clip', 0.1);
+      arrangement.moveClip('track-1-clip', 0.1);
       probe.editor.undo();
       probe.editor.zoomIn();
     });
@@ -513,7 +513,7 @@ describe("the recording-track value changes only with the take's track (#812)", 
     await act(async () => {
       probe.editor.setTrackVolume('track-1', 0.4);
       probe.editor.setTrackMute('track-2', true);
-      arrangement.moveClip('track-1', 'track-1-clip', 0.1);
+      arrangement.moveClip('track-1-clip', 0.1);
       probe.editor.undo();
       probe.editor.zoomIn();
     });

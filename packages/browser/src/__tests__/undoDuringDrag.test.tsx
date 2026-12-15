@@ -69,7 +69,7 @@ async function mountWithOneStep() {
   );
   await waitFor(() => expect(ready).toBe(true));
   act(() => {
-    arrangement.moveClip('A', 'a1', 4800 / 48000);
+    arrangement.moveClip('a1', 4800 / 48000);
   });
   expect(startOf()).toBe(4800);
   return view;
