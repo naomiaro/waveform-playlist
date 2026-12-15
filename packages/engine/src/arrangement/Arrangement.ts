@@ -72,11 +72,13 @@ import {
   pushStep,
   redoStep,
   sameState,
+  sameStateAsideFromLaws,
   stateWithDecidedPanLaws,
   stateWithClip,
   stateWithMixerValues,
   stateWithTrack,
   undoStep,
+  withLawFree,
   withStateTracks,
   writeThrough,
 } from './history';
@@ -514,7 +516,14 @@ export class ArrangementImpl implements Arrangement {
     // Only push undo entry if mutations actually occurred during the transaction.
     // Without this, no-op drags (e.g., against a boundary) create phantom undo entries.
     // ... and only if the tracks and the mix are not back where the transaction began.
-    if (transaction.changed && !sameState(transaction.state, this._currentState())) {
+    if (
+      transaction.changed &&
+      !sameStateAsideFromLaws(
+        transaction.state,
+        this._currentState(),
+        transaction.lawFree ?? new Set()
+      )
+    ) {
       this._pushStep(transaction.state);
       this._emit({ type: 'history' });
     }
@@ -1187,7 +1196,10 @@ export class ArrangementImpl implements Arrangement {
       const purged = purgeClip(this._history, this._currentState(), id, base);
       this._history = purged.history;
       if (this._transaction && purged.base) {
-        this._transaction = { ...this._transaction, state: purged.base };
+        this._transaction = withLawFree(
+          { ...this._transaction, state: purged.base },
+          purged.lawFree
+        );
       }
       this._tracks = purged.current.tracks;
       this._dropGesture();
@@ -1216,7 +1228,7 @@ export class ArrangementImpl implements Arrangement {
       );
     this._history = purged.history;
     if (this._transaction && purged.base) {
-      this._transaction = { ...this._transaction, state: purged.base };
+      this._transaction = withLawFree({ ...this._transaction, state: purged.base }, purged.lawFree);
     }
     // Also when the current state did not hold the clip: the purge may have
     // given a current track an equal, older object, which the steps compare by.
@@ -1392,7 +1404,7 @@ export class ArrangementImpl implements Arrangement {
     }
     this._history = purged.history;
     if (this._transaction && purged.base) {
-      this._transaction = { ...this._transaction, state: purged.base };
+      this._transaction = withLawFree({ ...this._transaction, state: purged.base }, purged.lawFree);
     }
     // The current tracks change only when they held a removed clip: an equal
     // earlier object put in their place would announce a change nobody sees.

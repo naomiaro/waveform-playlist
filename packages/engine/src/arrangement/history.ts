@@ -6,7 +6,7 @@
  * an array or a Map it has replaced, so a reference is a snapshot.
  */
 
-import { clipKind, isLoadingClip, type ArrangementTrack } from '@waveform-playlist/core';
+import type { ArrangementTrack } from '@waveform-playlist/core';
 import { decidePanLaws, sameMixerValues, seedMixer, setMixerValues, withoutEntry } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
 
@@ -31,6 +31,19 @@ export const EMPTY_HISTORY: History = { undo: [], redo: [] };
 export interface TransactionBase {
   readonly state: SavedState;
   readonly changed: boolean;
+  /**
+   * The tracks the purges made while it was open took a clip from: the
+   * commit does not count a law on one of them that holds no audio
+   * (`sameStateAsideFromLaws`), as the purge itself does not.
+   */
+  readonly lawFree?: ReadonlySet<string>;
+}
+
+/** The base with these tracks added to its `lawFree`; the same object when it has them all. */
+export function withLawFree(base: TransactionBase, lawFree: ReadonlySet<string>): TransactionBase {
+  const held = base.lawFree;
+  if ([...lawFree].every((id) => held?.has(id))) return base;
+  return { ...base, lawFree: new Set([...(held ?? []), ...lawFree]) };
 }
 
 /** Record `state` as the state to return to. Clears redo; keeps at most `limit` steps. */
@@ -126,7 +139,7 @@ export function stateWithoutTrack(trackId: string): (state: SavedState) => Saved
  * of a clip leaves its law behind. The tracks are the same objects, so the
  * track of `a` is the track of `b`.
  */
-function sameStateAsideFromLaws(
+export function sameStateAsideFromLaws(
   a: SavedState,
   b: SavedState,
   lawFree: ReadonlySet<string>
@@ -134,13 +147,9 @@ function sameStateAsideFromLaws(
   if (lawFree.size === 0) return sameState(a, b);
   if (a === b) return true;
   if (!sameTracks(a.tracks, b.tracks)) return false;
-  const holdsNoAudio = (id: string) => {
-    const track = a.tracks.find((t) => t.id === id);
-    return (
-      track !== undefined &&
-      track.clips.every((clip) => !isLoadingClip(clip) && clipKind(clip) === 'midi')
-    );
-  };
+  // A loading clip is audio. A MIDI track's law is 'auto' in every state
+  // (`mixerValuesOf`, `decidePanLaws`, `setTrackPanLaw`), so it never differs.
+  const holdsNoAudio = (id: string) => a.tracks.find((t) => t.id === id)?.clips.length === 0;
   return sameMixerValues(a.mixer, b.mixer, (id) => lawFree.has(id) && holdsNoAudio(id));
 }
 
@@ -215,7 +224,7 @@ export function purgeTrack(
   trackId: string,
   base: SavedState | null = null
 ): { history: History; current: SavedState; base: SavedState | null } {
-  return purgeStates(history, current, stateWithoutTrack(trackId), base, new Set([trackId]));
+  return purgeStates(history, current, stateWithoutTrack(trackId), base);
 }
 
 /**
@@ -230,7 +239,13 @@ export function purgeClip(
   current: SavedState,
   clipId: string,
   base: SavedState | null = null
-): { history: History; current: SavedState; base: SavedState | null } {
+): {
+  history: History;
+  current: SavedState;
+  base: SavedState | null;
+  /** The tracks that held the clip in some state. */
+  lawFree: ReadonlySet<string>;
+} {
   const isGone = (c: { id: string }) => c.id === clipId;
   const states = [...history.undo, ...history.redo, current, ...(base ? [base] : [])];
   const trackIds = new Set(
@@ -241,7 +256,7 @@ export function purgeClip(
     const strip = stateWithoutClip(result.history, result.current, trackId, isGone, result.base);
     result = purgeStates(result.history, result.current, strip, result.base, trackIds);
   }
-  return result;
+  return { ...result, lawFree: trackIds };
 }
 
 /**
@@ -261,9 +276,12 @@ export function purgeClipObjects(
   base: SavedState | null;
   /** What the purge made of each state, for one the caller holds (a gesture's). */
   strip: (state: SavedState) => SavedState;
+  /** The track it took the clips from. */
+  lawFree: ReadonlySet<string>;
 } {
   const strip = stateWithoutClip(history, current, trackId, (c) => clips.has(c), base);
-  return { ...purgeStates(history, current, strip, base, new Set([trackId])), strip };
+  const lawFree = new Set([trackId]);
+  return { ...purgeStates(history, current, strip, base, lawFree), strip, lawFree };
 }
 
 type SavedTrack = SavedState['tracks'][number];
@@ -367,7 +385,7 @@ function purgeStates(
   current: SavedState,
   strip: (state: SavedState) => SavedState,
   base: SavedState | null,
-  lawFree: ReadonlySet<string>
+  lawFree: ReadonlySet<string> = new Set()
 ): { history: History; current: SavedState; base: SavedState | null } {
   const nextCurrent = strip(current);
   const nextBase = base && strip(base);
