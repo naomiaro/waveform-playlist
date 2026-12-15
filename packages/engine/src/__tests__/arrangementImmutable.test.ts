@@ -80,10 +80,10 @@ type Edit = [name: string, run: (a: Arrangement) => void];
 
 /** Every operation that changes track A only. */
 const EDITS_OF_A: Edit[] = [
-  ['moveClip', (a) => void a.moveClip('A', 'a1', 1000 / SAMPLE_RATE)],
-  ['trimClip left', (a) => a.trimClip('A', 'a1', 'left', 1000 / SAMPLE_RATE)],
-  ['trimClip right', (a) => a.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE)],
-  ['splitClip', (a) => a.splitClip('A', 'a1', 24000 / SAMPLE_RATE)],
+  ['moveClip', (a) => void a.moveClip('a1', 1000 / SAMPLE_RATE)],
+  ['trimClip left', (a) => a.trimClip('a1', 'left', 1000 / SAMPLE_RATE)],
+  ['trimClip right', (a) => a.trimClip('a1', 'right', -1000 / SAMPLE_RATE)],
+  ['splitClip', (a) => a.splitClip('a1', 24000 / SAMPLE_RATE)],
   ['updateTrack', (a) => void a.updateTrack('A', track('A', [clip('a9', 0)]))],
 ];
 
@@ -127,9 +127,9 @@ describe('a change replaces only what changed', () => {
   );
 
   it.each([
-    ['moveClip', (a: Arrangement) => void a.moveClip('A', 'a1', 1000 / SAMPLE_RATE)],
-    ['trimClip', (a: Arrangement) => a.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE)],
-    ['splitClip', (a: Arrangement) => a.splitClip('A', 'a1', 24000 / SAMPLE_RATE)],
+    ['moveClip', (a: Arrangement) => void a.moveClip('a1', 1000 / SAMPLE_RATE)],
+    ['trimClip', (a: Arrangement) => a.trimClip('a1', 'right', -1000 / SAMPLE_RATE)],
+    ['splitClip', (a: Arrangement) => a.splitClip('a1', 24000 / SAMPLE_RATE)],
   ])('%s on clip a1: the clip beside it is the same object', (_, edit) => {
     const { arrangement, clipOf } = setup();
     const a2 = clipOf('A', 'a2');
@@ -154,7 +154,7 @@ describe('a change replaces only what changed', () => {
   it('getTracks() is the same array until something changes', () => {
     const { arrangement } = setup();
     const tracks = arrangement.getTracks();
-    arrangement.moveClip('A', 'a1', 0 / SAMPLE_RATE); // cannot move: nothing changes
+    arrangement.moveClip('a1', 0 / SAMPLE_RATE); // cannot move: nothing changes
     arrangement.removeTrack('nope');
     arrangement.reorderTrack('A', 0);
     MIXER_EDITS.forEach(([, run]) => run(arrangement));
@@ -217,7 +217,7 @@ describe('a snapshot is a reference and is never written to', () => {
 
       edit(arrangement);
       arrangement.setTrackVolume('B', 0.1);
-      arrangement.moveClip('C', 'c1', 500 / SAMPLE_RATE);
+      arrangement.moveClip('c1', 500 / SAMPLE_RATE);
       arrangement.recomputeStarts();
 
       expect(copyOf(before)).toEqual(asItWas);
@@ -227,7 +227,7 @@ describe('a snapshot is a reference and is never written to', () => {
   it('undo returns the very array from before the change; redo the very array from after', () => {
     const { arrangement } = setup();
     const before = arrangement.getTracks();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     const after = arrangement.getTracks();
 
     arrangement.undo();
@@ -240,7 +240,7 @@ describe('a snapshot is a reference and is never written to', () => {
     const { arrangement, trackOf } = setup();
     const b = trackOf('B');
     const c = trackOf('C');
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     const movedA = trackOf('A');
 
     arrangement.undo();
@@ -257,8 +257,8 @@ describe('a snapshot is a reference and is never written to', () => {
     const { arrangement } = setup();
     const before = arrangement.getTracks();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.abortTransaction();
     expect(arrangement.getTracks()).toBe(before);
   });
@@ -279,13 +279,13 @@ describe('frozen tracks', () => {
       (a) => a.redo(),
       (a) => {
         a.beginTransaction();
-        a.moveClip('C', 'c1', 100 / SAMPLE_RATE);
+        a.moveClip('c1', 100 / SAMPLE_RATE);
         a.setTrackPan('C', 0.25);
         a.abortTransaction();
       },
       (a) => {
         a.beginTransaction();
-        a.moveClip('C', 'c1', 100 / SAMPLE_RATE);
+        a.moveClip('c1', 100 / SAMPLE_RATE);
         a.commitTransaction();
       },
       (a) => a.undo(),
@@ -334,7 +334,7 @@ describe('the engine hands out the arrangement’s array', () => {
     const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     const before = engine.getState().tracks;
-    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    engine.moveClip('a1', 1000 / SAMPLE_RATE);
     const after = engine.getState().tracks;
     expect(after).not.toBe(before);
     expect(after[1]).toBe(before[1]);
@@ -347,7 +347,7 @@ describe('the engine hands out the arrangement’s array', () => {
     engine.on('statechange', (state) => states.push(state));
     engine.setTracks(fixture());
     engine.setTrackVolume('A', 0.3);
-    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    engine.moveClip('a1', 1000 / SAMPLE_RATE);
     expect(states[0].tracks[0].volume).toBe(1);
     expect(states[1].tracks[0].volume).toBe(0.3);
     expect(toSamples(states[1].tracks[0].clips[0].start, SAMPLE_RATE)).toBe(0);
@@ -358,7 +358,7 @@ describe('the engine hands out the arrangement’s array', () => {
     const adapter = recordingAdapter();
     const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
-    engine.moveClip('B', 'b1', 1000 / SAMPLE_RATE);
+    engine.moveClip('b1', 1000 / SAMPLE_RATE);
     adapter.reset();
     engine.undo();
     expect(adapter.calls.map((call) => [call.method, call.args[0]])).toEqual([

@@ -239,7 +239,7 @@ describe('a clip whose audio arrives is cut where the next clip starts', () => {
       track('A', [loading('U', 1), clip('a2', 3 * SECOND)]),
     ]);
     // An undo step with a2 at 3 s; the current state has it at 4 s.
-    expect(toSamples(arrangement.moveClip('A', 'a2', SECOND / RATE), RATE)).toBe(SECOND);
+    expect(toSamples(arrangement.moveClip('a2', SECOND / RATE), RATE)).toBe(SECOND);
     loads.settle('U.opus', fakeBuffer(8));
     await flush();
 
@@ -289,9 +289,9 @@ describe('clips that touch in seconds touch in samples once loaded (#859 review)
     expect(findClipOverlap([first, inside])).toEqual({ first: 'a', second: 'b' });
 
     const arrangement = createArrangement({ tracks: [track('A', [first, second])] });
-    expect(arrangement.moveClip('A', 'a', 1)).toBe(0);
-    arrangement.moveClip('A', 'b', 0.1);
-    arrangement.moveClip('A', 'a', 0.1);
+    expect(arrangement.moveClip('a', 1)).toBe(0);
+    arrangement.moveClip('b', 0.1);
+    arrangement.moveClip('a', 0.1);
     const [a, b] = arrangement.getTracks()[0].clips as AudioClip[];
     expect(clipEndUnits(a)).toBe(clipTimeUnits(b.start));
   });

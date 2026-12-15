@@ -173,9 +173,8 @@ describe('daw-editor: the page removes for good, the editor as an edit (#994)', 
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
-    const trackId = editor._arrangement.getTracks()[0].id;
     const clipEl = editor.querySelectorAll('daw-clip')[1];
-    editor.removeClip(trackId, clipEl.clipId);
+    editor.removeClip(clipEl.clipId);
     await tick();
     expect(clipEl.isConnected).toBe(false);
     expect(clipCount(editor)).toBe(1);
@@ -224,8 +223,7 @@ describe('the removal mark and a disconnect (review of #995)', () => {
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
     const parent = editor.parentElement;
-    const trackId = editor._arrangement.getTracks()[0].id;
-    editor.removeClip(trackId, editor.querySelectorAll('daw-clip')[1].clipId);
+    editor.removeClip(editor.querySelectorAll('daw-clip')[1].clipId);
     editor.remove();
     parent.appendChild(editor);
     await tick(3);
@@ -332,7 +330,7 @@ describe('review of #995, round 2', () => {
     await settle(editor);
     const trackEl = editor.querySelector('daw-track');
     const clipEl = editor.querySelectorAll('daw-clip')[1];
-    editor.removeClip(editor._arrangement.getTracks()[0].id, clipEl.clipId);
+    editor.removeClip(clipEl.clipId);
     trackEl.appendChild(clipEl); // same task
     await tick(3);
     editor._arrangement.clearHistory();
@@ -348,7 +346,7 @@ describe('review of #995, round 2', () => {
     await settle(editor);
     const trackEl = editor.querySelector('daw-track');
     const clipEl = editor.querySelectorAll('daw-clip')[1];
-    editor.removeClip(editor._arrangement.getTracks()[0].id, clipEl.clipId);
+    editor.removeClip(clipEl.clipId);
     await tick(3);
     editor._arrangement.clearHistory();
     trackEl.appendChild(clipEl);
@@ -392,7 +390,7 @@ describe('review of #995, round 3', () => {
     const parent = editor.parentElement;
     const trackEl = editor.querySelector('daw-track');
     const clipEl = editor.querySelectorAll('daw-clip')[1];
-    editor.removeClip(editor._arrangement.getTracks()[0].id, clipEl.clipId);
+    editor.removeClip(clipEl.clipId);
     editor.remove();
     parent.appendChild(editor);
     editor.adapter = makeFakeAdapter().adapter;
@@ -853,7 +851,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
     const trackEl = editor.querySelector('daw-track');
     const clipEl = editor.querySelectorAll('daw-clip')[1];
     editor.remove();
-    editor.removeClip(editor._arrangement.getTracks()[0].id, clipEl.clipId);
+    editor.removeClip(clipEl.clipId);
     parent.appendChild(editor);
     editor.adapter = makeFakeAdapter().adapter;
     await tick(3);

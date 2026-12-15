@@ -31,6 +31,19 @@ export const EMPTY_HISTORY: History = { undo: [], redo: [] };
 export interface TransactionBase {
   readonly state: SavedState;
   readonly changed: boolean;
+  /**
+   * The tracks the purges made while it was open took a clip from: the
+   * commit does not count a law on one of them that holds no clips
+   * (`sameStateAsideFromLaws`), as the purge itself does not.
+   */
+  readonly lawFree?: ReadonlySet<string>;
+}
+
+/** The base with these tracks added to its `lawFree`; the same object when it has them all. */
+export function withLawFree(base: TransactionBase, lawFree: ReadonlySet<string>): TransactionBase {
+  const held = base.lawFree;
+  if ([...lawFree].every((id) => held?.has(id))) return base;
+  return { ...base, lawFree: new Set([...(held ?? []), ...lawFree]) };
 }
 
 /** Record `state` as the state to return to. Clears redo; keeps at most `limit` steps. */
@@ -120,11 +133,43 @@ export function stateWithoutTrack(trackId: string): (state: SavedState) => Saved
 }
 
 /**
+ * The same tracks (as objects) and the same mix, except the pan law of a
+ * track named in `lawFree` that holds no clips (maintainer, 2026-12-14): a
+ * law with no audio to pan changes nothing a listener hears, and the purge
+ * of a clip leaves its law behind. The tracks are the same objects, so the
+ * track of `a` is the track of `b`.
+ */
+export function sameStateAsideFromLaws(
+  a: SavedState,
+  b: SavedState,
+  lawFree: ReadonlySet<string>
+): boolean {
+  if (lawFree.size === 0) return sameState(a, b);
+  if (a === b) return true;
+  if (!sameTracks(a.tracks, b.tracks)) return false;
+  // "Holds no clips", which is stricter than "holds no audio": a loading
+  // clip counts, and so does a MIDI clip. A MIDI track's law pans nothing
+  // (its pan stage is always mono), but a MIDI track can carry a decided law
+  // (an audio track turned into a MIDI one keeps it): a step that differs by
+  // it on a track with clips stays.
+  const holdsNoClips = (id: string) => a.tracks.find((t) => t.id === id)?.clips.length === 0;
+  return sameMixerValues(a.mixer, b.mixer, (id) => lawFree.has(id) && holdsNoClips(id));
+}
+
+/**
  * Drop every step that no longer differs from the state next to it (towards
  * `current`): undoing or redoing it would do nothing visible. The same
- * `history` object when no step goes.
+ * `history` object when no step goes. A difference in the pan law of a
+ * track named in `lawFree` that holds no clips in either state does not
+ * count (`sameStateAsideFromLaws`): the purge passes the tracks it took the
+ * clip from.
  */
-export function dropRepeats(history: History, current: SavedState): History {
+export function dropRepeats(
+  history: History,
+  current: SavedState,
+  lawFree: ReadonlySet<string> = new Set()
+): History {
+  const sameState = (a: SavedState, b: SavedState) => sameStateAsideFromLaws(a, b, lawFree);
   // Oldest first, towards the current state: keep a step only where it differs from the one after it.
   const undo: SavedState[] = [];
   for (const step of history.undo) {
@@ -185,20 +230,36 @@ export function purgeTrack(
   return purgeStates(history, current, stateWithoutTrack(trackId), base);
 }
 
-/** A track's clip out of every state: what `removeClip(…, { undoable: false })` does. */
+/**
+ * A clip out of every track of every state, by its id: what
+ * `removeClip(…, { undoable: false })` does. A clip id is unique in a state,
+ * and a state that holds the id on another track holds the same clip, moved
+ * (#1233: stripping one track left the clip in the states saved before or
+ * after a move, and an undo or redo brought it back).
+ */
 export function purgeClip(
   history: History,
   current: SavedState,
-  trackId: string,
   clipId: string,
   base: SavedState | null = null
-): { history: History; current: SavedState; base: SavedState | null } {
-  return purgeStates(
-    history,
-    current,
-    stateWithoutClip(history, current, trackId, (c) => c.id === clipId, base),
-    base
+): {
+  history: History;
+  current: SavedState;
+  base: SavedState | null;
+  /** The tracks that held the clip in some state. */
+  lawFree: ReadonlySet<string>;
+} {
+  const isGone = (c: { id: string }) => c.id === clipId;
+  const states = [...history.undo, ...history.redo, current, ...(base ? [base] : [])];
+  const trackIds = new Set(
+    states.flatMap((state) => state.tracks.filter((t) => t.clips.some(isGone)).map((t) => t.id))
   );
+  let result = { history, current, base };
+  for (const trackId of trackIds) {
+    const strip = stateWithoutClip(result.history, result.current, trackId, isGone, result.base);
+    result = purgeStates(result.history, result.current, strip, result.base, trackIds);
+  }
+  return { ...result, lawFree: trackIds };
 }
 
 /**
@@ -218,9 +279,12 @@ export function purgeClipObjects(
   base: SavedState | null;
   /** What the purge made of each state, for one the caller holds (a gesture's). */
   strip: (state: SavedState) => SavedState;
+  /** The track it took the clips from. */
+  lawFree: ReadonlySet<string>;
 } {
   const strip = stateWithoutClip(history, current, trackId, (c) => clips.has(c), base);
-  return { ...purgeStates(history, current, strip, base), strip };
+  const lawFree = new Set([trackId]);
+  return { ...purgeStates(history, current, strip, base, lawFree), strip, lawFree };
 }
 
 type SavedTrack = SavedState['tracks'][number];
@@ -315,13 +379,16 @@ function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
 /**
  * Apply `strip` to the current state, an open transaction's base and every
  * undo and redo state, then drop the steps that no longer differ, also a
- * step that differs only by which object holds an equal track.
+ * step that differs only by which object holds an equal track, or only by
+ * the pan law of a track in `lawFree` (the tracks the purge takes from)
+ * that holds no clips.
  */
 function purgeStates(
   history: History,
   current: SavedState,
   strip: (state: SavedState) => SavedState,
-  base: SavedState | null
+  base: SavedState | null,
+  lawFree: ReadonlySet<string> = new Set()
 ): { history: History; current: SavedState; base: SavedState | null } {
   const nextCurrent = strip(current);
   const nextBase = base && strip(base);
@@ -332,7 +399,7 @@ function purgeStates(
   // state that differed between them, inside a transaction that was then
   // aborted): compare by content, as a gesture that returns does. Only when
   // that drops a step; otherwise every state stays the object it was.
-  const byContent = dropRepeats(withCurrentTracks(mapped, next), next);
+  const byContent = dropRepeats(withCurrentTracks(mapped, next), next, lawFree);
   const dropped =
     byContent.undo.length < mapped.undo.length || byContent.redo.length < mapped.redo.length;
   const stripped = dropped ? byContent : mapped;

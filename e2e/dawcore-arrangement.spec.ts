@@ -422,10 +422,10 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
         // Move the clip in the arrangement first, so the live start differs
         // from the start attribute (the declaration).
         const arr = editor.arrangement as unknown as Arrangement & {
-          moveClip(t: string, c: string, d: number): number;
+          moveClip(c: string, d: number): number;
         };
         const kickId = (kick as unknown as { trackId: string }).trackId;
-        arr.moveClip(kickId, clip.clipId, 1);
+        arr.moveClip(clip.clipId, 1);
         const liveStart =
           arr
             .getTracks()

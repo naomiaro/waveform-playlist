@@ -1218,7 +1218,7 @@ Business logic is extracted into reusable custom hooks that can be used by any c
 - `useCreateArrangement` - Makes the Arrangement (tracks, mix, undo history, audio loading) once per component instance
 - `useArrangementTracks` / `useArrangementSources` - An arrangement's tracks (loading clips included) / where each audio source is
 - `useClipDragHandlers` - Clip drag-to-move and boundary trimming on the provider's arrangement (one call and one undo step each, on release; a trim is previewed in the view while dragged)
-- `useClipSplitting` - Split clips at playhead; `splitClipAt(trackId, clipId, splitTime)` takes ids (arrangement.splitClip)
+- `useClipSplitting` - Split clips at playhead; `splitClipAt(clipId, splitTime)` finds the clip by its id (arrangement.splitClip)
 - `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function), from the zoom, the rate and the `BeatsAndBarsProvider`; what `ClipInteractionProvider` gives its move modifier and trims
 - `useAnnotationDragHandlers` - Annotation edge drag logic (called by `WaveformAnnotationBoxes`; exported for a custom row of boxes)
 - `useAnnotationKeyboardControls` - The keys of an annotation widget (the lane and the list call it)
@@ -1384,7 +1384,7 @@ Tone-coupled hooks/effects/export (useDynamicEffects, useExportWav, …)
 ```
 User drags clip
     ↓
-useClipDragHandlers → arrangement.moveClip(trackId, clipId, delta)   (seconds; a trim: a view-only preview while dragged, then arrangement.trimClip(trackId, clipId, boundary, delta) on release)
+useClipDragHandlers → arrangement.moveClip(clipId, delta)   (seconds; a trim: a view-only preview while dragged, then arrangement.trimClip(clipId, boundary, delta) on release)
     ↓
 Arrangement:
     ├─ Constrains delta (collision detection among loaded clips)

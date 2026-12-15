@@ -197,7 +197,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
       fake
     );
     const clipEl = ed.querySelector('daw-clip') as any;
-    ed.removeClip(ed._arrangement.getTracks()[0].id, clipEl.clipId);
+    ed.removeClip(clipEl.clipId);
     await new Promise((r) => setTimeout(r, 10));
     expect(errors).toEqual([]);
   });

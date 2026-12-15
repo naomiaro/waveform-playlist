@@ -417,23 +417,23 @@ describe('<daw-editor> MIDI loading', () => {
   });
 
   describe('isMidiClip', () => {
-    it('returns false for unknown trackId', () => {
+    it('returns false for an editor with no tracks', () => {
       const editor = document.createElement('daw-editor') as any;
       editor.adapter = makeMockAdapter();
       document.body.appendChild(editor);
-      expect(editor.isMidiClip('missing-track', 'any-clip')).toBe(false);
+      expect(editor._isMidiClip('any-clip')).toBe(false);
       document.body.removeChild(editor);
     });
 
-    it('returns false for known track but unknown clipId', async () => {
+    it('returns false for a clip id no track holds', async () => {
       const editor = document.createElement('daw-editor') as any;
       editor.adapter = makeMockAdapter();
       document.body.appendChild(editor);
-      const track = await addTrackElement(editor, {
+      await addTrackElement(editor, {
         name: 'M',
         midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }] },
       });
-      expect(editor.isMidiClip(track.trackId, 'missing-clip')).toBe(false);
+      expect(editor._isMidiClip('missing-clip')).toBe(false);
       document.body.removeChild(editor);
     });
 
@@ -451,7 +451,7 @@ describe('<daw-editor> MIDI loading', () => {
       await new Promise<void>((resolve) => {
         editor.addEventListener('daw-track-ready', () => resolve(), { once: true });
       });
-      expect(editor.isMidiClip(trackEl.trackId, clipEl.clipId)).toBe(true);
+      expect(editor._isMidiClip(clipEl.clipId)).toBe(true);
       document.body.removeChild(editor);
     });
 
@@ -464,7 +464,7 @@ describe('<daw-editor> MIDI loading', () => {
         midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }] },
       });
       const clipEl = track.querySelector('daw-clip');
-      expect(editor.isMidiClip(track.trackId, clipEl.clipId)).toBe(true);
+      expect(editor._isMidiClip(clipEl.clipId)).toBe(true);
       document.body.removeChild(editor);
     });
   });

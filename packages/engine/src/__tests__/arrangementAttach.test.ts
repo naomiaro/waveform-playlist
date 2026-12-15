@@ -381,7 +381,7 @@ describe('an arrangement made by another copy of the package', () => {
     expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);
 
     adapter.reset();
-    expect(toSamples(engine.moveClip('A', 'a1', SECOND / RATE), RATE)).toBe(SECOND);
+    expect(toSamples(engine.moveClip('a1', SECOND / RATE), RATE)).toBe(SECOND);
     engine.setTrackVolume('A', 0.5);
     expect(adapter.calls.map((c) => c.method)).toEqual(['updateTrack', 'setTrackVolume']);
     expect(toSamples(engine.getState().tracks[0].clips[0].start, RATE)).toBe(2 * SECOND);
@@ -422,13 +422,26 @@ describe('an arrangement made by another copy of the package', () => {
 
   // #843 moved the keys to v2 (the history holds the mix, the setters take
   // options, the take's mute); #848 to v3 (addTrack takes an index), so the
-  // interface reached by name changed again.
-  it('the key strings end in /v5', () => {
+  // interface reached by name changed again; #1233 to v6 (the clip methods
+  // take a clip id and no track id).
+  it('the key strings end in /v6', () => {
     expect(ARRANGEMENT_ATTACH_DECODE.description).toBe(
-      '@waveform-playlist/engine/arrangement/attach-decode/v5'
+      '@waveform-playlist/engine/arrangement/attach-decode/v6'
     );
     expect(ARRANGEMENT_ATTACH_TIME_BASE.description).toBe(
-      '@waveform-playlist/engine/arrangement/time-base/v5'
+      '@waveform-playlist/engine/arrangement/time-base/v6'
+    );
+  });
+
+  // A v5 arrangement's clip methods take a track id first: called by name
+  // with a clip id, they would read the clip id as a track id.
+  it('an arrangement of the v5 keys is refused by the engine', () => {
+    const v5 = {
+      [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v5')]: () => () => {},
+      [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v5')]: () => () => {},
+    };
+    expect(() => new EditorEngine({ arrangement: v5 as unknown as Arrangement })).toThrow(
+      /the `arrangement` option must be an arrangement made by createArrangement\(\)/
     );
   });
 

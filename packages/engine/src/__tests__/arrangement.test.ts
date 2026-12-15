@@ -11,7 +11,7 @@ import {
   createClipFromSeconds,
   createTrack,
 } from '@waveform-playlist/core';
-import type { ClipTrack } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange, ArrangementTimeBase } from '../arrangement/Arrangement';
 import { createArrangement } from '../index';
@@ -109,9 +109,9 @@ describe('Arrangement: tracks', () => {
 
   it('setTracks clears the history', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
-    arrangement.moveClip('A', 'a1', 500 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 500 / SAMPLE_RATE);
     expect(arrangement.canUndo).toBe(true);
     arrangement.setTracks(fixture());
     expect(arrangement.canUndo).toBe(false);
@@ -219,7 +219,7 @@ describe('Arrangement: tracks', () => {
     ['updateTrack', (a: Arrangement, bad: ClipTrack) => void a.updateTrack('A', bad)],
   ])('%s with a track of the wrong kind throws and leaves everything as it was', (_, run) => {
     const { arrangement, changes } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     changes.length = 0;
     const tracks = arrangement.getTracks();
     const bad: ClipTrack = { ...track('A', [clip('x', 0)]), kind: 'midi' };
@@ -240,9 +240,7 @@ describe('Arrangement: clips', () => {
     const { arrangement, changes, clipOf } = setup();
     const others = arrangement.getTracks()[1];
 
-    expect(toSamples(arrangement.moveClip('A', 'a1', 24000 / SAMPLE_RATE), SAMPLE_RATE)).toBe(
-      24000
-    );
+    expect(toSamples(arrangement.moveClip('a1', 24000 / SAMPLE_RATE), SAMPLE_RATE)).toBe(24000);
 
     expect(toSamples(clipOf('A', 'a1').start, SAMPLE_RATE)).toBe(24000);
     expect(clipOf('A', 'a1').startTick).toBe(960);
@@ -256,29 +254,27 @@ describe('Arrangement: clips', () => {
 
   it('moveClip stops at a neighbour', () => {
     const { arrangement, clipOf } = setup();
-    expect(toSamples(arrangement.moveClip('A', 'a1', 500000 / SAMPLE_RATE), SAMPLE_RATE)).toBe(
-      48000
-    );
+    expect(toSamples(arrangement.moveClip('a1', 500000 / SAMPLE_RATE), SAMPLE_RATE)).toBe(48000);
     expect(toSamples(clipOf('A', 'a1').start, SAMPLE_RATE)).toBe(48000);
   });
 
   it('moveClip that cannot move returns 0 and changes nothing', () => {
     const { arrangement, changes } = setup();
-    expect(toSamples(arrangement.moveClip('A', 'a1', -1000 / SAMPLE_RATE), SAMPLE_RATE)).toBe(0);
+    expect(toSamples(arrangement.moveClip('a1', -1000 / SAMPLE_RATE), SAMPLE_RATE)).toBe(0);
     expect(arrangement.tracksVersion).toBe(1);
     expect(arrangement.canUndo).toBe(false);
     expect(changes).toEqual([]);
   });
 
-  it('moveClip, trimClip and splitClip warn for an unknown track or clip and change nothing', () => {
+  it('moveClip, trimClip and splitClip warn for an unknown clip id and change nothing', () => {
     const { arrangement, changes } = setup();
-    expect(toSamples(arrangement.moveClip('nope', 'a1', 10 / SAMPLE_RATE), SAMPLE_RATE)).toBe(0);
-    expect(toSamples(arrangement.moveClip('A', 'nope', 10 / SAMPLE_RATE), SAMPLE_RATE)).toBe(0);
-    arrangement.trimClip('nope', 'a1', 'left', 10 / SAMPLE_RATE);
-    arrangement.trimClip('A', 'nope', 'left', 10 / SAMPLE_RATE);
-    arrangement.splitClip('nope', 'a1', 10 / SAMPLE_RATE);
-    arrangement.splitClip('A', 'nope', 10 / SAMPLE_RATE);
-    expect(warn).toHaveBeenCalledTimes(6);
+    expect(toSamples(arrangement.moveClip('nope', 10 / SAMPLE_RATE), SAMPLE_RATE)).toBe(0);
+    arrangement.trimClip('nope', 'left', 10 / SAMPLE_RATE);
+    arrangement.splitClip('nope', 10 / SAMPLE_RATE);
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn.mock.calls.every((call: unknown[]) => String(call[0]).includes('"nope"'))).toBe(
+      true
+    );
     expect(
       warn.mock.calls.every((call: unknown[]) =>
         /\[waveform-playlist\/engine\]/.test(String(call[0]))
@@ -290,7 +286,7 @@ describe('Arrangement: clips', () => {
 
   it('trimClip on the left moves the start, the offset and the tick, and shortens the clip', () => {
     const { arrangement, changes, clipOf } = setup();
-    arrangement.trimClip('A', 'a2', 'left', 24000 / SAMPLE_RATE);
+    arrangement.trimClip('a2', 'left', 24000 / SAMPLE_RATE);
     const trimmed = clipOf('A', 'a2');
     expect(toSamples(trimmed.start, SAMPLE_RATE)).toBe(120000);
     expect(trimmed.startTick).toBe(4800);
@@ -305,7 +301,7 @@ describe('Arrangement: clips', () => {
   it('an "update" carries the track object it replaced, for a clip edit and for updateTrack', () => {
     const { arrangement, changes } = setup();
     const first = arrangement.getTracks()[0];
-    arrangement.moveClip('A', 'a1', 24000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 24000 / SAMPLE_RATE);
     const second = arrangement.getTracks()[0];
     arrangement.updateTrack('A', (current) => ({ ...current, name: 'renamed' }));
 
@@ -317,7 +313,7 @@ describe('Arrangement: clips', () => {
 
   it('trimClip on the right changes the duration only', () => {
     const { arrangement, changes, clipOf } = setup();
-    arrangement.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE);
+    arrangement.trimClip('a1', 'right', -1000 / SAMPLE_RATE);
     expect(toSamples(clipOf('A', 'a1').duration, SAMPLE_RATE)).toBe(47000);
     expect(toSamples(clipOf('A', 'a1').start, SAMPLE_RATE)).toBe(0);
     expect(changes).toEqual([
@@ -327,26 +323,17 @@ describe('Arrangement: clips', () => {
 
   it('trimClip keeps the minimum duration of a tenth of a second at the time base’s rate', () => {
     const { arrangement, clipOf } = setup();
-    arrangement.trimClip('A', 'a1', 'right', -48000 / SAMPLE_RATE);
+    arrangement.trimClip('a1', 'right', -48000 / SAMPLE_RATE);
     expect(toSamples(clipOf('A', 'a1').duration, SAMPLE_RATE)).toBe(4800);
   });
 
   it('constrainTrimDelta answers without changing anything', () => {
     const { arrangement, changes } = setup();
     expect(
-      toSamples(
-        arrangement.constrainTrimDelta('A', 'a1', 'right', -48000 / SAMPLE_RATE),
-        SAMPLE_RATE
-      )
+      toSamples(arrangement.constrainTrimDelta('a1', 'right', -48000 / SAMPLE_RATE), SAMPLE_RATE)
     ).toBe(-43200);
     expect(
-      toSamples(arrangement.constrainTrimDelta('A', 'nope', 'right', 10 / SAMPLE_RATE), SAMPLE_RATE)
-    ).toBe(0);
-    expect(
-      toSamples(
-        arrangement.constrainTrimDelta('nope', 'a1', 'right', 10 / SAMPLE_RATE),
-        SAMPLE_RATE
-      )
+      toSamples(arrangement.constrainTrimDelta('nope', 'right', 10 / SAMPLE_RATE), SAMPLE_RATE)
     ).toBe(0);
     expect(arrangement.tracksVersion).toBe(1);
     expect(changes).toEqual([]);
@@ -354,19 +341,18 @@ describe('Arrangement: clips', () => {
 
   it('getClipBounds returns the four numbers, or null', () => {
     const { arrangement } = setup();
-    expect(arrangement.getClipBounds('A', 'a2')).toEqual({
+    expect(arrangement.getClipBounds('a2')).toEqual({
       offset: 0,
       duration: 1,
       start: 2,
       sourceDuration: 2,
     });
-    expect(arrangement.getClipBounds('A', 'nope')).toBeNull();
-    expect(arrangement.getClipBounds('nope', 'a2')).toBeNull();
+    expect(arrangement.getClipBounds('nope')).toBeNull();
   });
 
   it('splitClip replaces the clip with two, each with a tick, and announces "update"', () => {
     const { arrangement, changes } = setup();
-    arrangement.splitClip('A', 'a1', 24000 / SAMPLE_RATE);
+    arrangement.splitClip('a1', 24000 / SAMPLE_RATE);
     const clips = loaded(arrangement)[0].clips;
     expect(
       clips.map((c) => [
@@ -390,7 +376,7 @@ describe('Arrangement: clips', () => {
     const notes = [{ midi: 60, name: 'C4', time: 0.25, duration: 1, velocity: 0.8 }];
     const midiClip = { ...clip('m1', 0), midiNotes: notes, midiChannel: 3, midiProgram: 5 };
     arrangement.setTracks([{ ...track('M', [midiClip]), kind: 'midi' }]);
-    arrangement.splitClip('M', 'm1', 24000 / SAMPLE_RATE);
+    arrangement.splitClip('m1', 24000 / SAMPLE_RATE);
 
     const halves = loaded(arrangement)[0].clips;
     expect(halves.map((c) => [c.id === 'm1', c.midiNotes, c.midiChannel, c.midiProgram])).toEqual([
@@ -408,7 +394,7 @@ describe('Arrangement: clips', () => {
     const notes = [{ midi: 60, name: 'C4', time: 0.25, duration: 1, velocity: 0.8 }];
     const midiClip = { ...clip('m1', 0), midiNotes: notes, midiChannel: 3 };
     arrangement.setTracks([{ ...track('M', [midiClip]), kind: 'midi' }]);
-    arrangement.splitClip('M', 'm1', 24000 / SAMPLE_RATE);
+    arrangement.splitClip('m1', 24000 / SAMPLE_RATE);
     arrangement.undo();
     const clips = loaded(arrangement)[0].clips;
     expect(
@@ -418,7 +404,7 @@ describe('Arrangement: clips', () => {
 
   it('splitClip too close to an edge warns and changes nothing', () => {
     const { arrangement, changes } = setup();
-    arrangement.splitClip('A', 'a1', 100 / SAMPLE_RATE);
+    arrangement.splitClip('a1', 100 / SAMPLE_RATE);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(arrangement.tracksVersion).toBe(1);
     expect(changes).toEqual([]);
@@ -430,7 +416,7 @@ describe('Arrangement: clips', () => {
 describe('Arrangement: history', () => {
   it('undo and redo restore the tracks, bump tracksVersion, and announce "restore" with the tracks they replaced', () => {
     const { arrangement, changes, clipOf } = setup();
-    arrangement.moveClip('A', 'a1', 10000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 10000 / SAMPLE_RATE);
     const moved = arrangement.getTracks();
     const mixer = arrangement.getMixer();
     changes.length = 0;
@@ -464,16 +450,16 @@ describe('Arrangement: history', () => {
 
   it('a new edit clears the redo stack', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 10000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 10000 / SAMPLE_RATE);
     arrangement.undo();
     expect(arrangement.canRedo).toBe(true);
-    arrangement.moveClip('A', 'a1', 5000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 5000 / SAMPLE_RATE);
     expect(arrangement.canRedo).toBe(false);
   });
 
   it.each([
-    ['a trim', (a: Arrangement) => a.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE)],
-    ['a split', (a: Arrangement) => a.splitClip('A', 'a1', 24000 / SAMPLE_RATE)],
+    ['a trim', (a: Arrangement) => a.trimClip('a1', 'right', -1000 / SAMPLE_RATE)],
+    ['a split', (a: Arrangement) => a.splitClip('a1', 24000 / SAMPLE_RATE)],
     ['an addTrack', (a: Arrangement) => void a.addTrack(track('C', []), { undoable: true })],
     ['a removeTrack', (a: Arrangement) => a.removeTrack('A')],
     ['a reorderTrack', (a: Arrangement) => a.reorderTrack('A', 1)],
@@ -493,7 +479,7 @@ describe('Arrangement: history', () => {
 
   it('keeps at most undoLimit steps', () => {
     const { arrangement } = setup({ undoLimit: 3 });
-    for (let i = 0; i < 5; i++) arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
+    for (let i = 0; i < 5; i++) arrangement.moveClip('a1', 100 / SAMPLE_RATE);
     let undone = 0;
     while (arrangement.canUndo) {
       arrangement.undo();
@@ -511,8 +497,8 @@ describe('Arrangement: history', () => {
   // "history" is in arrangementRules.test.ts (this test once said "nothing").
   it('clearHistory empties both stacks', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 10000 / SAMPLE_RATE);
-    arrangement.moveClip('A', 'a1', 10000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 10000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 10000 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.clearHistory();
     expect(arrangement.canUndo).toBe(false);
@@ -524,8 +510,8 @@ describe('Arrangement: transactions', () => {
   it('changes inside one push no step; commit pushes one', () => {
     const { arrangement, changes, clipOf } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     expect(arrangement.canUndo).toBe(false);
     expect(changes).toHaveLength(2);
 
@@ -541,17 +527,17 @@ describe('Arrangement: transactions', () => {
 
   it('commit clears the redo stack when something changed', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 500 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 500 / SAMPLE_RATE);
     arrangement.commitTransaction();
     expect(arrangement.canRedo).toBe(false);
   });
 
   it('commit with no change pushes no step and keeps the redo stack', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.beginTransaction();
     arrangement.commitTransaction();
@@ -561,9 +547,9 @@ describe('Arrangement: transactions', () => {
 
   it('commit respects undoLimit', () => {
     const { arrangement } = setup({ undoLimit: 1 });
-    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 100 / SAMPLE_RATE);
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 100 / SAMPLE_RATE);
     arrangement.commitTransaction();
     arrangement.undo();
     expect(arrangement.canUndo).toBe(false);
@@ -572,7 +558,7 @@ describe('Arrangement: transactions', () => {
   it('abort restores the tracks from before it and announces "restore"', () => {
     const { arrangement, changes, clipOf } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     const dragged = arrangement.getTracks();
     const mixer = arrangement.getMixer();
     changes.length = 0;
@@ -608,10 +594,10 @@ describe('Arrangement: transactions', () => {
   it('a second beginTransaction warns and takes a new base', () => {
     const { arrangement, clipOf } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.beginTransaction();
     expect(warn).toHaveBeenCalledTimes(1);
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.abortTransaction();
     expect(toSamples(clipOf('A', 'a1').start, SAMPLE_RATE)).toBe(1000);
   });
@@ -821,5 +807,46 @@ describe('undoLimit is read back through the public interface (#934)', () => {
       steps++;
     }
     expect(steps).toBe(limited.undoLimit);
+  });
+});
+
+describe('Arrangement: the clip edits find a clip by its id, on whichever track holds it', () => {
+  const RATE = 48000;
+  const clipAt = (id: string, start: number): AudioClip => ({
+    ...sampleClip({
+      startSample: start * RATE,
+      durationSamples: RATE,
+      offsetSamples: 0,
+      sampleRate: RATE,
+      sourceDurationSamples: 4 * RATE,
+    }),
+    id,
+  });
+  const twoTracks = () =>
+    createArrangement({
+      tracks: [
+        { ...createTrack({ name: 'A', clips: [clipAt('a1', 0)] }), id: 'A' },
+        { ...createTrack({ name: 'B', clips: [clipAt('b1', 0), clipAt('b2', 4)] }), id: 'B' },
+      ],
+    });
+  const clipOf = (a: ReturnType<typeof twoTracks>, id: string) =>
+    a
+      .getTracks()
+      .flatMap((t) => t.clips)
+      .find((c) => c.id === id) as AudioClip;
+
+  it('moveClip, trimClip, splitClip, getClipBounds and constrainTrimDelta reach a clip on the second track', () => {
+    const a = twoTracks();
+    expect(a.getClipBounds('b2')).toMatchObject({ start: 4, duration: 1 });
+    expect(a.constrainTrimDelta('b2', 'right', 10)).toBe(3); // to the end of its 4 s source
+    expect(a.moveClip('b2', 1)).toBe(1);
+    expect(clipOf(a, 'b2').start).toBe(5);
+    a.trimClip('b2', 'right', -0.5);
+    expect(clipOf(a, 'b2').duration).toBe(0.5);
+    a.splitClip('b2', 5.25);
+    const b = a.getTracks().find((t) => t.id === 'B')!;
+    expect(b.clips.map((c) => c.id).slice(0, 2)).toEqual(['b1', 'b2']);
+    expect(b.clips).toHaveLength(3);
+    expect(a.getTracks().find((t) => t.id === 'A')!.clips).toHaveLength(1);
   });
 });

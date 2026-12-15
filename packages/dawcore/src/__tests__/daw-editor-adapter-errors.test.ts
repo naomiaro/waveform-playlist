@@ -43,8 +43,8 @@ type Editor = HTMLElement & {
   addClip(trackId: string, config: Record<string, unknown>): Promise<string>;
   removeTrack(trackId: string): void;
   reorderTrack(trackId: string, toIndex: number): void;
-  removeClip(trackId: string, clipId: string): void;
-  updateClip(trackId: string, clipId: string, partial: Record<string, unknown>): void;
+  removeClip(clipId: string): void;
+  updateClip(clipId: string, partial: Record<string, unknown>): void;
   undo(): void;
   redo(): void;
 };
@@ -369,11 +369,11 @@ describe('<daw-editor>: removals while the adapter throws (#1224)', () => {
   });
 
   it('removeClip(): the clip goes; daw-error', async () => {
-    const { editor, fake, trackId, a } = await setup();
+    const { editor, fake, a } = await setup();
     const events = record(editor);
     const down = adapterDown(fake);
 
-    editor.removeClip(trackId, a);
+    editor.removeClip(a);
     await tick();
 
     const held = editor._arrangement.getTracks()[0].clips.map((c) => c.id);
@@ -385,11 +385,11 @@ describe('<daw-editor>: removals while the adapter throws (#1224)', () => {
 
 describe('<daw-editor>: clip changes while the adapter throws (#1224)', () => {
   it('updateClip(): the change stands; daw-error, no daw-clip-error', async () => {
-    const { editor, fake, trackId, a } = await setup();
+    const { editor, fake, a } = await setup();
     const events = record(editor);
     const down = adapterDown(fake);
 
-    expect(() => editor.updateClip(trackId, a, { gain: 0.5 })).not.toThrow();
+    expect(() => editor.updateClip(a, { gain: 0.5 })).not.toThrow();
 
     expect(clipOf(editor, a).gain).toBe(0.5);
     expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
@@ -443,7 +443,7 @@ describe('<daw-editor>: a clip still loading does not reach the adapter (#1224)'
     const events = record(editor);
     adapterDown(fake);
 
-    editor.updateClip(trackId, loading!.id, { start: 5 });
+    editor.updateClip(loading!.id, { start: 5 });
 
     const after = editor._arrangement.getTracks()[0].clips.find((c) => c.id === loading!.id);
     expect(after?.start).toBe(5);
@@ -459,10 +459,10 @@ describe('<daw-editor>: a clip still loading does not reach the adapter (#1224)'
     await tick();
     const loading = editor._arrangement.getTracks()[0].clips.find((c) => isLoadingClip(c))!;
     const down = adapterDown(fake);
-    editor.updateClip(trackId, a, { gain: 0.5 });
+    editor.updateClip(a, { gain: 0.5 });
     const events = record(editor);
 
-    expect(() => editor.updateClip(trackId, loading.id, { start: 5 })).not.toThrow();
+    expect(() => editor.updateClip(loading.id, { start: 5 })).not.toThrow();
 
     const after = editor._arrangement.getTracks()[0].clips.find((c) => c.id === loading.id);
     expect(after?.start).toBe(5);
@@ -476,7 +476,7 @@ describe('<daw-editor>: a rename after an earlier adapter failure (#1224)', () =
     const { editor, fake, trackId, a } = await setup();
     const down = adapterDown(fake);
     // A clip change the adapter threw on: the engine sends every track on the next change.
-    editor.updateClip(trackId, a, { gain: 0.5 });
+    editor.updateClip(a, { gain: 0.5 });
     const events = record(editor);
 
     expect(() => editor.updateTrack(trackId, { name: 'Z' })).not.toThrow();
@@ -486,10 +486,10 @@ describe('<daw-editor>: a rename after an earlier adapter failure (#1224)', () =
   });
 
   it('a <daw-track> name set: the same', async () => {
-    const { editor, fake, trackId, a } = await setup();
+    const { editor, fake, a } = await setup();
     const down = adapterDown(fake);
     // A clip change the adapter threw on: the engine sends every track on the next change.
-    editor.updateClip(trackId, a, { gain: 0.5 });
+    editor.updateClip(a, { gain: 0.5 });
     const events = record(editor);
     const trackEl = editor.querySelector('daw-track') as unknown as { name: string };
 

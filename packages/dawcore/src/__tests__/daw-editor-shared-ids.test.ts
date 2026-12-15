@@ -172,11 +172,64 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
         .getTracks()
         .find((t: Any) => t.id === id)
         ?.clips.map((c: Any) => c.id);
-    kick.closest('daw-editor').removeClip(id, clipId);
+    kick.closest('daw-editor').removeClip(clipId);
     await tick(2);
     expect(clipsOf(handed)).not.toContain(clipId);
     expect(clipsOf(own)).toContain(clipId);
     expect(clipEl.isConnected).toBe(true);
+  });
+
+  it('removeClip of a shared clip id whose <daw-clip> the page took out acts on the played clip, and the page removal on the own one', async () => {
+    const { own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    const clipEl = kick.querySelector('daw-clip');
+    const clipId = clipEl.clipId;
+    const clipsOf = (a: Any) =>
+      a
+        .getTracks()
+        .find((t: Any) => t.id === id)
+        ?.clips.map((c: Any) => c.id);
+    const editor = kick.closest('daw-editor');
+    clipEl.remove();
+    editor.removeClip(clipId);
+    await tick(2);
+    expect(clipsOf(handed)).not.toContain(clipId);
+    expect(handed.canUndo).toBe(true);
+    expect(clipsOf(own)).not.toContain(clipId);
+  });
+
+  it('removeClip finds a shared clip id on the played track that holds it, whatever the page track is', async () => {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    const clipId = kick.querySelector('daw-clip').clipId;
+    // The played track has another id than the page track whose <daw-clip> has the clip id.
+    const handed = createArrangement({
+      tracks: editor.arrangement.getTracks().map((t: Any) => ({ ...t, id: 'played' })),
+    });
+    editor.arrangement = handed;
+    await editor.updateComplete;
+    editor.removeClip(clipId);
+    await tick(2);
+    expect(handed.getTracks()[0].clips).toHaveLength(0);
+    expect(kick.querySelector('daw-clip').isConnected).toBe(true);
+  });
+
+  it('removeClip of a clip only a waiting own track holds is refused, naming the clip, while handed in', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor: Any = await mountEditor();
+    await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    editor.arrangement = createArrangement({ tracks: [] });
+    await editor.updateComplete;
+    // A track of the own arrangement still waiting to enter, with a clip.
+    const waiting = { descriptor: { clips: [{ clipId: 'p1' }] }, mix: {} };
+    editor._pending = new Map(editor._pending).set('waiting', waiting);
+    editor.removeClip('p1');
+    expect(editor._pending.get('waiting')).toBe(waiting);
+    const messages = warn.mock.calls.map((c) => String(c[0]));
+    expect(messages).toContain(
+      '[dawcore] removeClip: no clip "p1" in the arrangement played; nothing removed'
+    );
+    expect(messages.some((m) => m.includes('"waiting"'))).toBe(false);
   });
 
   describe('refuse: while handed in, the methods act only on the arrangement played', () => {
@@ -302,7 +355,7 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { editor, own, kick } = await freshHandedIn();
       const clipEl = kick.querySelector('daw-clip');
-      editor.removeClip(kick.trackId, clipEl.clipId);
+      editor.removeClip(clipEl.clipId);
       await tick(2);
       expect(clipEl.isConnected).toBe(true);
       expect(own.getTracks().find((t: Any) => t.id === kick.trackId).clips).toHaveLength(1);
@@ -315,9 +368,9 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { editor, own, kick } = await sharedSetup();
       const clipEl = kick.querySelector('daw-clip');
-      editor.removeClip(kick.trackId, clipEl.clipId);
+      editor.removeClip(clipEl.clipId);
       await tick(2);
-      editor.removeClip(kick.trackId, clipEl.clipId);
+      editor.removeClip(clipEl.clipId);
       await tick(2);
       expect(clipEl.isConnected).toBe(true);
       expect(own.getTracks().find((t: Any) => t.id === kick.trackId).clips).toHaveLength(1);
@@ -330,18 +383,17 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
     const errors: string[] = [];
     editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail.clipId));
-    const track = await appendTrackElement(editor, {
+    await appendTrackElement(editor, {
       name: 'Vox',
       clips: [{ src: '/missing.wav' }],
     });
-    const id = track.trackId;
     await vi.waitFor(() => expect(errors).toHaveLength(1), { timeout: 3000 });
     const clipId = errors[0];
     const handed = createArrangement({ tracks: editor.arrangement.getTracks() });
     editor.arrangement = handed;
     await tick(3);
     errors.length = 0;
-    editor.removeClip(id, clipId);
+    editor.removeClip(clipId);
     await tick(2);
     expect(handed.getTracks()[0].clips).toHaveLength(0);
     handed.undo();

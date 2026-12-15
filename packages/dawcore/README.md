@@ -393,9 +393,9 @@ const result = await editor.loadFiles(fileList);
 
   // Fires once the take's clip exists — address it by id
   editor.addEventListener('daw-recording-clip-add', (e) => {
-    const { trackId, clipId } = e.detail;
-    editor.updateClip(trackId, clipId, { gain: 2, name: 'Take 1' });
-    // editor.removeClip(trackId, clipId) to discard the take
+    const { clipId } = e.detail;
+    editor.updateClip(clipId, { gain: 2, name: 'Take 1' });
+    // editor.removeClip(clipId) to discard the take
   });
 </script>
 ```
@@ -544,7 +544,7 @@ Methods:
 - Playback: `play(startTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`)
 - Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
-- Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(trackId, clipId)`, `updateClip(trackId, clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
+- Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)`
 - Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`. Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
@@ -741,6 +741,18 @@ grep -n '"@waveform-playlist/core"' package.json
 npm install @dawcore/components @waveform-playlist/core@^14.1.0
 ```
 
+### Install `@waveform-playlist/engine` 16
+
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-0 <17.0.0-0`, and engine 15 is outside it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+
+**Find:**
+
+```bash
+grep -n '"@waveform-playlist/engine"' package.json
+```
+
+**Replace with:** `npm install @waveform-playlist/engine@16`.
+
 ### The editor's scroll area is a region named `Timeline` and a Tab stop while it has something to scroll
 
 The scroll area in `<daw-editor>`'s shadow root (`.scroll-area`) is now `role="region"`, named by the new `timeline-label` attribute (`timelineLabel` property; `Timeline` when it is empty, blank or not set). It has `tabindex="0"` while its content is wider or taller than it (the timeline always runs past the visible width, so in practice always), and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on an editor whose timeline holds focusable content, such as annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. The browser draws its own focus ring on it. A `timelineLabel` set from JavaScript to a value that is not a string is replaced by `Timeline`, with a warning in development.
@@ -770,6 +782,30 @@ grep -rnE "daw-(track|clip|recording)-error|daw-error|load(Files|Midi)\s*\(|\.(a
 ```
 
 **Replace with:** listen for `daw-error` with `operation: 'adapter'`; an editor method or a property set no longer throws the adapter's error. `daw-track-error` and `daw-clip-error` are sent for audio that failed or a change that was refused, as before.
+
+### `removeClip()` and `updateClip()` take a clip id only
+
+`editor.removeClip(trackId, clipId)` is now `editor.removeClip(clipId)`, and `editor.updateClip(trackId, clipId, partial)` is `editor.updateClip(clipId, partial)`: a clip id is unique across the tracks, so the id finds the clip. `removeClip` removes the clip's `<daw-clip>` when the page has one, wherever it sits (also in another `<daw-track>` than the track that holds the clip, after an Undo of a move), else the clip from the track that holds it. An id no track holds changes nothing, with a warning that names the clip id (before, the warning named the track id). Called with the old arguments, both methods read the track id as the clip id and change nothing. `isMidiClip()` is internal now (it was public by mistake, and undocumented).
+
+A `<daw-clip>` the page removes after it was moved to another `<daw-track>` is gone for good: before, an Undo brought its clip back on the track it came from, or a Redo on the track it went to. An `editor.removeClip()` of such a clip after an Undo of the move is one undo step also on an editor that is not in the document; before, such a call with the track of the `<daw-clip>` removed only the element, and the editor's return to the document then removed the clip for good, with no undo step. `editor.removeClip()` of a clip that a `<daw-clip>` declared, after the page has taken that element out of the editor (on an editor that is not in the document, or before the editor saw the element go), is the page's removal: the clip is gone for good, with no undo step, as when the editor sees the element go first. Before, it was an undo step, and an Undo brought the clip back with no element. While an arrangement handed in through `editor.arrangement` is played, the call acts on that arrangement alone, as one undo step, and the page's removal from the editor's own arrangement is made when the editor sees the element go, as before.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.(removeClip|updateClip|isMidiClip)\(" .
+```
+
+**Replace with:** drop the track id.
+
+```js
+// Before
+editor.updateClip(trackId, clipId, { gain: 2 });
+editor.removeClip(trackId, clipId);
+
+// After
+editor.updateClip(clipId, { gain: 2 });
+editor.removeClip(clipId);
+```
 
 ### The track controls' colours are custom properties, with new defaults for the pressed buttons and the quieter text
 

@@ -296,12 +296,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       });
       // What `trimClip` will apply on release: the clip has not been
       // changed during the drag, so it constrains from the same bounds.
-      const delta = arrangement.constrainTrimDelta(
-        drag.trackId,
-        drag.clipId,
-        drag.boundary,
-        proposed
-      );
+      const delta = arrangement.constrainTrimDelta(drag.clipId, drag.boundary, proposed);
 
       // The same edge publishes nothing: a change of the tracks that does not
       // move the limit (a mixer change, an edit on another track) must not
@@ -353,7 +348,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // The preview is cleared also when the trim throws (an adapter that
       // fails): it would otherwise stay drawn until the next drag.
       try {
-        arrangement.trimClip(drag.trackId, drag.clipId, drag.boundary, delta);
+        arrangement.trimClip(drag.clipId, drag.boundary, delta);
       } finally {
         preview?.publish(null);
       }
@@ -416,7 +411,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
           `[waveform-playlist] The move was dropped: track "${track.id}" has no clip "${clipId}".`
         );
       } else {
-        arrangement.moveClip(track.id, clipId, moveDelta);
+        arrangement.moveClip(clipId, moveDelta);
       }
     },
     [samplesPerPixel, sampleRate, arrangement, preview, commitTrim, endGuard]

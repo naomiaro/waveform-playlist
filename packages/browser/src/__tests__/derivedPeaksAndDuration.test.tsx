@@ -179,7 +179,7 @@ describe('peaks and duration are derived from tracks (#692)', () => {
     const before = latest().peaksDataArray;
 
     await act(async () => {
-      arrangement.trimClip('t1', 'a', 'right', 0.5 - a.duration);
+      arrangement.trimClip('a', 'right', 0.5 - a.duration);
     });
     await waitFor(() => expect(latest().isReady).toBe(true));
     const after = latest().peaksDataArray;

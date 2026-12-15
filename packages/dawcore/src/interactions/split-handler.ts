@@ -11,7 +11,7 @@ import type { DawClipSplitDetail } from '../events';
 /** Narrow engine contract for split operations. */
 export interface SplitEngineContract {
   getState(): { tracks: readonly ClipTrack[] };
-  splitClip(trackId: string, clipId: string, at: number): void;
+  splitClip(clipId: string, at: number): void;
 }
 
 /** Host interface for splitAtPlayhead. */
@@ -118,9 +118,7 @@ function performSplit(host: SplitHost, time: number): boolean {
   const clipIdsBefore = new Set(track.clips.map((c) => c.id));
 
   // A refused split is rethrown; one the playout adapter threw on stands (#1227).
-  const failure = callPastAdapter(host.arrangement, () =>
-    engine.splitClip(selectedTrackId, originalClipId, time)
-  );
+  const failure = callPastAdapter(host.arrangement, () => engine.splitClip(originalClipId, time));
   if (failure) host.reportAdapterError(failure.error);
 
   const stateAfter = engine.getState();

@@ -94,7 +94,7 @@ function fakeArrangement(initial: ClipTrack[] = makeTracks()) {
     // An open trim follows changes of the tracks (#859); none are announced here.
     subscribe: () => () => {},
     // Allows every delta: the track's own constraints decide.
-    constrainTrimDelta: vi.fn((_t: string, _c: string, _b: string, delta: number) => delta),
+    constrainTrimDelta: vi.fn((_c: string, _b: string, delta: number) => delta),
     trimClip: vi.fn(),
     moveClip: vi.fn(),
   };
@@ -226,7 +226,7 @@ describe('useClipDragHandlers', () => {
     act(() => handlers.onDragMove(trimEvent(10)));
     act(() => handlers.onDragEnd(trimEvent(10)));
     expect(engine.trimClip).toHaveBeenCalledTimes(1);
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', 10_000 / SAMPLE_RATE);
+    expect(engine.trimClip).toHaveBeenCalledWith('b', 'left', 10_000 / SAMPLE_RATE);
     expect(preview()).toBeNull();
 
     act(() => handlers.onDragStart(trimEvent(0)));

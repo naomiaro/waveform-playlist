@@ -289,7 +289,7 @@ describe('editor.addClip() / removeClip() / updateClip()', () => {
     const trackEl = editor.querySelector('daw-track') as any;
     const clipEl = trackEl.querySelector('daw-clip') as any;
     expect(trackEl.querySelectorAll('daw-clip').length).toBe(1);
-    editor.removeClip(trackEl.trackId, clipEl.clipId);
+    editor.removeClip(clipEl.clipId);
     expect(trackEl.querySelectorAll('daw-clip').length).toBe(0);
     editor.remove();
   });
@@ -302,7 +302,7 @@ describe('editor.addClip() / removeClip() / updateClip()', () => {
     });
     await settle(editor);
     const clipEl = trackEl.querySelector('daw-clip') as any;
-    editor.updateClip(trackEl.trackId, clipEl.clipId, {
+    editor.updateClip(clipEl.clipId, {
       start: 2,
       gain: 0.5,
       name: 'Renamed',
@@ -321,7 +321,7 @@ describe('editor.addClip() / removeClip() / updateClip()', () => {
     const trackId = loaded[0];
     const clipId = played(editor, trackId).clips[0].id;
     mockOf(fake, 'updateTrack').mockClear();
-    editor.updateClip(trackId, clipId, { start: 1.5, gain: 0.25 });
+    editor.updateClip(clipId, { start: 1.5, gain: 0.25 });
     const updated = played(editor, trackId).clips[0];
     expect(updated.start).toBe(1.5); // 1.5s * 48000
     expect(updated.gain).toBe(0.25);
@@ -362,7 +362,7 @@ describe('element-less clips addressed by id (#659)', () => {
 
     // take-1 ends where take-2 starts (#859: clips do not overlap): it moves
     // right by shortening.
-    editor.updateClip(trackId, 'take-1', { gain: 2, name: 'Lead', start: 0.5, duration: 1.5 });
+    editor.updateClip('take-1', { gain: 2, name: 'Lead', start: 0.5, duration: 1.5 });
 
     const clips = editor.tracks.find((t: { trackId: string }) => t.trackId === trackId).clips;
     expect(clips[0]).toMatchObject({ clipId: 'take-1', gain: 2, name: 'Lead', start: 0.5 });
@@ -375,7 +375,7 @@ describe('element-less clips addressed by id (#659)', () => {
     // seedRecordedTake puts the take's track in the arrangement too (#848).
     const trackId = seedRecordedTake(editor);
 
-    editor.removeClip(trackId, 'take-1');
+    editor.removeClip('take-1');
 
     const clips = editor.tracks.find((t: { trackId: string }) => t.trackId === trackId).clips;
     expect(clips.map((c: { clipId?: string }) => c.clipId)).toEqual(['take-2']);
@@ -400,7 +400,7 @@ describe('element-less clips addressed by id (#659)', () => {
     const editor = setupEditor();
     const trackId = seedRecordedTake(editor);
 
-    editor._arrangement.splitClip(trackId, 'take-1', 1);
+    editor._arrangement.splitClip('take-1', 1);
 
     const clips = editor.tracks.find((t: { trackId: string }) => t.trackId === trackId).clips;
     expect(clips).toHaveLength(3);
@@ -415,7 +415,7 @@ describe('element-less clips addressed by id (#659)', () => {
     const trackId = seedRecordedTake(editor);
 
     // take-1 ends where take-2 starts: move take-2, which has room after it.
-    editor._arrangement.moveClip(trackId, 'take-2', 0.5);
+    editor._arrangement.moveClip('take-2', 0.5);
 
     const clips = editor.tracks.find((t: { trackId: string }) => t.trackId === trackId).clips;
     expect(clips[1]).toMatchObject({ clipId: 'take-2', start: 2.5, duration: 2 });
@@ -922,7 +922,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true));
 
     mockOf(fake, 'updateTrack').mockClear();
-    editor.removeClip(trackId, clipId);
+    editor.removeClip(clipId);
     // MutationObserver cleanup is async — retry instead of one macrotask.
     await vi.waitFor(() => {
       expect(played(editor, trackId).clips.length).toBe(0);
@@ -972,7 +972,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     await settle(editor);
     const clipEl = trackElement(editor, trackId).querySelector('daw-clip') as any;
 
-    editor.updateClip(trackId, clipEl.clipId, { start: 3 });
+    editor.updateClip(clipEl.clipId, { start: 3 });
     await clipEl.updateComplete; // Lit fires daw-clip-update post-render
 
     const engineClip = played(editor, trackId).clips.find((c: any) => c.id === clipEl.clipId);
@@ -992,7 +992,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     const clipEl = trackElement(editor, trackId).querySelector('daw-clip') as any;
 
     const reextractCalls = pipeline.reextractPeaks.mock.calls.length;
-    editor.updateClip(trackId, clipEl.clipId, { duration: 2 });
+    editor.updateClip(clipEl.clipId, { duration: 2 });
     await clipEl.updateComplete;
 
     expect(pipeline.reextractPeaks.mock.calls.length).toBeGreaterThan(reextractCalls);
@@ -1033,25 +1033,27 @@ describe('Phase 2: silent no-op warns', () => {
     editor.remove();
   });
 
-  it('removeClip warns when track is unknown', () => {
+  it('removeClip warns, naming the id, when no track holds the clip', () => {
     const editor = setupEditor();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    editor.removeClip('not-a-track', 'not-a-clip');
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('no track found'));
+    editor.removeClip('not-a-clip');
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[dawcore] removeClip: no clip "not-a-clip"; nothing removed'
+    );
     warnSpy.mockRestore();
     editor.remove();
   });
 
-  it('updateClip warns when DOM-track present but clip not found in engine state', () => {
-    // Skip the DOM short-circuit by setting up a track without the clip,
-    // then calling updateClip with a non-existent clipId.
+  it('updateClip warns, naming the id, when no track holds the clip', () => {
     const editor = setupEditor();
     const trackId = 'engine-only';
     editor._arrangement.addTrack({ ...createTrack({ name: 'T', clips: [] }), id: trackId });
 
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    editor.updateClip(trackId, 'missing-clip', { start: 1 });
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('not found'));
+    editor.updateClip('missing-clip', { start: 1 });
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[dawcore] updateClip: no clip "missing-clip"; nothing changed'
+    );
     warnSpy.mockRestore();
     editor.remove();
   });

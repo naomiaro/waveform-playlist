@@ -80,7 +80,7 @@ describe('<daw-editor> with no engine follows its arrangement (#973)', () => {
     const { editor, arrangement } = await mountWithoutEngine();
     expect(editor.duration).toBe(1);
 
-    arrangement.moveClip('one', 'clip-one', 4);
+    arrangement.moveClip('clip-one', 4);
     await editor.updateComplete;
 
     expect(editor.duration).toBe(5);
@@ -90,7 +90,7 @@ describe('<daw-editor> with no engine follows its arrangement (#973)', () => {
     const { editor, arrangement } = await mountWithoutEngine();
     editor.remove();
 
-    arrangement.moveClip('one', 'clip-one', 4);
+    arrangement.moveClip('clip-one', 4);
     document.body.appendChild(editor);
     await editor.updateComplete;
 

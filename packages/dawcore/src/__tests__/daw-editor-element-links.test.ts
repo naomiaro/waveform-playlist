@@ -100,9 +100,8 @@ describe('<daw-track> / <daw-clip> linked to the arrangement (#848)', () => {
 
   it('clipEl.start after an arrangement.moveClip is the new position', async () => {
     const editor = await setup(A);
-    const el = firstTrack(editor);
     const clip = firstClip(editor);
-    editor._arrangement.moveClip(el.trackId, clip.clipId, 1);
+    editor._arrangement.moveClip(clip.clipId, 1);
     expect(clip.start).toBe(1);
     expect(clip.getAttribute('start')).toBe('0');
   });

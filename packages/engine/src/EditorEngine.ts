@@ -302,19 +302,14 @@ export class EditorEngine {
   // ---------------------------------------------------------------------------
 
   /** Get a clip's full bounds for trim constraint computation. Returns null if not found. */
-  getClipBounds(trackId: string, clipId: string): ClipBounds | null {
-    return this._arrangement.getClipBounds(trackId, clipId);
+  getClipBounds(clipId: string): ClipBounds | null {
+    return this._arrangement.getClipBounds(clipId);
   }
 
   /** Constrain a trim delta using the engine's collision/bounds logic.
    *  Uses the clip's current state and neighboring clips for constraints. */
-  constrainTrimDelta(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number
-  ): number {
-    return this._arrangement.constrainTrimDelta(trackId, clipId, boundary, delta);
+  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number {
+    return this._arrangement.constrainTrimDelta(clipId, boundary, delta);
   }
 
   // ---------------------------------------------------------------------------
@@ -325,29 +320,23 @@ export class EditorEngine {
    * Move a clip by `delta` seconds. Returns the constrained delta actually applied (0 if no-op).
    * With `skipAdapter` the change is not sent to the adapter (a drag sends the track once, on drop).
    */
-  moveClip(trackId: string, clipId: string, delta: number, skipAdapter = false): number {
+  moveClip(clipId: string, delta: number, skipAdapter = false): number {
     const mark = this._adapterSync.markSkip(skipAdapter);
     try {
-      return this._arrangement.moveClip(trackId, clipId, delta);
+      return this._arrangement.moveClip(clipId, delta);
     } finally {
       this._adapterSync.unmarkIfUnchanged(mark);
     }
   }
 
-  splitClip(trackId: string, clipId: string, at: number): void {
-    this._arrangement.splitClip(trackId, clipId, at);
+  splitClip(clipId: string, at: number): void {
+    this._arrangement.splitClip(clipId, at);
   }
 
-  trimClip(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number,
-    skipAdapter = false
-  ): void {
+  trimClip(clipId: string, boundary: 'left' | 'right', delta: number, skipAdapter = false): void {
     const mark = this._adapterSync.markSkip(skipAdapter);
     try {
-      this._arrangement.trimClip(trackId, clipId, boundary, delta);
+      this._arrangement.trimClip(clipId, boundary, delta);
     } finally {
       this._adapterSync.unmarkIfUnchanged(mark);
     }
