@@ -695,6 +695,44 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       expect(editor._elementClipIds.has(late.clipId)).toBe(false);
     });
 
+    it('a <daw-clip> removed after an undone move, its clip brought back by Redo, still goes at reconnect', async () => {
+      // The Redo bringing the clip back is #1233; the sweep removes it because
+      // another track still takes the clip, so its id stays counted as declared.
+      stubFetch({ '/a.wav': 'ok' });
+      const editor = document.createElement('daw-editor') as any;
+      editor.adapter = makeFakeAdapter().adapter;
+      editor._peakPipeline = makeMockPeakPipeline();
+      editor.innerHTML =
+        '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>' +
+        '<daw-track name="Y"></daw-track>';
+      document.body.appendChild(editor);
+      await settle(editor);
+      const [, y] = editor.querySelectorAll('daw-track');
+      const clip = editor.querySelector('daw-clip') as DawClipElement;
+      await vi.waitFor(() =>
+        expect(counts(editor)).toEqual([
+          ['X', 1],
+          ['Y', 0],
+        ])
+      );
+      y.appendChild(clip);
+      await settle(editor);
+      editor.undo();
+      await settle(editor);
+      clip.remove();
+      await settle(editor);
+      editor.redo();
+      await settle(editor);
+      editor.remove();
+      document.body.appendChild(editor);
+      editor.adapter = makeFakeAdapter().adapter;
+      await settle(editor);
+      expect(counts(editor)).toEqual([
+        ['X', 0],
+        ['Y', 0],
+      ]);
+    });
+
     it('a <daw-clip> the page removes while the editor is connected is no longer counted as declared', async () => {
       const editor = await shorthandEditor();
       const clip = editor.querySelector('daw-clip') as DawClipElement;

@@ -2642,7 +2642,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             undoable: asEdit ? undefined : false,
           });
           this._forgetClip(trackId, clipId);
-          if (!asEdit) this._releaseElementClipId(clipId);
+          this._releaseElementClipId(clipId);
         } else {
           this._dropUnheldClip(trackId, clipId);
           this._releaseElementClipId(clipId);
@@ -3388,9 +3388,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _onClipRemovedFromDom(clipEl: DawClipElement, asEdit = false) {
     const clipId = clipEl.clipId;
     this._removeClipOfElement(clipId, asEdit);
-    // The page's removal is for good: no undo brings the clip back, and an
-    // element put back is read again (#990).
-    if (!asEdit) this._releaseElementClipId(clipId);
+    // The id follows the editor's take: once no track takes the clip, a
+    // reconnect never looks at it, and an element put back is read again (#990).
+    this._releaseElementClipId(clipId);
   }
   /**
    * Stop counting `clipId` as one a `<daw-clip>` declared, once the editor
