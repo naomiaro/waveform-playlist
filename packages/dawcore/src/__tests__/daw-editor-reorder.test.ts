@@ -842,6 +842,43 @@ describe('editor.removeClip of a <daw-clip> the page has already removed: the pa
     expect(editor.arrangement.canUndo).toBe(false);
   });
 
+  for (const reconnect of [false, true]) {
+    it(`a detached editor.removeClip, Undo${reconnect ? ' after a reconnect' : ''}, and removeClip again: each one undo step`, async () => {
+      const { editor, clip } = await oneClip();
+      editor.remove();
+      editor.removeClip(clip.clipId); // its element is in the editor: the user's edit
+      expect(clipsOf(editor)).toEqual([0]);
+      if (reconnect) {
+        document.body.appendChild(editor);
+        editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+        await settle(editor);
+      }
+      editor.arrangement.undo(); // the clip is back, with no element
+      expect(clipsOf(editor)).toEqual([1]);
+      editor.removeClip(clip.clipId);
+      expect(clipsOf(editor)).toEqual([0]);
+      expect(editor.arrangement.canUndo).toBe(true);
+      editor.arrangement.undo();
+      expect(clipsOf(editor)).toEqual([1]);
+    });
+  }
+
+  it('after the page removal, a clip the app adds under the same id is an undo step to remove', async () => {
+    const { editor, clip } = await oneClip();
+    const held = editor.arrangement.getTracks()[0].clips[0];
+    const trackId = editor.arrangement.getTracks()[0].id;
+    editor.remove();
+    clip.remove();
+    editor.removeClip(clip.clipId); // the page's removal: gone for good
+    expect(clipsOf(editor)).toEqual([0]);
+    editor.arrangement.addClip(trackId, held, { undoable: true });
+    expect(clipsOf(editor)).toEqual([1]);
+    editor.removeClip(clip.clipId); // no <daw-clip> declares it now: the user's edit
+    expect(clipsOf(editor)).toEqual([0]);
+    editor.arrangement.undo();
+    expect(clipsOf(editor)).toEqual([1]);
+  });
+
   it('a <daw-clip> still in the editor: one undo step, its element removed', async () => {
     const { editor, clip } = await oneClip();
     editor.removeClip(clip.clipId);

@@ -154,23 +154,30 @@ export function withoutEntry(mixer: Mixer, trackId: string): Mixer {
   return next;
 }
 
-function sameValues(a: TrackMixerValues, b: TrackMixerValues): boolean {
+function sameValues(a: TrackMixerValues, b: TrackMixerValues, ignorePanLaw = false): boolean {
   return (
     a.volume === b.volume &&
     a.muted === b.muted &&
     a.soloed === b.soloed &&
     a.pan === b.pan &&
-    a.panLaw === b.panLaw
+    (ignorePanLaw || a.panLaw === b.panLaw)
   );
 }
 
-/** The same ids with the same values (compared by value, not by Map or entry identity). */
-export function sameMixerValues(a: Mixer, b: Mixer): boolean {
+/**
+ * The same ids with the same values (compared by value, not by Map or entry
+ * identity). `ignorePanLaw` names the ids whose pan law is not compared.
+ */
+export function sameMixerValues(
+  a: Mixer,
+  b: Mixer,
+  ignorePanLaw?: (trackId: string) => boolean
+): boolean {
   if (a === b) return true;
   if (a.size !== b.size) return false;
   for (const [id, values] of a) {
     const other = b.get(id);
-    if (!other || !sameValues(values, other)) return false;
+    if (!other || !sameValues(values, other, ignorePanLaw?.(id) ?? false)) return false;
   }
   return true;
 }

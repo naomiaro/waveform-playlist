@@ -5377,6 +5377,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * A clip a `<daw-clip>` declared whose element the page has already taken
    * out of the editor (detached, or before the editor saw it go) goes as the
    * page's removal: for good, with no undo step (maintainer, 2026-12-14).
+   * While a handed-in arrangement is played the call acts on it alone, one
+   * undo step; the page's removal from the own arrangement is made when the
+   * editor sees the element go.
    */
   removeClip(clipId: string): void {
     if (!this._handedIn && this._pageRemovedClip(clipId)) {
@@ -5439,6 +5442,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // whose element holds its <daw-clip>).
       if (!this.isConnected && this._isEntered(trackId)) {
         this._removeClipFromTrack(this._clipHolderId(trackId, clipId), clipId);
+        // No observer will release it: an Undo brings the clip back with no
+        // element, which a later removeClip() removes as the user's edit.
+        this._releaseElementClipId(clipId);
       }
       return;
     }
