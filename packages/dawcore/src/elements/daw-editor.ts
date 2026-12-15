@@ -3785,11 +3785,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return;
     }
     if (this._refusedForOverlap(trackId, next)) return;
-    // A clip still loading is not played: the adapter does not hear of it.
-    this._arrangement.updateTrack(trackId, (current) => ({
-      ...current,
-      clips: current.clips.map((c) => (c.id === clip.id ? next : c)),
-    }));
+    // A clip still loading is not played, but after an adapter failure the
+    // engine sends every track on the next change, this one too.
+    this._callPastAdapter(this._arrangement, 'clip "' + clip.id + '" changed', () =>
+      this._arrangement.updateTrack(trackId, (current) => ({
+        ...current,
+        clips: current.clips.map((c) => (c.id === clip.id ? next : c)),
+      }))
+    );
   }
   /** Remove a clip (loaded or still loading) from a track of the arrangement: an undo step. */
   /**
@@ -4310,6 +4313,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _callPastAdapter(arrangement: Arrangement, during: string, call: () => void): void {
     this._reportAdapterFailure(callPastAdapter(arrangement, call), during);
+  }
+  /** @internal `_callPastAdapter` on the arrangement played: a take's mute (the recording controller). */
+  _editPastAdapter(during: string, call: () => void): void {
+    this._callPastAdapter(this._arrangement, during, call);
   }
   /**
    * The adapter's error of a track that entered while it threw, kept for the
@@ -5791,10 +5798,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       console.warn('[dawcore] undo: engine not ready, call ignored');
       return;
     }
-    this._reportAdapterFailure(
-      callPastAdapter(this._arrangement, () => engine.undo()),
-      'undoing'
-    );
+    this._abortAppTransaction();
+    this._callPastAdapter(this._arrangement, 'undoing', () => engine.undo());
   }
 
   /** Redo the last undone edit. Does nothing while a drag is in progress. As `undo()` past an adapter that throws. */
@@ -5805,9 +5810,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       console.warn('[dawcore] redo: engine not ready, call ignored');
       return;
     }
-    this._reportAdapterFailure(
-      callPastAdapter(this._arrangement, () => engine.redo()),
-      'redoing'
+    this._abortAppTransaction();
+    this._callPastAdapter(this._arrangement, 'redoing', () => engine.redo());
+  }
+  /**
+   * An Undo or a Redo first aborts the app's open transaction (the
+   * arrangement's rule). Run here as its own call, so an adapter that throws
+   * on the abort is reported as the abort and the step still runs (#1224).
+   */
+  private _abortAppTransaction(): void {
+    const arrangement = this._arrangement;
+    if (arrangement.inTransaction !== true) return;
+    this._callPastAdapter(arrangement, 'the open transaction was aborted', () =>
+      arrangement.abortTransaction()
     );
   }
 
@@ -5828,6 +5843,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       currentTime: this.currentTime,
       isPlaying: this._isPlaying,
       engine: this._engine,
+      arrangement: this._arrangement,
       dispatchEvent: (e: Event) => this.dispatchEvent(e),
       reportAdapterError: (error: unknown) => this._reportAdapterError(error, 'splitting a clip'),
       stop: () => {

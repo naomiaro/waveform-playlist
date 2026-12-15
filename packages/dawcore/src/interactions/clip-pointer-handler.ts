@@ -1,6 +1,6 @@
 import { clipTimeSeconds, clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, SnapTo, MeterEntry } from '@waveform-playlist/core';
-import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
+import { callPastAdapter, constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type { DraggedClip } from './drag-watch';
 import { DRAG_THRESHOLD } from './constants';
@@ -48,7 +48,10 @@ export interface ClipPointerHost {
    * The arrangement played: a move collides with its clips, loading ones
    * included, as `moveClip` does (#859), and a drag follows its changes.
    */
-  readonly arrangement: Pick<Arrangement, 'getTracks' | 'subscribe'>;
+  readonly arrangement: Pick<
+    Arrangement,
+    'getTracks' | 'subscribe' | 'tracksVersion' | 'mixerVersion'
+  >;
   readonly shadowRoot: ShadowRoot | null;
   readonly scaleMode: 'temporal' | 'beats';
   readonly ticksPerPixel: number;
@@ -500,20 +503,13 @@ export class ClipPointerHandler {
   }
 
   /**
-   * One engine edit of a drop. A throw that left the dragged clip's track as
-   * it was is the arrangement refusing the edit (rethrown); one after the
-   * track changed is the playout adapter's, and the edit stands (as the
-   * split, #1227: `getTracks()` keeps a track's object while it is unchanged).
+   * One engine edit of a drop, past a playout adapter that throws (engine's
+   * `callPastAdapter`): a refused edit is rethrown; one the adapter threw on
+   * stands and is reported.
    */
   private _pastAdapter(during: string, edit: () => void): void {
-    const trackOf = () => this._host.arrangement.getTracks().find((t) => t.id === this._trackId);
-    const before = trackOf();
-    try {
-      edit();
-    } catch (err) {
-      if (trackOf() === before) throw err;
-      this._host._reportAdapterError(err, during);
-    }
+    const failure = callPastAdapter(this._host.arrangement, edit);
+    if (failure) this._host._reportAdapterError(failure.error, during);
   }
 
   /** Processes pointercancel — reverts the in-progress drag.

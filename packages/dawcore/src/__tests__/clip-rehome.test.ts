@@ -1,6 +1,6 @@
 // #1034: a clip id is on one track of an arrangement only, so a clip moved to
 // another track leaves its track before it enters the other.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
@@ -144,4 +144,45 @@ describe('moveClipToTrack (#1034)', () => {
       ['B', ['n']],
     ]);
   });
+
+  it.each([false, true])(
+    'a refusal after the first update: the put-back past a throwing adapter still returns the refusal, and the adapter error is passed on (#1224; app transaction: %s)',
+    (appTransaction) => {
+      const arrangement = createArrangement({
+        tracks: [
+          { ...createTrack({ name: 'A', clips: [clip('m', 0)] }), id: 'A' },
+          { ...createTrack({ name: 'B', clips: [clip('b1', 96000)] }), id: 'B' },
+        ],
+      });
+      const down = new Error('adapter down');
+      // A listener that throws after the change, as the engine's does when its adapter throws.
+      (arrangement as unknown as { onChange(listener: () => void): void }).onChange(() => {
+        throw down;
+      });
+      const refused = new Error('refused');
+      const real = arrangement.updateTrack.bind(arrangement);
+      let calls = 0;
+      vi.spyOn(arrangement, 'updateTrack').mockImplementation((...args) => {
+        calls += 1;
+        if (calls === 2) throw refused;
+        return real(...args);
+      });
+      const onAdapterError = vi.fn();
+      if (appTransaction) arrangement.beginTransaction();
+
+      let result: Error | null = null;
+      expect(() => {
+        result = moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio', onAdapterError);
+      }).not.toThrow();
+
+      expect(result).toBe(refused);
+      expect(onAdapterError).toHaveBeenCalledWith(down);
+      if (!appTransaction) {
+        expect(layout(arrangement)).toEqual([
+          ['A', ['m']],
+          ['B', ['b1']],
+        ]);
+      }
+    }
+  );
 });

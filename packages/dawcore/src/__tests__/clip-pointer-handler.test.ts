@@ -71,6 +71,9 @@ function createMockHost(
       getTracks: () =>
         ((engine as MockEngine | null)?.getState?.().tracks ?? []) as readonly ArrangementTrack[],
       subscribe: vi.fn(() => () => {}),
+      // The mock engine changes nothing here: every throw from it is a refusal.
+      tracksVersion: 0,
+      mixerVersion: 0,
     },
     shadowRoot: shadow,
     scaleMode: 'temporal' as const,

@@ -3,9 +3,9 @@
  * arrangement tells its listeners once a change is made, and throws the first
  * listener's error to the caller after every listener has heard; the engine's
  * listener throws when its adapter does. So a call can throw and still have
- * made its change. Both editors tell that apart from a refusal with
- * `callPastAdapter`: the change stands, and the editor reports the error
- * (dawcore: `daw-error` with `operation: 'adapter'`).
+ * made its change. `<daw-editor>` tells that apart from a refusal with
+ * `callPastAdapter`: the change stands, and the editor reports the error with
+ * `daw-error` (`operation: 'adapter'`).
  */
 import type { Arrangement } from './types';
 

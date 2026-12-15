@@ -36,6 +36,7 @@ function makeHost(overrides: Partial<RecordingClipHost> = {}): RecordingClipHost
       getCachedScale: vi.fn(() => 0),
     } as unknown as RecordingClipHost['_peakPipeline'],
     _raiseZoomFloor: vi.fn(),
+    _reportAdapterError: vi.fn(),
     dispatchEvent: vi.fn(() => true),
     ...overrides,
   } as RecordingClipHost;
@@ -155,6 +156,30 @@ describe('addRecordedClip', () => {
     // One undo step: the loading clip whole again.
     host._arrangement.undo();
     expect(trackOf(host).clips).toEqual([loading]);
+  });
+
+  it('a take the playout adapter throws on stands: kept with its caches, its dropped tail reported, one daw-error (#1118)', async () => {
+    const host = makeHost({ _arrangement: arrangementWith([droppedTailClip()]) });
+    const down = new Error('adapter down');
+    // A listener that throws after the change, as the engine's does when its adapter throws.
+    (host._arrangement as unknown as { onChange(listener: () => void): void }).onChange(() => {
+      throw down;
+    });
+    addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 0));
+
+    const take = trackOf(host).clips.find((c) => c.id !== 'L')!;
+    expect(host._clipBuffers.has(take.id)).toBe(true);
+    expect(host._clipOffsets.has(take.id)).toBe(true);
+    expect(host._peaksData.has(take.id)).toBe(true);
+    expect(host._reportAdapterError).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(host._reportAdapterError).mock.calls[0][0]).toBe(down);
+    const types = vi
+      .mocked(host.dispatchEvent)
+      .mock.calls.map(([event]) => (event as CustomEvent).type);
+    expect(types).toEqual(['daw-clip-error', 'daw-recording-clip-add']);
+    expect(host._raiseZoomFloor).toHaveBeenCalled();
   });
 
   it('a take the arrangement refuses reports no dropped tail, only the recording error (#1067)', async () => {

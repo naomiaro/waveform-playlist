@@ -10,6 +10,7 @@ import {
   recordedClipName,
   withTake,
 } from '@waveform-playlist/core';
+import { callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
 import type {
@@ -37,6 +38,8 @@ export interface RecordingClipHost {
    * pipeline base scale like any other load — the floor must cover them). */
   _raiseZoomFloor(scale: number): void;
   _peakPipeline: PeakPipeline;
+  /** A playout adapter that threw after the take was saved: `daw-error`, `operation: 'adapter'`. */
+  _reportAdapterError(error: unknown, during: string): void;
   dispatchEvent(event: Event): boolean;
 }
 
@@ -114,7 +117,14 @@ export function addRecordedClip(
         const current = tracks.find((t) => t.id === trackId);
         if (current) {
           const { track, removedClips } = withTake(current, clip, tracks);
-          host._arrangement.updateTrack(trackId, track, { removedClips });
+          // A take the playout adapter threw on is saved (#1118): reported,
+          // and the rest goes on. Only a refusal reaches the catch.
+          const failure = callPastAdapter(host._arrangement, () =>
+            host._arrangement.updateTrack(trackId, track, { removedClips })
+          );
+          if (failure) {
+            host._reportAdapterError(failure.error, 'a take was saved on track "' + trackId + '"');
+          }
           // The arrangement lists them as requested; the take reports them
           // itself, with what happened (#1067, maintainer's ruling 5).
           if (host.isConnected) {

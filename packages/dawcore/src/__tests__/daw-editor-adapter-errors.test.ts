@@ -450,6 +450,88 @@ describe('<daw-editor>: a clip still loading does not reach the adapter (#1224)'
     expect(events).toEqual([]);
     held.resolve();
   });
+
+  it('after an earlier adapter failure it does (every track is sent again): daw-error, the call returns', async () => {
+    const { editor, fake, trackId, a } = await setup();
+    const held = fake.holdDecode('/c.wav');
+    stubFetch({ '/c.wav': 'ok' });
+    void editor.addClip(trackId, { src: '/c.wav', start: 4, duration: 1 }).catch(() => {});
+    await tick();
+    const loading = editor._arrangement.getTracks()[0].clips.find((c) => isLoadingClip(c))!;
+    const down = adapterDown(fake);
+    editor.updateClip(trackId, a, { gain: 0.5 });
+    const events = record(editor);
+
+    expect(() => editor.updateClip(trackId, loading.id, { start: 5 })).not.toThrow();
+
+    const after = editor._arrangement.getTracks()[0].clips.find((c) => c.id === loading.id);
+    expect(after?.start).toBe(5);
+    expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
+    held.resolve();
+  });
+});
+
+describe('<daw-editor>: a rename after an earlier adapter failure (#1224)', () => {
+  it('updateTrack() name: the rename stands; daw-error, the call returns', async () => {
+    const { editor, fake, trackId, a } = await setup();
+    const down = adapterDown(fake);
+    // A clip change the adapter threw on: the engine sends every track on the next change.
+    editor.updateClip(trackId, a, { gain: 0.5 });
+    const events = record(editor);
+
+    expect(() => editor.updateTrack(trackId, { name: 'Z' })).not.toThrow();
+
+    expect(editor._arrangement.getTracks()[0].name).toBe('Z');
+    expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
+  });
+
+  it('a <daw-track> name set: the same', async () => {
+    const { editor, fake, trackId, a } = await setup();
+    const down = adapterDown(fake);
+    // A clip change the adapter threw on: the engine sends every track on the next change.
+    editor.updateClip(trackId, a, { gain: 0.5 });
+    const events = record(editor);
+    const trackEl = editor.querySelector('daw-track') as unknown as { name: string };
+
+    expect(() => {
+      trackEl.name = 'Z';
+    }).not.toThrow();
+
+    expect(editor._arrangement.getTracks()[0].name).toBe('Z');
+    expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
+  });
+});
+
+describe('<daw-editor>: undo() and redo() with an app transaction open (#1224)', () => {
+  it.each(['undo', 'redo'] as const)(
+    '%s(): the abort and the step are each reported, and the step runs',
+    async (which) => {
+      const { editor, fake, trackId } = await setup();
+      editor.updateTrack(trackId, { volume: 0.5 });
+      if (which === 'redo') editor.undo();
+      const volumeBefore = editor._arrangement.getMixer().get(trackId)?.volume;
+      editor._arrangement.beginTransaction();
+      editor.updateTrack(trackId, { pan: -0.5 });
+      const errors = vi.mocked(console.error);
+      errors.mockClear();
+      const events = record(editor);
+      const down = adapterDown(fake);
+
+      expect(() => editor[which]()).not.toThrow();
+
+      const mix = editor._arrangement.getMixer().get(trackId);
+      expect(mix?.pan).toBe(0);
+      expect(mix?.volume).toBe(which === 'undo' ? 1 : 0.5);
+      expect(mix?.volume).not.toBe(volumeBefore);
+      expect(editor._arrangement.inTransaction).toBe(false);
+      expect(events).toEqual([
+        ['daw-error', { operation: 'adapter', error: down }],
+        ['daw-error', { operation: 'adapter', error: down }],
+      ]);
+      const during = errors.mock.calls.map((call) => String(call[0]));
+      expect(during.some((text) => text.includes('transaction'))).toBe(true);
+    }
+  );
 });
 
 describe('<daw-editor>: a reorder does not reach the adapter (#1224)', () => {
