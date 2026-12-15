@@ -152,8 +152,8 @@ export function sameStateAsideFromLaws(
   // (its pan stage is always mono), but a MIDI track can carry a decided law
   // (an audio track turned into a MIDI one keeps it): a step that differs by
   // it on a track with clips stays.
-  const holdsNoAudio = (id: string) => a.tracks.find((t) => t.id === id)?.clips.length === 0;
-  return sameMixerValues(a.mixer, b.mixer, (id) => lawFree.has(id) && holdsNoAudio(id));
+  const holdsNoClips = (id: string) => a.tracks.find((t) => t.id === id)?.clips.length === 0;
+  return sameMixerValues(a.mixer, b.mixer, (id) => lawFree.has(id) && holdsNoClips(id));
 }
 
 /**

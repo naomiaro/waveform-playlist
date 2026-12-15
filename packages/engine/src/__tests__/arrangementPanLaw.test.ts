@@ -497,10 +497,10 @@ describe('a clip that finishes loading', () => {
 });
 
 // Maintainer's ruling (2026-12-14, a): a step that differs from its neighbour
-// only by the pan law of a track that holds no audio in either state is a
+// only by the pan law of a track that holds no clips in either state is a
 // repeat. Only the tracks a purge takes the clip from are looked at, so a
 // law the user set on an empty track stays a step.
-describe('a purge that leaves only a law on a track with no audio drops the step', () => {
+describe('a purge that leaves only a law on a track with no clips drops the step', () => {
   /** X holds a mono clip, Y is empty; the clip is moved to Y (Y decides mono), then undone. */
   function movedAndUndone() {
     const arrangement = createArrangement({ tracks: [track('X', [audio('c', 1)]), track('Y')] });
@@ -622,7 +622,7 @@ describe('a purge inside a transaction leaves no law-only step at the commit', (
     arrangement.commitTransaction(); // an undo step; Y decides mono
     arrangement.removeClip('c'); // an undo step: only saved states hold c
     arrangement.beginTransaction();
-    arrangement.setTrackPanLaw('Y', 'stereo'); // Y holds no audio
+    arrangement.setTrackPanLaw('Y', 'stereo'); // Y holds no clips
     arrangement.addClip('Z', c, { undoable: false }); // the purge of the id reaches Y's saved states
     arrangement.commitTransaction();
     expect(law(arrangement, 'Y')).toBe('stereo');
