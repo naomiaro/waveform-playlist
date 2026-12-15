@@ -72,7 +72,7 @@ import {
   pushStep,
   redoStep,
   sameState,
-  sameStateAsideFromLaws,
+  sameStateByContent,
   stateWithDecidedPanLaws,
   stateWithClip,
   stateWithMixerValues,
@@ -518,11 +518,7 @@ export class ArrangementImpl implements Arrangement {
     // ... and only if the tracks and the mix are not back where the transaction began.
     if (
       transaction.changed &&
-      !sameStateAsideFromLaws(
-        transaction.state,
-        this._currentState(),
-        transaction.lawFree ?? new Set()
-      )
+      !sameStateByContent(transaction.state, this._currentState(), transaction.lawFree ?? new Set())
     ) {
       this._pushStep(transaction.state);
       this._emit({ type: 'history' });

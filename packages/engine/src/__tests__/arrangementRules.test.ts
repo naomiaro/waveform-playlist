@@ -755,3 +755,76 @@ describe('the selected track', () => {
     expect(engine.getState().selectedTrackId).toBe('A');
   });
 });
+
+describe('commitTransaction when edits cancel out (#1242)', () => {
+  it('addClip and removeClip of that clip in a transaction pushes no undo step', () => {
+    const { arrangement, changes } = setup();
+    const extra = clip('a3', 192000);
+    arrangement.beginTransaction();
+    arrangement.addClip('A', extra, { undoable: true });
+    arrangement.removeClip('a3');
+    changes.length = 0;
+    arrangement.commitTransaction();
+    expect(arrangement.canUndo).toBe(false);
+    expect(changes).toEqual([]);
+  });
+
+  it('updateTrack renaming a track and renaming it back pushes no undo step', () => {
+    const { arrangement, changes } = setup();
+    arrangement.beginTransaction();
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'Q' }));
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'A' }));
+    changes.length = 0;
+    arrangement.commitTransaction();
+    expect(arrangement.canUndo).toBe(false);
+    expect(changes).toEqual([]);
+  });
+
+  it('moveClip out and back to its original position pushes no undo step', () => {
+    const { arrangement, changes, startOf } = setup();
+    const originalStart = startOf('A', 'a1');
+    arrangement.beginTransaction();
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', -1000 / SAMPLE_RATE);
+    changes.length = 0;
+    arrangement.commitTransaction();
+    expect(startOf('A', 'a1')).toBe(originalStart);
+    expect(arrangement.canUndo).toBe(false);
+    expect(changes).toEqual([]);
+  });
+
+  it('preserves existing undo and redo stacks when a cancelling transaction commits', () => {
+    const { arrangement, changes } = setup();
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('b1', 1000 / SAMPLE_RATE);
+    arrangement.undo();
+    expect(arrangement.canUndo).toBe(true);
+    expect(arrangement.canRedo).toBe(true);
+
+    arrangement.beginTransaction();
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'Q' }));
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'A' }));
+    changes.length = 0;
+    arrangement.commitTransaction();
+
+    expect(arrangement.canUndo).toBe(true);
+    expect(arrangement.canRedo).toBe(true);
+    expect(changes).toEqual([]);
+  });
+
+  it('still pushes an undo step when one track cancels out and another track changed', () => {
+    const { arrangement, changes, startOf } = setup();
+    const originalB = startOf('B', 'b1');
+    arrangement.beginTransaction();
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'Q' }));
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'A' }));
+    arrangement.moveClip('b1', 1000 / SAMPLE_RATE);
+    changes.length = 0;
+    arrangement.commitTransaction();
+
+    expect(arrangement.canUndo).toBe(true);
+    expect(changes).toEqual([{ type: 'history' }]);
+    arrangement.undo();
+    expect(startOf('B', 'b1')).toBe(originalB);
+  });
+});

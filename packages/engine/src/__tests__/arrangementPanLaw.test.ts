@@ -641,4 +641,18 @@ describe('a purge inside a transaction leaves no law-only step at the commit', (
     arrangement.undo();
     expect(law(arrangement, 'Z')).toBe('auto');
   });
+
+  it('a clip added and purged with undoable: false on an empty track inside a transaction leaves no law-only step (#1242)', () => {
+    const arrangement = createArrangement({
+      tracks: [track('X'), track('Y')],
+    });
+    arrangement.beginTransaction();
+    arrangement.addClip('Y', audio('c', 1));
+    expect(law(arrangement, 'Y')).toBe('mono');
+    arrangement.removeClip('c', { undoable: false });
+    arrangement.commitTransaction();
+    expect(arrangement.getTracks()[1].clips).toEqual([]);
+    expect(law(arrangement, 'Y')).toBe('mono');
+    expect(arrangement.canUndo).toBe(false);
+  });
 });

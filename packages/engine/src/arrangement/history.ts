@@ -132,6 +132,21 @@ export function stateWithoutTrack(trackId: string): (state: SavedState) => Saved
   };
 }
 
+function sameMixerAsideFromLaws(
+  a: SavedState,
+  b: SavedState,
+  lawFree: ReadonlySet<string>
+): boolean {
+  if (lawFree.size === 0) return sameMixerValues(a.mixer, b.mixer);
+  // "Holds no clips", which is stricter than "holds no audio": a loading
+  // clip counts, and so does a MIDI clip. A MIDI track's law pans nothing
+  // (its pan stage is always mono), but a MIDI track can carry a decided law
+  // (an audio track turned into a MIDI one keeps it): a step that differs by
+  // it on a track with clips stays.
+  const holdsNoClips = (id: string) => a.tracks.find((t) => t.id === id)?.clips.length === 0;
+  return sameMixerValues(a.mixer, b.mixer, (id) => lawFree.has(id) && holdsNoClips(id));
+}
+
 /**
  * The same tracks (as objects) and the same mix, except the pan law of a
  * track named in `lawFree` that holds no clips (maintainer, 2026-12-14): a
@@ -147,13 +162,24 @@ export function sameStateAsideFromLaws(
   if (lawFree.size === 0) return sameState(a, b);
   if (a === b) return true;
   if (!sameTracks(a.tracks, b.tracks)) return false;
-  // "Holds no clips", which is stricter than "holds no audio": a loading
-  // clip counts, and so does a MIDI clip. A MIDI track's law pans nothing
-  // (its pan stage is always mono), but a MIDI track can carry a decided law
-  // (an audio track turned into a MIDI one keeps it): a step that differs by
-  // it on a track with clips stays.
-  const holdsNoClips = (id: string) => a.tracks.find((t) => t.id === id)?.clips.length === 0;
-  return sameMixerValues(a.mixer, b.mixer, (id) => lawFree.has(id) && holdsNoClips(id));
+  return sameMixerAsideFromLaws(a, b, lawFree);
+}
+
+/**
+ * The same tracks by content (same fields in the same order, and clips with
+ * the same fields in the same order) and the same mix, except the pan law
+ * of a track named in `lawFree` that holds no clips (#1242). Used at
+ * transaction commit so edits that cancel out push no undo step even when a
+ * track or clip was recreated as an equal object.
+ */
+export function sameStateByContent(
+  a: SavedState,
+  b: SavedState,
+  lawFree: ReadonlySet<string> = new Set()
+): boolean {
+  if (a === b) return true;
+  if (!sameTracksByContent(a.tracks, b.tracks)) return false;
+  return sameMixerAsideFromLaws(a, b, lawFree);
 }
 
 /**
@@ -367,13 +393,35 @@ export function withCurrentTracks(history: History, current: SavedState): Histor
   return mapHistoryStates(history, canon);
 }
 
+function sameRecordFields<T extends object>(a: T, b: T, skip?: keyof T): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
+  for (const key of keys) {
+    if (key !== skip && a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 /** The same fields as the same values, and the same clip objects in the same order. */
 function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof SavedTrack>;
-  for (const key of keys) {
-    if (key !== 'clips' && a[key] !== b[key]) return false;
-  }
-  return a.clips.length === b.clips.length && a.clips.every((c, i) => c === b.clips[i]);
+  return (
+    sameRecordFields(a, b, 'clips') &&
+    a.clips.length === b.clips.length &&
+    a.clips.every((c, i) => c === b.clips[i])
+  );
+}
+
+/** The same fields as the same values, and clips with the same fields in the same order. */
+function sameTrackContent(a: SavedTrack, b: SavedTrack): boolean {
+  return (
+    a === b ||
+    (sameRecordFields(a, b, 'clips') &&
+      a.clips.length === b.clips.length &&
+      a.clips.every((c, i) => c === b.clips[i] || sameRecordFields(c, b.clips[i])))
+  );
+}
+
+function sameTracksByContent(a: Tracks, b: Tracks): boolean {
+  return a === b || (a.length === b.length && a.every((track, i) => sameTrackContent(track, b[i])));
 }
 
 /**
