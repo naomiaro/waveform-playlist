@@ -5373,8 +5373,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * warning, and a clip it holds is removed while a `<daw-clip>` of that id
    * stays (it declares the own arrangement). No-op with a warning when there
    * is no such clip.
+   *
+   * A clip a `<daw-clip>` declared whose element the page has already taken
+   * out of the editor (detached, or before the editor saw it go) goes as the
+   * page's removal: for good, with no undo step (maintainer, 2026-12-14).
    */
   removeClip(clipId: string): void {
+    if (!this._handedIn && this._pageRemovedClip(clipId)) {
+      this._removeClipOfElement(clipId, false);
+      this._releaseElementClipId(clipId);
+      return;
+    }
     const trackId = this._trackIdOfClip(clipId);
     if (trackId === undefined) {
       console.warn(
@@ -5452,6 +5461,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
       this._rejectAwaitedClips((id) => id === clipId, 'the clip was removed before it loaded');
     }
+  }
+  /** A clip a `<daw-clip>` declared, whose element is no longer in the editor. */
+  private _pageRemovedClip(clipId: string): boolean {
+    if (!this._elementClipIds.has(clipId)) return false;
+    return ![...this.querySelectorAll('daw-clip')].some(
+      (c) => (c as DawClipElement).clipId === clipId
+    );
   }
   /**
    * The track `removeClip()` takes a clip from: the track whose element holds

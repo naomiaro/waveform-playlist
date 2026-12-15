@@ -5,13 +5,13 @@ description: 'Upgrade guide for the Waveform Playlist React packages: every brea
 
 # Upgrading
 
-This page lists every breaking change of the React packages, in three parts: [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React packages, and the changes a page or a test can observe, in three parts: [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
 
 ## From v18 to v19
 
-The changes since v18.0.0, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `engine` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `engine` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
 
 ## The clip methods take a clip id, and no track id
 

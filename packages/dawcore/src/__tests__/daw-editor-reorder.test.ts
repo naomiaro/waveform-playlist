@@ -802,6 +802,56 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
   });
 });
 
+describe('editor.removeClip of a <daw-clip> the page has already removed: the page removal wins (maintainer, 2026-12-14)', () => {
+  const clipsOf = (editor: DawEditorElement) =>
+    editor.arrangement.getTracks().map((t) => t.clips.length);
+
+  async function oneClip() {
+    stubFetch({ '/a.wav': 'ok' });
+    const editor = document.createElement('daw-editor') as DawEditorElement;
+    editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+    (editor as unknown as { _peakPipeline: unknown })._peakPipeline = makeMockPeakPipeline();
+    editor.innerHTML = '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>';
+    document.body.appendChild(editor);
+    await settle(editor);
+    await vi.waitFor(() => expect(clipsOf(editor)).toEqual([1]));
+    expect(editor.arrangement.canUndo).toBe(false);
+    return { editor, clip: editor.querySelector('daw-clip') as DawClipElement };
+  }
+
+  it('on a detached editor: gone for good, with no undo step', async () => {
+    const { editor, clip } = await oneClip();
+    editor.remove();
+    clip.remove();
+    editor.removeClip(clip.clipId);
+    expect(clipsOf(editor)).toEqual([0]);
+    expect(editor.arrangement.canUndo).toBe(false);
+    document.body.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+    await settle(editor);
+    expect(clipsOf(editor)).toEqual([0]);
+    expect(editor.arrangement.canUndo).toBe(false);
+  });
+
+  it('on a connected editor, before the editor has seen the element go: gone for good, with no undo step', async () => {
+    const { editor, clip } = await oneClip();
+    clip.remove();
+    editor.removeClip(clip.clipId);
+    await settle(editor);
+    expect(clipsOf(editor)).toEqual([0]);
+    expect(editor.arrangement.canUndo).toBe(false);
+  });
+
+  it('a <daw-clip> still in the editor: one undo step, its element removed', async () => {
+    const { editor, clip } = await oneClip();
+    editor.removeClip(clip.clipId);
+    await settle(editor);
+    expect(clip.isConnected).toBe(false);
+    expect(clipsOf(editor)).toEqual([0]);
+    expect(editor.arrangement.canUndo).toBe(true);
+  });
+});
+
 describe('a <daw-clip> the page removes after a move to another track is gone for good (#1233)', () => {
   const counts = (editor: DawEditorElement) =>
     editor.arrangement.getTracks().map((t) => [t.name, t.clips.length]);

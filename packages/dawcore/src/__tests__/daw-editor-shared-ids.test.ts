@@ -179,6 +179,25 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     expect(clipEl.isConnected).toBe(true);
   });
 
+  it('removeClip of a shared clip id whose <daw-clip> the page took out acts on the played clip, and the page removal on the own one', async () => {
+    const { own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    const clipEl = kick.querySelector('daw-clip');
+    const clipId = clipEl.clipId;
+    const clipsOf = (a: Any) =>
+      a
+        .getTracks()
+        .find((t: Any) => t.id === id)
+        ?.clips.map((c: Any) => c.id);
+    const editor = kick.closest('daw-editor');
+    clipEl.remove();
+    editor.removeClip(clipId);
+    await tick(2);
+    expect(clipsOf(handed)).not.toContain(clipId);
+    expect(handed.canUndo).toBe(true);
+    expect(clipsOf(own)).not.toContain(clipId);
+  });
+
   it('removeClip finds a shared clip id on the played track that holds it, whatever the page track is', async () => {
     const editor: Any = await mountEditor();
     const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
