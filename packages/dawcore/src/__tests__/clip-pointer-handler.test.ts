@@ -20,7 +20,7 @@ type MockEngine = ClipEngineContract & {
 
 function createMockEngine(): MockEngine {
   return {
-    moveClip: vi.fn().mockImplementation((_t: string, _c: string, d: number) => d),
+    moveClip: vi.fn().mockImplementation((_c: string, d: number) => d),
     trimClip: vi.fn(),
     // One track with one loaded clip: a move has no neighbour to stop at.
     getState: vi.fn<() => { tracks: readonly MockTrack[] }>().mockReturnValue({
@@ -47,7 +47,7 @@ function createMockEngine(): MockEngine {
       sourceDuration: 2,
     }),
     // Default: pass through unconstrained (tests can override)
-    constrainTrimDelta: vi.fn().mockImplementation((_t, _c, _b, d) => d),
+    constrainTrimDelta: vi.fn().mockImplementation((_c, _b, d) => d),
   };
 }
 
@@ -86,7 +86,7 @@ function createMockHost(
       return true;
     }),
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
-    isMidiClip: vi.fn().mockReturnValue(false),
+    _isMidiClip: vi.fn().mockReturnValue(false),
     events,
     ...overrides,
   };
@@ -208,9 +208,7 @@ describe('ClipPointerHandler', () => {
     it('consumes the event (returns true) for boundary on a MIDI clip — prevents fallthrough to timeline seek', () => {
       // Host reports the clip as MIDI
       const midiHost = createMockHost(engine, {
-        isMidiClip: vi.fn().mockImplementation((tId: string, cId: string) => {
-          return tId === 'track-midi' && cId === 'clip-midi';
-        }),
+        _isMidiClip: vi.fn().mockImplementation((cId: string) => cId === 'clip-midi'),
       });
       const midiHandler = new ClipPointerHandler(midiHost);
 
@@ -225,7 +223,7 @@ describe('ClipPointerHandler', () => {
 
     it('does not start trim drag for MIDI clip — isActive remains false', () => {
       const midiHost = createMockHost(engine, {
-        isMidiClip: vi.fn().mockReturnValue(true),
+        _isMidiClip: vi.fn().mockReturnValue(true),
       });
       const midiHandler = new ClipPointerHandler(midiHost);
 
@@ -237,7 +235,7 @@ describe('ClipPointerHandler', () => {
 
     it('still allows move drag on MIDI clips — only trim is guarded', () => {
       const midiHost = createMockHost(engine, {
-        isMidiClip: vi.fn().mockReturnValue(true),
+        _isMidiClip: vi.fn().mockReturnValue(true),
       });
       const midiHandler = new ClipPointerHandler(midiHost);
 
@@ -276,7 +274,7 @@ describe('ClipPointerHandler', () => {
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 150 }));
 
       expect(engine.moveClip).toHaveBeenCalledTimes(1);
-      expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', (50 * 1024) / 48000);
+      expect(engine.moveClip).toHaveBeenCalledWith('clip-1', (50 * 1024) / 48000);
     });
 
     it('does not call engine when movement is within threshold (<=3px)', () => {
@@ -321,7 +319,7 @@ describe('ClipPointerHandler', () => {
       handler.onPointerMove(pointerEvent('pointermove', { clientX: 180 }));
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 180 }));
       expect(engine.moveClip).toHaveBeenCalledTimes(1);
-      expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', (80 * 1024) / 48000);
+      expect(engine.moveClip).toHaveBeenCalledWith('clip-1', (80 * 1024) / 48000);
     });
 
     it('the delta is constrained by a neighbour, as moveClip will be (#848)', () => {
@@ -354,7 +352,7 @@ describe('ClipPointerHandler', () => {
       handler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
       handler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 150 }));
-      expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', 12000 / 48000);
+      expect(engine.moveClip).toHaveBeenCalledWith('clip-1', 12000 / 48000);
     });
 
     it('dispatches daw-clip-move with the cumulative delta in seconds', () => {
@@ -411,12 +409,7 @@ describe('ClipPointerHandler', () => {
       handler.onPointerMove(pointerEvent('pointermove', { clientX: 120 }));
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 120 }));
 
-      expect(engine.trimClip).toHaveBeenCalledWith(
-        'track-1',
-        'clip-1',
-        'left',
-        (20 * 1024) / 48000
-      );
+      expect(engine.trimClip).toHaveBeenCalledWith('clip-1', 'left', (20 * 1024) / 48000);
     });
 
     it('dispatches daw-clip-trim event with boundary=left on pointerup', () => {
@@ -453,12 +446,7 @@ describe('ClipPointerHandler', () => {
       handler.onPointerMove(pointerEvent('pointermove', { clientX: 170 }));
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 170 }));
 
-      expect(engine.trimClip).toHaveBeenCalledWith(
-        'track-1',
-        'clip-1',
-        'right',
-        (-30 * 1024) / 48000
-      );
+      expect(engine.trimClip).toHaveBeenCalledWith('clip-1', 'right', (-30 * 1024) / 48000);
     });
 
     it('dispatches daw-clip-trim event with boundary=right on pointerup', () => {
@@ -722,12 +710,7 @@ describe('ClipPointerHandler', () => {
       localHandler.onPointerUp(pointerEvent('pointerup', { clientX: 100 }));
 
       // Engine.trimClip should receive the constrained delta
-      expect(constrainedEngine.trimClip).toHaveBeenCalledWith(
-        'track-1',
-        'clip-1',
-        'left',
-        -10000 / 48000
-      );
+      expect(constrainedEngine.trimClip).toHaveBeenCalledWith('clip-1', 'left', -10000 / 48000);
     });
 
     it('updates container width during right trim drag', () => {
@@ -1022,7 +1005,7 @@ describe('a drag next to a clip still loading (#859)', () => {
     );
     handler.onPointerMove(pointerEvent('pointermove', { clientX: 200 }));
     handler.onPointerUp(pointerEvent('pointerup', { clientX: 200 }));
-    expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', 24000 / 48000);
+    expect(engine.moveClip).toHaveBeenCalledWith('clip-1', 24000 / 48000);
   });
 
   it('audio arriving during a move is drawn at once; the release commits it', () => {
@@ -1048,7 +1031,7 @@ describe('a drag next to a clip still loading (#859)', () => {
     change([arrived, clip]);
     handler.onPointerUp(pointerEvent('pointerup', { clientX: 0 }));
     // clip-1 stops at U's end, 1.7 s (81600), not at 1.2 s + 1 sample.
-    expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', (81600 - 96000) / 48000);
+    expect(engine.moveClip).toHaveBeenCalledWith('clip-1', (81600 - 96000) / 48000);
     expect(listeners.size).toBe(0);
   });
 });

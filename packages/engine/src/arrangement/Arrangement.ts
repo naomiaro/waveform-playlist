@@ -51,7 +51,7 @@ import {
 } from '@waveform-playlist/core';
 import { ARRANGEMENT_ATTACH_DECODE, ARRANGEMENT_ATTACH_TIME_BASE } from './attach';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
-import { clipBounds, constrainTrim, moveClip, splitClip, trimClip } from './clipEdits';
+import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
 import type { ClipEditTime } from './clipEdits';
 import { freezeTracksInDevelopment } from './devFreeze';
 import { defaultLoadSource } from './loadSource';
@@ -664,14 +664,17 @@ export class ArrangementImpl implements Arrangement {
    * that no undo or redo brings it back (#848: a `<daw-clip>` the page removed
    * while its track was detached).
    */
-  removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void {
+  removeClip(clipId: string, options?: RemoveClipOptions): void {
     if (options?.undoable === false) {
-      this._removeClipEverywhere(trackId, clipId);
+      this._removeClipEverywhere(clipId);
       return;
     }
-    const current = this._tracks.find((t) => t.id === trackId);
-    if (!current?.clips.some((c) => c.id === clipId)) return;
-    this.updateTrack(trackId, (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== clipId) }));
+    const current = trackOfClip(this._tracks, clipId);
+    if (!current) return;
+    this.updateTrack(current.id, (t) => ({
+      ...t,
+      clips: t.clips.filter((c) => c.id !== clipId),
+    }));
   }
 
   /**
@@ -768,34 +771,31 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   /** Get a clip's full bounds for trim constraint computation. Returns null if not found. */
-  getClipBounds(trackId: string, clipId: string): ClipBounds | null {
-    return clipBounds(this._tracks, trackId, clipId);
+  getClipBounds(clipId: string): ClipBounds | null {
+    return clipBounds(this._tracks, clipId);
   }
 
   /** Constrain a trim delta using the collision/bounds logic.
    *  Uses the clip's current state and neighboring clips for constraints. */
-  constrainTrimDelta(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number
-  ): number {
-    return constrainTrim(this._tracks, trackId, clipId, boundary, delta, this._clipTime);
+  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number {
+    return constrainTrim(this._tracks, clipId, boundary, delta, this._clipTime);
   }
 
   /** Move a clip by `delta` seconds. Returns the constrained delta actually applied (0 if no-op). */
-  moveClip(trackId: string, clipId: string, delta: number): number {
+  moveClip(clipId: string, delta: number): number {
     assertFiniteNumber(delta, 'moveClip: delta', 'a finite number');
-    const moved = moveClip(this._tracks, trackId, clipId, delta, this._clipTime);
-    if (!moved) return 0;
+    const trackId = trackOfClip(this._tracks, clipId)?.id;
+    const moved = moveClip(this._tracks, clipId, delta, this._clipTime);
+    if (!moved || trackId === undefined) return 0;
     this._replaceTrack(trackId, moved.tracks);
     return moved.delta;
   }
 
-  splitClip(trackId: string, clipId: string, at: number): void {
+  splitClip(clipId: string, at: number): void {
     assertFiniteNumber(at, 'splitClip: at', 'a finite number');
-    const next = splitClip(this._tracks, trackId, clipId, at, this._clipTime);
-    if (!next) return;
+    const trackId = trackOfClip(this._tracks, clipId)?.id;
+    const next = splitClip(this._tracks, clipId, at, this._clipTime);
+    if (!next || trackId === undefined) return;
     // The right half has a generated id: refused, changing nothing, should a
     // clip of this track or another already have it (#1034).
     const split = next.find((t) => t.id === trackId);
@@ -809,10 +809,11 @@ export class ArrangementImpl implements Arrangement {
     this._replaceTrack(trackId, next);
   }
 
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void {
+  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void {
     assertFiniteNumber(delta, 'trimClip: delta', 'a finite number');
-    const next = trimClip(this._tracks, trackId, clipId, boundary, delta, this._clipTime);
-    if (next) this._replaceTrack(trackId, next);
+    const trackId = trackOfClip(this._tracks, clipId)?.id;
+    const next = trimClip(this._tracks, clipId, boundary, delta, this._clipTime);
+    if (next && trackId !== undefined) this._replaceTrack(trackId, next);
   }
 
   // ---------------------------------------------------------------------------
@@ -1196,16 +1197,12 @@ export class ArrangementImpl implements Arrangement {
   /**
    * `removeClip` with `undoable: false`: out of the current tracks and out of
    * every stored state, on every track that holds its id there (#1233: a clip
-   * moved to another track is the same clip). A track that holds the id in no
-   * state changes nothing.
+   * moved to another track is the same clip). An id no state holds changes
+   * nothing.
    */
-  private _removeClipEverywhere(trackId: string, clipId: string): void {
+  private _removeClipEverywhere(clipId: string): void {
     const holdsClip = (t: ArrangementTrack) => t.clips.some((c) => c.id === clipId);
-    const named = this._heldStates().some((tracks) =>
-      tracks.some((t) => t.id === trackId && holdsClip(t))
-    );
-    if (!named) return;
-    // The track that holds it now, which may be another one than the named track.
+    // The track that holds it now, if any.
     const previous = this._tracks.find(holdsClip);
     const base = this._transaction?.state ?? null;
     const purged = purgeClip(this._history, this._currentState(), clipId, base);

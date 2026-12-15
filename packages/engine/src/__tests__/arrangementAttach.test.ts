@@ -381,7 +381,7 @@ describe('an arrangement made by another copy of the package', () => {
     expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);
 
     adapter.reset();
-    expect(toSamples(engine.moveClip('A', 'a1', SECOND / RATE), RATE)).toBe(SECOND);
+    expect(toSamples(engine.moveClip('a1', SECOND / RATE), RATE)).toBe(SECOND);
     engine.setTrackVolume('A', 0.5);
     expect(adapter.calls.map((c) => c.method)).toEqual(['updateTrack', 'setTrackVolume']);
     expect(toSamples(engine.getState().tracks[0].clips[0].start, RATE)).toBe(2 * SECOND);

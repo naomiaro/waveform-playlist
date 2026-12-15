@@ -12,7 +12,7 @@ import { loadedClipsOf } from '../utils/loadedTracks';
 
 export interface UseClipSplittingResult {
   splitClipAtPlayhead: () => boolean;
-  splitClipAt: (trackId: string, clipId: string, splitTime: number) => boolean;
+  splitClipAt: (clipId: string, splitTime: number) => boolean;
 }
 
 /**
@@ -43,21 +43,19 @@ export const useClipSplitting = (): UseClipSplittingResult => {
   /**
    * Split a specific clip at a given time
    *
-   * @param trackId - Id of the track containing the clip
-   * @param clipId - Id of the clip
+   * @param clipId - Id of the clip, on whichever track holds it
    * @param splitTime - Timeline position where to split (in seconds)
    * @returns true if pre-validation passed and the arrangement was called, false otherwise
-   * (also for a track id or clip id that is not there, or a clip still loading:
-   * nothing changes). Note: splitClip() returns void so a true here assumes the
+   * (also for a clip id no track holds, or a clip still loading: nothing changes). Note: splitClip() returns void so a true here assumes the
    * arrangement accepted the split (it performs its own canSplitAt check).
    */
   const splitClipAt = useCallback(
-    (trackId: string, clipId: string, splitTime: number): boolean => {
-      const track = arrangement.getTracks().find((t) => t.id === trackId);
-      if (!track) return false;
-
+    (clipId: string, splitTime: number): boolean => {
       // A clip still loading cannot be split.
-      const clip = loadedClipsOf(track).find((c) => c.id === clipId);
+      const clip = arrangement
+        .getTracks()
+        .flatMap(loadedClipsOf)
+        .find((c) => c.id === clipId);
       if (!clip) return false;
 
       // The split time snapped down to a pixel boundary of the view (samples
@@ -72,7 +70,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
         return false;
       }
 
-      arrangement.splitClip(track.id, clip.id, snappedSplit);
+      arrangement.splitClip(clip.id, snappedSplit);
       return true;
     },
     [arrangement, samplesPerPixel, sampleRate]
@@ -107,7 +105,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
       const at = clipTimeUnits(currentTime);
       if (at > clipTimeUnits(clip.start) && at < clipEndUnits(clip)) {
         // Found a clip! Split it
-        return splitClipAt(track.id, clip.id, currentTime);
+        return splitClipAt(clip.id, currentTime);
       }
     }
 

@@ -463,12 +463,11 @@ describe('a live element: a refused value reaches nothing', () => {
     const warn = silence();
     const api = editor as unknown as {
       addTrack: (c: object) => Promise<string>;
-      updateClip: (t: string, c: string, p: object) => void;
+      updateClip: (c: string, p: object) => void;
     };
     void api.addTrack({ kind: 'midi', midi: { notes: [], channel: 20 } }).catch(() => {});
-    const track = editor.querySelector('daw-track') as unknown as El & { trackId: string };
     const clip = editor.querySelector('daw-clip') as unknown as El & { clipId: string };
-    api.updateClip(track.trackId, clip.clipId, { fadeIn: 'abc' });
+    api.updateClip(clip.clipId, { fadeIn: 'abc' });
     expect(invalidWarnings(warn)).toEqual([
       '[dawcore] editor.addTrack midi channel 20 is invalid — ignored',
     ]);
@@ -494,14 +493,12 @@ describe('a live element: a refused value reaches nothing', () => {
 
   it('editor.updateClip drops an invalid start with a warning, and applies the gain', async () => {
     const editor = await mountLive();
-    const track = editor.querySelector('daw-track') as unknown as El & { trackId: string };
     const clip = editor.querySelector('daw-clip') as unknown as El & { clipId: string };
     const warn = silence();
-    (editor as unknown as { updateClip: (t: string, c: string, p: object) => void }).updateClip(
-      track.trackId,
-      clip.clipId,
-      { start: NaN, gain: 0.5 }
-    );
+    (editor as unknown as { updateClip: (c: string, p: object) => void }).updateClip(clip.clipId, {
+      start: NaN,
+      gain: 0.5,
+    });
     expect(clip.start).toBe(0.5);
     expect(clip.gain).toBe(0.5);
     expect(invalidWarnings(warn)).toEqual([

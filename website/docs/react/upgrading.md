@@ -1,13 +1,61 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v17 to v18, and from v16 to v17, with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
 ---
 
 # Upgrading
 
-This page lists every breaking change of the React packages, in two parts: [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from v16, apply the v16 to v17 part first, then the other. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React packages, in three parts: [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
+
+## From v18 to v19
+
+The changes since v18.0.0, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser` and `engine`.
+
+## The clip methods take a clip id, and no track id
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+A clip id is unique across the tracks of an arrangement, so the clip methods find a clip by its id alone, on whichever track holds it. The track id argument is gone from the arrangement's and `EditorEngine`'s `removeClip`, `moveClip`, `trimClip`, `splitClip`, `getClipBounds` and `constrainTrimDelta`, and from `useClipSplitting().splitClipAt`. `addClip(trackId, clip, options?)` keeps its track id: it names where the new clip goes.
+
+| Before                                                            | After                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------- |
+| `arrangement.removeClip(trackId, clipId, options?)`               | `arrangement.removeClip(clipId, options?)`               |
+| `moveClip(trackId, clipId, delta)`                                | `moveClip(clipId, delta)`                                |
+| `trimClip(trackId, clipId, boundary, delta)`                      | `trimClip(clipId, boundary, delta)`                      |
+| `splitClip(trackId, clipId, at)`                                  | `splitClip(clipId, at)`                                  |
+| `getClipBounds(trackId, clipId)`                                  | `getClipBounds(clipId)`                                  |
+| `constrainTrimDelta(trackId, clipId, boundary, delta)`            | `constrainTrimDelta(clipId, boundary, delta)`            |
+| `engine.moveClip(trackId, clipId, delta, skipAdapter?)`           | `engine.moveClip(clipId, delta, skipAdapter?)`           |
+| `engine.trimClip(trackId, clipId, boundary, delta, skipAdapter?)` | `engine.trimClip(clipId, boundary, delta, skipAdapter?)` |
+| `useClipSplitting().splitClipAt(trackId, clipId, splitTime)`      | `splitClipAt(clipId, splitTime)`                         |
+
+An id no track holds changes nothing, as an unknown track id or clip id did: `moveClip`, `trimClip` and `splitClip` warn (the warning names the clip id), `moveClip` and `constrainTrimDelta` return 0, `getClipBounds` returns `null`, `removeClip` does nothing and `splitClipAt` returns `false`. Called with the old arguments, TypeScript reports each call; in plain JavaScript the track id is read as the clip id and the call changes nothing, with the warning above.
+
+`removeClip(clipId, { undoable: false })` also takes the clip out of every saved state on every track: a clip removed for good after a move to another track no longer comes back through Undo or Redo.
+
+**Find:**
+
+```bash
+grep -rnwE "removeClip|moveClip|trimClip|splitClip|getClipBounds|constrainTrimDelta|splitClipAt" src
+```
+
+**Replace with:** drop the track id, the first argument.
+
+```typescript
+// Before
+arrangement.moveClip(track.id, clip.id, 0.5);
+arrangement.removeClip(track.id, clip.id, { undoable: false });
+const { splitClipAt } = useClipSplitting();
+splitClipAt(track.id, clip.id, 2);
+
+// After
+arrangement.moveClip(clip.id, 0.5);
+arrangement.removeClip(clip.id, { undoable: false });
+const { splitClipAt } = useClipSplitting();
+splitClipAt(clip.id, 2);
+```
 
 ## From v17 to v18
 

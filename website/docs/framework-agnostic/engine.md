@@ -227,19 +227,17 @@ All clip operations take **seconds**, the unit a clip's times are in:
 
 // Move a clip by delta seconds (constrained to prevent overlaps).
 // Returns the delta actually applied (0 when the clip cannot move).
-engine.moveClip(trackId: string, clipId: string, delta: number, skipAdapter?: boolean): number;
+engine.moveClip(clipId: string, delta: number, skipAdapter?: boolean): number;
 
 // Trim a clip boundary by delta seconds
-engine.trimClip(
-  trackId: string,
-  clipId: string,
+engine.trimClip(clipId: string,
   boundary: 'left' | 'right',
   delta: number,
   skipAdapter?: boolean
 ): void;
 
 // Split a clip at a time on the timeline, in seconds
-engine.splitClip(trackId: string, clipId: string, at: number): void;
+engine.splitClip(clipId: string, at: number): void;
 ```
 
 A split keeps the clip's `id` on the left half and gives the right half a new one, so whatever names the clip (a selection, an element, a cache keyed by id) follows its left half. An undo brings the whole clip back under the same id.
@@ -477,8 +475,8 @@ arrangement.addClip(trackId, clip, { undoable: true });
 arrangement.removeTrack(trackId, { undoable: false });
 
 // Remove a clip: an undo step; with { undoable: false }, for good, as above
-arrangement.removeClip(trackId, clipId);
-arrangement.removeClip(trackId, clipId, { undoable: false });
+arrangement.removeClip(clipId);
+arrangement.removeClip(clipId, { undoable: false });
 
 // Replace a track with a function of the current one (not called for an unknown ID)
 arrangement.updateTrack(trackId, (track) => ({ ...track, name: 'Bass' }));
@@ -490,7 +488,7 @@ arrangement.updateTrack(trackId, (track) => ({ ...track, name: 'Bass' }));
 
 `removeTrack(trackId, { undoable: false })` is for a track that should never have been there, such as a dropped file that could not be decoded. The track is taken out of the current tracks and out of every undo and redo state, and an undo step that no longer changes anything is dropped. Its mixer values go with it.
 
-`removeClip(trackId, clipId, { undoable: false })` does the same for one clip: it is taken out of every state, on whichever track the state holds it, so a clip moved to another track does not come back through an undo or a redo on the track it came from or went to. Nothing happens when the named track holds the clip in no state. A track that, without the clip, is the track as an earlier state holds it becomes that object, so the step that only added the clip is dropped too and no undo or redo is left that changes nothing. `<daw-editor>` uses it for a `<daw-clip>` the page removes: what the page removes is gone for good. Without the option, `removeClip` is an undo step; nothing happens when the current tracks do not hold the clip.
+`removeClip(clipId, { undoable: false })` does the same for one clip: it is taken out of every state, on whichever track the state holds it, so a clip moved to another track does not come back through an undo or a redo on the track it came from or went to. A track that, without the clip, is the track as an earlier state holds it becomes that object, so the step that only added the clip is dropped too and no undo or redo is left that changes nothing. `<daw-editor>` uses it for a `<daw-clip>` the page removes: what the page removes is gone for good. Without the option, `removeClip` is an undo step; nothing happens when the current tracks do not hold the clip.
 
 The arrangement's `moveClip()` and `trimClip()` have no `skipAdapter` argument; that one is the engine's.
 
@@ -718,7 +716,7 @@ const arrangement = createArrangement();
 let engine = new EditorEngine({ adapter: adapterA, arrangement });
 engine.setTracks(tracks);
 engine.setTrackVolume(trackId, 0.5);
-engine.moveClip(trackId, clipId, 1); // one second
+engine.moveClip(clipId, 1); // one second
 
 engine.dispose();
 
@@ -1319,7 +1317,7 @@ interface Arrangement {
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void;
   addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
-  removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void;
+  removeClip(clipId: string, options?: RemoveClipOptions): void;
   updateTrack(
     trackId: string,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
@@ -1329,16 +1327,11 @@ interface Arrangement {
 
   // clips (a clip that is still loading cannot be edited)
   // (deltas and positions are seconds)
-  moveClip(trackId: string, clipId: string, delta: number): number;
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
-  splitClip(trackId: string, clipId: string, at: number): void;
-  getClipBounds(trackId: string, clipId: string): ClipBounds | null;
-  constrainTrimDelta(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number
-  ): number;
+  moveClip(clipId: string, delta: number): number;
+  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void;
+  splitClip(clipId: string, at: number): void;
+  getClipBounds(clipId: string): ClipBounds | null;
+  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
 
   // mixer (each call is an undo step; see MixerChangeOptions)
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;

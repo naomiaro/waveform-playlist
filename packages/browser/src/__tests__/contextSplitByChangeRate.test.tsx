@@ -445,7 +445,7 @@ describe('an action re-renders only the readers of the group it changes (#768)',
     ];
 
     const afterEdit = await rendered(() => {
-      values.engineRefs.playoutRef.current!.moveClip('track-1', 'track-1-clip', 0.1);
+      values.engineRefs.playoutRef.current!.moveClip('track-1-clip', 0.1);
     });
     expect(afterEdit).toContain('undo');
     expect(values.undo).toEqual({ canUndo: true, canRedo: false });

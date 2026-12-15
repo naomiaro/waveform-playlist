@@ -280,7 +280,7 @@ editor.addEventListener('daw-recording-complete', (e) => {
 
 // The take has no <daw-clip> element — this is where its clip id arrives
 editor.addEventListener('daw-recording-clip-add', (e) => {
-  editor.updateClip(e.detail.trackId, e.detail.clipId, { gain: 2 });
+  editor.updateClip(e.detail.clipId, { gain: 2 });
 });
 
 // Pause/resume during recording (Audacity-style: also pauses Transport when overdubbing)
@@ -433,8 +433,8 @@ editor.removeTrack(trackId: string): void                                // Remo
 editor.reorderTrack(trackId: string, toIndex: number): void              // Move the track to a place in the order, one undo step (what <daw-move-track-button> calls)
 editor.updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void  // { gesture?: string }
 editor.addClip(trackId: string, config: ClipConfig, options?: EditorCallOptions): Promise<string> // Returns clipId; options.signal cancels
-editor.removeClip(trackId: string, clipId: string): void
-editor.updateClip(trackId: string, clipId: string, partial: Partial<ClipConfig>): void
+editor.removeClip(clipId: string): void
+editor.updateClip(clipId: string, partial: Partial<ClipConfig>): void
 editor.splitAtPlayhead(): boolean                      // Split the clip under the playhead on the selected track; true when it split (fires daw-clip-split)
 editor.setTimeFormat(format: TimeDisplayFormat): void  // 'hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'; sugar over editor.timeFormat
 editor.setAutomaticScroll(enabled: boolean): void      // Toggle auto-scroll — not implemented (#468)
@@ -1400,7 +1400,7 @@ const trackId = await editor.addTrack({
 }); // a MIDI track (kind: 'midi'), with no element
 // Later: replace the notes of its clip
 const { clipId } = editor.tracks.find((t) => t.trackId === trackId).clips[0];
-editor.updateClip(trackId, clipId, { midiNotes: otherNotes });
+editor.updateClip(clipId, { midiNotes: otherNotes });
 ```
 
 A MIDI clip the page declares as a `<daw-clip>` takes its notes through the element: `clipEl.midiNotes = notes`.
@@ -1803,8 +1803,8 @@ editor.addTrack(config: TrackConfig, options?: EditorCallOptions): Promise<strin
 editor.removeTrack(trackId: string): void
 editor.updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void  // { gesture?: string }
 editor.addClip(trackId: string, config: ClipConfig, options?: EditorCallOptions): Promise<string> // returns clipId
-editor.removeClip(trackId: string, clipId: string): void
-editor.updateClip(trackId: string, clipId: string, partial: Partial<ClipConfig>): void
+editor.removeClip(clipId: string): void
+editor.updateClip(clipId: string, partial: Partial<ClipConfig>): void
 
 interface TrackConfig {
   name?: string;
@@ -2129,8 +2129,8 @@ Any new structural edit clears the redo stack (standard behavior — you can't r
 // A split keeps the clip's id on the left half; the right half gets a new id.
 const arrangement = editor.arrangement;
 arrangement.beginTransaction();
-arrangement.splitClip(trackId, clipId, at); // seconds
-arrangement.removeClip(trackId, clipId);
+arrangement.splitClip(clipId, at); // seconds
+arrangement.removeClip(clipId);
 arrangement.commitTransaction();
 ```
 

@@ -185,7 +185,7 @@ describe('splitAtPlayhead', () => {
       const result = splitAtPlayhead(host);
 
       expect(result).toBe(true);
-      expect(engine.splitClip).toHaveBeenCalledWith('track-1', originalClipId, 1);
+      expect(engine.splitClip).toHaveBeenCalledWith(originalClipId, 1);
 
       expect(host.events).toHaveLength(1);
       const event = host.events[0];
@@ -254,7 +254,7 @@ describe('splitAtPlayhead', () => {
 
       splitAtPlayhead(host);
 
-      expect(engine.splitClip).toHaveBeenCalledWith('track-1', 'clip-1', 2);
+      expect(engine.splitClip).toHaveBeenCalledWith('clip-1', 2);
     });
 
     it('daw-clip-split event has bubbles=true and composed=true', () => {

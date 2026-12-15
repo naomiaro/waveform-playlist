@@ -9,7 +9,7 @@ import type { DawClipSplitDetail } from '../events';
 /** Narrow engine contract for split operations. */
 export interface SplitEngineContract {
   getState(): { tracks: readonly ClipTrack[] };
-  splitClip(trackId: string, clipId: string, at: number): void;
+  splitClip(clipId: string, at: number): void;
 }
 
 /** Host interface for splitAtPlayhead. */
@@ -114,7 +114,7 @@ function performSplit(host: SplitHost, time: number): boolean {
   const clipIdsBefore = new Set(track.clips.map((c) => c.id));
 
   try {
-    engine.splitClip(selectedTrackId, originalClipId, time);
+    engine.splitClip(originalClipId, time);
   } catch (err) {
     // As in updateTrackPastAdapter: `getState().tracks` keeps a track's object
     // while the track is unchanged. A throw that left it as it was is the

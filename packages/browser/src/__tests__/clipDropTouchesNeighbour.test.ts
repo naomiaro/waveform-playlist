@@ -33,7 +33,7 @@ function dropped(a: AudioClip, b: AudioClip, rate: number, samplesPerPixel: numb
     source: { data: { clipId: 'a', trackId: 't', trackIndex: 0, clipIndex: 0 } },
   } as unknown as Parameters<ClipCollisionModifier['apply']>[0];
   const { x } = modifier.apply(operation);
-  arrangement.moveClip('t', 'a', moveDeltaSeconds(x, samplesPerPixel, rate));
+  arrangement.moveClip('a', moveDeltaSeconds(x, samplesPerPixel, rate));
   return arrangement.getTracks()[0].clips as AudioClip[];
 }
 

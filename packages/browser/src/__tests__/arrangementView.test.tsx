@@ -227,7 +227,7 @@ describe('useArrangementView', () => {
     expect([result.current.canUndo, result.current.canRedo]).toEqual([false, false]);
 
     act(() => {
-      arrangement.moveClip('A', 'a1', 1);
+      arrangement.moveClip('a1', 1);
     });
     expect([result.current.canUndo, result.current.canRedo]).toEqual([true, false]);
 
@@ -252,7 +252,7 @@ describe('useArrangementView', () => {
     const rows = result.current.peaksDataArray;
 
     act(() => {
-      arrangement.moveClip('A', 'a1', 1);
+      arrangement.moveClip('a1', 1);
     });
     expect(result.current.tracks).not.toBe(tracks);
     expect(result.current.trackStates).toBe(states);

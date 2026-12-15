@@ -234,12 +234,12 @@ export interface Arrangement {
   addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
   /**
-   * Remove a clip from a track: an undo step. With `undoable: false` there is
+   * Remove a clip, from whichever track holds it: an undo step; nothing
+   * changes when no current track holds it. With `undoable: false` there is
    * no step, and the clip is also taken out of every undo and redo state, on
-   * whichever track a state holds it (a clip moved to another track); nothing
-   * changes when the named track holds it in no state.
+   * whichever track a state holds it (a clip moved to another track).
    */
-  removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void;
+  removeClip(clipId: string, options?: RemoveClipOptions): void;
   /**
    * Replace a track, with a track or with a function of the current one.
    * Changes nothing for an id no track has (a track object is still checked
@@ -262,26 +262,25 @@ export interface Arrangement {
    */
   reorderTrack(trackId: string, toIndex: number): void;
 
-  // clips (a clip that is still loading cannot be edited: these treat it as
-  // a clip that is not there; a move or a trim of a loaded clip collides with
-  // it, at its span or at its start: trackClipSpans, #859)
+  // clips, found by id on whichever track holds them (a clip id is unique
+  // across the tracks; an id no track holds is warned about and changes
+  // nothing). A clip that is still loading cannot be edited: these treat it
+  // as a clip that is not there; a move or a trim of a loaded clip collides
+  // with it, at its span or at its start: trackClipSpans, #859
   /** Move a clip by `delta` seconds. Returns the delta actually applied (0 when it cannot move). */
-  moveClip(trackId: string, clipId: string, delta: number): number;
+  moveClip(clipId: string, delta: number): number;
   /** Move one edge of a clip by `delta` seconds. */
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
+  trimClip(clipId: string, boundary: 'left' | 'right', delta: number): void;
   /**
    * Split a clip at `at`, a time on the timeline in seconds. The left half
    * keeps the clip's id, the right half gets a generated one; throws,
    * changing nothing, should a clip already have that id (#1034).
    */
-  splitClip(trackId: string, clipId: string, at: number): void;
-  getClipBounds(trackId: string, clipId: string): ClipBounds | null;
-  constrainTrimDelta(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number
-  ): number;
+  splitClip(clipId: string, at: number): void;
+  /** A loaded clip's bounds; null for an id no track holds, or a clip still loading. */
+  getClipBounds(clipId: string): ClipBounds | null;
+  /** How far a trim of that edge can go (0 for an id no track holds, or a clip still loading). */
+  constrainTrimDelta(clipId: string, boundary: 'left' | 'right', delta: number): number;
 
   // mixer (each call is an undo step, or a part of an open transaction; see
   // `MixerChangeOptions` for one step made of many calls, and for a value

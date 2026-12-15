@@ -220,7 +220,7 @@ describe('the clips never change a decided law', () => {
     const arrangement = createArrangement({
       tracks: [track('t', [audio('a', 1), audio('b', 2, SECOND)])],
     });
-    arrangement.removeClip('t', 'b');
+    arrangement.removeClip('b');
     expect(law(arrangement, 't')).toBe('stereo');
   });
 

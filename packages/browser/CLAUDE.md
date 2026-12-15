@@ -257,7 +257,7 @@ Uses tsup (same as all other packages). tsup auto-externalizes `dependencies` an
 
 - `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function returned as is), as `ClipInteractionProvider` builds it; reads the zoom, the rate and `useBeatsAndBars()`, under either provider (`notes/clip-drag-and-snap.md`)
 - `useClipDragHandlers` - Drag-to-move and boundary trimming on the provider's arrangement (`{ snapSamplePosition? }`, the zoom read from `useZoom()`; no `tracks`, `engineRef` or `samplesPerPixel` option): a move is one `arrangement.moveClip()` on drop, a trim a view-only preview and then one `arrangement.trimClip()` on release; clips found by id
-- `useClipSplitting` - Split clips at playhead (no options: the zoom is read from `useZoom()`); `splitClipAt(trackId, clipId, splitTime)` takes ids and makes one `arrangement.splitClip()`
+- `useClipSplitting` - Split clips at playhead (no options: the zoom is read from `useZoom()`); `splitClipAt(clipId, splitTime)` finds the clip by its id and makes one `arrangement.splitClip()`
 - `useKeyboardShortcuts` - Flexible keyboard shortcut system
 - `usePlaybackShortcuts` - Default playback shortcuts (0 = rewind to start), under either provider
 - `useAnnotationKeyboardControls` - The keys of an annotation widget (the lane and the list call it): installs no listener, returns `onKeyDown`, `onFocus` and `tabStopId`; navigation, editing with `editable`, scrolling to the annotation a navigation key selects (nothing else scrolls), and `onPlay(annotation)` (`{ store, activeAnnotationId, … }`: the boundary keys update the store's current list, the selected annotation found by id; `notes/selection-and-shortcuts.md`)

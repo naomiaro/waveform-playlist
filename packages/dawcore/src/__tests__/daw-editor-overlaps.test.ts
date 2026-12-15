@@ -160,7 +160,7 @@ describe('clips that would overlap are refused (#859)', () => {
     const before = startsOf(editor, track.trackId);
     const canUndo = editor.canUndo;
 
-    expect(() => editor.updateClip(track.trackId, a.clipId, { start: 1.5 })).not.toThrow();
+    expect(() => editor.updateClip(a.clipId, { start: 1.5 })).not.toThrow();
     expect(startsOf(editor, track.trackId)).toEqual(before);
     expect(editor.canUndo).toBe(canUndo);
     expect(clipErrors).toHaveLength(1);
@@ -198,7 +198,7 @@ describe('clips that would overlap are refused (#859)', () => {
     await settled(editor, track.trackId);
     clipErrors.length = 0;
 
-    expect(() => editor.updateClip(track.trackId, b.clipId, { start: 0.5 })).not.toThrow();
+    expect(() => editor.updateClip(b.clipId, { start: 0.5 })).not.toThrow();
     expect(clipErrors.map((e) => e.clipId)).toEqual([b.clipId]);
     expect(clipErrors[0].error.message).toMatch(/overlaps/);
   });

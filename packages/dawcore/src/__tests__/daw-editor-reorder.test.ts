@@ -649,7 +649,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       const editor = await shorthandEditor();
       const s = editor.querySelector('daw-track');
       const clip = editor._arrangement.getTracks().find((t: any) => t.id === s.trackId).clips[0];
-      editor._arrangement.splitClip(s.trackId, clip.id, 1);
+      editor._arrangement.splitClip(clip.id, 1);
       await settle(editor);
       await reparent(editor);
       expect(counts(editor)).toEqual([
@@ -849,6 +849,25 @@ describe('a <daw-clip> the page removes after a move to another track is gone fo
         ['Y', 0],
       ]);
     }
+  });
+
+  it('editor.removeClip(clipId) after the move was undone: the element goes with the clip, one undo step', async () => {
+    const { editor, clip } = await movedClip();
+    editor.undo(); // the clip is on X again; its element stays in Y
+    await settle(editor);
+    editor.removeClip(clip.clipId);
+    await settle(editor);
+    expect(clip.isConnected).toBe(false);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    editor.undo(); // the user's edit: the clip comes back, with no element
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 1],
+      ['Y', 0],
+    ]);
   });
 
   it('removed after the move was undone: it goes at once, and no Redo brings it back', async () => {

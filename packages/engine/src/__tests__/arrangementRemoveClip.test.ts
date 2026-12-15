@@ -51,7 +51,7 @@ const statusOf = (a: Arrangement, src: ClipSource) =>
 describe('Arrangement.removeClip', () => {
   it('removes the clip as one undo step; an undo brings it back', () => {
     const a = createArrangement({ tracks: [track('T', [clip('c1', 0), clip('c2', 2 * RATE)])] });
-    a.removeClip('T', 'c2');
+    a.removeClip('c2');
     expect(clipIds(a, 'T')).toEqual(['c1']);
     expect(a.canUndo).toBe(true);
     a.undo();
@@ -61,7 +61,7 @@ describe('Arrangement.removeClip', () => {
   it('undoable: false removes it from the current state and no undo brings it back', () => {
     const a = createArrangement({ tracks: [track('T', [clip('c1', 0), clip('c2', 2 * RATE)])] });
     a.addTrack(track('U', []), { undoable: true });
-    a.removeClip('T', 'c2', { undoable: false });
+    a.removeClip('c2', { undoable: false });
     expect(clipIds(a, 'T')).toEqual(['c1']);
     a.undo(); // the addition of U
     expect(clipIds(a, 'T')).toEqual(['c1']);
@@ -75,7 +75,7 @@ describe('Arrangement.removeClip', () => {
     a.undo();
     const events: string[] = [];
     changesOf(a).onChange((e) => events.push(e.type));
-    a.removeClip('T', 'c2', { undoable: false });
+    a.removeClip('c2', { undoable: false });
     expect(events).toEqual(['history']);
     expect(a.canRedo).toBe(true);
     a.redo();
@@ -86,7 +86,7 @@ describe('Arrangement.removeClip', () => {
     const a = createArrangement({ tracks: [track('T', [clip('c1', 0)])] });
     a.updateTrack('T', (t) => ({ ...t, clips: [...t.clips, clip('c2', 2 * RATE)] }));
     expect(a.canUndo).toBe(true);
-    a.removeClip('T', 'c2', { undoable: false });
+    a.removeClip('c2', { undoable: false });
     expect(a.canUndo).toBe(false);
     expect(clipIds(a, 'T')).toEqual(['c1']);
   });
@@ -96,7 +96,7 @@ describe('Arrangement.removeClip', () => {
     const listener = vi.fn();
     changesOf(a).onChange(listener);
     const version = a.tracksVersion;
-    a.removeClip('T', 'c1', { undoable: false });
+    a.removeClip('c1', { undoable: false });
     expect(listener.mock.calls[0][0]).toMatchObject({ type: 'update', trackId: 'T' });
     expect(a.tracksVersion).toBe(version + 1);
   });
@@ -105,9 +105,8 @@ describe('Arrangement.removeClip', () => {
     const a = createArrangement({ tracks: [track('T', [clip('c1', 0)])] });
     const listener = vi.fn();
     changesOf(a).onChange(listener);
-    a.removeClip('T', 'nope');
-    a.removeClip('T', 'nope', { undoable: false });
-    a.removeClip('nope', 'c1', { undoable: false });
+    a.removeClip('nope');
+    a.removeClip('nope', { undoable: false });
     expect(listener).not.toHaveBeenCalled();
     expect(a.canUndo).toBe(false);
   });
@@ -117,7 +116,7 @@ describe('Arrangement.removeClip', () => {
     a.addTrack(track('T', [loading('L', 'x.opus')]));
     a.undo();
     expect(statusOf(a, 'x.opus')).toBeDefined();
-    a.removeClip('T', 'L', { undoable: false });
+    a.removeClip('L', { undoable: false });
     expect(statusOf(a, 'x.opus')).toBeUndefined();
   });
 
@@ -127,7 +126,7 @@ describe('Arrangement.removeClip', () => {
     a.updateTrack('T', (t) => ({ ...t, clips: [...t.clips, clip('c2', 2 * RATE)] }));
     a.undo();
     a.undo();
-    a.removeClip('T', 'c2', { undoable: false });
+    a.removeClip('c2', { undoable: false });
     a.redo();
     expect(clipIds(a, 'T')).toEqual(['c1']);
     expect(a.canRedo).toBe(false);
@@ -141,7 +140,7 @@ describe('Arrangement.removeClip', () => {
     a.undo();
     a.undo();
     a.undo();
-    a.removeClip('T', 'c2', { undoable: false });
+    a.removeClip('c2', { undoable: false });
     a.redo();
     a.redo();
     expect(a.getTracks().find((t) => t.id === 'T')?.name).toBe('Renamed');
@@ -154,7 +153,7 @@ describe('Arrangement.removeClip', () => {
     a.updateTrack('B', (t) => ({ ...t, clips: [clip('y', 0)] }));
     a.updateTrack('B', (t) => ({ ...t, clips: [] })); // empty again: another object
     a.updateTrack('B', (t) => ({ ...t, clips: [clip('c', 0)] }));
-    a.removeClip('B', 'c', { undoable: false });
+    a.removeClip('c', { undoable: false });
     expect(clipIds(a, 'B')).toEqual([]);
     a.undo(); // the first undo changes something: y comes back
     expect(clipIds(a, 'B')).toEqual(['y']);
@@ -165,7 +164,7 @@ describe('Arrangement.removeClip', () => {
     a.updateTrack('B', (t) => ({ ...t, clips: [clip('c', 0)] }));
     a.updateTrack('B', (t) => ({ ...t, clips: [] })); // the clip removed as a step
     a.undo(); // c is back; the removal is a redo
-    a.removeClip('B', 'c', { undoable: false });
+    a.removeClip('c', { undoable: false });
     expect(clipIds(a, 'B')).toEqual([]);
     expect(a.canUndo).toBe(false);
     expect(a.canRedo).toBe(false);
@@ -178,7 +177,7 @@ describe('Arrangement.removeClip', () => {
     a.updateTrack('B', (t) => ({ ...t, clips: [clip('y', 0)] })); // then y added
     a.undo();
     a.undo(); // c is back; two redo steps: its removal, then y
-    a.removeClip('B', 'c', { undoable: false });
+    a.removeClip('c', { undoable: false });
     expect(clipIds(a, 'B')).toEqual([]);
     a.redo(); // the first redo changes something: y comes
     expect(clipIds(a, 'B')).toEqual(['y']);
@@ -192,15 +191,15 @@ describe('Arrangement.removeClip', () => {
     const a = createArrangement({
       tracks: [track('A', [clip('a1', 0)]), track('B', [clip('b1', 0)])],
     });
-    a.moveClip('A', 'a1', 1000 / RATE);
+    a.moveClip('a1', 1000 / RATE);
     a.undo(); // the move is a redo step
     a.beginTransaction();
     a.updateTrack('B', (t) => ({ ...t, name: 'renamed' }));
-    a.removeClip('B', 'b1', { undoable: false });
+    a.removeClip('b1', { undoable: false });
     a.abortTransaction();
     expect(a.canRedo).toBe(true);
 
-    a.removeClip('A', 'a1', { undoable: false });
+    a.removeClip('a1', { undoable: false });
 
     // The redo step held nothing but the moved clip: a redo would do nothing.
     expect(a.canRedo).toBe(false);
@@ -214,12 +213,36 @@ describe('Arrangement.removeClip', () => {
     const listener = vi.fn();
     changesOf(a).onChange(listener);
 
-    a.removeClip('A', 'nope', { undoable: false });
+    a.removeClip('nope', { undoable: false });
 
     expect(listener).not.toHaveBeenCalled();
     a.undo();
     a.undo();
     expect(a.getTracks()[0].name).toBe('A');
+    expect(a.canUndo).toBe(false);
+  });
+});
+
+describe('removeClip finds the clip by its id', () => {
+  it('on the second track, as an undo step', () => {
+    const a = createArrangement({
+      tracks: [track('A', [clip('a1', 0)]), track('B', [clip('b1', 0), clip('b2', 2 * RATE)])],
+    });
+    a.removeClip('b2');
+    expect([clipIds(a, 'A'), clipIds(a, 'B')]).toEqual([['a1'], ['b1']]);
+    a.undo();
+    expect(clipIds(a, 'B')).toEqual(['b1', 'b2']);
+  });
+
+  it('an id only a saved state holds is no undo step: nothing changes', () => {
+    const a = createArrangement({ tracks: [track('A', [clip('a1', 0)])] });
+    a.removeClip('a1');
+    const listener = vi.fn();
+    changesOf(a).onChange(listener);
+    a.removeClip('a1');
+    expect(listener).not.toHaveBeenCalled();
+    a.undo();
+    expect(clipIds(a, 'A')).toEqual(['a1']);
     expect(a.canUndo).toBe(false);
   });
 });
@@ -239,7 +262,7 @@ describe("a clip only an open gesture's saved history holds (#934)", () => {
     a.undo();
     // The gesture's push clears the redo step that holds c4, and keeps it to put back.
     a.setTrackVolume('A', 0.5, { gesture: 'g' });
-    a.removeClip('B', 'c4', { undoable: false });
+    a.removeClip('c4', { undoable: false });
     // Back where the gesture began: a gesture still open would put the redo step back.
     a.setTrackVolume('A', 1, { gesture: 'g' });
     expect(a.canRedo).toBe(false);
@@ -252,10 +275,10 @@ describe("a clip only an open gesture's saved history holds (#934)", () => {
       tracks: [track('A', [clip('a1', 0), clip('a2', 2 * RATE)])],
       undoLimit: 1,
     });
-    a.removeClip('A', 'a2');
+    a.removeClip('a2');
     // The gesture's push drops the one step the limit allows, and keeps it to put back.
     a.setTrackVolume('A', 0.5, { gesture: 'g' });
-    a.removeClip('A', 'a2', { undoable: false });
+    a.removeClip('a2', { undoable: false });
     a.setTrackVolume('A', 1, { gesture: 'g' });
     const seen = [clipIds(a, 'A')];
     while (a.canUndo) {
@@ -270,8 +293,7 @@ describe("a clip only an open gesture's saved history holds (#934)", () => {
     a.addClip('B', clip('c4', 2 * RATE), { undoable: true });
     a.undo();
     a.setTrackVolume('A', 0.5, { gesture: 'g' });
-    a.removeClip('B', 'nope', { undoable: false });
-    a.removeClip('A', 'c4', { undoable: false }); // c4 was on B, not on A
+    a.removeClip('nope', { undoable: false });
     // The gesture is still open: back at its start it is no step, and the redo step returns.
     a.setTrackVolume('A', 1, { gesture: 'g' });
     expect(a.canUndo).toBe(false);
@@ -295,7 +317,7 @@ describe('undoable: false takes a clip moved to another track out of every state
 
   it('removed from the track it was moved to: no undo brings it back on the track it came from', () => {
     const a = moved();
-    a.removeClip('Y', 'c', { undoable: false });
+    a.removeClip('c', { undoable: false });
     expect(everywhere(a)).toEqual([[], []]);
     // The move's step held nothing but the clip: an undo would do nothing.
     expect(a.canUndo).toBe(false);
@@ -306,19 +328,19 @@ describe('undoable: false takes a clip moved to another track out of every state
   it('the move undone, removed from the track it is back on: no redo brings it back on the other', () => {
     const a = moved();
     a.undo();
-    a.removeClip('X', 'c', { undoable: false });
+    a.removeClip('c', { undoable: false });
     expect(everywhere(a)).toEqual([[], []]);
     expect(a.canRedo).toBe(false);
     a.redo();
     expect(everywhere(a)).toEqual([[], []]);
   });
 
-  it('named by a track only a saved state holds it in: it also goes from the track the current state holds it in', () => {
+  it('the update it announces names the track that holds the clip now', () => {
     const a = moved();
     a.undo(); // c on X now; the redo step holds it on Y
     const events: unknown[] = [];
     changesOf(a).onChange((e) => events.push(e));
-    a.removeClip('Y', 'c', { undoable: false });
+    a.removeClip('c', { undoable: false });
     expect(everywhere(a)).toEqual([[], []]);
     expect(events).toEqual([expect.objectContaining({ type: 'update', trackId: 'X' })]);
     expect(a.canRedo).toBe(false);
@@ -330,7 +352,7 @@ describe('undoable: false takes a clip moved to another track out of every state
     a.updateTrack('X', (t) => ({ ...t, clips: [], name: 'renamed' }));
     a.updateTrack('Y', (t) => ({ ...t, clips: [clip('c', 0)] }));
     a.commitTransaction();
-    a.removeClip('Y', 'c', { undoable: false });
+    a.removeClip('c', { undoable: false });
     expect(a.canUndo).toBe(true);
     a.undo();
     expect(a.getTracks().find((t) => t.id === 'X')?.name).toBe('X');

@@ -81,7 +81,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 
   it('is kept by an Undo and a Redo of an earlier edit', () => {
     const { arrangement, ids, startOf } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
+    arrangement.moveClip('a1', SECOND / 2 / SAMPLE_RATE);
     arrangement.addTrack(track('C', []));
 
     arrangement.undo();
@@ -96,7 +96,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 
   it('keeps the redo steps', () => {
     const { arrangement, ids, startOf } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
+    arrangement.moveClip('a1', SECOND / 2 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.addTrack(track('C', []));
     expect(arrangement.canRedo).toBe(true);
@@ -127,7 +127,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 
   it('enters with its mix in the states an Undo returns to', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
+    arrangement.moveClip('a1', SECOND / 2 / SAMPLE_RATE);
     arrangement.addTrack(track('C', [], { volume: 0.5, pan: -0.25 }));
     arrangement.undo();
     expect(arrangement.getMixer().get('C')).toMatchObject({ volume: 0.5, pan: -0.25 });
@@ -135,7 +135,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 
   it('a refused track changes nothing, history included', () => {
     const { arrangement, ids } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
+    arrangement.moveClip('a1', SECOND / 2 / SAMPLE_RATE);
     expect(() => arrangement.addTrack(track('B', []))).toThrow(/B/);
     expect(ids()).toEqual(['A', 'B']);
     arrangement.undo();
@@ -173,7 +173,7 @@ describe('addTrack: no undo step by default (#994)', () => {
   describe('D4: an id an older state uses', () => {
     it('the new track takes it; the removal that is now empty goes', () => {
       const { arrangement, ids, startOf } = setup();
-      arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE); // step 1
+      arrangement.moveClip('a1', SECOND / 2 / SAMPLE_RATE); // step 1
       arrangement.removeTrack('B'); // step 2: B goes
       arrangement.addTrack(track('B', [clip('n1', 0)])); // a new B
 
@@ -198,7 +198,7 @@ describe('addTrack: no undo step by default (#994)', () => {
     it('an abort keeps it; the transaction is not marked changed by it', () => {
       const { arrangement, ids, startOf } = setup();
       arrangement.beginTransaction();
-      arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
+      arrangement.moveClip('a1', SECOND / 2 / SAMPLE_RATE);
       arrangement.addTrack(track('C', []));
       arrangement.abortTransaction();
       expect(startOf('A', 'a1')).toBe(0);
@@ -226,7 +226,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 describe('addClip (#994)', () => {
   it('adds at the end of the track, with no step, kept by Undo and Redo', () => {
     const { arrangement, clipIds, startOf } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
+    arrangement.moveClip('a1', SECOND / 2 / SAMPLE_RATE);
     arrangement.addClip('B', clip('b2', 2 * SECOND));
     expect(clipIds('B')).toEqual(['b1', 'b2']);
 
@@ -273,7 +273,7 @@ describe('addClip (#994)', () => {
 
   it('D5: is left out of an older state where it would overlap', () => {
     const { arrangement, clipIds, startOf } = setup();
-    arrangement.moveClip('A', 'a2', SECOND / SAMPLE_RATE); // a2: 2 s → 3 s; the gap at 2 s is free now
+    arrangement.moveClip('a2', SECOND / SAMPLE_RATE); // a2: 2 s → 3 s; the gap at 2 s is free now
     arrangement.addClip('A', clip('c', 2 * SECOND));
     expect(clipIds('A')).toEqual(['a1', 'a2', 'c']);
 
@@ -297,7 +297,7 @@ describe('addClip (#994)', () => {
 
   it('D4: a clip id an older state uses in the track is the new clip’s', () => {
     const { arrangement, clipIds, startOf } = setup();
-    arrangement.removeClip('B', 'b1'); // a step
+    arrangement.removeClip('b1'); // a step
     arrangement.addClip('B', clip('b1', 4 * SECOND));
     expect(arrangement.canUndo).toBe(false);
     expect(startOf('B', 'b1')).toBe(4 * SECOND);
@@ -368,7 +368,7 @@ describe('the purges of D4 reach a transaction and a gesture (review of #995)', 
   it('addClip inside a transaction whose base holds the clip id: an abort keeps the new clip', () => {
     const { arrangement } = setup();
     arrangement.beginTransaction();
-    arrangement.removeClip('A', 'a1');
+    arrangement.removeClip('a1');
     arrangement.addClip('A', clip('a1', 5 * SECOND));
     arrangement.abortTransaction();
     expect(starts(arrangement, 'A')).toEqual(['a2@2', 'a1@5']);
@@ -388,7 +388,7 @@ describe('the purges of D4 reach a transaction and a gesture (review of #995)', 
 
   it('addClip during a gesture that then returns: no Undo brings the old clip back', () => {
     const { arrangement } = setup();
-    arrangement.removeClip('A', 'a1');
+    arrangement.removeClip('a1');
     arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
     arrangement.addClip('A', clip('a1', 5 * SECOND));
     arrangement.setTrackVolume('A', 1, { gesture: 'g' });
@@ -427,7 +427,7 @@ describe('the seeds of the history writes (review of #995, round 2)', () => {
     const { arrangement } = setup();
     arrangement.setTrackMute('B', true); // a step that shares B with the current state
     arrangement.addClip('B', clip('c2', 0 * SECOND + 2 * SECOND));
-    arrangement.removeClip('B', 'c2'); // a step
+    arrangement.removeClip('c2'); // a step
     arrangement.addClip('B', clip('c2', 4 * SECOND)); // D4: the older c2 goes first
     const b = arrangement.getTracks().find((t) => t.id === 'B');
     arrangement.undo(); // the mute: B is the current track object
@@ -436,7 +436,7 @@ describe('the seeds of the history writes (review of #995, round 2)', () => {
 
   it('addTrack: a saved state that shared the current Map shares the new one', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE); // a step that shares the Map
+    arrangement.moveClip('a1', SECOND / 2 / SAMPLE_RATE); // a step that shares the Map
     arrangement.addTrack(track('C', []));
     const mixer = arrangement.getMixer();
     arrangement.undo();
