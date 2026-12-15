@@ -243,6 +243,10 @@ const pointerDown = (el: Any, clientY = 10): PointerEvent => {
 };
 
 /** The declarations of every rule of the element's styles whose selector is exactly `selector`. */
+/** The muted text's declaration value, as `themeVar` writes it. */
+const MUTED =
+  'var(--daw-controls-text-muted, color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 70%, var(--daw-controls-background, #1a1a2e)))';
+
 function declarations(el: Any, selector: string): string[] {
   const text = (el.constructor as Any).elementStyles
     .map((s: CSSStyleSheet | { cssText: string }) => (s as { cssText: string }).cssText)
@@ -424,10 +428,10 @@ describe('<daw-move-track-button> direction', () => {
     const editor = await reorderEditor();
     const el = await linkedTo('for', 'daw-move-track-button', editor, 'b');
     expect(declarations(el, 'button')).toEqual([
-      'background: rgba(255, 255, 255, 0.06)',
-      'border: 1px solid rgba(255, 255, 255, 0.1)',
+      'background: var(--daw-controls-button-background, rgba(255, 255, 255, 0.06))',
+      'border: 1px solid var(--daw-controls-button-border, rgba(255, 255, 255, 0.1))',
       'border-radius: 3px',
-      'color: var(--daw-controls-text, #c49a6c)',
+      'color: var(--daw-controls-text, #e0d4c8)',
       'cursor: pointer',
       'font-size: 10px',
       'font-weight: 600',
@@ -436,14 +440,14 @@ describe('<daw-move-track-button> direction', () => {
     ]);
     // The hover does not reach an unavailable button (aria-disabled, #726).
     expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual([
-      'background: rgba(255, 255, 255, 0.12)',
+      'background: var(--daw-controls-button-hover-background, rgba(255, 255, 255, 0.12))',
     ]);
     // Dimmed through the colours, not an opacity, which would fade the focus
     // ring of the unavailable button (it keeps focus, #1108).
     expect(declarations(el, "button[aria-disabled='true']")).toEqual([
-      'color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent)',
-      'background: rgba(255, 255, 255, 0.018)',
-      'border-color: rgba(255, 255, 255, 0.03)',
+      'color: color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 30%, transparent)',
+      'background: color-mix( in srgb, var(--daw-controls-button-background, rgba(255, 255, 255, 0.06)) 30%, transparent )',
+      'border-color: color-mix( in srgb, var(--daw-controls-button-border, rgba(255, 255, 255, 0.1)) 30%, transparent )',
       'cursor: default',
     ]);
   });
@@ -667,23 +671,23 @@ describe('<daw-track-grip> keeps the editor it began the drag with', () => {
     expect(declarations(el, 'button')).toEqual([
       'background: none',
       'border: none',
-      'color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 40%, transparent)',
+      `color: ${MUTED}`,
       'cursor: grab',
       'padding: 0 2px',
       'font-size: 12px',
       'line-height: 1',
       'touch-action: none',
     ]);
-    // The .grip look's opacities, as colours: an opacity would fade the focus
-    // ring with the glyph (#1108). Full strength on hover and on focus.
+    // At rest the muted text (4.5:1, #493), not an opacity, which would fade
+    // the focus ring (#1108); the text under the pointer and on keyboard focus.
     expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual([
-      'color: var(--daw-controls-text, #c49a6c)',
+      'color: var(--daw-controls-text, #e0d4c8)',
     ]);
     expect(declarations(el, "button:focus-visible:not([aria-disabled='true'])")).toEqual([
-      'color: var(--daw-controls-text, #c49a6c)',
+      'color: var(--daw-controls-text, #e0d4c8)',
     ]);
     expect(declarations(el, "button[aria-disabled='true']")).toEqual([
-      'color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent)',
+      'color: color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 30%, transparent)',
       'cursor: default',
     ]);
   });

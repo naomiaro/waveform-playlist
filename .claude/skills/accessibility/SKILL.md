@@ -150,6 +150,30 @@ The table has one row per line below. A line that does not apply says why.
   "focused slider thumbs"). A computed style read of a
   `::-webkit-slider-thumb` does not follow `:focus`, so a ring is measured
   on a screenshot too.
+- **A pressed toggle (Mute, Solo) is a fill in forced colours too**, or it
+  looks like an unpressed one: opt it out and give it
+  `FORCED_SYSTEM_COLORS.pressedFill` / `pressedText`, also in its `:hover`
+  state. The opt-out keeps the browser's own focus ring in its normal colour,
+  drawn on the button's edge over the fill, so the forced block also sets
+  `outline: 2px solid` `focusRing` with an `outline-offset` (1 px): the ring
+  is the fill's colour, and only the gap of page colour between them tells
+  them apart. An outside ring reaches offset + width past the button, so two
+  buttons closer than that (React's touching Mute and Solo) get a ring over
+  the neighbour's edge. Without `forced-color-adjust: none` Chromium keeps
+  the computed system colours (a style read looks right) but paints its
+  forced-colours backplate (`Canvas`) behind the text, so a `HighlightText`
+  word vanishes on its own colour (white on white, black on black). Test the
+  word on a screenshot of its own box: the share of glyph pixels and of fill
+  pixels in it (`e2e/track-button-pressed-contrast.spec.ts`, `wordPixels`);
+  a box that is all backplate has no fill.
+- **A quieter text is a solid colour, never an `opacity`.** An opacity mixes
+  with whatever colour the text inherits, so a control placed on a page takes
+  the page's text colour and its ratio with it. A muted colour computed from
+  the theme (`color-mix(in srgb, text 70%, background)`) keeps 4.5:1 only
+  while the text has enough to spare: on a light ground a text under about
+  11:1 can give a mix under 4.5:1, so the docs tell such a page to check the
+  muted property and set it. Compute the ratio of the mix for the palettes
+  you document, light and dark.
 - **chrome-devtools MCP**: the accessibility tree (`take_snapshot`) and
   `lighthouse_audit` (skill `browser-probes`).
 - **Measuring a rendered control** (contrast, ring, size):

@@ -1,5 +1,5 @@
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 
 /**
  * A colour at `share` per cent: how an unavailable button dims its text, fill
@@ -119,9 +119,27 @@ export const Button = styled.button.attrs({
     }
   }}
 
-  /* Forced colours replace the dimmed colours: GrayText, as a disabled
-     native control is drawn. */
+  /* Forced colours would paint a pressed toggle (Mute, Solo) in the same
+     button colours as an unpressed one: it takes core's pressed colours
+     instead, also under the pointer (#493). */
   @media ${FORCED_COLORS_QUERY} {
+    &[aria-pressed='true'],
+    &[aria-pressed='true']:hover:not([aria-disabled='true']) {
+      forced-color-adjust: none;
+      color: ${FORCED_SYSTEM_COLORS.pressedText};
+      background-color: ${FORCED_SYSTEM_COLORS.pressedFill};
+      border-color: ${FORCED_SYSTEM_COLORS.pressedFill};
+    }
+    /* The opt-out keeps the browser's focus ring in its normal colour, on the
+       button's edge over the fill: ring a keyboard focus outside it. */
+    &[aria-pressed='true']:focus-visible {
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
+      outline-offset: 1px;
+    }
+
+    /* Forced colours replace the dimmed colours: GrayText, as a disabled
+       native control is drawn. A pressed one, which opts out of the forcing,
+       is a GrayText fill under the Canvas colour. */
     &:disabled,
     &[aria-disabled='true'] {
       color: GrayText;
@@ -130,6 +148,16 @@ export const Button = styled.button.attrs({
 
     :where(&:disabled, &[aria-disabled='true']) > * {
       color: GrayText;
+    }
+
+    &[aria-pressed='true'][aria-disabled='true'] {
+      color: Canvas;
+      background-color: GrayText;
+      border-color: GrayText;
+    }
+
+    :where(&[aria-pressed='true'][aria-disabled='true']) > * {
+      color: Canvas;
     }
   }
 `;

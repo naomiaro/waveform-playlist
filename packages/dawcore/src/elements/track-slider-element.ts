@@ -20,6 +20,7 @@ import type { MixerGesture } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
 import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
+import { themeVar } from '../styles/theme';
 
 type Formatter = (value: number) => string;
 
@@ -68,7 +69,8 @@ export abstract class TrackSliderElement extends TrackControlElement {
       flex: 0 1 auto;
       min-width: 50px;
       max-width: 96px;
-      opacity: 0.6;
+      /* A solid colour, not an opacity over whatever the page's text is (#493). */
+      color: ${themeVar('--daw-controls-text-muted')};
     }
     [part='label'] {
       overflow: hidden;
@@ -106,7 +108,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
     }
     input[type='range']::-webkit-slider-runnable-track {
       height: 3px;
-      background: rgba(255, 255, 255, 0.12);
+      background: ${themeVar('--daw-controls-slider-track')};
       border-radius: 2px;
     }
     input[type='range']::-webkit-slider-thumb {
@@ -114,13 +116,13 @@ export abstract class TrackSliderElement extends TrackControlElement {
       width: 12px;
       height: 12px;
       border-radius: 50%;
-      background: var(--daw-controls-text, #c49a6c);
+      background: ${themeVar('--daw-controls-slider-thumb')};
       margin-top: -4.5px;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
     }
     input[type='range']::-moz-range-track {
       height: 3px;
-      background: rgba(255, 255, 255, 0.12);
+      background: ${themeVar('--daw-controls-slider-track')};
       border-radius: 2px;
       border: none;
     }
@@ -128,7 +130,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
       width: 12px;
       height: 12px;
       border-radius: 50%;
-      background: var(--daw-controls-text, #c49a6c);
+      background: ${themeVar('--daw-controls-slider-thumb')};
       border: none;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
     }

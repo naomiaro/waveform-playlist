@@ -44,10 +44,16 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   `CanvasText` against `GrayText` is under 3:1).
  * - `focusRing`: the outline of a focused element that opts out of forced
  *   colours or draws its own ring: React's annotation list rows (#723),
- *   `<daw-annotation-list>`'s cells, and the range inputs and select
- *   (React's `BaseSlider` and `BaseSelect`, dawcore's volume and pan
- *   sliders), whose `forced-color-adjust: none` keeps the browser's ring out
- *   of the system colours.
+ *   `<daw-annotation-list>`'s cells, the range inputs and select (React's
+ *   `BaseSlider` and `BaseSelect`, dawcore's volume and pan sliders), and a
+ *   pressed toggle button with a keyboard focus, drawn 1 px outside its
+ *   `pressedFill`. Each opts out (`forced-color-adjust: none`), which keeps
+ *   the browser's own ring in its normal colour.
+ * - `pressedFill`, `pressedText`: a pressed toggle button (the track
+ *   controls' Mute and Solo, `aria-pressed="true"`), whose fill the browser
+ *   would force to the button colour of an unpressed one. The button opts
+ *   out (`forced-color-adjust: none`): its fill and border take
+ *   `pressedFill`, its word `pressedText` (#493).
  */
 export const FORCED_SYSTEM_COLORS = Object.freeze({
   waveform: 'CanvasText',
@@ -61,4 +67,6 @@ export const FORCED_SYSTEM_COLORS = Object.freeze({
   sliderTrack: 'GrayText',
   sliderThumb: 'CanvasText',
   focusRing: 'Highlight',
+  pressedFill: 'Highlight',
+  pressedText: 'HighlightText',
 } as const);

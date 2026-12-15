@@ -18,6 +18,7 @@ import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
 import { FORCED_COLORS_QUERY, readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
+import { themeVar } from '../styles/theme';
 
 /**
  * The host rules every action button shares; a subclass whose inner button
@@ -36,7 +37,7 @@ export const TRACK_ACTION_HOST_STYLES = css`
      takes the button's full colour, so content in currentColor is not dimmed
      twice. */
   button[aria-disabled='true'] ::slotted(*) {
-    color: var(--daw-controls-text, #c49a6c);
+    color: ${themeVar('--daw-controls-text')};
     opacity: 0.3;
   }
   /* Forced colours replace the dimmed colours of an unavailable button:
@@ -82,7 +83,8 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       button {
         background: none;
         border: none;
-        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 40%, transparent);
+        /* At rest the muted text (4.5:1 on the strip), the text under the pointer. */
+        color: ${themeVar('--daw-controls-text-muted')};
         cursor: pointer;
         padding: 0 2px;
         font-size: 14px;
@@ -90,19 +92,10 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       }
       button:hover:not([aria-disabled='true']),
       button:focus-visible:not([aria-disabled='true']) {
-        color: var(--daw-controls-text, #c49a6c);
-      }
-      /* Slotted content fades with the glyph, by its own opacity. */
-      button ::slotted(*) {
-        color: var(--daw-controls-text, #c49a6c);
-        opacity: 0.4;
-      }
-      button:hover:not([aria-disabled='true']) ::slotted(*),
-      button:focus-visible:not([aria-disabled='true']) ::slotted(*) {
-        opacity: 1;
+        color: ${themeVar('--daw-controls-text')};
       }
       button[aria-disabled='true'] {
-        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent);
+        color: color-mix(in srgb, ${themeVar('--daw-controls-text')} 30%, transparent);
         cursor: default;
       }
     `,

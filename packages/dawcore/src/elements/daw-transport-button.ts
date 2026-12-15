@@ -9,6 +9,7 @@ import {
   warnUnsupportedOnce,
 } from '../utils/transport-capability';
 import { setCustomState } from '../interactions/element-links';
+import { themeVar } from '../styles/theme';
 
 /**
  * Base class for transport button elements.
@@ -117,8 +118,8 @@ export class DawTransportButton extends LitElement {
   static styles: import('lit').CSSResultGroup = css`
     button {
       cursor: pointer;
-      background: var(--daw-controls-background, #1a1a2e);
-      color: var(--daw-controls-text, #e0d4c8);
+      background: ${themeVar('--daw-controls-background')};
+      color: ${themeVar('--daw-controls-text')};
       border: 1px solid currentColor;
       padding: 4px 8px;
       font: inherit;
@@ -130,7 +131,7 @@ export class DawTransportButton extends LitElement {
        opacity, which would fade the focus ring of an unavailable button. */
     button:disabled,
     button[aria-disabled='true'] {
-      color: color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 40%, transparent);
+      color: color-mix(in srgb, ${themeVar('--daw-controls-text')} 40%, transparent);
       cursor: default;
     }
     /* The page's content slotted into an unavailable button is dimmed by an
@@ -139,7 +140,7 @@ export class DawTransportButton extends LitElement {
        dimmed twice. */
     button:disabled ::slotted(*),
     button[aria-disabled='true'] ::slotted(*) {
-      color: var(--daw-controls-text, #e0d4c8);
+      color: ${themeVar('--daw-controls-text')};
       opacity: 0.4;
     }
     /* Forced colours replace the dimmed colour: GrayText, as a disabled

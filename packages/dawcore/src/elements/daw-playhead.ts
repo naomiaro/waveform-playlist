@@ -5,6 +5,7 @@ import {
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
 import { customElement } from 'lit/decorators.js';
+import { themeVar } from '../styles/theme';
 
 @customElement('daw-playhead')
 export class DawPlayheadElement extends LitElement {
@@ -25,7 +26,7 @@ export class DawPlayheadElement extends LitElement {
       bottom: 0;
       /* Core's default, which React's playhead draws too (#1164). */
       width: ${unsafeCSS(DEFAULT_PLAYHEAD_WIDTH)}px;
-      background: var(--daw-playhead-color, #d08070);
+      background: ${themeVar('--daw-playhead-color')};
       will-change: transform;
     }
     /* Forced colours force a background to the page colour, which hid the

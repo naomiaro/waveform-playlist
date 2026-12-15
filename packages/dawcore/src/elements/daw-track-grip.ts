@@ -3,6 +3,7 @@ import { customElement } from 'lit/decorators.js';
 import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-action-button-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import type { TrackControlHost } from '../interactions/track-control-host';
+import { themeVar } from '../styles/theme';
 
 /**
  * A track's reorder grip, usable anywhere on the page: `for` names a
@@ -34,7 +35,7 @@ export class DawTrackGripElement extends TrackActionButtonElement {
       button {
         background: none;
         border: none;
-        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 40%, transparent);
+        color: ${themeVar('--daw-controls-text-muted')};
         cursor: grab;
         padding: 0 2px;
         font-size: 12px;
@@ -43,19 +44,10 @@ export class DawTrackGripElement extends TrackActionButtonElement {
       }
       button:hover:not([aria-disabled='true']),
       button:focus-visible:not([aria-disabled='true']) {
-        color: var(--daw-controls-text, #c49a6c);
-      }
-      /* Slotted content fades with the glyph, by its own opacity. */
-      button ::slotted(*) {
-        color: var(--daw-controls-text, #c49a6c);
-        opacity: 0.4;
-      }
-      button:hover:not([aria-disabled='true']) ::slotted(*),
-      button:focus-visible:not([aria-disabled='true']) ::slotted(*) {
-        opacity: 1;
+        color: ${themeVar('--daw-controls-text')};
       }
       button[aria-disabled='true'] {
-        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent);
+        color: color-mix(in srgb, ${themeVar('--daw-controls-text')} 30%, transparent);
         cursor: default;
       }
     `,

@@ -4,6 +4,7 @@ import { customElement, property } from 'lit/decorators.js';
 import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-action-button-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
+import { themeVar } from '../styles/theme';
 
 /**
  * A track's move-up or move-down button, usable anywhere on the page: `for`
@@ -29,10 +30,10 @@ export class DawMoveTrackButtonElement extends TrackActionButtonElement {
     TRACK_ACTION_HOST_STYLES,
     css`
       button {
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: ${themeVar('--daw-controls-button-background')};
+        border: 1px solid ${themeVar('--daw-controls-button-border')};
         border-radius: 3px;
-        color: var(--daw-controls-text, #c49a6c);
+        color: ${themeVar('--daw-controls-text')};
         cursor: pointer;
         font-size: 10px;
         font-weight: 600;
@@ -40,14 +41,22 @@ export class DawMoveTrackButtonElement extends TrackActionButtonElement {
         text-align: center;
       }
       button:hover:not([aria-disabled='true']) {
-        background: rgba(255, 255, 255, 0.12);
+        background: ${themeVar('--daw-controls-button-hover-background')};
       }
       /* Dimmed through the colours, not the opacity, which would fade the
          focus ring of an unavailable button (it keeps focus). */
       button[aria-disabled='true'] {
-        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent);
-        background: rgba(255, 255, 255, 0.018);
-        border-color: rgba(255, 255, 255, 0.03);
+        color: color-mix(in srgb, ${themeVar('--daw-controls-text')} 30%, transparent);
+        background: color-mix(
+          in srgb,
+          ${themeVar('--daw-controls-button-background')} 30%,
+          transparent
+        );
+        border-color: color-mix(
+          in srgb,
+          ${themeVar('--daw-controls-button-border')} 30%,
+          transparent
+        );
         cursor: default;
       }
     `,

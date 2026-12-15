@@ -77,16 +77,18 @@ describe('focus rings of the dawcore controls', () => {
     ).toBe(true);
   });
 
-  // The remove button and the grip fade at rest and show at full strength on
-  // hover and focus; their slotted content follows, as it did with the
-  // button's opacity.
-  it.each(['daw-remove-track-button', 'daw-track-grip'])(
-    '%s: slotted content fades at rest and shows in full on hover and focus',
+  // A pressed Mute or Solo opts out of forced colours (#493); unavailable,
+  // it is a GrayText fill under the Canvas colour, as in the React editor.
+  it.each(['daw-mute-button', 'daw-solo-button'])(
+    '%s: pressed and unavailable in forced colours is a GrayText fill',
     (tag) => {
-      const text = styleText(tag).replace(/\s+/g, ' ');
-      expect(text).toMatch(/button ::slotted\(\*\) \{[^}]*opacity: 0\.4/);
-      expect(text).toMatch(
-        /button:hover:not\(\[aria-disabled='true'\]\) ::slotted\(\*\), button:focus-visible:not\(\[aria-disabled='true'\]\) ::slotted\(\*\) \{[^}]*opacity: 1/
+      const forced = styleText(tag)
+        .split('@media (forced-colors: active)')
+        .slice(1)
+        .join('\n')
+        .replace(/\s+/g, ' ');
+      expect(forced).toMatch(
+        /button\[aria-pressed='true'\]\[aria-disabled='true'\] \{ background: GrayText; border-color: GrayText; color: Canvas; \}/
       );
     }
   );
