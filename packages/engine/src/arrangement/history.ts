@@ -185,20 +185,30 @@ export function purgeTrack(
   return purgeStates(history, current, stateWithoutTrack(trackId), base);
 }
 
-/** A track's clip out of every state: what `removeClip(…, { undoable: false })` does. */
+/**
+ * A clip out of every track of every state, by its id: what
+ * `removeClip(…, { undoable: false })` does. A clip id is unique in a state,
+ * and a state that holds the id on another track holds the same clip, moved
+ * (#1233: stripping one track left the clip in the states saved before or
+ * after a move, and an undo or redo brought it back).
+ */
 export function purgeClip(
   history: History,
   current: SavedState,
-  trackId: string,
   clipId: string,
   base: SavedState | null = null
 ): { history: History; current: SavedState; base: SavedState | null } {
-  return purgeStates(
-    history,
-    current,
-    stateWithoutClip(history, current, trackId, (c) => c.id === clipId, base),
-    base
+  const isGone = (c: { id: string }) => c.id === clipId;
+  const states = [...history.undo, ...history.redo, current, ...(base ? [base] : [])];
+  const trackIds = new Set(
+    states.flatMap((state) => state.tracks.filter((t) => t.clips.some(isGone)).map((t) => t.id))
   );
+  let result = { history, current, base };
+  for (const trackId of trackIds) {
+    const strip = stateWithoutClip(result.history, result.current, trackId, isGone, result.base);
+    result = purgeStates(result.history, result.current, strip, result.base);
+  }
+  return result;
 }
 
 /**

@@ -578,7 +578,7 @@ export class ArrangementImpl implements Arrangement {
     else if (this._heldStates().some((tracks) => tracks.some((t) => t.id === track.id))) {
       this._purgeSavedTrack(track.id);
     }
-    if (!undoable) this._purgeSavedClipIdsElsewhere(track.id, track.clips);
+    if (!undoable) this._purgeSavedClipIds(track.clips);
     const enriched = this._ingest(track);
     const before = this._tracks.slice(0, index).map((t) => t.id);
     const was = this._currentState();
@@ -619,12 +619,8 @@ export class ArrangementImpl implements Arrangement {
       this.updateTrack(trackId, next);
       return;
     }
-    this._purgeSavedClipIdsElsewhere(trackId, [clip]);
-    // D4: an older clip of this id in the track goes from every saved state first.
-    const heldBefore = this._heldStates().some((tracks) =>
-      tracks.some((t) => t.id === trackId && t.clips.some((c) => c.id === clip.id))
-    );
-    if (heldBefore) this._purgeSavedClip(trackId, clip.id);
+    // D4: an older clip of this id, on any track, goes from every saved state first.
+    this._purgeSavedClipIds([clip]);
     // The purge may have given the current track an equal, older object.
     const now = this._tracks.find((t) => t.id === trackId) ?? current;
     const enriched = this._ingest({ ...now, clips: [...now.clips, clip] }, new Set(now.clips));
@@ -1177,58 +1173,61 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /**
-   * D4 across tracks (#1034): a clip id that an add which is not an undo
-   * step brings goes from every other track in every saved state first, so
-   * that no undo or redo puts one clip id on two tracks.
+   * D4 (#994, across tracks #1034): a clip id that an add which is not an
+   * undo step brings goes from every track in every saved state first, so
+   * that no undo or redo brings an older clip of that id back or puts one
+   * clip id on two tracks. Nothing is announced: the add that follows is.
    */
-  private _purgeSavedClipIdsElsewhere(trackId: string, clips: readonly { id: string }[]): void {
-    const ids = new Set(clips.map((clip) => clip.id));
-    const held = new Map<string, Set<string>>();
-    for (const tracks of this._heldStates()) {
-      for (const t of tracks) {
-        if (t.id === trackId) continue;
-        for (const c of t.clips) {
-          if (ids.has(c.id)) held.set(t.id, (held.get(t.id) ?? new Set()).add(c.id));
-        }
+  private _purgeSavedClipIds(clips: readonly { id: string }[]): void {
+    const held = this._heldStates();
+    for (const { id } of clips) {
+      if (!held.some((tracks) => tracks.some((t) => t.clips.some((c) => c.id === id)))) continue;
+      const base = this._transaction?.state ?? null;
+      const purged = purgeClip(this._history, this._currentState(), id, base);
+      this._history = purged.history;
+      if (this._transaction && purged.base) {
+        this._transaction = { ...this._transaction, state: purged.base };
       }
+      this._tracks = purged.current.tracks;
+      this._dropGesture();
     }
-    held.forEach((clipIds, otherId) => clipIds.forEach((id) => this._purgeSavedClip(otherId, id)));
   }
 
-  /** D4 of #994 for a clip: a clip of this id out of the track in every saved state. */
-  private _purgeSavedClip(trackId: string, clipId: string): void {
-    const base = this._transaction?.state ?? null;
-    const purged = purgeClip(this._history, this._currentState(), trackId, clipId, base);
-    this._history = purged.history;
-    if (this._transaction && purged.base) {
-      this._transaction = { ...this._transaction, state: purged.base };
-    }
-    this._tracks = purged.current.tracks;
-    this._dropGesture();
-  }
-
-  /** `removeClip` with `undoable: false`: out of the current tracks and out of every stored state. */
+  /**
+   * `removeClip` with `undoable: false`: out of the current tracks and out of
+   * every stored state, on every track that holds its id there (#1233: a clip
+   * moved to another track is the same clip). A track that holds the id in no
+   * state changes nothing.
+   */
   private _removeClipEverywhere(trackId: string, clipId: string): void {
-    const previous = this._tracks.find((t) => t.id === trackId);
+    const holdsClip = (t: ArrangementTrack) => t.clips.some((c) => c.id === clipId);
+    const named = this._heldStates().some((tracks) =>
+      tracks.some((t) => t.id === trackId && holdsClip(t))
+    );
+    if (!named) return;
+    // The track that holds it now, which may be another one than the named track.
+    const previous = this._tracks.find(holdsClip);
     const base = this._transaction?.state ?? null;
-    const purged = purgeClip(this._history, this._currentState(), trackId, clipId, base);
+    const purged = purgeClip(this._history, this._currentState(), clipId, base);
     const historyChanged = purged.history !== this._history;
     const baseChanged = purged.base !== base;
     // The history an open gesture would put back (a redo step its push cleared).
     const gestureHeld =
       this._gesture !== null &&
       [...this._gesture.before.undo, ...this._gesture.before.redo].some((state) =>
-        state.tracks.some((t) => t.id === trackId && t.clips.some((c) => c.id === clipId))
+        state.tracks.some(holdsClip)
       );
     this._history = purged.history;
     if (this._transaction && purged.base) {
       this._transaction = { ...this._transaction, state: purged.base };
     }
-    if (purged.current.tracks !== this._tracks && previous) {
+    // Also when the current state did not hold the clip: the purge may have
+    // given a current track an equal, older object, which the steps compare by.
+    this._tracks = purged.current.tracks;
+    if (previous) {
       this._gesture = null;
-      this._tracks = purged.current.tracks;
       this._tracksVersion++;
-      this._emit({ type: 'update', trackId, previous });
+      this._emit({ type: 'update', trackId: previous.id, previous });
     } else if (historyChanged) {
       this._gesture = null;
       this._emit({ type: 'history' });

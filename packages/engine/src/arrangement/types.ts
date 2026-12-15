@@ -235,7 +235,9 @@ export interface Arrangement {
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
   /**
    * Remove a clip from a track: an undo step. With `undoable: false` there is
-   * no step, and the clip is also taken out of every undo and redo state.
+   * no step, and the clip is also taken out of every undo and redo state, on
+   * whichever track a state holds it (a clip moved to another track); nothing
+   * changes when the named track holds it in no state.
    */
   removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void;
   /**

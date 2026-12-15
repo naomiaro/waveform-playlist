@@ -280,3 +280,60 @@ describe("a clip only an open gesture's saved history holds (#934)", () => {
     expect(clipIds(a, 'B')).toEqual(['b1', 'c4']);
   });
 });
+
+describe('undoable: false takes a clip moved to another track out of every state (#1233)', () => {
+  /** Tracks X (with c) and Y, then c moved from X to Y as one undo step. */
+  const moved = () => {
+    const a = createArrangement({ tracks: [track('X', [clip('c', 0)]), track('Y', [])] });
+    a.beginTransaction();
+    a.updateTrack('X', (t) => ({ ...t, clips: [] }));
+    a.updateTrack('Y', (t) => ({ ...t, clips: [clip('c', 0)] }));
+    a.commitTransaction();
+    return a;
+  };
+  const everywhere = (a: Arrangement) => [clipIds(a, 'X'), clipIds(a, 'Y')];
+
+  it('removed from the track it was moved to: no undo brings it back on the track it came from', () => {
+    const a = moved();
+    a.removeClip('Y', 'c', { undoable: false });
+    expect(everywhere(a)).toEqual([[], []]);
+    // The move's step held nothing but the clip: an undo would do nothing.
+    expect(a.canUndo).toBe(false);
+    a.undo();
+    expect(everywhere(a)).toEqual([[], []]);
+  });
+
+  it('the move undone, removed from the track it is back on: no redo brings it back on the other', () => {
+    const a = moved();
+    a.undo();
+    a.removeClip('X', 'c', { undoable: false });
+    expect(everywhere(a)).toEqual([[], []]);
+    expect(a.canRedo).toBe(false);
+    a.redo();
+    expect(everywhere(a)).toEqual([[], []]);
+  });
+
+  it('named by a track only a saved state holds it in: it also goes from the track the current state holds it in', () => {
+    const a = moved();
+    a.undo(); // c on X now; the redo step holds it on Y
+    const events: unknown[] = [];
+    changesOf(a).onChange((e) => events.push(e));
+    a.removeClip('Y', 'c', { undoable: false });
+    expect(everywhere(a)).toEqual([[], []]);
+    expect(events).toEqual([expect.objectContaining({ type: 'update', trackId: 'X' })]);
+    expect(a.canRedo).toBe(false);
+  });
+
+  it('a step that changed something else besides the move stays, without the clip', () => {
+    const a = createArrangement({ tracks: [track('X', [clip('c', 0)]), track('Y', [])] });
+    a.beginTransaction();
+    a.updateTrack('X', (t) => ({ ...t, clips: [], name: 'renamed' }));
+    a.updateTrack('Y', (t) => ({ ...t, clips: [clip('c', 0)] }));
+    a.commitTransaction();
+    a.removeClip('Y', 'c', { undoable: false });
+    expect(a.canUndo).toBe(true);
+    a.undo();
+    expect(a.getTracks().find((t) => t.id === 'X')?.name).toBe('X');
+    expect(everywhere(a)).toEqual([[], []]);
+  });
+});

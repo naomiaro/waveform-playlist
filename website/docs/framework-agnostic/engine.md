@@ -490,7 +490,7 @@ arrangement.updateTrack(trackId, (track) => ({ ...track, name: 'Bass' }));
 
 `removeTrack(trackId, { undoable: false })` is for a track that should never have been there, such as a dropped file that could not be decoded. The track is taken out of the current tracks and out of every undo and redo state, and an undo step that no longer changes anything is dropped. Its mixer values go with it.
 
-`removeClip(trackId, clipId, { undoable: false })` does the same for one clip, in every state that holds its track. A track that, without the clip, is the track as an earlier state holds it becomes that object, so the step that only added the clip is dropped too and no undo or redo is left that changes nothing. `<daw-editor>` uses it for a `<daw-clip>` the page removes: what the page removes is gone for good. Without the option, `removeClip` is an undo step; nothing happens when the current tracks do not hold the clip.
+`removeClip(trackId, clipId, { undoable: false })` does the same for one clip: it is taken out of every state, on whichever track the state holds it, so a clip moved to another track does not come back through an undo or a redo on the track it came from or went to. Nothing happens when the named track holds the clip in no state. A track that, without the clip, is the track as an earlier state holds it becomes that object, so the step that only added the clip is dropped too and no undo or redo is left that changes nothing. `<daw-editor>` uses it for a `<daw-clip>` the page removes: what the page removes is gone for good. Without the option, `removeClip` is an undo step; nothing happens when the current tracks do not hold the clip.
 
 The arrangement's `moveClip()` and `trimClip()` have no `skipAdapter` argument; that one is the engine's.
 
