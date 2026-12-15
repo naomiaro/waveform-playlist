@@ -15,7 +15,8 @@
  * editors (dawcore, run: both fills sampled white). A pressed button now
  * takes core's `FORCED_SYSTEM_COLORS.pressedFill` / `pressedText`
  * (`Highlight` / `HighlightText`); the test checks the pressed fill against
- * an unpressed button's and the word on it.
+ * an unpressed button's, the word's colour on it, and the word's pixels
+ * (the opt-out is what keeps Chromium's text backplate off the word).
  *
  * A pressed button that opts out of forced colours also keeps the browser's
  * focus ring in its normal colour, drawn on the button's edge, over the fill
@@ -38,6 +39,10 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const TEXT_MIN_RATIO = 4.5;
 /** A pressed fill against its ground, and against an unpressed button in forced colours. */
 const FILL_MIN_RATIO = 3;
+/** Under this ratio a pixel counts as the fill's colour. */
+const SAME_COLOUR_RATIO = 1.2;
+/** The least share of a word's box that is glyph, and that is fill. */
+const MIN_SHARE = 0.1;
 /** Longer than the React buttons' 0.15 s colour transition. */
 const SETTLE_MS = 300;
 
@@ -72,6 +77,66 @@ async function pixel(page: Page, x: number, y: number): Promise<Rgb> {
     const d = ctx.getImageData(0, 0, 1, 1).data;
     return [d[0], d[1], d[2]] as Rgb;
   }, png);
+}
+
+/** The share of the word's box that is a glyph, and the share that is the fill. */
+interface WordPixels {
+  glyph: number;
+  fill: number;
+}
+
+/**
+ * The pixels of a button's word box (the box of its text, from a Range),
+ * sorted against the fill: a glyph pixel is at least 4.5:1 against it, a fill
+ * pixel under 1.2:1. The computed colours cannot show a word that vanished:
+ * without `forced-color-adjust: none` Chromium keeps the author's system
+ * colours but paints its forced-colours backplate (`Canvas`) over the word's
+ * box, and the `HighlightText` word is drawn on it in the same colour. The box
+ * is then one block of the backplate colour, with no fill inside it; a word
+ * drawn on the fill leaves fill between and around its strokes.
+ */
+async function wordPixels(page: Page, button: Locator, fill: Rgb): Promise<WordPixels> {
+  const rect = await button.evaluate((b) => {
+    const texts: Node[] = [];
+    const visit = (node: Node) => {
+      if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) texts.push(node);
+      if (node instanceof HTMLSlotElement) node.assignedNodes({ flatten: true }).forEach(visit);
+      node.childNodes.forEach(visit);
+    };
+    visit(b);
+    const range = document.createRange();
+    range.setStartBefore(texts[0]);
+    range.setEndAfter(texts[texts.length - 1]);
+    const r = range.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  const clip = {
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    width: Math.max(1, Math.round(rect.width)),
+    height: Math.max(1, Math.round(rect.height)),
+  };
+  const png = (await page.screenshot({ clip })).toString('base64');
+  const pixels = await page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    return Array.from(ctx.getImageData(0, 0, img.width, img.height).data);
+  }, png);
+  let glyph = 0;
+  let fillLike = 0;
+  const count = pixels.length / 4;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const r = ratio([pixels[i], pixels[i + 1], pixels[i + 2]], fill);
+    if (r >= TEXT_MIN_RATIO) glyph++;
+    else if (r < SAME_COLOUR_RATIO) fillLike++;
+  }
+  return { glyph: glyph / count, fill: fillLike / count };
 }
 
 interface Sample {
@@ -114,6 +179,13 @@ function expectPressedContrast(s: Sample, what: string) {
   expect(fill, `${what}: fill ${s.fill} on ground ${s.ground}`).toBeGreaterThanOrEqual(
     FILL_MIN_RATIO
   );
+}
+
+/** A pressed button's word is drawn on its fill, not on a backplate. */
+async function expectForcedWord(page: Page, button: Locator, fill: Rgb, what: string) {
+  const { glyph, fill: around } = await wordPixels(page, button, fill);
+  expect(glyph, `${what}: share of the word box in glyphs`).toBeGreaterThanOrEqual(MIN_SHARE);
+  expect(around, `${what}: share of the word box in the fill`).toBeGreaterThanOrEqual(MIN_SHARE);
 }
 
 function expectForcedPressed(pressed: Sample, unpressed: Sample, what: string) {
@@ -218,11 +290,13 @@ test.describe('dawcore: a pressed Mute and Solo', WEBCOMPONENTS_TAGS, () => {
       const strip = page.locator('daw-editor daw-track-controls').first();
       const mute = strip.locator('daw-mute-button button');
       await mute.click();
+      const pressed = await sample(page, mute);
       expectForcedPressed(
-        await sample(page, mute),
+        pressed,
         await sample(page, strip.locator('daw-solo-button button')),
         `dawcore forced ${scheme}`
       );
+      await expectForcedWord(page, mute, pressed.fill, `dawcore forced ${scheme}`);
     });
 
     test(`forced colours: a keyboard focus rings a pressed button, ${scheme} scheme`, async ({
@@ -275,11 +349,13 @@ test.describe('React: a pressed Mute and Solo', REACT_TAGS, () => {
       await openReact(page, baseURL);
       const mute = reactButton(page, 'Mute');
       await mute.click();
+      const pressed = await sample(page, mute);
       expectForcedPressed(
-        await sample(page, mute),
+        pressed,
         await sample(page, reactButton(page, 'Solo')),
         `React forced ${scheme}`
       );
+      await expectForcedWord(page, mute, pressed.fill, `React forced ${scheme}`);
     });
 
     test(`forced colours: a keyboard focus rings a pressed button, ${scheme} scheme`, async ({

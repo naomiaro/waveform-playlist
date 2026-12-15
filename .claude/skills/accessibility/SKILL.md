@@ -158,9 +158,13 @@ The table has one row per line below. A line that does not apply says why.
   is the fill's colour, and only the gap of page colour between them tells
   them apart. An outside ring reaches offset + width past the button, so two
   buttons closer than that (React's touching Mute and Solo) get a ring over
-  the neighbour's edge. Chromium keeps a system colour an author writes even
-  without `forced-color-adjust: none`, so a test cannot see that line; keep it
-  with the others.
+  the neighbour's edge. Without `forced-color-adjust: none` Chromium keeps
+  the computed system colours (a style read looks right) but paints its
+  forced-colours backplate (`Canvas`) behind the text, so a `HighlightText`
+  word vanishes on its own colour (white on white, black on black). Test the
+  word on a screenshot of its own box: the share of glyph pixels and of fill
+  pixels in it (`e2e/track-button-pressed-contrast.spec.ts`, `wordPixels`);
+  a box that is all backplate has no fill.
 - **A quieter text is a solid colour, never an `opacity`.** An opacity mixes
   with whatever colour the text inherits, so a control placed on a page takes
   the page's text colour and its ratio with it. A muted colour computed from
