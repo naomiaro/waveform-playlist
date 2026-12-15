@@ -10,3 +10,5 @@ The track controls' colours are custom properties (#493): `--daw-controls-text-m
 - Controls outside an editor fall back to the editor's own defaults (`#e0d4c8` text, `#1a1a2e` background) instead of `#c49a6c` and `#0f0f1a`: every fallback comes from one table.
 
 `--daw-progress-color`, which the editor declared and nothing read, is removed. The README's theming section said the editor's own eleven properties could be set on any ancestor; inside an editor they are set on `<daw-editor>`.
+
+The peer range on `@waveform-playlist/core` is now `>=14.1.0-next.1 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`: the pressed Mute and Solo read `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which 14.1.0-next.0 does not have.
