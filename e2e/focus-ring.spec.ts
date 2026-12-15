@@ -1,6 +1,6 @@
 /**
  * #1108: React's controls turned the browser's focus ring off (`outline:
- * none`) and drew a faint box-shadow in its place: 1.3 to 1.8:1 against what
+ * none`) and drew a faint box-shadow in its place: 1.3 to 2.4:1 against what
  * is next to it, and nothing at all in forced colours, which drop
  * box-shadows. They now keep the browser's own ring, as `<daw-editor>`'s
  * controls do; `BaseSlider` and `BaseSelect`, which opt out of forced
