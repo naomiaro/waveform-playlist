@@ -157,6 +157,19 @@ describe('<daw-editor> timeline region (#1122)', () => {
     editor.timelineLabel = 42;
     await editor.updateComplete;
     expect(about().length).toBe(1);
+    // Any value that is not a string, by its type.
+    editor.timelineLabel = false;
+    await editor.updateComplete;
+    editor.timelineLabel = {};
+    await editor.updateComplete;
+    expect(about().slice(1)).toEqual([
+      [
+        '[dawcore] <daw-editor> timelineLabel must be a string: a value of type boolean is replaced by Timeline.',
+      ],
+      [
+        '[dawcore] <daw-editor> timelineLabel must be a string: a value of type object is replaced by Timeline.',
+      ],
+    ]);
   });
 
   it('stops watching when removed, and watches again when put back', async () => {

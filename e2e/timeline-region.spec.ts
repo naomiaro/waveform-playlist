@@ -18,6 +18,19 @@ const DAWCORE_TAGS = { tag: ['@webcomponents', '@accessibility'] };
 
 const DAWCORE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
+/**
+ * Starts the Tab sequence inside the docs page's `<main>`. Tabbing through
+ * the site's search box makes the search plugin focus it again when its index
+ * has loaded (#1244), which would take focus off the area mid-test.
+ */
+async function startInMain(page: Page) {
+  await page.locator('main').evaluate((main) => {
+    main.tabIndex = -1;
+    main.focus();
+    main.addEventListener('blur', () => main.removeAttribute('tabindex'), { once: true });
+  });
+}
+
 /** Presses Tab until `area` has focus, at most `limit` times; returns whether it did. */
 async function tabTo(page: Page, area: Locator, limit = 80): Promise<boolean> {
   for (let i = 0; i < limit; i++) {
@@ -39,8 +52,7 @@ test.describe('React: the timeline scroll area is a region and a Tab stop', REAC
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/recording`);
-    // The page starts with no tracks: ready as soon as an engine is attached.
-    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
+    await startInMain(page);
     const area = page.getByRole('region', { name: 'Timeline', exact: true });
     await expect(area).toHaveAttribute('data-scroll-container', 'true');
     // The endless timeline runs past the container: a Tab stop.
@@ -54,8 +66,7 @@ test.describe('React: the timeline scroll area is a region and a Tab stop', REAC
   test('the ring is still drawn in forced colours', async ({ page, baseURL }) => {
     await page.emulateMedia({ forcedColors: 'active' });
     await page.goto(`${baseURL}/examples/recording`);
-    // The page starts with no tracks: ready as soon as an engine is attached.
-    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
+    await startInMain(page);
     const area = page.getByRole('region', { name: 'Timeline', exact: true });
     expect(await tabTo(page, area)).toBe(true);
     await expectBrowserRing(area);
