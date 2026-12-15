@@ -1,4 +1,13 @@
 import styled from 'styled-components';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
+
+/**
+ * A colour at `share` per cent: how an unavailable button dims its text, fill
+ * and border. Not `opacity`, which would fade the focus ring with them: an
+ * `aria-disabled` button keeps focus, and its ring stays at full strength.
+ */
+const dimmed = (colour: string, share = 50) =>
+  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
 
 /**
  * TrackControls Button - Small button for track controls (Mute, Solo, etc.)
@@ -27,7 +36,6 @@ export const Button = styled.button.attrs({
 
   &:disabled,
   &[aria-disabled='true'] {
-    opacity: 0.5;
     cursor: not-allowed;
   }
 
@@ -37,6 +45,13 @@ export const Button = styled.button.attrs({
         color: #fff;
         background-color: #dc3545;
         border: 1px solid #dc3545;
+
+        &:disabled,
+        &[aria-disabled='true'] {
+          color: ${dimmed('#fff')};
+          background-color: ${dimmed('#dc3545')};
+          border-color: ${dimmed('#dc3545')};
+        }
 
         &:hover:not([aria-disabled='true']) {
           background-color: #c82333;
@@ -50,6 +65,13 @@ export const Button = styled.button.attrs({
         background-color: #128293;
         border: 1px solid #128293;
 
+        &:disabled,
+        &[aria-disabled='true'] {
+          color: ${dimmed('#fff')};
+          background-color: ${dimmed('#128293')};
+          border-color: ${dimmed('#128293')};
+        }
+
         &:hover:not([aria-disabled='true']) {
           background-color: #0f6f7f;
           border-color: #0f6f7f;
@@ -62,6 +84,12 @@ export const Button = styled.button.attrs({
         background-color: transparent;
         border: 1px solid ${props.theme.borderColor};
 
+        &:disabled,
+        &[aria-disabled='true'] {
+          color: ${dimmed(props.theme.textColor)};
+          border-color: ${dimmed(props.theme.borderColor)};
+        }
+
         /* Inverted: the theme's text and background colours swap, so the
            text keeps the contrast the theme gives its text */
         &:hover:not([aria-disabled='true']) {
@@ -72,4 +100,14 @@ export const Button = styled.button.attrs({
       `;
     }
   }}
+
+  /* Forced colours replace the dimmed colours: GrayText, as a disabled
+     native control is drawn. */
+  @media ${FORCED_COLORS_QUERY} {
+    &:disabled,
+    &[aria-disabled='true'] {
+      color: GrayText;
+      border-color: GrayText;
+    }
+  }
 `;

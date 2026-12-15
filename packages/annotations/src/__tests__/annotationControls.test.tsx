@@ -302,6 +302,14 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(button.title).toBe('No annotations to download');
       fireEvent.click(button);
       expect(click).not.toHaveBeenCalled();
+      // It keeps focus, so it is dimmed through its colours, not an opacity,
+      // which would fade its focus ring too (#1108).
+      const unavailableRules = Array.from(document.querySelectorAll('style'))
+        .map((style) => style.textContent ?? '')
+        .join('\n')
+        .match(/[^{}]*\[aria-disabled=['"]true['"]\][^{}]*\{[^{}]*\}/g);
+      expect(unavailableRules?.length).toBeGreaterThan(0);
+      for (const rule of unavailableRules ?? []) expect(rule).not.toMatch(/opacity/);
     });
 
     it('the download button: `title` replaces the tooltip, with and without annotations', async () => {

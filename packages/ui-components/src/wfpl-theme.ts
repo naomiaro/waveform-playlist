@@ -124,7 +124,10 @@ export interface WaveformTheme {
   inputBorder: string;
   inputText: string;
   inputPlaceholder: string;
-  /** The border of a focused text input or select. The focus ring of every control is the browser's own. */
+  /**
+   * The border of a focused text input or select, and the checkboxes' `accent-color`.
+   * The focus ring of every control is the browser's own.
+   */
   inputFocusBorder: string;
 
   // Button colors

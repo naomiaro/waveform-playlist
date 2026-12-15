@@ -77,6 +77,14 @@ import { addUserTracks } from './addUserTracks';
 const Container = styled.div`
   max-width: 1400px;
   margin: 0 auto;
+
+  /* Radix Themes rings a focused button in a light blue (--focus-8) that is
+     under 3:1 on the light page: the browser's own ring, as the editor's
+     controls use. */
+  .rt-BaseButton:focus-visible {
+    outline: revert;
+    outline-offset: revert;
+  }
 `;
 
 const StyledDropZone = styled(FileDropZone)`

@@ -4627,7 +4627,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
   readonly sliderTrack: 'GrayText'; // a range input's track (the track controls' volume and pan, React's master volume)
   readonly sliderThumb: 'CanvasText'; // its thumb, ringed 2 px with Canvas (CanvasText against GrayText can be under 3:1)
-  readonly focusRing: 'Highlight'; // the outline of a focused annotation box or list row (#723)
+  readonly focusRing: 'Highlight'; // the outline of a focused annotation list row (#723), and of a focused slider or select (React's BaseSlider and BaseSelect, dawcore's volume and pan sliders)
 };
 
 // Track control texts (trackControlText.ts): the English texts of a track's

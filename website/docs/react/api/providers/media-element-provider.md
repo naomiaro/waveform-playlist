@@ -149,7 +149,7 @@ Auto-scroll to keep the playhead centered during playback. This is the initial v
 
 **Type:** `Partial<WaveformTheme>`
 
-Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value; without the prop the theme is `defaultTheme`. It is a provider prop and not a view option: the transport controls, the checkboxes and the annotation list are drawn outside a view and read it too. See [Theming Guide](/docs/react/guides/theming).
+Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value, and a key given as `undefined` or `null` keeps its `defaultTheme` value too; without the prop the theme is `defaultTheme`. It is a provider prop and not a view option: the transport controls, the checkboxes and the annotation list are drawn outside a view and read it too. See [Theming Guide](/docs/react/guides/theming).
 
 ### Annotations
 

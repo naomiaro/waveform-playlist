@@ -42,8 +42,12 @@ export class DawMoveTrackButtonElement extends TrackActionButtonElement {
       button:hover:not([aria-disabled='true']) {
         background: rgba(255, 255, 255, 0.12);
       }
+      /* Dimmed through the colours, not the opacity, which would fade the
+         focus ring of an unavailable button (it keeps focus). */
       button[aria-disabled='true'] {
-        opacity: 0.3;
+        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent);
+        background: rgba(255, 255, 255, 0.018);
+        border-color: rgba(255, 255, 255, 0.03);
         cursor: default;
       }
     `,

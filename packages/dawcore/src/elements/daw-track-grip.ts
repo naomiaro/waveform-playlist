@@ -29,22 +29,24 @@ export class DawTrackGripElement extends TrackActionButtonElement {
   static styles = [
     TRACK_ACTION_HOST_STYLES,
     css`
+      /* The glyph is dimmed through its colour, not the button's opacity,
+         which would fade the focus ring: at rest 40 %, unavailable 30 %. */
       button {
         background: none;
         border: none;
-        color: var(--daw-controls-text, #c49a6c);
+        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 40%, transparent);
         cursor: grab;
         padding: 0 2px;
         font-size: 12px;
         line-height: 1;
-        opacity: 0.4;
         touch-action: none;
       }
-      button:hover:not([aria-disabled='true']) {
-        opacity: 1;
+      button:hover:not([aria-disabled='true']),
+      button:focus-visible:not([aria-disabled='true']) {
+        color: var(--daw-controls-text, #c49a6c);
       }
       button[aria-disabled='true'] {
-        opacity: 0.3;
+        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent);
         cursor: default;
       }
     `,

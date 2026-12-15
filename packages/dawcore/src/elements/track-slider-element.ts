@@ -90,9 +90,19 @@ export abstract class TrackSliderElement extends TrackControlElement {
       background: transparent;
       cursor: pointer;
     }
+    /* The track and the thumb are dimmed, not the input: an opacity on it
+       would fade the focus ring of an unavailable slider (it keeps focus). */
     input[type='range'][aria-disabled='true'] {
-      opacity: 0.3;
       cursor: default;
+    }
+    input[type='range'][aria-disabled='true']::-webkit-slider-runnable-track,
+    input[type='range'][aria-disabled='true']::-webkit-slider-thumb {
+      opacity: 0.3;
+    }
+    /* Their own rule: a list naming an unknown pseudo-element is dropped whole. */
+    input[type='range'][aria-disabled='true']::-moz-range-track,
+    input[type='range'][aria-disabled='true']::-moz-range-thumb {
+      opacity: 0.3;
     }
     input[type='range']::-webkit-slider-runnable-track {
       height: 3px;
@@ -146,6 +156,11 @@ export abstract class TrackSliderElement extends TrackControlElement {
         background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)};
         border: 2px solid Canvas;
         box-shadow: none;
+      }
+      /* The opt-out keeps the browser's focus ring in its own colour:
+         core's focus-ring colour instead, as React's sliders. */
+      input[type='range']:focus-visible {
+        outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
       }
       /* The focused thumb's ring is Highlight, as in the React editor. */
       input[type='range']:focus::-webkit-slider-thumb {

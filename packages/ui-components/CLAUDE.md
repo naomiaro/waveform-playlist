@@ -35,7 +35,7 @@ The theme stays on the providers: it is not an option of one view, the controls 
 **Implementation:**
 
 1. Each provider accepts `theme?: Partial<WaveformTheme>`
-2. Provider merges user theme with `defaultTheme` (`useMergedTheme` in the browser package): `{ ...defaultTheme, ...userTheme }`
+2. Provider merges user theme with `defaultTheme` (`useMergedTheme` in the browser package): `{ ...defaultTheme, ...userTheme }`, where a key given as `undefined` or `null` keeps the default (it is dropped before the merge)
 3. Provider wraps children with styled-components `<ThemeProvider theme={mergedTheme}>`
 4. All child components access theme via `useTheme()` hook from `ui-components`
 5. `Waveform` component does NOT accept its own theme prop - gets from context

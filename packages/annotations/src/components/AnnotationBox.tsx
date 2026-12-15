@@ -3,7 +3,6 @@ import styled, { type DefaultTheme } from 'styled-components';
 import { defaultTheme } from '@waveform-playlist/ui-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 
 // Per-entity Feedback plugin config (@dnd-kit 0.5+), hoisted for a stable
 // reference. 'none' disables the Feedback plugin for the edge handles — resize
@@ -85,17 +84,12 @@ const Box = styled.div<BoxProps>`
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
   }
 
-  /* The lane's focused option (#723): an outline, which forced colours keep. */
+  /* The lane's focused option (#723) shows the browser's own ring (#1108),
+     inside the border: the box fills the lane's height, which would clip a
+     ring outside it, and a ring in one theme colour fell under 3:1 against
+     the lane, whose colour the theme does not tie to it. */
   &:focus-visible {
-    outline: 2px solid
-      ${(props) => props.theme?.annotationLabelColor || defaultTheme.annotationLabelColor};
-    outline-offset: 1px;
-  }
-
-  @media ${FORCED_COLORS_QUERY} {
-    &:focus-visible {
-      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
-    }
+    outline-offset: -5px;
   }
 `;
 

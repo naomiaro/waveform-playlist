@@ -29,7 +29,9 @@ const MenuButton = styled.button`
   color: inherit;
   opacity: 0.7;
 
-  &:hover {
+  /* Full strength on focus too, or the opacity would fade the focus ring. */
+  &:hover,
+  &:focus-visible {
     opacity: 1;
   }
 `;

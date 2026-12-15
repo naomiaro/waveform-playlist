@@ -1,4 +1,5 @@
-import { LitElement, css } from 'lit';
+import { LitElement, css, unsafeCSS } from 'lit';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import type { PropertyValues } from 'lit';
 import {
   resolveTransportTarget,
@@ -125,10 +126,20 @@ export class DawTransportButton extends LitElement {
     button:hover:not([aria-disabled='true']) {
       opacity: 0.8;
     }
+    /* Dimmed through the colour (the border is currentColor), not the
+       opacity, which would fade the focus ring of an unavailable button. */
     button:disabled,
     button[aria-disabled='true'] {
-      opacity: 0.4;
+      color: color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 40%, transparent);
       cursor: default;
+    }
+    /* Forced colours replace the dimmed colour: GrayText, as a disabled
+       native control is drawn. */
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+      button:disabled,
+      button[aria-disabled='true'] {
+        color: GrayText;
+      }
     }
   `;
 }

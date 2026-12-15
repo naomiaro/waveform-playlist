@@ -438,8 +438,12 @@ describe('<daw-move-track-button> direction', () => {
     expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual([
       'background: rgba(255, 255, 255, 0.12)',
     ]);
+    // Dimmed through the colours, not an opacity, which would fade the focus
+    // ring of the unavailable button (it keeps focus, #1108).
     expect(declarations(el, "button[aria-disabled='true']")).toEqual([
-      'opacity: 0.3',
+      'color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent)',
+      'background: rgba(255, 255, 255, 0.018)',
+      'border-color: rgba(255, 255, 255, 0.03)',
       'cursor: default',
     ]);
   });
@@ -663,17 +667,23 @@ describe('<daw-track-grip> keeps the editor it began the drag with', () => {
     expect(declarations(el, 'button')).toEqual([
       'background: none',
       'border: none',
-      'color: var(--daw-controls-text, #c49a6c)',
+      'color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 40%, transparent)',
       'cursor: grab',
       'padding: 0 2px',
       'font-size: 12px',
       'line-height: 1',
-      'opacity: 0.4',
       'touch-action: none',
     ]);
-    expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual(['opacity: 1']);
+    // The .grip look's opacities, as colours: an opacity would fade the focus
+    // ring with the glyph (#1108). Full strength on hover and on focus.
+    expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual([
+      'color: var(--daw-controls-text, #c49a6c)',
+    ]);
+    expect(declarations(el, "button:focus-visible:not([aria-disabled='true'])")).toEqual([
+      'color: var(--daw-controls-text, #c49a6c)',
+    ]);
     expect(declarations(el, "button[aria-disabled='true']")).toEqual([
-      'opacity: 0.3',
+      'color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent)',
       'cursor: default',
     ]);
   });

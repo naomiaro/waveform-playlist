@@ -120,6 +120,14 @@ const ModalButton = styled.button<{ $primary?: boolean }>`
         ? `background: ${p.theme.buttonHoverBackground};`
         : 'opacity: 0.85;'}
   }
+
+  /* Apply's fill is the button colour, which the browser's ring does not
+     reach 3:1 against (#1108): a ring in the dialog's text colour, 2 px
+     off the button, so the dialog's background is all it borders. */
+  &:focus-visible {
+    outline: 2px solid ${(p) => p.theme.textColor ?? defaultTheme.textColor};
+    outline-offset: 2px;
+  }
 `;
 
 const FFT_SIZES = [256, 512, 1024, 2048, 4096, 8192];

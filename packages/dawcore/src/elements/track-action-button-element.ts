@@ -12,11 +12,11 @@
  * inner button carries `aria-disabled="true"` rather than `disabled`, so it
  * keeps focus (#726).
  */
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import type { CSSResultGroup, PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
-import { readableText } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 
 /**
@@ -30,6 +30,15 @@ export const TRACK_ACTION_HOST_STYLES = css`
   }
   :host([hidden]) {
     display: none;
+  }
+  /* Forced colours replace the dimmed colours of an unavailable button:
+     GrayText, as a disabled native control is drawn (:host makes it win
+     over the button rules that come after these). */
+  @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+    :host button[aria-disabled='true'] {
+      color: GrayText;
+      border-color: GrayText;
+    }
   }
 `;
 
@@ -57,21 +66,23 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
   static styles: CSSResultGroup = [
     TRACK_ACTION_HOST_STYLES,
     css`
+      /* The glyph is dimmed through its colour, not the button's opacity,
+         which would fade the focus ring: at rest 40 %, unavailable 30 %. */
       button {
         background: none;
         border: none;
-        color: var(--daw-controls-text, #c49a6c);
+        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 40%, transparent);
         cursor: pointer;
         padding: 0 2px;
         font-size: 14px;
         line-height: 1;
-        opacity: 0.4;
       }
-      button:hover:not([aria-disabled='true']) {
-        opacity: 1;
+      button:hover:not([aria-disabled='true']),
+      button:focus-visible:not([aria-disabled='true']) {
+        color: var(--daw-controls-text, #c49a6c);
       }
       button[aria-disabled='true'] {
-        opacity: 0.3;
+        color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent);
         cursor: default;
       }
     `,

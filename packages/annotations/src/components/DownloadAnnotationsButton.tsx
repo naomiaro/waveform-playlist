@@ -1,8 +1,17 @@
 import React from 'react';
 import styled from 'styled-components';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import { useAnnotations } from '@waveform-playlist/browser';
 import { defaultTheme, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { serializeAeneas } from '../parsers/aeneas';
+
+/**
+ * A colour at `share` per cent: how an unavailable button dims its text, fill
+ * and border. Not `opacity`, which would fade the focus ring with them: an
+ * `aria-disabled` button keeps focus, and its ring stays at full strength.
+ */
+const dimmed = (colour: string, share = 60) =>
+  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
 
 const StyledButton = styled.button`
   padding: 0.5rem 1rem;
@@ -23,8 +32,20 @@ const StyledButton = styled.button`
 
   &:disabled,
   &[aria-disabled='true'] {
-    opacity: 0.6;
+    color: ${(props) => dimmed(props.theme?.textColor || defaultTheme.textColor)};
+    background: ${(props) => dimmed(props.theme?.surfaceColor || defaultTheme.surfaceColor)};
+    border-color: ${(props) => dimmed(props.theme?.borderColor || defaultTheme.borderColor)};
     cursor: not-allowed;
+  }
+
+  /* Forced colours replace the dimmed colours: GrayText, as a disabled
+     native control is drawn. */
+  @media ${FORCED_COLORS_QUERY} {
+    &:disabled,
+    &[aria-disabled='true'] {
+      color: GrayText;
+      border-color: GrayText;
+    }
   }
 `;
 

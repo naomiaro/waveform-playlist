@@ -44,10 +44,16 @@ const ChevronButton = styled(RailButton)`
     background: ${(props) => props.theme.borderColor};
   }
 
+  /* The icon is dimmed, not the button: an opacity on the button would fade
+     the focus ring of an aria-disabled button, which keeps focus. */
   &:disabled,
   &[aria-disabled='true'] {
-    opacity: 0.15;
     cursor: default;
+  }
+
+  &:disabled > *,
+  &[aria-disabled='true'] > * {
+    opacity: 0.15;
   }
 `;
 

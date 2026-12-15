@@ -20,8 +20,17 @@ const EffectsButton = styled.button<{ $hasEffects: boolean }>`
     $hasEffects ? 'var(--ifm-color-primary, #3578e5)' : 'var(--ifm-color-emphasis-300, #ddd)'};
   border-radius: 4px;
   cursor: pointer;
-  width: 100%;
+  /* Room for the focus ring, which the controls column would clip at full width */
+  width: calc(100% - 8px);
+  margin: 0 4px;
   justify-content: center;
+
+  /* The browser's ring is under 3:1 against this fill and the light column:
+     a ring in the page's text colour, off the button */
+  &:focus-visible {
+    outline: 2px solid var(--ifm-color-content, #1c1e21);
+    outline-offset: 2px;
+  }
 
   &:hover {
     background: ${({ $hasEffects }) =>

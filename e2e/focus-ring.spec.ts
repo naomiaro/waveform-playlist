@@ -7,17 +7,25 @@
  * colours, draw it in Highlight there.
  *
  * Each control is focused after a key press (so `:focus-visible` matches) and
- * screenshotted with 8 px around it, before and after. A pixel belongs to the
- * ring when its colour after focusing is at least 3:1 (WCAG 1.4.11) against
- * the colour the same pixel had before: what is next to the ring. The test
- * asks for at least three quarters of the control's perimeter in such
- * pixels: Chromium draws its ring partly over the control's own edge, where a
- * filled button's fill (Play's blue) is what the ring is compared with, and
- * the corners are rounded. The old faint rings give none.
+ * screenshotted with 8 px around it twice: with its ring, and with every
+ * outline on `:focus-visible` hidden by an injected rule. A pixel belongs to
+ * the ring when its colour is at least 3:1 (WCAG 1.4.11) against the same
+ * pixel without the ring: what is next to the ring. A focus style that is not
+ * a ring (an input's border colour) is in both shots and counts for nothing.
+ * The test asks for at least three quarters of the control's perimeter in
+ * such pixels: Chromium draws its ring partly over the control's own edge,
+ * where a filled button's fill (Play's blue) is what the ring is compared
+ * with, and the corners are rounded. The old faint rings give none.
+ *
+ * An unavailable button (`aria-disabled`) keeps focus, so its ring is
+ * measured too: the button dims its content, not itself, since an opacity
+ * would fade the ring with it. Both editors are covered.
  */
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
 const TAGS = { tag: ['@react', '@accessibility'] };
+const WEBCOMPONENTS_TAGS = { tag: ['@webcomponents', '@accessibility'] };
+const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 const SCHEMES = ['light', 'dark'] as const;
 const FORCED = [false, true] as const;
@@ -68,9 +76,56 @@ async function pixels(
   return out;
 }
 
+/** The focused element, inside shadow roots too (a dawcore control's inner button). */
+async function deepFocus(page: Page) {
+  return page.evaluateHandle(() => {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  });
+}
+
 /**
- * Focuses `control` from the keyboard and returns how many pixels around it
- * changed to a colour at least 3:1 against what was there, and its perimeter.
+ * Hides (or shows again) every outline drawn on `:focus-visible` in the
+ * focused element's own tree: the document, or the shadow root it is in.
+ */
+async function hideRings(page: Page, hide: boolean) {
+  const focused = await deepFocus(page);
+  await focused.evaluate((el, on) => {
+    const root = (el as Element).getRootNode() as Document | ShadowRoot;
+    const parent = root instanceof ShadowRoot ? root : document.head;
+    const existing = parent.querySelector('#focus-ring-probe');
+    if (on && !existing) {
+      const style = document.createElement('style');
+      style.id = 'focus-ring-probe';
+      style.textContent = ':focus-visible { outline: none !important; }';
+      parent.appendChild(style);
+    }
+    if (!on) existing?.remove();
+  }, hide);
+}
+
+/**
+ * Waits for the page's running CSS transitions to end: the focused control's
+ * (an input's border colour) and its ancestors' (the reorder rail fades in on
+ * `:focus-within`). Animations are left out: a page may run one for ever.
+ */
+async function settled(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition)
+        .map((animation) => animation.finished.catch(() => undefined))
+    )
+  );
+}
+
+/**
+ * Focuses `control` from the keyboard and counts the pixels of its ring: the
+ * pixels whose colour is at least 3:1 against the same pixel with the ring
+ * hidden. A focus style that is not the ring (an input's border colour) is in
+ * both shots and counts for nothing. Returns the count.
  */
 async function ringPixels(page: Page, control: Locator) {
   await control.scrollIntoViewIfNeeded();
@@ -83,22 +138,39 @@ async function ringPixels(page: Page, control: Locator) {
     width: box.width + 2 * PAD,
     height: box.height + 2 * PAD,
   };
-  const before = await pixels(page, clip);
   await page.keyboard.press('Shift');
   await control.focus();
-  expect(await control.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+  const focused = await deepFocus(page);
+  expect(await focused.evaluate((el) => (el as Element).matches(':focus-visible'))).toBe(true);
   let count = 0;
   await expect
     .poll(
       async () => {
-        const after = await pixels(page, clip);
-        count = after.filter((px, i) => contrast(px, before[i]) >= 3).length;
+        // A focus transition (an input's border colour) ends first: a shot
+        // taken halfway through it would count the change as ring pixels.
+        await settled(page);
+        const ringed = await pixels(page, clip);
+        await hideRings(page, true);
+        await settled(page);
+        const bare = await pixels(page, clip);
+        await hideRings(page, false);
+        count = ringed.filter((px, i) => contrast(px, bare[i]) >= 3).length;
         return count;
       },
       { timeout: 5_000 }
     )
     .toBeGreaterThanOrEqual(MIN_RING_SHARE * 2 * (box.width + box.height));
   await control.evaluate((el) => (el as HTMLElement).blur());
+  return count;
+}
+
+/** `ringPixels` for a control that must be unavailable (`aria-disabled`) and keep focus. */
+async function unavailableRingPixels(page: Page, control: Locator) {
+  await expect(control).toHaveAttribute('aria-disabled', 'true');
+  const count = await ringPixels(page, control);
+  // Dimmed through its content, not an opacity, which fades the ring with it
+  // (on a dark page a faded ring can still pass 3:1, so this is checked too).
+  expect(await control.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
   return count;
 }
 
@@ -134,6 +206,41 @@ test.describe('Focus ring of the React controls', TAGS, () => {
         for (const [what, control] of controls) {
           await test.step(what, () => ringPixels(page, control));
         }
+        await test.step('Stop, unavailable while stopped', () =>
+          unavailableRingPixels(page, page.getByRole('button', { name: 'Stop', exact: true })));
+        await test.step('move up, unavailable on the first track', () =>
+          unavailableRingPixels(page, page.getByRole('button', { name: 'Move track up Loop 1' })));
+      });
+
+      test(`the effects page's FX button and the recording page's toolbar, ${where}`, async ({
+        page,
+        baseURL,
+      }) => {
+        await openPage(page, baseURL, 'effects', scheme, forced);
+        await test.step('FX', () =>
+          ringPixels(page, page.getByRole('button', { name: /^FX/ }).first()));
+        await page.goto(`${baseURL}/examples/recording`);
+        const enableMic = page.getByRole('button', { name: 'Enable Mic' });
+        await expect(enableMic).toBeVisible({ timeout: 60_000 });
+        await test.step('Rewind to start', () =>
+          ringPixels(page, page.getByRole('button', { name: 'Rewind to start' })));
+        await test.step('Enable Mic (Radix Themes)', () => ringPixels(page, enableMic));
+      });
+
+      test(`the spectrogram settings dialog's buttons, ${where}`, async ({ page, baseURL }) => {
+        await openPage(page, baseURL, 'mir-spectrogram', scheme, forced);
+        await page.getByRole('button', { name: 'Track menu' }).first().click();
+        await page
+          .getByRole('button', { name: /Settings/i })
+          .first()
+          .click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        for (const name of ['Cancel', 'Apply']) {
+          await test.step(name, () =>
+            ringPixels(page, dialog.getByRole('button', { name, exact: true }))
+          );
+        }
       });
 
       test(`sliders and a select, ${where}`, async ({ page, baseURL }) => {
@@ -153,9 +260,66 @@ test.describe('Focus ring of the React controls', TAGS, () => {
         const controls: [string, Locator][] = [
           ['download', page.getByRole('button', { name: 'Download JSON' })],
           ['time input', page.getByRole('textbox', { name: 'Start of audio selection' })],
+          ['annotation box', page.getByRole('option').first()],
         ];
         for (const [what, control] of controls) {
           await test.step(what, () => ringPixels(page, control));
+        }
+      });
+    }
+  }
+});
+
+async function openDawcore(
+  page: Page,
+  file: string,
+  scheme: (typeof SCHEMES)[number],
+  forced: boolean
+) {
+  await page.emulateMedia({ colorScheme: scheme, forcedColors: forced ? 'active' : 'none' });
+  await page.goto(`${DAWCORE_BASE}/${file}`);
+  await expect(page.locator('daw-stop-button').first()).toBeVisible({ timeout: 60_000 });
+}
+
+test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    for (const forced of FORCED) {
+      const where = `${scheme} scheme${forced ? ', forced colours' : ''}`;
+
+      test(`track and transport buttons, unavailable ones included, ${where}`, async ({ page }) => {
+        await openDawcore(page, 'controls-slot.html', scheme, forced);
+        const stop = page.getByRole('button', { name: 'Stop', exact: true });
+        const moveDown = page.getByRole('button', { name: 'Move track down Bass' });
+        await expect(moveDown).toHaveAttribute('aria-disabled', 'true', { timeout: 30_000 });
+        await test.step('mute', () =>
+          ringPixels(page, page.getByRole('button', { name: /^Mute/ }).first()));
+        await test.step('Stop, unavailable while stopped', () => unavailableRingPixels(page, stop));
+        await test.step('move down, unavailable on the last track', () =>
+          unavailableRingPixels(page, moveDown));
+      });
+
+      test(`a volume slider, ${where}`, async ({ page }) => {
+        await openDawcore(page, 'mixer.html', scheme, forced);
+        const input = page.locator('daw-volume-slider').first().locator('input');
+        await ringPixels(page, input);
+        if (forced) {
+          // The slider opts out of forced colours, which would keep the
+          // browser's ring in its own colour: the ring is Highlight instead.
+          const highlight = await page.evaluate(() => {
+            const probe = document.createElement('div');
+            probe.style.color = 'Highlight';
+            document.body.appendChild(probe);
+            const colour = getComputedStyle(probe).color;
+            probe.remove();
+            return colour;
+          });
+          await page.keyboard.press('Shift');
+          await input.focus();
+          const ring = await input.evaluate((el) => {
+            const style = getComputedStyle(el);
+            return [style.outlineStyle, style.outlineColor];
+          });
+          expect(ring).toEqual(['solid', highlight]);
         }
       });
     }

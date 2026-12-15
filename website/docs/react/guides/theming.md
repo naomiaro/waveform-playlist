@@ -34,7 +34,7 @@ function ThemedPlaylist() {
 
 The theme is a provider prop and not one of the [view options](/docs/react/guides/composing-the-view#view-options): it is not an option of one view. The transport controls, the checkboxes and the annotation list are drawn outside a view and read it too.
 
-The provider renders styled-components' `ThemeProvider` with `{ ...defaultTheme, ...theme }`. styled-components merges that object over the theme of a `ThemeProvider` above it, so a `ThemeProvider` of your application above the library's provider cannot set a key that `defaultTheme` defines: inside the provider those keys come from `defaultTheme` and the `theme` prop. Pass them in the `theme` prop. Keys of your own theme that `defaultTheme` does not define stay readable below the provider.
+The provider renders styled-components' `ThemeProvider` with `{ ...defaultTheme, ...theme }`, where a key of `theme` given as `undefined` or `null` keeps the default value. styled-components merges that object over the theme of a `ThemeProvider` above it, so a `ThemeProvider` of your application above the library's provider cannot set a key that `defaultTheme` defines: inside the provider those keys come from `defaultTheme` and the `theme` prop. Pass them in the `theme` prop. Keys of your own theme that `defaultTheme` does not define stay readable below the provider.
 
 ## Built-in Themes
 
@@ -193,7 +193,7 @@ A key given as `undefined` or `null` is not given: it keeps the default theme's 
 
 ## Focus Ring
 
-The controls (buttons, sliders, selects, inputs) show the browser's own focus ring, as `<daw-editor>`'s controls do: no theme key colours it. `inputFocusBorder` is the border colour of a focused text input or select, drawn as well as the ring. To restyle the ring, write a `:focus-visible` rule of your own, with an `outline` (forced colours keep an outline and drop a `box-shadow`) at least 3:1 against what is next to it (WCAG 1.4.11).
+The controls (buttons, sliders, selects, inputs) and the annotation boxes show the browser's own focus ring, as `<daw-editor>`'s do: no theme key colours it. A button that cannot act for now (`aria-disabled`, which keeps it in the Tab order) is dimmed through its colours, not an `opacity`, so its ring stays at full strength. In forced colours the sliders and the select, which draw themselves in system colours, ring a focus in `Highlight`. `inputFocusBorder` is the border colour of a focused text input or select, drawn as well as the ring, and the `accent-color` of the checkboxes. To restyle the ring, write a `:focus-visible` rule of your own, with an `outline` (forced colours keep an outline and drop a `box-shadow`) at least 3:1 against what is next to it (WCAG 1.4.11).
 
 ## Docusaurus Integration
 

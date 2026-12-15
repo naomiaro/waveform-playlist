@@ -3,7 +3,8 @@
  * `<button part="control" aria-pressed>` drawing its word, named by the
  * spoken-name order, with `:state(pressed)` on the host.
  */
-import { html, css, nothing } from 'lit';
+import { html, css, nothing, unsafeCSS } from 'lit';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import type { CSSResultGroup, PropertyValues } from 'lit';
 import { TrackControlElement } from './track-control-element';
 import type { TrackControlState } from '../interactions/track-control-host';
@@ -47,9 +48,26 @@ export abstract class TrackButtonElement extends TrackControlElement {
       border-color: var(--_pressed-border);
       color: var(--_pressed-color);
     }
+    /* Dimmed through the colours, not the opacity, which would fade the
+       focus ring of an unavailable button (it keeps focus). */
     button[aria-disabled='true'] {
-      opacity: 0.3;
+      color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent);
+      background: rgba(255, 255, 255, 0.018);
+      border-color: rgba(255, 255, 255, 0.03);
       cursor: default;
+    }
+    button[aria-pressed='true'][aria-disabled='true'] {
+      color: color-mix(in srgb, var(--_pressed-color) 30%, transparent);
+      background: color-mix(in srgb, var(--_pressed-background) 30%, transparent);
+      border-color: color-mix(in srgb, var(--_pressed-border) 30%, transparent);
+    }
+    /* Forced colours replace the dimmed colours of an unavailable button:
+       GrayText, as a disabled native control is drawn. */
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+      button[aria-disabled='true'] {
+        color: GrayText;
+        border-color: GrayText;
+      }
     }
   `;
 

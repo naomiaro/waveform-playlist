@@ -1,19 +1,23 @@
 // #1108: the controls turned the browser's focus ring off (`outline: none`)
-// and drew a faint box-shadow in its place, 1.3 to 1.8:1 and gone in forced
-// colours. They now keep the browser's ring.
+// and drew a faint box-shadow in its place (1.3 to 2.4:1 on the stem-tracks
+// buttons, and gone in forced colours, which drop box-shadows). They now keep
+// the browser's ring, and an unavailable control (`aria-disabled`, which
+// keeps focus) dims its content, not itself: an opacity fades the ring too.
 //
 // #818: a two-digit hex alpha was appended to theme colours, which gives
 // invalid CSS (so no ring and no hover) when a theme colour is not hex. The
 // translucent colours are color-mix now. The theme here is the default one
 // with every colour as `rgb(…)`, a value a hex suffix breaks.
 import React from 'react';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, fireEvent, screen } from '@testing-library/react';
 import { describe, it, expect, afterEach } from 'vitest';
 import { ThemeProvider } from 'styled-components';
 import { Button } from '../components/TrackControls/Button';
 import { ReorderRail } from '../components/TrackControls/ReorderRail';
 import { Slider } from '../components/TrackControls/Slider';
 import { ClipHeader } from '../components/ClipHeader';
+import { CloseButton } from '../components/TrackControls/CloseButton';
+import { TrackMenu } from '../components/TrackMenu';
 import { BaseButton } from '../styled/BaseButton';
 import { BaseControlButton } from '../styled/BaseControlButton';
 import { BaseInput } from '../styled/BaseInput';
@@ -55,10 +59,28 @@ function renderControls() {
       <Button $variant="outline">Mute</Button>
       <Button $variant="danger">Mute</Button>
       <Button $variant="info">Solo</Button>
-      <ReorderRail onMoveUp={() => {}} onMoveDown={() => {}} />
+      <Button $variant="outline" aria-disabled="true">
+        Mute
+      </Button>
+      <Button $variant="danger" aria-disabled="true">
+        Mute
+      </Button>
+      <Button $variant="info" aria-disabled="true">
+        Solo
+      </Button>
+      <ReorderRail onMoveUp={() => {}} onMoveDown={() => {}} upDisabled />
+      <CloseButton onClick={() => {}} />
+      <TrackMenu
+        items={[
+          { id: 'a', content: 'A' },
+          { id: 'b', content: 'B' },
+        ]}
+      />
       <Slider aria-label="Volume" />
       <BaseButton>Base</BaseButton>
+      <BaseButton aria-disabled="true">Base</BaseButton>
       <BaseControlButton>Play</BaseControlButton>
+      <BaseControlButton aria-disabled="true">Stop</BaseControlButton>
       <BaseInput aria-label="Input" />
       <BaseSelect aria-label="Select">
         <option>One</option>
@@ -74,7 +96,49 @@ describe('focus rings and theme colours', () => {
     renderControls();
     const text = css();
     expect(text.length).toBeGreaterThan(0);
-    expect(text).not.toMatch(/outline:\s*(none|0)\b/);
+    expect(text).not.toMatch(/outline(-style)?:\s*(none|0)\b|outline-width:\s*0\b/);
+  });
+
+  it('an unavailable control dims its content, not itself', () => {
+    renderControls();
+    // Every rule for an unavailable control, but those for its children
+    // (`[aria-disabled='true'] > *`, the reorder rail's icon).
+    const rules = Array.from(css().matchAll(/([^{}]*aria-disabled[^{}]*)\{([^{}]*)\}/g)).filter(
+      ([, selector]) => !/>\s*\*\s*$/.test(selector.trim())
+    );
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, selector, body] of rules) {
+      expect(`${selector.trim()} { ${body.trim()} }`).not.toMatch(/opacity/);
+    }
+    // The variants' colours at a share, the rail's icon faded.
+    expect(css()).toContain(`color-mix(in srgb, ${rgbTheme.textColor} 50%, transparent)`);
+    expect(css()).toMatch(
+      /aria-disabled='true'\]>\*\{opacity:0\.15;\}|aria-disabled="true"\]>\*\{opacity:0\.15;\}/
+    );
+  });
+
+  it('a control faded at rest shows at full strength while it has keyboard focus', () => {
+    renderControls();
+    const focusRules = Array.from(css().matchAll(/([^{}]*:focus-visible[^{}]*)\{([^{}]*)\}/g))
+      .map(([, , body]) => body)
+      .filter((body) => /opacity/.test(body));
+    // The close button and the track menu's button.
+    expect(focusRules.filter((body) => /opacity:\s*1\b/.test(body)).length).toBeGreaterThanOrEqual(
+      2
+    );
+  });
+
+  it("the track menu's border and divider are the theme's border colour", () => {
+    renderControls();
+    fireEvent.click(screen.getByRole('button', { name: 'Track menu' }));
+    const borders = Array.from(css().matchAll(/border(-top)?:\s*1px solid ([^;}]+)/g)).map(
+      (match) => match[2].trim()
+    );
+    // The dropdown's border and the divider between the two items.
+    expect(
+      borders.filter((colour) => colour === rgbTheme.borderColor).length
+    ).toBeGreaterThanOrEqual(2);
+    expect(css()).not.toMatch(/rgba\(128,\s*128,\s*128,\s*0\.[34]\)/);
   });
 
   it('no control draws a faint box-shadow ring on focus', () => {
