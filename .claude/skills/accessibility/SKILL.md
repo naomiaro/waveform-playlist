@@ -174,11 +174,12 @@ The table has one row per line below. A line that does not apply says why.
   `TOGGLE_FOCUS_RING_OFFSET` for Mute and Solo) so it borders what is
   around the control, and measure each filled state: pressed, and under the
   pointer.
-- **A hover or a rest state never changes the control's `opacity`.** An
-  opacity on the element fades its outline too, so a focused control under
-  the pointer (a hover at 0.8) or faded at rest loses its ring. Change the
-  colour or the fill instead (`color-mix(in srgb, X 80%, transparent)`), and
-  give a control faded at rest full strength on `:focus-visible`.
+- **A hover never changes the control's `opacity`.** An opacity on the
+  element fades its outline too, so a focused control under the pointer (a
+  hover at 0.8) loses its ring. Change the colour or the fill instead
+  (`color-mix(in srgb, X 80%, transparent)`). A control faded at rest by an
+  opacity (`CloseButton`, `TrackMenu`'s button) returns to 1 on
+  `:focus-visible`; dimming it through its colour is better.
 - **A quieter text is a solid colour, never an `opacity`.** An opacity mixes
   with whatever colour the text inherits, so a control placed on a page takes
   the page's text colour and its ratio with it. A muted colour computed from
