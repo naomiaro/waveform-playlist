@@ -84,7 +84,7 @@ function MyEditor() {
 }
 ```
 
-`<WaveformViewOptions>` sets the options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, and `emptyTracksHeight`, the height of the tracks area with no track, default 200), and `untitledTrack`, the word for a track with no name in its controls and its clip headers (default `Untitled`), for every view below it. They are not provider props. It works under either provider and may sit above the provider, also above several.
+`<WaveformViewOptions>` sets the options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, and `emptyTracksHeight`, the height of the tracks area with no track, default 200), `untitledTrack`, the word for a track with no name in its controls and its clip headers (default `Untitled`), and `timelineLabel`, the spoken name of the view's scroll area (a region that is a Tab stop while it has something to scroll; default `Timeline`; give each view on a page its own), for every view below it. They are not provider props. It works under either provider and may sit above the provider, also above several.
 
 The multitrack timeline has no end: under `WebAudioProvider` playback runs until it is stopped or paused, past the end of the audio, and the view always fills its scroll container and is drawn ahead of the visible right edge and of the playhead. A `<MediaElementWaveform />` is as long as its audio.
 
