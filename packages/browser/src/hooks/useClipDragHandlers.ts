@@ -350,8 +350,13 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // this inside `startTransition`, but the view reads both the
       // arrangement and the preview with `useSyncExternalStore`, whose
       // updates React applies at once, together, even inside a transition.
-      arrangement.trimClip(drag.trackId, drag.clipId, drag.boundary, delta);
-      preview?.publish(null);
+      // The preview is cleared also when the trim throws (an adapter that
+      // fails): it would otherwise stay drawn until the next drag.
+      try {
+        arrangement.trimClip(drag.trackId, drag.clipId, drag.boundary, delta);
+      } finally {
+        preview?.publish(null);
+      }
     },
     [arrangement, preview]
   );

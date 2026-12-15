@@ -148,8 +148,11 @@ export class PointerHandler {
             this._timeline = null;
           };
           const onUp = (ue: Event) => {
-            clipHandler.onPointerUp(ue as PointerEvent);
-            detach((ue as PointerEvent).pointerId);
+            try {
+              clipHandler.onPointerUp(ue as PointerEvent);
+            } finally {
+              detach((ue as PointerEvent).pointerId);
+            }
           };
           // pointercancel fires INSTEAD of pointerup on touch interruption /
           // pen leaving range / OS gestures — the clip drag must be reverted
@@ -159,15 +162,21 @@ export class PointerHandler {
           const downPointerId = e.pointerId;
           const onCancel = (ce: Event) => {
             if ((ce as PointerEvent).pointerId !== downPointerId) return;
-            clipHandler.onPointerCancel(ce as PointerEvent);
-            detach((ce as PointerEvent).pointerId);
+            try {
+              clipHandler.onPointerCancel(ce as PointerEvent);
+            } finally {
+              detach((ce as PointerEvent).pointerId);
+            }
           };
           // Escape and the editor's disconnect cancel the drag the same way (#848).
           this._cancelArmedClipDrag = () => {
-            clipHandler.onPointerCancel(
-              new PointerEvent('pointercancel', { pointerId: downPointerId })
-            );
-            detach(downPointerId);
+            try {
+              clipHandler.onPointerCancel(
+                new PointerEvent('pointercancel', { pointerId: downPointerId })
+              );
+            } finally {
+              detach(downPointerId);
+            }
           };
           const { signal } = gesture;
           this._timeline.addEventListener('pointermove', onMove, { signal });
