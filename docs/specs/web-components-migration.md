@@ -494,7 +494,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-time-format-change'; // editor.timeFormat changed: detail: {format}
 'daw-selection'; // Selection changed: detail: {start, end}
 'daw-track-select'; // Track selected: detail: {trackId}
-'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'recording-peaks', 'adapter' (the playout adapter threw while a track entered or while a `<daw-clip>` the page moved into another track moved there; the change stands), 'keyboard-shortcut' or 'annotation-shortcut' (from a <daw-annotation-track>); the last two also carry key
+'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'recording-peaks', 'adapter' (the playout adapter threw after the arrangement made a change: a track entered, a `<daw-clip>` the page moved into another track moved there, a split, a clip move or trim the user dropped, `updateTrack()` or a `<daw-track>` mix or name set, `addClip()`, `undo()` or `redo()`; the change stands), 'keyboard-shortcut' or 'annotation-shortcut' (from a <daw-annotation-track>); the last two also carry key
 'daw-tracks-change'; // Tracks mutated: detail: {tracks} — not implemented (#468); today editor.arrangement.subscribe(listener) runs after every change (an edit, undo, redo)
 'daw-zoom'; // Zoom changed: detail: {samplesPerPixel} — not implemented (#462)
 // Effect events (bubble from <daw-track> for per-track, dispatched on <daw-editor> for master)

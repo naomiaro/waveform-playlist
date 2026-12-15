@@ -264,6 +264,49 @@ describe('ClipPointerHandler', () => {
     });
   });
 
+  describe('a drop the engine refuses (#1224)', () => {
+    // The track is the same object after the throw: nothing changed, so the
+    // throw is a refusal, not the playout adapter's (that one is reported
+    // with daw-error and the drop's event: daw-editor-adapter-errors.test.ts).
+    it('a refused move is thrown, with no daw-clip-move and no adapter report', () => {
+      const refusal = new Error('refused');
+      (engine.moveClip as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw refusal;
+      });
+      handler.tryHandle(
+        makeClipEl('clip-1', 'track-1'),
+        pointerEvent('pointerdown', { clientX: 100 })
+      );
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
+
+      expect(() => handler.onPointerUp(pointerEvent('pointerup', { clientX: 150 }))).toThrow(
+        refusal
+      );
+
+      expect(host._reportAdapterError).not.toHaveBeenCalled();
+      expect(host.events.find((e) => e.type === 'daw-clip-move')).toBeUndefined();
+    });
+
+    it('a refused trim is thrown, with no daw-clip-trim and no adapter report', () => {
+      const refusal = new Error('refused');
+      (engine.trimClip as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw refusal;
+      });
+      handler.tryHandle(
+        makeBoundaryEl('clip-1', 'track-1', 'right'),
+        pointerEvent('pointerdown', { clientX: 100 })
+      );
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 90 }));
+
+      expect(() => handler.onPointerUp(pointerEvent('pointerup', { clientX: 90 }))).toThrow(
+        refusal
+      );
+
+      expect(host._reportAdapterError).not.toHaveBeenCalled();
+      expect(host.events.find((e) => e.type === 'daw-clip-trim')).toBeUndefined();
+    });
+  });
+
   describe('move drag', () => {
     it('calls engine.moveClip once, on pointerup, with the delta (px * samplesPerPixel) (#848)', () => {
       const el = makeClipEl('clip-1', 'track-1');

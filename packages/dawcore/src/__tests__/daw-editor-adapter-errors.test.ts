@@ -285,5 +285,23 @@ describe('<daw-editor>: a revert that throws while the editor disconnects (#1224
     expect(pipeline.terminate).toHaveBeenCalled();
     expect(fake.adapter.dispose).toHaveBeenCalled();
     expect(editor.adapter).toBeNull();
+    // The revert's error is not lost.
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('revert failed'));
+  });
+
+  it('the other drags in progress are cancelled too', async () => {
+    const { editor, a } = await setup();
+    press(editor, header(editor, a), []);
+    vi.spyOn(editor._clipPointer, 'onPointerCancel').mockImplementation(() => {
+      throw new Error('revert failed');
+    });
+    // A track reorder drag by a second pointer.
+    const reorder = (editor as unknown as { _trackReorderDrag: object })._trackReorderDrag;
+    vi.spyOn(reorder as { isActive: boolean }, 'isActive', 'get').mockReturnValue(true);
+    const cancel = vi.spyOn(reorder as { cancel(): void }, 'cancel').mockImplementation(() => {});
+
+    editor.remove();
+
+    expect(cancel).toHaveBeenCalled();
   });
 });
