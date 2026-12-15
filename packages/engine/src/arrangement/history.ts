@@ -33,7 +33,7 @@ export interface TransactionBase {
   readonly changed: boolean;
   /**
    * The tracks the purges made while it was open took a clip from: the
-   * commit does not count a law on one of them that holds no audio
+   * commit does not count a law on one of them that holds no clips
    * (`sameStateAsideFromLaws`), as the purge itself does not.
    */
   readonly lawFree?: ReadonlySet<string>;
@@ -134,7 +134,7 @@ export function stateWithoutTrack(trackId: string): (state: SavedState) => Saved
 
 /**
  * The same tracks (as objects) and the same mix, except the pan law of a
- * track named in `lawFree` that holds no audio (maintainer, 2026-12-14): a
+ * track named in `lawFree` that holds no clips (maintainer, 2026-12-14): a
  * law with no audio to pan changes nothing a listener hears, and the purge
  * of a clip leaves its law behind. The tracks are the same objects, so the
  * track of `a` is the track of `b`.
@@ -147,8 +147,11 @@ export function sameStateAsideFromLaws(
   if (lawFree.size === 0) return sameState(a, b);
   if (a === b) return true;
   if (!sameTracks(a.tracks, b.tracks)) return false;
-  // A loading clip is audio. A MIDI track's law is 'auto' in every state
-  // (`mixerValuesOf`, `decidePanLaws`, `setTrackPanLaw`), so it never differs.
+  // "Holds no clips", which is stricter than "holds no audio": a loading
+  // clip counts, and so does a MIDI clip. A MIDI track's law pans nothing
+  // (its pan stage is always mono), but a MIDI track can carry a decided law
+  // (an audio track turned into a MIDI one keeps it): a step that differs by
+  // it on a track with clips stays.
   const holdsNoAudio = (id: string) => a.tracks.find((t) => t.id === id)?.clips.length === 0;
   return sameMixerValues(a.mixer, b.mixer, (id) => lawFree.has(id) && holdsNoAudio(id));
 }
@@ -157,7 +160,7 @@ export function sameStateAsideFromLaws(
  * Drop every step that no longer differs from the state next to it (towards
  * `current`): undoing or redoing it would do nothing visible. The same
  * `history` object when no step goes. A difference in the pan law of a
- * track named in `lawFree` that holds no audio in either state does not
+ * track named in `lawFree` that holds no clips in either state does not
  * count (`sameStateAsideFromLaws`): the purge passes the tracks it took the
  * clip from.
  */
@@ -378,7 +381,7 @@ function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
  * undo and redo state, then drop the steps that no longer differ, also a
  * step that differs only by which object holds an equal track, or only by
  * the pan law of a track in `lawFree` (the tracks the purge takes from)
- * that holds no audio.
+ * that holds no clips.
  */
 function purgeStates(
   history: History,
