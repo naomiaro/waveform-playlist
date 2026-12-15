@@ -1,5 +1,14 @@
 import styled from 'styled-components';
-import React, { FunctionComponent, useRef, useCallback } from 'react';
+import React, {
+  FunctionComponent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
+import { timelineLabel as shownTimelineLabel, timelineTabIndex } from '@waveform-playlist/core';
 import { ScrollViewportProvider } from '../contexts/ScrollViewport';
 
 /**
@@ -126,6 +135,48 @@ export interface WaveformFrameProps {
   readonly timescaleGapHeight?: number;
   /** Class name for the outermost element. */
   readonly className?: string;
+  /**
+   * The spoken name of the scroll area, a `role="region"` (#1122). Default:
+   * `Timeline` (core's `DEFAULT_TIMELINE_LABEL`); an empty or blank text
+   * keeps it. Give each view on a page its own name.
+   */
+  readonly timelineLabel?: string;
+}
+
+/**
+ * The scroll area's `tabindex` by core's rule (#1122): 0 while its content
+ * overflows it, else -1. Measured in the commit (so the first paint has it)
+ * and again when the area or its content is resized (a narrower window, a
+ * zoom). The area's overflow-y is hidden (the page scrolls vertically), so
+ * content taller than the area gives the keyboard nothing to scroll: only the
+ * width goes to the rule.
+ */
+function useTimelineTabIndex(
+  areaRef: RefObject<HTMLDivElement | null>,
+  tracksWidth: number | undefined
+): 0 | -1 {
+  const [tabIndex, setTabIndex] = useState<0 | -1>(-1);
+  const measure = useCallback(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    const { scrollWidth, clientWidth } = area;
+    setTabIndex(timelineTabIndex({ scrollWidth, clientWidth, scrollHeight: 0, clientHeight: 0 }));
+  }, [areaRef]);
+
+  useLayoutEffect(() => {
+    measure();
+  }, [measure, tracksWidth]);
+
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    if (area.firstElementChild) observer.observe(area.firstElementChild);
+    return () => observer.disconnect();
+  }, [areaRef, measure]);
+
+  return tabIndex;
 }
 export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
   children,
@@ -145,8 +196,10 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
   trackControlsSlots,
   timescaleGapHeight = 0,
   className,
+  timelineLabel,
 }) => {
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+  const tabIndex = useTimelineTabIndex(scrollAreaRef, tracksWidth);
 
   const handleRef = useCallback(
     (el: HTMLDivElement | null) => {
@@ -178,7 +231,13 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
           the area's ref in a layout effect, and React attaches a child's ref
           before its parent's layout effects run. */}
       <ScrollViewportProvider containerRef={scrollAreaRef}>
-        <ScrollArea data-scroll-container="true" ref={handleRef}>
+        <ScrollArea
+          data-scroll-container="true"
+          ref={handleRef}
+          role="region"
+          aria-label={shownTimelineLabel(timelineLabel)}
+          tabIndex={tabIndex}
+        >
           <ScrollContainerInner $backgroundColor={backgroundColor} $width={tracksWidth}>
             {timescale && (
               <TimescaleWrapper $width={timescaleWidth} $backgroundColor={timescaleBackgroundColor}>

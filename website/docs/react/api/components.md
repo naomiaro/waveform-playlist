@@ -292,6 +292,7 @@ const createAdapter = useToneAdapter();
 | `progressBarWidth`  | `number`    | `1`          | Width in pixels of the playhead line                                                                                                                                                                                    |
 | `untitledTrack`     | `string`    | `'Untitled'` | The word shown and spoken for a track whose name is empty or only whitespace: by every track control piece (`useTrack().name`: `Untitled`, `Mute, Untitled`) and in the header of a clip with no name of its own        |
 | `emptyTracksHeight` | `number`    | `200`        | Height in pixels of the tracks area while the view has no track, with or without `<WaveformGrid />`; `0` draws no area (core's `DEFAULT_EMPTY_TRACKS_HEIGHT`, the default `min-height` of `<daw-editor>`'s scroll area) |
+| `timelineLabel`     | `string`    | `'Timeline'` | The spoken name of the view's scroll area, a `role="region"` (a landmark). Give each view on a page its own name                                                                                                        |
 | `children`          | `ReactNode` | -            | The tree the options apply to                                                                                                                                                                                           |
 
 The type is `WaveformViewOptionsProps`.
@@ -325,6 +326,8 @@ A value given as text (from plain JavaScript) is read by HTML's rules, as `<daw-
 These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (whole pixels from 1 to core's `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`; core's `numberUnder` for text). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
 
 An `untitledTrack` that is empty or only whitespace keeps `Untitled`; one that is not a string keeps it, with a warning in development; `null` counts as not given. It is the word `<daw-editor>` takes as `trackControlStrings.untitledTrack`, which resolves it the same way (dawcore's warning is not limited to development).
+
+**The scroll area.** Each view's scroll area is a region named by `timelineLabel` (core's `DEFAULT_TIMELINE_LABEL`, `Timeline`, for an empty or blank text; one that is not a string keeps it, with a warning in development). It is a Tab stop (`tabindex="0"`) while its content is wider than it, and `tabindex="-1"` while everything fits (core's `timelineTabIndex`, given the width only: the area does not scroll vertically). Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. The browser draws its own focus ring on it. A region is a landmark, and two with one name cannot be told apart in a screen reader's list of landmarks: on a page with several views, put a `<WaveformViewOptions timelineLabel>` around each root. `<daw-editor timeline-label>` names the editor's scroll area the same way.
 
 `null` for an option means "left out".
 

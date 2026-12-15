@@ -163,15 +163,6 @@ export const KNOWN: readonly KnownViolation[] = [
     pages: ['/examples/stem-tracks'],
   },
 
-  // React: scroll areas with nothing focusable (#1122)
-  {
-    rule: 'scrollable-region-focusable',
-    issue: 1122,
-    what: "a view's scroll container (WaveformFrame's ScrollArea) with no focusable control in it",
-    selectors: ['[data-scroll-container]'],
-    pages: ['/examples/multiple-views', '/examples/recording'],
-  },
-
   // React example pages and the docs site (#1121)
   {
     rule: 'color-contrast',
@@ -342,7 +333,7 @@ export const KNOWN: readonly KnownViolation[] = [
     ],
   },
 
-  // dawcore: track controls (#1111) and scroll areas (#1122)
+  // dawcore: track controls (#1111)
   {
     rule: 'target-size',
     issue: 1111,
@@ -369,15 +360,6 @@ export const KNOWN: readonly KnownViolation[] = [
     what: 'Mute and Move track buttons, 18 px high',
     selectors: ['button[part="control"]'],
     pages: ['controls-slot.html', 'multiclip.html'],
-  },
-  {
-    rule: 'scrollable-region-focusable',
-    issue: 1122,
-    what: "daw-editor's scroll area with nothing focusable in it",
-    selectors: ['.scroll-area'],
-    // Not beat-map-grid.html: with no track loaded its scroll area holds only
-    // the grid's empty line elements, which axe does not count as content.
-    pages: ['/examples/wc-multiclip'],
   },
 
   // dawcore example pages (#1121)

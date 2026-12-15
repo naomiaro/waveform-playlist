@@ -1,6 +1,6 @@
 import { clipTimeSeconds, clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, SnapTo, MeterEntry } from '@waveform-playlist/core';
-import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
+import { callPastAdapter, constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type { DraggedClip } from './drag-watch';
 import { DRAG_THRESHOLD } from './constants';
@@ -48,7 +48,10 @@ export interface ClipPointerHost {
    * The arrangement played: a move collides with its clips, loading ones
    * included, as `moveClip` does (#859), and a drag follows its changes.
    */
-  readonly arrangement: Pick<Arrangement, 'getTracks' | 'subscribe'>;
+  readonly arrangement: Pick<
+    Arrangement,
+    'getTracks' | 'subscribe' | 'tracksVersion' | 'mixerVersion'
+  >;
   readonly shadowRoot: ShadowRoot | null;
   readonly scaleMode: 'temporal' | 'beats';
   readonly ticksPerPixel: number;
@@ -59,6 +62,12 @@ export interface ClipPointerHost {
   readonly _secondsToTicks: (seconds: number) => number;
   readonly _ticksToSeconds: (ticks: number) => number;
   dispatchEvent(event: Event): boolean;
+  /**
+   * A drop the playout adapter threw on stands: the editor reports the error
+   * (`daw-error`, `operation: 'adapter'`), and the drop's own event follows
+   * as for a drop that worked (#1224).
+   */
+  _reportAdapterError(error: unknown, during: string): void;
   /**
    * Re-extract peaks for a clip at new times (seconds) from cached
    * WaveformData: its end in the source is counted from all three (#1064).
@@ -418,7 +427,7 @@ export class ClipPointerHandler {
         this._restoreVisual();
         if (engine) {
           // The one arrangement call of the drag: an undo step.
-          const applied = engine.moveClip(this._trackId, this._clipId, this._cumulativeDelta);
+          const applied = this._moveClipPastAdapter(engine);
           if (applied !== 0) {
             this._host.dispatchEvent(
               new CustomEvent('daw-clip-move', {
@@ -444,7 +453,9 @@ export class ClipPointerHandler {
         // Trim: apply cumulative delta to engine in one shot (adapter updated internally)
         const boundary = this._mode === 'trim-left' ? 'left' : 'right';
         if (engine) {
-          engine.trimClip(this._trackId, this._clipId, boundary, this._cumulativeDelta);
+          this._pastAdapter('trimming a clip', () =>
+            engine.trimClip(this._trackId, this._clipId, boundary, this._cumulativeDelta)
+          );
           this._host.dispatchEvent(
             new CustomEvent('daw-clip-trim', {
               bubbles: true,
@@ -467,6 +478,38 @@ export class ClipPointerHandler {
       this._committing = false;
       this._reset();
     }
+  }
+
+  /**
+   * `engine.moveClip` for the drop; the delta it applied. A move the playout
+   * adapter threw on stands (its error reported): the delta is read from the
+   * clip's start before and after, on the clip-time grid.
+   */
+  private _moveClipPastAdapter(engine: ClipEngineContract): number {
+    const startOf = () =>
+      this._host.arrangement
+        .getTracks()
+        .find((t) => t.id === this._trackId)
+        ?.clips.find((c) => c.id === this._clipId)?.start;
+    const before = startOf();
+    let applied = 0;
+    this._pastAdapter('moving a clip', () => {
+      applied = engine.moveClip(this._trackId, this._clipId, this._cumulativeDelta);
+    });
+    if (applied !== 0) return applied;
+    const after = startOf();
+    if (before === undefined || after === undefined) return 0;
+    return clipTimeSeconds(clipTimeUnits(after) - clipTimeUnits(before));
+  }
+
+  /**
+   * One engine edit of a drop, past a playout adapter that throws (engine's
+   * `callPastAdapter`): a refused edit is rethrown; one the adapter threw on
+   * stands and is reported.
+   */
+  private _pastAdapter(during: string, edit: () => void): void {
+    const failure = callPastAdapter(this._host.arrangement, edit);
+    if (failure) this._host._reportAdapterError(failure.error, during);
   }
 
   /** Processes pointercancel — reverts the in-progress drag.

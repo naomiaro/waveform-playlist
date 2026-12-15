@@ -120,7 +120,7 @@ function FadePlayer({ fadeType, title, description, waveformData, audioContext, 
       >
         <PlaybackControls />
         <WaveformWrapper>
-          <WaveformViewOptions waveHeight={80} barWidth={4} barGap={0}>
+          <WaveformViewOptions waveHeight={80} barWidth={4} barGap={0} timelineLabel={title}>
             <MediaElementWaveformRoot>
               <WaveformTracks>{showFades ? <WaveformFades /> : null}</WaveformTracks>
               <WaveformSelection />

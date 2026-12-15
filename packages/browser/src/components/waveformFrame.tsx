@@ -273,6 +273,7 @@ export function useWaveformFrame({
                         trackControlsSlots={parts.controls}
                         timescaleGapHeight={timeScaleHeight > 0 ? timeScaleHeight + 1 : 0}
                         timescale={parts.timescale ?? undefined}
+                        timelineLabel={viewOptions.timelineLabel}
                       >
                         {parts.content}
                       </WaveformFrame>
