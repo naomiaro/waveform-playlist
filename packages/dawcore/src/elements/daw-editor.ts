@@ -63,6 +63,8 @@ import {
   isGridDrawn,
   DEFAULT_EMPTY_TRACKS_HEIGHT,
   recordingPreviewName,
+  timelineLabel as shownTimelineLabel,
+  DEFAULT_TIMELINE_LABEL,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -87,8 +89,14 @@ import type { WaveformSegment } from './daw-waveform';
 import './daw-playhead';
 import './daw-waveform';
 import './daw-ruler';
-import { createArrangement, EditorEngine, takeRefusal } from '@waveform-playlist/engine';
+import {
+  callPastAdapter,
+  createArrangement,
+  EditorEngine,
+  takeRefusal,
+} from '@waveform-playlist/engine';
 import type {
+  AdapterFailure,
   Arrangement,
   ArrangementRemovedClip,
   EngineState,
@@ -176,6 +184,7 @@ import type { EffectState, SerializedEffectEntry } from '../effects/types';
 import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
 import { extractPeaks } from '../workers/waveformDataUtils';
 import { ScrollSyncController } from '../controllers/scroll-sync-controller';
+import { TimelineFocusController } from '../controllers/timeline-focus-controller';
 import { PlaybackAnimationController } from '../controllers/playback-animation-controller';
 import { installCommand } from '../utils/install-command';
 import { warnOnce } from '../utils/transport-capability';
@@ -493,6 +502,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   private _clipHeaderHeight = 20;
   @property({ type: Boolean, attribute: 'interactive-clips' }) interactiveClips = false;
+  /**
+   * The spoken name of the scroll area, a `role="region"` that is a Tab stop
+   * while it has something to scroll (#1122). Empty, blank or removed:
+   * `Timeline` (core's `DEFAULT_TIMELINE_LABEL`), as React's
+   * `<WaveformViewOptions timelineLabel>`. A region is a landmark: give each
+   * editor on a page its own name.
+   */
+  @property({ attribute: 'timeline-label' }) timelineLabel = '';
   /**
    * Enable vertical track reordering UI: grip + move up/down buttons on each
    * track's controls (the strip's, and every `<daw-track-grip>` /
@@ -914,6 +931,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   constructor() {
     super();
     this._follow(this._ownArrangement);
+    // The scroll area's tabindex by core's rule: a Tab stop while it
+    // overflows (#1122). Held by the element through addController.
+    new TimelineFocusController(this);
   }
   /**
    * Follow the arrangement played: a source that fails changes no track,
@@ -2232,8 +2252,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** @internal A property or attribute set on a live `<daw-track>`: one undo step per field kind. */
   _requestTrackChange(trackId: string, partial: Partial<TrackLinkValues>): void {
     const { name, ...mix } = partial;
-    if (Object.keys(mix).length > 0) this._writeMixFields(trackId, mix, this._taskGesture(trackId));
-    if (name !== undefined) this._renameTrack(trackId, name);
+    const mixFailure =
+      Object.keys(mix).length > 0
+        ? this._writeMixFields(trackId, mix, this._taskGesture(trackId))
+        : null;
+    const renameFailure = name !== undefined ? this._renameTrack(trackId, name) : null;
+    this._reportAdapterFailure(mixFailure ?? renameFailure, 'track "' + trackId + '" changed');
   }
   /** One gesture id per track for the rest of this task: mix sets made together are one step (#843). */
   private _taskGestures = new Map<string, string>();
@@ -2397,39 +2421,47 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Change one mixer field of a track: the arrangement's setter with
    * `options` (an undo step; changes with one `gesture` id are one step). A
-   * track that has not entered yet changes nothing.
+   * track that has not entered yet changes nothing. A change the playout
+   * adapter threw on stands: its error is returned (#1224).
    */
   private _writeMix<K extends keyof TrackMixerValues>(
     trackId: string,
     field: K,
     value: TrackMixerValues[K],
     options?: MixerChangeOptions
-  ): void {
+  ): AdapterFailure | null {
     const arrangement = this._arrangement;
-    if (field === 'volume') arrangement.setTrackVolume(trackId, value as number, options);
-    else if (field === 'pan') arrangement.setTrackPan(trackId, value as number, options);
-    else if (field === 'muted') arrangement.setTrackMute(trackId, value as boolean, options);
-    else if (field === 'soloed') arrangement.setTrackSolo(trackId, value as boolean, options);
-    // A decided track does not go back to 'auto' (#684): only a law is a request.
-    else if (field === 'panLaw' && isDecidedPanLaw(value)) {
-      arrangement.setTrackPanLaw(trackId, value, options);
-    }
+    return callPastAdapter(arrangement, () => {
+      if (field === 'volume') arrangement.setTrackVolume(trackId, value as number, options);
+      else if (field === 'pan') arrangement.setTrackPan(trackId, value as number, options);
+      else if (field === 'muted') arrangement.setTrackMute(trackId, value as boolean, options);
+      else if (field === 'soloed') arrangement.setTrackSolo(trackId, value as boolean, options);
+      // A decided track does not go back to 'auto' (#684): only a law is a request.
+      else if (field === 'panLaw' && isDecidedPanLaw(value)) {
+        arrangement.setTrackPanLaw(trackId, value, options);
+      }
+    });
   }
   /**
    * Change the given mixer fields of a track as ONE undo step (#843): all
-   * of them carry one fresh gesture id. A field left out is not sent.
+   * of them carry one fresh gesture id. A field left out is not sent. Every
+   * field is written also when the playout adapter throws on one: the first
+   * error is returned (#1224).
    */
   private _writeMixFields(
     trackId: string,
     mix: Partial<TrackMixerValues>,
     gesture: string = createMixerGesture().id
-  ): void {
+  ): AdapterFailure | null {
     const options: MixerChangeOptions = { gesture };
-    if (mix.volume !== undefined) this._writeMix(trackId, 'volume', mix.volume, options);
-    if (mix.pan !== undefined) this._writeMix(trackId, 'pan', mix.pan, options);
-    if (mix.muted !== undefined) this._writeMix(trackId, 'muted', mix.muted, options);
-    if (mix.soloed !== undefined) this._writeMix(trackId, 'soloed', mix.soloed, options);
-    if (mix.panLaw !== undefined) this._writeMix(trackId, 'panLaw', mix.panLaw, options);
+    const failures = [
+      mix.volume !== undefined && this._writeMix(trackId, 'volume', mix.volume, options),
+      mix.pan !== undefined && this._writeMix(trackId, 'pan', mix.pan, options),
+      mix.muted !== undefined && this._writeMix(trackId, 'muted', mix.muted, options),
+      mix.soloed !== undefined && this._writeMix(trackId, 'soloed', mix.soloed, options),
+      mix.panLaw !== undefined && this._writeMix(trackId, 'panLaw', mix.panLaw, options),
+    ];
+    return failures.find((f): f is AdapterFailure => !!f) ?? null;
   }
   /**
    * The selected track: the one a take records onto and the row drawn
@@ -2679,8 +2711,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._connection.abort(abortError('<daw-editor> was disconnected'));
     this._effectsManager?.disposeAll();
     this._effectsManager = null;
-    // Before the engine is disposed: every pointer interaction ends here.
-    this._cancelDrags(true);
+    // Before the engine is disposed: every pointer interaction ends here. A
+    // revert that throws does not stop the rest of the teardown (#1224).
+    try {
+      this._cancelDrags(true);
+    } catch (err) {
+      console.warn('[dawcore] Error cancelling a drag at disconnect: ' + String(err));
+    }
     // No audio loads while detached (the decode context goes with the
     // engine). A dropped file whose track has entered is kept and counts as
     // loaded (the connection's abort above ended its wait): it loads after a
@@ -2734,6 +2771,24 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // children's reconnect finds their descriptors and enters nothing again.
   }
   willUpdate(changedProperties: Map<string, unknown>) {
+    const givenTimelineLabel: unknown = this.timelineLabel;
+    if (
+      changedProperties.has('timelineLabel') &&
+      givenTimelineLabel != null &&
+      typeof givenTimelineLabel !== 'string'
+    ) {
+      try {
+        if (process.env.NODE_ENV !== 'production') {
+          warnOnce(
+            this,
+            `[dawcore] <daw-editor> timelineLabel must be a string: ${shownValue(givenTimelineLabel)} ` +
+              `is replaced by ${DEFAULT_TIMELINE_LABEL}.`
+          );
+        }
+      } catch {
+        // No `process` (no bundler): a production page.
+      }
+    }
     if (changedProperties.has('eagerResume')) {
       this._audioResume.target = this.eagerResume;
     }
@@ -3076,9 +3131,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // The page's removal of its element is not an undo step and takes the
     // track out of every state (#994); the editor's removeTrack() is one step.
     // The engine follows (incremental removal, playback goes on).
+    const during = 'track "' + trackId + '" was removed';
     if (arrangementTrack) {
-      holder.removeTrack(trackId, pageRemoval && !asEdit ? { undoable: false } : undefined);
+      this._callPastAdapter(holder, during, () =>
+        holder.removeTrack(trackId, pageRemoval && !asEdit ? { undoable: false } : undefined)
+      );
     } else if (detached) {
+      // Out of the undo and redo states only: the adapter does not hear of it.
       history.removeTrack(trackId, { undoable: false });
       for (const id of detachedClipIds) {
         this._purgeClipCaches(id);
@@ -3174,12 +3233,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       ? this._arrangement
       : this._ownArrangement;
   }
-  /** Rename a track in the arrangement (an undo step); the same name changes nothing. */
-  private _renameTrack(trackId: string, given: string): void {
+  /**
+   * Rename a track in the arrangement (an undo step); the same name changes
+   * nothing. A rename the playout adapter threw on stands: its error is
+   * returned (#1224).
+   */
+  private _renameTrack(trackId: string, given: string): AdapterFailure | null {
     const name = storedTrackName(given);
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
-    if (!track || track.name === name) return;
-    this._arrangement.updateTrack(trackId, (current) => ({ ...current, name }));
+    if (!track || track.name === name) return null;
+    return callPastAdapter(this._arrangement, () =>
+      this._arrangement.updateTrack(trackId, (current) => ({ ...current, name }))
+    );
   }
 
   /** Drop the controller when no spectrogram tracks remain. */
@@ -3459,13 +3524,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       clipDesc.name || clipDesc.src || clipDesc.clipId
     );
     if (!clipIsMidi) this._announcer.expectClip(clipDesc.clipId);
+    let adapterFailure: AdapterFailure | null;
     try {
       if (kindError) throw kindError;
       // Built inside: a MIDI clip the factory refuses is reported as any refusal.
       const clip = clipIsMidi ? buildMidiClip(clipDesc) : buildLoadingClip(clipDesc);
       // What the page or its script adds is not an undo step (#994), unless
-      // addClip() was asked for one.
-      arrangement.addClip(trackId, clip, { undoable });
+      // addClip() was asked for one. A clip the playout adapter threw on
+      // stays (#1224): it is not a refusal.
+      adapterFailure = callPastAdapter(arrangement, () =>
+        arrangement.addClip(trackId, clip, { undoable })
+      );
     } catch (err) {
       console.warn('[dawcore] _loadAndAppendClip failed: ' + String(err));
       this.dispatchEvent(
@@ -3476,6 +3545,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         })
       );
       return;
+    }
+    if (adapterFailure) {
+      this._reportAdapterError(adapterFailure.error, 'a clip was added to track "' + trackId + '"');
+      // As addTrack(): the call rejects with the adapter's error, the clip stays.
+      this._awaitedClips.get(clipDesc.clipId)?.reject(adapterFailure.error);
     }
     if (!clipIsMidi && clipDesc.peaksSrc) this._requestPreview(clipDesc.clipId, clipDesc.peaksSrc);
   }
@@ -3532,10 +3606,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _replaceClip(trackId: string, clipId: string, clip: AudioClip): boolean {
     if (this._refusedForOverlap(trackId, clip)) return false;
     try {
-      this._arrangement.updateTrack(trackId, (current) => ({
-        ...current,
-        clips: current.clips.map((c) => (c.id === clipId ? clip : c)),
-      }));
+      // A change the playout adapter threw on stands (#1224): not a refusal.
+      this._callPastAdapter(this._arrangement, 'clip "' + clipId + '" changed', () =>
+        this._arrangement.updateTrack(trackId, (current) => ({
+          ...current,
+          clips: current.clips.map((c) => (c.id === clipId ? clip : c)),
+        }))
+      );
     } catch (error) {
       // Times the arrangement refuses (a time at the limit, no length left):
       // nothing changes, and the page hears of it, as for an overlap.
@@ -3732,10 +3809,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return;
     }
     if (this._refusedForOverlap(trackId, next)) return;
-    this._arrangement.updateTrack(trackId, (current) => ({
-      ...current,
-      clips: current.clips.map((c) => (c.id === clip.id ? next : c)),
-    }));
+    // A clip still loading is not played, but after an adapter failure the
+    // engine sends every track on the next change, this one too.
+    this._callPastAdapter(this._arrangement, 'clip "' + clip.id + '" changed', () =>
+      this._arrangement.updateTrack(trackId, (current) => ({
+        ...current,
+        clips: current.clips.map((c) => (c.id === clip.id ? next : c)),
+      }))
+    );
   }
   /** Remove a clip (loaded or still loading) from a track of the arrangement: an undo step. */
   /**
@@ -3806,12 +3887,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const wasLoading = track.clips.some((c) => c.id === clipId && isLoadingClip(c));
     // `undoable: false`: out of every undo and redo state too (an aborted
     // addClip leaves nothing behind, D3).
-    if (options.undoable === false) arrangement.removeClip(trackId, clipId, { undoable: false });
-    else
-      arrangement.updateTrack(trackId, (current) => ({
-        ...current,
-        clips: current.clips.filter((c) => c.id !== clipId),
-      }));
+    this._callPastAdapter(arrangement, 'clip "' + clipId + '" was removed', () => {
+      if (options.undoable === false) {
+        arrangement.removeClip(trackId, clipId, { undoable: false });
+      } else {
+        arrangement.updateTrack(trackId, (current) => ({
+          ...current,
+          clips: current.clips.filter((c) => c.id !== clipId),
+        }));
+      }
+    });
     // Its load will never be announced (an addClip() waiting for it watches
     // the arrangement and rejects).
     if (wasLoading && !playedKeepsIt) this._announcer.forgetClip(clipId);
@@ -4069,14 +4154,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const arriving = moved.movedIds.size
         ? { ...entering, clips: entering.clips.filter((c) => !moved.movedIds.has(c.id)) }
         : entering;
-      try {
-        this._arrangement.addTrack(arriving, { index, undoable });
-      } catch (err) {
-        // Not added: the arrangement refused it. Added: the adapter threw.
-        // (`_isEntered` above returned for an id the arrangement held.)
-        if (!this._arrangement.getTracks().some((t) => t.id === trackId)) throw err;
-        onAdapterError(err);
-      }
+      // A refusal is rethrown (caught below); an add the adapter threw on stands.
+      const failure = callPastAdapter(this._arrangement, () =>
+        this._arrangement.addTrack(arriving, { index, undoable })
+      );
+      if (failure) onAdapterError(failure.error);
       if (moved.from.size > 0) {
         // As in moveClipToTrack: the take-over completes past an adapter's
         // throw, so no clip is left on neither track.
@@ -4149,7 +4231,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         peaksSrc: extrasOf(built.descriptor).peaksSrc,
       });
     }
-    this._arrangement.updateTrack(trackId, (current) => ({ ...current, clips: built.track.clips }));
+    this._callPastAdapter(this._arrangement, 'the src of track "' + trackId + '" changed', () =>
+      this._arrangement.updateTrack(trackId, (current) => ({
+        ...current,
+        clips: built.track.clips,
+      }))
+    );
   }
   /** Run the load announcements over the arrangement's current state. */
   private _announceLoading(): void {
@@ -4212,14 +4299,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._previewPeaks = next;
   }
   /**
-   * A playout adapter that threw after the arrangement made a change (a track
-   * entering, a `<daw-clip>` the page moved into another track): the change stands, and the page hears of it
-   * with `daw-error` (`operation: 'adapter'`). The adapter may not hold that
-   * track; to start again, the page removes the editor from the document
-   * (which disposes the engine and its adapter), inserts it again and sets a
-   * fresh `editor.adapter`: the new engine is sent every track.
+   * @internal A playout adapter that threw after the arrangement made a change
+   * (a track entering, a `<daw-clip>` the page moved into another track, a
+   * split, a drag or a trim, an `updateTrack`, an `addClip`, an Undo or a
+   * Redo): the change stands, and the page hears of it with `daw-error`
+   * (`operation: 'adapter'`). The adapter may not hold that track; to start
+   * again, the page removes the editor from the document (which disposes the
+   * engine and its adapter), inserts it again and sets a fresh
+   * `editor.adapter`: the new engine is sent every track.
    */
-  private _reportAdapterError(error: unknown, during: string): void {
+  _reportAdapterError(error: unknown, during: string): void {
     console.error('[dawcore] The playout adapter failed while ' + during + ':', error);
     this.dispatchEvent(
       new CustomEvent<DawErrorDetail>('daw-error', {
@@ -4228,6 +4317,27 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         detail: { operation: 'adapter', error },
       })
     );
+  }
+  /**
+   * A change that stands past a playout adapter that threw: the error is
+   * reported (`daw-error`) and the call returns normally, as
+   * `splitAtPlayhead()` does (maintainer, #1224). `addTrack()` and `addClip()`
+   * also reject with it.
+   */
+  private _reportAdapterFailure(failure: AdapterFailure | null, during: string): void {
+    if (failure) this._reportAdapterError(failure.error, during);
+  }
+  /**
+   * One arrangement call past a playout adapter that throws (engine's
+   * `callPastAdapter`): a change that stands is reported, a refusal (a throw
+   * that changed nothing) is rethrown.
+   */
+  private _callPastAdapter(arrangement: Arrangement, during: string, call: () => void): void {
+    this._reportAdapterFailure(callPastAdapter(arrangement, call), during);
+  }
+  /** @internal `_callPastAdapter` on the arrangement played: a take's mute (the recording controller). */
+  _editPastAdapter(during: string, call: () => void): void {
+    this._callPastAdapter(this._arrangement, during, call);
   }
   /**
    * The adapter's error of a track that entered while it threw, kept for the
@@ -4337,6 +4447,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // played (review of #919). The editor shows nothing of that one, so only
     // its own record of the track goes (no event, no playhead change).
     if (from !== this._arrangement) {
+      // Not played: no adapter hears of it.
       from.removeTrack(trackId, { undoable: false });
       if (this._extras.has(trackId)) {
         const nextExtras = new Map(this._extras);
@@ -4347,7 +4458,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     const track = from.getTracks().find((t) => t.id === trackId);
     this._announcer.forget(trackId, track?.clips.map((c) => c.id) ?? []);
-    from.removeTrack(trackId, { undoable: false });
+    this._callPastAdapter(from, 'track "' + trackId + '" was taken out', () =>
+      from.removeTrack(trackId, { undoable: false })
+    );
     this._onTrackRemoved(trackId);
   }
   /** One AbortController per arrangement while it is played (D2, interactions/abort.ts). */
@@ -5090,7 +5203,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * the render mode and spectrogram config (the editor's). The arrangement
    * is changed, never an element's attributes (#848): a `<daw-track>`'s
    * properties show the change. A track that has not entered yet gets it as
-   * the value it enters with.
+   * the value it enters with. When the playout adapter throws on the change,
+   * every field is still applied and the change stands; the error is sent
+   * with `daw-error` (`operation: 'adapter'`, #1224).
    */
   updateTrack(trackId: string, given: Partial<TrackConfig>, options?: UpdateTrackOptions): void {
     // A volume or pan the rules refuse is left out, with a warning, and the
@@ -5107,10 +5222,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       soloed: partial.soloed,
       ...(partial.panLaw !== undefined && { panLaw: declaredPanLaw(partial.panLaw) }),
     };
-    this._writeMixFields(trackId, mix, options?.gesture);
+    const mixFailure = this._writeMixFields(trackId, mix, options?.gesture);
     // An empty name is stored as it is given (#484); what is drawn for it is
     // `untitledTrack`. A name that is not a string is stored as ''.
-    if (partial.name !== undefined) this._renameTrack(trackId, partial.name);
+    const renameFailure =
+      partial.name !== undefined ? this._renameTrack(trackId, partial.name) : null;
+    this._updateTrackView(trackId, partial);
+    this._reportAdapterFailure(mixFailure ?? renameFailure, 'track "' + trackId + '" changed');
+  }
+  /** `updateTrack`'s fields that are the editor's own: the render mode and the spectrogram config. */
+  private _updateTrackView(trackId: string, partial: Partial<TrackConfig>): void {
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!extras) return;
     let renderMode =
@@ -5645,18 +5766,33 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   _cancelDrags(includePresses = false): boolean {
     let cancelled = false;
+    // Each cancel runs also when another throws; the first error is thrown
+    // once all have run (#1224).
+    const errors: unknown[] = [];
+    const attempt = (cancel: () => boolean) => {
+      try {
+        cancelled = cancel() || cancelled;
+      } catch (err) {
+        errors.push(err);
+      }
+    };
     if (includePresses || this._clipPointer.isDragging) {
-      cancelled = this._pointer.cancelClipDrag() || cancelled;
+      attempt(() => this._pointer.cancelClipDrag());
     }
     if (this._trackReorderDrag.isActive) {
-      this._trackReorderDrag.cancel();
-      cancelled = true;
+      attempt(() => {
+        this._trackReorderDrag.cancel();
+        return true;
+      });
     }
     const annotation = this._annotationDrag;
     if (includePresses ? annotation.isActive : annotation.isDragging) {
-      annotation.cancel();
-      cancelled = true;
+      attempt(() => {
+        annotation.cancel();
+        return true;
+      });
     }
+    if (errors.length > 0) throw errors[0];
     return cancelled;
   }
 
@@ -5671,24 +5807,44 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._cancelDrags()) e.preventDefault();
   };
 
-  /** Undo the last edit. Does nothing while a drag is in progress. */
+  /**
+   * Undo the last edit. Does nothing while a drag is in progress. When the
+   * playout adapter throws on it, the Undo stands and the error is sent with
+   * `daw-error` (`operation: 'adapter'`, #1224).
+   */
   undo(): void {
     if (this._dragInProgress) return;
-    if (!this._engine) {
+    const engine = this._engine;
+    if (!engine) {
       console.warn('[dawcore] undo: engine not ready, call ignored');
       return;
     }
-    this._engine.undo();
+    this._abortAppTransaction();
+    this._callPastAdapter(this._arrangement, 'undoing', () => engine.undo());
   }
 
-  /** Redo the last undone edit. Does nothing while a drag is in progress. */
+  /** Redo the last undone edit. Does nothing while a drag is in progress. As `undo()` past an adapter that throws. */
   redo(): void {
     if (this._dragInProgress) return;
-    if (!this._engine) {
+    const engine = this._engine;
+    if (!engine) {
       console.warn('[dawcore] redo: engine not ready, call ignored');
       return;
     }
-    this._engine.redo();
+    this._abortAppTransaction();
+    this._callPastAdapter(this._arrangement, 'redoing', () => engine.redo());
+  }
+  /**
+   * An Undo or a Redo first aborts the app's open transaction (the
+   * arrangement's rule). Run here as its own call, so an adapter that throws
+   * on the abort is reported as the abort and the step still runs (#1224).
+   */
+  private _abortAppTransaction(): void {
+    const arrangement = this._arrangement;
+    if (arrangement.inTransaction !== true) return;
+    this._callPastAdapter(arrangement, 'the open transaction was aborted', () =>
+      arrangement.abortTransaction()
+    );
   }
 
   /** Whether undo is available. */
@@ -5708,6 +5864,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       currentTime: this.currentTime,
       isPlaying: this._isPlaying,
       engine: this._engine,
+      arrangement: this._arrangement,
       dispatchEvent: (e: Event) => this.dispatchEvent(e),
       reportAdapterError: (error: unknown) => this._reportAdapterError(error, 'splitting a clip'),
       stop: () => {
@@ -6258,7 +6415,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             )}
           </div>
         </div>
-        <div class="scroll-area">
+        <div
+          class="scroll-area"
+          role="region"
+          aria-label=${shownTimelineLabel(this.timelineLabel)}
+          tabindex="-1"
+        >
           <div
             class=${classMap({
               timeline: true,
