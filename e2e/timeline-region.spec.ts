@@ -29,6 +29,7 @@ async function tabTo(page: Page, area: Locator, limit = 80): Promise<boolean> {
 
 /** The browser's own focus ring is drawn on the focused area (no project ring, #1108). */
 async function expectBrowserRing(area: Locator) {
+  await expect(area).toBeFocused();
   await expect(area).toHaveCSS('outline-style', /^(auto|solid)$/);
 }
 
@@ -38,6 +39,8 @@ test.describe('React: the timeline scroll area is a region and a Tab stop', REAC
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/recording`);
+    // The page starts with no tracks: ready as soon as an engine is attached.
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
     const area = page.getByRole('region', { name: 'Timeline', exact: true });
     await expect(area).toHaveAttribute('data-scroll-container', 'true');
     // The endless timeline runs past the container: a Tab stop.
@@ -51,6 +54,8 @@ test.describe('React: the timeline scroll area is a region and a Tab stop', REAC
   test('the ring is still drawn in forced colours', async ({ page, baseURL }) => {
     await page.emulateMedia({ forcedColors: 'active' });
     await page.goto(`${baseURL}/examples/recording`);
+    // The page starts with no tracks: ready as soon as an engine is attached.
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
     const area = page.getByRole('region', { name: 'Timeline', exact: true });
     expect(await tabTo(page, area)).toBe(true);
     await expectBrowserRing(area);
