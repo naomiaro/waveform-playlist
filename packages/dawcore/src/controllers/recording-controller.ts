@@ -120,6 +120,10 @@ export interface RecordingHost extends ReactiveControllerHost {
   _engine?: {
     setTrackRecording(trackId: string, recording: boolean): void;
   } | null;
+  /** Run an arrangement call past a playout adapter that throws: a change
+   *  that stands is reported with `daw-error` (`operation: 'adapter'`), a
+   *  refusal is rethrown (#1118). Optional — without it the call runs as it is. */
+  _editPastAdapter?(during: string, call: () => void): void;
   play?(startTime?: number): Promise<void>;
   stop?(): void;
   dispatchEvent(event: Event): boolean;
@@ -412,7 +416,7 @@ export class RecordingController implements ReactiveController {
       // take stays after it. Cleared by _clearTakeMute on every
       // session-teardown path. Must engage BEFORE the overdub host.play()
       // below so the track never blips.
-      this._host._engine?.setTrackRecording(trackId, true);
+      this._setTakeMute(trackId, true);
 
       this._host.dispatchEvent(
         new CustomEvent<DawRecordingStartDetail>('daw-recording-start', {
@@ -823,7 +827,16 @@ export class RecordingController implements ReactiveController {
    * a later path never reaches the same session; clearing an id that is not
    * set is a no-op in the engine. */
   private _clearTakeMute(session: RecordingSession) {
-    this._host._engine?.setTrackRecording(session.trackId, false);
+    this._setTakeMute(session.trackId, false);
+  }
+  /** The take's mute, past a playout adapter that throws (#1118): the take goes on. */
+  private _setTakeMute(trackId: string, recording: boolean) {
+    const engine = this._host._engine;
+    if (!engine) return;
+    const set = () => engine.setTrackRecording(trackId, recording);
+    const during = (recording ? 'a take muted' : 'a take unmuted') + ' track "' + trackId + '"';
+    if (this._host._editPastAdapter) this._host._editPastAdapter(during, set);
+    else set();
   }
 
   /** @param notifyError dispatch daw-recording-error after cleanup — used by

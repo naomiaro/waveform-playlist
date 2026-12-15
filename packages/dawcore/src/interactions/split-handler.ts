@@ -1,5 +1,7 @@
 import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import { callPastAdapter } from '@waveform-playlist/engine';
+import type { Arrangement } from '@waveform-playlist/engine';
 import type { DawClipSplitDetail } from '../events';
 
 // ---------------------------------------------------------------------------
@@ -22,6 +24,8 @@ export interface SplitHost {
   readonly currentTime: number;
   readonly isPlaying: boolean;
   readonly engine: SplitEngineContract | null;
+  /** The arrangement the engine plays: what tells a refused split from one the adapter threw on. */
+  readonly arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>;
   dispatchEvent(event: Event): boolean;
   /**
    * The playout adapter threw after the arrangement made the split: the split
@@ -113,16 +117,11 @@ function performSplit(host: SplitHost, time: number): boolean {
   const originalClipId = clip.id;
   const clipIdsBefore = new Set(track.clips.map((c) => c.id));
 
-  try {
-    engine.splitClip(selectedTrackId, originalClipId, time);
-  } catch (err) {
-    // As in updateTrackPastAdapter: `getState().tracks` keeps a track's object
-    // while the track is unchanged. A throw that left it as it was is the
-    // arrangement refusing the split (rethrown); one after it changed is the
-    // playout adapter's, and the split stands.
-    if (engine.getState().tracks.find((t) => t.id === selectedTrackId) === track) throw err;
-    host.reportAdapterError(err);
-  }
+  // A refused split is rethrown; one the playout adapter threw on stands (#1227).
+  const failure = callPastAdapter(host.arrangement, () =>
+    engine.splitClip(selectedTrackId, originalClipId, time)
+  );
+  if (failure) host.reportAdapterError(failure.error);
 
   const stateAfter = engine.getState();
   const trackAfter = stateAfter.tracks.find((t) => t.id === selectedTrackId);
