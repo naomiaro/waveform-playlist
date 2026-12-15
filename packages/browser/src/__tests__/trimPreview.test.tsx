@@ -327,6 +327,35 @@ describe('a trim previews in the view (#812)', () => {
     expect(writes.commitTransaction).not.toHaveBeenCalled();
   });
 
+  it('a release whose `trimClip` throws still clears the preview (#1228)', async () => {
+    await mount();
+    vi.spyOn(arrangement, 'trimClip').mockImplementation(() => {
+      throw new Error('down');
+    });
+
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(25));
+    expect(probe.preview()).not.toBeNull();
+    // Called outside `startTransition` to catch the throw here: inside it (as
+    // dnd-kit calls it) React reports the error globally instead.
+    let thrown: unknown;
+    act(() => {
+      try {
+        dnd('onDragEnd')(trimEvent(25) as never);
+      } catch (error) {
+        thrown = error;
+      }
+    });
+    expect((thrown as Error).message).toBe('down');
+
+    expect(probe.preview()).toBeNull();
+    // The clip is drawn where the arrangement has it, not where the preview was.
+    expect(counts.clipProps.b).toEqual({
+      startSample: 2 * SAMPLE_RATE,
+      durationSamples: SAMPLE_RATE,
+    });
+  });
+
   it('Escape clears the preview and changes no track', async () => {
     await mount();
     const writes = spyOnWrites(arrangement);
