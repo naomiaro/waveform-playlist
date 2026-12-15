@@ -1215,6 +1215,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   _pending: Map<string, PendingEntry> = new Map();
   /** What the arrangement has no field for, by track id (#848; render mode, `peaks-src`). */
   @state() _extras: Map<string, TrackExtras> = new Map();
+  /**
+   * The ids of the clips a `<daw-clip>` declared, kept when the element goes:
+   * on reconnect, only such a clip can have been removed by the page while
+   * the editor was detached. A `<daw-track src>` shorthand's clip has no
+   * element and is not one (#990).
+   */
+  private _elementClipIds = new Set<string>();
   @state() _peaksData: Map<string, PeakData> = new Map();
   @state() _isPlaying = false;
   /**
@@ -2619,6 +2626,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     for (const [trackId] of this._trackElements) {
       for (const clipId of this._extras.get(trackId)?.peaksSrc.keys() ?? []) {
         if (present.has(clipId)) continue;
+        // A clip no <daw-clip> declared (the <daw-track src> shorthand's) was
+        // not removed by the page: it has no element to remove (#990).
+        if (!this._elementClipIds.has(clipId)) continue;
         // The track that holds the clip, which may be another one than the
         // element's (an Undo of a move, #848): the removal takes it from there.
         const history = this._historyOf(trackId);
@@ -2632,7 +2642,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             undoable: asEdit ? undefined : false,
           });
           this._forgetClip(trackId, clipId);
-        } else this._dropUnheldClip(trackId, clipId);
+          this._releaseElementClipId(clipId);
+        } else {
+          this._dropUnheldClip(trackId, clipId);
+          this._releaseElementClipId(clipId);
+        }
       }
     }
     // The children already here, once those the page removed are gone (#981).
@@ -3200,6 +3214,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const trackEl = clipEl.closest('daw-track') as DawTrackElement | null;
     if (!trackEl) return;
     const trackId = trackEl.trackId;
+    // Declared by an element, whichever way it goes in below (a detached
+    // track takes it without reading it): a reconnect may remove it (#990).
+    this._elementClipIds.add(clipEl.clipId);
     // Moved here from another track of this editor (#848, choice a): the
     // clip moves with it, one undo step.
     if (this._rehomeClip(trackId, clipEl)) return;
@@ -3370,6 +3387,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _onClipRemovedFromDom(clipEl: DawClipElement, asEdit = false) {
     const clipId = clipEl.clipId;
+    this._removeClipOfElement(clipId, asEdit);
+    // The id follows the editor's take: once no track takes the clip, a
+    // reconnect never looks at it, and an element put back is read again (#990).
+    this._releaseElementClipId(clipId);
+  }
+  /**
+   * Stop counting `clipId` as one a `<daw-clip>` declared, once the editor
+   * holds nothing for it in any track (#990).
+   */
+  private _releaseElementClipId(clipId: string): void {
+    for (const extras of this._extras.values()) if (extras.peaksSrc.has(clipId)) return;
+    this._elementClipIds.delete(clipId);
+  }
+  /** The clip of a `<daw-clip>` that left the page goes (see `_onClipRemovedFromDom`). */
+  private _removeClipOfElement(clipId: string, asEdit: boolean): void {
     // A <daw-clip> declares the own arrangement (P7), also while a handed-in
     // one is played, which may share its ids (#966).
     for (const t of this._ownArrangement.getTracks()) {
@@ -3858,6 +3890,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     };
   }
   private _readClipDescriptor(clipEl: DawClipElement): DomClipDescriptor {
+    this._elementClipIds.add(clipEl.clipId);
     return {
       kind: 'dom',
       clipId: clipEl.clipId,

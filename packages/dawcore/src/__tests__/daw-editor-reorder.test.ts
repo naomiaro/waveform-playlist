@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import type { DawClipElement } from '../elements/daw-clip';
 import type { DawTrackElement } from '../elements/daw-track';
 import {
   appendTrackElement,
@@ -600,5 +601,202 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
     editor.querySelector('daw-clip').remove();
     document.body.appendChild(editor);
     expect(editor._arrangement.getTracks()[0].clips).toHaveLength(0);
+  });
+
+  describe('a <daw-track src> shorthand keeps its clip when the editor is reparented (#990)', () => {
+    async function shorthandEditor() {
+      stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+      const editor = document.createElement('daw-editor') as any;
+      editor.adapter = makeFakeAdapter().adapter;
+      editor._peakPipeline = makeMockPeakPipeline();
+      editor.innerHTML =
+        '<daw-track name="S" src="/a.wav"></daw-track>' +
+        '<daw-track name="B"><daw-clip src="/b.wav" start="5"></daw-clip></daw-track>';
+      document.body.appendChild(editor);
+      await settle(editor);
+      await vi.waitFor(() =>
+        expect(editor._arrangement.getTracks().map((t: any) => t.clips.length)).toEqual([1, 1])
+      );
+      return editor;
+    }
+    const counts = (editor: any) =>
+      editor._arrangement.getTracks().map((t: any) => [t.name, t.clips.length]);
+    const reparent = async (editor: any) => {
+      const section = document.createElement('section');
+      document.body.appendChild(section);
+      section.appendChild(editor);
+      await flush();
+    };
+
+    it('the shorthand clip is still there after the move, and after a new adapter', async () => {
+      const editor = await shorthandEditor();
+      await reparent(editor);
+      expect(counts(editor)).toEqual([
+        ['S', 1],
+        ['B', 1],
+      ]);
+      editor.adapter = makeFakeAdapter().adapter;
+      await settle(editor);
+      expect(counts(editor)).toEqual([
+        ['S', 1],
+        ['B', 1],
+      ]);
+      expect(editor._arrangement.canUndo).toBe(false);
+    });
+
+    it('both halves of a split shorthand clip stay', async () => {
+      const editor = await shorthandEditor();
+      const s = editor.querySelector('daw-track');
+      const clip = editor._arrangement.getTracks().find((t: any) => t.id === s.trackId).clips[0];
+      editor._arrangement.splitClip(s.trackId, clip.id, 1);
+      await settle(editor);
+      await reparent(editor);
+      expect(counts(editor)).toEqual([
+        ['S', 2],
+        ['B', 1],
+      ]);
+    });
+
+    it('a <daw-clip> the page removed while the editor was detached still goes, beside a shorthand track', async () => {
+      const editor = await shorthandEditor();
+      editor.remove();
+      editor.querySelector('daw-clip').remove();
+      document.body.appendChild(editor);
+      await flush();
+      expect(counts(editor)).toEqual([
+        ['S', 1],
+        ['B', 0],
+      ]);
+    });
+
+    it('a <daw-clip> appended after its track entered, removed while detached, goes at reconnect', async () => {
+      const editor = await shorthandEditor();
+      const b = editor.querySelectorAll('daw-track')[1];
+      const late = document.createElement('daw-clip') as any;
+      late.setAttribute('src', '/a.wav');
+      late.setAttribute('start', '9');
+      b.appendChild(late);
+      await settle(editor);
+      await vi.waitFor(() =>
+        expect(counts(editor)).toEqual([
+          ['S', 1],
+          ['B', 2],
+        ])
+      );
+      editor.remove();
+      late.remove();
+      document.body.appendChild(editor);
+      await flush();
+      expect(counts(editor)).toEqual([
+        ['S', 1],
+        ['B', 1],
+      ]);
+      // Gone for good: the editor stops counting it as declared.
+      expect(editor._elementClipIds.has(late.clipId)).toBe(false);
+    });
+
+    it('a <daw-clip> removed after an undone move, its clip brought back by Redo, still goes at reconnect', async () => {
+      // The Redo bringing the clip back is #1233; the sweep removes it because
+      // another track still takes the clip, so its id stays counted as declared.
+      stubFetch({ '/a.wav': 'ok' });
+      const editor = document.createElement('daw-editor') as any;
+      editor.adapter = makeFakeAdapter().adapter;
+      editor._peakPipeline = makeMockPeakPipeline();
+      editor.innerHTML =
+        '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>' +
+        '<daw-track name="Y"></daw-track>';
+      document.body.appendChild(editor);
+      await settle(editor);
+      const [, y] = editor.querySelectorAll('daw-track');
+      const clip = editor.querySelector('daw-clip') as DawClipElement;
+      await vi.waitFor(() =>
+        expect(counts(editor)).toEqual([
+          ['X', 1],
+          ['Y', 0],
+        ])
+      );
+      y.appendChild(clip);
+      await settle(editor);
+      editor.undo();
+      await settle(editor);
+      clip.remove();
+      await settle(editor);
+      editor.redo();
+      await settle(editor);
+      editor.remove();
+      document.body.appendChild(editor);
+      editor.adapter = makeFakeAdapter().adapter;
+      await settle(editor);
+      expect(counts(editor)).toEqual([
+        ['X', 0],
+        ['Y', 0],
+      ]);
+    });
+
+    it('a <daw-clip> the page removes while the editor is connected is no longer counted as declared', async () => {
+      const editor = await shorthandEditor();
+      const clip = editor.querySelector('daw-clip') as DawClipElement;
+      expect(editor._elementClipIds.has(clip.clipId)).toBe(true);
+      clip.remove();
+      await flush();
+      expect(counts(editor)).toEqual([
+        ['S', 1],
+        ['B', 0],
+      ]);
+      expect(editor._elementClipIds.has(clip.clipId)).toBe(false);
+    });
+
+    it('a <daw-clip> appended to a detached track, removed while the editor was detached, goes at reconnect', async () => {
+      const editor = await shorthandEditor();
+      const b = editor.querySelectorAll('daw-track')[1];
+      // The arrangement takes the track out: its element is detached.
+      editor._arrangement.removeTrack(b.trackId);
+      await settle(editor);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const late = document.createElement('daw-clip') as DawClipElement;
+      late.setAttribute('src', '/a.wav');
+      b.appendChild(late);
+      await settle(editor);
+      expect(editor._extras.get(b.trackId).peaksSrc.has(late.clipId)).toBe(true);
+      editor.remove();
+      late.remove();
+      document.body.appendChild(editor);
+      await flush();
+      // The editor no longer holds what it took for the removed element ...
+      expect(editor._extras.get(b.trackId).peaksSrc.has(late.clipId)).toBe(false);
+      expect(editor._elementClipIds.has(late.clipId)).toBe(false);
+      // ... so putting it back is a new arrival under a detached track, and warns again.
+      warn.mockClear();
+      b.appendChild(late);
+      await settle(editor);
+      expect(warn.mock.calls.some((c) => String(c[0]).includes('is detached'))).toBe(true);
+    });
+
+    it('a clip addClip() gave a track still waiting to enter stays after a reconnect', async () => {
+      stubFetch({ '/a.wav': 'ok' });
+      const editor = document.createElement('daw-editor') as any;
+      editor.adapter = makeFakeAdapter().adapter;
+      editor._peakPipeline = makeMockPeakPipeline();
+      document.body.appendChild(editor);
+      const track = document.createElement('daw-track') as DawTrackElement;
+      track.setAttribute('name', 'P');
+      let added: Promise<string> | undefined;
+      editor.addEventListener(
+        'daw-track-connected',
+        () => {
+          expect(editor._pending.has(track.trackId)).toBe(true);
+          added = editor.addClip(track.trackId, { src: '/a.wav', start: 0 });
+        },
+        { once: true }
+      );
+      editor.appendChild(track);
+      await settle(editor);
+      await added;
+      expect(counts(editor)).toEqual([['P', 1]]);
+      editor.remove();
+      document.body.appendChild(editor);
+      await flush();
+      expect(counts(editor)).toEqual([['P', 1]]);
+    });
   });
 });
