@@ -3,7 +3,11 @@
 // focus ring with it. And a slider that opts out of forced colours rings a
 // keyboard focus in core's focus-ring colour, as React's sliders do.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  FORCED_SYSTEM_COLORS,
+  PRESSED_FOCUS_RING_OFFSET,
+  UNAVAILABLE_TRACK_BUTTON_SHARE,
+} from '@waveform-playlist/core';
 
 const TAGS = [
   'daw-mute-button',
@@ -90,6 +94,82 @@ describe('focus rings of the dawcore controls', () => {
       expect(forced).toMatch(
         /button\[aria-pressed='true'\]\[aria-disabled='true'\] \{ background: GrayText; border-color: GrayText; color: Canvas; \}/
       );
+    }
+  );
+
+  // In forced colours GrayText is the dimming: slotted content's opacity is
+  // lifted, or it would be dimmed twice. Both unavailable selectors of a
+  // transport button (`:disabled` and `aria-disabled`) carry it.
+  it.each([
+    [
+      'daw-stop-button',
+      ['button:disabled ::slotted(*)', "button[aria-disabled='true'] ::slotted(*)"],
+    ],
+    ['daw-remove-track-button', [":host button[aria-disabled='true'] ::slotted(*)"]],
+    ['daw-track-grip', [":host button[aria-disabled='true'] ::slotted(*)"]],
+  ])('%s: in forced colours slotted content is not dimmed twice', (tag, selectors) => {
+    const forced = styleText(tag).split('@media (forced-colors: active)').slice(1).join('\n');
+    const rules = Array.from(forced.matchAll(/([^{}]+)\{([^{}]*)\}/g)).map(
+      ([, selector, body]) => ({
+        selectors: selector.split(',').map((x) => x.trim()),
+        body: body.replace(/\s+/g, ' '),
+      })
+    );
+    for (const selector of selectors) {
+      expect(
+        rules.some((rule) => rule.selectors.includes(selector) && /opacity: 1\b/.test(rule.body)),
+        `${tag} ${selector}`
+      ).toBe(true);
+    }
+  });
+
+  // A hover changes the colour, not the opacity, which would fade the ring of
+  // a focused button under the pointer.
+  it.each(['daw-stop-button', 'daw-play-pause-button', 'daw-record-button'])(
+    '%s: the hover does not fade the button',
+    (tag) => {
+      const hover = Array.from(styleText(tag).matchAll(/([^{}]*:hover[^{}]*)\{([^{}]*)\}/g));
+      expect(hover.length).toBeGreaterThan(0);
+      for (const [, selector, body] of hover) {
+        expect(`${selector.trim()} { ${body} }`).not.toMatch(/opacity/);
+      }
+    }
+  );
+
+  // A pressed toggle's ring is drawn outside its fill (core's offset), as in
+  // the React editor; the share of an unavailable one is core's.
+  it.each(['daw-mute-button', 'daw-solo-button'])(
+    "%s: a pressed toggle's ring is outside its fill; an unavailable one keeps core's share",
+    (tag) => {
+      const text = styleText(tag).replace(/\s+/g, ' ');
+      const outside = text.split('@media (forced-colors: active)')[0];
+      expect(outside).toMatch(
+        new RegExp(
+          `button\\[aria-pressed='true'\\]:focus-visible \\{ outline-offset: ${PRESSED_FOCUS_RING_OFFSET}px; \\}`
+        )
+      );
+      expect(text).toContain(`${UNAVAILABLE_TRACK_BUTTON_SHARE}%, transparent`);
+    }
+  );
+
+  // The remove button and the grip, muted at rest, take the full text colour
+  // on keyboard focus as on hover.
+  it.each(['daw-remove-track-button', 'daw-track-grip'])(
+    '%s: a keyboard focus shows the full text colour',
+    (tag) => {
+      const rules = Array.from(styleText(tag).matchAll(/([^{}]+)\{([^{}]*)\}/g)).map(
+        ([, selector, body]) => ({
+          selectors: selector.split(',').map((x) => x.trim()),
+          body: body.replace(/\s+/g, ' '),
+        })
+      );
+      expect(
+        rules.some(
+          (rule) =>
+            rule.selectors.includes("button:focus-visible:not([aria-disabled='true'])") &&
+            /^\s*color: var\(--daw-controls-text,/.test(rule.body)
+        )
+      ).toBe(true);
     }
   );
 

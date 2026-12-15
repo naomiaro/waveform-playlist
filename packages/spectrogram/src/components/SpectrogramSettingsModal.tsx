@@ -114,18 +114,18 @@ const ModalButton = styled.button<{ $primary?: boolean }>`
   color: ${(p) => (p.$primary ? (p.theme.buttonText ?? defaultTheme.buttonText) : 'inherit')};
   ${(p) => (p.$primary && p.theme.buttonBorder ? `border-color: ${p.theme.buttonBorder};` : '')}
 
+  /* A hover changes the fill, not the opacity, which would fade the focus
+     ring of a focused button under the pointer. */
   &:hover {
-    ${(p) =>
-      p.$primary && p.theme.buttonHoverBackground
-        ? `background: ${p.theme.buttonHoverBackground};`
-        : 'opacity: 0.85;'}
+    background: ${(p) =>
+      p.$primary
+        ? (p.theme.buttonHoverBackground ?? defaultTheme.buttonHoverBackground)
+        : 'color-mix(in srgb, currentColor 10%, transparent)'};
   }
 
-  /* Apply's fill is the button colour, which the browser's ring does not
-     reach 3:1 against (#1108): a ring in the dialog's text colour, 2 px
-     off the button, so the dialog's background is all it borders. */
+  /* The browser's own ring (#1108), 2 px off the button: on Apply's fill it
+     would be under 3:1, on the dialog's background it is not. */
   &:focus-visible {
-    outline: 2px solid ${(p) => p.theme.textColor ?? defaultTheme.textColor};
     outline-offset: 2px;
   }
 `;

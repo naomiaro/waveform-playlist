@@ -317,6 +317,11 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       const childRule = (unavailableRules ?? []).find((rule) => />\s*\*\s*\{/.test(rule));
       expect(childRule?.trim()).toMatch(/^:where\(/);
       expect(childRule).toMatch(/opacity:\s*0\.6\b/);
+      // In forced colours GrayText is the dimming: the opacity is lifted.
+      const forcedChildRule = (unavailableRules ?? []).find(
+        (rule) => />\s*\*\s*\{/.test(rule) && /GrayText/.test(rule)
+      );
+      expect(forcedChildRule).toMatch(/opacity:\s*1\b/);
     });
 
     it('the download button: `title` replaces the tooltip, with and without annotations', async () => {

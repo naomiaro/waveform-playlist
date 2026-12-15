@@ -124,8 +124,11 @@ export class DawTransportButton extends LitElement {
       padding: 4px 8px;
       font: inherit;
     }
+    /* The hover dims the colour (the border is currentColor), not the
+       opacity, which would fade the focus ring of a focused button under the
+       pointer. */
     button:hover:not([aria-disabled='true']) {
-      opacity: 0.8;
+      color: color-mix(in srgb, ${themeVar('--daw-controls-text')} 80%, transparent);
     }
     /* Dimmed through the colour (the border is currentColor), not the
        opacity, which would fade the focus ring of an unavailable button. */
@@ -151,6 +154,11 @@ export class DawTransportButton extends LitElement {
       button:disabled ::slotted(*),
       button[aria-disabled='true'] ::slotted(*) {
         color: GrayText;
+      }
+      /* GrayText is the dimming here: the slotted content's opacity is lifted. */
+      button:disabled ::slotted(*),
+      button[aria-disabled='true'] ::slotted(*) {
+        opacity: 1;
       }
     }
   `;

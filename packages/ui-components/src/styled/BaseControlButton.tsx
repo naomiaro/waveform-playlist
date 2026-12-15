@@ -59,8 +59,10 @@ export const BaseControlButton = styled.button`
       border-color: GrayText;
     }
 
+    /* GrayText is the dimming here: the children's opacity is lifted. */
     :where(&:disabled, &[aria-disabled='true']) > * {
       color: GrayText;
+      opacity: 1;
     }
   }
 `;

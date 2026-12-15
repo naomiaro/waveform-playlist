@@ -259,7 +259,9 @@ function declarations(el: Any, selector: string): string[] {
       .split(',')
       .map((x) => x.trim());
     if (!selectors.includes(selector)) continue;
-    for (const d of m[2].split(';')) if (d.trim()) found.push(d.trim().replace(/\s+/g, ' '));
+    for (const d of m[2].split(';'))
+      if (d.trim())
+        found.push(d.trim().replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')'));
   }
   return found;
 }
@@ -446,8 +448,8 @@ describe('<daw-move-track-button> direction', () => {
     // ring of the unavailable button (it keeps focus, #1108).
     expect(declarations(el, "button[aria-disabled='true']")).toEqual([
       'color: color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 30%, transparent)',
-      'background: color-mix( in srgb, var(--daw-controls-button-background, rgba(255, 255, 255, 0.06)) 30%, transparent )',
-      'border-color: color-mix( in srgb, var(--daw-controls-button-border, rgba(255, 255, 255, 0.1)) 30%, transparent )',
+      'background: color-mix(in srgb, var(--daw-controls-button-background, rgba(255, 255, 255, 0.06)) 30%, transparent)',
+      'border-color: color-mix(in srgb, var(--daw-controls-button-border, rgba(255, 255, 255, 0.1)) 30%, transparent)',
       'cursor: default',
     ]);
   });

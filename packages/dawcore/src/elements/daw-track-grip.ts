@@ -4,6 +4,7 @@ import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-acti
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import type { TrackControlHost } from '../interactions/track-control-host';
 import { themeVar } from '../styles/theme';
+import { UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 
 /**
  * A track's reorder grip, usable anywhere on the page: `for` names a
@@ -31,7 +32,11 @@ export class DawTrackGripElement extends TrackActionButtonElement {
     TRACK_ACTION_HOST_STYLES,
     css`
       /* The glyph is dimmed through its colour, not the button's opacity,
-         which would fade the focus ring: at rest 40 %, unavailable 30 %. */
+         which would fade the focus ring: at rest the muted text colour,
+         unavailable core's share of the text colour. Only content in
+         currentColor takes these; a slotted element with colours of its own
+         keeps them, and is dimmed (by an opacity of its own) only while the
+         button is unavailable. */
       button {
         background: none;
         border: none;
@@ -47,7 +52,11 @@ export class DawTrackGripElement extends TrackActionButtonElement {
         color: ${themeVar('--daw-controls-text')};
       }
       button[aria-disabled='true'] {
-        color: color-mix(in srgb, ${themeVar('--daw-controls-text')} 30%, transparent);
+        color: color-mix(
+          in srgb,
+          ${themeVar('--daw-controls-text')} ${UNAVAILABLE_PERCENT},
+          transparent
+        );
         cursor: default;
       }
     `,

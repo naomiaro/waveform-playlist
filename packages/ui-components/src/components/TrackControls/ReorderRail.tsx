@@ -1,5 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
+import { UNAVAILABLE_TRACK_BUTTON_SHARE } from '@waveform-playlist/core';
 import { MoveUpIcon } from './MoveUpIcon';
 import { GripIcon } from './GripIcon';
 import { MoveDownIcon } from './MoveDownIcon';
@@ -53,7 +54,7 @@ const ChevronButton = styled(RailButton)`
 
   &:disabled > *,
   &[aria-disabled='true'] > * {
-    opacity: 0.15;
+    opacity: ${UNAVAILABLE_TRACK_BUTTON_SHARE / 100};
   }
 `;
 

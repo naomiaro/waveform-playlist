@@ -47,8 +47,9 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   `<daw-annotation-list>`'s cells, the range inputs and select (React's
  *   `BaseSlider` and `BaseSelect`, dawcore's volume and pan sliders), and a
  *   pressed toggle button with a keyboard focus, drawn 1 px outside its
- *   `pressedFill`. Each opts out (`forced-color-adjust: none`), which keeps
- *   the browser's own ring in its normal colour.
+ *   `pressedFill`. The sliders, the select and the pressed toggle opt out
+ *   (`forced-color-adjust: none`), which keeps the browser's own ring in its
+ *   normal colour; the list rows draw their own ring.
  * - `pressedFill`, `pressedText`: a pressed toggle button (the track
  *   controls' Mute and Solo, `aria-pressed="true"`), whose fill the browser
  *   would force to the button colour of an unpressed one. The button opts

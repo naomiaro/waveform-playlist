@@ -8,6 +8,7 @@ import type { CSSResultGroup, PropertyValues } from 'lit';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
 import { themeVar } from '../styles/theme';
+import { PRESSED_RING_OFFSET, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 import type { TrackControlState } from '../interactions/track-control-host';
 
 export abstract class TrackButtonElement extends TrackControlElement {
@@ -52,6 +53,11 @@ export abstract class TrackButtonElement extends TrackControlElement {
       border-color: var(--_pressed-color);
       color: ${themeVar('--daw-controls-pressed-text')};
     }
+    /* A pressed toggle's ring outside its fill, which the browser's ring does
+       not reach 3:1 against (core's offset, as in the React editor). */
+    button[aria-pressed='true']:focus-visible {
+      outline-offset: ${PRESSED_RING_OFFSET};
+    }
     /* Forced colours would paint both states in the button colours: a
        pressed button takes core's system colours instead (#493). */
     @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
@@ -72,23 +78,31 @@ export abstract class TrackButtonElement extends TrackControlElement {
     /* Dimmed through the colours, not the opacity, which would fade the
        focus ring of an unavailable button (it keeps focus). */
     button[aria-disabled='true'] {
-      color: color-mix(in srgb, ${themeVar('--daw-controls-text')} 30%, transparent);
+      color: color-mix(
+        in srgb,
+        ${themeVar('--daw-controls-text')} ${UNAVAILABLE_PERCENT},
+        transparent
+      );
       background: color-mix(
         in srgb,
-        ${themeVar('--daw-controls-button-background')} 30%,
+        ${themeVar('--daw-controls-button-background')} ${UNAVAILABLE_PERCENT},
         transparent
       );
       border-color: color-mix(
         in srgb,
-        ${themeVar('--daw-controls-button-border')} 30%,
+        ${themeVar('--daw-controls-button-border')} ${UNAVAILABLE_PERCENT},
         transparent
       );
       cursor: default;
     }
     button[aria-pressed='true'][aria-disabled='true'] {
-      color: color-mix(in srgb, ${themeVar('--daw-controls-pressed-text')} 30%, transparent);
-      background: color-mix(in srgb, var(--_pressed-color) 30%, transparent);
-      border-color: color-mix(in srgb, var(--_pressed-color) 30%, transparent);
+      color: color-mix(
+        in srgb,
+        ${themeVar('--daw-controls-pressed-text')} ${UNAVAILABLE_PERCENT},
+        transparent
+      );
+      background: color-mix(in srgb, var(--_pressed-color) ${UNAVAILABLE_PERCENT}, transparent);
+      border-color: color-mix(in srgb, var(--_pressed-color) ${UNAVAILABLE_PERCENT}, transparent);
     }
     /* Forced colours replace the dimmed colours of an unavailable button:
        GrayText, as a disabled native control is drawn. A pressed one, which

@@ -1,12 +1,18 @@
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  PRESSED_FOCUS_RING_OFFSET,
+  UNAVAILABLE_TRACK_BUTTON_SHARE,
+} from '@waveform-playlist/core';
 
 /**
  * A colour at `share` per cent: how an unavailable button dims its text, fill
  * and border. Not `opacity`, which would fade the focus ring with them: an
  * `aria-disabled` button keeps focus, and its ring stays at full strength.
  */
-const DIM_SHARE = 50;
+/** Core's share for an unavailable track button, the same in dawcore. */
+const DIM_SHARE = UNAVAILABLE_TRACK_BUTTON_SHARE;
 const dimmed = (colour: string, share = DIM_SHARE) =>
   `color-mix(in srgb, ${colour} ${share}%, transparent)`;
 
@@ -119,6 +125,12 @@ export const Button = styled.button.attrs({
     }
   }}
 
+  /* A pressed toggle's ring outside its fill, which the browser's ring does
+     not reach 3:1 against (core's offset, as in dawcore). */
+  &[aria-pressed='true']:focus-visible {
+    outline-offset: ${PRESSED_FOCUS_RING_OFFSET}px;
+  }
+
   /* Forced colours would paint a pressed toggle (Mute, Solo) in the same
      button colours as an unpressed one: it takes core's pressed colours
      instead, also under the pointer (#493). */
@@ -146,8 +158,10 @@ export const Button = styled.button.attrs({
       border-color: GrayText;
     }
 
+    /* GrayText is the dimming here: the children's opacity is lifted. */
     :where(&:disabled, &[aria-disabled='true']) > * {
       color: GrayText;
+      opacity: 1;
     }
 
     &[aria-pressed='true'][aria-disabled='true'] {
@@ -158,6 +172,7 @@ export const Button = styled.button.attrs({
 
     :where(&[aria-pressed='true'][aria-disabled='true']) > * {
       color: Canvas;
+      opacity: 1;
     }
   }
 `;

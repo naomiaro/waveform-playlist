@@ -191,6 +191,17 @@ async function appIconOpacity(holder: Locator, control: Locator, label?: string)
   }, label);
 }
 
+/**
+ * `ringPixels` for a toggle pressed by a click first: its ring must border
+ * what is outside the pressed fill (core's offset), which the browser's ring
+ * does not reach 3:1 against.
+ */
+async function pressedRingPixels(page: Page, control: Locator) {
+  await control.click();
+  await expect(control).toHaveAttribute('aria-pressed', 'true');
+  return ringPixels(page, control);
+}
+
 /** `ringPixels` for a control that must be unavailable (`aria-disabled`) and keep focus. */
 async function unavailableRingPixels(page: Page, control: Locator) {
   await expect(control).toHaveAttribute('aria-disabled', 'true');
@@ -236,11 +247,14 @@ test.describe('Focus ring of the React controls', TAGS, () => {
         const stop = page.getByRole('button', { name: 'Stop', exact: true });
         await test.step('Stop, unavailable while stopped', () => unavailableRingPixels(page, stop));
         await test.step("an app's icon in Stop is dimmed, the ring is not", async () => {
-          expect(await appIconOpacity(stop, stop)).toBe('0.6');
+          // In forced colours GrayText is the dimming: the icon keeps opacity 1.
+          expect(await appIconOpacity(stop, stop)).toBe(forced ? '1' : '0.6');
           await unavailableRingPixels(page, stop);
         });
         await test.step('move up, unavailable on the first track', () =>
           unavailableRingPixels(page, page.getByRole('button', { name: 'Move track up Loop 1' })));
+        await test.step('Mute, pressed', () =>
+          pressedRingPixels(page, page.getByRole('button', { name: 'Mute, Kick', exact: true })));
       });
 
       test(`the effects page's FX button and the recording page's toolbar, ${where}`, async ({
@@ -326,13 +340,16 @@ test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
           ringPixels(page, page.getByRole('button', { name: /^Mute/ }).first()));
         await test.step('Stop, unavailable while stopped', () => unavailableRingPixels(page, stop));
         await test.step('a slotted icon in Stop is dimmed, the ring is not', async () => {
+          // In forced colours GrayText is the dimming: the icon keeps opacity 1.
           expect(await appIconOpacity(page.locator('daw-stop-button').first(), stop, 'Stop')).toBe(
-            '0.4'
+            forced ? '1' : '0.4'
           );
           await unavailableRingPixels(page, stop);
         });
         await test.step('move down, unavailable on the last track', () =>
           unavailableRingPixels(page, moveDown));
+        await test.step('mute, pressed', () =>
+          pressedRingPixels(page, page.getByRole('button', { name: /^Mute/ }).first()));
       });
 
       test(`a volume slider, ${where}`, async ({ page }) => {

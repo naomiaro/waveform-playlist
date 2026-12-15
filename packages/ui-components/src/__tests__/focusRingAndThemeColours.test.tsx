@@ -23,6 +23,7 @@ import { BaseControlButton } from '../styled/BaseControlButton';
 import { BaseInput } from '../styled/BaseInput';
 import { BaseSelect } from '../styled/BaseSelect';
 import { BaseSlider } from '../styled/BaseSlider';
+import { PRESSED_FOCUS_RING_OFFSET, UNAVAILABLE_TRACK_BUTTON_SHARE } from '@waveform-playlist/core';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 afterEach(cleanup);
@@ -111,10 +112,10 @@ describe('focus rings and theme colours', () => {
       expect(`${selector.trim()} { ${body.trim()} }`).not.toMatch(/opacity/);
     }
     // The variants' colours at a share, the rail's icon faded.
-    expect(css()).toContain(`color-mix(in srgb, ${rgbTheme.textColor} 50%, transparent)`);
-    expect(css()).toMatch(
-      /aria-disabled='true'\]>\*\{opacity:0\.15;\}|aria-disabled="true"\]>\*\{opacity:0\.15;\}/
+    expect(css()).toContain(
+      `color-mix(in srgb, ${rgbTheme.textColor} ${UNAVAILABLE_TRACK_BUTTON_SHARE}%, transparent)`
     );
+    expect(css()).toMatch(/aria-disabled=['"]true['"]\]>\*\{opacity:0\.3;\}/);
   });
 
   // What an app passes into an unavailable button (an icon, an image) is
@@ -127,23 +128,53 @@ describe('focus rings and theme colours', () => {
     renderControls();
     const childRules = Array.from(css().matchAll(/([^{}]*aria-disabled[^{}]*)\{([^{}]*)\}/g))
       .filter(([, selector]) => />\s*\*\s*$/.test(selector.trim()))
-      .map(([, selector, body]) => ({ selector: selector.trim(), body }));
+      .map(([, selector, body]) => ({ selector: selector.trim(), body }))
+      // The reorder rail's icon rule is checked above.
+      .filter(({ selector }) => selector.startsWith(':where('));
     const at = (opacity: string) =>
       childRules.filter(({ body }) => new RegExp(`opacity:\\s*${opacity}\\b`).test(body));
-    // Button's three variants at 50 %, in the variant's full text colour.
-    expect(at('0.5').map(({ body }) => body.match(/color:\s*([^;]+)/)?.[1].trim())).toEqual(
+    // Button's three variants at core's share (30 %, as dawcore's track
+    // buttons), in the variant's full text colour.
+    expect(at('0.3').map(({ body }) => body.match(/color:\s*([^;]+)/)?.[1].trim())).toEqual(
       expect.arrayContaining(['#fff', rgbTheme.textColor])
     );
-    expect(at('0.5').length).toBeGreaterThanOrEqual(3);
+    expect(at('0.3').length).toBeGreaterThanOrEqual(3);
     // BaseButton and BaseControlButton at 60 %.
     expect(at('0.6').length).toBeGreaterThanOrEqual(2);
     expect(at('0.6').map(({ body }) => body.match(/color:\s*([^;]+)/)?.[1].trim())).toEqual(
       expect.arrayContaining([rgbTheme.buttonText])
     );
-    for (const { selector, body } of [...at('0.5'), ...at('0.6')]) {
+    for (const { selector, body } of [...at('0.3'), ...at('0.6')]) {
       expect(selector).toMatch(/^:where\(/);
       expect(body).toMatch(/(^|;)\s*color:/);
     }
+  });
+
+  // In forced colours GrayText (or Canvas, on a pressed one) is the
+  // dimming: the children's own opacity is lifted, or they would be dimmed
+  // twice.
+  it("in forced colours an unavailable button's children are not dimmed twice", () => {
+    renderControls();
+    const forced = Array.from(css().matchAll(/@media \(forced-colors: active\)\{([\s\S]*?)\}\}/g))
+      .map((match) => `${match[1]}}`)
+      .join('\n');
+    const childRules = Array.from(
+      forced.matchAll(/([^{}]*aria-disabled[^{}]*>\s*\*)\s*\{([^{}]*)\}/g)
+    );
+    // Button's three variants (GrayText, and Canvas on a pressed one), BaseButton, BaseControlButton.
+    expect(childRules.length).toBeGreaterThanOrEqual(5);
+    for (const [, selector, body] of childRules) {
+      expect(`${selector.trim()} { ${body} }`).toMatch(/opacity:\s*1\b/);
+    }
+  });
+
+  it("a pressed toggle's focus ring is drawn outside its fill", () => {
+    renderControls();
+    expect(css()).toMatch(
+      new RegExp(
+        `aria-pressed=['"]true['"]\\]:focus-visible\\{outline-offset:${PRESSED_FOCUS_RING_OFFSET}px;\\}`
+      )
+    );
   });
 
   it('a control faded at rest shows at full strength while it has keyboard focus', () => {

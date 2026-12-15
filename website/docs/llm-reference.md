@@ -3777,8 +3777,8 @@ interface WaveformAnnotationBoxesProps {
 // Its keys act only while a box has focus (see useAnnotationKeyboardControls): arrows/Home/End
 // move the selection and focus, Enter plays the focused annotation (playAnnotation), Escape
 // deselects, [ ] { } move the selected annotation's edges while `editable` is on. The remap is
-// the provider's annotationList.shortcuts. A focused box has an outline (forced colours:
-// FORCED_SYSTEM_COLORS.focusRing). The edge handles are out of the Tab order and the
+// the provider's annotationList.shortcuts. A focused box shows the browser's focus ring,
+// inside the box. The edge handles are out of the Tab order and the
 // accessibility tree.
 type GetAnnotationBoxLabelFn = (annotation: AnnotationData, index: number) => string;
 
@@ -4642,7 +4642,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
   readonly sliderTrack: 'GrayText'; // a range input's track (the track controls' volume and pan, React's master volume)
   readonly sliderThumb: 'CanvasText'; // its thumb, ringed 2 px with Canvas (CanvasText against GrayText can be under 3:1)
-  readonly focusRing: 'Highlight'; // the outline of a focused annotation list row (#723), of a focused slider or select (React's BaseSlider and BaseSelect, dawcore's volume and pan sliders), and of a pressed toggle with a keyboard focus, 1 px outside it (#493)
+  readonly focusRing: 'Highlight'; // the outline of a focused annotation list row (#723) and <daw-annotation-list> cell, of a focused slider or select (React's BaseSlider and BaseSelect, dawcore's volume and pan sliders), and of a pressed toggle with a keyboard focus, 1 px outside it (#493)
   readonly pressedFill: 'Highlight'; // a pressed Mute / Solo's fill and border (the button opts out of forcing)
   readonly pressedText: 'HighlightText'; // its word
 };
@@ -4797,6 +4797,9 @@ const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
 const DEFAULT_TIMESCALE_HEIGHT = 30; // the timescale strip (dawcore's ruler)
 const DEFAULT_EMPTY_TRACKS_HEIGHT = 200; // the tracks area with no track (<WaveformViewOptions emptyTracksHeight>, dawcore's scroll-area min-height)
 const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions progressBarWidth>, <daw-playhead>); it does not follow the bars
+// Track buttons (trackButtonLook.ts), the same in both editors:
+const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button keeps; content in it takes this / 100 as its opacity
+const PRESSED_FOCUS_RING_OFFSET = 2; // px: a pressed Mute or Solo draws the browser's focus ring this far outside its fill
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

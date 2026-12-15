@@ -586,3 +586,38 @@ describe('SpectrogramSettingsModal — primary button colour (#1110)', () => {
     );
   });
 });
+
+// #1108: the dialog's buttons show the browser's own focus ring (no theme
+// colour), 2 px off the button so it borders the dialog's background, not
+// Apply's fill; a hover changes the fill, not the opacity, which would fade
+// a focused button's ring under the pointer.
+describe('SpectrogramSettingsModal focus ring', () => {
+  const css = () =>
+    Array.from(document.querySelectorAll('style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+  const rules = (pseudo: string) =>
+    Array.from(css().matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      .filter(([, selector]) => selector.includes(pseudo))
+      .map(([, , body]) => body);
+
+  it("draws the browser's ring 2 px off the button, in no colour of its own", () => {
+    renderModal();
+    const focus = rules(':focus-visible');
+    expect(focus.length).toBeGreaterThan(0);
+    for (const body of focus) {
+      expect(body).toMatch(/outline-offset:\s*2px/);
+      expect(body).not.toMatch(/outline(-color)?:/);
+    }
+  });
+
+  it('a hover changes the fill, not the opacity', () => {
+    renderModal();
+    const hover = rules(':hover');
+    expect(hover.length).toBeGreaterThan(0);
+    for (const body of hover) {
+      expect(body).not.toMatch(/opacity/);
+      expect(body).toMatch(/background:/);
+    }
+  });
+});
