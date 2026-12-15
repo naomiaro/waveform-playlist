@@ -727,7 +727,7 @@ The changes since 0.0.40.
 
 ### Install `@waveform-playlist/core` 14.1
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.1 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours.
+`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.2 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track buttons import `UNAVAILABLE_TRACK_BUTTON_SHARE` and `PRESSED_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 the track buttons' modules cannot import the last two.
 
 **Find:**
 

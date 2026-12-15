@@ -7,3 +7,5 @@ An unavailable control keeps its full focus ring (#1108). A button or slider tha
 In forced colours a focused `<daw-volume-slider>` or `<daw-pan-slider>` is ringed in `Highlight` (core's `FORCED_SYSTEM_COLORS.focusRing`), as React's sliders are: the slider opts out of forced colours, which kept the browser's ring in its own colour.
 
 The annotation boxes show the browser's own focus ring, inside their border, as in the React lane: the ring was drawn in `--daw-annotation-text-color`, which no longer colours it.
+
+The peer range on `@waveform-playlist/core` is now `>=14.1.0-next.2 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`: the track buttons read `UNAVAILABLE_TRACK_BUTTON_SHARE` and `PRESSED_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have.
