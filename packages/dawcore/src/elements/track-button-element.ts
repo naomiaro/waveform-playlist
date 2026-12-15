@@ -3,9 +3,11 @@
  * `<button part="control" aria-pressed>` drawing its word, named by the
  * spoken-name order, with `:state(pressed)` on the host.
  */
-import { html, css, nothing } from 'lit';
+import { html, css, nothing, unsafeCSS } from 'lit';
 import type { CSSResultGroup, PropertyValues } from 'lit';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
+import { themeVar } from '../styles/theme';
 import type { TrackControlState } from '../interactions/track-control-host';
 
 export abstract class TrackButtonElement extends TrackControlElement {
@@ -28,10 +30,10 @@ export abstract class TrackButtonElement extends TrackControlElement {
       display: none;
     }
     button {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: ${themeVar('--daw-controls-button-background')};
+      border: 1px solid ${themeVar('--daw-controls-button-border')};
       border-radius: 3px;
-      color: var(--daw-controls-text, #c49a6c);
+      color: ${themeVar('--daw-controls-text')};
       cursor: pointer;
       font: inherit;
       font-size: 10px;
@@ -40,12 +42,32 @@ export abstract class TrackButtonElement extends TrackControlElement {
       text-align: center;
     }
     button:hover:not([aria-disabled='true']) {
-      background: rgba(255, 255, 255, 0.12);
+      background: ${themeVar('--daw-controls-button-hover-background')};
     }
-    button[aria-pressed='true'] {
-      background: var(--_pressed-background);
-      border-color: var(--_pressed-border);
-      color: var(--_pressed-color);
+    /* Pressed: a solid fill of the subclass's colour (3:1 or more against
+       the strip), the word in the pressed text colour; the hover keeps it. */
+    button[aria-pressed='true'],
+    button[aria-pressed='true']:hover:not([aria-disabled='true']) {
+      background: var(--_pressed-color);
+      border-color: var(--_pressed-color);
+      color: ${themeVar('--daw-controls-pressed-text')};
+    }
+    /* Forced colours would paint both states in the button colours: a
+       pressed button takes core's system colours instead (#493). */
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+      button[aria-pressed='true'],
+      button[aria-pressed='true']:hover:not([aria-disabled='true']) {
+        forced-color-adjust: none;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)};
+        border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)};
+        color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)};
+      }
+      /* The opt-out keeps the browser's focus ring in its normal colour, on
+         the button's edge over the fill: ring a keyboard focus outside it. */
+      button[aria-pressed='true']:focus-visible {
+        outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
+        outline-offset: 1px;
+      }
     }
     button[aria-disabled='true'] {
       opacity: 0.3;

@@ -19,6 +19,7 @@ import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
 import { RootFontSizeController } from '../controllers/root-font-size-controller';
+import { THEME_DEFAULTS, themeVar } from '../styles/theme';
 
 /** What the ruler draws of a tick, from either tick function. */
 interface RulerTick {
@@ -27,7 +28,7 @@ interface RulerTick {
   label?: string;
 }
 
-const DEFAULT_RULER_COLOR = '#c49a6c';
+const DEFAULT_RULER_COLOR = THEME_DEFAULTS['--daw-ruler-color'];
 /**
  * Every tier's colour in forced colours: a system colour, which a canvas
  * resolves to the forced palette (the browser does not force what a canvas
@@ -73,12 +74,12 @@ export class DawRulerElement extends LitElement {
     :host {
       display: block;
       position: relative;
-      background: var(--daw-ruler-background, #0f0f1a);
+      background: ${themeVar('--daw-ruler-background')};
     }
     .container {
       position: relative;
       /* The line under the ruler, inside its height, as React's TimeScale draws it. */
-      border-bottom: 1px solid var(--daw-ruler-color, #c49a6c);
+      border-bottom: 1px solid ${themeVar('--daw-ruler-color')};
       box-sizing: border-box;
       /* The canvases start 1 px above the container: cut that row wherever the ruler is placed. */
       overflow-y: clip;
@@ -94,7 +95,7 @@ export class DawRulerElement extends LitElement {
       font-size: 0.7rem;
       line-height: 1;
       white-space: nowrap;
-      color: var(--daw-ruler-color, #c49a6c);
+      color: ${themeVar('--daw-ruler-color')};
       top: 1px;
     }
     .label.major {
@@ -103,7 +104,7 @@ export class DawRulerElement extends LitElement {
     .label.minor {
       color: var(
         --daw-ruler-minor-label-color,
-        color-mix(in srgb, var(--daw-ruler-color, #c49a6c) 75%, transparent)
+        color-mix(in srgb, ${themeVar('--daw-ruler-color')} 75%, transparent)
       );
     }
   `;

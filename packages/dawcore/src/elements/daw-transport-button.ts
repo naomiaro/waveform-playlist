@@ -8,6 +8,7 @@ import {
   warnUnsupportedOnce,
 } from '../utils/transport-capability';
 import { setCustomState } from '../interactions/element-links';
+import { themeVar } from '../styles/theme';
 
 /**
  * Base class for transport button elements.
@@ -116,8 +117,8 @@ export class DawTransportButton extends LitElement {
   static styles: import('lit').CSSResultGroup = css`
     button {
       cursor: pointer;
-      background: var(--daw-controls-background, #1a1a2e);
-      color: var(--daw-controls-text, #e0d4c8);
+      background: ${themeVar('--daw-controls-background')};
+      color: ${themeVar('--daw-controls-text')};
       border: 1px solid currentColor;
       padding: 4px 8px;
       font: inherit;

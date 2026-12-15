@@ -13,6 +13,7 @@ import {
   type TimeDisplayFormat,
 } from '../utils/time-display-format';
 import type { DawEvent } from '../events';
+import { themeVar } from '../styles/theme';
 
 /**
  * Time format select for <daw-transport>. Sets the format ON the target
@@ -28,8 +29,8 @@ export class DawTimeFormatElement extends LitElement {
   static styles = css`
     select {
       cursor: pointer;
-      background: var(--daw-controls-background, #1a1a2e);
-      color: var(--daw-controls-text, #e0d4c8);
+      background: ${themeVar('--daw-controls-background')};
+      color: ${themeVar('--daw-controls-text')};
       border: 1px solid currentColor;
       padding: 4px 8px;
       font: inherit;

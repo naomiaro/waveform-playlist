@@ -109,7 +109,7 @@ import type {
 import { DEFAULT_TRACK_MIX, declaredPanLaw, mixOfElement, mixOfTrack } from '../utils/track-mix';
 import { TRACK_CONTROLS_PARTS } from '../elements/daw-track-controls';
 import '../elements/daw-grid';
-import { hostStyles, clipStyles } from '../styles/theme';
+import { hostStyles, clipStyles, themeVar } from '../styles/theme';
 import { ViewportController } from '../controllers/viewport-controller';
 import { AudioResumeController } from '../controllers/audio-resume-controller';
 import { RecordingController } from '../controllers/recording-controller';
@@ -1672,7 +1672,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         display: flex;
         flex-direction: column;
         position: relative;
-        background: var(--daw-background, #1a1a2e);
+        background: ${themeVar('--daw-background')};
         overflow: hidden;
       }
       .header-row {
@@ -1707,8 +1707,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
       .controls-row {
         box-sizing: border-box;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-        background: var(--daw-controls-background, #0f0f1a);
+        border-bottom: 1px solid ${themeVar('--daw-track-border')};
+        background: ${themeVar('--daw-controls-background')};
         overflow: hidden;
       }
       /* The row has the border and background; these beat the strip's :host. */
@@ -1740,8 +1740,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       .track-row {
         position: relative;
         box-sizing: border-box;
-        background: var(--daw-track-background, #16213e);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        background: ${themeVar('--daw-track-background')};
+        border-bottom: 1px solid ${themeVar('--daw-track-border')};
       }
       .track-row.selected {
         background: rgba(99, 199, 95, 0.08);
@@ -1757,13 +1757,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         background: var(--daw-grid-selected-row-background, rgba(99, 199, 95, 0.08));
       }
       .timeline.grid-drawn .clip-container {
-        background: var(--daw-track-background, #16213e);
+        background: ${themeVar('--daw-track-background')};
       }
       .timeline.grid-drawn .track-row.selected .clip-container {
         box-shadow: inset 0 0 0 1000px rgba(99, 199, 95, 0.06);
       }
       .timeline.drag-over {
-        outline: 2px dashed var(--daw-selection-color, rgba(99, 199, 95, 0.3));
+        outline: 2px dashed ${themeVar('--daw-selection-color')};
         outline-offset: -2px;
       }
       .annotation-lane {
@@ -1784,7 +1784,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       .annotation-lane-name {
         padding: 0 10px;
         font-size: 11px;
-        color: var(--daw-controls-text, #e0d4c8);
+        color: ${themeVar('--daw-controls-text')};
         opacity: 0.8;
         white-space: nowrap;
         overflow: hidden;

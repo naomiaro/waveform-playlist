@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 
 /**
  * TrackControls Button - Small button for track controls (Mute, Solo, etc.)
@@ -88,4 +89,23 @@ export const Button = styled.button.attrs({
       `;
     }
   }}
+
+  /* Forced colours would paint a pressed toggle (Mute, Solo) in the same
+     button colours as an unpressed one: it takes core's pressed colours
+     instead, also under the pointer (#493). */
+  @media ${FORCED_COLORS_QUERY} {
+    &[aria-pressed='true'],
+    &[aria-pressed='true']:hover:not([aria-disabled='true']) {
+      forced-color-adjust: none;
+      color: ${FORCED_SYSTEM_COLORS.pressedText};
+      background-color: ${FORCED_SYSTEM_COLORS.pressedFill};
+      border-color: ${FORCED_SYSTEM_COLORS.pressedFill};
+    }
+    /* The opt-out keeps the browser's focus ring in its normal colour, on the
+       button's edge over the fill: ring a keyboard focus outside it. */
+    &[aria-pressed='true']:focus-visible {
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
+      outline-offset: 1px;
+    }
+  }
 `;

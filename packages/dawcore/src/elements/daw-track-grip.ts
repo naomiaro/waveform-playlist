@@ -3,6 +3,7 @@ import { customElement } from 'lit/decorators.js';
 import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-action-button-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import type { TrackControlHost } from '../interactions/track-control-host';
+import { themeVar } from '../styles/theme';
 
 /**
  * A track's reorder grip, usable anywhere on the page: `for` names a
@@ -32,16 +33,15 @@ export class DawTrackGripElement extends TrackActionButtonElement {
       button {
         background: none;
         border: none;
-        color: var(--daw-controls-text, #c49a6c);
+        color: ${themeVar('--daw-controls-text-muted')};
         cursor: grab;
         padding: 0 2px;
         font-size: 12px;
         line-height: 1;
-        opacity: 0.4;
         touch-action: none;
       }
       button:hover:not([aria-disabled='true']) {
-        opacity: 1;
+        color: ${themeVar('--daw-controls-text')};
       }
       button[aria-disabled='true'] {
         opacity: 0.3;

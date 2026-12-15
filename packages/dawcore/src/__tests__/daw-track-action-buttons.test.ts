@@ -243,6 +243,10 @@ const pointerDown = (el: Any, clientY = 10): PointerEvent => {
 };
 
 /** The declarations of every rule of the element's styles whose selector is exactly `selector`. */
+/** The muted text's declaration value, as `themeVar` writes it. */
+const MUTED =
+  'var(--daw-controls-text-muted, color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 70%, var(--daw-controls-background, #1a1a2e)))';
+
 function declarations(el: Any, selector: string): string[] {
   const text = (el.constructor as Any).elementStyles
     .map((s: CSSStyleSheet | { cssText: string }) => (s as { cssText: string }).cssText)
@@ -424,10 +428,10 @@ describe('<daw-move-track-button> direction', () => {
     const editor = await reorderEditor();
     const el = await linkedTo('for', 'daw-move-track-button', editor, 'b');
     expect(declarations(el, 'button')).toEqual([
-      'background: rgba(255, 255, 255, 0.06)',
-      'border: 1px solid rgba(255, 255, 255, 0.1)',
+      'background: var(--daw-controls-button-background, rgba(255, 255, 255, 0.06))',
+      'border: 1px solid var(--daw-controls-button-border, rgba(255, 255, 255, 0.1))',
       'border-radius: 3px',
-      'color: var(--daw-controls-text, #c49a6c)',
+      'color: var(--daw-controls-text, #e0d4c8)',
       'cursor: pointer',
       'font-size: 10px',
       'font-weight: 600',
@@ -436,7 +440,7 @@ describe('<daw-move-track-button> direction', () => {
     ]);
     // The hover does not reach an unavailable button (aria-disabled, #726).
     expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual([
-      'background: rgba(255, 255, 255, 0.12)',
+      'background: var(--daw-controls-button-hover-background, rgba(255, 255, 255, 0.12))',
     ]);
     expect(declarations(el, "button[aria-disabled='true']")).toEqual([
       'opacity: 0.3',
@@ -663,15 +667,17 @@ describe('<daw-track-grip> keeps the editor it began the drag with', () => {
     expect(declarations(el, 'button')).toEqual([
       'background: none',
       'border: none',
-      'color: var(--daw-controls-text, #c49a6c)',
+      `color: ${MUTED}`,
       'cursor: grab',
       'padding: 0 2px',
       'font-size: 12px',
       'line-height: 1',
-      'opacity: 0.4',
       'touch-action: none',
     ]);
-    expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual(['opacity: 1']);
+    // At rest the muted text (4.5:1, #493), not an opacity; the text under the pointer.
+    expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual([
+      'color: var(--daw-controls-text, #e0d4c8)',
+    ]);
     expect(declarations(el, "button[aria-disabled='true']")).toEqual([
       'opacity: 0.3',
       'cursor: default',
