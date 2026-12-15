@@ -18,6 +18,7 @@ import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
 import { readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
+import { themeVar } from '../styles/theme';
 
 /**
  * The host rules every action button shares; a subclass whose inner button
@@ -60,15 +61,15 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       button {
         background: none;
         border: none;
-        color: var(--daw-controls-text, #c49a6c);
+        /* At rest the muted text (4.5:1 on the strip), the text under the pointer. */
+        color: ${themeVar('--daw-controls-text-muted')};
         cursor: pointer;
         padding: 0 2px;
         font-size: 14px;
         line-height: 1;
-        opacity: 0.4;
       }
       button:hover:not([aria-disabled='true']) {
-        opacity: 1;
+        color: ${themeVar('--daw-controls-text')};
       }
       button[aria-disabled='true'] {
         opacity: 0.3;

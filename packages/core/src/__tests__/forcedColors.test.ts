@@ -7,7 +7,7 @@ describe('forced colours', () => {
     expect(FORCED_COLORS_QUERY).toBe('(forced-colors: active)');
   });
 
-  it('draws the content in the text colour, the grid and the fades in grey text, the position, the range and the loop in the selection colour, a slider in grey text and text, a focus ring in the selection colour', () => {
+  it('draws the content in the text colour, the grid and the fades in grey text, the position, the range and the loop in the selection colour, a slider in grey text and text, a focus ring in the selection colour, a pressed button in the selection colours', () => {
     expect(FORCED_SYSTEM_COLORS).toEqual({
       waveform: 'CanvasText',
       pianoRollNote: 'CanvasText',
@@ -20,6 +20,8 @@ describe('forced colours', () => {
       sliderTrack: 'GrayText',
       sliderThumb: 'CanvasText',
       focusRing: 'Highlight',
+      pressedFill: 'Highlight',
+      pressedText: 'HighlightText',
     });
   });
 

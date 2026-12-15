@@ -9,13 +9,10 @@
       contrast on dark. Embedding a dark editor in a light page
       matches what users expect from audio software.
 
-   2. Technical: dawcore's <daw-track-controls> Shadow DOM hardcodes
-      `rgba(255, 255, 255, 0.06–0.12)` for the M/S button + slider
-      backgrounds. Those aren't exposed as CSS custom properties, so
-      they can't be themed from outside. On a white page background
-      they become invisible. Keeping the editor dark sidesteps the
-      problem until dawcore exposes those internals (proposed for a
-      future packages/dawcore PR).
+   2. Every colour of the editor's track controls is a custom property
+      (`--daw-controls-*`, dawcore's README "CSS Theming"), but their
+      defaults are a dark palette: a light editor would have to set them
+      all, for a look that DAW users do not expect anyway.
 
    Palette: Berlin Underground warm amber + muted red on near-black
    (matches the Prism night-vision theme in custom.css for code
@@ -24,10 +21,11 @@
    the site theme.
 
    GOTCHAS for the next person:
-   - dawcore's theme.ts sets default --daw-* via :host on every element.
-     Those :host declarations stop inheritance from ancestors, so set
-     overrides directly on the host (.editor and .transport), not on a
-     wrapper above them.
+   - <daw-editor> declares eleven --daw-* properties on its :host (the
+     colours set below among them). Those :host declarations stop
+     inheritance from ancestors, so set overrides directly on the host
+     (.editor; the transport's buttons inherit, so .transport works
+     either way), not on a wrapper above them.
    - Do NOT set `display` on .editor — its :host uses `display: flex`
      to put the controls column on the left and scroll-area on the
      right. An external `display: block` collapses it into a stack. */

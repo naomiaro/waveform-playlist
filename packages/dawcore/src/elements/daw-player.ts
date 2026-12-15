@@ -23,6 +23,7 @@ import type { DrawnNumberSpec } from '../utils/html-numbers';
 import './daw-waveform';
 import './daw-playhead';
 import './daw-ruler';
+import { themeVar } from '../styles/theme';
 
 const WAVEFORM = waveformNumbers('daw-player');
 /** Any finite number is a rate, for the audio element to take or refuse; text that is none plays at 1. */
@@ -120,7 +121,7 @@ export class DawPlayerElement extends LitElement {
     :host {
       display: block;
       position: relative;
-      background: var(--daw-background, #1a1a2e);
+      background: ${themeVar('--daw-background')};
     }
     .waveform-area {
       position: relative;

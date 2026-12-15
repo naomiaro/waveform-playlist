@@ -18,6 +18,7 @@ import {
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
+import { THEME_DEFAULTS } from '../styles/theme';
 
 /** A segment mapping a peak-index range to a pixel range within the waveform. */
 export interface WaveformSegment {
@@ -222,7 +223,8 @@ export class DawWaveformElement extends LitElement {
     // a system colour, which resolves to the forced palette (#1140).
     const waveColor = this._forcedColors.active
       ? FORCED_SYSTEM_COLORS.waveform
-      : getComputedStyle(this).getPropertyValue('--daw-wave-color').trim() || '#c49a6c';
+      : getComputedStyle(this).getPropertyValue('--daw-wave-color').trim() ||
+        THEME_DEFAULTS['--daw-wave-color'];
 
     this._drawnChunks.clear();
 

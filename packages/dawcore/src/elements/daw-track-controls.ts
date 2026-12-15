@@ -9,6 +9,7 @@ import './daw-mute-button';
 import './daw-solo-button';
 import './daw-volume-slider';
 import './daw-pan-slider';
+import { themeVar } from '../styles/theme';
 
 /** Each element's parts, forwarded with the control's name before them (`name` as it is). */
 const MUTE_PARTS = 'control: mute-control';
@@ -77,9 +78,9 @@ export class DawTrackControlsElement extends LitElement {
       column-gap: 4px;
       box-sizing: border-box;
       padding: 6px 8px;
-      background: var(--daw-controls-background, #0f0f1a);
-      color: var(--daw-controls-text, #c49a6c);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      background: ${themeVar('--daw-controls-background')};
+      color: ${themeVar('--daw-controls-text')};
+      border-bottom: 1px solid ${themeVar('--daw-track-border')};
       font-family: system-ui, sans-serif;
       font-size: 11px;
       overflow: hidden;

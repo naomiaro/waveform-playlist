@@ -460,7 +460,7 @@ The annotation keys (arrows, Home, End, Enter, Escape, `[ ] { }`) act only while
 
 ## CSS Theming
 
-Style with CSS custom properties on `<daw-editor>` or any ancestor:
+Style with CSS custom properties. Eleven of them (`--daw-wave-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`) are declared by `<daw-editor>` itself, so inside an editor a value set on an ancestor does not reach them: set those on `<daw-editor>`. The others are only read with their default as a fallback and may be set on the editor or on any ancestor; they also reach the track-control elements you place on the page (`<daw-mute-button>`, `<daw-volume-slider>`, …), which take the same defaults outside an editor:
 
 ```css
 daw-editor {
@@ -480,6 +480,19 @@ daw-editor {
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-controls-background: #1a1a2e;
   --daw-controls-text: #e0d4c8;
+  /* a slider's word and readout, the remove and grip glyphs at rest:
+     default 70 % of --daw-controls-text over --daw-controls-background */
+  --daw-controls-text-muted: color-mix(in srgb, #e0d4c8 70%, #1a1a2e);
+  --daw-controls-button-background: rgba(255, 255, 255, 0.06); /* Mute, Solo, move */
+  --daw-controls-button-hover-background: rgba(255, 255, 255, 0.12);
+  --daw-controls-button-border: rgba(255, 255, 255, 0.1);
+  --daw-controls-mute-color: #d08070; /* a pressed Mute's fill and border */
+  --daw-controls-solo-color: #63c75f; /* a pressed Solo's fill and border */
+  --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
+  --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+  --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
+  --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
   --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
@@ -492,7 +505,7 @@ daw-editor {
 }
 ```
 
-In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges. `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
+In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring). `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
 
 ## Elements
 
@@ -588,7 +601,7 @@ The strip of one track in the editor, made of the eight track elements below lin
 <daw-editor><daw-track id="vox" name="Vocals" src="/vox.opus"></daw-track></daw-editor>
 ```
 
-`for` names a `<daw-track>` by DOM id; for a track with no element set `trackId` and `editor` from JavaScript; with neither, an element inside a `<daw-track>` links to that track (through shadow roots). A change is a call of `editor.updateTrack` (one slider drag or key press is one undo step, each click is one); the element draws what the editor reports, so it follows Undo and Redo, and is unavailable (`aria-disabled="true"`, `:state(unavailable)`) with `:state(unlinked)` while it has no track. Mute is unavailable during a take on its track. Words, in order: the element's text content (the visible word), `label` (the spoken name), `formatValue` / `formatValueText` (a slider's readout and spoken value); then the editor's `trackControlStrings`; then English (`M`, `S`, `Volume`, `Pan`; spoken `Mute, Vocals`, `Volume, Vocals`; `L30` read out, `Left 30` spoken). Parts: `control`, and `label` and `value` on the sliders; `:state(pressed)` on a pressed button. `element.focus()` and a click on a slider's word focus the inner control. On a light page set your own colours through `::part` (#493). Full reference: [COMPONENTS.md](./COMPONENTS.md#track-control-elements).
+`for` names a `<daw-track>` by DOM id; for a track with no element set `trackId` and `editor` from JavaScript; with neither, an element inside a `<daw-track>` links to that track (through shadow roots). A change is a call of `editor.updateTrack` (one slider drag or key press is one undo step, each click is one); the element draws what the editor reports, so it follows Undo and Redo, and is unavailable (`aria-disabled="true"`, `:state(unavailable)`) with `:state(unlinked)` while it has no track. Mute is unavailable during a take on its track. Words, in order: the element's text content (the visible word), `label` (the spoken name), `formatValue` / `formatValueText` (a slider's readout and spoken value); then the editor's `trackControlStrings`; then English (`M`, `S`, `Volume`, `Pan`; spoken `Mute, Vocals`, `Volume, Vocals`; `L30` read out, `Left 30` spoken). Parts: `control`, and `label` and `value` on the sliders; `:state(pressed)` on a pressed button. `element.focus()` and a click on a slider's word focus the inner control. On a light page set the colour properties ([CSS Theming](#css-theming)). Full reference: [COMPONENTS.md](./COMPONENTS.md#track-control-elements).
 
 ```javascript
 editor.trackControlStrings = {
@@ -714,7 +727,7 @@ The changes since 0.0.40.
 
 ### Install `@waveform-playlist/core` 14.1
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.0 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have. With core 14.0 installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.1 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours.
 
 **Find:**
 
@@ -727,6 +740,18 @@ grep -n '"@waveform-playlist/core"' package.json
 ```bash
 npm install @dawcore/components @waveform-playlist/core@^14.1.0
 ```
+
+### Install `@waveform-playlist/engine` 16
+
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-0 <17.0.0-0`, and engine 15 is outside it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+
+**Find:**
+
+```bash
+grep -n '"@waveform-playlist/engine"' package.json
+```
+
+**Replace with:** `npm install @waveform-playlist/engine@16`.
 
 ### The editor's scroll area is a region named `Timeline` and a Tab stop while it has something to scroll
 
@@ -782,17 +807,40 @@ editor.updateClip(clipId, { gain: 2 });
 editor.removeClip(clipId);
 ```
 
-### Install `@waveform-playlist/engine` 16
+### The track controls' colours are custom properties, with new defaults for the pressed buttons and the quieter text
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-0 <17.0.0-0`, and engine 15 is outside it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+The track-control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, `<daw-move-track-button>`, `<daw-remove-track-button>`, `<daw-track-grip>`, and the strip `<daw-track-controls>` that holds them) drew fixed colours. Each is now a custom property ([CSS Theming](#css-theming)), and four things look different:
 
-**Find:**
+- **A slider's word and readout** were the inherited text colour at 60 % opacity, so on a page whose own text colour reached them (a slider in a page's panel, or in a custom row of `slot="controls"`) they fell under 4.5:1 (3.2 to 3.4:1 on the examples). They are now `--daw-controls-text-muted`, a solid colour (default 70 % of `--daw-controls-text` over `--daw-controls-background`, 6.4:1 on the strip), and no longer take the page's text colour.
+- **The remove and grip glyphs at rest** were `--daw-controls-text` at 40 % opacity (under 3:1); they are `--daw-controls-text-muted`, and `--daw-controls-text` under the pointer. The remove glyph under the pointer is `--daw-controls-remove-color`.
+- **A pressed Mute or Solo** was a 25 % tint with the word in the mute or solo colour (3.9:1 for Mute's word, the tint 1.5:1 against the strip). It is now a solid fill of `--daw-controls-mute-color` / `--daw-controls-solo-color` with the word in `--daw-controls-pressed-text`, and it keeps the fill under the pointer. In forced colours a pressed button is a `Highlight` fill with `HighlightText`, and a keyboard focus rings it in `Highlight` 1 px outside the fill; before, it looked like an unpressed one.
+- **Controls outside an editor** fell back to `#c49a6c` for their text and thumb and to `#0f0f1a` for the strip's background, where the editor's own defaults are `#e0d4c8` and `#1a1a2e`. Every element now falls back to the editor's defaults.
+
+`--daw-progress-color`, which the editor declared and nothing read, is gone.
+
+**Find:** a page that restyled these parts with `::part` (which keeps working), or relied on a slider's word taking the page's text colour:
 
 ```bash
-grep -n '"@waveform-playlist/engine"' package.json
+grep -rnE "daw-(mute|solo)-button|daw-(volume|pan)-slider|daw-(move|remove)-track-button|daw-track-grip|daw-track-controls|track-controls-|--daw-progress-color" src
 ```
 
-**Replace with:** `npm install @waveform-playlist/engine@16`.
+**Replace with:** the custom properties, for example a light page's palette set once on an ancestor of the controls:
+
+```css
+.mixer {
+  --daw-controls-text: #222;
+  --daw-controls-background: #fff;
+  --daw-controls-button-border: #888;
+  --daw-controls-slider-track: #888;
+  --daw-controls-mute-color: #b03a2e;
+  --daw-controls-solo-color: #2e7d32;
+  --daw-controls-pressed-text: #fff;
+  --daw-controls-remove-color: #b03a2e;
+  --daw-controls-button-hover-background: rgba(0, 0, 0, 0.06);
+}
+```
+
+The defaults are a dark palette: a control placed on a light page with none of these set now shows the editor's dark-palette colours (its slider word in a light grey) where it used to take 60 % of the page's text colour. A light page whose `--daw-controls-text` is under about 11:1 against its background checks `--daw-controls-text-muted` and sets it if needed, since the 70 % mix of a lower-contrast text can fall under 4.5:1.
 
 ### From 0.0.39 to 0.0.40
 
