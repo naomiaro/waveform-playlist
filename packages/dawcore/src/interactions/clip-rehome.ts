@@ -5,18 +5,21 @@
  * (its times, its audio), in one undo step. On `dev` the new track took the
  * clip and the old one kept it.
  */
-import { assertClipsOfTrackKind, assertNoOverlappingClips } from '@waveform-playlist/engine';
+import {
+  assertClipsOfTrackKind,
+  assertNoOverlappingClips,
+  callPastAdapter,
+} from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { TrackKind } from '@waveform-playlist/core';
 import { clipKindError } from './track-entry';
 
 /**
- * One `updateTrack` past a playout adapter that throws. A throw that changed
- * nothing is the arrangement refusing the update: it is rethrown. A throw after
- * the change was made is a listener's (the arrangement hands the adapter's
- * error to the caller once every listener has run): the update stands and the
- * error goes to `onAdapterError`, so a move or a take-over can finish and no
- * clip is left on neither track.
+ * One `updateTrack` past a playout adapter that throws (engine's
+ * `callPastAdapter`). A throw that changed nothing is the arrangement refusing
+ * the update: it is rethrown. A throw after the change was made is a
+ * listener's: the update stands and the error goes to `onAdapterError`, so a
+ * move or a take-over can finish and no clip is left on neither track.
  */
 export function updateTrackPastAdapter(
   arrangement: Arrangement,
@@ -24,13 +27,8 @@ export function updateTrackPastAdapter(
   next: Parameters<Arrangement['updateTrack']>[1],
   onAdapterError: (error: unknown) => void
 ): void {
-  const before = arrangement.getTracks().find((t) => t.id === trackId);
-  try {
-    arrangement.updateTrack(trackId, next);
-  } catch (err) {
-    if (arrangement.getTracks().find((t) => t.id === trackId) === before) throw err;
-    onAdapterError(err);
-  }
+  const failure = callPastAdapter(arrangement, () => arrangement.updateTrack(trackId, next));
+  if (failure) onAdapterError(failure.error);
 }
 
 /** The track of an arrangement that holds a clip, other than `exceptTrackId`. */
@@ -95,7 +93,13 @@ export function moveClipToTrack(
     update(fromTrackId, (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== clipId) }));
     update(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
   } catch (err) {
-    if (own) arrangement.abortTransaction();
+    // The put-back goes past a throwing adapter too (#1224): the refusal is
+    // still what is returned, and the adapter's error is passed on.
+    if (own) {
+      const failure = callPastAdapter(arrangement, () => arrangement.abortTransaction());
+      if (failure) adapterErrors.push(failure.error);
+    }
+    if (adapterErrors.length > 0) onAdapterError(adapterErrors[0]);
     return err instanceof Error ? err : new Error(String(err));
   }
   if (own) arrangement.commitTransaction();

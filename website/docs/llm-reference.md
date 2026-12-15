@@ -2331,8 +2331,10 @@ import {
   attachDecodeContext,
   defaultLoadSource,
   takeRefusal,
+  callPastAdapter,
 } from '@waveform-playlist/engine';
 import type {
+  AdapterFailure,
   EngineState,
   PlayoutAdapter,
   EngineEvents,
@@ -2656,6 +2658,12 @@ interface EngineState {
 //   the arrangement does not hold, a MIDI track, a track holding a clip whose audio is not loaded.
 //   Both editors refuse a start with it; messages start "Cannot start recording: " and name a
 //   nameless track "Untitled".
+// callPastAdapter(arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>, call: () => void):
+//   AdapterFailure | null — runs one arrangement call. The arrangement throws a listener's error (the
+//   engine's, when its playout adapter throws) after the change is made: then it returns
+//   { error } (interface AdapterFailure { readonly error: unknown }) and the change stands. A throw
+//   that moved neither tracksVersion nor mixerVersion is a refusal and is rethrown; no throw, null.
+//   <daw-editor> reports such an error with daw-error (operation: 'adapter').
 // Lifecycle: dispose(options?: { keepAdapter?: boolean }) — keepAdapter: stop playback, let go of the
 //   arrangement and onPlaybackEnded, empty the adapter (setTracks([])) and leave it undisposed for a
 //   new engine on another arrangement

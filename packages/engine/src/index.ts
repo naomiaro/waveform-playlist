@@ -7,12 +7,14 @@ export {
   createArrangement,
   defaultLoadSource,
   takeRefusal,
+  callPastAdapter,
   assertClipsOfTrackKind,
   assertNoOverlappingClips,
   findClipOverlap,
   isArrangement,
 } from './arrangement';
 export type {
+  AdapterFailure,
   Arrangement,
   ArrangementChangeInfo,
   ArrangementRemovedClip,

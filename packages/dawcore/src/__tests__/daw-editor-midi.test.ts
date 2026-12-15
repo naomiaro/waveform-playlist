@@ -476,9 +476,10 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
   ];
 
   async function engineWithMidiTrack() {
-    const { EditorEngine } = await import('@waveform-playlist/engine');
+    const { EditorEngine, createArrangement } = await import('@waveform-playlist/engine');
     const { createTrack } = await import('@waveform-playlist/core');
-    const engine = new EditorEngine({ sampleRate: 48000 });
+    const arrangement = createArrangement();
+    const engine = new EditorEngine({ sampleRate: 48000, arrangement });
     const clip = {
       ...sampleClip({
         startSample: 0,
@@ -493,18 +494,19 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
       id: 'c1',
     };
     engine.setTracks([{ ...createTrack({ name: 'Keys', kind: 'midi', clips: [clip] }), id: 't1' }]);
-    return engine;
+    return { engine, arrangement };
   }
 
   it('splits the clip; both halves keep the notes, channel and program', async () => {
     const { splitAtPlayhead } = await import('../interactions/split-handler');
-    const engine = await engineWithMidiTrack();
+    const { engine, arrangement } = await engineWithMidiTrack();
     const events: CustomEvent[] = [];
     const result = splitAtPlayhead({
       selectedTrackId: 't1',
       currentTime: 1.0,
       isPlaying: false,
       engine,
+      arrangement,
       dispatchEvent: (event: Event) => {
         events.push(event as CustomEvent);
         return true;
@@ -533,13 +535,14 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
 
   it('while playing: stops, splits, and plays again from the playhead', async () => {
     const { splitAtPlayhead } = await import('../interactions/split-handler');
-    const engine = await engineWithMidiTrack();
+    const { engine, arrangement } = await engineWithMidiTrack();
     const calls: string[] = [];
     const result = splitAtPlayhead({
       selectedTrackId: 't1',
       currentTime: 1.0,
       isPlaying: true,
       engine,
+      arrangement,
       dispatchEvent: () => true,
       reportAdapterError: vi.fn(),
       stop: () => calls.push('stop'),
