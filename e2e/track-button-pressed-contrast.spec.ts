@@ -96,7 +96,7 @@ interface WordPixels {
  * drawn on the fill leaves fill between and around its strokes.
  */
 async function wordPixels(page: Page, button: Locator, fill: Rgb): Promise<WordPixels> {
-  const rect = await button.evaluate((b) => {
+  const found = await button.evaluate((b) => {
     const texts: Node[] = [];
     const visit = (node: Node) => {
       if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) texts.push(node);
@@ -104,12 +104,15 @@ async function wordPixels(page: Page, button: Locator, fill: Rgb): Promise<WordP
       node.childNodes.forEach(visit);
     };
     visit(b);
+    if (texts.length === 0) return { texts: 0, rect: null };
     const range = document.createRange();
     range.setStartBefore(texts[0]);
     range.setEndAfter(texts[texts.length - 1]);
     const r = range.getBoundingClientRect();
-    return { x: r.x, y: r.y, width: r.width, height: r.height };
+    return { texts: texts.length, rect: { x: r.x, y: r.y, width: r.width, height: r.height } };
   });
+  expect(found.texts, 'the pressed button has no text to measure').toBeGreaterThan(0);
+  const rect = found.rect!;
   const clip = {
     x: Math.round(rect.x),
     y: Math.round(rect.y),
