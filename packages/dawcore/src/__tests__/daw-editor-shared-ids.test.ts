@@ -195,6 +195,24 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     expect(kick.querySelector('daw-clip').isConnected).toBe(true);
   });
 
+  it('removeClip of a clip only a waiting own track holds is refused, naming the clip, while handed in', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor: Any = await mountEditor();
+    await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    editor.arrangement = createArrangement({ tracks: [] });
+    await editor.updateComplete;
+    // A track of the own arrangement still waiting to enter, with a clip.
+    const waiting = { descriptor: { clips: [{ clipId: 'p1' }] }, mix: {} };
+    editor._pending = new Map(editor._pending).set('waiting', waiting);
+    editor.removeClip('p1');
+    expect(editor._pending.get('waiting')).toBe(waiting);
+    const messages = warn.mock.calls.map((c) => String(c[0]));
+    expect(messages).toContain(
+      '[dawcore] removeClip: no clip "p1" in the arrangement played; nothing removed'
+    );
+    expect(messages.some((m) => m.includes('"waiting"'))).toBe(false);
+  });
+
   describe('refuse: while handed in, the methods act only on the arrangement played', () => {
     async function freshHandedIn() {
       const editor: Any = await mountEditor();

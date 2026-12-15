@@ -346,6 +346,15 @@ describe('undoable: false takes a clip moved to another track out of every state
     expect(a.canRedo).toBe(false);
   });
 
+  it('the update names the second track when that track holds the clip now', () => {
+    const a = moved(); // c on Y, the second track; the undo step holds it on X
+    const events: unknown[] = [];
+    changesOf(a).onChange((e) => events.push(e));
+    a.removeClip('c', { undoable: false });
+    expect(everywhere(a)).toEqual([[], []]);
+    expect(events).toEqual([expect.objectContaining({ type: 'update', trackId: 'Y' })]);
+  });
+
   it('a step that changed something else besides the move stays, without the clip', () => {
     const a = createArrangement({ tracks: [track('X', [clip('c', 0)]), track('Y', [])] });
     a.beginTransaction();

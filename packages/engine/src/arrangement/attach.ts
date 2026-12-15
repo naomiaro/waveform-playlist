@@ -34,6 +34,10 @@
  * `sourceDuration`), the edit methods take seconds, the time base has no
  * sample rate, and `recomputeStarts()` replaces `recomputeStartSamples()`.
  *
+ * v6 (#1233): the clip methods take a clip id and no track id
+ * (`removeClip(clipId, options)`, `moveClip`, `trimClip`, `splitClip`,
+ * `getClipBounds`, `constrainTrimDelta`).
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
@@ -42,10 +46,10 @@
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v5'
+  '@waveform-playlist/engine/arrangement/attach-decode/v6'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v5'
+  '@waveform-playlist/engine/arrangement/time-base/v6'
 );
 
 /** How the arrangement converts time. The engine provides it from its adapter and tempo. */

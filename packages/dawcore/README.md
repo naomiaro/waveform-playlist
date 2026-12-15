@@ -731,7 +731,7 @@ grep -rnE "daw-track-error|daw-error|load(Files|Midi)\s*\(" src
 
 `editor.removeClip(trackId, clipId)` is now `editor.removeClip(clipId)`, and `editor.updateClip(trackId, clipId, partial)` is `editor.updateClip(clipId, partial)`: a clip id is unique across the tracks, so the id finds the clip. `removeClip` removes the clip's `<daw-clip>` when the page has one, wherever it sits (also in another `<daw-track>` than the track that holds the clip, after an Undo of a move), else the clip from the track that holds it. An id no track holds changes nothing, with a warning that names the clip id (before, the warning named the track id). Called with the old arguments, both methods read the track id as the clip id and change nothing. `isMidiClip()` is internal now (it was public by mistake, and undocumented).
 
-A `<daw-clip>` the page removes after it was moved to another `<daw-track>` is gone for good: before, an Undo brought its clip back on the track it came from, or a Redo on the track it went to.
+A `<daw-clip>` the page removes after it was moved to another `<daw-track>` is gone for good: before, an Undo brought its clip back on the track it came from, or a Redo on the track it went to. An `editor.removeClip()` of such a clip after an Undo of the move is one undo step, also on an editor that is not in the document, and that step is kept when the editor is removed and put back (before, the reconnect removed the clip for good).
 
 **Find:**
 
@@ -753,7 +753,7 @@ editor.removeClip(clipId);
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-0 <17.0.0-0`, and engine 15 is outside it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-0 <17.0.0-0`, and engine 15 is outside it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 

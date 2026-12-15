@@ -870,6 +870,61 @@ describe('a <daw-clip> the page removes after a move to another track is gone fo
     ]);
   });
 
+  it('editor.removeClip(clipId) after the move was undone: its undo step survives a reconnect', async () => {
+    const { editor, clip } = await movedClip();
+    editor.undo();
+    await settle(editor);
+    editor.removeClip(clip.clipId);
+    await settle(editor);
+    editor.remove();
+    document.body.appendChild(editor);
+    // A disconnect disposes the engine with its adapter: a fresh one plays on.
+    editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    expect(editor.arrangement.canUndo).toBe(true);
+    editor.undo();
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 1],
+      ['Y', 0],
+    ]);
+  });
+
+  it('editor.removeClip(clipId) on a detached editor after the move was undone: one undo step, as connected', async () => {
+    const { editor, clip } = await movedClip();
+    editor.undo(); // the clip is on X again; its element stays in Y
+    await settle(editor);
+    const steps = (editor.arrangement as unknown as { _history: { undo: unknown[] } })._history.undo
+      .length;
+    editor.remove();
+    editor.removeClip(clip.clipId);
+    expect(clip.isConnected).toBe(false);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    document.body.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 0],
+      ['Y', 0],
+    ]);
+    expect(
+      (editor.arrangement as unknown as { _history: { undo: unknown[] } })._history.undo.length
+    ).toBe(steps + 1);
+    editor.undo(); // the user's edit: the clip comes back, with no element
+    await settle(editor);
+    expect(counts(editor)).toEqual([
+      ['X', 1],
+      ['Y', 0],
+    ]);
+  });
+
   it('removed after the move was undone: it goes at once, and no Redo brings it back', async () => {
     const { editor, clip } = await movedClip();
     editor.undo();

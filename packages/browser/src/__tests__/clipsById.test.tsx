@@ -134,6 +134,16 @@ describe('splitClipAt by ids', () => {
     expect(engine.splitClip).not.toHaveBeenCalled();
   });
 
+  it('the old arguments (a track id first) find no clip: false, no warning, nothing changes', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { engine, result } = setup();
+    const split = result.current.splitClipAt as unknown as (...args: unknown[]) => boolean;
+    expect(split('track-1', 'b', 3)).toBe(false);
+    expect(engine.splitClip).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('the playhead split names the clip under the playhead on the selected track', () => {
     currentTime = 3;
     const { engine, result } = setup();
