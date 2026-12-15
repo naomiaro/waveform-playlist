@@ -23,6 +23,11 @@ export interface SplitHost {
   readonly isPlaying: boolean;
   readonly engine: SplitEngineContract | null;
   dispatchEvent(event: Event): boolean;
+  /**
+   * The playout adapter threw after the arrangement made the split: the split
+   * stands and the editor reports the error (`daw-error`, `operation: 'adapter'`).
+   */
+  reportAdapterError(error: unknown): void;
   stop(): void;
   play(time: number): void;
 }
@@ -36,8 +41,10 @@ export interface SplitHost {
  * Stops playback before split and resumes after to avoid duplicate audio
  * from Transport rescheduling during playback.
  *
- * Returns true if the split occurred and dispatched a daw-clip-split event.
- * Returns false for any guard failure or engine no-op.
+ * Returns true if the split occurred and dispatched a daw-clip-split event,
+ * also when the playout adapter threw after the arrangement made the split
+ * (the error is reported first, through `host.reportAdapterError`).
+ * Returns false for any guard failure, engine no-op or refused split.
  */
 export function splitAtPlayhead(host: SplitHost): boolean {
   const wasPlaying = host.isPlaying;
@@ -106,7 +113,16 @@ function performSplit(host: SplitHost, time: number): boolean {
   const originalClipId = clip.id;
   const clipIdsBefore = new Set(track.clips.map((c) => c.id));
 
-  engine.splitClip(selectedTrackId, originalClipId, time);
+  try {
+    engine.splitClip(selectedTrackId, originalClipId, time);
+  } catch (err) {
+    // As in updateTrackPastAdapter: `getState().tracks` keeps a track's object
+    // while the track is unchanged. A throw that left it as it was is the
+    // arrangement refusing the split (rethrown); one after it changed is the
+    // playout adapter's, and the split stands.
+    if (engine.getState().tracks.find((t) => t.id === selectedTrackId) === track) throw err;
+    host.reportAdapterError(err);
+  }
 
   const stateAfter = engine.getState();
   const trackAfter = stateAfter.tracks.find((t) => t.id === selectedTrackId);
