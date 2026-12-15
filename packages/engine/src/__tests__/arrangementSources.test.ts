@@ -1073,6 +1073,7 @@ describe('`sources` is the same object until a status changes', () => {
       pendingCount: 0,
       failedCount: 0,
       isLoading: false,
+      canPlay: false,
     });
   });
 });

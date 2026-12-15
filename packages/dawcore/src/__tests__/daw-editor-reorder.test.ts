@@ -431,6 +431,142 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
     expect(editor._arrangement.canUndo).toBe(false);
   });
 
+  it('a <daw-track> moved and removed in one task leaves the arrangement (#991)', async () => {
+    const editor = await pageEditor();
+    const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    editor.insertBefore(c, a);
+    c.remove(); // same task: the observer sees c both added and removed
+    await flush();
+    expect(domNames(editor)).toEqual(['A', 'B']);
+    expect(names(editor)).toEqual(['A', 'B']);
+    expect(editor.tracks).toHaveLength(2);
+    // The page's removal: gone for good, no undo step (#994).
+    expect(editor._arrangement.canUndo).toBe(false);
+  });
+
+  it('a <daw-track> removed and put back in one task stays (a move, #612)', async () => {
+    const editor = await pageEditor();
+    const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    const removed = vi.fn();
+    editor.addEventListener('daw-track-removed', removed);
+    c.remove();
+    editor.insertBefore(c, a);
+    await flush();
+    expect(names(editor)).toEqual(['C', 'A', 'B']);
+    expect(removed).not.toHaveBeenCalled();
+  });
+
+  it('a <daw-track> moved and then removed with removeTrack() in one task is one undo step (#991)', async () => {
+    const editor = await pageEditor();
+    const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    editor.insertBefore(c, a);
+    editor.removeTrack(c.trackId);
+    await flush();
+    expect(domNames(editor)).toEqual(['A', 'B']);
+    expect(names(editor)).toEqual(['A', 'B']);
+    editor._arrangement.undo();
+    expect(names(editor)).toEqual(['A', 'B', 'C']);
+  });
+
+  it('a <daw-track> moved and then moved out of the editor in one task leaves the arrangement (#991)', async () => {
+    const editor = await pageEditor();
+    const [a, , c] = [...editor.querySelectorAll('daw-track')];
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    editor.insertBefore(c, a);
+    outside.appendChild(c); // still connected, no longer in the editor
+    await flush();
+    expect(names(editor)).toEqual(['A', 'B']);
+    outside.remove();
+  });
+
+  it('a <daw-track> taken out of a removed wrapper in the same task leaves the arrangement (#991)', async () => {
+    const editor = await pageEditor();
+    const wrapper = document.createElement('div');
+    editor.insertBefore(wrapper, editor.firstElementChild);
+    const [a] = [...editor.querySelectorAll('daw-track')];
+    wrapper.appendChild(a);
+    await flush();
+    expect(names(editor)).toEqual(['A', 'B', 'C']);
+    // The observer looks inside the removed wrapper when it runs: A is no longer there.
+    wrapper.remove();
+    a.remove();
+    await flush();
+    expect(names(editor)).toEqual(['B', 'C']);
+    expect(editor._arrangement.canUndo).toBe(false);
+  });
+
+  it('a <daw-track> taken out of a removed wrapper that is put back in the same task leaves (#991)', async () => {
+    const editor = await pageEditor();
+    const wrapper = document.createElement('div');
+    editor.insertBefore(wrapper, editor.firstElementChild);
+    const [a] = [...editor.querySelectorAll('daw-track')];
+    wrapper.appendChild(a);
+    await flush();
+    wrapper.remove();
+    a.remove();
+    editor.appendChild(wrapper);
+    await flush();
+    expect(domNames(editor)).toEqual(['B', 'C']);
+    expect(names(editor)).toEqual(['B', 'C']);
+  });
+
+  it('a <daw-track> taken out of a wrapper moved out of the editor leaves, also while still on the page (#991)', async () => {
+    const editor = await pageEditor();
+    const wrapper = document.createElement('div');
+    editor.insertBefore(wrapper, editor.firstElementChild);
+    const [a] = [...editor.querySelectorAll('daw-track')];
+    wrapper.appendChild(a);
+    await flush();
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    outside.appendChild(wrapper);
+    outside.appendChild(a); // connected, in no record the editor gets
+    await flush();
+    expect(names(editor)).toEqual(['B', 'C']);
+    outside.remove();
+  });
+
+  it("a <daw-track> taken out of a removed wrapper takes another track's clip element in it (#991, #848)", async () => {
+    const editor = document.createElement('daw-editor') as any;
+    editor.adapter = makeFakeAdapter().adapter;
+    editor._peakPipeline = makeMockPeakPipeline();
+    editor.innerHTML =
+      '<div><daw-track name="B" kind="midi"><daw-clip start="0" duration="1"></daw-clip></daw-track></div>' +
+      '<daw-track name="A" kind="midi"><daw-clip start="5" duration="1"></daw-clip></daw-track>';
+    type ArrangementTrack = { name?: string; clips: readonly { id: string }[] };
+    const tracksOf = (): readonly ArrangementTrack[] => editor._arrangement.getTracks();
+    document.body.appendChild(editor);
+    await vi.waitFor(() => expect(tracksOf().flatMap((t) => t.clips)).toHaveLength(2));
+    const clipsOf = () =>
+      Object.fromEntries(tracksOf().map((t) => [t.name, t.clips.map((c) => c.id)]));
+    const wrapper = editor.firstElementChild;
+    const b = editor.querySelector('daw-track[name="B"]');
+    const aClip = editor.querySelector('daw-track[name="A"] daw-clip');
+    b.appendChild(aClip);
+    await vi.waitFor(() => expect(clipsOf().B).toContain(aClip.clipId));
+    // An Undo of the move gives A its clip back; the element stays in B.
+    editor._arrangement.undo();
+    expect(clipsOf().A).toContain(aClip.clipId);
+    wrapper.remove();
+    b.remove();
+    await flush();
+    // The clip goes with the element that declared it.
+    expect(clipsOf()).toEqual({ A: [] });
+  });
+
+  it('a <daw-track> in a shadow root inside the editor is refused with a warning (#991)', async () => {
+    const editor = await pageEditor();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).innerHTML = '<daw-track name="S" kind="midi"></daw-track>';
+    editor.appendChild(host);
+    await flush();
+    await flush();
+    expect(names(editor)).toEqual(['A', 'B', 'C']);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('shadow root'));
+  });
+
   it('undo of a reorder moves no element', async () => {
     const editor = await pageEditor();
     const [a, , c] = [...editor.querySelectorAll('daw-track')];

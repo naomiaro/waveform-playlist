@@ -65,31 +65,17 @@ test.describe('Mobile Annotations Example', { tag: ['@react', '@annotations'] },
 
   test.describe('Annotation Display', () => {
     test('annotation boxes are visible', async ({ page }) => {
-      // Wait for annotations to render
-      await page.waitForTimeout(500);
-
-      // Check for annotation box container
-      const annotationArea = page
-        .locator('[class*="AnnotationBox"], [class*="annotation"]')
-        .first();
-      // Even if specific class isn't found, waveform should have loaded
-      const waveform = page.locator('canvas').first();
-      await expect(waveform).toBeVisible();
+      const boxes = page
+        .getByRole('listbox', { name: 'Annotations', exact: true })
+        .getByRole('option');
+      await expect(boxes.first()).toBeVisible();
+      await expect(boxes.nth(1)).toBeVisible();
     });
 
     test('annotation action buttons exist', async ({ page }) => {
-      // Mobile annotations have simplified +/- buttons
-      // These appear on hover/focus on annotation boxes
-      await page.waitForTimeout(500);
-
-      // The action buttons (+/-) are part of the annotation controls
-      // They may be in the annotation list area
-      const plusButtons = page.getByRole('button', { name: '+' });
-      const minusButtons = page.getByRole('button', { name: '−' });
-
-      // At least check that the annotation area exists
-      const annotationListArea = page.locator('canvas');
-      await expect(annotationListArea.first()).toBeVisible();
+      // The page's AnnotationList has two actions per row, − (Shrink) and + (Extend).
+      await expect(page.getByRole('button', { name: '−', exact: true }).first()).toBeVisible();
+      await expect(page.getByRole('button', { name: '+', exact: true }).first()).toBeVisible();
     });
   });
 

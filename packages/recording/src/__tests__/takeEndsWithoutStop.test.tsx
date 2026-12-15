@@ -3,7 +3,7 @@
 // state says what happened to the worklet and the stream.
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createArrangement } from '@waveform-playlist/engine';
+import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
@@ -30,7 +30,7 @@ const { playoutModule } = await import('./helpers/recordingEnv');
 const audioTrack = (id: string): ArrangementTrack =>
   ({ id, name: id, kind: 'audio', clips: [] }) as unknown as ArrangementTrack;
 const arrangementOf = (...ids: string[]): Arrangement =>
-  createArrangement({ tracks: ids.map(audioTrack) });
+  attachedArrangement({ tracks: ids.map(audioTrack) });
 const clipsOf = (arrangement: Arrangement, id: string) =>
   arrangement.getTracks().find((t) => t.id === id)!.clips as AudioClip[];
 
@@ -515,6 +515,48 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     await chooseDevB(result);
 
     expect(requestedDevice()).toEqual({ exact: 'dev-b' });
+  });
+
+  it('a start parked in the worklet load after it captured its name, across a hide: no name is reported (#1179)', async () => {
+    const arrangement = arrangementOf('track-1');
+    const { result, hide, show } = renderHookInActivity(() =>
+      useIntegratedRecording(arrangement, 'track-1')
+    );
+    await act(async () => {
+      await result.current.requestMicAccess();
+    });
+    let release!: () => void;
+    workletsModule.addRecordingWorkletModule.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve))
+    );
+    let starting!: Promise<boolean>;
+    act(() => {
+      starting = result.current.startRecording({ clipName: 'A' });
+    });
+    await act(async () => {
+      hide();
+    });
+    await act(async () => {
+      show();
+    });
+    let started: boolean | undefined;
+    await act(async () => {
+      release();
+      started = await starting;
+    });
+
+    expect(started).toBe(false);
+    expect(result.current.isRecording).toBe(false);
+    expect(result.current.recordingClipName).toBeNull(); // Nothing is left marked as recording: the mic and a new take are free.
+    await act(async () => {
+      await result.current.requestMicAccess();
+    });
+    expect(result.current.error).toBeNull();
+    let again: boolean | undefined;
+    await act(async () => {
+      again = await result.current.startRecording({ clipName: 'B' });
+    });
+    expect(again).toBe(true);
   });
 
   it('does not start a take when the start was waiting on the audio context across a hide', async () => {

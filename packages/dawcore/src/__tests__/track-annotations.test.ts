@@ -326,6 +326,18 @@ describe('TrackAnnotations: ids and the judgement', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('ids swapped in one task: the selection stays on its id (core rule, as in React)', () => {
+    const n1 = ann('a', 0, 1, 'A');
+    const n2 = ann('b', 2, 3, 'B');
+    const { owner } = track(n1, n2);
+    owner.list();
+    owner.selectedId = 'a';
+    n1.id = 'b';
+    n2.id = 'a';
+    expect(ids(owner)).toEqual(['b', 'a']);
+    expect(owner.selectedId).toBe('a');
+  });
+
   it('node reuse: the Tab stop memory stays on the id the final list still holds, as the selection does', () => {
     const n1 = ann('a', 0, 1, 'A');
     const n2 = ann('b', 2, 3, 'B');

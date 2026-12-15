@@ -373,6 +373,7 @@ editor.sampleRate: number            // Read-only: the adapter context's rate (w
 editor.arrangement: Arrangement      // The arrangement played. Set one to play it in place of the one the children declare; null goes back (see Element Lifecycle)
 editor.tracks: TrackWithId[]         // {trackId, name, …} for every track incl. element-less (dropped/programmatic); the trackId keys the per-track APIs (addTrackEffect, removeTrack, updateTrack, …)
 editor.isPlaying: boolean            // Playback state
+editor.canPlay: boolean              // Read-only: the arrangement's canPlay; play() and startRecording() wait for it (#1203)
 editor.isPaused: boolean             // Read-only: a play was paused and not stopped since (#726)
 editor.isRecording: boolean          // Recording state (any track recording)
 editor.recordingStream: MediaStream | null  // The mic stream (from getUserMedia) that startRecording() and <daw-record-button> use when none is passed
@@ -476,7 +477,8 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 **Events:**
 
 ```typescript
-'daw-ready'; // All tracks loaded — not implemented on <daw-editor> yet (#468; <daw-player> fires it); each track fires daw-track-ready
+'daw-ready'; // The first ready of the arrangement played (an engine built, no source pending, no track on its way), sent once by each editor for each arrangement it plays, when an engine is built on it and it can play (#1203); each track fires daw-track-ready
+'daw-arrangement-change'; // editor.arrangement swapped (#1203): canPlay is the new arrangement's, false while it loads, until its daw-ready
 'daw-play'; // Playback started
 'daw-pause'; // Playback paused
 'daw-stop'; // Playback stopped
@@ -492,7 +494,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-time-format-change'; // editor.timeFormat changed: detail: {format}
 'daw-selection'; // Selection changed: detail: {start, end}
 'daw-track-select'; // Track selected: detail: {trackId}
-'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'recording-peaks', 'keyboard-shortcut' or 'annotation-shortcut' (from a <daw-annotation-track>); the last two also carry key
+'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'recording-peaks', 'adapter' (the playout adapter threw while a track entered or while a `<daw-clip>` the page moved into another track moved there; the change stands), 'keyboard-shortcut' or 'annotation-shortcut' (from a <daw-annotation-track>); the last two also carry key
 'daw-tracks-change'; // Tracks mutated: detail: {tracks} — not implemented (#468); today editor.arrangement.subscribe(listener) runs after every change (an edit, undo, redo)
 'daw-zoom'; // Zoom changed: detail: {samplesPerPixel} — not implemented (#462)
 // Effect events (bubble from <daw-track> for per-track, dispatched on <daw-editor> for master)
@@ -1535,7 +1537,7 @@ shortcuts.playbackShortcuts = null;
 
 ### Annotation Keyboard Controls
 
-Always on, and only while focus is in one of the track's two widgets (#723): its lane in the editor (`role="listbox"`, `aria-orientation="horizontal"`, each box `role="option"` with `aria-selected` and a name of its shown label and time range) or a `<daw-annotation-list>` of it (`role="grid"`, one `role="row"` per annotation holding one `role="gridcell"` with `aria-selected`). Both are named by the track's `name`, else `Annotations`. Each widget is one Tab stop (roving tabindex: the selected annotation, else the one last selected, else the first); a navigation key moves the selection and focus with it, in that widget only, and the other widget's Tab stop follows without focus. A press on a box or a click on a row focuses it. When the annotation that has focus in a widget is removed, focus moves in that widget to the next annotation that is still there (else the nearest one before it), and is remembered as the Tab stop, which it is while nothing is selected (a selection keeps the Tab stop); the selection does not move to it (a removed selected annotation leaves nothing selected). A renamed annotation keeps focus. With none left, focus is not moved. Enter on an annotation while another plays starts the play again at it (`EditorEngine.play()` while playing restarts). The edge handles are not focusable. In the list the text of an `editable` row is out of the Tab order: F2 on the cell moves focus into it (an edit), Enter commits and Escape cancels, both returning focus to the cell. Each track's widgets act on that track only.
+Always on, and only while focus is in one of the track's two widgets (#723): its lane in the editor (`role="listbox"`, `aria-orientation="horizontal"`, each box `role="option"` with `aria-selected` and a name of its shown label and time range) or a `<daw-annotation-list>` of it (`role="grid"`, one `role="row"` per annotation holding one `role="gridcell"` with `aria-selected`). Both are named by the track's `name`, else `Annotations`. Each widget is one Tab stop (roving tabindex: the selected annotation, else the one last selected, else the first); a navigation key moves the selection and focus with it, in that widget only, and the other widget's Tab stop follows without focus. A press on a box or a click on a row focuses it. When the annotation that has focus in a widget is removed, focus moves in that widget to the next annotation that is still there (else the nearest one before it), and is remembered as the Tab stop, which it is while nothing is selected (a selection keeps the Tab stop); the selection does not move to it (a removed selected annotation leaves nothing selected). A renamed annotation whose old id is gone keeps focus under its new id; an id the track still holds after the change keeps focus (two annotations trading ids, a chain of renames, a framework reusing elements by index). With none left, focus is not moved. Enter on an annotation while another plays starts the play again at it (`EditorEngine.play()` while playing restarts). The edge handles are not focusable. In the list the text of an `editable` row is out of the Tab order: F2 on the cell moves focus into it (an edit), Enter commits and Escape cancels, both returning focus to the cell. Each track's widgets act on that track only.
 
 ```html
 <daw-annotation-track id="lyrics" editable link-endpoints>
@@ -2234,7 +2236,7 @@ Note: `<daw-undo-button>` and `<daw-redo-button>` (also #466) are to handle this
 
 All frameworks just need `import '@dawcore/components'` to register the custom elements. No wrapper packages needed.
 
-The samples show the design: on `<daw-editor>`, `daw-ready` and `daw-tracks-change` are not implemented yet (#468), nor is the `record-armed` attribute of `<daw-track>` (#469).
+The samples show the design: on `<daw-editor>`, `daw-tracks-change` is not implemented yet (#468), nor is the `record-armed` attribute of `<daw-track>` (#469).
 
 ### Vanilla JS
 
@@ -2435,7 +2437,7 @@ Create `@dawcore/components` package with core elements:
 - [x] CSS custom properties theme system
 - [x] Playback: play/pause/stop/seek via element methods
 - [x] Recording core: start/stop/pause/resume via editor methods, worklet capture, live waveform preview (arming surface — epic #453)
-- [x] Custom events for state changes (recording/track/clip/effect events; `daw-timeupdate` — #459; not yet: `daw-ready` and `daw-tracks-change` on the editor — #468, `daw-record-arm` — #469)
+- [x] Custom events for state changes (recording/track/clip/effect events; `daw-timeupdate` — #459; `daw-ready` on the editor — #1203; not yet: `daw-tracks-change` on the editor — #468, `daw-record-arm` — #469)
 - [ ] Accessibility — ARIA roles/labels, keyboard track navigation, live region, focus indicators → **epic #456**
 - [x] `<daw-player>` — lightweight single-track HTMLMediaElement player → core done (#473); follow-ups: effects (#475), `<daw-playback-rate>` (#476), transport-compat tests (#474), annotations (#477)
 - [ ] `<daw-playback-rate>` — playback speed transport element → #476

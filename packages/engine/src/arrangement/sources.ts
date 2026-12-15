@@ -53,6 +53,14 @@ export interface ArrangementSourcesValue {
   failedCount: number;
   /** True while a source is pending. */
   isLoading: boolean;
+  /**
+   * Whether a press of Play would play: false until the arrangement's first
+   * ready, true from then on, never false again. The first ready is the first
+   * time an engine is attached, no source is pending and no
+   * `holdFirstReady()` is held, checked in a microtask after each change, so
+   * tracks added in the same task are counted first (#1203).
+   */
+  canPlay: boolean;
 }
 
 const EMPTY_VALUE: ArrangementSourcesValue = {
@@ -60,6 +68,7 @@ const EMPTY_VALUE: ArrangementSourcesValue = {
   pendingCount: 0,
   failedCount: 0,
   isLoading: false,
+  canPlay: false,
 };
 
 /** The arrangement's two limits on a load, in milliseconds (`Infinity`: no limit). */
@@ -116,6 +125,12 @@ export class ArrangementSources {
   private _declaring = false;
   /** Counts declares, so one can tell that another ran inside it. */
   private _declares = 0;
+  /** The first ready has happened (#1203): never false again. */
+  private _canPlay = false;
+  private _engineAttached = false;
+  /** Open `holdFirstReady()` holds. */
+  private _holds = 0;
+  private _checkQueued = false;
 
   /**
    * @param loadSource how a source becomes an AudioBuffer
@@ -304,6 +319,43 @@ export class ArrangementSources {
     const next = this._currentValue();
     const previous = this.value.getSnapshot();
     if (!sameValue(previous, next)) this._publish(next);
+    this._queueFirstReadyCheck();
+  }
+
+  /** Whether an engine is attached: one of the conditions of the first ready. */
+  setEngineAttached(attached: boolean): void {
+    this._engineAttached = attached;
+    if (attached) this._queueFirstReadyCheck();
+  }
+
+  /** See `Arrangement.holdFirstReady`. */
+  holdFirstReady(): () => void {
+    if (this._canPlay) return () => {};
+    this._holds++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this._holds--;
+      this._queueFirstReadyCheck();
+    };
+  }
+
+  /**
+   * Check for the first ready in a microtask: what the same task adds (the
+   * tracks of a page, a hold) is counted first.
+   */
+  private _queueFirstReadyCheck(): void {
+    if (this._canPlay || this._checkQueued) return;
+    this._checkQueued = true;
+    queueMicrotask(() => {
+      this._checkQueued = false;
+      if (this._canPlay || !this._engineAttached || this._holds > 0) return;
+      const next = this._currentValue();
+      if (next.pendingCount > 0) return;
+      this._canPlay = true;
+      this._publish({ ...next, canPlay: true });
+    });
   }
 
   private _resolve(
@@ -362,7 +414,13 @@ export class ArrangementSources {
       if (state.status === 'pending') pendingCount++;
       else if (state.status === 'failed') failedCount++;
     }
-    return { sources, pendingCount, failedCount, isLoading: pendingCount > 0 };
+    return {
+      sources,
+      pendingCount,
+      failedCount,
+      isLoading: pendingCount > 0,
+      canPlay: this._canPlay,
+    };
   }
 }
 
@@ -435,7 +493,7 @@ function fitArrivals(
 }
 
 function sameValue(a: ArrangementSourcesValue, b: ArrangementSourcesValue): boolean {
-  if (a.sources.size !== b.sources.size) return false;
+  if (a.canPlay !== b.canPlay || a.sources.size !== b.sources.size) return false;
   for (const [src, state] of b.sources) {
     const before = a.sources.get(src);
     if (!before || before.status !== state.status || before.error !== state.error) return false;

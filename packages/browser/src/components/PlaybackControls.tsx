@@ -34,21 +34,28 @@ export interface PlayPauseButtonProps {
 /**
  * One button for Play and Pause (#726). Its label names what a press does:
  * `playLabel` while stopped or paused, `pauseLabel` while playing (no
- * `aria-pressed`). It is never unavailable, so focus stays on it and Space or
- * Enter on it toggles playback. Play is the Space shortcut's play: the
- * selection if one is highlighted, else from the cursor.
+ * `aria-pressed`). Play is the Space shortcut's play: the selection if one is
+ * highlighted, else from the cursor. It is unavailable (`aria-disabled`, focus
+ * kept) while a press would not play (`useIsPlaying().canPlay` is false:
+ * under `WebAudioProvider`, before the first ready, #1203).
  */
 export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
   playLabel = 'Play',
   pauseLabel = 'Pause',
   className,
 }) => {
-  const { isPlaying } = useIsPlaying();
+  const { isPlaying, canPlay } = useIsPlaying();
   const { pause } = usePlaybackControls();
   const play = usePlayFromSelectionOrCursor();
+  const unavailable = !isPlaying && !canPlay;
 
   return (
-    <BaseControlButton onClick={() => (isPlaying ? pause() : play())} className={className}>
+    <BaseControlButton
+      ref={stopUnavailableClicks}
+      onClick={() => (isPlaying ? pause() : play())}
+      aria-disabled={unavailable || undefined}
+      className={className}
+    >
       {isPlaying ? pauseLabel : playLabel}
     </BaseControlButton>
   );

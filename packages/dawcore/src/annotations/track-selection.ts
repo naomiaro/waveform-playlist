@@ -1,4 +1,5 @@
-/** A track's selection, a holder of an id: it follows a rename and clears when its id goes. Internal. */
+/** A track's selection, a holder of an id: it follows a rename whose old id is gone and clears when its id goes. Internal. */
+import { annotationIdAfterChange } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { dispatchSelect } from './track-events';
 import { copyAnnotation } from './track-patch';
@@ -69,13 +70,15 @@ export class TrackSelection {
     renamed: ReadonlyMap<string, string>,
     carriedSelected: readonly string[]
   ): boolean {
-    // The Tab stop memory follows a rename wherever focus is (#723), by the
-    // selection's rule below: only when its id has left the list.
+    // The selection and the Tab stop memory (wherever focus is, #723) follow
+    // a rename only when their id has left the list: core's
+    // `annotationIdAfterChange`, both editors' rule (a swap keeps the id).
+    const after = next.map((a) => a.id);
     const last = this.lastId;
-    if (last !== null && !next.some((a) => a.id === last)) this.lastId = renamed.get(last) ?? last;
+    if (last !== null) this.lastId = annotationIdAfterChange(last, after, renamed) ?? last;
     this.memoryBefore = last;
     let id = this.id;
-    if (id !== null && !next.some((a) => a.id === id)) id = renamed.get(id) ?? null;
+    if (id !== null) id = annotationIdAfterChange(id, after, renamed) ?? null;
     if (id === null && carriedSelected.length > 0) id = carriedSelected[0];
     const changed = id !== this.id;
     this.id = id;

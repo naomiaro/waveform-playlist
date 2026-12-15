@@ -34,15 +34,25 @@ export function withClips(track: ArrangementTrack, change: ClipChange): Arrangem
 /**
  * A function that applies `change` to every clip of a tracks array. It
  * remembers each track it has mapped, so states that shared a track object
- * go on sharing one, and it returns the same array when nothing in it
- * changed.
+ * go on sharing one, and each clip, so a clip that two states hold in two
+ * track objects (the track before and after another clip was added to it)
+ * stays one object: the history compares clips by identity (#996). It
+ * returns the same array when nothing in it changed.
  */
 export function clipMapper(change: ClipChange): (tracks: Tracks) => Tracks {
   const mapped = new Map<ArrangementTrack, ArrangementTrack>();
+  const mappedClips = new Map<AnyClip, AnyClip>();
+  const mapClip: ClipChange = (clip) => {
+    const known = mappedClips.get(clip);
+    if (known) return known;
+    const next = change(clip);
+    mappedClips.set(clip, next);
+    return next;
+  };
   const mapTrack = (track: ArrangementTrack): ArrangementTrack => {
     const known = mapped.get(track);
     if (known) return known;
-    const next = withClips(track, change);
+    const next = withClips(track, mapClip);
     mapped.set(track, next);
     return next;
   };

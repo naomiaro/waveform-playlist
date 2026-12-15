@@ -54,12 +54,22 @@ type Slot<T> = T | Blocked | null;
 // ---------------------------------------------------------------------------
 
 /**
- * Whether playback is running. Its own context (#768): it changes on play,
- * pause and stop, and a component that needs a ref or a frame callback
+ * Whether playback is running, and whether a play would start. Its own
+ * context (#768): it changes on play, pause and stop, and once more at the
+ * first ready; a component that needs a ref or a frame callback
  * (`usePlaybackRefs`) must not re-render with it.
  */
 export interface IsPlayingContextValue {
   isPlaying: boolean;
+  /**
+   * A press of Play would play (#1203). Under `WebAudioProvider`, false until
+   * the first ready (an engine attached and no source pending, the first
+   * time), when a play does nothing, and true from then on, also while a
+   * later engine is being built (a play then waits for it). Under
+   * `MediaElementProvider` always true: an early play waits for the player.
+   * `<PlayPauseButton />` is unavailable (`aria-disabled`) while it is false.
+   */
+  canPlay: boolean;
 }
 
 /**

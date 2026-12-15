@@ -1079,7 +1079,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
   // Context values. The shared ones are the same context objects the
   // WebAudio provider renders (#688), each holding fields that change together.
-  const isPlayingValue: IsPlayingContextValue = useMemo(() => ({ isPlaying }), [isPlaying]);
+  // `canPlay` is always true here: a play before the player arrives is
+  // queued until it does (#1203).
+  const isPlayingValue: IsPlayingContextValue = useMemo(
+    () => ({ isPlaying, canPlay: true }),
+    [isPlaying]
+  );
   const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
     () => ({ phase: playbackPhase }),
     [playbackPhase]

@@ -28,6 +28,12 @@ export interface MidiLoaderHost {
    * of one `group` enter as one undo step (#994).
    */
   _addTrack(config: TrackConfig, options?: EditorCallOptions, group?: object): Promise<string>;
+  /**
+   * The playout adapter's error, when it threw as the track entered: a
+   * failure of the call, like a rejection (every track of the call is taken
+   * out). Once per track.
+   */
+  _takeEntryAdapterError(trackId: string): { error: unknown } | undefined;
   /** Take a track out for good: no undo step, and no undo brings it back. */
   _discardTrack(trackId: string, from?: Arrangement): void;
   /** The arrangement played (the tracks enter it). */
@@ -150,6 +156,8 @@ export async function loadMidiImpl(
   for (const s of settlements) {
     if (s.status === 'fulfilled') {
       succeeded.push(s.value);
+      const adapterFailure = host._takeEntryAdapterError(s.value);
+      if (adapterFailure) rejections.push(adapterFailure.error);
     } else {
       rejections.push(s.reason);
     }

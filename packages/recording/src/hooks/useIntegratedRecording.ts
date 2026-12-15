@@ -7,16 +7,17 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useRecordingWithTakeEnded } from './useRecording';
 import { useMicrophoneAccess } from './useMicrophoneAccess';
 import { useMicrophoneLevel } from './useMicrophoneLevel';
-import { takeNotSaved, takeRefusal } from './takeTarget';
+import { takeNotSaved } from './takeTarget';
 import type { MicrophoneDevice } from '../types';
 import {
   type AudioClip,
   type MeterSource,
   type RecordingProgressSource,
+  recordedClipName,
   resolveRecordingOffsetSamples,
   withTake,
 } from '@waveform-playlist/core';
-import type { Arrangement } from '@waveform-playlist/engine';
+import { takeRefusal, type Arrangement } from '@waveform-playlist/engine';
 import {
   resumeGlobalAudioContext,
   getGlobalAudioContext,
@@ -62,6 +63,20 @@ export interface IntegratedRecordingOptions {
   latencyOffset?: number;
 }
 
+/** Options of one take, given to `startRecording()`. */
+export interface StartRecordingOptions {
+  /**
+   * The take's name: the name its clip is saved with, and the header of the
+   * live preview when it is passed on as `recordingState.clipName` (from
+   * `recordingClipName`). Trimmed; with no name (none, or empty or only
+   * whitespace) the clip is saved as `Recording` and the preview reads
+   * `Recording…` (core's `recordedClipName` and `recordingPreviewName`, as in
+   * `<daw-editor>`'s `startRecording(stream, { clipName })`). To translate the
+   * default words, pass the translated name with each take.
+   */
+  clipName?: string;
+}
+
 export interface UseIntegratedRecordingReturn {
   // Recording state
   isRecording: boolean;
@@ -73,6 +88,15 @@ export interface UseIntegratedRecordingReturn {
    * for the live preview (`recordingState.trackId`).
    */
   recordingTrackId: string | null;
+  /**
+   * The `clipName` the running take was started with (`startRecording({
+   * clipName })`), as given; `null` when it was started without one and
+   * whenever `isRecording` is false. Pass it to the live preview as
+   * `recordingState.clipName`, so its header shows the take's name, which the
+   * clip is saved with (with no name the header reads `Recording…` and the
+   * clip is saved as `Recording`).
+   */
+  recordingClipName: string | null;
   /**
    * Live microphone levels (`useMicrophoneLevel`'s `meter`). The hook does not
    * re-render as they change: pass it to `<SegmentedVUMeter meter={meter} />`
@@ -114,10 +138,12 @@ export interface UseIntegratedRecordingReturn {
    *  pipeline actually started — callers that synchronize playback with
    *  recording (overdub) should check this before starting playback.
    *  Resolves `false` and sets `error`, recording nothing, when no track is
-   *  selected, when the arrangement holds no track of the selected id, for a
+   *  selected, before the playlist's first ready (`arrangement.canPlay`,
+   *  #1203), when the arrangement holds no track of the selected id, for a
    *  MIDI track, and for a track that holds a clip whose audio is not loaded
-   *  (still loading, failed to load, or a clip that cannot be made from it). */
-  startRecording: () => Promise<boolean>;
+   *  (still loading, failed to load, or a clip that cannot be made from it).
+   *  `options.clipName` names the take (`StartRecordingOptions`). */
+  startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
   /** Stop the take and add it to the track it was started on, with one
    *  `arrangement.updateTrack()`: one undo step. Resolves when the take is on
    *  its track (or was refused, with `error` set); it never rejects.
@@ -158,6 +184,9 @@ export function useIntegratedRecording(
   // keyed by the track id.
   const recordingTrackIdRef = useRef<string | null>(null);
   const [recordingTrackId, setRecordingTrackId] = useState<string | null>(null);
+  // The take's name, as given to startRecording, captured with the track.
+  const recordingClipNameRef = useRef<string | null>(null);
+  const [recordingClipName, setRecordingClipName] = useState<string | null>(null);
   // The mount epoch of the startRecording() in progress, null when none:
   // set when its async startup begins, cleared when it settles. isRecording
   // only turns true a render after the startup succeeds, so without this a
@@ -232,62 +261,78 @@ export function useIntegratedRecording(
   // Start recording handler. Reads selectedTrackId from its ref, and the
   // tracks from the arrangement as they are now: a track the app added in the
   // same handler is there (arrangement.addTrack is synchronous).
-  const startRecording = useCallback(async (): Promise<boolean> => {
-    // A take is running or starting: starting again must not re-capture its
-    // track or its start position (useRecording would refuse further down,
-    // after both had been overwritten).
-    if (isRecordingRef.current || startingEpochRef.current === mountEpochRef.current) return false;
-    if (!selectedTrackIdRef.current) {
-      setHookError(
-        new Error('Cannot start recording: no track selected. Select or create a track first.')
-      );
-      return false;
-    }
-    // Refuse before anything is captured: a track that is not there, a MIDI
-    // track (#756), a track holding a clip whose audio is not loaded.
-    const refusal = takeRefusal(arrangement, selectedTrackIdRef.current);
-    if (refusal) {
-      setHookError(refusal);
-      return false;
-    }
-
-    const mountEpoch = mountEpochRef.current;
-    startingEpochRef.current = mountEpoch;
-    // A cleanup ran since this start began: it is not this mount's any more.
-    const isStale = () => mountEpoch !== mountEpochRef.current;
-    try {
-      setHookError(null);
-      // Resume audio context if needed
-      if (!audioResumedRef.current) {
-        await resumeGlobalAudioContext();
-        audioResumedRef.current = true;
+  const startRecording = useCallback(
+    async (take?: StartRecordingOptions): Promise<boolean> => {
+      // A take is running or starting: starting again must not re-capture its
+      // track or its start position (useRecording would refuse further down,
+      // after both had been overwritten).
+      if (isRecordingRef.current || startingEpochRef.current === mountEpochRef.current)
+        return false;
+      if (!selectedTrackIdRef.current) {
+        setHookError(
+          new Error('Cannot start recording: no track selected. Select or create a track first.')
+        );
+        return false;
       }
-      // Before the track and the position are captured: they belong to a
-      // start made after the cleanup, if there is one.
-      if (isStale()) return false;
-
-      // Capture timeline position NOW — before recording starts.
-      // The position at stop time would be wrong: the caller may pass a new
-      // `currentTime` (a seek, a pause) while the take is running.
-      recordingStartTimeRef.current = currentTimeRef.current;
-      recordingTrackIdRef.current = selectedTrackIdRef.current;
-      setRecordingTrackId(selectedTrackIdRef.current);
-
-      const started = await startRecRef.current();
-      // useRecording refuses a start that a cleanup made stale, as here.
-      if (!started && !isStale()) setRecordingTrackId(null);
-      return started;
-    } catch (err) {
-      if (!isStale()) {
-        setRecordingTrackId(null);
-        setHookError(err instanceof Error ? err : new Error(String(err)));
+      // Refuse before anything is captured: a track that is not there, a MIDI
+      // track (#756), a track holding a clip whose audio is not loaded.
+      const refusal = takeRefusal(arrangement, selectedTrackIdRef.current);
+      if (refusal) {
+        setHookError(refusal);
+        return false;
       }
-      return false;
-    } finally {
-      // A start made after a cleanup owns the claim now.
-      if (startingEpochRef.current === mountEpoch) startingEpochRef.current = null;
-    }
-  }, [arrangement]);
+
+      const mountEpoch = mountEpochRef.current;
+      startingEpochRef.current = mountEpoch;
+      // A cleanup ran since this start began: it is not this mount's any more.
+      const isStale = () => mountEpoch !== mountEpochRef.current;
+      try {
+        setHookError(null);
+        // Resume audio context if needed
+        if (!audioResumedRef.current) {
+          await resumeGlobalAudioContext();
+          audioResumedRef.current = true;
+        }
+        // Before the track and the position are captured: they belong to a
+        // start made after the cleanup, if there is one.
+        if (isStale()) return false;
+
+        // Capture timeline position NOW — before recording starts.
+        // The position at stop time would be wrong: the caller may pass a new
+        // `currentTime` (a seek, a pause) while the take is running.
+        recordingStartTimeRef.current = currentTimeRef.current;
+        recordingTrackIdRef.current = selectedTrackIdRef.current;
+        setRecordingTrackId(selectedTrackIdRef.current);
+        const clipName = take?.clipName ?? null;
+        recordingClipNameRef.current = clipName;
+        setRecordingClipName(clipName);
+
+        const started = await startRecRef.current();
+        // The take runs from here, a render before `isRecording` says so: a
+        // second start in that gap must not take the running take's name, or
+        // clear its `recordingTrackId` when useRecording refuses it (the next
+        // render writes the same value).
+        if (started && !isStale()) isRecordingRef.current = true;
+        // useRecording refuses a start that a cleanup made stale, as here.
+        if (!started && !isStale()) {
+          setRecordingTrackId(null);
+          setRecordingClipName(null);
+        }
+        return started;
+      } catch (err) {
+        if (!isStale()) {
+          setRecordingTrackId(null);
+          setRecordingClipName(null);
+          setHookError(err instanceof Error ? err : new Error(String(err)));
+        }
+        return false;
+      } finally {
+        // A start made after a cleanup owns the claim now.
+        if (startingEpochRef.current === mountEpoch) startingEpochRef.current = null;
+      }
+    },
+    [arrangement]
+  );
 
   // Add a finished take to the track it was started on. Called once per take
   // by whichever saw it end: stopRecording below, or useRecording when the
@@ -301,8 +346,11 @@ export function useIntegratedRecording(
       // starting, which must leave that take's track alone): nothing to add.
       if (!buffer) return;
       const trackId = recordingTrackIdRef.current;
+      const clipName = recordingClipNameRef.current;
       recordingTrackIdRef.current = null;
+      recordingClipNameRef.current = null;
       setRecordingTrackId(null);
+      setRecordingClipName(null);
       if (!trackId) return;
 
       // Read from the arrangement now, after the stop handshake (which can
@@ -359,7 +407,7 @@ export function useIntegratedRecording(
         offset: latencyOffsetSamples / buffer.sampleRate,
         sourceDuration: buffer.length / buffer.sampleRate,
         gain: 1.0,
-        name: `Recording ${new Date().toLocaleTimeString()}`,
+        name: recordedClipName(clipName),
       };
 
       // One edit, one undo step: the take, and the carve of what it overlaps
@@ -450,6 +498,7 @@ export function useIntegratedRecording(
     // Only while a take is running: a take can also end without our
     // stopRecording (the microphone is unplugged and useRecording stops itself).
     recordingTrackId: isRecording ? recordingTrackId : null,
+    recordingClipName: isRecording ? recordingClipName : null,
     meter,
     progress,
     error: hookError || micError || meterError || recError,

@@ -357,6 +357,20 @@ export interface Arrangement {
    */
   readonly sources: ValueSource<ArrangementSourcesValue>;
   /**
+   * Whether a press of Play would play: false until the arrangement's first
+   * ready, true from then on (`sources`' `canPlay`, announced there). Both
+   * editors read it: React's `useIsPlaying().canPlay`, `<daw-editor>`'s
+   * `canPlay` and `daw-ready`, and a recording does not start before it.
+   */
+  readonly canPlay: boolean;
+  /**
+   * Keep the first ready back until the returned function is called: for
+   * tracks that are on their way (a project being fetched, files being
+   * decoded). Holds add up; calling the function again does nothing. After
+   * the first ready it does nothing (#1203).
+   */
+  holdFirstReady(): () => void;
+  /**
    * Start a source whose load failed again. Does nothing for any other
    * source, also one shown as failed because a clip could not be made from
    * its audio (the audio is loaded; loading it again changes nothing).

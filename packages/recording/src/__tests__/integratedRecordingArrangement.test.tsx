@@ -5,7 +5,8 @@
 // audio is not loaded (a punch-in can only carve loaded clips).
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { attachDecodeContext, createArrangement } from '@waveform-playlist/engine';
+import { attachDecodeContext } from '@waveform-playlist/engine';
+import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
 import { clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
@@ -54,7 +55,7 @@ function loadedClip(id: string, startSample: number, durationSamples: number): A
 const DECODE_CONTEXT = { sampleRate: RATE } as unknown as BaseAudioContext;
 
 function arrangementOf(tracks: ArrangementTrack[], loadSource?: LoadSource): Arrangement {
-  const arrangement = createArrangement({
+  const arrangement = attachedArrangement({
     tracks,
     loadSource: loadSource ?? (() => new Promise<AudioBuffer>(() => {})),
   });
@@ -262,6 +263,66 @@ describe('a take is an edit of the arrangement (#812)', () => {
   });
 });
 
+describe('the take is named as in <daw-editor> (#1179)', () => {
+  async function takeName(clipName?: string) {
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = await mount(arrangement);
+    await act(async () => {
+      await rendered.result.current.startRecording(
+        clipName === undefined ? undefined : { clipName }
+      );
+    });
+    const whileRecording = rendered.result.current.recordingClipName;
+    act(() => pushSamples(1024));
+    await act(async () => {
+      await rendered.result.current.stopRecording();
+    });
+    const take = clipsOf(arrangement, 'track-1')[0] as AudioClip;
+    return { saved: take.name, whileRecording, after: rendered.result.current.recordingClipName };
+  }
+
+  it('without a clipName the clip is saved as Recording', async () => {
+    expect(await takeName()).toEqual({ saved: 'Recording', whileRecording: null, after: null });
+  });
+
+  it('a clipName names the clip, trimmed, and is recordingClipName while the take runs', async () => {
+    expect(await takeName('  Vocal take ')).toEqual({
+      saved: 'Vocal take',
+      whileRecording: '  Vocal take ',
+      after: null,
+    });
+  });
+
+  it('a blank clipName is no name', async () => {
+    expect((await takeName('   ')).saved).toBe('Recording');
+  });
+});
+
+describe('a second start before the first take is drawn (#1179)', () => {
+  it('is refused and leaves the running take its name and its recordingTrackId', async () => {
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = renderHook(() => useIntegratedRecording(arrangement, 'track-1', {}));
+    await act(async () => {
+      await rendered.result.current.requestMicAccess();
+    });
+    let first = false;
+    let second = true;
+    await act(async () => {
+      first = await rendered.result.current.startRecording({ clipName: 'A' });
+      // No render in between: the second start sees what the first left.
+      second = await rendered.result.current.startRecording({ clipName: 'B' });
+    });
+    expect([first, second]).toEqual([true, false]);
+    expect(rendered.result.current.recordingTrackId).toBe('track-1');
+    expect(rendered.result.current.recordingClipName).toBe('A');
+    act(() => pushSamples(1024));
+    await act(async () => {
+      await rendered.result.current.stopRecording();
+    });
+    expect(clipsOf(arrangement, 'track-1').map((c) => c.name)).toEqual(['A']);
+  });
+});
+
 describe('startRecording refuses before anything is recorded (#812)', () => {
   async function refusal(arrangement: Arrangement, selected = 'track-1') {
     const rendered = await mount(arrangement, selected);
@@ -279,7 +340,17 @@ describe('startRecording refuses before anything is recorded (#812)', () => {
   }
 
   it('refuses over a pending clip, a failed load and an unusable clip, each with its own message', async () => {
-    const pending = arrangementOf([track('track-1', [{ id: 'p', src: '/pending.wav' }], 'Vocals')]);
+    // The first load pending: the playlist is not ready yet (#1203).
+    const first = arrangementOf([track('track-1', [{ id: 'p', src: '/pending.wav' }], 'Vocals')]);
+    expect(await refusal(first)).toBe(
+      'Cannot start recording: the playlist is not ready yet. Start the take once it is ' +
+        '(`canPlay`: `useIsPlaying().canPlay`, or `daw-ready` on `<daw-editor>`).'
+    );
+
+    // A clip added after the first ready, still loading.
+    const pending = arrangementOf([track('track-1', [], 'Vocals')]);
+    await waitFor(() => expect(pending.canPlay).toBe(true));
+    pending.addClip('track-1', { id: 'p', src: '/pending.wav' } as never);
     expect(await refusal(pending)).toBe(
       'Cannot start recording: "Vocals" holds a clip whose audio is still loading ("p"). ' +
         'Start the take once it has loaded.'

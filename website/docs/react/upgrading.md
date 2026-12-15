@@ -1,17 +1,17 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v17 to the next major, and from v16 to v17, with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v17 to v18, and from v16 to v17, with its before/after'
 ---
 
 # Upgrading
 
-This page lists every breaking change of the React packages, in two parts: [from v17 to the next major](#from-v17-to-the-next-major), published under `@next`, and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from v16, apply the v16 to v17 part first, then the other. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React packages, in two parts: [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from v16, apply the v16 to v17 part first, then the other. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
 
-## From v17 to the next major
+## From v17 to v18
 
-The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `playout`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
+The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.
 
 ## Rename first: the snap value is `snap`, a value of core's `SnapTo`
 
@@ -106,7 +106,7 @@ What a leftover does: TypeScript stops at the import (`Module '"@waveform-playli
 **Find:**
 
 ```bash
-grep -rnwE "ClipInteractionOptions|ClipInteractionOptionsProps|ClipInteractionProvider|ClipInteractionProviderProps|DefaultTrackControls|DefaultTrackControlsProps|EditorControlsContextValue|EngineRefsContextValue|LoopButton|LoopContextValue|MasterVolumeControl|MixerContextValue|RecordingSessionOptions|SelectedTrackIdContextValue|SetLoopRegionButton|SpectrogramIntegration|SpectrogramIntegrationContext|TimelineContextValue|TrackContextValue|TrackDragPreview|TrackMenuButton|TrackMuteButton|TrackName|TrackPanSlider|TrackRemoveButton|TrackRemoveButtonProps|TrackReorderGrip|TrackReorderGripProps|TrackReorderHandle|TrackReorderPreviewContextValue|TrackSliderProps|TrackSoloButton|TrackState|TrackToggleButtonProps|TrackVolumeSlider|UndoRedoContextValue|UseClipSplittingResult|UseCreateArrangementOptions|Waveform|WaveformEditor|WaveformEditorProps|WaveformLoopRegion|WaveformProps|WaveformRecordingPreview|WaveformRecordingPreviewProps|WaveformRecordingState|WaveformRoot|WaveformRootProps|WaveformTrackControls|WaveformTrackControlsProps|WebAudioProvider|WebAudioProviderProps|ZoomInButton|ZoomOutButton|useArrangement|useArrangementSources|useArrangementTracks|useClipDragHandlers|useClipInteractionEnabled|useClipSplitting|useCreateArrangement|useEditorControls|useEngineRefs|useLoop|useMixer|useRecordingSession|useSelectedTrackId|useSpectrogramIntegration|useTimeline|useTrack|useTrackReorderHandle|useTrackReorderPreview|useUndoRedo|MediaElementProvider|MediaElementProviderProps|MediaElementTrackConfig|MediaElementTrackContextValue|MediaElementWaveform|MediaElementWaveformProps|MediaElementWaveformRoot|MediaElementWaveformRootProps|PlaybackRateContextValue|PlaybackRateSelect|useMediaElementTrack|usePlaybackRate" src
+grep -rnwE "ClipInteractionOptions|ClipInteractionOptionsProps|ClipInteractionProvider|ClipInteractionProviderProps|DefaultTrackControls|DefaultTrackControlsProps|EditorControlsContextValue|EngineRefsContextValue|LoopButton|LoopContextValue|MasterVolumeControl|MixerContextValue|RecordingSessionOptions|SelectedTrackIdContextValue|SetLoopRegionButton|SpectrogramIntegration|SpectrogramIntegrationContext|TimelineContextValue|TrackContextValue|TrackDragPreview|TrackMenuButton|TrackMuteButton|TrackName|TrackPanSlider|TrackRemoveButton|TrackRemoveButtonProps|TrackReorderGrip|TrackReorderHandle|TrackReorderPreviewContextValue|TrackSoloButton|TrackState|TrackVolumeSlider|UndoRedoContextValue|UseClipSplittingResult|UseCreateArrangementOptions|Waveform|WaveformEditor|WaveformEditorProps|WaveformLoopRegion|WaveformProps|WaveformRecordingPreview|WaveformRecordingPreviewProps|WaveformRecordingState|WaveformRoot|WaveformRootProps|WaveformTrackControls|WaveformTrackControlsProps|WebAudioProvider|WebAudioProviderProps|ZoomInButton|ZoomOutButton|useArrangement|useArrangementSources|useArrangementTracks|useClipDragHandlers|useClipInteractionEnabled|useClipSplitting|useCreateArrangement|useEditorControls|useEngineRefs|useLoop|useMixer|useRecordingSession|useSelectedTrackId|useSpectrogramIntegration|useTimeline|useTrack|useTrackReorderHandle|useTrackReorderPreview|useUndoRedo|MediaElementProvider|MediaElementProviderProps|MediaElementTrackConfig|MediaElementTrackContextValue|MediaElementWaveform|MediaElementWaveformProps|MediaElementWaveformRoot|MediaElementWaveformRootProps|PlaybackRateContextValue|PlaybackRateSelect|useMediaElementTrack|usePlaybackRate" src
 ```
 
 Change the hits that are in an import from `@waveform-playlist/browser`; a name of the table that you import, as a type too, goes to its entry.
@@ -681,6 +681,166 @@ grep -rnE "renderTick|timeColor" src
 </WebAudioProvider>
 ```
 
+## `useIsPlaying()` has `canPlay`, and `<PlayPauseButton />` is unavailable before the first ready
+
+**Packages:** `@waveform-playlist/browser` (`IsPlayingContextValue`, `PlayPauseButton`).
+
+`IsPlayingContextValue` has a new required field, `canPlay`: a press of Play would play (#1203). Under `WebAudioProvider` it is the arrangement's own `canPlay` (the entry "The arrangement owns its first ready"): `false` until the first ready, when `play()` does nothing (as before), and `true` from then on, also for a provider mounted again on an arrangement that was ready; under `MediaElementProvider` it is always `true`. `<PlayPauseButton />` was never unavailable, and a press during the first load did nothing without a sign: it now carries `aria-disabled="true"` until the first ready (it keeps focus, a press does nothing and its click stops at it), as `<daw-play-pause-button>` does before `<daw-editor>`'s `daw-ready`.
+
+**Find:** code that builds the value (a test's mock of `useIsPlaying`, a context value of your own) and uses of the button:
+
+```bash
+grep -rnE 'IsPlayingContextValue|useIsPlaying|PlayPauseButton' src
+```
+
+**Replace with:** add `canPlay` where you build the value:
+
+```tsx
+// Before
+const value: IsPlayingContextValue = { isPlaying: false };
+
+// After
+const value: IsPlayingContextValue = { isPlaying: false, canPlay: true };
+```
+
+A test that clicks Play waits for it to be available (Playwright's `click()` does), or for `useTimeline().isReady`. A button of your own can read `canPlay`: `<button aria-disabled={!canPlay || undefined}>`.
+
+## `onReady` comes once for each arrangement
+
+**Packages:** `@waveform-playlist/browser` (`WebAudioProvider`'s `onReady`, the `webaudio-provider:ready` event, `useTimeline().isReady`).
+
+Ready is now the arrangement's first ready (`arrangement.canPlay`, the next entry), and the provider announces it once per mount for each arrangement it plays (#1203), as `<daw-editor>` fires `daw-ready` once for each. Before, `onReady` and the event came once per mount, and after a change of its `arrangement` prop the provider was ready again as soon as the new engine was attached, whatever was loading. Now:
+
+- a change of `arrangement` to one that has not had its first ready makes the provider not ready (Play does nothing, `isReady` is `false`) until it has, and `onReady` is called then;
+- a change back to an arrangement this mount announced calls nothing;
+- a mount on an arrangement that was ready already is ready, and calls `onReady`, as soon as its engine is attached, also while a source added later is still loading (before, a new mount waited for every source to settle).
+
+**Find:** an `onReady` that runs once-only work, and code that swaps the `arrangement` prop:
+
+```bash
+grep -rnE 'onReady|webaudio-provider:ready|isReady|arrangement=\{' src
+```
+
+**Replace with:** guard once-only work yourself, and wait for `isReady` after a swap:
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} onReady={() => startTour()} />;
+
+// After: onReady is called again for each new arrangement
+const toured = useRef(false);
+<WebAudioProvider
+  arrangement={arrangement}
+  onReady={() => {
+    if (toured.current) return;
+    toured.current = true;
+    startTour();
+  }}
+/>;
+```
+
+## The arrangement owns its first ready: `canPlay` and `holdFirstReady()`
+
+**Packages:** `@waveform-playlist/engine` (`Arrangement`, `ArrangementSourcesValue`).
+
+The first ready is now a fact of the arrangement (#1203): `arrangement.canPlay` is `false` until the first time an engine is attached, no source is pending and no hold is open, and `true` from then on, never `false` again. It is announced in the `sources` value, which has the new required field `canPlay` (`useArrangementSources(arrangement).canPlay`). `arrangement.holdFirstReady()` returns a function that releases the hold: an app that creates the arrangement and then fetches its tracks keeps the first ready back with it, where before the provider became ready on the empty arrangement. `useIsPlaying().canPlay`, `<daw-editor>`'s `canPlay` and the recording refusal all read it. The new `takeRefusal(arrangement, trackId)` is the rule a recorded take starts by (the entry after this one).
+
+**Find:** code that builds the sources value or an arrangement of its own (a test's mock), and apps that add their first tracks after an `await`:
+
+```bash
+grep -rnE 'ArrangementSourcesValue|: Arrangement = \{|as (unknown as )?Arrangement\b|implements Arrangement\b|useCreateArrangement' src
+```
+
+**Replace with:** add the new members where you build them, and hold the first ready while tracks are on their way:
+
+```tsx
+// Before
+const sources: ArrangementSourcesValue = {
+  sources: new Map(),
+  pendingCount: 0,
+  failedCount: 0,
+  isLoading: false,
+};
+
+// After
+const sources: ArrangementSourcesValue = {
+  sources: new Map(),
+  pendingCount: 0,
+  failedCount: 0,
+  isLoading: false,
+  canPlay: true,
+};
+
+// An app that fetches its project after creating the arrangement:
+const arrangement = useCreateArrangement();
+useEffect(() => {
+  const release = arrangement.holdFirstReady();
+  fetchProject()
+    .then((tracks) => arrangement.setTracks(tracks))
+    .catch(reportError)
+    .finally(release);
+}, [arrangement]);
+```
+
+## Recording waits for the first ready
+
+**Packages:** `@waveform-playlist/recording` (`useIntegratedRecording`).
+
+`startRecording()` before the playlist's first ready resolves `false` and sets the hook's `error` (`Cannot start recording: the playlist is not ready yet. …`), recording nothing (#1203); before, the take started and recorded without playback (`play()` already did nothing before the first ready). The rule is engine's `takeRefusal`, which `<daw-editor>` uses too. A nameless track is now named "Untitled" in the hook's refusals, where its id was named before.
+
+**Find:** a record button that is available during the first load, and code that matches a refusal by the track's id:
+
+```bash
+grep -rnE 'startRecording|Cannot start recording' src
+```
+
+**Replace with:** show the button as unavailable until the first ready:
+
+```tsx
+// Before
+<button onClick={startRecording}>Record</button>;
+
+// After
+const { canPlay } = useIsPlaying();
+<button
+  aria-disabled={!canPlay || undefined}
+  onClick={canPlay ? () => startRecording() : undefined}
+>
+  Record
+</button>;
+```
+
+## A recorded take is named `Recording`, or the `clipName` given to `startRecording`
+
+**Packages:** `@waveform-playlist/recording` (`useIntegratedRecording`), `@waveform-playlist/browser` (`<WaveformRecordingPreview>`).
+
+A take is saved as a clip named `Recording`, where it was named `Recording` and the time it stopped in the user's locale (`Recording 10:23:45 AM`); the live preview's header reads `Recording…` (one ellipsis character), where it read `Recording...`. `startRecording({ clipName })` names the take, and `recordingClipName` passed on as `recordingState.clipName` puts that name in the preview's header. `<daw-editor>` names its takes the same way (#1179).
+
+`startRecording` now takes an options object, so TypeScript no longer accepts it as a click handler: `onClick={startRecording}` fails with `TS2322` (`Type 'MouseEvent<…>' has no properties in common with type 'StartRecordingOptions'`). Call it from an arrow function: `onClick={() => startRecording()}`. At run time a click event passed to it names nothing, as before.
+
+`UseIntegratedRecordingReturn` has the new required field `recordingClipName`: code that builds it (a test's mock of `useIntegratedRecording`) adds `recordingClipName: null`.
+
+**Find:** code that reads a take's clip name, tests that look for the old words, and `startRecording` passed as a handler:
+
+```bash
+grep -rnE 'Recording( |\.\.\.)|startRecording([^A-Za-z]|$)' src
+```
+
+**Replace with:** an arrow function for a handler, and a name of your own where the time mattered:
+
+```tsx
+// Before
+<button onClick={startRecording}>Record</button>; // clip named "Recording 10:23:45 AM"
+
+// After: the name is given when the take starts, so the time is the start's
+// (it was the time the take stopped)
+<button onClick={() => startRecording({ clipName: `Recording ${new Date().toLocaleTimeString()}` })}>
+  Record
+</button>;
+// and in the preview
+recordingState={{ ..., clipName: recordingClipName }}
+```
+
 ## A loading clip dims its body only
 
 **Packages:** `@waveform-playlist/ui-components` (`Clip`), `@waveform-playlist/browser`.
@@ -1182,13 +1342,13 @@ arrangement.updateTrack('a', nextTrack, {
 
 ## Tracks, clips and what they hold are read-only types
 
-**Packages:** `@waveform-playlist/core`, `@waveform-playlist/browser`, `@waveform-playlist/playout`.
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/browser`, `@waveform-playlist/playout`, `@waveform-playlist/ui-components`.
 
 The tracks and clips the arrangement and the engine hand out are shared with the undo history. Since v17 the tracks arrays (`getState().tracks`, `arrangement.getTracks()`) are typed read-only and, outside production builds, a write to a track or a clip throws; but TypeScript still accepted `track.clips.push(clip)`, `track.name = 'x'` or `clip.start = 3`, and a write into a fade or a note changed the undo history silently in every build. The types now refuse all of these:
 
 - Every field of `ClipTrack`, `AudioClip` and `LoadingClip` is `readonly`, and so are their arrays: `ClipTrack.clips` and `ArrangementTrack.clips` (`readonly AudioClip[]`, `readonly (AudioClip | LoadingClip)[]`) and `AudioClip.midiNotes` (`readonly MidiNoteData[]`).
 - So is what they point to: every field of `Fade`, `MidiNoteData` and `SpectrogramConfig`, and a custom colour map (`ColorMapValue` is `ColorMapName | readonly ColorMapEntry[]`, each entry a `readonly` tuple).
-- Where notes are handed on, they are read-only too: browser's `ClipPeaks.midiNotes` and playout's `MidiClipInfo.notes`.
+- Where notes are handed on, they are read-only too: browser's `ClipPeaks.midiNotes`, playout's `MidiClipInfo.notes`, and ui-components' `PianoRollChannelProps.midiNotes` and `SmartChannelProps.midiNotes`.
 - The inputs take read-only arrays, so a value read from a track can be passed straight back: `createTrack({ clips })`, `createClipFromSeconds({ midiNotes })` and `createClipFromTicks({ midiNotes })`.
 
 Only the types change. Plain JavaScript behaves as before: the development freeze is unchanged, and it still does not freeze fades, notes or the spectrogram config.
@@ -1412,7 +1572,7 @@ A clip header showed its track's name for every clip, and nothing for a track wi
 | `MediaElementProvider`, a `track` with no `name` | `Track`  | `Untitled`   |
 | a split half of the clip `Vocals`                | `Vocals` | `Vocals (1)` |
 
-`audioTrack()` and `loadMidiTracks` give a track's clip the track's name, so its header reads the same when it loads, with two changes after it: a split names the halves after the clip, `Vocals (1)` and `Vocals (2)`, and each header now shows that (it showed `Vocals` on both); and a track renamed with `arrangement.updateTrack` keeps its clip's old name in the header (it followed the track). `<daw-editor>` draws both the same way. A clip with a `name` of its own (`createClipFromSeconds({ name })`, a clip object you build) shows that name, and so does a take recorded with `useIntegratedRecording`, which is named `Recording` and the time it was saved (#1179).
+`audioTrack()` and `loadMidiTracks` give a track's clip the track's name, so its header reads the same when it loads, with two changes after it: a split names the halves after the clip, `Vocals (1)` and `Vocals (2)`, and each header now shows that (it showed `Vocals` on both); and a track renamed with `arrangement.updateTrack` keeps its clip's old name in the header (it followed the track). `<daw-editor>` draws both the same way. A clip with a `name` of its own (`createClipFromSeconds({ name })`, a clip object you build) shows that name, and so does a take recorded with `useIntegratedRecording`, which is named `Recording`, or the `clipName` given to `startRecording` (#1179). A `name` that is empty, only whitespace or, from plain JavaScript, not a string counts as none, and the header shows the track's name.
 
 **Find:**
 
@@ -1692,6 +1852,34 @@ const options: AnnotationListOptions = { editable: true, isContinuousPlay: false
 import type { AnnotationListProp } from '@waveform-playlist/browser';
 const options: AnnotationListProp = { editable: true, isContinuousPlay: false };
 ```
+
+## The sample rate assumed without one is 48000
+
+**Packages:** `@waveform-playlist/ui-components`, `@waveform-playlist/media-element-playout`.
+
+Where no sample rate is given or known, the rate assumed is core's `DEFAULT_SAMPLE_RATE`, 48000, the rate the rest of the library already assumed: ui-components' `Clip` when its `sampleRate` prop is left out (it sizes the fade overlays), and `MediaElementPlayout.sampleRate` for a track without peaks. Both assumed 44100.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "<Clip\b|MediaElementPlayout|\.sampleRate|44100" src
+```
+
+**Replace with:** pass the rate where it matters: `<Clip sampleRate={44100} … />`, or give the media-element track its peaks, whose `sample_rate` the player reports.
+
+## At most two peaks files are fetched at once
+
+**Packages:** `@waveform-playlist/browser`.
+
+`loadWaveformData`, `loadPeaksFromWaveformData` and `getWaveformDataMetadata` fetch at most two peaks files at once on the page (#1151), as `<daw-editor>` does. A call beyond that waits for one to end; its stall limit starts when its own fetch does, so waiting does not count against it. Before, every call fetched at once.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "loadWaveformData|loadPeaksFromWaveformData|getWaveformDataMetadata" src
+```
+
+**Replace with:** nothing for most apps. A call that must not wait passes `stallTimeout: Infinity` in its options: it neither waits nor takes a place, and has no stall limit.
 
 ## From v16 to v17
 
@@ -3911,7 +4099,7 @@ function MyTrackPanel() {
 </WaveformTrackControls>;
 ```
 
-`useTrack()` always returns a value: `name` is "Track N" (N is the position, from 1) for a track without a name (from the next major `Untitled`: see [A track with an empty name is `Untitled`, not `Track N`](#a-track-with-an-empty-name-is-untitled-not-track-n)). While a track's audio is still loading, its panel is drawn and works: the values are the arrangement's mix for the track and a value set then is kept, so a panel needs no loading case (the `if (!state) return null` of the "Before" goes). While a take is recorded onto the track, `isRecording` is true: the built-in mute button is unavailable then (`aria-disabled="true"`), and a mute control of your own can do the same. The props a panel took from the closure of `renderTrackControls` (a callback, a manager object) are props of the element among the children now; keep them stable (see the behaviour table).
+`useTrack()` always returns a value: `name` is "Track N" (N is the position, from 1) for a track without a name (from v18 `Untitled`: see [A track with an empty name is `Untitled`, not `Track N`](#a-track-with-an-empty-name-is-untitled-not-track-n)). While a track's audio is still loading, its panel is drawn and works: the values are the arrangement's mix for the track and a value set then is kept, so a panel needs no loading case (the `if (!state) return null` of the "Before" goes). While a take is recorded onto the track, `isRecording` is true: the built-in mute button is unavailable then (`aria-disabled="true"`), and a mute control of your own can do the same. The props a panel took from the closure of `renderTrackControls` (a callback, a manager object) are props of the element among the children now; keep them stable (see the behaviour table).
 
 Where the panel was the default one rebuilt by hand with one change, compose it from the pieces:
 

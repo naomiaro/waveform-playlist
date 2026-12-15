@@ -404,7 +404,7 @@ A recorded take has no `<daw-clip>` element; its engine clip id is the `clipId` 
 
 `daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when peak generation for the take fails (`daw-error` with `operation: 'recording-peaks'`), and when the track was removed in the meantime.
 
-During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, default "Recording…"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
+During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, trimmed, default "Recording…"; the clip is saved with the same name, default "Recording"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
 
 ## Single-Track Player
 
@@ -523,16 +523,16 @@ Core orchestrator. Attributes:
 
 An invalid number attribute draws its default or is ignored, with a warning; the attribute keeps the page's text ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
+JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` elements in it declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `canPlay` (a `play()` would play: the arrangement's `canPlay`, `false` until the first ready of the arrangement played, when `daw-ready` fires), `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
 
 Methods:
 
-- Playback: `play(startTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`
-- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks
+- Playback: `play(startTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`)
+- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(trackId, clipId)`, `updateClip(trackId, clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)`
-- Recording: `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`. Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, default `"Recording"`). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
+- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`. Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
 
 ### `<daw-track>`
@@ -705,15 +705,103 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in two parts: [from 0.0.39 to the next release](#from-0039-to-the-next-release) (published under `@next`) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from 0.0.38, apply that part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in three parts: [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
 
-### From 0.0.39 to the next release
+### From 0.0.40 to 0.0.41
 
-The changes since 0.0.39 that are published under `@next`.
+The changes since 0.0.40.
+
+### A playout adapter that throws while a track enters or a `<daw-clip>` moves to another track is reported with `daw-error`
+
+When the adapter's `addTrack` or `updateTrack` threw as a track entered the arrangement, the arrangement had already made the change, but the editor reported the entry as failed: it warned `Failed to add track` and sent `daw-track-error` (and then the track's ready events, for a track with audio clips); `editor.addTrack()` rejected; `loadFiles()` listed the file in `failed` and left its track in; `loadMidi()` rejected after taking out the call's other tracks, and left in the one the adapter threw on. A `<daw-clip>` the page had moved into the entering track stayed on its old track, or, when `updateTrack` threw, ended on neither track. A `<daw-clip>` the page moved between tracks that had entered logged the adapter's error and sent nothing.
+
+Now every such failure sends `daw-error` with `operation: 'adapter'` (and logs it), and none sends `daw-track-error`: the track entered or the clip moved. Other edits are not covered and behave as before: a drag or a trim by the user, and an `updateTrack()` call that reaches the adapter, let the adapter's error out; a split warns `splitAtPlayhead failed` and `splitAtPlayhead()` returns `false`. `editor.addTrack()` still rejects with the adapter's error and the track stays; `loadFiles()` lists the file in `failed` and takes its track out, as for a file that cannot be loaded; `loadMidi()` takes out every track of the call and rejects with the adapter's error. The moved clip arrives on the new track.
+
+The adapter may not hold a track it threw on. To start again, remove the editor from the document (which disposes the engine and its adapter), insert it again and set a fresh `editor.adapter`: the new engine is sent every track.
+
+**Find:** a page that read `daw-track-error`, or a `loadFiles()` or `loadMidi()` failure, as a failure of the adapter:
+
+```bash
+grep -rnE "daw-track-error|daw-error|load(Files|Midi)\s*\(" src
+```
+
+**Replace with:** listen for `daw-error` with `operation: 'adapter'`. `daw-track-error` is sent for a track whose audio failed, as before.
+
+### From 0.0.39 to 0.0.40
+
+The changes since 0.0.39.
+
+### Install `@waveform-playlist/engine` 15
+
+`@dawcore/components` now imports `takeRefusal` from `@waveform-playlist/engine` and reads `arrangement.canPlay`, which engine 14 does not have: its peer range is `>=15.0.0 <16.0.0-0`, and engine 14 is outside it.
+
+**Find:**
+
+```bash
+grep -n '"@waveform-playlist/engine"' package.json
+```
+
+**Replace with:** `npm install @waveform-playlist/engine@15`.
+
+### `play()` does nothing before the first ready: `canPlay` and `daw-ready` on `<daw-editor>`
+
+`<daw-editor>` has a first ready, as the React `WebAudioProvider` has. It is the arrangement's own (engine's `arrangement.canPlay`, which the React provider reads too): the first time an engine is built, no source is pending and no track is on its way. The editor waits for `<daw-track>` elements in it that have not registered yet, tracks `addTrack()`, `loadFiles()` or a drop queued, and the tracks of a `loadMidi()` in progress. A `<daw-track>` whose element is not defined is not counted (`@dawcore/components` defines `<daw-track>` before `<daw-editor>`, so the order of the import and the markup does not matter); a `<daw-clip>` added to a track that has already entered is an edit: the editor does not hold for it before it registers (its audio is then a source, waited for like any other while the first ready has not come). It fires `daw-ready` then, and the new read-only `canPlay` becomes `true`. Each editor fires it once for each arrangement it plays, as the React provider calls `onReady` once per mount for each: also, once its engine is built, for an arrangement another editor made ready. A swap of `editor.arrangement` fires the new `daw-arrangement-change` once it is done. An arrangement swapped in has its own first ready: `canPlay` is `false` while it loads, until its `daw-ready` (already `true` when it has nothing to load, with `daw-ready` right after); one swapped back in after this editor fired `daw-ready` for it is ready at once, with no second `daw-ready`. Before the first ready, `play()` does nothing and queues nothing, also from Space, `togglePlayPause()` and an annotation's play: before, it played whatever had loaded. A development build warns once per arrangement (`[dawcore] play() was called before the editor was ready and did nothing`). With neither an adapter nor an engine, `play()` still fires `daw-error` with the missing-adapter error. `<daw-play-pause-button>` is unavailable (`aria-disabled="true"`, `:state(unavailable)`) until it, except during a take (a press pauses or resumes the take), becomes available at `daw-ready`, and follows a swap through `daw-arrangement-change`.
+
+**Find:** a `play()` made while tracks load (at page load, or right after adding tracks to a new editor), and tests that click Play before the audio has loaded:
+
+```bash
+grep -rnE "\.play\(|togglePlayPause\(|daw-play-pause-button" --exclude-dir=node_modules .
+```
+
+**Replace with:** wait for the ready before playing:
+
+```js
+// Before
+editor.play();
+
+// After
+if (editor.canPlay) editor.play();
+else editor.addEventListener('daw-ready', () => editor.play(), { once: true });
+```
+
+A Playwright test that clicks the inner button (`daw-play-pause-button button`, or `getByRole('button', { name: 'Play' })`) waits for it to be available; a click on the host element does not. The snippet is for the first load: after a move that let the adapter go, set the new adapter before playing (no `daw-ready` follows it).
+
+### `startRecording()` waits for the first ready, and refuses what the React hook refuses
+
+`startRecording()` before the first ready is refused with a `daw-recording-error` (`Cannot start recording: the playlist is not ready yet. …`); before, the take started, and an overdub played the tracks that had loaded. `<daw-record-button>` is unavailable (`aria-disabled="true"`, `:state(unavailable)`) until then, except during a take. The editor now refuses a start with engine's `takeRefusal`, the rule of React's `useIntegratedRecording`, so it also refuses a track the arrangement does not hold and a track holding a clip whose audio is still loading or failed (before, the take started), each with a `daw-recording-error`. The message for a MIDI track is now `Cannot start recording: "<name>" is a MIDI track. Select or create an audio track first.` (before, `Cannot record onto MIDI track "<name>": a recording is audio. Select or create an audio track first.`).
+
+**Find:** a `startRecording()` made at page load, and code that matches the old MIDI message:
+
+```bash
+grep -rnE "startRecording\(|Cannot record onto MIDI track|daw-record-button" --exclude-dir=node_modules .
+```
+
+**Replace with:** start the take once the editor is ready, and match the new message:
+
+```js
+// Before
+editor.startRecording(stream);
+
+// After
+if (editor.canPlay) editor.startRecording(stream);
+else editor.addEventListener('daw-ready', () => editor.startRecording(stream), { once: true });
+```
+
+### A track that a removal ends before it entered says "before the track entered"
+
+A track queued by `addTrack()`, `loadFiles()` or a drop, which the editor's removal from the page ends before it entered, now reports `<daw-editor> was disconnected before the track entered` (it said `before the file entered`): the `addTrack()` rejection, the `error` of the file's `failed` entry in `loadFiles()`' result, and the console warning.
+
+**Find:**
+
+```bash
+grep -rn "before the file entered" --exclude-dir=node_modules .
+```
+
+**Replace with:** match `before the track entered`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`), and names 14.0.0-next.7 does not have (`DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP`, `DEFAULT_ANNOTATION_LANE_HEIGHT`, `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`, `drawnPixels`), and the track controls' texts and slider colours with names 14.0.0-next.8 does not have (`DEFAULT_TRACK_CONTROL_TEXT`, `trackControlName`, `callTextFunction`, `FORCED_SYSTEM_COLORS.sliderTrack` and `sliderThumb`), and the annotation widgets' keys with names 14.0.0-next.9 does not have (`annotationWidgetAction`, `annotationIndexAfter`, `annotationBoxName`, `annotationRowKey`, `DEFAULT_ANNOTATION_WIDGET_LABEL`, `registerShortcutsFirst`, `takenBeforeAnnotationKeys`, `FORCED_SYSTEM_COLORS.focusRing`), the warnings' value names and the ruler band height with names 14.0.0-next.14 does not have (`shownValue`, `DEFAULT_TIMESCALE_HEIGHT`), and the number readers and view defaults with names 14.0.0-next.15 does not have (`numberUnder`, `WHOLE_PIXELS_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `PLAYBACK_RATE_RULE`, `DEFAULT_SAMPLES_PER_PIXEL`, `DEFAULT_ZOOM_LEVELS`, `DEFAULT_SAMPLE_RATE`, `isPositiveFinite`), and the timeline grid with names 14.0.0-next.17 does not have (`isGridDrawn`, `beatStripeRanges`, `DEFAULT_EMPTY_TRACKS_HEIGHT`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14 (its peer range is `>=14.0.0 <15.0.0-0`; it admitted core 13): the ruler, the grid and the visual elements, the snap, the meter and `ppqn` checks, the forced-colours drawing, the loaders' fetches, the waveform bars and piano-roll notes, the drawn sizes, the track controls' texts, the annotation widgets' keys, the warnings' value names, the number readers and the timeline grid import functions core 13 does not have (among them `computeTimeTicks`, `snapSample`, `meterProblem`, `isValidPpqn`, `FORCED_SYSTEM_COLORS`, `fetchPeaksFile`, `barStep`, `drawnPixels`, `DEFAULT_TRACK_CONTROL_TEXT`, `annotationWidgetAction`, `annotationIdAfterChange`, `shownValue`, `numberUnder`, `isGridDrawn` and `recordedClipName`). With core 13 installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -724,7 +812,7 @@ grep -n '"@waveform-playlist/core"' package.json
 **Replace with:**
 
 ```bash
-npm install @dawcore/components@next @waveform-playlist/core@next
+npm install @dawcore/components @waveform-playlist/core@14
 ```
 
 ### A loading clip dims its body only
@@ -1111,11 +1199,11 @@ grep -rnE --exclude-dir=node_modules "peaks-src|peaksSrc|daw-ready" .
 
 **Replace with:** nothing has to change. A page that waits for `daw-ready` before it enables its controls now enables them when the peaks stall too, as it already did when their fetch failed; a page that needs the waveform watches the console warning above.
 
-### `editor.loadMidi()` fails a file that stops arriving; install `@dawcore/midi` 0.0.7-next.5 (#1074)
+### `editor.loadMidi()` fails a file that stops arriving; install `@dawcore/midi` 0.0.7 (#1074)
 
 `editor.loadMidi(url)` rejects with an `Error` whose `name` is `'TimeoutError'` when the MIDI file receives no data for 30 seconds, and adds no tracks. `editor.loadMidi(url, { stallTimeout })` sets the time in milliseconds (`Infinity` for no limit); a `File` is not timed, and a `stallTimeout` that is not a number above 0 rejects for a `File` as for a URL. Before, the call waited for ever.
 
-The editor passes the signal and the limit to `@dawcore/midi`'s `parseMidiUrl` in its options, `parseMidiUrl(url, { signal, stallTimeout })`, which `@dawcore/midi` takes from 0.0.7-next.5 (it took the signal as a third argument). With an older `@dawcore/midi` installed, an abort of `loadMidi`'s `signal` no longer cancels the fetch. The other way round, an older `@dawcore/components` (0.0.39 and the prereleases before this one), which calls `parseMidiUrl(url, undefined, signal)`, loads MIDI URLs with this `@dawcore/midi` under the default 30-second stall limit. Its abort of `loadMidi(url)` still rejects with the abort and adds no tracks once the fetch ends, but it no longer cancels the fetch, so a fetch that hangs rejects at 30 seconds with the `TimeoutError`. Upgrade `@dawcore/components` to cancel the fetch on an abort, and to set a `stallTimeout` other than 30 seconds. A page that calls `parseMidiUrl` itself moves its signal into the options too: a third argument is now ignored, and a signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError` that names the new shape (as `editor.loadMidi(url, signal)` does). A response that is not ok now rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials (it was `Failed to fetch MIDI file <url>: …`), and a network failure with an `Error` whose message is `Failed to fetch <url>`, not `fetch`'s bare `TypeError` (`error instanceof TypeError` no longer matches it).
+The editor passes the signal and the limit to `@dawcore/midi`'s `parseMidiUrl` in its options, `parseMidiUrl(url, { signal, stallTimeout })`, which `@dawcore/midi` takes from 0.0.7 (it took the signal as a third argument). With an older `@dawcore/midi` installed, an abort of `loadMidi`'s `signal` no longer cancels the fetch. The other way round, `@dawcore/components` 0.0.39, which calls `parseMidiUrl(url, undefined, signal)`, loads MIDI URLs with this `@dawcore/midi` under the default 30-second stall limit. Its abort of `loadMidi(url)` still rejects with the abort and adds no tracks once the fetch ends, but it no longer cancels the fetch, so a fetch that hangs rejects at 30 seconds with the `TimeoutError`. Upgrade `@dawcore/components` to cancel the fetch on an abort, and to set a `stallTimeout` other than 30 seconds. A page that calls `parseMidiUrl` itself moves its signal into the options too: a third argument is now ignored, and a signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError` that names the new shape (as `editor.loadMidi(url, signal)` does). A response that is not ok now rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials (it was `Failed to fetch MIDI file <url>: …`), and a network failure with an `Error` whose message is `Failed to fetch <url>`, not `fetch`'s bare `TypeError` (`error instanceof TypeError` no longer matches it).
 
 **Find:**
 
@@ -1126,7 +1214,7 @@ grep -rnE --exclude-dir=node_modules "loadMidi|parseMidiUrl|@dawcore/midi" .
 **Replace with:**
 
 ```bash
-npm install @dawcore/midi@next
+npm install @dawcore/midi
 ```
 
 ```js
@@ -1276,7 +1364,7 @@ grep -rnE --exclude-dir=node_modules 'bar-width|bar-gap|barWidth|barGap' .
 
 `<daw-annotation-track>` has no `keyboard-controls` attribute or `keyboardControls` property, and no longer listens for keys on `document`. Its annotation keys always work, but only while focus is in one of its two widgets: its lane in the editor, now a `listbox` whose boxes are `option`s, and a `<daw-annotation-list>`, now a `grid` with one `gridcell` per row. Each is one Tab stop (the selected annotation, else the one last selected, else the first), the arrow keys, Home and End move the selection and focus with it (with nothing selected, an arrow selects the focused annotation), Enter plays the focused annotation (selecting it first; while another annotation plays, the play starts again at this one), Escape deselects, and `[ ] { }` move a boundary of the selected annotation on an `editable` track. With focus anywhere else (`<body>`, a button), these keys do nothing: Escape on the page is only Stop (`<daw-keyboard-shortcuts playback>`), and no longer deselects. The page's own `customShortcuts`, and Stop while playing, still come before the annotation keys, and `annotationShortcuts` remaps both widgets. In the list, the text of an `editable` row leaves the Tab order: F2 on the row edits it, Enter or Escape returns to the row.
 
-A box takes focus when pressed and shows an outline ring; a row's ring is inset. The edge handles are not focusable. When the annotation that has focus in a widget is removed, focus moves in that widget to the next annotation that is still there (else the nearest one before it), and is remembered as the Tab stop, which it is while nothing is selected (a selection keeps the Tab stop); the selection does not move to it (a removed selected annotation leaves nothing selected). A renamed annotation keeps focus. With none left, focus is not moved.
+A box takes focus when pressed and shows an outline ring; a row's ring is inset. The edge handles are not focusable. When the annotation that has focus in a widget is removed, focus moves in that widget to the next annotation that is still there (else the nearest one before it), and is remembered as the Tab stop, which it is while nothing is selected (a selection keeps the Tab stop); the selection does not move to it (a removed selected annotation leaves nothing selected). A renamed annotation whose old id is gone keeps focus under its new id; an id the track still holds after the change keeps focus, the selection and the Tab stop (two annotations trading ids, a chain of renames, a framework reusing elements by index). With none left, focus is not moved.
 
 **Find:**
 
@@ -1426,6 +1514,32 @@ const trackId = await editor.addTrack({ name: 'Bass', clips: [{ src: '/bass.mp3'
 const track = editor.tracks.find((t) => t.trackId === trackId);
 editor.updateClip(trackId, track.clips[0].clipId, { start: 5 });
 ```
+
+### A `<daw-track>` or `<daw-annotation-track>` outside the editor's light DOM is ignored
+
+A `<daw-track>` or `<daw-annotation-track>` declares a track only in the light DOM of `<daw-editor>` (a direct child, or inside a page element in the editor). One inside a shadow root of an element in the editor, such as the render output of a Lit component placed in the editor, or one slotted into the editor, is ignored, with a warning (`[dawcore] daw-editor: a <daw-track> outside the light DOM of <daw-editor> (in a shadow root, or slotted into it) is ignored; …`, and the same with `<daw-annotation-track>`). Before, a `<daw-track>` in a shadow root entered the arrangement, but removing its element did not take the track out, and the editor dropped it when the editor itself was removed from the page and put back; a `<daw-annotation-track>` there had its lane drawn and kept it after its element was removed.
+
+**Find:** run the page and look for the warning above in the console. To list the files that may render such a track, the files that write `<daw-track` or `<daw-annotation-track` and also make a shadow root or a component:
+
+```bash
+grep -rlE --null "<daw-(annotation-)?track" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.html' --include='*.vue' --include='*.svelte' --exclude-dir=node_modules . | xargs -0 grep -lE "attachShadow|shadowRoot|LitElement|customElement"
+```
+
+Check whether each renders these elements inside a component that sits in `<daw-editor>`.
+
+**Replace with:** render the `<daw-track>` and `<daw-annotation-track>` elements as children of `<daw-editor>` (or inside a plain element in it), not in a shadow root and not through a slot.
+
+### A blank `clipName` names the take `Recording`
+
+`editor.startRecording(stream, { clipName })` trims the name. An empty or blank one is no name: the clip is saved as `Recording` and the preview's header reads `Recording…`, as with no `clipName` (core's `recordedClipName` and `recordingPreviewName`, which the React editor uses too: `useIntegratedRecording`'s `startRecording({ clipName })` and `<WaveformRecordingPreview>`'s `recordingState.clipName`; #1179). Before, the name was kept as given: a blank name left the preview's header blank, and the clip was saved with it.
+
+**Find:**
+
+```bash
+grep -rn "clipName" --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing to change unless a blank name was meant to hide the preview's header; give the take the name to show instead.
 
 ### From 0.0.38 to 0.0.39
 

@@ -6,6 +6,7 @@ export {
   attachDecodeContext,
   createArrangement,
   defaultLoadSource,
+  takeRefusal,
   assertClipsOfTrackKind,
   assertNoOverlappingClips,
   findClipOverlap,

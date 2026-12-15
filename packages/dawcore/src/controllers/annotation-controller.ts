@@ -138,7 +138,12 @@ export class AnnotationController implements ReactiveController {
     // store, which the subscription sees.)
     this._removalObserver = new MutationObserver((mutations) => {
       const removed = mutations.flatMap((m) => Array.from(m.removedNodes, removedTracks).flat());
-      const dropped = removed.filter((track) => this._tracks.includes(track));
+      // A track no record names left too: taken out of a removed wrapper
+      // before this callback, which reads the wrapper only now (#991).
+      const left = this._tracks.filter((track) => !this._host.contains(track));
+      const dropped = this._tracks.filter(
+        (track) => removed.includes(track) || left.includes(track)
+      );
       for (const track of dropped) this._dropTrack(track);
       if (dropped.length > 0) this._host.requestUpdate();
     });
@@ -300,7 +305,7 @@ export class AnnotationController implements ReactiveController {
    * between two changes makes two of them): each decides again from it
    * (`decideFocus`). A removed annotation passes focus and the Tab stop
    * memory to its neighbour (core's `annotationFocusAfterChange`); a renamed
-   * one keeps focus; otherwise nothing moves and the memory is the batch's.
+   * one whose old id is gone keeps focus (an id still listed keeps it); otherwise nothing moves and the memory is the batch's.
    * Only focus on a box of this track's lane counts.
    */
   private _onIdsChanged(track: DawAnnotationTrackElement, change: IdsChange): void {

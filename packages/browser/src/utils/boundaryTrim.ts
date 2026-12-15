@@ -37,7 +37,7 @@ export interface CalculateBoundaryTrimParams {
   sortedIndex: number;
 }
 
-/** The times of a clip whose `boundary` has moved by `delta` seconds, as the engine's `trimClip` stores them. */
+/** The times of a clip whose `boundary` has moved by `delta` seconds, as the arrangement's `trimClip` stores them. */
 export function trimmedTimes(
   original: Pick<AudioClip, 'start' | 'duration' | 'offset'>,
   boundary: 'left' | 'right',

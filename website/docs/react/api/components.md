@@ -495,7 +495,7 @@ One button for Play and Pause. Its label names what a press does: "Play" while s
 
 **Behavior:**
 
-- Never unavailable, so focus stays on it after a click: Space or Enter presses it again and toggles playback
+- Unavailable (`aria-disabled`, focus kept) while not playing and `useIsPlaying().canPlay` is false: under `WebAudioProvider`, before the first ready. Otherwise focus stays on it after a click: Space or Enter presses it again and toggles playback
 - With a selection highlighted (and, under `WebAudioProvider`, looping off) a press plays the selection and stops at its end. If the cursor is inside the selection, it resumes from the cursor
 - Otherwise it plays from the cursor
 - Works the same way under `MediaElementProvider`, which has no loop
