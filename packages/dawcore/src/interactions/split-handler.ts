@@ -1,6 +1,6 @@
 import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import type { DawClipSplitDetail, DawErrorDetail } from '../events';
+import type { DawClipSplitDetail } from '../events';
 
 // ---------------------------------------------------------------------------
 // Contracts
@@ -23,8 +23,11 @@ export interface SplitHost {
   readonly isPlaying: boolean;
   readonly engine: SplitEngineContract | null;
   dispatchEvent(event: Event): boolean;
-  /** Report a playout adapter failure after the arrangement already committed the split. */
-  reportAdapterError?: (error: unknown) => void;
+  /**
+   * The playout adapter threw after the arrangement made the split: the split
+   * stands and the editor reports the error (`daw-error`, `operation: 'adapter'`).
+   */
+  reportAdapterError(error: unknown): void;
   stop(): void;
   play(time: number): void;
 }
@@ -38,8 +41,10 @@ export interface SplitHost {
  * Stops playback before split and resumes after to avoid duplicate audio
  * from Transport rescheduling during playback.
  *
- * Returns true if the split occurred and dispatched a daw-clip-split event.
- * Returns false for any guard failure or engine no-op.
+ * Returns true if the split occurred and dispatched a daw-clip-split event,
+ * also when the playout adapter threw after the arrangement made the split
+ * (the error is reported first, through `host.reportAdapterError`).
+ * Returns false for any guard failure, engine no-op or refused split.
  */
 export function splitAtPlayhead(host: SplitHost): boolean {
   const wasPlaying = host.isPlaying;
@@ -108,19 +113,20 @@ function performSplit(host: SplitHost, time: number): boolean {
   const originalClipId = clip.id;
   const clipIdsBefore = new Set(track.clips.map((c) => c.id));
 
-  let splitError: unknown;
-  let threw = false;
   try {
     engine.splitClip(selectedTrackId, originalClipId, time);
   } catch (err) {
-    splitError = err;
-    threw = true;
+    // As in updateTrackPastAdapter: `getState().tracks` keeps a track's object
+    // while the track is unchanged. A throw that left it as it was is the
+    // arrangement refusing the split (rethrown); one after it changed is the
+    // playout adapter's, and the split stands.
+    if (engine.getState().tracks.find((t) => t.id === selectedTrackId) === track) throw err;
+    host.reportAdapterError(err);
   }
 
   const stateAfter = engine.getState();
   const trackAfter = stateAfter.tracks.find((t) => t.id === selectedTrackId);
   if (!trackAfter) {
-    if (threw) throw splitError;
     console.warn(
       '[dawcore] splitAtPlayhead: track "' + selectedTrackId + '" disappeared after split'
     );
@@ -131,7 +137,6 @@ function performSplit(host: SplitHost, time: number): boolean {
   const leftClip = trackAfter.clips.find((c) => c.id === originalClipId);
   const newClips = trackAfter.clips.filter((c) => !clipIdsBefore.has(c.id));
   if (!leftClip || newClips.length !== 1) {
-    if (threw) throw splitError;
     if (newClips.length > 0) {
       console.warn(
         '[dawcore] splitAtPlayhead: expected the original clip and 1 new clip after split but got ' +
@@ -140,21 +145,6 @@ function performSplit(host: SplitHost, time: number): boolean {
       );
     }
     return false;
-  }
-
-  if (threw) {
-    if (host.reportAdapterError) {
-      host.reportAdapterError(splitError);
-    } else {
-      console.error('[dawcore] The playout adapter failed while splitting a clip:', splitError);
-      host.dispatchEvent(
-        new CustomEvent<DawErrorDetail>('daw-error', {
-          bubbles: true,
-          composed: true,
-          detail: { operation: 'adapter', error: splitError },
-        })
-      );
-    }
   }
   const leftClipId = leftClip.id;
   const rightClipId = newClips[0].id;

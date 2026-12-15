@@ -45,6 +45,7 @@ function createMockHost(overrides: Partial<SplitHost> = {}): SplitHost & { event
     currentTime: 0,
     isPlaying: false,
     engine: null,
+    reportAdapterError: vi.fn(),
     stop: vi.fn(),
     play: vi.fn(),
     dispatchEvent: vi.fn((event: Event) => {
@@ -313,111 +314,80 @@ describe('splitAtPlayhead', () => {
     });
   });
 
-  describe('adapter error after split (#1227)', () => {
-    it('returns true and dispatches daw-error + daw-clip-split when splitClip throws after splitting', () => {
-      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const clip = makeClip('clip-1', 0, 96000);
-      const track = makeTrack('track-1', [clip]);
-      const leftClip = makeClip('clip-1', 0, 48000);
-      const rightClip = makeClip('clip-right', 48000, 48000);
-      const trackAfter = makeTrack('track-1', [leftClip, rightClip]);
-      const adapterError = new Error('adapter down');
-
-      const engine = {
-        getState: vi
-          .fn()
-          .mockReturnValueOnce({ tracks: [track] }) // canSplitAtTime
-          .mockReturnValueOnce({ tracks: [track] }) // performSplit before
-          .mockReturnValueOnce({ tracks: [trackAfter] }), // after (split succeeded)
+  describe('a playout adapter that throws (#1227)', () => {
+    /** An engine whose splitClip throws; getState gives `after` once it has run. */
+    function throwingEngine(track: ClipTrack, after: ClipTrack, error: Error) {
+      let split = false;
+      return {
+        getState: vi.fn(() => ({ tracks: [split ? after : track] })),
         splitClip: vi.fn(() => {
-          throw adapterError;
+          split = true;
+          throw error;
         }),
       };
+    }
+
+    it('after the track changed: reports the error, then dispatches daw-clip-split, returns true', () => {
+      const track = makeTrack('track-1', [makeClip('clip-1', 0, 96000)]);
+      const trackAfter = makeTrack('track-1', [
+        makeClip('clip-1', 0, 48000),
+        makeClip('clip-right', 48000, 48000),
+      ]);
+      const adapterError = new Error('adapter down');
+      const calls: unknown[][] = [];
       const host = createMockHost({
-        engine,
+        engine: throwingEngine(track, trackAfter, adapterError),
         currentTime: 1.0,
+        reportAdapterError: (error) => calls.push(['reportAdapterError', error]),
+        dispatchEvent: (event) => {
+          calls.push([event.type, (event as CustomEvent).detail]);
+          return true;
+        },
       });
 
-      const result = splitAtPlayhead(host);
-
-      expect(result).toBe(true);
-      expect(consoleError).toHaveBeenCalled();
-      expect(host.events).toHaveLength(2);
-
-      const errorEvent = host.events[0] as CustomEvent;
-      expect(errorEvent.type).toBe('daw-error');
-      expect(errorEvent.bubbles).toBe(true);
-      expect(errorEvent.composed).toBe(true);
-      expect(errorEvent.detail).toEqual({ operation: 'adapter', error: adapterError });
-
-      const splitEvent = host.events[1] as CustomEvent;
-      expect(splitEvent.type).toBe('daw-clip-split');
-      expect(splitEvent.detail).toEqual({
-        trackId: 'track-1',
-        originalClipId: 'clip-1',
-        leftClipId: 'clip-1',
-        rightClipId: 'clip-right',
-      });
+      expect(splitAtPlayhead(host)).toBe(true);
+      expect(calls).toEqual([
+        ['reportAdapterError', adapterError],
+        [
+          'daw-clip-split',
+          {
+            trackId: 'track-1',
+            originalClipId: 'clip-1',
+            leftClipId: 'clip-1',
+            rightClipId: 'clip-right',
+          },
+        ],
+      ]);
     });
 
-    it('delegates adapter error to host.reportAdapterError when provided', () => {
-      const clip = makeClip('clip-1', 0, 96000);
-      const track = makeTrack('track-1', [clip]);
-      const leftClip = makeClip('clip-1', 0, 48000);
-      const rightClip = makeClip('clip-right', 48000, 48000);
-      const trackAfter = makeTrack('track-1', [leftClip, rightClip]);
+    it('after the track changed into another shape: reports the error, no daw-clip-split, returns false', () => {
+      const track = makeTrack('track-1', [makeClip('clip-1', 0, 96000)]);
+      // A changed track object with no new clip: not a split this handler can name.
+      const trackAfter = makeTrack('track-1', [makeClip('clip-1', 0, 96000)]);
       const adapterError = new Error('adapter down');
-      const reportAdapterError = vi.fn();
-
-      const engine = {
-        getState: vi
-          .fn()
-          .mockReturnValueOnce({ tracks: [track] })
-          .mockReturnValueOnce({ tracks: [track] })
-          .mockReturnValueOnce({ tracks: [trackAfter] }),
-        splitClip: vi.fn(() => {
-          throw adapterError;
-        }),
-      };
       const host = createMockHost({
-        engine,
-        currentTime: 1.0,
-        reportAdapterError,
-      });
-
-      const result = splitAtPlayhead(host);
-
-      expect(result).toBe(true);
-      expect(reportAdapterError).toHaveBeenCalledWith(adapterError);
-      expect(host.events.map((e) => e.type)).toEqual(['daw-clip-split']);
-    });
-
-    it('returns false with no events when splitClip throws without changing the track', () => {
-      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const clip = makeClip('clip-1', 0, 96000);
-      const track = makeTrack('track-1', [clip]);
-      const stateSnapshot = { tracks: [track] };
-
-      const engine = {
-        getState: vi
-          .fn()
-          .mockReturnValueOnce(stateSnapshot)
-          .mockReturnValueOnce(stateSnapshot)
-          .mockReturnValueOnce(stateSnapshot),
-        splitClip: vi.fn(() => {
-          throw new Error('refused');
-        }),
-      };
-      const host = createMockHost({
-        engine,
+        engine: throwingEngine(track, trackAfter, adapterError),
         currentTime: 1.0,
       });
 
-      const result = splitAtPlayhead(host);
-
-      expect(result).toBe(false);
-      expect(consoleWarn).toHaveBeenCalled();
+      expect(splitAtPlayhead(host)).toBe(false);
+      expect(host.reportAdapterError).toHaveBeenCalledWith(adapterError);
       expect(host.events).toHaveLength(0);
+    });
+
+    it('with the track unchanged (a refusal): warns, reports nothing, returns false', () => {
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const track = makeTrack('track-1', [makeClip('clip-1', 0, 96000)]);
+      const host = createMockHost({
+        engine: throwingEngine(track, track, new Error('refused')),
+        currentTime: 1.0,
+      });
+
+      expect(splitAtPlayhead(host)).toBe(false);
+      expect(consoleWarn).toHaveBeenCalledWith('[dawcore] splitAtPlayhead failed: Error: refused');
+      expect(host.reportAdapterError).not.toHaveBeenCalled();
+      expect(host.events).toHaveLength(0);
+      consoleWarn.mockRestore();
     });
   });
 });
@@ -434,6 +404,7 @@ describe('splitAtPlayhead', () => {
       currentTime: 0.5,
       isPlaying: false,
       engine: null,
+      reportAdapterError: vi.fn(),
       stop: vi.fn(),
       play: vi.fn(),
       dispatchEvent: vi.fn((event: Event) => {
