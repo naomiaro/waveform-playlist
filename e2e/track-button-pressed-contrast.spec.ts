@@ -22,8 +22,9 @@
  * (run before the fix: dawcore's ring was the browser's blue on the
  * `Highlight` fill, React's the variant's faint shadow). In forced colours a
  * keyboard focus on a pressed button rings it in core's
- * `FORCED_SYSTEM_COLORS.focusRing`, outside the button: the test checks the
- * ring against the ground beside it.
+ * `FORCED_SYSTEM_COLORS.focusRing`, 1 px outside the button: the test checks
+ * the ring against the ground past it and against the 1 px gap that keeps it
+ * apart from the fill.
  *
  * axe scans the pages with nothing pressed, so it cannot see these states.
  */
@@ -129,8 +130,10 @@ function expectForcedPressed(pressed: Sample, unpressed: Sample, what: string) {
   ).toBeGreaterThanOrEqual(TEXT_MIN_RATIO);
 }
 
-/** Where the ring is read: inside a 2 px outline drawn 2 px outside the button. */
-const RING_OUTSIDE_PX = 3;
+/** Where the ring is read: inside a 2 px outline drawn 1 px outside the button. */
+const RING_OUTSIDE_PX = 2;
+/** Where the gap between the ring and the fill is read. */
+const GAP_OUTSIDE_PX = 1;
 /** Where the ground beside it is read: past the ring. */
 const GROUND_OUTSIDE_PX = 8;
 
@@ -151,6 +154,11 @@ async function expectForcedFocusRing(page: Page, button: Locator, what: string) 
   const ring = await pixel(page, box.x - RING_OUTSIDE_PX, y);
   const ground = await pixel(page, box.x - GROUND_OUTSIDE_PX, y);
   expect(ratio(ring, ground), `${what}: ring ${ring} on ground ${ground}`).toBeGreaterThanOrEqual(
+    FILL_MIN_RATIO
+  );
+  // The ring is the fill's colour: a gap of the ground keeps it apart from the fill.
+  const gap = await pixel(page, box.x - GAP_OUTSIDE_PX, y);
+  expect(ratio(ring, gap), `${what}: ring ${ring} beside gap ${gap}`).toBeGreaterThanOrEqual(
     FILL_MIN_RATIO
   );
 }

@@ -44,7 +44,7 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   `CanvasText` against `GrayText` is under 3:1).
  * - `focusRing`: the outline of a focused element the library draws its own
  *   ring on (the annotation lane's boxes and list rows, #723), and of a
- *   pressed toggle button with a keyboard focus, drawn 2 px outside its
+ *   pressed toggle button with a keyboard focus, drawn 1 px outside its
  *   `pressedFill` (the opt-out below keeps the browser's own ring in its
  *   normal colour, on the button's edge).
  * - `pressedFill`, `pressedText`: a pressed toggle button (the track

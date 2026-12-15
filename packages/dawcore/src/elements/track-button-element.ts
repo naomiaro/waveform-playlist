@@ -66,7 +66,7 @@ export abstract class TrackButtonElement extends TrackControlElement {
          the button's edge over the fill: ring a keyboard focus outside it. */
       button[aria-pressed='true']:focus-visible {
         outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
-        outline-offset: 2px;
+        outline-offset: 1px;
       }
     }
     button[aria-disabled='true'] {

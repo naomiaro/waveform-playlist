@@ -105,7 +105,7 @@ export const Button = styled.button.attrs({
        button's edge over the fill: ring a keyboard focus outside it. */
     &[aria-pressed='true']:focus-visible {
       outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
-      outline-offset: 2px;
+      outline-offset: 1px;
     }
   }
 `;

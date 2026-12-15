@@ -35,7 +35,7 @@ function forcedRules(cssText: string): { selector: string; declarations: string 
 const PRESSED =
   `forced-color-adjust: none; background: ${FORCED_SYSTEM_COLORS.pressedFill}; ` +
   `border-color: ${FORCED_SYSTEM_COLORS.pressedFill}; color: ${FORCED_SYSTEM_COLORS.pressedText}`;
-const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}; outline-offset: 2px`;
+const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}; outline-offset: 1px`;
 
 describe.each(['daw-mute-button', 'daw-solo-button'])('forced colours: %s', (tag) => {
   let cssText = '';

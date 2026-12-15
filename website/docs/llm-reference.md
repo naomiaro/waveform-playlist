@@ -4627,7 +4627,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
   readonly sliderTrack: 'GrayText'; // a range input's track (the track controls' volume and pan, React's master volume)
   readonly sliderThumb: 'CanvasText'; // its thumb, ringed 2 px with Canvas (CanvasText against GrayText can be under 3:1)
-  readonly focusRing: 'Highlight'; // the outline of a focused annotation box or list row (#723), and of a pressed toggle with a keyboard focus, 2 px outside it (#493)
+  readonly focusRing: 'Highlight'; // the outline of a focused annotation box or list row (#723), and of a pressed toggle with a keyboard focus, 1 px outside it (#493)
   readonly pressedFill: 'Highlight'; // a pressed Mute / Solo's fill and border (the button opts out of forcing)
   readonly pressedText: 'HighlightText'; // its word
 };

@@ -42,7 +42,7 @@ const PRESSED =
   `forced-color-adjust: none; color: ${FORCED_SYSTEM_COLORS.pressedText}; ` +
   `background-color: ${FORCED_SYSTEM_COLORS.pressedFill}; border-color: ${FORCED_SYSTEM_COLORS.pressedFill}`;
 
-const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}; outline-offset: 2px`;
+const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}; outline-offset: 1px`;
 
 describe.each(['danger', 'info', 'outline'] as const)(
   'forced colours: a %s track button',
