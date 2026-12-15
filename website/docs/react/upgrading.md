@@ -1,6 +1,6 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change, and the changes a page or a test can observe, from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
 ---
 
 # Upgrading
