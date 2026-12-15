@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
+import { defaultTheme } from '../wfpl-theme';
 import { DotsIcon } from './TrackControls/DotsIcon';
 
 export interface TrackMenuItem {
@@ -28,7 +29,9 @@ const MenuButton = styled.button`
   color: inherit;
   opacity: 0.7;
 
-  &:hover {
+  /* Full strength on focus too, or the opacity would fade the focus ring. */
+  &:hover,
+  &:focus-visible {
     opacity: 1;
   }
 `;
@@ -47,9 +50,9 @@ const Dropdown = styled.div.attrs<DropdownProps>((p) => ({
 }))<DropdownProps>`
   position: fixed;
   z-index: 10000;
-  background: ${(p) => p.theme.timescaleBackgroundColor ?? '#222'};
+  background: ${(p) => p.theme.timescaleBackgroundColor ?? defaultTheme.timescaleBackgroundColor};
   color: ${(p) => p.theme.textColor ?? 'inherit'};
-  border: 1px solid rgba(128, 128, 128, 0.4);
+  border: 1px solid ${(p) => p.theme.borderColor || defaultTheme.borderColor};
   border-radius: 6px;
   padding: 0.5rem 0;
   min-width: ${DROPDOWN_MIN_WIDTH}px;
@@ -58,7 +61,7 @@ const Dropdown = styled.div.attrs<DropdownProps>((p) => ({
 
 const Divider = styled.hr`
   border: none;
-  border-top: 1px solid rgba(128, 128, 128, 0.3);
+  border-top: 1px solid ${(p) => p.theme.borderColor || defaultTheme.borderColor};
   margin: 0.35rem 0;
 `;
 

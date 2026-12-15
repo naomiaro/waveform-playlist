@@ -259,7 +259,9 @@ function declarations(el: Any, selector: string): string[] {
       .split(',')
       .map((x) => x.trim());
     if (!selectors.includes(selector)) continue;
-    for (const d of m[2].split(';')) if (d.trim()) found.push(d.trim().replace(/\s+/g, ' '));
+    for (const d of m[2].split(';'))
+      if (d.trim())
+        found.push(d.trim().replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')'));
   }
   return found;
 }
@@ -442,8 +444,12 @@ describe('<daw-move-track-button> direction', () => {
     expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual([
       'background: var(--daw-controls-button-hover-background, rgba(255, 255, 255, 0.12))',
     ]);
+    // Dimmed through the colours, not an opacity, which would fade the focus
+    // ring of the unavailable button (it keeps focus, #1108).
     expect(declarations(el, "button[aria-disabled='true']")).toEqual([
-      'opacity: 0.3',
+      'color: color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 30%, transparent)',
+      'background: color-mix(in srgb, var(--daw-controls-button-background, rgba(255, 255, 255, 0.06)) 30%, transparent)',
+      'border-color: color-mix(in srgb, var(--daw-controls-button-border, rgba(255, 255, 255, 0.1)) 30%, transparent)',
       'cursor: default',
     ]);
   });
@@ -674,12 +680,16 @@ describe('<daw-track-grip> keeps the editor it began the drag with', () => {
       'line-height: 1',
       'touch-action: none',
     ]);
-    // At rest the muted text (4.5:1, #493), not an opacity; the text under the pointer.
+    // At rest the muted text (4.5:1, #493), not an opacity, which would fade
+    // the focus ring (#1108); the text under the pointer and on keyboard focus.
     expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual([
       'color: var(--daw-controls-text, #e0d4c8)',
     ]);
+    expect(declarations(el, "button:focus-visible:not([aria-disabled='true'])")).toEqual([
+      'color: var(--daw-controls-text, #e0d4c8)',
+    ]);
     expect(declarations(el, "button[aria-disabled='true']")).toEqual([
-      'opacity: 0.3',
+      'color: color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 30%, transparent)',
       'cursor: default',
     ]);
   });

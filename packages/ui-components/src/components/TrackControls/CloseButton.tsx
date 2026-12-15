@@ -24,6 +24,11 @@ const StyledCloseButton = styled.button`
     opacity: 1;
     color: #dc3545;
   }
+
+  /* Full strength on focus, or the opacity would fade the focus ring. */
+  &:focus-visible {
+    opacity: 1;
+  }
 `;
 
 export interface CloseButtonProps {

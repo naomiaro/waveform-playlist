@@ -16,7 +16,6 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
   background: ${(props) => props.theme.sliderTrackColor};
   border-radius: 3px;
   cursor: pointer;
-  outline: none;
 
   /* WebKit (Chrome, Safari) */
   &::-webkit-slider-thumb {
@@ -64,18 +63,6 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
     height: 6px;
   }
 
-  &:focus {
-    outline: none;
-  }
-
-  &:focus::-webkit-slider-thumb {
-    box-shadow: 0 0 0 3px ${(props) => props.theme.inputFocusBorder}33;
-  }
-
-  &:focus::-moz-range-thumb {
-    box-shadow: 0 0 0 3px ${(props) => props.theme.inputFocusBorder}33;
-  }
-
   &:disabled {
     cursor: not-allowed;
     opacity: 0.5;
@@ -91,10 +78,15 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
 
   /* Forced colours would paint the track and the thumb, both backgrounds, in
      the page colour (#1149): core's system colours instead, the thumb ringed
-     with the page colour so it stays apart from the track. */
+     with the page colour so it stays apart from the track. The opt-out would
+     keep the browser's focus ring in its own colour: core's focus-ring colour. */
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+
+    &:focus-visible {
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
+    }
 
     &::-webkit-slider-thumb {
       background: ${FORCED_SYSTEM_COLORS.sliderThumb};
@@ -112,15 +104,13 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
       background: ${FORCED_SYSTEM_COLORS.sliderTrack};
     }
 
-    /* The focused thumb: a Highlight ring in place of the theme's faint shadow. */
+    /* The focused thumb: a Highlight ring. */
     &:focus::-webkit-slider-thumb {
       border-color: Highlight;
-      box-shadow: none;
     }
 
     &:focus::-moz-range-thumb {
       border-color: Highlight;
-      box-shadow: none;
     }
   }
 `;

@@ -62,10 +62,6 @@ const TransportButton = styled.button<{ $active?: boolean; $danger?: boolean }>`
     cursor: not-allowed;
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--accent-8);
-    outline-offset: 1px;
-  }
 `;
 
 const pulse = keyframes`

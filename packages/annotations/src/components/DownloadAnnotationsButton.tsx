@@ -1,35 +1,67 @@
 import React from 'react';
 import styled from 'styled-components';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import { useAnnotations } from '@waveform-playlist/browser';
-import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
+import { defaultTheme, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { serializeAeneas } from '../parsers/aeneas';
+
+/**
+ * A colour at `share` per cent: how an unavailable button dims its text, fill
+ * and border. Not `opacity`, which would fade the focus ring with them: an
+ * `aria-disabled` button keeps focus, and its ring stays at full strength.
+ */
+const DIM_SHARE = 60;
+const dimmed = (colour: string, share = DIM_SHARE) =>
+  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
 
 const StyledButton = styled.button`
   padding: 0.5rem 1rem;
-  background: ${(props) => props.theme?.surfaceColor || '#f5f5f5'};
-  color: ${(props) => props.theme?.textColor || '#333'};
-  border: 1px solid ${(props) => props.theme?.borderColor || '#ccc'};
-  border-radius: ${(props) => props.theme?.borderRadius || '4px'};
+  background: ${(props) => props.theme?.surfaceColor || defaultTheme.surfaceColor};
+  color: ${(props) => props.theme?.textColor || defaultTheme.textColor};
+  border: 1px solid ${(props) => props.theme?.borderColor || defaultTheme.borderColor};
+  border-radius: ${(props) => props.theme?.borderRadius || defaultTheme.borderRadius};
   cursor: pointer;
   font-family: ${(props) => props.theme?.fontFamily || 'inherit'};
-  font-size: ${(props) => props.theme?.fontSize || '14px'};
+  font-size: ${(props) => props.theme?.fontSize || defaultTheme.fontSize};
   font-weight: 500;
   transition: all 0.15s ease;
 
   &:hover:not(:disabled):not([aria-disabled='true']) {
-    background: ${(props) => props.theme?.inputBackground || '#3d3d3d'};
-    border-color: ${(props) => props.theme?.textColorMuted || '#999'};
-  }
-
-  &:focus {
-    outline: none;
-    box-shadow: 0 0 0 2px ${(props) => props.theme?.inputFocusBorder || '#007bff'}44;
+    background: ${(props) => props.theme?.inputBackground || defaultTheme.inputBackground};
+    border-color: ${(props) => props.theme?.textColorMuted || defaultTheme.textColorMuted};
   }
 
   &:disabled,
   &[aria-disabled='true'] {
-    opacity: 0.6;
+    color: ${(props) => dimmed(props.theme?.textColor || defaultTheme.textColor)};
+    background: ${(props) => dimmed(props.theme?.surfaceColor || defaultTheme.surfaceColor)};
+    border-color: ${(props) => dimmed(props.theme?.borderColor || defaultTheme.borderColor)};
     cursor: not-allowed;
+  }
+
+  /* An app's content in an unavailable button (an icon, an image) is dimmed
+     at the same share by an opacity of its own, which leaves the ring alone,
+     in the full text colour so a child in currentColor is not dimmed twice;
+     :where() gives the rule no specificity, so an app's own rule wins. */
+  :where(&:disabled, &[aria-disabled='true']) > * {
+    color: ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    opacity: ${DIM_SHARE / 100};
+  }
+
+  /* Forced colours replace the dimmed colours: GrayText, as a disabled
+     native control is drawn. */
+  @media ${FORCED_COLORS_QUERY} {
+    &:disabled,
+    &[aria-disabled='true'] {
+      color: GrayText;
+      border-color: GrayText;
+    }
+
+    /* GrayText is the dimming here: the children's opacity is lifted. */
+    :where(&:disabled, &[aria-disabled='true']) > * {
+      color: GrayText;
+      opacity: 1;
+    }
   }
 `;
 

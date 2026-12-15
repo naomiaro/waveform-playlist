@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useRef, useEffect, useState } from 'react';
 import styled from 'styled-components';
+import { defaultTheme } from '../wfpl-theme';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
@@ -26,7 +27,8 @@ const Wrapper = styled.div.attrs<WrapperProps>((props) => ({
 }))<WrapperProps>`
   position: absolute;
   /* Shown until the worker has drawn, and where a chunk is not mounted. */
-  background: ${(props) => props.theme?.spectrogramBackgroundColor ?? '#000'};
+  background: ${(props) =>
+    props.theme?.spectrogramBackgroundColor ?? defaultTheme.spectrogramBackgroundColor};
   transform: translateZ(0);
   backface-visibility: hidden;
 `;

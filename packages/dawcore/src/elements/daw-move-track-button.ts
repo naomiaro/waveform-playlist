@@ -5,6 +5,7 @@ import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-acti
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
 import { themeVar } from '../styles/theme';
+import { UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 
 /**
  * A track's move-up or move-down button, usable anywhere on the page: `for`
@@ -43,8 +44,24 @@ export class DawMoveTrackButtonElement extends TrackActionButtonElement {
       button:hover:not([aria-disabled='true']) {
         background: ${themeVar('--daw-controls-button-hover-background')};
       }
+      /* Dimmed through the colours, not the opacity, which would fade the
+         focus ring of an unavailable button (it keeps focus). */
       button[aria-disabled='true'] {
-        opacity: 0.3;
+        color: color-mix(
+          in srgb,
+          ${themeVar('--daw-controls-text')} ${UNAVAILABLE_PERCENT},
+          transparent
+        );
+        background: color-mix(
+          in srgb,
+          ${themeVar('--daw-controls-button-background')} ${UNAVAILABLE_PERCENT},
+          transparent
+        );
+        border-color: color-mix(
+          in srgb,
+          ${themeVar('--daw-controls-button-border')} ${UNAVAILABLE_PERCENT},
+          transparent
+        );
         cursor: default;
       }
     `,

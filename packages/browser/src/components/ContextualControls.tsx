@@ -7,6 +7,7 @@ import {
   AutomaticScrollCheckbox as BaseAutomaticScrollCheckbox,
   SelectionTimeInputs as BaseSelectionTimeInputs,
   formatTime,
+  defaultTheme,
 } from '@waveform-playlist/ui-components';
 import styled from 'styled-components';
 import {
@@ -50,7 +51,7 @@ const PositionDisplay = styled.span`
   font-family: 'Courier New', Monaco, monospace;
   font-size: 1rem;
   font-weight: 600;
-  color: ${(props) => props.theme?.textColor || '#333'};
+  color: ${(props) => props.theme?.textColor || defaultTheme.textColor};
   user-select: none;
 `;
 

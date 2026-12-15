@@ -78,7 +78,7 @@ interface WebAudioProviderProps {
   samplesPerPixel?: number; // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: 1024 with one warning
   zoomLevels?: number[];
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
-  theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }
+  theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }; a key given as undefined or null keeps the default
   /** The owner of the annotations (#867): make it with `useCreateAnnotationStore`
    *  (see "Annotation Store") and change the annotations with its methods. The
    *  provider publishes what it holds and writes nothing back. Without it there
@@ -183,7 +183,7 @@ interface MediaElementProviderProps {
   playbackRate?: number; // Default: 1 (also for undefined/null). Any finite number goes to the audio element, which decides which rates play (a refused one keeps the rate that plays, with a warning). Text is read by HTML's float rules ('1.5' is 1.5). Not a finite number: plays at 1 with one console warning
   preservesPitch?: boolean; // Default: true (set false for external pitch processor)
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
-  theme?: Partial<WaveformTheme>;
+  theme?: Partial<WaveformTheme>; // merged over defaultTheme as on WebAudioProvider
   annotationStore?: AnnotationStore; // the same prop as on WebAudioProvider
   annotationList?: AnnotationListProp; // the same prop as on WebAudioProvider
   onReady?: () => void; // the media element has loaded its metadata; once per player. Pass a stable function
@@ -3773,8 +3773,8 @@ interface WaveformAnnotationBoxesProps {
 // Its keys act only while a box has focus (see useAnnotationKeyboardControls): arrows/Home/End
 // move the selection and focus, Enter plays the focused annotation (playAnnotation), Escape
 // deselects, [ ] { } move the selected annotation's edges while `editable` is on. The remap is
-// the provider's annotationList.shortcuts. A focused box has an outline (forced colours:
-// FORCED_SYSTEM_COLORS.focusRing). The edge handles are out of the Tab order and the
+// the provider's annotationList.shortcuts. A focused box shows the browser's focus ring,
+// inside the box. The edge handles are out of the Tab order and the
 // accessibility tree.
 type GetAnnotationBoxLabelFn = (annotation: AnnotationData, index: number) => string;
 
@@ -4638,7 +4638,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
   readonly sliderTrack: 'GrayText'; // a range input's track (the track controls' volume and pan, React's master volume)
   readonly sliderThumb: 'CanvasText'; // its thumb, ringed 2 px with Canvas (CanvasText against GrayText can be under 3:1)
-  readonly focusRing: 'Highlight'; // the outline of a focused annotation box or list row (#723), and of a pressed toggle with a keyboard focus, 1 px outside it (#493)
+  readonly focusRing: 'Highlight'; // the outline of a focused annotation list row (#723) and <daw-annotation-list> cell, of a focused slider or select (React's BaseSlider and BaseSelect, dawcore's volume and pan sliders), and of a pressed toggle with a keyboard focus, 1 px outside it (#493)
   readonly pressedFill: 'Highlight'; // a pressed Mute / Solo's fill and border (the button opts out of forcing)
   readonly pressedText: 'HighlightText'; // its word
 };
@@ -4793,6 +4793,10 @@ const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
 const DEFAULT_TIMESCALE_HEIGHT = 30; // the timescale strip (dawcore's ruler)
 const DEFAULT_EMPTY_TRACKS_HEIGHT = 200; // the tracks area with no track (<WaveformViewOptions emptyTracksHeight>, dawcore's scroll-area min-height)
 const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions progressBarWidth>, <daw-playhead>); it does not follow the bars
+// Track buttons (trackButtonLook.ts), the same in both editors:
+const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button (or a track slider) keeps; content in it takes this / 100 as its opacity
+const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
+const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute or Solo, pressed or not, draws the browser's focus ring this far outside the button
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

@@ -1,5 +1,34 @@
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  TOGGLE_FOCUS_RING_OFFSET,
+  UNAVAILABLE_TRACK_BUTTON_SHARE,
+} from '@waveform-playlist/core';
+
+/**
+ * A colour at `share` per cent: how an unavailable button dims its text, fill
+ * and border. Not `opacity`, which would fade the focus ring with them: an
+ * `aria-disabled` button keeps focus, and its ring stays at full strength.
+ */
+/** Core's share for an unavailable track button, the same in dawcore. */
+const DIM_SHARE = UNAVAILABLE_TRACK_BUTTON_SHARE;
+const dimmed = (colour: string, share = DIM_SHARE) =>
+  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
+
+/**
+ * The content an app passes into an unavailable button (an icon, an image)
+ * is dimmed at the same share by an opacity of its own, which leaves the
+ * button's ring alone. It takes the button's full text colour, so a child in
+ * currentColor is not dimmed twice, and `:where` gives the rule no
+ * specificity, so an app's own rule for the child wins.
+ */
+const dimmedChildren = (colour: string, share: number) => `
+  :where(&:disabled, &[aria-disabled='true']) > * {
+    color: ${colour};
+    opacity: ${share / 100};
+  }
+`;
 
 /**
  * TrackControls Button - Small button for track controls (Mute, Solo, etc.)
@@ -23,13 +52,11 @@ export const Button = styled.button.attrs({
   transition:
     color 0.15s ease-in-out,
     background-color 0.15s ease-in-out,
-    border-color 0.15s ease-in-out,
-    box-shadow 0.15s ease-in-out;
+    border-color 0.15s ease-in-out;
   cursor: pointer;
 
   &:disabled,
   &[aria-disabled='true'] {
-    opacity: 0.5;
     cursor: not-allowed;
   }
 
@@ -40,14 +67,17 @@ export const Button = styled.button.attrs({
         background-color: #dc3545;
         border: 1px solid #dc3545;
 
+        &:disabled,
+        &[aria-disabled='true'] {
+          color: ${dimmed('#fff')};
+          background-color: ${dimmed('#dc3545')};
+          border-color: ${dimmed('#dc3545')};
+        }
+        ${dimmedChildren('#fff', DIM_SHARE)}
+
         &:hover:not([aria-disabled='true']) {
           background-color: #c82333;
           border-color: #bd2130;
-        }
-
-        &:focus {
-          outline: none;
-          box-shadow: 0 0 0 0.2rem rgba(225, 83, 97, 0.5);
         }
       `;
     } else if (props.$variant === 'info') {
@@ -57,14 +87,17 @@ export const Button = styled.button.attrs({
         background-color: #128293;
         border: 1px solid #128293;
 
+        &:disabled,
+        &[aria-disabled='true'] {
+          color: ${dimmed('#fff')};
+          background-color: ${dimmed('#128293')};
+          border-color: ${dimmed('#128293')};
+        }
+        ${dimmedChildren('#fff', DIM_SHARE)}
+
         &:hover:not([aria-disabled='true']) {
           background-color: #0f6f7f;
           border-color: #0f6f7f;
-        }
-
-        &:focus {
-          outline: none;
-          box-shadow: 0 0 0 0.2rem rgba(58, 176, 195, 0.5);
         }
       `;
     } else {
@@ -74,6 +107,13 @@ export const Button = styled.button.attrs({
         background-color: transparent;
         border: 1px solid ${props.theme.borderColor};
 
+        &:disabled,
+        &[aria-disabled='true'] {
+          color: ${dimmed(props.theme.textColor)};
+          border-color: ${dimmed(props.theme.borderColor)};
+        }
+        ${dimmedChildren(props.theme.textColor, DIM_SHARE)}
+
         /* Inverted: the theme's text and background colours swap, so the
            text keeps the contrast the theme gives its text */
         &:hover:not([aria-disabled='true']) {
@@ -81,14 +121,16 @@ export const Button = styled.button.attrs({
           background-color: ${props.theme.textColor};
           border-color: ${props.theme.textColor};
         }
-
-        &:focus {
-          outline: none;
-          box-shadow: 0 0 0 0.2rem ${props.theme.inputFocusBorder}33;
-        }
       `;
     }
   }}
+
+  /* A toggle's ring outside its fill, which the browser's ring does not
+     reach 3:1 against: the pressed fill, and the outline variant's solid
+     hover fill under the pointer (core's offset, as in dawcore). */
+  &[aria-pressed]:focus-visible {
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
+  }
 
   /* Forced colours would paint a pressed toggle (Mute, Solo) in the same
      button colours as an unpressed one: it takes core's pressed colours
@@ -106,6 +148,32 @@ export const Button = styled.button.attrs({
     &[aria-pressed='true']:focus-visible {
       outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing};
       outline-offset: 1px;
+    }
+
+    /* Forced colours replace the dimmed colours: GrayText, as a disabled
+       native control is drawn. A pressed one, which opts out of the forcing,
+       is a GrayText fill under the Canvas colour. */
+    &:disabled,
+    &[aria-disabled='true'] {
+      color: GrayText;
+      border-color: GrayText;
+    }
+
+    /* GrayText is the dimming here: the children's opacity is lifted. */
+    :where(&:disabled, &[aria-disabled='true']) > * {
+      color: GrayText;
+      opacity: 1;
+    }
+
+    &[aria-pressed='true'][aria-disabled='true'] {
+      color: Canvas;
+      background-color: GrayText;
+      border-color: GrayText;
+    }
+
+    :where(&[aria-pressed='true'][aria-disabled='true']) > * {
+      color: Canvas;
+      opacity: 1;
     }
   }
 `;

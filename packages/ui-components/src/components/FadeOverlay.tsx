@@ -2,7 +2,7 @@ import React, { FunctionComponent, useMemo } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import type { FadeType } from '@waveform-playlist/core';
-import type { WaveformTheme } from '../wfpl-theme';
+import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 interface FadeContainerProps {
   readonly $left: number;
@@ -167,7 +167,7 @@ export const FadeOverlay: FunctionComponent<FadeOverlayProps> = ({
   if (!paths) return null;
 
   // Use color prop, then theme color, then fallback
-  const fillColor = color || theme?.fadeOverlayColor || 'rgba(0, 0, 0, 0.4)';
+  const fillColor = color || theme?.fadeOverlayColor || defaultTheme.fadeOverlayColor;
 
   return (
     <FadeContainer $left={left} $width={width} $type={type}>

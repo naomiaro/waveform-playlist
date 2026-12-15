@@ -94,7 +94,6 @@ export const Select = styled.select`
   cursor: pointer;
 
   &:focus {
-    outline: none;
     border-color: var(--ifm-color-primary, #3578e5);
   }
 `;

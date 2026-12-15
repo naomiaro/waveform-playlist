@@ -11,6 +11,7 @@ import {
   useWaveformViewInfo,
   type WaveformTheme,
   waveformColorToCss,
+  defaultTheme,
 } from '@waveform-playlist/ui-components';
 import {
   useCurrentTime,
@@ -203,7 +204,7 @@ export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
   const theme = useTheme() as WaveformTheme;
   const { waveHeight } = useWaveformViewInfo();
 
-  const progressColor = theme?.waveProgressColor || 'rgba(0, 0, 0, 0.1)';
+  const progressColor = theme?.waveProgressColor || defaultTheme.waveProgressColor;
 
   // Get the draw mode from theme (defaults to 'inverted')
   const drawMode = theme?.waveformDrawMode || 'inverted';
@@ -214,8 +215,12 @@ export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
   const selected = smartChannelProps.isSelected;
   const backgroundColor =
     drawMode === 'inverted'
-      ? (selected && theme?.selectedWaveFillColor) || theme?.waveFillColor || 'white'
-      : (selected && theme?.selectedWaveOutlineColor) || theme?.waveOutlineColor || 'grey';
+      ? (selected && theme?.selectedWaveFillColor) ||
+        theme?.waveFillColor ||
+        defaultTheme.waveFillColor
+      : (selected && theme?.selectedWaveOutlineColor) ||
+        theme?.waveOutlineColor ||
+        defaultTheme.waveOutlineColor;
 
   // A clip with notes is a MIDI clip and is drawn as a piano roll; the render
   // mode applies to audio clips only (black background for a spectrogram).
@@ -224,11 +229,12 @@ export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
     !isPianoRollMode &&
     (smartChannelProps.renderMode === 'spectrogram' || smartChannelProps.renderMode === 'both');
   const isBothMode = !isPianoRollMode && smartChannelProps.renderMode === 'both';
-  const spectrogramBackground = theme?.spectrogramBackgroundColor ?? '#000';
+  const spectrogramBackground =
+    theme?.spectrogramBackgroundColor ?? defaultTheme.spectrogramBackgroundColor;
   const backgroundCss = isSpectrogramMode
     ? spectrogramBackground
     : isPianoRollMode
-      ? theme?.pianoRollBackgroundColor || '#1a1a2e'
+      ? theme?.pianoRollBackgroundColor || defaultTheme.pianoRollBackgroundColor
       : waveformColorToCss(backgroundColor);
 
   // In "both" mode each half (spectrogram + waveform) is waveHeight/2 so the track

@@ -1,5 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
+import { UNAVAILABLE_TRACK_BUTTON_SHARE } from '@waveform-playlist/core';
 import { MoveUpIcon } from './MoveUpIcon';
 import { GripIcon } from './GripIcon';
 import { MoveDownIcon } from './MoveDownIcon';
@@ -33,11 +34,6 @@ const RailButton = styled.button.attrs({ type: 'button' })`
   align-items: center;
   justify-content: center;
   border-radius: ${(props) => props.theme.borderRadius};
-
-  &:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 0.2rem ${(props) => props.theme.inputFocusBorder}33;
-  }
 `;
 
 const ChevronButton = styled(RailButton)`
@@ -49,10 +45,16 @@ const ChevronButton = styled(RailButton)`
     background: ${(props) => props.theme.borderColor};
   }
 
+  /* The icon is dimmed, not the button: an opacity on the button would fade
+     the focus ring of an aria-disabled button, which keeps focus. */
   &:disabled,
   &[aria-disabled='true'] {
-    opacity: 0.15;
     cursor: default;
+  }
+
+  &:disabled > *,
+  &[aria-disabled='true'] > * {
+    opacity: ${UNAVAILABLE_TRACK_BUTTON_SHARE / 100};
   }
 `;
 

@@ -42,11 +42,14 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   thumb `sliderThumb` with a 2 px ring of `Canvas`, which keeps the thumb
  *   apart from the track where the two colours are close (in a dark palette
  *   `CanvasText` against `GrayText` is under 3:1).
- * - `focusRing`: the outline of a focused element the library draws its own
- *   ring on (the annotation lane's boxes and list rows, #723), and of a
+ * - `focusRing`: the outline of a focused element that opts out of forced
+ *   colours or draws its own ring: React's annotation list rows (#723),
+ *   `<daw-annotation-list>`'s cells, the range inputs and select (React's
+ *   `BaseSlider` and `BaseSelect`, dawcore's volume and pan sliders), and a
  *   pressed toggle button with a keyboard focus, drawn 1 px outside its
- *   `pressedFill` (the opt-out below keeps the browser's own ring in its
- *   normal colour, on the button's edge).
+ *   `pressedFill`. The sliders, the select and the pressed toggle opt out
+ *   (`forced-color-adjust: none`), which keeps the browser's own ring in its
+ *   normal colour; the list rows draw their own ring.
  * - `pressedFill`, `pressedText`: a pressed toggle button (the track
  *   controls' Mute and Solo, `aria-pressed="true"`), whose fill the browser
  *   would force to the button colour of an unpressed one. The button opts

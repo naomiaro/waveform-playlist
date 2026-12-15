@@ -1,4 +1,14 @@
 import styled from 'styled-components';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
+
+/**
+ * A colour at `share` per cent: how an unavailable button dims its text, fill
+ * and border. Not `opacity`, which would fade the focus ring with them: an
+ * `aria-disabled` button keeps focus, and its ring stays at full strength.
+ */
+const DIM_SHARE = 60;
+const dimmed = (colour: string, share = DIM_SHARE) =>
+  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
 
 /**
  * BaseButton - A styled button component that uses theme values
@@ -18,23 +28,44 @@ export const BaseButton = styled.button`
   border: 1px solid ${(props) => props.theme.buttonBorder};
   border-radius: ${(props) => props.theme.borderRadius};
   cursor: pointer;
-  outline: none;
   transition:
     background-color 0.15s ease-in-out,
-    border-color 0.15s ease-in-out,
-    box-shadow 0.15s ease-in-out;
+    border-color 0.15s ease-in-out;
 
   &:hover:not(:disabled):not([aria-disabled='true']) {
     background-color: ${(props) => props.theme.buttonHoverBackground};
   }
 
-  &:focus {
-    box-shadow: 0 0 0 2px ${(props) => props.theme.inputFocusBorder}33;
-  }
-
   &:disabled,
   &[aria-disabled='true'] {
-    opacity: 0.6;
+    color: ${(props) => dimmed(props.theme.buttonText)};
+    background-color: ${(props) => dimmed(props.theme.buttonBackground)};
+    border-color: ${(props) => dimmed(props.theme.buttonBorder)};
     cursor: not-allowed;
+  }
+
+  /* An app's content in an unavailable button (an icon, an image) is dimmed
+     at the same share by an opacity of its own, which leaves the ring alone,
+     in the full text colour so a child in currentColor is not dimmed twice;
+     :where() gives the rule no specificity, so an app's own rule wins. */
+  :where(&:disabled, &[aria-disabled='true']) > * {
+    color: ${(props) => props.theme.buttonText};
+    opacity: ${DIM_SHARE / 100};
+  }
+
+  /* Forced colours replace the dimmed colours: GrayText, as a disabled
+     native control is drawn. */
+  @media ${FORCED_COLORS_QUERY} {
+    &:disabled,
+    &[aria-disabled='true'] {
+      color: GrayText;
+      border-color: GrayText;
+    }
+
+    /* GrayText is the dimming here: the children's opacity is lifted. */
+    :where(&:disabled, &[aria-disabled='true']) > * {
+      color: GrayText;
+      opacity: 1;
+    }
   }
 `;

@@ -27,9 +27,7 @@ const Select = styled.select`
   min-width: 140px;
 
   &:focus {
-    outline: none;
     border-color: var(--ifm-color-primary, #3578e5);
-    box-shadow: 0 0 0 2px var(--ifm-color-primary-lighter, rgba(53, 120, 229, 0.2));
   }
 
   option {

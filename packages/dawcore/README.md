@@ -505,7 +505,7 @@ daw-editor {
 }
 ```
 
-In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring). `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
+In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`. `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
 
 ## Elements
 
@@ -727,7 +727,7 @@ The changes since 0.0.40.
 
 ### Install `@waveform-playlist/core` 14.1
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.1 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours.
+`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.2 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the last three.
 
 **Find:**
 
@@ -783,6 +783,20 @@ grep -rnE "daw-(track|clip|recording)-error|daw-error|load(Files|Midi)\s*\(|\.(a
 
 **Replace with:** listen for `daw-error` with `operation: 'adapter'`; an editor method or a property set no longer throws the adapter's error. `daw-track-error` and `daw-clip-error` are sent for audio that failed or a change that was refused, as before.
 
+### An unavailable control is dimmed through its colours, and the annotation boxes show the browser's focus ring
+
+A button or slider with `aria-disabled="true"` keeps focus, and the `opacity` that dimmed it (0.3 on the track buttons, the remove and move buttons, the grip and the sliders, 0.4 on the transport buttons) faded its focus ring too. The inner button is now at full opacity and dimmed through its colours at the same shares (a slider through its track and thumb); in forced colours its text and border are `GrayText`. The remove button and the grip, which were faded with `opacity` at rest, take the muted text colour at rest (the entry on the track controls' colours below) and the full one on hover and on keyboard focus. Content the page slots into one of these buttons (an `<img>`, an SVG) is dimmed by an opacity of its own at the same share while the button is unavailable, in the button's full text colour (content in `currentColor` is not dimmed twice); a rule of the page's own for it wins. At rest the remove button and the grip no longer fade slotted content: only content drawn in `currentColor` takes the muted colour, and a slotted element with colours of its own keeps them. In forced colours `GrayText` is the dimming, and slotted content keeps an opacity of 1; a pressed Mute or Solo that is unavailable is a `GrayText` fill and border under its word in `Canvas` (in 0.0.40 there was no forced-colours rule for it: the browser's button colours at opacity 0.3). A keyboard focus on Mute or Solo, pressed or not, draws the browser's ring 2 px outside the button, where on a pressed fill it had sat under 3:1.
+
+A focused annotation box shows the browser's own ring, inside its border, as in the React lane. It was a 2 px outline in `--daw-annotation-text-color` (in forced colours `Highlight`), which no longer colours it.
+
+**Find:** tests or screenshots that read these opacities, or a page that restyles the annotation ring:
+
+```bash
+grep -rnE "state\(unavailable\)|aria-disabled|annotation-text-color" --exclude-dir=node_modules src
+```
+
+**Replace with:** read the inner button's `color`, not its `opacity` (slotted content keeps an `opacity`). A ring of the page's own goes in a `:focus-visible` rule through `::part`.
+
 ### `removeClip()` and `updateClip()` take a clip id only
 
 `editor.removeClip(trackId, clipId)` is now `editor.removeClip(clipId)`, and `editor.updateClip(trackId, clipId, partial)` is `editor.updateClip(clipId, partial)`: a clip id is unique across the tracks, so the id finds the clip. `removeClip` removes the clip's `<daw-clip>` when the page has one, wherever it sits (also in another `<daw-track>` than the track that holds the clip, after an Undo of a move), else the clip from the track that holds it. An id no track holds changes nothing, with a warning that names the clip id (before, the warning named the track id). Called with the old arguments, both methods read the track id as the clip id and change nothing. `isMidiClip()` is internal now (it was public by mistake, and undocumented).
@@ -812,7 +826,7 @@ editor.removeClip(clipId);
 The track-control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, `<daw-move-track-button>`, `<daw-remove-track-button>`, `<daw-track-grip>`, and the strip `<daw-track-controls>` that holds them) drew fixed colours. Each is now a custom property ([CSS Theming](#css-theming)), and four things look different:
 
 - **A slider's word and readout** were the inherited text colour at 60 % opacity, so on a page whose own text colour reached them (a slider in a page's panel, or in a custom row of `slot="controls"`) they fell under 4.5:1 (3.2 to 3.4:1 on the examples). They are now `--daw-controls-text-muted`, a solid colour (default 70 % of `--daw-controls-text` over `--daw-controls-background`, 6.4:1 on the strip), and no longer take the page's text colour.
-- **The remove and grip glyphs at rest** were `--daw-controls-text` at 40 % opacity (under 3:1); they are `--daw-controls-text-muted`, and `--daw-controls-text` under the pointer. The remove glyph under the pointer is `--daw-controls-remove-color`.
+- **The remove and grip glyphs at rest** were `--daw-controls-text` at 40 % opacity (under 3:1); they are `--daw-controls-text-muted`, and `--daw-controls-text` under the pointer. Only content in `currentColor` takes the muted colour: a slotted element with colours of its own is no longer faded at rest. The remove glyph under the pointer is `--daw-controls-remove-color`.
 - **A pressed Mute or Solo** was a 25 % tint with the word in the mute or solo colour (3.9:1 for Mute's word, the tint 1.5:1 against the strip). It is now a solid fill of `--daw-controls-mute-color` / `--daw-controls-solo-color` with the word in `--daw-controls-pressed-text`, and it keeps the fill under the pointer. In forced colours a pressed button is a `Highlight` fill with `HighlightText`, and a keyboard focus rings it in `Highlight` 1 px outside the fill; before, it looked like an unpressed one.
 - **Controls outside an editor** fell back to `#c49a6c` for their text and thumb and to `#0f0f1a` for the strip's background, where the editor's own defaults are `#e0d4c8` and `#1a1a2e`. Every element now falls back to the editor's defaults.
 

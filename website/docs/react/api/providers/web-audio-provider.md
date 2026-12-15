@@ -116,7 +116,7 @@ The time ruler and the column of track controls are not provider props. They are
 
 **Type:** `Partial<WaveformTheme>`
 
-Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value; without the prop the theme is `defaultTheme`. See [Theming Guide](/docs/react/guides/theming).
+Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value, and a key given as `undefined` or `null` keeps its `defaultTheme` value too; without the prop the theme is `defaultTheme`. See [Theming Guide](/docs/react/guides/theming).
 
 ```tsx
 <WebAudioProvider

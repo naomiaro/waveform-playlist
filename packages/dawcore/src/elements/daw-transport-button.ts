@@ -1,4 +1,5 @@
-import { LitElement, css } from 'lit';
+import { LitElement, css, unsafeCSS } from 'lit';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import type { PropertyValues } from 'lit';
 import {
   resolveTransportTarget,
@@ -9,6 +10,10 @@ import {
 } from '../utils/transport-capability';
 import { setCustomState } from '../interactions/element-links';
 import { themeVar } from '../styles/theme';
+import {
+  UNAVAILABLE_TRANSPORT_OPACITY,
+  UNAVAILABLE_TRANSPORT_PERCENT,
+} from '../styles/track-button-look';
 
 /**
  * Base class for transport button elements.
@@ -123,13 +128,46 @@ export class DawTransportButton extends LitElement {
       padding: 4px 8px;
       font: inherit;
     }
+    /* The hover dims the colour (the border is currentColor), not the
+       opacity, which would fade the focus ring of a focused button under the
+       pointer. */
     button:hover:not([aria-disabled='true']) {
-      opacity: 0.8;
+      color: color-mix(in srgb, ${themeVar('--daw-controls-text')} 80%, transparent);
     }
+    /* Dimmed through the colour (the border is currentColor), not the
+       opacity, which would fade the focus ring of an unavailable button. */
     button:disabled,
     button[aria-disabled='true'] {
-      opacity: 0.4;
+      color: color-mix(
+        in srgb,
+        ${themeVar('--daw-controls-text')} ${UNAVAILABLE_TRANSPORT_PERCENT},
+        transparent
+      );
       cursor: default;
+    }
+    /* The page's content slotted into an unavailable button is dimmed by an
+       opacity of its own, which leaves the button's ring and border alone. It
+       takes the button's full colour, so content in currentColor is not
+       dimmed twice. */
+    button:disabled ::slotted(*),
+    button[aria-disabled='true'] ::slotted(*) {
+      color: ${themeVar('--daw-controls-text')};
+      opacity: ${UNAVAILABLE_TRANSPORT_OPACITY};
+    }
+    /* Forced colours replace the dimmed colour: GrayText, as a disabled
+       native control is drawn. */
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+      button:disabled,
+      button[aria-disabled='true'],
+      button:disabled ::slotted(*),
+      button[aria-disabled='true'] ::slotted(*) {
+        color: GrayText;
+      }
+      /* GrayText is the dimming here: the slotted content's opacity is lifted. */
+      button:disabled ::slotted(*),
+      button[aria-disabled='true'] ::slotted(*) {
+        opacity: 1;
+      }
     }
   `;
 }

@@ -55,7 +55,11 @@ describe.each(['danger', 'info', 'outline'] as const)(
           </Button>
         </ThemeProvider>
       );
-      const rules = forcedRules(getByRole('button'));
+      // The rules for the available button (an unavailable one's, #1108,
+      // are checked below).
+      const rules = forcedRules(getByRole('button')).filter(
+        (r) => !/aria-disabled='true'\]/.test(r.selector.replace(/:not\([^)]*\)/g, ''))
+      );
       expect(rules.map((r) => r.declarations)).toEqual([PRESSED, FOCUSED]);
       const selectors = rules[0].selector.split(',').map((s) => s.replace(/\.[\w-]+/g, '&').trim());
       expect(selectors).toEqual([
@@ -64,6 +68,28 @@ describe.each(['danger', 'info', 'outline'] as const)(
       ]);
       expect(rules[1].selector.replace(/\.[\w-]+/g, '&').trim()).toBe(
         "&[aria-pressed='true']:focus-visible"
+      );
+    });
+
+    it('a pressed button that is unavailable is a GrayText fill under Canvas, after the pressed rule', () => {
+      const { getByRole } = render(
+        <ThemeProvider theme={defaultTheme}>
+          <Button $variant={variant} aria-pressed aria-disabled="true">
+            M
+          </Button>
+        </ThemeProvider>
+      );
+      const rules = forcedRules(getByRole('button'));
+      const pressedAt = rules.findIndex((r) => r.declarations === PRESSED);
+      const unavailableAt = rules.findIndex(
+        (r) =>
+          r.selector.replace(/\.[\w-]+/g, '&').trim() ===
+          "&[aria-pressed='true'][aria-disabled='true']"
+      );
+      expect(pressedAt).toBeGreaterThanOrEqual(0);
+      expect(unavailableAt).toBeGreaterThan(pressedAt);
+      expect(rules[unavailableAt].declarations).toBe(
+        'color: Canvas; background-color: GrayText; border-color: GrayText'
       );
     });
   }

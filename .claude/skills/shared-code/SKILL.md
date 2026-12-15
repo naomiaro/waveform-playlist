@@ -148,6 +148,11 @@ Before writing, and again in review of the final diff:
 - **A literal that states a rule:** a key name, a default (`30`, `0.1`,
   `1024`), a threshold, a list of accepted values, an error message's
   condition. Rules are shared; a literal that only styles one view is not.
+  A look both editors draw for the same state is a rule: how far an
+  unavailable control is dimmed (core's `UNAVAILABLE_TRACK_BUTTON_SHARE`,
+  `UNAVAILABLE_TRANSPORT_BUTTON_SHARE`) and where a ring sits
+  (`TOGGLE_FOCUS_RING_OFFSET`) are numbers in core that both read; two
+  literals for one state drift apart, and the editors stop matching.
 - **A default restated in a destructuring or a property initializer**
   (`waveHeight = 80` in a component's props, `waveHeight = 128` on a Lit
   element's property): a public low-level part (ui-components' `Channel`, a

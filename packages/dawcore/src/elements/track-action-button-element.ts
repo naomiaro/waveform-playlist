@@ -12,13 +12,14 @@
  * inner button carries `aria-disabled="true"` rather than `disabled`, so it
  * keeps focus (#726).
  */
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import type { CSSResultGroup, PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
-import { readableText } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import { themeVar } from '../styles/theme';
+import { UNAVAILABLE_OPACITY, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 
 /**
  * The host rules every action button shares; a subclass whose inner button
@@ -31,6 +32,27 @@ export const TRACK_ACTION_HOST_STYLES = css`
   }
   :host([hidden]) {
     display: none;
+  }
+  /* The page's content slotted into an unavailable button is dimmed by an
+     opacity of its own, which leaves the button's ring and border alone. It
+     takes the button's full colour, so content in currentColor is not dimmed
+     twice. */
+  button[aria-disabled='true'] ::slotted(*) {
+    color: ${themeVar('--daw-controls-text')};
+    opacity: ${UNAVAILABLE_OPACITY};
+  }
+  /* Forced colours replace the dimmed colours of an unavailable button:
+     GrayText, as a disabled native control is drawn (:host makes it win
+     over the button rules that come after these). */
+  @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+    :host button[aria-disabled='true'] {
+      color: GrayText;
+      border-color: GrayText;
+    }
+    :host button[aria-disabled='true'] ::slotted(*) {
+      color: GrayText;
+      opacity: 1;
+    }
   }
 `;
 
@@ -58,6 +80,12 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
   static styles: CSSResultGroup = [
     TRACK_ACTION_HOST_STYLES,
     css`
+      /* The glyph is dimmed through its colour, not the button's opacity,
+         which would fade the focus ring: at rest the muted text colour,
+         unavailable core's share of the text colour. Only content in
+         currentColor takes these; a slotted element with colours of its own
+         keeps them, and is dimmed (by an opacity of its own) only while the
+         button is unavailable. */
       button {
         background: none;
         border: none;
@@ -68,11 +96,16 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
         font-size: 14px;
         line-height: 1;
       }
-      button:hover:not([aria-disabled='true']) {
+      button:hover:not([aria-disabled='true']),
+      button:focus-visible:not([aria-disabled='true']) {
         color: ${themeVar('--daw-controls-text')};
       }
       button[aria-disabled='true'] {
-        opacity: 0.3;
+        color: color-mix(
+          in srgb,
+          ${themeVar('--daw-controls-text')} ${UNAVAILABLE_PERCENT},
+          transparent
+        );
         cursor: default;
       }
     `,

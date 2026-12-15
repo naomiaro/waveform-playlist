@@ -18,6 +18,7 @@ import { useScrollFollow } from '../providerInternals/useScrollFollow';
 import { useFrameCallbacks } from '../providerInternals/useFrameCallbacks';
 import { useAnnotationState } from '../providerInternals/useAnnotationState';
 import { useMergedTheme } from '../providerInternals/useMergedTheme';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import { usePlaybackPhase } from '../providerInternals/usePlaybackPhase';
 
 const ANNOTATIONS: AnnotationData[] = [
@@ -638,6 +639,26 @@ describe('useMergedTheme', () => {
 
     rerender({ color: 'blue' });
     expect(result.current.playheadColor).toBe('blue');
+  });
+
+  // #818: a key given as undefined or null used to replace the default, and
+  // the components drew a fallback literal of their own, or invalid CSS.
+  it('keeps the default for a key given as undefined or null', () => {
+    const { result } = renderHook(() =>
+      useMergedTheme({
+        textColor: undefined,
+        borderColor: null as unknown as string,
+        playheadColor: 'red',
+      })
+    );
+    expect(result.current.textColor).toBe(defaultTheme.textColor);
+    expect(result.current.borderColor).toBe(defaultTheme.borderColor);
+    expect(result.current.playheadColor).toBe('red');
+  });
+
+  it('keeps a given falsy value that is not undefined or null', () => {
+    const { result } = renderHook(() => useMergedTheme({ placeholderClipOpacity: 0 }));
+    expect(result.current.placeholderClipOpacity).toBe(0);
   });
 });
 
