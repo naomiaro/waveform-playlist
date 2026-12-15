@@ -65,6 +65,7 @@ import {
   isGridDrawn,
   DEFAULT_EMPTY_TRACKS_HEIGHT,
   recordingPreviewName,
+  timelineLabel as shownTimelineLabel,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -178,6 +179,7 @@ import type { EffectState, SerializedEffectEntry } from '../effects/types';
 import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
 import { extractPeaks } from '../workers/waveformDataUtils';
 import { ScrollSyncController } from '../controllers/scroll-sync-controller';
+import { TimelineFocusController } from '../controllers/timeline-focus-controller';
 import { PlaybackAnimationController } from '../controllers/playback-animation-controller';
 import { installCommand } from '../utils/install-command';
 import { warnOnce } from '../utils/transport-capability';
@@ -495,6 +497,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   private _clipHeaderHeight = 20;
   @property({ type: Boolean, attribute: 'interactive-clips' }) interactiveClips = false;
+  /**
+   * The spoken name of the scroll area, a `role="region"` that is a Tab stop
+   * while it has something to scroll (#1122). Empty, blank or removed:
+   * `Timeline` (core's `DEFAULT_TIMELINE_LABEL`), as React's
+   * `<WaveformViewOptions timelineLabel>`. A region is a landmark: give each
+   * editor on a page its own name.
+   */
+  @property({ attribute: 'timeline-label' }) timelineLabel = '';
   /**
    * Enable vertical track reordering UI: grip + move up/down buttons on each
    * track's controls (the strip's, and every `<daw-track-grip>` /
@@ -916,6 +926,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   constructor() {
     super();
     this._follow(this._ownArrangement);
+    // The scroll area's tabindex by core's rule: a Tab stop while it
+    // overflows (#1122). Held by the element through addController.
+    new TimelineFocusController(this);
   }
   /**
    * Follow the arrangement played: a source that fails changes no track,
@@ -6266,7 +6279,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             )}
           </div>
         </div>
-        <div class="scroll-area">
+        <div
+          class="scroll-area"
+          role="region"
+          aria-label=${shownTimelineLabel(this.timelineLabel)}
+          tabindex="-1"
+        >
           <div
             class=${classMap({
               timeline: true,

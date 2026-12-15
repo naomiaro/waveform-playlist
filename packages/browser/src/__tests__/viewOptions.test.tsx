@@ -641,6 +641,7 @@ describe('WaveformViewOptions (#689)', () => {
       ['barGap', 'wide', 'the string "wide" is replaced by 0'],
       ['progressBarWidth', 'wide', 'the string "wide" is replaced by 1'],
       ['untitledTrack', true, 'a value of type boolean is replaced by'],
+      ['timelineLabel', 7, ': 7 is replaced by Timeline'],
     ] as const)('%s of %j is named with shownValue (#1156)', async (name, value, text) => {
       const { warn } = await mount(() => (
         <WaveformViewOptions {...{ [name]: value }}>
@@ -762,6 +763,62 @@ describe('WaveformViewOptions (#689)', () => {
         messages.filter((m) => m.includes('<WaveformViewOptions> inside a waveform root')).length
       ).toBe(1);
     });
+  });
+
+  it("names each view's scroll area, a region, from timelineLabel, else Timeline (#1122)", async () => {
+    const regionNames = () =>
+      [...document.querySelectorAll('[data-scroll-container]')].map((area) => [
+        area.getAttribute('role'),
+        area.getAttribute('aria-label'),
+      ]);
+    await mountMultitrack(() => <Waveform />);
+    expect(regionNames()).toEqual([['region', 'Timeline']]);
+    cleanup();
+    // Inherited, trimmed, and a nested one names a single view.
+    await mountMultitrack(() => (
+      <WaveformViewOptions timelineLabel=" Takes ">
+        <Waveform />
+        <WaveformViewOptions timelineLabel="Comping">
+          <Waveform />
+        </WaveformViewOptions>
+        <WaveformViewOptions waveHeight={50}>
+          <Waveform />
+        </WaveformViewOptions>
+      </WaveformViewOptions>
+    ));
+    expect(regionNames()).toEqual([
+      ['region', 'Takes'],
+      ['region', 'Comping'],
+      ['region', 'Takes'],
+    ]);
+    cleanup();
+    // Followed after mount.
+    let label = 'First';
+    const { rerender } = await mountMultitrack(() => (
+      <WaveformViewOptions timelineLabel={label}>
+        <Waveform />
+      </WaveformViewOptions>
+    ));
+    expect(regionNames()).toEqual([['region', 'First']]);
+    label = 'Second';
+    rerender();
+    expect(regionNames()).toEqual([['region', 'Second']]);
+    cleanup();
+    await mountMediaElement(() => (
+      <WaveformViewOptions timelineLabel="Interview">
+        <MediaElementWaveform />
+      </WaveformViewOptions>
+    ));
+    expect(regionNames()).toEqual([['region', 'Interview']]);
+    cleanup();
+    // A blank text keeps the default, with no warning.
+    const { warn } = await mountMediaElement(() => (
+      <WaveformViewOptions timelineLabel="  ">
+        <MediaElementWaveform />
+      </WaveformViewOptions>
+    ));
+    expect(regionNames()).toEqual([['region', 'Timeline']]);
+    expect(warn.mock.calls.filter((call) => String(call[0]).includes('timelineLabel'))).toEqual([]);
   });
 
   it('the ready-made views take their options from above too', async () => {

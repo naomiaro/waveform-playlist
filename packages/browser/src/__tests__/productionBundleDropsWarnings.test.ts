@@ -38,6 +38,7 @@ const WARNINGS = [
   'progressBarWidth> must be a finite number of pixels above 0',
   'untitledTrack> must be a string: ',
   'emptyTracksHeight> must be whole pixels from 0 to',
+  'timelineLabel> must be a string: ',
   // waveformParts
   '<WaveformTimescale> is drawn among the tracks',
   '<WaveformTimescale height> must be whole pixels from 1 to ',

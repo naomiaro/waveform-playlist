@@ -3918,6 +3918,12 @@ interface WaveformViewOptionsProps {
   /** Height in pixels of the tracks area while there is no track, with or without
    *  `<WaveformGrid />`. 0 draws no area. Default: 200 (core's DEFAULT_EMPTY_TRACKS_HEIGHT) */
   emptyTracksHeight?: number;
+  /** The spoken name of the view's scroll area, a role="region" (a landmark) that is a Tab
+   *  stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex).
+   *  Default: 'Timeline' (core's DEFAULT_TIMELINE_LABEL); an empty or blank text keeps it,
+   *  one that is not a string keeps it with a development warning. Give each view on a page
+   *  its own name. ui-components' WaveformFrame takes the same `timelineLabel` prop. */
+  timelineLabel?: string;
   children?: ReactNode;
 }
 ```
@@ -4677,6 +4683,22 @@ const DEFAULT_RECORDING_CLIP_NAME = 'Recording';
 const DEFAULT_RECORDING_PREVIEW_NAME = 'Recording…';
 function recordedClipName(clipName: unknown): string;
 function recordingPreviewName(clipName: unknown): string;
+
+// The timeline's scroll area in both editors (timelineArea.ts, #1122): ui-components'
+// WaveformFrame and <daw-editor>'s .scroll-area are a role="region" named by the page.
+/** The name when the page gives none. */
+const DEFAULT_TIMELINE_LABEL = 'Timeline';
+/** The page's text, trimmed; else 'Timeline'. Empty, blank or not a string is no text. */
+function timelineLabel(given: unknown): string;
+interface ScrollAreaBox {
+  readonly scrollWidth: number;
+  readonly clientWidth: number;
+  readonly scrollHeight: number;
+  readonly clientHeight: number;
+}
+/** 0 (a Tab stop) while the content is wider or taller than the area; else -1 (still
+ *  focusable, so an area that stops overflowing while focused keeps focus). */
+function timelineTabIndex(area: ScrollAreaBox): 0 | -1;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
 // Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,

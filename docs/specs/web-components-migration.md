@@ -351,6 +351,7 @@ gain-scaled-waveforms Boolean  false    Draw each clip's waveform scaled by its 
 clip-headers         Boolean   false    Show clip name headers
 clip-header-height   Number    20       Height of the clip headers in px
 interactive-clips    Boolean   false    Enable clip move / trim by pointer (a split is splitAtPlayhead(), not gated by this)
+timeline-label       String    Timeline The spoken name of the scroll area, a role="region" that is a Tab stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex; #1122)
 track-reordering     Boolean   false    Enable the grips and move buttons (the strip's, and every <daw-track-grip> / <daw-move-track-button> linked to this editor)
 file-drop            Boolean   false    Accept dropped audio files (MIDI: #492)
 time-format          String    hh:mm:ss.sss  The starting time display format ('hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'); editor.timeFormat is live and never writes it

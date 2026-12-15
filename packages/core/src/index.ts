@@ -64,3 +64,4 @@ export * from './positiveFinite';
 export * from './viewDefaults';
 export * from './shownValue';
 export * from './trackControlText';
+export * from './timelineArea';

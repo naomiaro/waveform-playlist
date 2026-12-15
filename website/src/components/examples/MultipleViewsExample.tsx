@@ -169,6 +169,7 @@ function HandBuiltView() {
         timescaleGapHeight={TIMESCALE_HEIGHT + 1}
         timescale={<SmartScale durationMs={durationSeconds * 1000} />}
         onTracksMouseDown={handleMouseDown}
+        timelineLabel="View 2 timeline"
       >
         {tracks.map((track) => (
           <HandBuiltRow
@@ -294,7 +295,7 @@ export function MultipleViewsExample() {
               {showView1 && (
                 <section data-view="composed">
                   <ViewLabel>View 1: composed from browser parts</ViewLabel>
-                  <WaveformViewOptions waveHeight={100}>
+                  <WaveformViewOptions waveHeight={100} timelineLabel="View 1 timeline">
                     <WaveformRoot>
                       <WaveformTimescale />
                       <WaveformTracks />
