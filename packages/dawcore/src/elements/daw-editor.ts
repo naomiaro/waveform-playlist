@@ -2642,7 +2642,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             undoable: asEdit ? undefined : false,
           });
           this._forgetClip(trackId, clipId);
-        } else this._dropUnheldClip(trackId, clipId);
+          if (!asEdit) this._releaseElementClipId(clipId);
+        } else {
+          this._dropUnheldClip(trackId, clipId);
+          this._releaseElementClipId(clipId);
+        }
       }
     }
     // The children already here, once those the page removed are gone (#981).
@@ -3210,6 +3214,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const trackEl = clipEl.closest('daw-track') as DawTrackElement | null;
     if (!trackEl) return;
     const trackId = trackEl.trackId;
+    // Declared by an element, whichever way it goes in below (a detached
+    // track takes it without reading it): a reconnect may remove it (#990).
+    this._elementClipIds.add(clipEl.clipId);
     // Moved here from another track of this editor (#848, choice a): the
     // clip moves with it, one undo step.
     if (this._rehomeClip(trackId, clipEl)) return;
@@ -3380,6 +3387,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _onClipRemovedFromDom(clipEl: DawClipElement, asEdit = false) {
     const clipId = clipEl.clipId;
+    this._removeClipOfElement(clipId, asEdit);
+    // The page's removal is for good: no undo brings the clip back, and an
+    // element put back is read again (#990).
+    if (!asEdit) this._releaseElementClipId(clipId);
+  }
+  /**
+   * Stop counting `clipId` as one a `<daw-clip>` declared, once the editor
+   * holds nothing for it in any track (#990).
+   */
+  private _releaseElementClipId(clipId: string): void {
+    for (const extras of this._extras.values()) if (extras.peaksSrc.has(clipId)) return;
+    this._elementClipIds.delete(clipId);
+  }
+  /** The clip of a `<daw-clip>` that left the page goes (see `_onClipRemovedFromDom`). */
+  private _removeClipOfElement(clipId: string, asEdit: boolean): void {
     // A <daw-clip> declares the own arrangement (P7), also while a handed-in
     // one is played, which may share its ids (#966).
     for (const t of this._ownArrangement.getTracks()) {
