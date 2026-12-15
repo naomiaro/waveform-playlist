@@ -638,7 +638,7 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
     timeline.appendChild(clipHeader);
     const probe = probeListeners(timeline);
     timeline.addEventListener('pointerdown', handler.onPointerDown as EventListener);
-    return { handler, timeline, clipHeader, probe };
+    return { handler, timeline, clipHeader, probe, clipHandler, host };
   }
 
   function seekSetup() {
@@ -690,5 +690,53 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
     second.clipHeader.dispatchEvent(pointerEvent('pointerdown', { clientX: 150 }));
     second.handler.cancelClipDrag();
     expect(second.probe.live()).toBe(1);
+  });
+
+  it('a clip drag whose revert throws on pointercancel still removes its listeners (#1228)', () => {
+    const { handler, timeline, clipHeader, probe, clipHandler } = clipSetup();
+    clipHandler.onPointerCancel.mockImplementation(() => {
+      throw new Error('revert failed');
+    });
+    clipHeader.dispatchEvent(pointerEvent('pointerdown', { clientX: 150, pointerId: 7 }));
+
+    expect(() =>
+      timeline.dispatchEvent(pointerEvent('pointercancel', { clientX: 150, pointerId: 7 }))
+    ).toThrow('revert failed');
+
+    expect(timeline.releasePointerCapture).toHaveBeenCalledWith(7);
+    expect(handler.cancelClipDrag()).toBe(false);
+    expect(probe.live()).toBe(1);
+  });
+
+  it('a clip drag whose revert throws on cancelClipDrag still removes its listeners (#1228)', () => {
+    const { handler, timeline, clipHeader, probe, clipHandler } = clipSetup();
+    clipHandler.onPointerCancel.mockImplementation(() => {
+      throw new Error('revert failed');
+    });
+    clipHeader.dispatchEvent(pointerEvent('pointerdown', { clientX: 150, pointerId: 7 }));
+
+    expect(() => handler.cancelClipDrag()).toThrow('revert failed');
+
+    expect(timeline.releasePointerCapture).toHaveBeenCalledWith(7);
+    expect(handler.cancelClipDrag()).toBe(false);
+    expect(probe.live()).toBe(1);
+  });
+
+  it('a click on the timeline after a drop that threw still seeks (#1228)', () => {
+    const { handler, timeline, clipHeader, clipHandler, host } = clipSetup();
+    clipHandler.onPointerUp.mockImplementationOnce(() => {
+      throw new Error('adapter failed');
+    });
+    clipHeader.dispatchEvent(pointerEvent('pointerdown', { clientX: 150, pointerId: 7 }));
+    expect(() =>
+      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 170, pointerId: 7 }))
+    ).toThrow('adapter failed');
+
+    // A plain click on the timeline, away from any clip.
+    handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200, pointerId: 8 }));
+    timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200, pointerId: 8 }));
+
+    expect(host.events.filter((e) => e.type === 'daw-seek')).toHaveLength(1);
+    expect(clipHandler.onPointerUp).toHaveBeenCalledTimes(1);
   });
 });
