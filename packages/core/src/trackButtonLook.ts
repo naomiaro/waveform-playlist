@@ -1,10 +1,11 @@
 /**
  * How both editors draw the unavailable and focused states of their track
  * and transport controls. The track buttons that can be unavailable are, in
- * React, Mute, Solo and the reorder rail's buttons (its remove button,
- * `CloseButton`, has no unavailable state); in dawcore, `<daw-mute-button>`,
- * `<daw-solo-button>`, `<daw-remove-track-button>`,
- * `<daw-move-track-button>` and `<daw-track-grip>`.
+ * React, Mute (while a take records onto its track) and the reorder rail's
+ * move buttons (Solo and the remove button, `CloseButton`, have no
+ * unavailable state); in dawcore, `<daw-mute-button>`, `<daw-solo-button>`,
+ * `<daw-remove-track-button>`, `<daw-move-track-button>` and
+ * `<daw-track-grip>`.
  */
 
 /**
