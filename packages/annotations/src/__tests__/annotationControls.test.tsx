@@ -309,7 +309,14 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
         .join('\n')
         .match(/[^{}]*\[aria-disabled=['"]true['"]\][^{}]*\{[^{}]*\}/g);
       expect(unavailableRules?.length).toBeGreaterThan(0);
-      for (const rule of unavailableRules ?? []) expect(rule).not.toMatch(/opacity/);
+      // An app's content in it (an icon) is dimmed by its own opacity, at the
+      // same share, in a rule with no specificity (maintainer, 2026-12-14).
+      const ownRules = (unavailableRules ?? []).filter((rule) => !/>\s*\*\s*\{/.test(rule));
+      expect(ownRules.length).toBeGreaterThan(0);
+      for (const rule of ownRules) expect(rule).not.toMatch(/opacity/);
+      const childRule = (unavailableRules ?? []).find((rule) => />\s*\*\s*\{/.test(rule));
+      expect(childRule?.trim()).toMatch(/^:where\(/);
+      expect(childRule).toMatch(/opacity:\s*0\.6\b/);
     });
 
     it('the download button: `title` replaces the tooltip, with and without annotations', async () => {

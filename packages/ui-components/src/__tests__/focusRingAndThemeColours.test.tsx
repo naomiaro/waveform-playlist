@@ -117,6 +117,35 @@ describe('focus rings and theme colours', () => {
     );
   });
 
+  // What an app passes into an unavailable button (an icon, an image) is
+  // dimmed at the button's share by an opacity of its own, as dawcore dims
+  // slotted content (maintainer, 2026-12-14): the button's ring stays full.
+  // It takes the button's full colour, so a child in currentColor is not
+  // dimmed twice, and the selector has no specificity (`:where`), so an
+  // app's own rule for the child wins.
+  it("an app's content in an unavailable button is dimmed by its own opacity", () => {
+    renderControls();
+    const childRules = Array.from(css().matchAll(/([^{}]*aria-disabled[^{}]*)\{([^{}]*)\}/g))
+      .filter(([, selector]) => />\s*\*\s*$/.test(selector.trim()))
+      .map(([, selector, body]) => ({ selector: selector.trim(), body }));
+    const at = (opacity: string) =>
+      childRules.filter(({ body }) => new RegExp(`opacity:\\s*${opacity}\\b`).test(body));
+    // Button's three variants at 50 %, in the variant's full text colour.
+    expect(at('0.5').map(({ body }) => body.match(/color:\s*([^;]+)/)?.[1].trim())).toEqual(
+      expect.arrayContaining(['#fff', rgbTheme.textColor])
+    );
+    expect(at('0.5').length).toBeGreaterThanOrEqual(3);
+    // BaseButton and BaseControlButton at 60 %.
+    expect(at('0.6').length).toBeGreaterThanOrEqual(2);
+    expect(at('0.6').map(({ body }) => body.match(/color:\s*([^;]+)/)?.[1].trim())).toEqual(
+      expect.arrayContaining([rgbTheme.buttonText])
+    );
+    for (const { selector, body } of [...at('0.5'), ...at('0.6')]) {
+      expect(selector).toMatch(/^:where\(/);
+      expect(body).toMatch(/(^|;)\s*color:/);
+    }
+  });
+
   it('a control faded at rest shows at full strength while it has keyboard focus', () => {
     renderControls();
     const focusRules = Array.from(css().matchAll(/([^{}]*:focus-visible[^{}]*)\{([^{}]*)\}/g))

@@ -6,8 +6,23 @@ import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
  * and border. Not `opacity`, which would fade the focus ring with them: an
  * `aria-disabled` button keeps focus, and its ring stays at full strength.
  */
-const dimmed = (colour: string, share = 50) =>
+const DIM_SHARE = 50;
+const dimmed = (colour: string, share = DIM_SHARE) =>
   `color-mix(in srgb, ${colour} ${share}%, transparent)`;
+
+/**
+ * The content an app passes into an unavailable button (an icon, an image)
+ * is dimmed at the same share by an opacity of its own, which leaves the
+ * button's ring alone. It takes the button's full text colour, so a child in
+ * currentColor is not dimmed twice, and `:where` gives the rule no
+ * specificity, so an app's own rule for the child wins.
+ */
+const dimmedChildren = (colour: string, share: number) => `
+  :where(&:disabled, &[aria-disabled='true']) > * {
+    color: ${colour};
+    opacity: ${share / 100};
+  }
+`;
 
 /**
  * TrackControls Button - Small button for track controls (Mute, Solo, etc.)
@@ -52,6 +67,7 @@ export const Button = styled.button.attrs({
           background-color: ${dimmed('#dc3545')};
           border-color: ${dimmed('#dc3545')};
         }
+        ${dimmedChildren('#fff', DIM_SHARE)}
 
         &:hover:not([aria-disabled='true']) {
           background-color: #c82333;
@@ -71,6 +87,7 @@ export const Button = styled.button.attrs({
           background-color: ${dimmed('#128293')};
           border-color: ${dimmed('#128293')};
         }
+        ${dimmedChildren('#fff', DIM_SHARE)}
 
         &:hover:not([aria-disabled='true']) {
           background-color: #0f6f7f;
@@ -89,6 +106,7 @@ export const Button = styled.button.attrs({
           color: ${dimmed(props.theme.textColor)};
           border-color: ${dimmed(props.theme.borderColor)};
         }
+        ${dimmedChildren(props.theme.textColor, DIM_SHARE)}
 
         /* Inverted: the theme's text and background colours swap, so the
            text keeps the contrast the theme gives its text */
@@ -108,6 +126,10 @@ export const Button = styled.button.attrs({
     &[aria-disabled='true'] {
       color: GrayText;
       border-color: GrayText;
+    }
+
+    :where(&:disabled, &[aria-disabled='true']) > * {
+      color: GrayText;
     }
   }
 `;

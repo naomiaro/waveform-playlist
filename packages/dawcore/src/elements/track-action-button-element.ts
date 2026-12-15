@@ -31,6 +31,14 @@ export const TRACK_ACTION_HOST_STYLES = css`
   :host([hidden]) {
     display: none;
   }
+  /* The page's content slotted into an unavailable button is dimmed by an
+     opacity of its own, which leaves the button's ring and border alone. It
+     takes the button's full colour, so content in currentColor is not dimmed
+     twice. */
+  button[aria-disabled='true'] ::slotted(*) {
+    color: var(--daw-controls-text, #c49a6c);
+    opacity: 0.3;
+  }
   /* Forced colours replace the dimmed colours of an unavailable button:
      GrayText, as a disabled native control is drawn (:host makes it win
      over the button rules that come after these). */
@@ -38,6 +46,9 @@ export const TRACK_ACTION_HOST_STYLES = css`
     :host button[aria-disabled='true'] {
       color: GrayText;
       border-color: GrayText;
+    }
+    :host button[aria-disabled='true'] ::slotted(*) {
+      color: GrayText;
     }
   }
 `;
@@ -80,6 +91,15 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       button:hover:not([aria-disabled='true']),
       button:focus-visible:not([aria-disabled='true']) {
         color: var(--daw-controls-text, #c49a6c);
+      }
+      /* Slotted content fades with the glyph, by its own opacity. */
+      button ::slotted(*) {
+        color: var(--daw-controls-text, #c49a6c);
+        opacity: 0.4;
+      }
+      button:hover:not([aria-disabled='true']) ::slotted(*),
+      button:focus-visible:not([aria-disabled='true']) ::slotted(*) {
+        opacity: 1;
       }
       button[aria-disabled='true'] {
         color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent);

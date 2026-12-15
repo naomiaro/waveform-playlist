@@ -164,6 +164,33 @@ async function ringPixels(page: Page, control: Locator) {
   return count;
 }
 
+/**
+ * Puts an app's icon, an SVG with a fixed fill, into `holder` (a React button,
+ * or a dawcore element's light DOM, where it is slotted), and returns its
+ * opacity while `control` is unavailable. The maintainer's ruling
+ * (2026-12-14): such content is dimmed by an opacity of its own, which leaves
+ * the button's ring at full strength (checked after this by the caller).
+ */
+async function appIconOpacity(holder: Locator, control: Locator, label?: string) {
+  await expect(control).toHaveAttribute('aria-disabled', 'true');
+  return holder.evaluate((el, text) => {
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNs, 'svg');
+    icon.setAttribute('width', '8');
+    icon.setAttribute('height', '8');
+    icon.setAttribute('aria-hidden', 'true');
+    const square = document.createElementNS(svgNs, 'rect');
+    square.setAttribute('width', '8');
+    square.setAttribute('height', '8');
+    square.setAttribute('fill', '#c00');
+    icon.appendChild(square);
+    el.appendChild(icon);
+    // Slotted content replaces the fallback text, which was the name.
+    if (text) el.appendChild(document.createTextNode(text));
+    return getComputedStyle(icon).opacity;
+  }, label);
+}
+
 /** `ringPixels` for a control that must be unavailable (`aria-disabled`) and keep focus. */
 async function unavailableRingPixels(page: Page, control: Locator) {
   await expect(control).toHaveAttribute('aria-disabled', 'true');
@@ -206,8 +233,12 @@ test.describe('Focus ring of the React controls', TAGS, () => {
         for (const [what, control] of controls) {
           await test.step(what, () => ringPixels(page, control));
         }
-        await test.step('Stop, unavailable while stopped', () =>
-          unavailableRingPixels(page, page.getByRole('button', { name: 'Stop', exact: true })));
+        const stop = page.getByRole('button', { name: 'Stop', exact: true });
+        await test.step('Stop, unavailable while stopped', () => unavailableRingPixels(page, stop));
+        await test.step("an app's icon in Stop is dimmed, the ring is not", async () => {
+          expect(await appIconOpacity(stop, stop)).toBe('0.6');
+          await unavailableRingPixels(page, stop);
+        });
         await test.step('move up, unavailable on the first track', () =>
           unavailableRingPixels(page, page.getByRole('button', { name: 'Move track up Loop 1' })));
       });
@@ -294,6 +325,12 @@ test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
         await test.step('mute', () =>
           ringPixels(page, page.getByRole('button', { name: /^Mute/ }).first()));
         await test.step('Stop, unavailable while stopped', () => unavailableRingPixels(page, stop));
+        await test.step('a slotted icon in Stop is dimmed, the ring is not', async () => {
+          expect(await appIconOpacity(page.locator('daw-stop-button').first(), stop, 'Stop')).toBe(
+            '0.4'
+          );
+          await unavailableRingPixels(page, stop);
+        });
         await test.step('move down, unavailable on the last track', () =>
           unavailableRingPixels(page, moveDown));
       });

@@ -10,7 +10,8 @@ import { serializeAeneas } from '../parsers/aeneas';
  * and border. Not `opacity`, which would fade the focus ring with them: an
  * `aria-disabled` button keeps focus, and its ring stays at full strength.
  */
-const dimmed = (colour: string, share = 60) =>
+const DIM_SHARE = 60;
+const dimmed = (colour: string, share = DIM_SHARE) =>
   `color-mix(in srgb, ${colour} ${share}%, transparent)`;
 
 const StyledButton = styled.button`
@@ -38,6 +39,15 @@ const StyledButton = styled.button`
     cursor: not-allowed;
   }
 
+  /* An app's content in an unavailable button (an icon, an image) is dimmed
+     at the same share by an opacity of its own, which leaves the ring alone,
+     in the full text colour so a child in currentColor is not dimmed twice;
+     :where() gives the rule no specificity, so an app's own rule wins. */
+  :where(&:disabled, &[aria-disabled='true']) > * {
+    color: ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    opacity: ${DIM_SHARE / 100};
+  }
+
   /* Forced colours replace the dimmed colours: GrayText, as a disabled
      native control is drawn. */
   @media ${FORCED_COLORS_QUERY} {
@@ -45,6 +55,10 @@ const StyledButton = styled.button`
     &[aria-disabled='true'] {
       color: GrayText;
       border-color: GrayText;
+    }
+
+    :where(&:disabled, &[aria-disabled='true']) > * {
+      color: GrayText;
     }
   }
 `;

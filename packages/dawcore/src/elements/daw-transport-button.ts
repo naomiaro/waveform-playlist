@@ -133,11 +133,22 @@ export class DawTransportButton extends LitElement {
       color: color-mix(in srgb, var(--daw-controls-text, #e0d4c8) 40%, transparent);
       cursor: default;
     }
+    /* The page's content slotted into an unavailable button is dimmed by an
+       opacity of its own, which leaves the button's ring and border alone. It
+       takes the button's full colour, so content in currentColor is not
+       dimmed twice. */
+    button:disabled ::slotted(*),
+    button[aria-disabled='true'] ::slotted(*) {
+      color: var(--daw-controls-text, #e0d4c8);
+      opacity: 0.4;
+    }
     /* Forced colours replace the dimmed colour: GrayText, as a disabled
        native control is drawn. */
     @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
       button:disabled,
-      button[aria-disabled='true'] {
+      button[aria-disabled='true'],
+      button:disabled ::slotted(*),
+      button[aria-disabled='true'] ::slotted(*) {
         color: GrayText;
       }
     }

@@ -760,17 +760,17 @@ grep -rnE "daw-(track|clip|recording)-error|daw-error|load(Files|Midi)\s*\(|\.(a
 
 ### An unavailable control is dimmed through its colours, and the annotation boxes show the browser's focus ring
 
-A button or slider with `aria-disabled="true"` keeps focus, and the `opacity` that dimmed it (0.3 on the track buttons, the remove and move buttons, the grip and the sliders, 0.4 on the transport buttons) faded its focus ring too. The inner button is now at full opacity and dimmed through its colours at the same shares (a slider through its track and thumb); in forced colours its text and border are `GrayText`. The remove button and the grip, which were faded with `opacity` at rest, are faded through their colour. Content slotted into a transport button that does not take `currentColor` (an `<img>`, an SVG with a fixed `fill`) is no longer dimmed with the button.
+A button or slider with `aria-disabled="true"` keeps focus, and the `opacity` that dimmed it (0.3 on the track buttons, the remove and move buttons, the grip and the sliders, 0.4 on the transport buttons) faded its focus ring too. The inner button is now at full opacity and dimmed through its colours at the same shares (a slider through its track and thumb); in forced colours its text and border are `GrayText`. The remove button and the grip, which were faded with `opacity` at rest, are faded through their colour. Content the page slots into one of these buttons (an `<img>`, an SVG) is dimmed by an opacity of its own at the same share, so it looks as before, in the button's full text colour (content in `currentColor` is not dimmed twice); a rule of the page's own for it wins.
 
 A focused annotation box shows the browser's own ring, inside its border, as in the React lane. It was a 2 px outline in `--daw-annotation-text-color` (in forced colours `Highlight`), which no longer colours it.
 
-**Find:** a page that styles slotted content of an unavailable button, or reads these opacities in tests or screenshots, or restyles the annotation ring:
+**Find:** tests or screenshots that read these opacities, or a page that restyles the annotation ring:
 
 ```bash
 grep -rnE "state\(unavailable\)|aria-disabled|annotation-text-color" --exclude-dir=node_modules src
 ```
 
-**Replace with:** dim slotted content with `daw-stop-button:state(unavailable) img { opacity: 0.4; }`, or give it `currentColor`. Read the inner button's `color`, not its `opacity`.
+**Replace with:** read the inner button's `color`, not its `opacity` (slotted content keeps an `opacity`). A ring of the page's own goes in a `:focus-visible` rule through `::part`.
 
 ### From 0.0.39 to 0.0.40
 

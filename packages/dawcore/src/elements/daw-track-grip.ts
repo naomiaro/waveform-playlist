@@ -45,6 +45,15 @@ export class DawTrackGripElement extends TrackActionButtonElement {
       button:focus-visible:not([aria-disabled='true']) {
         color: var(--daw-controls-text, #c49a6c);
       }
+      /* Slotted content fades with the glyph, by its own opacity. */
+      button ::slotted(*) {
+        color: var(--daw-controls-text, #c49a6c);
+        opacity: 0.4;
+      }
+      button:hover:not([aria-disabled='true']) ::slotted(*),
+      button:focus-visible:not([aria-disabled='true']) ::slotted(*) {
+        opacity: 1;
+      }
       button[aria-disabled='true'] {
         color: color-mix(in srgb, var(--daw-controls-text, #c49a6c) 30%, transparent);
         cursor: default;
