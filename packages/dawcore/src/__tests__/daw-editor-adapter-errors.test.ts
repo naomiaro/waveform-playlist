@@ -504,6 +504,21 @@ describe('<daw-editor>: a rename after an earlier adapter failure (#1224)', () =
 
 describe('<daw-editor>: undo() and redo() with an app transaction open (#1224)', () => {
   it.each(['undo', 'redo'] as const)(
+    '%s() with no transaction open aborts nothing and warns nothing',
+    async (which) => {
+      const { editor, trackId } = await setup();
+      editor.updateTrack(trackId, { volume: 0.5 });
+      if (which === 'redo') editor.undo();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      editor[which]();
+
+      expect(warn).not.toHaveBeenCalled();
+      expect(editor._arrangement.getMixer().get(trackId)?.volume).toBe(which === 'undo' ? 1 : 0.5);
+    }
+  );
+
+  it.each(['undo', 'redo'] as const)(
     '%s(): the abort and the step are each reported, and the step runs',
     async (which) => {
       const { editor, fake, trackId } = await setup();

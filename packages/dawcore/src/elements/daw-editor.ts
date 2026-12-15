@@ -4130,14 +4130,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const arriving = moved.movedIds.size
         ? { ...entering, clips: entering.clips.filter((c) => !moved.movedIds.has(c.id)) }
         : entering;
-      try {
-        this._arrangement.addTrack(arriving, { index, undoable });
-      } catch (err) {
-        // Not added: the arrangement refused it. Added: the adapter threw.
-        // (`_isEntered` above returned for an id the arrangement held.)
-        if (!this._arrangement.getTracks().some((t) => t.id === trackId)) throw err;
-        onAdapterError(err);
-      }
+      // A refusal is rethrown (caught below); an add the adapter threw on stands.
+      const failure = callPastAdapter(this._arrangement, () =>
+        this._arrangement.addTrack(arriving, { index, undoable })
+      );
+      if (failure) onAdapterError(failure.error);
       if (moved.from.size > 0) {
         // As in moveClipToTrack: the take-over completes past an adapter's
         // throw, so no clip is left on neither track.
