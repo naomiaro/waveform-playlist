@@ -847,7 +847,6 @@ Replace styled-components theme with CSS custom properties:
 ```css
 daw-editor {
   --daw-wave-color: #c49a6c;
-  --daw-progress-color: #63c75f; /* not implemented: defined in the theme, read by nothing */
   --daw-playhead-color: #d08070;
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-background: #1a1a2e;
@@ -858,6 +857,22 @@ daw-editor {
   --daw-ruler-minor-label-color: rgba(196, 154, 108, 0.75); /* default: --daw-ruler-color at 75% */
   --daw-controls-background: #1a1a2e;
   --daw-controls-text: #e0d4c8;
+  /* Track controls (#493); defaults in styles/theme.ts THEME_DEFAULTS */
+  --daw-controls-text-muted: color-mix(
+    in srgb,
+    #e0d4c8 70%,
+    #1a1a2e
+  ); /* default: 70 % of the text over the background */
+  --daw-controls-button-background: rgba(255, 255, 255, 0.06);
+  --daw-controls-button-hover-background: rgba(255, 255, 255, 0.12);
+  --daw-controls-button-border: rgba(255, 255, 255, 0.1);
+  --daw-controls-mute-color: #d08070; /* pressed Mute: solid fill and border */
+  --daw-controls-solo-color: #63c75f; /* pressed Solo */
+  --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
+  --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+  --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
+  --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
   --daw-controls-width: 180px; /* Track-controls column width */
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
@@ -881,7 +896,7 @@ daw-annotation-list {
 }
 ```
 
-The grid's and the piano roll's properties are under [Timeline Grid](#timeline-grid) and [Piano-Roll Theming](#piano-roll-theming). Where to set them: the twelve properties `<daw-editor>` gives a value in its own `:host` rule (`--daw-wave-color`, `--daw-progress-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`) are set on `<daw-editor>` itself, not on an ancestor: the `:host` value wins over an inherited one. The others in the block (`--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-controls-width`, `--daw-min-height`, `--daw-placeholder-clip-opacity`, `--daw-clip-failed-color`, `--daw-spectrogram-background`, the `--daw-annotation-*` properties) are read with a fallback and may be set on the editor or any ancestor. `<daw-transport>` has no shadow root and sets none: its buttons read `--daw-controls-background` / `--daw-controls-text` from whatever they inherit. `<daw-annotation-list>` also reads `--daw-annotation-text-color`, `--daw-annotation-box-border`, `--daw-annotation-playing-background` and `--daw-annotation-active-background`; a list outside the editor does not inherit the editor's values.
+The grid's and the piano roll's properties are under [Timeline Grid](#timeline-grid) and [Piano-Roll Theming](#piano-roll-theming). Where to set them: the eleven properties `<daw-editor>` gives a value in its own `:host` rule (`--daw-wave-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`) are set on `<daw-editor>` itself, not on an ancestor: the `:host` value wins over an inherited one. The others in the block (`--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, the track controls' properties and `--daw-track-border`, `--daw-controls-width`, `--daw-min-height`, `--daw-placeholder-clip-opacity`, `--daw-clip-failed-color`, `--daw-spectrogram-background`, the `--daw-annotation-*` properties) are read with a fallback and may be set on the editor or any ancestor. Every fallback of a theme colour is the editor's own default, from one table (`THEME_DEFAULTS`), so an element outside an editor looks as it does inside one. `<daw-transport>` has no shadow root and sets none: its buttons read `--daw-controls-background` / `--daw-controls-text` from whatever they inherit. `<daw-annotation-list>` also reads `--daw-annotation-text-color`, `--daw-annotation-box-border`, `--daw-annotation-playing-background` and `--daw-annotation-active-background`; a list outside the editor does not inherit the editor's values.
 
 **Forced colours** (`forced-colors: active`): the canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>`) draw in `FORCED_SYSTEM_COLORS` from `@waveform-playlist/core` and redraw when forced colours turn on or off (`ForcedColorsController`); `<daw-playhead>`, `<daw-selection>` and `<daw-grid>`'s line elements take `forced-color-adjust: none` and a system colour from the same object (`Highlight`; the selection a see-through fill with solid edges; the grid's lines `GrayText`, the minor ones dashed). The properties of those parts (`--daw-wave-color`, `--daw-piano-roll-note-color`, `--daw-piano-roll-selected-note-color`, `--daw-ruler-color`, `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight`, `--daw-playhead-color`, `--daw-selection-color`) are not read there; the ruler's labels are elements, whose colours the browser forces. React's editor uses the same colours.
 
@@ -2460,7 +2475,7 @@ Create `@dawcore/components` package with core elements:
 - [x] `<daw-track-name>` / `<daw-remove-track-button>` / `<daw-move-track-button>` / `<daw-track-grip>` anywhere on the page, linked by id; the strip's request events removed (#484 PR 1)
 - [x] `<daw-volume-slider>` / `<daw-pan-slider>` / `<daw-mute-button>` / `<daw-solo-button>` anywhere on the page, linked by id, every word translatable (#485, #910)
 - [x] `slot="controls"` on `<daw-track>`; nested controls link to it (#484)
-- [ ] theming vars → #493
+- [x] theming vars: the track controls' colours are custom properties, the slider word and readout 4.5:1 (#493)
 - [ ] `<daw-vu-meter>` → #472
 - [ ] `<daw-rewind-button>` / `<daw-fast-forward-button>` → #460
 - [ ] `<daw-loop-button>` + editor loop API → #461

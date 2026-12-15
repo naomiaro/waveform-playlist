@@ -342,7 +342,7 @@ export const KNOWN: readonly KnownViolation[] = [
     ],
   },
 
-  // dawcore: track controls (#1111, #493) and scroll areas (#1122)
+  // dawcore: track controls (#1111) and scroll areas (#1122)
   {
     rule: 'target-size',
     issue: 1111,
@@ -369,13 +369,6 @@ export const KNOWN: readonly KnownViolation[] = [
     what: 'Mute and Move track buttons, 18 px high',
     selectors: ['button[part="control"]'],
     pages: ['controls-slot.html', 'multiclip.html'],
-  },
-  {
-    rule: 'color-contrast',
-    issue: 493,
-    what: "slider label and value parts: the pages' own #c49a6c, drawn at the slider's built-in opacity 0.6 (3.23 to 3.35:1)",
-    selectors: ['[part="label"]', '[part="value"]'],
-    pages: ['controls-slot.html', 'mixer.html'],
   },
   {
     rule: 'scrollable-region-focusable',

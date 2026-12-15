@@ -2,6 +2,7 @@ import { css } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { TrackButtonElement } from './track-button-element';
 import type { TrackControlState } from '../interactions/track-control-host';
+import { themeVar } from '../styles/theme';
 
 /**
  * A track's mute button, usable anywhere on the page: `for` names a
@@ -16,9 +17,7 @@ export class DawMuteButtonElement extends TrackButtonElement {
     TrackButtonElement.styles,
     css`
       :host {
-        --_pressed-background: rgba(208, 128, 112, 0.25);
-        --_pressed-border: rgba(208, 128, 112, 0.5);
-        --_pressed-color: #d08070;
+        --_pressed-color: ${themeVar('--daw-controls-mute-color')};
       }
     `,
   ];

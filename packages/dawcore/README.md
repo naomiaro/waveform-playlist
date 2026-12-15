@@ -460,7 +460,7 @@ The annotation keys (arrows, Home, End, Enter, Escape, `[ ] { }`) act only while
 
 ## CSS Theming
 
-Style with CSS custom properties on `<daw-editor>` or any ancestor:
+Style with CSS custom properties. Eleven of them (`--daw-wave-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`) are declared by `<daw-editor>` itself, so inside an editor a value set on an ancestor does not reach them: set those on `<daw-editor>`. The others are only read with their default as a fallback and may be set on the editor or on any ancestor; they also reach the track-control elements you place on the page (`<daw-mute-button>`, `<daw-volume-slider>`, …), which take the same defaults outside an editor:
 
 ```css
 daw-editor {
@@ -480,6 +480,19 @@ daw-editor {
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-controls-background: #1a1a2e;
   --daw-controls-text: #e0d4c8;
+  /* a slider's word and readout, the remove and grip glyphs at rest:
+     default 70 % of --daw-controls-text over --daw-controls-background */
+  --daw-controls-text-muted: color-mix(in srgb, #e0d4c8 70%, #1a1a2e);
+  --daw-controls-button-background: rgba(255, 255, 255, 0.06); /* Mute, Solo, move */
+  --daw-controls-button-hover-background: rgba(255, 255, 255, 0.12);
+  --daw-controls-button-border: rgba(255, 255, 255, 0.1);
+  --daw-controls-mute-color: #d08070; /* a pressed Mute's fill and border */
+  --daw-controls-solo-color: #63c75f; /* a pressed Solo's fill and border */
+  --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
+  --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+  --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
+  --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
   --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
@@ -492,7 +505,7 @@ daw-editor {
 }
 ```
 
-In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges. `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
+In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText` (an unpressed one keeps the browser's button colours). `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
 
 ## Elements
 
@@ -726,6 +739,34 @@ grep -rnE "daw-track-error|daw-error|load(Files|Midi)\s*\(" src
 ```
 
 **Replace with:** listen for `daw-error` with `operation: 'adapter'`. `daw-track-error` is sent for a track whose audio failed, as before.
+
+### The track controls' colours are custom properties, with new defaults for the pressed buttons and the quieter text
+
+The track-control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, `<daw-move-track-button>`, `<daw-remove-track-button>`, `<daw-track-grip>`, and the strip `<daw-track-controls>` that holds them) drew fixed colours. Each is now a custom property ([CSS Theming](#css-theming)), and four things look different:
+
+- **A slider's word and readout** were the inherited text colour at 60 % opacity, so on a page whose own text colour reached them (a slider in a page's panel, or in a custom row of `slot="controls"`) they fell under 4.5:1 (3.2 to 3.4:1 on the examples). They are now `--daw-controls-text-muted`, a solid colour (default 70 % of `--daw-controls-text` over `--daw-controls-background`, 6.4:1 on the strip), and no longer take the page's text colour.
+- **The remove and grip glyphs at rest** were `--daw-controls-text` at 40 % opacity (under 3:1); they are `--daw-controls-text-muted`, and `--daw-controls-text` under the pointer. The remove glyph under the pointer is `--daw-controls-remove-color`.
+- **A pressed Mute or Solo** was a 25 % tint with the word in the mute or solo colour (3.9:1 for Mute's word, the tint 1.5:1 against the strip). It is now a solid fill of `--daw-controls-mute-color` / `--daw-controls-solo-color` with the word in `--daw-controls-pressed-text`, and it keeps the fill under the pointer. In forced colours a pressed button is a `Highlight` fill with `HighlightText`; before, it looked like an unpressed one.
+- **Controls outside an editor** fell back to `#c49a6c` for their text and thumb and to `#0f0f1a` for the strip's background, where the editor's own defaults are `#e0d4c8` and `#1a1a2e`. Every element now falls back to the editor's defaults.
+
+`--daw-progress-color`, which the editor declared and nothing read, is gone.
+
+**Find:** a page that restyled these parts with `::part` (which keeps working), or relied on a slider's word taking the page's text colour:
+
+```bash
+grep -rnE "daw-(mute|solo)-button|daw-(volume|pan)-slider|daw-(move|remove)-track-button|daw-track-grip|daw-track-controls|track-controls-(control|label|value)|--daw-progress-color" src
+```
+
+**Replace with:** the custom properties, for example a light page's palette set once on an ancestor of the controls:
+
+```css
+.mixer {
+  --daw-controls-text: #222;
+  --daw-controls-background: #fff;
+  --daw-controls-button-border: #888;
+  --daw-controls-slider-track: #888;
+}
+```
 
 ### From 0.0.39 to 0.0.40
 

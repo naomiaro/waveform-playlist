@@ -2,6 +2,7 @@ import { css } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { TrackActionButtonElement } from './track-action-button-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
+import { themeVar } from '../styles/theme';
 
 /**
  * A track's remove button, usable anywhere on the page: `for` names a
@@ -16,8 +17,8 @@ export class DawRemoveTrackButtonElement extends TrackActionButtonElement {
   static styles = [
     TrackActionButtonElement.styles,
     css`
-      button:hover {
-        color: #d08070;
+      button:hover:not([aria-disabled='true']) {
+        color: ${themeVar('--daw-controls-remove-color')};
       }
     `,
   ];

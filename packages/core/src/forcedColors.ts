@@ -44,6 +44,11 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   `CanvasText` against `GrayText` is under 3:1).
  * - `focusRing`: the outline of a focused element the library draws its own
  *   ring on (the annotation lane's boxes and list rows, #723).
+ * - `pressedFill`, `pressedText`: a pressed toggle button (the track
+ *   controls' Mute and Solo, `aria-pressed="true"`), whose fill the browser
+ *   would force to the button colour of an unpressed one. The button opts
+ *   out (`forced-color-adjust: none`): its fill and border take
+ *   `pressedFill`, its word `pressedText` (#493).
  */
 export const FORCED_SYSTEM_COLORS = Object.freeze({
   waveform: 'CanvasText',
@@ -57,4 +62,6 @@ export const FORCED_SYSTEM_COLORS = Object.freeze({
   sliderTrack: 'GrayText',
   sliderThumb: 'CanvasText',
   focusRing: 'Highlight',
+  pressedFill: 'Highlight',
+  pressedText: 'HighlightText',
 } as const);
