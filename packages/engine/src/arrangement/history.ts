@@ -101,16 +101,6 @@ export function withoutTrack(tracks: Tracks, trackId: string): Tracks {
     : tracks;
 }
 
-/** The same tracks, as the same objects, in the same order. */
-export function sameTracks(a: Tracks, b: Tracks): boolean {
-  return a === b || (a.length === b.length && a.every((track, i) => track === b[i]));
-}
-
-/** The same tracks (as objects) and the same mix (by value). */
-export function sameState(a: SavedState, b: SavedState): boolean {
-  return a === b || (sameTracks(a.tracks, b.tracks) && sameMixerValues(a.mixer, b.mixer));
-}
-
 /**
  * A function that takes a track out of a state: out of its tracks, and its
  * entry out of its mix. A state that never held the track is the same
@@ -362,9 +352,9 @@ export function stateWithoutClip(
  * object (#962, round 7; #1242): two walks over different states (the history
  * and a gesture's saved history) can make equal tracks of different objects,
  * and so can an edit that is undone by hand (a clip moved out and back).
- * `dropRepeats` compares by content, but the checks that a gesture's step is
- * on top (`sameState`) compare by identity. Content is not changed; a state
- * with nothing to replace is the same object.
+ * `dropRepeats` and the gesture's checks compare by content, so this only
+ * lets the states share objects. Content is not changed; a state with nothing
+ * to replace is the same object.
  */
 export function withCurrentTracks(history: History, current: SavedState): History {
   const byId = new Map(current.tracks.map((t) => [t.id, t] as const));
@@ -514,8 +504,9 @@ export function stateWithDecidedPanLaws(): (state: SavedState) => SavedState {
  * The caller takes an older track of that id out first (D4). States that
  * shared a tracks array, or a Map, go on sharing one; `current` gives the
  * arrays and the Map the current state had before and has after the add, so
- * that a saved state that shared them shares the new ones (the history
- * compares by identity, review of #995).
+ * that a saved state that shared them shares the new ones (the history's
+ * walks map each object once, and a walk tells a changed state by its object, review
+ * of #995).
  */
 export function stateWithTrack(
   track: SavedTrack,
@@ -565,7 +556,8 @@ export function stateWithTrack(
  * states that shared a track (or a tracks array) go on sharing one;
  * `current` is the current track and tracks array before and after the add,
  * so that a saved state that held the same objects gets the current ones (the
- * history compares by identity, review of #995). The caller takes an older
+ * history's walks map each object once, and a walk tells a changed state by its
+ * object, review of #995). The caller takes an older
  * clip of that id out first (D4).
  */
 export function stateWithClip(

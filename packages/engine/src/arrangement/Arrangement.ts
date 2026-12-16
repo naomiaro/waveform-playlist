@@ -71,7 +71,6 @@ import {
   purgeTrack,
   pushStep,
   redoStep,
-  sameState,
   sameStateByContent,
   stateWithDecidedPanLaws,
   stateWithClip,
@@ -1063,7 +1062,7 @@ export class ArrangementImpl implements Arrangement {
     const gesture = this._gesture;
     if (!gesture) return;
     const { undo } = this._history;
-    if (!sameState(undo[undo.length - 1], this._currentState())) return;
+    if (!sameStateByContent(undo[undo.length - 1], this._currentState(), NO_LAW_FREE)) return;
     // A removal on arrival (#859) can leave a saved track equal to the
     // current one in another object: compare by content first.
     const current = this._currentState();

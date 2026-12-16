@@ -852,6 +852,21 @@ describe('commitTransaction when edits cancel out (#1242)', () => {
     expect(noOpSteps(arrangement)).toEqual([]);
   });
 
+  it('a gesture that returns to its start leaves no step that changes nothing behind a track brought back as a new equal object', () => {
+    const { arrangement } = setup();
+    arrangement.setTrackPan('A', 1); // a step
+    arrangement.beginTransaction();
+    arrangement.moveClip('a2', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a2', -1000 / SAMPLE_RATE); // A: a new object, equal fields
+    arrangement.commitTransaction(); // no step
+    arrangement.setTrackVolume('B', 0.5, { gesture: 'g' }); // the gesture's step
+    // Written into both steps, which become equal: the older one is kept.
+    arrangement.setTrackPan('A', 0.5, { undoable: false });
+    arrangement.setTrackVolume('B', 0.7, { gesture: 'g' });
+    arrangement.setTrackVolume('B', 1, { gesture: 'g' }); // back where the gesture began
+    expect(noOpSteps(arrangement)).toEqual([]);
+  });
+
   it('still pushes an undo step when one track cancels out and another track changed', () => {
     const { arrangement, changes, startOf } = setup();
     const originalB = startOf('B', 'b1');
