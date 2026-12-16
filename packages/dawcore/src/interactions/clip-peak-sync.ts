@@ -15,12 +15,81 @@ export interface ClipPeakSyncHost {
   _clipPeaksReady?(clipId: string, audioBuffer: AudioBuffer): void;
 }
 
+/** A generation of a clip's peaks that has not settled: its buffer and the part of it. */
+interface PeaksJob {
+  readonly buffer: AudioBuffer;
+  readonly offsetSamples: number;
+  readonly durationSamples: number;
+}
+
+/** The generations in progress, by host and clip id. */
+const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
+
+/**
+ * The peaks of a generation, at the current scale. When the zoom (or mono)
+ * changed while they were being made, the re-extraction the change made could
+ * not reach a buffer whose data was not made yet, so they are cut again from
+ * that data, now cached. Undefined when there is nothing to cut them from: the
+ * real pipeline caches the data before the generation resolves, so only a
+ * pipeline that keeps no data gives it, and the caller treats it as a failure.
+ */
+function atCurrentScale(
+  host: ClipPeakSyncHost,
+  clipId: string,
+  job: PeaksJob,
+  generated: { peaks: PeakData; samplesPerPixel: number; mono: boolean }
+): PeakData | undefined {
+  if (host.renderSamplesPerPixel === generated.samplesPerPixel && host.mono === generated.mono) {
+    return generated.peaks;
+  }
+  return host._peakPipeline
+    .reextractPeaks(
+      new Map([[clipId, job.buffer]]),
+      host.renderSamplesPerPixel,
+      host.mono,
+      new Map([[clipId, job]])
+    )
+    .get(clipId);
+}
+
+/** Forgets a clip's part, so the next sync makes its peaks again. */
+function forgetPart(host: ClipPeakSyncHost, clipId: string): void {
+  const offsets = new Map(host._clipOffsets);
+  offsets.delete(clipId);
+  host._clipOffsets = offsets;
+}
+
+/** Whether two parts of a buffer are the same, in the buffer's samples. */
+function samePart(
+  a: { offsetSamples: number; durationSamples: number } | undefined,
+  b: { offsetSamples: number; durationSamples: number }
+): boolean {
+  return (
+    a !== undefined &&
+    a.offsetSamples === b.offsetSamples &&
+    a.durationSamples === b.durationSamples
+  );
+}
+
+function runningOf(host: ClipPeakSyncHost): Map<string, PeaksJob> {
+  let jobs = running.get(host);
+  if (!jobs) {
+    jobs = new Map();
+    running.set(host, jobs);
+  }
+  return jobs;
+}
+
 /**
  * Regenerate peaks for clips that are new or whose offset/duration changed.
  * Handles split (the left half keeps its id with a shorter duration, the
- * right half is a new id; #848) and trim (same ID, changed bounds).
+ * right half is a new id; #848) and trim (same ID, changed bounds). A clip
+ * whose peaks are being made for the same part of the same buffer is not
+ * sent again: two syncs before the first result (a swap or a connect, then
+ * the engine's attach) make its peaks once.
  *
- * Called from the statechange handler when tracksVersion changes.
+ * Called by `<daw-editor>`'s `_drawTracks`: on each structural change the
+ * arrangement delivers, on a connect and on a swap.
  */
 export function syncPeaksForChangedClips(
   host: ClipPeakSyncHost,
@@ -28,6 +97,7 @@ export function syncPeaksForChangedClips(
 ): void {
   // Collect all current clip IDs for orphan detection
   const currentClipIds = new Set<string>();
+  const jobs = runningOf(host);
 
   for (const track of tracks) {
     for (const clip of track.clips) {
@@ -59,27 +129,70 @@ export function syncPeaksForChangedClips(
         continue;
       }
 
-      // Update cached state
-      host._clipBuffers = new Map(host._clipBuffers).set(clip.id, audioBuffer);
-      host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
+      // The caches name the clip's buffer and part now, also when its peaks
+      // are being made already (the clip came back by an undo after a
+      // cleanup, or an undo returned to the part being made).
+      if (host._clipBuffers.get(clip.id) !== audioBuffer) {
+        host._clipBuffers = new Map(host._clipBuffers).set(clip.id, audioBuffer);
+      }
+      if (!samePart(host._clipOffsets.get(clip.id), inSource)) {
+        host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
+      }
+      const inProgress = jobs.get(clip.id);
+      if (inProgress && inProgress.buffer === audioBuffer && samePart(inProgress, inSource)) {
+        continue;
+      }
 
-      // Generate peaks asynchronously
+      // Generate peaks asynchronously. A result lands, and a failure clears
+      // the part (so the next sync tries again), only while the generation is
+      // the clip's latest and the caches still name its buffer and part. A
+      // generation replaced by a later one is dropped, also one for the same
+      // part (a trim away and back: the later one may be at another zoom),
+      // and so is one for a part replaced since (a trim, updateClip), for
+      // another buffer, or for a clip gone (a removal, a swap).
+      const job: PeaksJob = { buffer: audioBuffer, ...inSource };
+      jobs.set(clip.id, job);
+      const samplesPerPixel = host.renderSamplesPerPixel;
+      const mono = host.mono;
+      const isCurrent = () =>
+        jobs.get(clip.id) === job &&
+        host._clipBuffers.get(clip.id) === job.buffer &&
+        samePart(host._clipOffsets.get(clip.id), job);
       host._peakPipeline
         .generatePeaks(
           audioBuffer,
-          host.renderSamplesPerPixel,
-          host.mono,
+          samplesPerPixel,
+          mono,
           inSource.offsetSamples,
           inSource.durationSamples
         )
-        .then((peakData) => {
-          host._peaksData = new Map(host._peaksData).set(clip.id, peakData);
-          host._clipPeaksReady?.(clip.id, audioBuffer);
-        })
+        .then(
+          (peakData) => {
+            if (!isCurrent()) return;
+            const peaks = atCurrentScale(host, clip.id, job, {
+              peaks: peakData,
+              samplesPerPixel,
+              mono,
+            });
+            if (peaks === undefined) {
+              forgetPart(host, clip.id);
+              throw new Error('no data to cut the peaks again at the current zoom');
+            }
+            host._peaksData = new Map(host._peaksData).set(clip.id, peaks);
+            host._clipPeaksReady?.(clip.id, audioBuffer);
+          },
+          (err: unknown) => {
+            if (isCurrent()) forgetPart(host, clip.id);
+            throw err;
+          }
+        )
         .catch((err) => {
           console.warn(
             '[dawcore] Failed to generate peaks for clip ' + clip.id + ': ' + String(err)
           );
+        })
+        .finally(() => {
+          if (jobs.get(clip.id) === job) jobs.delete(clip.id);
         });
     }
   }

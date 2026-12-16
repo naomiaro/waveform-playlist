@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
 import { createTrack, isLoadingClip } from '@waveform-playlist/core';
-import type { Arrangement } from '@waveform-playlist/engine';
+import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -261,6 +261,97 @@ describe('<daw-editor>: addClip() while the adapter throws (#1224)', () => {
     expect(editor._arrangement.getTracks()[0].clips).toHaveLength(3);
     expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
     expect(editor._arrangement.getTracks()[0].clips.every((c) => !isLoadingClip(c))).toBe(true);
+  });
+
+  // The clip stands with its audio: it is announced as any loaded clip (#1010).
+  it('the clip that stands is announced ready, and the call still rejects', async () => {
+    const { editor, fake, trackId } = await setup();
+    const ready: string[] = [];
+    editor.addEventListener('daw-clip-ready', (e) =>
+      ready.push((e as CustomEvent<{ clipId: string }>).detail.clipId)
+    );
+    const down = adapterDown(fake);
+
+    const added = editor.addClip(trackId, { src: '/a.wav', start: 4, duration: 1 });
+
+    await expect(added).rejects.toBe(down);
+    const clips = editor._arrangement.getTracks()[0].clips;
+    expect(ready).toEqual([clips[clips.length - 1].id]);
+  });
+});
+
+describe('<daw-editor>: addClip() of a clip whose audio is loaded already (#1010)', () => {
+  // The clip is ready during the arrangement call that adds it: an abort a
+  // page's daw-clip-ready listener makes then is an abort after the load.
+  it('an abort from a daw-clip-ready listener of the page changes nothing', async () => {
+    const { editor, trackId } = await setup();
+    const caller = new AbortController();
+    const onReady = () => caller.abort(new Error('page abort'));
+    document.addEventListener('daw-clip-ready', onReady);
+    try {
+      const add = editor.addClip as unknown as (
+        trackId: string,
+        config: Record<string, unknown>,
+        options: { signal: AbortSignal }
+      ) => Promise<string>;
+      const clipId = await add.call(
+        editor,
+        trackId,
+        { src: '/a.wav', start: 4, duration: 1 },
+        { signal: caller.signal }
+      );
+
+      expect(caller.signal.aborted).toBe(true);
+      const ids = editor._arrangement.getTracks()[0].clips.map((c) => c.id);
+      expect(ids).toContain(clipId);
+    } finally {
+      document.removeEventListener('daw-clip-ready', onReady);
+    }
+  });
+});
+
+describe('<daw-editor>: a swap from a daw-clip-ready listener during addClip() (#1010)', () => {
+  // The clip is ready during the arrangement call that adds it: a swap the
+  // page makes then is after the load, and the call resolves.
+  it('the call resolves with the clip id', async () => {
+    const { editor, trackId } = await setup();
+    let swapped = false;
+    const onReady = () => {
+      if (swapped) return;
+      swapped = true;
+      (editor as unknown as { arrangement: Arrangement }).arrangement = createArrangement();
+    };
+    document.addEventListener('daw-clip-ready', onReady);
+    try {
+      const clipId = await editor.addClip(trackId, { src: '/a.wav', start: 4, duration: 1 });
+
+      expect(swapped).toBe(true);
+      expect(typeof clipId).toBe('string');
+    } finally {
+      document.removeEventListener('daw-clip-ready', onReady);
+    }
+  });
+});
+
+describe('<daw-editor>: addTrack() of audio loaded already while the adapter throws (#1010)', () => {
+  // The maintainer's ruling on #1010: the track that stands is announced
+  // ready, then daw-error; the call still rejects with the adapter's error.
+  it('daw-track-ready, then daw-error; the call rejects and the track stays', async () => {
+    const { editor, fake } = await setup();
+    const events: string[] = [];
+    for (const type of ['daw-track-ready', 'daw-error']) {
+      editor.addEventListener(type, () => events.push(type));
+    }
+    const down = adapterDown(fake);
+    const addTrack = (
+      editor as unknown as { addTrack(config: Record<string, unknown>): Promise<string> }
+    ).addTrack.bind(editor);
+
+    const added = addTrack({ name: 'Z', clips: [{ src: '/a.wav', start: 0, duration: 1 }] });
+
+    await expect(added).rejects.toBe(down);
+    expect(editor._arrangement.getTracks()).toHaveLength(2);
+    expect(events).toEqual(['daw-track-ready', 'daw-error']);
   });
 });
 

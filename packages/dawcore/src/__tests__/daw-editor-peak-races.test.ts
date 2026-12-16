@@ -1,0 +1,389 @@
+/**
+ * The peaks of `<daw-editor>`'s clips when their generations are slow
+ * (#1010): a sync while a clip's peaks are being made does not start them
+ * again, and a result lands only while it is still the clip's latest and the
+ * caches name its buffer and part. The pipeline here holds every generation
+ * until the test settles it, and tags each result with what it was made from.
+ */
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
+import { createClipFromSeconds, createTrack, type ArrangementTrack } from '@waveform-playlist/core';
+import { makeAudioBuffer, mountEditor, tick } from './helpers/editor-harness';
+import type { DawEditorElement } from '../elements/daw-editor';
+
+beforeAll(async () => {
+  await import('../elements/daw-editor');
+});
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+interface TaggedPeaks {
+  data: Int16Array[];
+  length: number;
+  bits: 16;
+  tag: string;
+}
+
+const bufferIds = new WeakMap<object, number>();
+let nextBufferId = 1;
+function bufferId(buffer: object): number {
+  let id = bufferIds.get(buffer);
+  if (!id) {
+    id = nextBufferId++;
+    bufferIds.set(buffer, id);
+  }
+  return id;
+}
+const tagOf = (buffer: object, offset: number, duration: number, spp: number, mono: boolean) =>
+  bufferId(buffer) + ':' + offset + ':' + duration + ':' + spp + (mono ? ':mono' : '');
+
+interface Held {
+  resolve(): void;
+  reject(): void;
+}
+
+/** A peak pipeline whose generations wait for the test; a buffer made once can be re-sliced. */
+function heldPipeline() {
+  const made = new WeakSet<object>();
+  const pending: Held[] = [];
+  let calls = 0;
+  return {
+    pending,
+    get calls() {
+      return calls;
+    },
+    generatePeaks(buffer: AudioBuffer, spp: number, mono: boolean, offset = 0, duration = 0) {
+      calls++;
+      const tag = tagOf(buffer, offset, duration, spp, mono);
+      return new Promise<TaggedPeaks>((resolve, reject) => {
+        pending.push({
+          resolve: () => {
+            made.add(buffer);
+            resolve({ data: [new Int16Array(2)], length: 1, bits: 16, tag });
+          },
+          reject: () => reject(new Error('generation failed')),
+        });
+      });
+    },
+    reextractPeaks(
+      buffers: Map<string, AudioBuffer>,
+      spp: number,
+      mono: boolean,
+      offsets?: Map<string, { offsetSamples: number; durationSamples: number }>
+    ) {
+      const out = new Map<string, TaggedPeaks>();
+      for (const [id, buffer] of buffers) {
+        if (!made.has(buffer)) continue;
+        const part = offsets?.get(id);
+        const offset = part?.offsetSamples ?? 0;
+        const duration = part?.durationSamples ?? buffer.length - offset;
+        const tag = tagOf(buffer, offset, duration, spp, mono);
+        out.set(id, { data: [new Int16Array(2)], length: 1, bits: 16, tag });
+      }
+      return out;
+    },
+    cacheWaveformData(buffer: AudioBuffer) {
+      made.add(buffer);
+    },
+    getCachedScale: () => 0,
+    getMaxCachedScale: () => 0,
+    terminate() {},
+  };
+}
+type Pipeline = ReturnType<typeof heldPipeline>;
+
+interface Internals {
+  _peakPipeline: unknown;
+  _peaksData: Map<string, TaggedPeaks>;
+  _clipBuffers: Map<string, AudioBuffer>;
+  _clipOffsets: Map<string, { offsetSamples: number; durationSamples: number }>;
+  _loadedTracks(): {
+    clips: { id: string; offset: number; duration: number; audioBuffer?: AudioBuffer }[];
+  }[];
+  renderSamplesPerPixel: number;
+  mono: boolean;
+}
+const internals = (editor: DawEditorElement) => editor as unknown as Internals;
+
+/**
+ * What differs between the editor's peak caches and a fresh generation of
+ * every loaded clip: its buffer, its part, its peaks, and nothing for a clip
+ * that is gone.
+ */
+function peakMismatches(editor: DawEditorElement): string[] {
+  const host = internals(editor);
+  const out: string[] = [];
+  const want = new Map<string, string>();
+  for (const track of host._loadedTracks()) {
+    for (const clip of track.clips) {
+      const buffer = clip.audioBuffer;
+      if (!buffer) continue;
+      const rate = buffer.sampleRate;
+      const offset = Math.round(clip.offset * rate);
+      const duration = Math.round((clip.offset + clip.duration) * rate) - offset;
+      want.set(clip.id, tagOf(buffer, offset, duration, host.renderSamplesPerPixel, host.mono));
+      const part = host._clipOffsets.get(clip.id);
+      if (part?.offsetSamples !== offset || part?.durationSamples !== duration) {
+        out.push('part ' + clip.id);
+      }
+      if (host._clipBuffers.get(clip.id) !== buffer) out.push('buffer ' + clip.id);
+    }
+  }
+  for (const [id, tag] of want) {
+    const peaks = host._peaksData.get(id);
+    if (!peaks) out.push('peaks missing ' + id);
+    else if (peaks.tag !== tag) out.push('peaks stale ' + id);
+  }
+  for (const id of host._peaksData.keys()) if (!want.has(id)) out.push('peaks extra ' + id);
+  for (const id of host._clipBuffers.keys()) if (!want.has(id)) out.push('buffer extra ' + id);
+  return out;
+}
+
+const RATE = 48000;
+
+function audioTrack(id: string, clipId: string, offset = 0): ArrangementTrack {
+  const clip = createClipFromSeconds({
+    audioBuffer: makeAudioBuffer(4, RATE),
+    start: 0,
+    duration: 1,
+    offset,
+  });
+  return { ...createTrack({ name: id, clips: [{ ...clip, id: clipId }] }), id } as ArrangementTrack;
+}
+
+async function settle(editor: DawEditorElement): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    await tick();
+    await editor.updateComplete;
+  }
+}
+
+async function resolveAll(editor: DawEditorElement, pipeline: Pipeline): Promise<void> {
+  while (pipeline.pending.length) pipeline.pending.shift()!.resolve();
+  await settle(editor);
+}
+
+async function setup(): Promise<{
+  editor: DawEditorElement;
+  arrangement: Arrangement;
+  pipeline: Pipeline;
+}> {
+  const pipeline = heldPipeline();
+  const editor = await mountEditor({
+    before: (e) => {
+      internals(e)._peakPipeline = pipeline;
+    },
+  });
+  internals(editor)._peakPipeline = pipeline;
+  const arrangement = createArrangement({
+    tracks: [audioTrack('x', 'cx', 0.5), audioTrack('y', 'cy')],
+  });
+  editor.arrangement = arrangement;
+  await settle(editor);
+  return { editor, arrangement, pipeline };
+}
+
+describe('<daw-editor> peaks while their generations are slow (#1010)', () => {
+  it('a clip removed and brought back by an undo while its peaks are made keeps its caches', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+
+    arrangement.removeClip('cx');
+    await settle(editor);
+    arrangement.undo();
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('the result of a clip removed meanwhile is dropped', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+
+    arrangement.removeClip('cx');
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('the results of clips swapped out meanwhile are dropped', async () => {
+    const { editor, pipeline } = await setup();
+
+    editor.arrangement = createArrangement({ tracks: [audioTrack('z', 'cz')] });
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('a trim being made, then updateClip: the earlier result does not replace the later peaks', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+    await resolveAll(editor, pipeline);
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    editor.updateClip('cx', { offset: 1 });
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('a trim being made, updateClip, then an undo back to the part being made', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+    await resolveAll(editor, pipeline);
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    editor.updateClip('cx', { offset: 1 });
+    await settle(editor);
+    arrangement.undo();
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('a trim whose generation fails is made again by the next change', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+    await resolveAll(editor, pipeline);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    while (pipeline.pending.length) pipeline.pending.shift()!.reject();
+    await settle(editor);
+    const before = pipeline.calls;
+    arrangement.moveClip('cy', 3);
+    await settle(editor);
+
+    expect(pipeline.calls - before).toBe(1);
+    await resolveAll(editor, pipeline);
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('two trims before any peaks, the older results first: the latest is not made again', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    // Every generation but the latest settles (cy's first, cx's first two).
+    while (pipeline.pending.length > 1) pipeline.pending.shift()!.resolve();
+    await settle(editor);
+    const before = pipeline.calls;
+    arrangement.moveClip('cy', 3);
+    await settle(editor);
+
+    expect(pipeline.calls - before).toBe(0);
+    await resolveAll(editor, pipeline);
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('a trim away and back: the older generation of the same part fails, the later one lands', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+    await resolveAll(editor, pipeline);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    const older = pipeline.pending.length - 1;
+    arrangement.trimClip('cx', 'right', 0.2);
+    await settle(editor);
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    pipeline.pending.splice(older, 1)[0].reject();
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('a trim away and back with a zoom between: the older result of the same part lands last and is dropped', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+    await resolveAll(editor, pipeline);
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    arrangement.trimClip('cx', 'right', 0.2);
+    await settle(editor);
+    editor.samplesPerPixel = 2048;
+    await settle(editor);
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    // The newest first, the oldest last.
+    while (pipeline.pending.length) {
+      pipeline.pending.pop()!.resolve();
+      await settle(editor);
+    }
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('an older generation of another part fails: the current part lands', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+    await resolveAll(editor, pipeline);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    arrangement.trimClip('cx', 'right', -0.1);
+    await settle(editor);
+    pipeline.pending.shift()!.reject();
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('the same clips in two editors: each makes its own peaks', async () => {
+    const first = heldPipeline();
+    const second = heldPipeline();
+    const one = await mountEditor({ before: (e) => void (internals(e)._peakPipeline = first) });
+    const two = await mountEditor({
+      adapter: null,
+      before: (e) => void (internals(e)._peakPipeline = second),
+    });
+    internals(one)._peakPipeline = first;
+    internals(two)._peakPipeline = second;
+    const tracks = [audioTrack('x', 'cx')];
+    const a1 = createArrangement({ tracks });
+    one.arrangement = a1;
+    two.arrangement = createArrangement({ tracks });
+    await settle(one);
+
+    a1.trimClip('cx', 'right', -0.3);
+    await settle(one);
+    await resolveAll(two, second);
+    await resolveAll(one, first);
+
+    expect(peakMismatches(one)).toEqual([]);
+    expect(peakMismatches(two)).toEqual([]);
+  });
+});
+
+describe('<daw-editor> peaks made while the zoom changes (#1010)', () => {
+  it('a first generation that lands after a zoom is drawn at the new zoom', async () => {
+    const { editor, pipeline } = await setup();
+
+    editor.samplesPerPixel = 2048;
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('a first generation that lands after mono is switched on is drawn in mono', async () => {
+    const { editor, pipeline } = await setup();
+
+    editor.mono = true;
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+});

@@ -543,8 +543,8 @@ export class ClipPointerHandler {
   /** Restore clip container CSS AND waveform peaks to original values after
    * a drag's visual preview. Peaks matter: a trim wrote re-extracted peak
    * arrays imperatively onto the <daw-waveform> elements (bypassing Lit), and
-   * a cancelled/zero-delta drag makes no engine mutation — so no statechange
-   * re-render will ever repair them. */
+   * a cancelled/zero-delta drag makes no arrangement change — so no redraw
+   * of the tracks will ever repair them. */
   private _restoreVisual(): void {
     if (this._clipContainer) {
       this._clipContainer.style.left = this._originalLeft + 'px';
