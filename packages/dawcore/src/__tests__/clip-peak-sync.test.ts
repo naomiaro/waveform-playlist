@@ -280,6 +280,42 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
     expect(generatePeaks).toHaveBeenCalledTimes(1);
   });
 
+  it('the same part of another buffer makes its peaks', () => {
+    const { generatePeaks } = heldPipeline();
+    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, makeAudioBuffer())])]);
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, makeAudioBuffer())])]);
+
+    expect(generatePeaks).toHaveBeenCalledTimes(2);
+  });
+
+  it('the result for the buffer the clip had before is dropped', async () => {
+    const { generatePeaks, releases } = heldPipeline();
+    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const early = makePeakData();
+    const late = makePeakData();
+
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, makeAudioBuffer())])]);
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, makeAudioBuffer())])]);
+    releases[1](late);
+    releases[0](early);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(host._peaksData.get('c')).toBe(late);
+  });
+
+  it('a part that starts elsewhere, of the same length, makes its peaks', () => {
+    const buf = makeAudioBuffer();
+    const { generatePeaks } = heldPipeline();
+    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 24000, buf)])]);
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 24000, 24000, buf)])]);
+
+    expect(generatePeaks).toHaveBeenCalledTimes(2);
+  });
+
   it('a changed part makes its peaks, and the earlier result is dropped', async () => {
     const buf = makeAudioBuffer();
     const { generatePeaks, releases } = heldPipeline();

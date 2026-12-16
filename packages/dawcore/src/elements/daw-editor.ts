@@ -5439,9 +5439,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       });
       call.signal.addEventListener('abort', stopWatching);
       // That arrangement swapped out (D2): the call ends; the clip stays there.
+      // A swap once the clip is ready (from a `daw-clip-ready` listener
+      // during the call that adds it) is after the load: the call settles as
+      // it would have.
       this._playSignals.signalOf(watched).addEventListener(
         'abort',
         (e) => {
+          if (readyWhileAdding) return;
           cleanup();
           reject(reasonOf(e.target as AbortSignal));
         },

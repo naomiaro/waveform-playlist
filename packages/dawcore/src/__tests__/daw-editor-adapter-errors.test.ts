@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
 import { createTrack, isLoadingClip } from '@waveform-playlist/core';
-import type { Arrangement } from '@waveform-playlist/engine';
+import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -304,6 +304,29 @@ describe('<daw-editor>: addClip() of a clip whose audio is loaded already (#1010
       expect(caller.signal.aborted).toBe(true);
       const ids = editor._arrangement.getTracks()[0].clips.map((c) => c.id);
       expect(ids).toContain(clipId);
+    } finally {
+      document.removeEventListener('daw-clip-ready', onReady);
+    }
+  });
+});
+
+describe('<daw-editor>: a swap from a daw-clip-ready listener during addClip() (#1010)', () => {
+  // The clip is ready during the arrangement call that adds it: a swap the
+  // page makes then is after the load, and the call resolves.
+  it('the call resolves with the clip id', async () => {
+    const { editor, trackId } = await setup();
+    let swapped = false;
+    const onReady = () => {
+      if (swapped) return;
+      swapped = true;
+      (editor as unknown as { arrangement: Arrangement }).arrangement = createArrangement();
+    };
+    document.addEventListener('daw-clip-ready', onReady);
+    try {
+      const clipId = await editor.addClip(trackId, { src: '/a.wav', start: 4, duration: 1 });
+
+      expect(swapped).toBe(true);
+      expect(typeof clipId).toBe('string');
     } finally {
       document.removeEventListener('daw-clip-ready', onReady);
     }

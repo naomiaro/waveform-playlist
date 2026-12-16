@@ -25,6 +25,18 @@ interface PeaksJob {
 /** The generations in progress, by host and clip id. */
 const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
 
+/** Whether two parts of a buffer are the same, in the buffer's samples. */
+function samePart(
+  a: { offsetSamples: number; durationSamples: number } | undefined,
+  b: { offsetSamples: number; durationSamples: number }
+): boolean {
+  return (
+    a !== undefined &&
+    a.offsetSamples === b.offsetSamples &&
+    a.durationSamples === b.durationSamples
+  );
+}
+
 function runningOf(host: ClipPeakSyncHost): Map<string, PeaksJob> {
   let jobs = running.get(host);
   if (!jobs) {
@@ -83,24 +95,30 @@ export function syncPeaksForChangedClips(
         continue;
       }
 
+      // The caches name the clip's buffer and part now, also when its peaks
+      // are being made already (the clip came back by an undo after a
+      // cleanup, or an undo returned to the part being made).
+      if (host._clipBuffers.get(clip.id) !== audioBuffer) {
+        host._clipBuffers = new Map(host._clipBuffers).set(clip.id, audioBuffer);
+      }
+      if (!samePart(host._clipOffsets.get(clip.id), inSource)) {
+        host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
+      }
       const inProgress = jobs.get(clip.id);
-      if (
-        inProgress &&
-        inProgress.buffer === audioBuffer &&
-        inProgress.offsetSamples === inSource.offsetSamples &&
-        inProgress.durationSamples === inSource.durationSamples
-      ) {
+      if (inProgress && inProgress.buffer === audioBuffer && samePart(inProgress, inSource)) {
         continue;
       }
 
-      // Update cached state
-      host._clipBuffers = new Map(host._clipBuffers).set(clip.id, audioBuffer);
-      host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
-
-      // Generate peaks asynchronously. A result that a later generation for
-      // the clip replaced (a trim meanwhile) is dropped.
+      // Generate peaks asynchronously. A result lands only while the caches
+      // still name its buffer and part: one for a part replaced since (a trim,
+      // updateClip), for another buffer, or for a clip gone (a removal, a
+      // swap) is dropped. A failure clears the part, so the next sync tries
+      // again.
       const job: PeaksJob = { buffer: audioBuffer, ...inSource };
       jobs.set(clip.id, job);
+      const isCurrent = () =>
+        host._clipBuffers.get(clip.id) === job.buffer &&
+        samePart(host._clipOffsets.get(clip.id), job);
       host._peakPipeline
         .generatePeaks(
           audioBuffer,
@@ -109,11 +127,21 @@ export function syncPeaksForChangedClips(
           inSource.offsetSamples,
           inSource.durationSamples
         )
-        .then((peakData) => {
-          if (jobs.get(clip.id) !== job) return;
-          host._peaksData = new Map(host._peaksData).set(clip.id, peakData);
-          host._clipPeaksReady?.(clip.id, audioBuffer);
-        })
+        .then(
+          (peakData) => {
+            if (!isCurrent()) return;
+            host._peaksData = new Map(host._peaksData).set(clip.id, peakData);
+            host._clipPeaksReady?.(clip.id, audioBuffer);
+          },
+          (err: unknown) => {
+            if (isCurrent()) {
+              const offsets = new Map(host._clipOffsets);
+              offsets.delete(clip.id);
+              host._clipOffsets = offsets;
+            }
+            throw err;
+          }
+        )
         .catch((err) => {
           console.warn(
             '[dawcore] Failed to generate peaks for clip ' + clip.id + ': ' + String(err)
