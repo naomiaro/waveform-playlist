@@ -10,14 +10,16 @@
  *
  * Two parts: an editor with an audio clip, a MIDI clip, a timescale and a
  * transport, drawn as a page has it; and every element the package defines
- * (read from its `@customElement('…')` calls, so a new element is covered
- * without editing this test), each connected on its own and drawn. Not
- * reached past their first render: the parts drawn only with data or a link
- * the standalone element lacks (`<daw-player>` with no `src`,
- * `<daw-spectrogram>` with no data, `<daw-annotation-track>`,
+ * (read from its `@customElement(…)` and `customElements.define(…)` calls,
+ * so a new element is covered without editing this test), each connected on
+ * its own and drawn. Not reached past their first render: the parts drawn
+ * only with data or a link the standalone element lacks (`<daw-player>` with
+ * no `src`, `<daw-spectrogram>` with no data, `<daw-annotation-track>`,
  * `<daw-annotation>` and `<daw-annotation-list>` with no annotations or
- * editor, `<daw-grid>` with no grid, the track-control elements with no
- * track).
+ * editor, `<daw-grid>` with no grid, `<daw-selection>` with no width, which
+ * draws nothing, the track-control elements with no track), and the parts of
+ * the editor drawn only in a state the mount does not reach (a selection, a
+ * recording preview, a loading or failed clip, annotations).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,16 +51,33 @@ type Drawn = Element & { updateComplete?: Promise<unknown> };
 
 const srcDir = join(__dirname, '..');
 
-/** Every tag the package defines, from the `@customElement('…')` calls in its source. */
-function definedTags(dir: string = srcDir): string[] {
+/** The text of every source file of the package (tests left out). */
+function sourceTexts(dir: string = srcDir): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const path = join(dir, entry);
-    if (statSync(path).isDirectory()) return entry === '__tests__' ? [] : definedTags(path);
-    if (!path.endsWith('.ts')) return [];
-    return [...readFileSync(path, 'utf8').matchAll(/@customElement\('([a-z-]+)'\)/g)].map(
-      (m) => m[1]
-    );
+    if (statSync(path).isDirectory()) return entry === '__tests__' ? [] : sourceTexts(path);
+    return path.endsWith('.ts') ? [readFileSync(path, 'utf8')] : [];
   });
+}
+
+/**
+ * Every tag the package defines, from its `@customElement(…)` and
+ * `customElements.define(…)` calls (any quotes, any whitespace), and the
+ * number of those calls, counted with a looser pattern: a call whose tag the
+ * first pattern cannot read makes the two differ.
+ */
+function definedTags(): { tags: string[]; calls: number } {
+  const texts = sourceTexts();
+  const tags = texts.flatMap((text) =>
+    [...text.matchAll(/(?:@customElement|customElements\.define)\(\s*['"`]([a-z0-9-]+)['"`]/g)].map(
+      (m) => m[1]
+    )
+  );
+  const calls = texts.reduce(
+    (n, text) => n + [...text.matchAll(/@customElement\s*\(|customElements\.define\s*\(/g)].length,
+    0
+  );
+  return { tags, calls };
 }
 
 /** Every element of the tree under `root`, through each shadow root. */
@@ -136,23 +155,27 @@ describe('inline theme properties', () => {
   });
 
   it('no element the package defines sets a --daw-* property in its inline style', async () => {
-    const tags = definedTags();
-    const walked: string[] = [];
+    const { tags, calls } = definedTags();
+    // Every definition in the source was read: one the tag pattern misses
+    // (another quote, a call spread over lines) leaves the counts unequal.
+    expect(tags.length).toBe(calls);
+    expect(new Set(tags).size).toBe(tags.length);
+    expect(tags.length).toBeGreaterThanOrEqual(30);
+    const notUpgraded: string[] = [];
     const found: string[] = [];
     for (const tag of tags) {
-      expect(customElements.get(tag), tag).toBeDefined();
+      const ctor = customElements.get(tag);
       const host = document.createElement('div');
       document.body.appendChild(host);
       const el = document.createElement(tag);
       host.appendChild(el);
       await drawAll(host);
-      walked.push(tag);
+      // The element ran as the package's class (connected and drawn), not as an unknown tag.
+      if (!ctor || !(el instanceof ctor)) notUpgraded.push(tag);
       found.push(...inlineThemeProperties(walk(host)));
       host.remove();
     }
-    // Every defined element was connected and drawn: a partial list cannot pass.
-    expect(walked).toEqual(tags);
-    expect(tags.length).toBeGreaterThanOrEqual(30);
+    expect(notUpgraded).toEqual([]);
     expect(found).toEqual([]);
   });
 });
