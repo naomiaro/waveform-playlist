@@ -18,7 +18,7 @@ import './jsdom-polyfills'; // must be first
 import React from 'react';
 import { render, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, afterEach } from 'vitest';
-import { DragDropProvider } from '@dnd-kit/react';
+import { DragDropProvider, useDraggable } from '@dnd-kit/react';
 import { Accessibility, DragDropManager } from '@dnd-kit/dom';
 import type { Plugins } from '@dnd-kit/abstract';
 import { Clip } from '../components/Clip';
@@ -70,7 +70,13 @@ async function pluginHasRun(control: HTMLElement) {
   await waitFor(() => expect(control.getAttribute('aria-describedby')).toMatch(/^dnd-kit/));
 }
 
-const DND_KIT_ATTRIBUTES = ['role', 'aria-roledescription', 'aria-describedby', 'aria-pressed'];
+const DND_KIT_ATTRIBUTES = [
+  'role',
+  'tabindex',
+  'aria-roledescription',
+  'aria-describedby',
+  'aria-pressed',
+];
 
 function expectNoActivatorAttributes(element: HTMLElement) {
   for (const name of DND_KIT_ATTRIBUTES) {
@@ -200,5 +206,54 @@ describe('a clip under a drag provider without the Accessibility plugin', () => 
     const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
     handles[0].dispatchEvent(press);
     expect(press.defaultPrevented).toBe(true);
+  });
+});
+
+/**
+ * A draggable with no provider: it registers with dnd-kit's default manager,
+ * whose Accessibility plugin writes its description to it a frame later.
+ */
+const DefaultManagerControl: React.FC = () => {
+  const { ref } = useDraggable({ id: 'default-manager-control' });
+  return <div ref={ref} data-control />;
+};
+
+describe('a clip with no drag provider above it (#1112)', () => {
+  it("hands no part to dnd-kit's default manager", async () => {
+    const view = render(
+      <>
+        <DefaultManagerControl />
+        {clip({ id: 'a' })}
+        {clip({ id: 'bare', showHeader: false })}
+      </>
+    );
+    await pluginHasRun(view.container.querySelector('[data-control]') as HTMLElement);
+    const { container, header, handles } = parts(view.container, 'a');
+    for (const name of [
+      'aria-roledescription',
+      'aria-describedby',
+      'aria-pressed',
+      'aria-grabbed',
+    ]) {
+      expect(header!.hasAttribute(name), `${name} on the header`).toBe(false);
+    }
+    expect(header!.getAttribute('role')).toBe('button');
+    handles.forEach((handle) => expect(handle.hasAttribute('aria-grabbed')).toBe(false));
+    expectNoActivatorAttributes(container!);
+    const containers = view.container.querySelectorAll('[data-clip-container]');
+    expectNoActivatorAttributes(containers[containers.length - 1] as HTMLElement);
+  });
+
+  it('hands its parts over under a provider mounted in the same commit', async () => {
+    const manager = new DragDropManager();
+    const view = render(<DragDropProvider manager={manager}>{clip({ id: 'a' })}</DragDropProvider>);
+    const { container, header, handles } = parts(view.container, 'a');
+    await waitFor(() => {
+      const move = manager.registry.draggables.get('clip/t1/a');
+      expect(move?.element).toBe(container);
+      expect(move?.handle).toBe(header);
+      expect(manager.registry.draggables.get('clip-boundary-left/t1/a')?.element).toBe(handles[0]);
+      expect(manager.registry.draggables.get('clip-boundary-right/t1/a')?.element).toBe(handles[1]);
+    });
   });
 });

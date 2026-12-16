@@ -7,6 +7,7 @@ import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
 import { DEFAULT_SAMPLE_RATE, clipPixelWidth, type Fade } from '@waveform-playlist/core';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
+import { useProviderGatedDragRefs } from '../utils/dragRegistration';
 import type { WaveformTheme } from '../wfpl-theme';
 
 /** The opacity of a placeholder clip when the theme sets no `placeholderClipOpacity`. */
@@ -255,6 +256,11 @@ export const Clip: FunctionComponent<ClipProps> = ({
     plugins: TRIM_HANDLE_PLUGINS,
   });
 
+  // The parts reach dnd-kit only under a DragDropProvider: without one they
+  // would register with dnd-kit's default manager and get its keyboard
+  // instructions (#1112).
+  const gate = useProviderGatedDragRefs();
+
   // Elevate z-index during drag (below controls z-index: 999, above other clips)
   const style = isDragSource ? { zIndex: 100 } : undefined;
 
@@ -265,7 +271,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
       // activator: a clip without a header, or loading, was a nameless
       // `role="button"` holding the header and the trim handles, and kept
       // those attributes after it loaded (#1112).
-      ref={enableDrag ? clipRef : undefined}
+      ref={enableDrag ? gate(clipRef) : undefined}
       style={style}
       className={className}
       $left={left}
@@ -275,9 +281,6 @@ export const Clip: FunctionComponent<ClipProps> = ({
       data-clip-placeholder={isPlaceholder ? 'true' : undefined}
       data-track-id={trackId}
       onMouseDown={onMouseDown}
-      // A tabindex of its own, so dnd-kit never makes it a Tab stop: a
-      // focused clip scrolled its overflow container when many clips mounted.
-      tabIndex={-1}
     >
       {showHeader && (
         <ClipHeader
@@ -285,7 +288,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
           name={name}
           isSelected={isSelected}
           disableDrag={headerDragDisabled}
-          dragHandleProps={enableDrag ? { handleRef } : undefined}
+          dragHandleProps={enableDrag ? { handleRef: gate(handleRef) } : undefined}
         />
       )}
       <ClipViewportOriginProvider originX={left}>
@@ -318,7 +321,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
             edge="left"
             touchOptimized={touchOptimized}
             dragHandleProps={{
-              ref: leftBoundaryRef,
+              ref: gate(leftBoundaryRef),
               isDragging: isLeftBoundaryDragging,
             }}
           />
@@ -327,7 +330,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
             edge="right"
             touchOptimized={touchOptimized}
             dragHandleProps={{
-              ref: rightBoundaryRef,
+              ref: gate(rightBoundaryRef),
               isDragging: isRightBoundaryDragging,
             }}
           />

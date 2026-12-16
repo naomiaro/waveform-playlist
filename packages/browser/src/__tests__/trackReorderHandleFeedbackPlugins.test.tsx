@@ -9,7 +9,7 @@
 // (The hook was the component SortableTrackControls until #687.)
 import './jsdom-polyfills'; // must be first
 import React, { StrictMode, useRef } from 'react';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager, Feedback } from '@dnd-kit/dom';
@@ -81,11 +81,14 @@ describe('useTrackReorderHandle per-entity Feedback plugin config (@dnd-kit 0.5)
     expect(manager.registry.plugins.get(SortableKeyboardPlugin)).toBeDefined();
   });
 
-  it("the item that is dragged is the slot's element, and the grip is its handle", () => {
+  it("the item that is dragged is the slot's element, and the grip is its handle", async () => {
     const manager = mountSortable();
     const source = manager.registry.draggables.get('track-reorder-t1')!;
-    expect(source.element).toBe(document.querySelector('[data-slot]'));
-    expect(source.handle).toBe(document.querySelector('button'));
+    // Handed to dnd-kit once the provider is known to hold the manager (#1112).
+    await waitFor(() => {
+      expect(source.element).toBe(document.querySelector('[data-slot]'));
+      expect(source.handle).toBe(document.querySelector('button'));
+    });
     expect(source.data).toEqual({ kind: 'track-reorder', trackId: 't1' });
   });
 

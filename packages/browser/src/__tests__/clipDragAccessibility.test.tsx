@@ -11,11 +11,19 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
-import { DragDropProvider, useDraggable } from '@dnd-kit/react';
+import { useDraggable } from '@dnd-kit/react';
 import { TestProvider } from './helpers/arrangementProvider';
 import { useSelectedTrackId } from '../contexts/providerContexts';
 import { WaveformEditor } from '../components/Waveform';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
+import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
+import { WaveformTracks } from '../index';
+import {
+  WaveformRoot,
+  WaveformTrackControls,
+  DefaultTrackControls,
+  TrackReorderGrip,
+} from '../web-audio';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -24,8 +32,15 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.cancelAnimationFrame = (id: number) => clearTimeout(id);
 }
 
-function makeTrack(id: string): ClipTrack {
-  const clip = { id: id + '-clip', start: 0, duration: 1, offset: 0 } as AudioClip;
+function makeTrack(id: string, loading = false): ClipTrack {
+  const clip = {
+    id: id + '-clip',
+    start: 0,
+    duration: 1,
+    offset: 0,
+    // A source that never loads: the clip is drawn as a placeholder.
+    ...(loading ? { src: 'never.wav' } : {}),
+  } as AudioClip;
   return {
     id,
     name: id,
@@ -45,34 +60,46 @@ const Probe: React.FC = () => {
 };
 
 /**
- * A draggable under its own provider with dnd-kit's default plugins: the
- * Accessibility plugin writes to it in the same frame as to any other, so
- * once it carries the plugin's description, the plugin of any other provider
- * on the page would have written too.
+ * A draggable with no provider: it registers with dnd-kit's module default
+ * manager, whose Accessibility plugin writes to it in the same frame as any
+ * manager's plugin writes to its parts. Once it carries the plugin's
+ * description, a plugin that ran over the editor's parts would have written
+ * there too.
  */
 const Control: React.FC = () => {
   const { ref } = useDraggable({ id: 'control' });
   return <div ref={ref} data-control />;
 };
 
-async function mount(interactive: boolean) {
+type Setup = 'provider' | 'none' | 'options-only';
+
+async function mount(
+  setup: Setup | boolean,
+  { tracks = [makeTrack('one'), makeTrack('two')], view = <WaveformEditor />, loading = false } = {}
+) {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  const view = <WaveformEditor />;
+  const kind: Setup = setup === true ? 'provider' : setup === false ? 'none' : setup;
   render(
     <>
-      <TestProvider tracks={[makeTrack('one'), makeTrack('two')]}>
+      <TestProvider tracks={tracks} sampleRate={48000}>
         <Probe />
-        {interactive ? <ClipInteractionProvider>{view}</ClipInteractionProvider> : view}
+        {kind === 'provider' ? (
+          <ClipInteractionProvider>{view}</ClipInteractionProvider>
+        ) : kind === 'options-only' ? (
+          <ClipInteractionOptions enabled>{view}</ClipInteractionOptions>
+        ) : (
+          view
+        )}
       </TestProvider>
-      <DragDropProvider>
-        <Control />
-      </DragDropProvider>
+      <Control />
     </>
   );
   await waitFor(() => {
-    expect(document.querySelectorAll('[data-track-row]').length).toBe(2);
-    expect(document.querySelector('[data-waveform-state="ready"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-track-row]').length).toBe(tracks.length);
+    // A clip that never loads keeps the view loading; its placeholder is drawn.
+    const state = loading ? 'loading' : 'ready';
+    expect(document.querySelector(`[data-waveform-state="${state}"]`)).not.toBeNull();
   });
 }
 
@@ -133,6 +160,66 @@ describe('a press on a clip selects its track unless it starts a drag', () => {
       .querySelector('[data-clip-container] > div') as HTMLElement;
     expect(header.textContent).toBe('two');
     await press(header);
+    await waitFor(() => expect(selectedTrackId).toBe('two'));
+  });
+});
+
+describe("no part registers with dnd-kit's default manager", () => {
+  const DND_KIT = ['aria-roledescription', 'aria-describedby', 'aria-pressed', 'aria-grabbed'];
+
+  it('a reorder grip with no ClipInteractionProvider above it', async () => {
+    await mount('none', {
+      view: (
+        <WaveformRoot>
+          <WaveformTrackControls>
+            <DefaultTrackControls />
+            <TrackReorderGrip />
+          </WaveformTrackControls>
+          <WaveformTracks />
+        </WaveformRoot>
+      ),
+    });
+    const grips = document.querySelectorAll('button[aria-label^="Drag to reorder track"]');
+    expect(grips).toHaveLength(2);
+    await controlWritten();
+    for (const grip of grips) {
+      for (const name of DND_KIT) expect(grip.hasAttribute(name), name).toBe(false);
+    }
+  });
+
+  it('a draggable header under ClipInteractionOptions enabled with no DragDropProvider', async () => {
+    await mount('options-only');
+    const headers = document.querySelectorAll('[data-clip-id]:not([data-boundary-edge])');
+    expect(headers).toHaveLength(2);
+    await controlWritten();
+    for (const header of headers) {
+      for (const name of DND_KIT) expect(header.hasAttribute(name), name).toBe(false);
+      expect(header.getAttribute('role')).toBe('button');
+    }
+    for (const handle of document.querySelectorAll('[data-boundary-edge]')) {
+      expect(handle.hasAttribute('aria-grabbed')).toBe(false);
+    }
+    for (const container of document.querySelectorAll('[data-clip-container]')) {
+      expect(container.hasAttribute('role')).toBe(false);
+    }
+  });
+});
+
+describe('a press on the header of a clip still loading', () => {
+  it('selects the track, with clip interaction on, and leaves focus where it was', async () => {
+    await mount(true, { tracks: [makeTrack('one'), makeTrack('two', true)], loading: true });
+    const container = document.querySelector(
+      '[data-track-id="two"] [data-clip-placeholder="true"]'
+    ) as HTMLElement;
+    expect(container).not.toBeNull();
+    const header = container.firstElementChild as HTMLElement;
+    expect(header.textContent).toBe('two');
+    expect(header.hasAttribute('data-clip-id')).toBe(false);
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+    await act(async () => {
+      header.dispatchEvent(press);
+    });
+    expect(press.defaultPrevented).toBe(true);
     await waitFor(() => expect(selectedTrackId).toBe('two'));
   });
 });

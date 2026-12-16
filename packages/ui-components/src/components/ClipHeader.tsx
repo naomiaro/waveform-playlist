@@ -51,6 +51,14 @@ const HeaderName = styled.span`
   text-overflow: ellipsis;
 `;
 
+/**
+ * A press on a header that does not drag leaves focus where it was, as on
+ * `<daw-editor>`: the header is no control, and the press focused the clip
+ * container or the scroll area around it. It still reaches the press
+ * handlers (`ClipView` selects the track).
+ */
+const keepFocus = (e: React.MouseEvent<HTMLDivElement>) => e.preventDefault();
+
 // Presentational-only header (no drag behavior)
 export interface ClipHeaderPresentationalProps {
   /** The name shown, also as its tooltip (it is cut with an ellipsis when it does not fit). */
@@ -63,7 +71,7 @@ export const ClipHeaderPresentational: FunctionComponent<ClipHeaderPresentationa
   isSelected = false,
 }) => {
   return (
-    <HeaderContainer $interactive={false} $isSelected={isSelected}>
+    <HeaderContainer $interactive={false} $isSelected={isSelected} onMouseDown={keepFocus}>
       <HeaderName title={name}>{name}</HeaderName>
     </HeaderContainer>
   );
