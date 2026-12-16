@@ -56,6 +56,26 @@ describe('theme defaults', () => {
     expect(written).toEqual([]);
   });
 
+  it('no source file sets a theme property on an element', () => {
+    // The stylesheet scan below cannot see a value written from script
+    // (`this.style.setProperty('--daw-…', …)`, a `styleMap` key) or in a
+    // `style=` string: any of them on the editor would stop an ancestor's
+    // value as a `:host` declaration did (#1239). The table in theme.ts
+    // is the one place a name is followed by a colon.
+    const set: string[] = [];
+    for (const file of sourceFiles(srcDir)) {
+      if (file.endsWith(join('styles', 'theme.ts'))) continue;
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/setProperty\(\s*['"`](--daw-[a-z0-9-]+)/g)) {
+        set.push(`${relative(srcDir, file)}: ${m[1]} (setProperty)`);
+      }
+      for (const m of text.matchAll(/(--daw-[a-z0-9-]+)['"`]?\s*:/g)) {
+        set.push(`${relative(srcDir, file)}: ${m[1]}`);
+      }
+    }
+    expect(set).toEqual([]);
+  });
+
   describe('in the elements’ stylesheets', () => {
     const sheets: { tag: string; css: string }[] = [];
     beforeAll(async () => {
