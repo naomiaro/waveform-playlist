@@ -44,6 +44,7 @@
     "timeline-region-core",
     "timeline-region-dawcore",
     "timeline-region-ui-components",
-    "track-control-colours-dawcore"
+    "track-control-colours-dawcore",
+    "undo-without-engine-dawcore"
   ]
 }

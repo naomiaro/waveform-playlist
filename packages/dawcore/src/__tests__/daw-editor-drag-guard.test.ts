@@ -22,10 +22,6 @@ afterEach(() => {
 
 function makeEngine() {
   return {
-    undo: vi.fn(),
-    redo: vi.fn(),
-    canUndo: true,
-    canRedo: true,
     moveClip: vi.fn((_t: string, _c: string, delta: number) => delta),
     trimClip: vi.fn(),
     updateTrack: vi.fn(),
@@ -103,6 +99,9 @@ async function setupEditor(withShortcuts = false): Promise<TestEditor> {
       },
     ],
   });
+  // Undo and redo go to the arrangement, with or without an engine (#1243).
+  vi.spyOn(editor.arrangement, 'undo').mockImplementation(() => {});
+  vi.spyOn(editor.arrangement, 'redo').mockImplementation(() => {});
   await editor.updateComplete;
   return editor;
 }
@@ -170,18 +169,18 @@ describe('<daw-editor> during a drag (#848)', () => {
     movePointer(timeline, 110);
     editor.undo();
     editor.redo();
-    expect(editor._engine.undo).not.toHaveBeenCalled();
-    expect(editor._engine.redo).not.toHaveBeenCalled();
+    expect(editor.arrangement.undo).not.toHaveBeenCalled();
+    expect(editor.arrangement.redo).not.toHaveBeenCalled();
     timeline.dispatchEvent(new PointerEvent('pointerup', { clientX: 110, pointerId: 1 }));
     editor.undo();
-    expect(editor._engine.undo).toHaveBeenCalledTimes(1);
+    expect(editor.arrangement.undo).toHaveBeenCalledTimes(1);
   });
 
   it('undo works while a clip is pressed but not yet dragged', async () => {
     const editor = await setupEditor();
     pressClipHeader(editor);
     editor.undo();
-    expect(editor._engine.undo).toHaveBeenCalledTimes(1);
+    expect(editor.arrangement.undo).toHaveBeenCalledTimes(1);
   });
 
   it('undo and redo do nothing while a track-reorder drag is in progress', async () => {
@@ -189,11 +188,11 @@ describe('<daw-editor> during a drag (#848)', () => {
     const { handler } = grabTrack(editor);
     editor.undo();
     editor.redo();
-    expect(editor._engine.undo).not.toHaveBeenCalled();
-    expect(editor._engine.redo).not.toHaveBeenCalled();
+    expect(editor.arrangement.undo).not.toHaveBeenCalled();
+    expect(editor.arrangement.redo).not.toHaveBeenCalled();
     handler.cancel();
     editor.redo();
-    expect(editor._engine.redo).toHaveBeenCalledTimes(1);
+    expect(editor.arrangement.redo).toHaveBeenCalledTimes(1);
   });
 
   it('Escape cancels a clip drag and prevents its default', async () => {
@@ -239,7 +238,7 @@ describe('<daw-editor> during a drag (#848)', () => {
     const editor = await setupEditor();
     const timeline = pressClipHeader(editor);
     editor.undo();
-    expect(editor._engine.undo).toHaveBeenCalledTimes(1);
+    expect(editor.arrangement.undo).toHaveBeenCalledTimes(1);
     movePointer(timeline, 140);
     expect(editor._engine.moveClip).not.toHaveBeenCalled();
     timeline.dispatchEvent(new PointerEvent('pointerup', { clientX: 140, pointerId: 1 }));

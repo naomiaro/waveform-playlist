@@ -5876,29 +5876,24 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Undo the last edit. Does nothing while a drag is in progress. When the
    * playout adapter throws on it, the Undo stands and the error is sent with
-   * `daw-error` (`operation: 'adapter'`, #1224).
+   * `daw-error` (`operation: 'adapter'`, #1224). The history is the
+   * arrangement's, which outlives its engine, so the arrangement is undone
+   * with or without an engine (no adapter yet, or after a reparent), as
+   * React's Undo does (#1243); an engine hears of it through the arrangement.
    */
   undo(): void {
     if (this._dragInProgress) return;
-    const engine = this._engine;
-    if (!engine) {
-      console.warn('[dawcore] undo: engine not ready, call ignored');
-      return;
-    }
     this._abortAppTransaction();
-    this._callPastAdapter(this._arrangement, 'undoing', () => engine.undo());
+    const arrangement = this._arrangement;
+    this._callPastAdapter(arrangement, 'undoing', () => arrangement.undo());
   }
 
-  /** Redo the last undone edit. Does nothing while a drag is in progress. As `undo()` past an adapter that throws. */
+  /** Redo the last undone edit. Does nothing while a drag is in progress. As `undo()`, also without an engine and past an adapter that throws. */
   redo(): void {
     if (this._dragInProgress) return;
-    const engine = this._engine;
-    if (!engine) {
-      console.warn('[dawcore] redo: engine not ready, call ignored');
-      return;
-    }
     this._abortAppTransaction();
-    this._callPastAdapter(this._arrangement, 'redoing', () => engine.redo());
+    const arrangement = this._arrangement;
+    this._callPastAdapter(arrangement, 'redoing', () => arrangement.redo());
   }
   /**
    * An Undo or a Redo first aborts the app's open transaction (the
@@ -5913,14 +5908,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
   }
 
-  /** Whether undo is available. */
+  /** Whether undo is available: the arrangement's, with or without an engine. */
   get canUndo(): boolean {
-    return this._engine?.canUndo ?? false;
+    return this._arrangement.canUndo;
   }
 
-  /** Whether redo is available. */
+  /** Whether redo is available: the arrangement's, with or without an engine. */
   get canRedo(): boolean {
-    return this._engine?.canRedo ?? false;
+    return this._arrangement.canRedo;
   }
 
   /** Split the clip under the playhead on the selected track. */
