@@ -9,6 +9,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { THEME_DEFAULTS } from '../styles/theme';
+import { definedTags } from './helpers/defined-tags';
 
 const srcDir = join(__dirname, '..');
 const NAMES = Object.keys(THEME_DEFAULTS);
@@ -89,21 +90,26 @@ describe('theme defaults', () => {
 
   describe('in the elements’ stylesheets', () => {
     const sheets: { tag: string; css: string }[] = [];
+    const defined = definedTags();
+    const undefinedTags: string[] = [];
     beforeAll(async () => {
       await import('../index');
-      const tags = new Set<string>();
-      for (const file of sourceFiles(srcDir)) {
-        for (const m of readFileSync(file, 'utf8').matchAll(/@customElement\('([a-z-]+)'\)/g)) {
-          tags.add(m[1]);
-        }
-      }
-      for (const tag of tags) {
+      for (const tag of defined.tags) {
         const ctor = customElements.get(tag) as unknown as
           | { elementStyles?: { cssText: string }[] }
           | undefined;
+        if (!ctor) undefinedTags.push(tag);
         const css = (ctor?.elementStyles ?? []).map((s) => s.cssText).join('\n');
         sheets.push({ tag, css });
       }
+    });
+
+    it('reads the stylesheet of every element the package defines', () => {
+      // A definition the tag pattern cannot read leaves the counts unequal,
+      // and a tag with no class registered would be read as an empty sheet.
+      expect(defined.tags.length).toBe(defined.calls);
+      expect(defined.tags.length).toBeGreaterThanOrEqual(30);
+      expect(undefinedTags).toEqual([]);
     });
 
     it('every fallback of a table property is the table’s default', () => {

@@ -21,8 +21,6 @@
  * the editor drawn only in a state the mount does not reach (a selection, a
  * recording preview, a loading or failed clip, annotations).
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import {
   appendTrackElement,
@@ -33,6 +31,7 @@ import {
   stubFetch,
   stubPeakPipeline,
 } from './helpers/editor-harness';
+import { definedTags } from './helpers/defined-tags';
 import type { DawEditorElement } from '../elements/daw-editor';
 
 beforeAll(async () => {
@@ -48,37 +47,6 @@ afterEach(() => {
 });
 
 type Drawn = Element & { updateComplete?: Promise<unknown> };
-
-const srcDir = join(__dirname, '..');
-
-/** The text of every source file of the package (tests left out). */
-function sourceTexts(dir: string = srcDir): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) return entry === '__tests__' ? [] : sourceTexts(path);
-    return path.endsWith('.ts') ? [readFileSync(path, 'utf8')] : [];
-  });
-}
-
-/**
- * Every tag the package defines, from its `@customElement(…)` and
- * `customElements.define(…)` calls (any quotes, any whitespace), and the
- * number of those calls, counted with a looser pattern: a call whose tag the
- * first pattern cannot read makes the two differ.
- */
-function definedTags(): { tags: string[]; calls: number } {
-  const texts = sourceTexts();
-  const tags = texts.flatMap((text) =>
-    [...text.matchAll(/(?:@customElement|customElements\.define)\(\s*['"`]([a-z0-9-]+)['"`]/g)].map(
-      (m) => m[1]
-    )
-  );
-  const calls = texts.reduce(
-    (n, text) => n + [...text.matchAll(/@customElement\s*\(|customElements\.define\s*\(/g)].length,
-    0
-  );
-  return { tags, calls };
-}
 
 /** Every element of the tree under `root`, through each shadow root. */
 function walk(root: Element | ShadowRoot, out: Element[] = []): Element[] {
