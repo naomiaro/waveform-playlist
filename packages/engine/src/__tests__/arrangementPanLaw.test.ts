@@ -642,6 +642,30 @@ describe('a purge inside a transaction leaves no law-only step at the commit', (
     expect(law(arrangement, 'Z')).toBe('auto');
   });
 
+  it('an add that decides a law in the saved steps leaves no step that changes nothing behind a track brought back as a new equal object (#1242)', () => {
+    const arrangement = createArrangement({ tracks: [track('T0'), track('T1')] });
+    arrangement.beginTransaction();
+    arrangement.setTrackPanLaw('T1', 'mono');
+    arrangement.updateTrack('T1', (t) => ({ ...t, name: 'Q' }));
+    arrangement.updateTrack('T1', (t) => ({ ...t, name: 'T1' })); // T1: a new object
+    arrangement.commitTransaction();
+    arrangement.setTrackPan('T0', 1);
+    arrangement.addClip('T1', audio('c', 1), { undoable: false }); // decides mono in every step
+    const view = () => JSON.stringify([arrangement.getTracks(), [...arrangement.getMixer()]]);
+    const noOps: string[] = [];
+    for (let i = 0; arrangement.canUndo; i++) {
+      const before = view();
+      arrangement.undo();
+      if (view() === before) noOps.push(`undo ${i}`);
+    }
+    for (let i = 0; arrangement.canRedo; i++) {
+      const before = view();
+      arrangement.redo();
+      if (view() === before) noOps.push(`redo ${i}`);
+    }
+    expect(noOps).toEqual([]);
+  });
+
   it('a law-only difference behind a track brought back as a new equal object leaves no step (#1242)', () => {
     const arrangement = createArrangement({
       tracks: [track('X'), track('Y')],

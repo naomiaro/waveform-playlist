@@ -127,6 +127,8 @@ import type {
 
 const DEFAULT_UNDO_LIMIT = 100;
 const EMPTY_RECORDING: ReadonlySet<string> = new Set();
+/** No track is let off its pan law: steps compared as they are. */
+const NO_LAW_FREE: ReadonlySet<string> = new Set();
 
 /**
  * Whether a saved state's track can take an added clip (#994, D5): the clips
@@ -1104,7 +1106,11 @@ export class ArrangementImpl implements Arrangement {
       // older of two equal steps). It holds where the gesture began, so the
       // gesture goes on joining it.
       const newTop = this._history.undo[this._history.undo.length - 1];
-      if (newTop !== undefined && top !== undefined && sameState(newTop, top)) {
+      if (
+        newTop !== undefined &&
+        top !== undefined &&
+        sameStateByContent(newTop, top, NO_LAW_FREE)
+      ) {
         this._gesture = { ...this._gesture, before: mapHistoryStates(this._gesture.before, write) };
       } else {
         this._dropGesture();
@@ -1384,7 +1390,13 @@ export class ArrangementImpl implements Arrangement {
       // on top is the one it joined, as the purge left it (`dropRepeats`
       // keeps the older of two equal steps); its `before` is purged too.
       const newTop = purged.history.undo[purged.history.undo.length - 1];
-      if (!(top !== undefined && newTop !== undefined && sameState(newTop, purged.strip(top)))) {
+      if (
+        !(
+          top !== undefined &&
+          newTop !== undefined &&
+          sameStateByContent(newTop, purged.strip(top), NO_LAW_FREE)
+        )
+      ) {
         this._gesture = null;
       }
     }
@@ -1464,7 +1476,13 @@ export class ArrangementImpl implements Arrangement {
         // and `dropRepeats` kept the older of the two). When its own step is
         // gone, its next change pushes a new one.
         const newTop = kept.undo[kept.undo.length - 1];
-        if (!(newTop !== undefined && top !== undefined && sameState(newTop, top))) {
+        if (
+          !(
+            newTop !== undefined &&
+            top !== undefined &&
+            sameStateByContent(newTop, top, NO_LAW_FREE)
+          )
+        ) {
           this._gesture = null;
         }
       }

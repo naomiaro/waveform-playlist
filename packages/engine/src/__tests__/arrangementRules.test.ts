@@ -756,6 +756,23 @@ describe('the selected track', () => {
   });
 });
 
+/** Undo every step, then redo every step: the views each one leaves behind. */
+function noOpSteps(arrangement: Arrangement): string[] {
+  const view = () => JSON.stringify([arrangement.getTracks(), [...arrangement.getMixer()]]);
+  const noOps: string[] = [];
+  for (let i = 0; arrangement.canUndo; i++) {
+    const before = view();
+    arrangement.undo();
+    if (view() === before) noOps.push(`undo ${i}`);
+  }
+  for (let i = 0; arrangement.canRedo; i++) {
+    const before = view();
+    arrangement.redo();
+    if (view() === before) noOps.push(`redo ${i}`);
+  }
+  return noOps;
+}
+
 describe('commitTransaction when edits cancel out (#1242)', () => {
   it('addClip and removeClip of that clip in a transaction pushes no undo step', () => {
     const { arrangement, changes } = setup();
@@ -821,6 +838,18 @@ describe('commitTransaction when edits cancel out (#1242)', () => {
     arrangement.commitTransaction(); // a1 is a new object with the same fields
     arrangement.removeClip('x', { undoable: false }); // the add step now changes nothing
     expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a purge leaves no step that changes nothing behind a transaction that also made a real change', () => {
+    const { arrangement } = setup();
+    arrangement.beginTransaction();
+    arrangement.moveClip('a2', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a2', -1000 / SAMPLE_RATE); // a2: a new object, equal fields
+    arrangement.trimClip('a1', 'left', 1000 / SAMPLE_RATE); // a real change: a step
+    arrangement.commitTransaction();
+    arrangement.addClip('A', clip('x', 300000), { undoable: true });
+    arrangement.removeClip('a1', { undoable: false }); // the trim step now changes nothing
+    expect(noOpSteps(arrangement)).toEqual([]);
   });
 
   it('still pushes an undo step when one track cancels out and another track changed', () => {

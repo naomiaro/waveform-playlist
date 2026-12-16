@@ -148,30 +148,16 @@ function sameMixerAsideFromLaws(
 }
 
 /**
- * The same tracks (as objects) and the same mix, except the pan law of a
- * track named in `lawFree` that holds no clips (maintainer, 2026-12-14): a
- * law with no audio to pan changes nothing a listener hears, and the purge
- * of a clip leaves its law behind. The tracks are the same objects, so the
- * track of `a` is the track of `b`.
- */
-export function sameStateAsideFromLaws(
-  a: SavedState,
-  b: SavedState,
-  lawFree: ReadonlySet<string>
-): boolean {
-  if (lawFree.size === 0) return sameState(a, b);
-  if (a === b) return true;
-  if (!sameTracks(a.tracks, b.tracks)) return false;
-  return sameMixerAsideFromLaws(a, b, lawFree);
-}
-
-/**
  * The same tracks by content (the same tracks in the same order, each with the
  * same fields, and clips with the same fields in the same order; the order of
  * a record's keys does not count) and the same mix, except the pan law
- * of a track named in `lawFree` that holds no clips (#1242). Used at
- * transaction commit so edits that cancel out push no undo step even when a
- * track or clip was recreated as an equal object.
+ * of a track named in `lawFree` that holds no clips (maintainer, 2026-12-14:
+ * a law with no audio to pan changes nothing a listener hears, and the purge
+ * of a clip leaves its law behind). Nested values (fades, MIDI notes, peaks)
+ * are compared by object, so two states it calls the same are the same.
+ * Used at a transaction's commit and between neighbouring steps
+ * (`dropRepeats`), so edits that cancel out leave no undo step even when a
+ * track or clip was recreated as an equal object (#1242).
  */
 export function sameStateByContent(
   a: SavedState,
@@ -185,18 +171,19 @@ export function sameStateByContent(
 
 /**
  * Drop every step that no longer differs from the state next to it (towards
- * `current`): undoing or redoing it would do nothing visible. The same
- * `history` object when no step goes. A difference in the pan law of a
- * track named in `lawFree` that holds no clips in either state does not
- * count (`sameStateAsideFromLaws`): the purge passes the tracks it took the
- * clip from.
+ * `current`): undoing or redoing it would do nothing visible. Steps are
+ * compared by content (`sameStateByContent`), since a purge or a write can
+ * leave two equal steps holding a track or a clip in different objects
+ * (#1242). The same `history` object when no step goes. A difference in the
+ * pan law of a track named in `lawFree` that holds no clips in either state
+ * does not count: the purge passes the tracks it took the clip from.
  */
 export function dropRepeats(
   history: History,
   current: SavedState,
   lawFree: ReadonlySet<string> = new Set()
 ): History {
-  const sameState = (a: SavedState, b: SavedState) => sameStateAsideFromLaws(a, b, lawFree);
+  const sameState = (a: SavedState, b: SavedState) => sameStateByContent(a, b, lawFree);
   // Oldest first, towards the current state: keep a step only where it differs from the one after it.
   const undo: SavedState[] = [];
   for (const step of history.undo) {
@@ -321,7 +308,7 @@ type SavedTrack = SavedState['tracks'][number];
  * walked in time order (undo steps oldest first, an open transaction's base,
  * the current state, the redo steps nearest first): a track that, after the
  * clip is gone, equals the same track in the state just before becomes that
- * object, so `dropRepeats` (which compares by identity) drops exactly the
+ * object, so the states go on sharing objects and `dropRepeats` drops exactly the
  * steps that now change nothing, on either side of the current state
  * (review of #919: matching the oldest equal object left a no-op step when
  * the track had held the same content at two times). A state that holds
@@ -374,9 +361,10 @@ export function stateWithoutClip(
  * that id, and clips with the same fields in the same order, becomes that
  * object (#962, round 7; #1242): two walks over different states (the history
  * and a gesture's saved history) can make equal tracks of different objects,
- * and so can an edit that is undone by hand (a clip moved out and back), and
- * `dropRepeats` compares by identity. Content is not changed; a state with
- * nothing to replace is the same object.
+ * and so can an edit that is undone by hand (a clip moved out and back).
+ * `dropRepeats` compares by content, but the checks that a gesture's step is
+ * on top (`sameState`) compare by identity. Content is not changed; a state
+ * with nothing to replace is the same object.
  */
 export function withCurrentTracks(history: History, current: SavedState): History {
   const byId = new Map(current.tracks.map((t) => [t.id, t] as const));
