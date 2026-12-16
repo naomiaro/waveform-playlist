@@ -315,6 +315,14 @@ describe('setTrackPanLaw', () => {
     expect(arrangement.mixerVersion).toBe(mixerVersion);
   });
 
+  it('a gesture that sets the law of an empty track keeps its step', () => {
+    const arrangement = createArrangement({ tracks: [track('t')] });
+    arrangement.setTrackPanLaw('t', 'stereo', { gesture: 'g' });
+    expect(arrangement.canUndo).toBe(true);
+    arrangement.undo();
+    expect(law(arrangement, 't')).toBe('auto');
+  });
+
   it('calls with one gesture id are one step', () => {
     const arrangement = createArrangement({ tracks: [track('t', [audio('a', 1)])] });
     arrangement.setTrackPanLaw('t', 'stereo', { gesture: 'g' });
