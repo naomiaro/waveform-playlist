@@ -7,7 +7,7 @@ import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
 import { DEFAULT_SAMPLE_RATE, clipPixelWidth, type Fade } from '@waveform-playlist/core';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
-import { useProviderGatedDragRefs } from '../utils/dragRegistration';
+import { useProviderGatedDragRefs } from '../hooks/useProviderGatedDragRefs';
 import type { WaveformTheme } from '../wfpl-theme';
 
 /** The opacity of a placeholder clip when the theme sets no `placeholderClipOpacity`. */

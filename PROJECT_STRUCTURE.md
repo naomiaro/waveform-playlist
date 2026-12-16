@@ -315,6 +315,7 @@ interface AudioClip {
   - `TimescaleLoopRegion` - The loop region in the timescale (draggable markers)
   - `SegmentedVUMeter` - LED-style VU meter (horizontal/vertical, multi-channel, configurable dB range/color stops/peak hold). Takes a `MeterSource` (`meter` prop, drawn directly to the DOM) or `levels`/`peakLevels` props
   - `useThrottledValue` / `useMeterLevels` (`src/hooks/useThrottledValue.ts`) - a `ValueSource` as React state, at most `updateRate` times a second
+  - `useProviderGatedDragRefs` (`src/hooks/useProviderGatedDragRefs.ts`) - hands a draggable's elements to dnd-kit only under a `DragDropProvider` (never to dnd-kit's default manager); used by `Clip` and browser's track reorder grip
   - `WaveformErrorBoundary` - Error boundary with plain CSS (no ThemeProvider dependency)
   - `TimeInput` / `SelectionTimeInputs` - Time value inputs
   - `TimeScale` / `SmartScale` - Timeline ruler: `SmartScale` computes core's time or beats ruler for the visible chunks (`computeTimeTicks`, `computeMusicalTicks`) and `TimeScale` draws them (`chunkTicks(chunkIndex)`, `renderChunkLabels(chunkIndex)`). `SmartGrid` (`durationMs`, `width`, `height`) draws the timeline grid from the same ticks (`hooks/useRulerChunkTicks.ts`, shared with `SmartScale`): a line at every tick, and in beats mode every other beat striped (core's `beatStripeRanges`)

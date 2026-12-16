@@ -5,7 +5,7 @@ import { Feedback } from '@dnd-kit/dom';
 import type { Plugins } from '@dnd-kit/abstract';
 import { createDragPopoverHealer } from '../utils/dragPopoverHealer';
 import { warnOnce } from '../components/partWarnings';
-import { useProviderGatedDragRefs } from '../utils/dragRegistration';
+import { useProviderGatedDragRefs } from '@waveform-playlist/ui-components';
 import { TrackSlotWiringContext, useTrack } from '../components/trackContext';
 
 export interface TrackReorderHandle {

@@ -1,5 +1,5 @@
 ---
-'@waveform-playlist/ui-components': patch
+'@waveform-playlist/ui-components': minor
 ---
 
 A clip says only what it can do (#1112). No sensor drags a clip with the keyboard, and dnd-kit's attributes said otherwise:
@@ -9,5 +9,6 @@ A clip says only what it can do (#1112). No sensor drags a clip with the keyboar
 - `Clip` hands its container to dnd-kit only while the header is the drag handle. A header that does not drag (clip interaction off), a clip without a header, or one still loading made the container itself dnd-kit's activator: a nameless `role="button"` (`aria-disabled`) holding the header and the trim handles, which kept those attributes after the clip loaded. The container now has no role and no `tabindex`.
 - A press on a header that does not drag (clip interaction off, or a clip still loading) leaves focus where it was, as on `<daw-editor>`; it focused the clip container. The press still selects the track.
 - `Clip` hands its parts to dnd-kit only under a `DragDropProvider`. Under `ClipInteractionOptions enabled` with none, the draggable header and the trim handles registered with dnd-kit's module default manager, which keeps every default plugin and wrote its keyboard instructions on them.
+- New export `useProviderGatedDragRefs()`: `gate(ref)` wraps a ref from `useDraggable` or `useSortable` so the element reaches dnd-kit only once a `DragDropProvider` is above it. `Clip` and browser's track reorder grip use it; a custom draggable part can too.
 
 Under an app's own `DragDropProvider` that keeps dnd-kit's default plugins, the header still gets the plugin's attributes; leave its `Accessibility` plugin out as the custom drag setup guide shows.
