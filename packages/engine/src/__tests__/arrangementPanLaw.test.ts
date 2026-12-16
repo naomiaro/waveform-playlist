@@ -315,6 +315,14 @@ describe('setTrackPanLaw', () => {
     expect(arrangement.mixerVersion).toBe(mixerVersion);
   });
 
+  it('a gesture that sets the law of an empty track keeps its step', () => {
+    const arrangement = createArrangement({ tracks: [track('t')] });
+    arrangement.setTrackPanLaw('t', 'stereo', { gesture: 'g' });
+    expect(arrangement.canUndo).toBe(true);
+    arrangement.undo();
+    expect(law(arrangement, 't')).toBe('auto');
+  });
+
   it('calls with one gesture id are one step', () => {
     const arrangement = createArrangement({ tracks: [track('t', [audio('a', 1)])] });
     arrangement.setTrackPanLaw('t', 'stereo', { gesture: 'g' });
@@ -640,5 +648,46 @@ describe('a purge inside a transaction leaves no law-only step at the commit', (
     expect(arrangement.canUndo).toBe(true);
     arrangement.undo();
     expect(law(arrangement, 'Z')).toBe('auto');
+  });
+
+  it('an add that decides a law in the saved steps leaves no step that changes nothing behind a track brought back as a new equal object (#1242)', () => {
+    const arrangement = createArrangement({ tracks: [track('T0'), track('T1')] });
+    arrangement.beginTransaction();
+    arrangement.setTrackPanLaw('T1', 'mono');
+    arrangement.updateTrack('T1', (t) => ({ ...t, name: 'Q' }));
+    arrangement.updateTrack('T1', (t) => ({ ...t, name: 'T1' })); // T1: a new object
+    arrangement.commitTransaction();
+    arrangement.setTrackPan('T0', 1);
+    arrangement.addClip('T1', audio('c', 1), { undoable: false }); // decides mono in every step
+    const view = () => JSON.stringify([arrangement.getTracks(), [...arrangement.getMixer()]]);
+    const noOps: string[] = [];
+    for (let i = 0; arrangement.canUndo; i++) {
+      const before = view();
+      arrangement.undo();
+      if (view() === before) noOps.push(`undo ${i}`);
+    }
+    for (let i = 0; arrangement.canRedo; i++) {
+      const before = view();
+      arrangement.redo();
+      if (view() === before) noOps.push(`redo ${i}`);
+    }
+    expect(noOps).toEqual([]);
+  });
+
+  it('a law-only difference behind a track brought back as a new equal object leaves no step (#1242)', () => {
+    const arrangement = createArrangement({
+      tracks: [track('X'), track('Y')],
+    });
+    arrangement.beginTransaction();
+    arrangement.addClip('Y', audio('c', 1));
+    expect(law(arrangement, 'Y')).toBe('mono');
+    arrangement.removeClip('c', { undoable: false });
+    // A rename and back makes Y a new object with the base's fields.
+    arrangement.updateTrack('Y', (t) => ({ ...t, name: 'Q' }));
+    arrangement.updateTrack('Y', (t) => ({ ...t, name: 'Y' }));
+    arrangement.commitTransaction();
+    expect(arrangement.getTracks()[1].clips).toEqual([]);
+    expect(law(arrangement, 'Y')).toBe('mono');
+    expect(arrangement.canUndo).toBe(false);
   });
 });

@@ -755,3 +755,131 @@ describe('the selected track', () => {
     expect(engine.getState().selectedTrackId).toBe('A');
   });
 });
+
+/** Undo every step, then redo every step: the views each one leaves behind. */
+function noOpSteps(arrangement: Arrangement): string[] {
+  const view = () => JSON.stringify([arrangement.getTracks(), [...arrangement.getMixer()]]);
+  const noOps: string[] = [];
+  for (let i = 0; arrangement.canUndo; i++) {
+    const before = view();
+    arrangement.undo();
+    if (view() === before) noOps.push(`undo ${i}`);
+  }
+  for (let i = 0; arrangement.canRedo; i++) {
+    const before = view();
+    arrangement.redo();
+    if (view() === before) noOps.push(`redo ${i}`);
+  }
+  return noOps;
+}
+
+describe('commitTransaction when edits cancel out (#1242)', () => {
+  it('addClip and removeClip of that clip in a transaction pushes no undo step', () => {
+    const { arrangement, changes } = setup();
+    const extra = clip('a3', 192000);
+    arrangement.beginTransaction();
+    arrangement.addClip('A', extra, { undoable: true });
+    arrangement.removeClip('a3');
+    changes.length = 0;
+    arrangement.commitTransaction();
+    expect(arrangement.canUndo).toBe(false);
+    expect(changes).toEqual([]);
+  });
+
+  it('updateTrack renaming a track and renaming it back pushes no undo step', () => {
+    const { arrangement, changes } = setup();
+    arrangement.beginTransaction();
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'Q' }));
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'A' }));
+    changes.length = 0;
+    arrangement.commitTransaction();
+    expect(arrangement.canUndo).toBe(false);
+    expect(changes).toEqual([]);
+  });
+
+  it('moveClip out and back to its original position pushes no undo step', () => {
+    const { arrangement, changes, startOf } = setup();
+    const originalStart = startOf('A', 'a1');
+    arrangement.beginTransaction();
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', -1000 / SAMPLE_RATE);
+    changes.length = 0;
+    arrangement.commitTransaction();
+    expect(startOf('A', 'a1')).toBe(originalStart);
+    expect(arrangement.canUndo).toBe(false);
+    expect(changes).toEqual([]);
+  });
+
+  it('preserves existing undo and redo stacks when a cancelling transaction commits', () => {
+    const { arrangement, changes } = setup();
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('b1', 1000 / SAMPLE_RATE);
+    arrangement.undo();
+    expect(arrangement.canUndo).toBe(true);
+    expect(arrangement.canRedo).toBe(true);
+
+    arrangement.beginTransaction();
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'Q' }));
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'A' }));
+    changes.length = 0;
+    arrangement.commitTransaction();
+
+    expect(arrangement.canUndo).toBe(true);
+    expect(arrangement.canRedo).toBe(true);
+    expect(changes).toEqual([]);
+  });
+
+  it('a purge after a transaction that moved a clip out and back leaves no step that changes nothing', () => {
+    const { arrangement } = setup();
+    arrangement.addClip('A', clip('x', 300000), { undoable: true });
+    arrangement.beginTransaction();
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', -1000 / SAMPLE_RATE);
+    arrangement.commitTransaction(); // a1 is a new object with the same fields
+    arrangement.removeClip('x', { undoable: false }); // the add step now changes nothing
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a purge leaves no step that changes nothing behind a transaction that also made a real change', () => {
+    const { arrangement } = setup();
+    arrangement.beginTransaction();
+    arrangement.moveClip('a2', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a2', -1000 / SAMPLE_RATE); // a2: a new object, equal fields
+    arrangement.trimClip('a1', 'left', 1000 / SAMPLE_RATE); // a real change: a step
+    arrangement.commitTransaction();
+    arrangement.addClip('A', clip('x', 300000), { undoable: true });
+    arrangement.removeClip('a1', { undoable: false }); // the trim step now changes nothing
+    expect(noOpSteps(arrangement)).toEqual([]);
+  });
+
+  it('a gesture that returns to its start leaves no step that changes nothing behind a track brought back as a new equal object', () => {
+    const { arrangement } = setup();
+    arrangement.setTrackPan('A', 1); // a step
+    arrangement.beginTransaction();
+    arrangement.moveClip('a2', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a2', -1000 / SAMPLE_RATE); // A: a new object, equal fields
+    arrangement.commitTransaction(); // no step
+    arrangement.setTrackVolume('B', 0.5, { gesture: 'g' }); // the gesture's step
+    // Written into both steps, which become equal: the older one is kept.
+    arrangement.setTrackPan('A', 0.5, { undoable: false });
+    arrangement.setTrackVolume('B', 0.7, { gesture: 'g' });
+    arrangement.setTrackVolume('B', 1, { gesture: 'g' }); // back where the gesture began
+    expect(noOpSteps(arrangement)).toEqual([]);
+  });
+
+  it('still pushes an undo step when one track cancels out and another track changed', () => {
+    const { arrangement, changes, startOf } = setup();
+    const originalB = startOf('B', 'b1');
+    arrangement.beginTransaction();
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'Q' }));
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'A' }));
+    arrangement.moveClip('b1', 1000 / SAMPLE_RATE);
+    changes.length = 0;
+    arrangement.commitTransaction();
+
+    expect(arrangement.canUndo).toBe(true);
+    expect(changes).toEqual([{ type: 'history' }]);
+    arrangement.undo();
+    expect(startOf('B', 'b1')).toBe(originalB);
+  });
+});

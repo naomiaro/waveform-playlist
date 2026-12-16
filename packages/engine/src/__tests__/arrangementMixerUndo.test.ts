@@ -492,6 +492,22 @@ describe('a change that changes nothing', () => {
   });
 });
 
+/** Every field the same (by `===`), clips' fields too: equal tracks in other objects count as the same. */
+function sameTrackFields(a: readonly object[], b: readonly object[]): boolean {
+  const sameFields = (x: object, y: object): boolean => {
+    const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+    return [...keys].every((k) => {
+      const u = (x as Record<string, unknown>)[k];
+      const v = (y as Record<string, unknown>)[k];
+      if (k === 'clips' && Array.isArray(u) && Array.isArray(v)) {
+        return u.length === v.length && u.every((c, i) => c === v[i] || sameFields(c, v[i]));
+      }
+      return u === v;
+    });
+  };
+  return a.length === b.length && a.every((t, i) => t === b[i] || sameFields(t, b[i]));
+}
+
 /** Undo everything; how many of the undos changed neither the tracks nor a mixer value. */
 function noOpUndos(arrangement: Arrangement): number {
   const mixOf = () => JSON.stringify([...arrangement.getMixer()]);
@@ -501,8 +517,7 @@ function noOpUndos(arrangement: Arrangement): number {
     const mix = mixOf();
     arrangement.undo();
     const after = arrangement.getTracks();
-    const sameTracks = after.length === tracks.length && after.every((t, i) => t === tracks[i]);
-    if (sameTracks && mixOf() === mix) noOps++;
+    if (sameTrackFields(after, tracks) && mixOf() === mix) noOps++;
   }
   return noOps;
 }

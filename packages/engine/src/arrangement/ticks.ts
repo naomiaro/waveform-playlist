@@ -36,7 +36,8 @@ export function withClips(track: ArrangementTrack, change: ClipChange): Arrangem
  * remembers each track it has mapped, so states that shared a track object
  * go on sharing one, and each clip, so a clip that two states hold in two
  * track objects (the track before and after another clip was added to it)
- * stays one object: the history compares clips by identity (#996). It
+ * stays one object: the adapter's `_playsTheSame` and the purge's walk
+ * (`sameTrackFields`) compare loaded clips by object (#996). It
  * returns the same array when nothing in it changed.
  */
 export function clipMapper(change: ClipChange): (tracks: Tracks) => Tracks {

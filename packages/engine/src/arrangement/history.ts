@@ -34,7 +34,7 @@ export interface TransactionBase {
   /**
    * The tracks the purges made while it was open took a clip from: the
    * commit does not count a law on one of them that holds no clips
-   * (`sameStateAsideFromLaws`), as the purge itself does not.
+   * (`sameStateByContent`), as the purge itself does not.
    */
   readonly lawFree?: ReadonlySet<string>;
 }
@@ -101,16 +101,6 @@ export function withoutTrack(tracks: Tracks, trackId: string): Tracks {
     : tracks;
 }
 
-/** The same tracks, as the same objects, in the same order. */
-export function sameTracks(a: Tracks, b: Tracks): boolean {
-  return a === b || (a.length === b.length && a.every((track, i) => track === b[i]));
-}
-
-/** The same tracks (as objects) and the same mix (by value). */
-export function sameState(a: SavedState, b: SavedState): boolean {
-  return a === b || (sameTracks(a.tracks, b.tracks) && sameMixerValues(a.mixer, b.mixer));
-}
-
 /**
  * A function that takes a track out of a state: out of its tracks, and its
  * entry out of its mix. A state that never held the track is the same
@@ -132,21 +122,12 @@ export function stateWithoutTrack(trackId: string): (state: SavedState) => Saved
   };
 }
 
-/**
- * The same tracks (as objects) and the same mix, except the pan law of a
- * track named in `lawFree` that holds no clips (maintainer, 2026-12-14): a
- * law with no audio to pan changes nothing a listener hears, and the purge
- * of a clip leaves its law behind. The tracks are the same objects, so the
- * track of `a` is the track of `b`.
- */
-export function sameStateAsideFromLaws(
+function sameMixerAsideFromLaws(
   a: SavedState,
   b: SavedState,
   lawFree: ReadonlySet<string>
 ): boolean {
-  if (lawFree.size === 0) return sameState(a, b);
-  if (a === b) return true;
-  if (!sameTracks(a.tracks, b.tracks)) return false;
+  if (lawFree.size === 0) return sameMixerValues(a.mixer, b.mixer);
   // "Holds no clips", which is stricter than "holds no audio": a loading
   // clip counts, and so does a MIDI clip. A MIDI track's law pans nothing
   // (its pan stage is always mono), but a MIDI track can carry a decided law
@@ -157,19 +138,42 @@ export function sameStateAsideFromLaws(
 }
 
 /**
+ * The same tracks by content (the same tracks in the same order, each with the
+ * same fields, and clips with the same fields in the same order; the order of
+ * a record's keys does not count) and the same mix, except the pan law
+ * of a track named in `lawFree` that holds no clips (maintainer, 2026-12-14:
+ * a law with no audio to pan changes nothing a listener hears, and the purge
+ * of a clip leaves its law behind). Nested values (fades, MIDI notes, peaks)
+ * are compared by object, so two states it calls the same are the same.
+ * Used at a transaction's commit and between neighbouring steps
+ * (`dropRepeats`), so edits that cancel out leave no undo step even when a
+ * track or clip was recreated as an equal object (#1242).
+ */
+export function sameStateByContent(
+  a: SavedState,
+  b: SavedState,
+  lawFree: ReadonlySet<string>
+): boolean {
+  if (a === b) return true;
+  if (!sameTracksByContent(a.tracks, b.tracks)) return false;
+  return sameMixerAsideFromLaws(a, b, lawFree);
+}
+
+/**
  * Drop every step that no longer differs from the state next to it (towards
- * `current`): undoing or redoing it would do nothing visible. The same
- * `history` object when no step goes. A difference in the pan law of a
- * track named in `lawFree` that holds no clips in either state does not
- * count (`sameStateAsideFromLaws`): the purge passes the tracks it took the
- * clip from.
+ * `current`): undoing or redoing it would do nothing visible. Steps are
+ * compared by content (`sameStateByContent`), since a purge or a write can
+ * leave two equal steps holding a track or a clip in different objects
+ * (#1242). The same `history` object when no step goes. A difference in the
+ * pan law of a track named in `lawFree` that holds no clips in either state
+ * does not count: the purge passes the tracks it took the clip from.
  */
 export function dropRepeats(
   history: History,
   current: SavedState,
   lawFree: ReadonlySet<string> = new Set()
 ): History {
-  const sameState = (a: SavedState, b: SavedState) => sameStateAsideFromLaws(a, b, lawFree);
+  const sameState = (a: SavedState, b: SavedState) => sameStateByContent(a, b, lawFree);
   // Oldest first, towards the current state: keep a step only where it differs from the one after it.
   const undo: SavedState[] = [];
   for (const step of history.undo) {
@@ -294,7 +298,7 @@ type SavedTrack = SavedState['tracks'][number];
  * walked in time order (undo steps oldest first, an open transaction's base,
  * the current state, the redo steps nearest first): a track that, after the
  * clip is gone, equals the same track in the state just before becomes that
- * object, so `dropRepeats` (which compares by identity) drops exactly the
+ * object, so the states go on sharing objects and `dropRepeats` drops exactly the
  * steps that now change nothing, on either side of the current state
  * (review of #919: matching the oldest equal object left a no-op step when
  * the track had held the same content at two times). A state that holds
@@ -343,12 +347,14 @@ export function stateWithoutClip(
 }
 
 /**
- * Every saved track that has the same fields and the same clip objects as the
- * current state's track of that id becomes that object (#962, round 7): two
- * walks over different states (the history and a gesture's saved history)
- * can make equal tracks of different objects, and `dropRepeats` compares by
- * identity. Content is not changed; a state with nothing to replace is the
- * same object.
+ * Every saved track that has the same fields as the current state's track of
+ * that id, and clips with the same fields in the same order, becomes that
+ * object (#962, round 7; #1242): two walks over different states (the history
+ * and a gesture's saved history) can make equal tracks of different objects,
+ * and so can an edit that is undone by hand (a clip moved out and back).
+ * `dropRepeats` and the gesture's checks compare by content, so this only
+ * lets the states share objects. Content is not changed; a state with nothing
+ * to replace is the same object.
  */
 export function withCurrentTracks(history: History, current: SavedState): History {
   const byId = new Map(current.tracks.map((t) => [t.id, t] as const));
@@ -356,7 +362,7 @@ export function withCurrentTracks(history: History, current: SavedState): Histor
     let changed = false;
     const tracks = state.tracks.map((t) => {
       const now = byId.get(t.id);
-      if (now && now !== t && sameTrackFields(t, now)) {
+      if (now && now !== t && sameTrackContent(t, now)) {
         changed = true;
         return now;
       }
@@ -367,13 +373,35 @@ export function withCurrentTracks(history: History, current: SavedState): Histor
   return mapHistoryStates(history, canon);
 }
 
+function sameRecordFields<T extends object>(a: T, b: T, skip?: keyof T): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
+  for (const key of keys) {
+    if (key !== skip && a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 /** The same fields as the same values, and the same clip objects in the same order. */
 function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof SavedTrack>;
-  for (const key of keys) {
-    if (key !== 'clips' && a[key] !== b[key]) return false;
-  }
-  return a.clips.length === b.clips.length && a.clips.every((c, i) => c === b.clips[i]);
+  return (
+    sameRecordFields(a, b, 'clips') &&
+    a.clips.length === b.clips.length &&
+    a.clips.every((c, i) => c === b.clips[i])
+  );
+}
+
+/** The same fields as the same values, and clips with the same fields in the same order. */
+function sameTrackContent(a: SavedTrack, b: SavedTrack): boolean {
+  return (
+    a === b ||
+    (sameRecordFields(a, b, 'clips') &&
+      a.clips.length === b.clips.length &&
+      a.clips.every((c, i) => c === b.clips[i] || sameRecordFields(c, b.clips[i])))
+  );
+}
+
+function sameTracksByContent(a: Tracks, b: Tracks): boolean {
+  return a === b || (a.length === b.length && a.every((track, i) => sameTrackContent(track, b[i])));
 }
 
 /**
@@ -476,8 +504,9 @@ export function stateWithDecidedPanLaws(): (state: SavedState) => SavedState {
  * The caller takes an older track of that id out first (D4). States that
  * shared a tracks array, or a Map, go on sharing one; `current` gives the
  * arrays and the Map the current state had before and has after the add, so
- * that a saved state that shared them shares the new ones (the history
- * compares by identity, review of #995).
+ * that a saved state that shared them shares the new ones (the history's
+ * walks map each object once, and a walk tells a changed state by its object, review
+ * of #995).
  */
 export function stateWithTrack(
   track: SavedTrack,
@@ -527,7 +556,8 @@ export function stateWithTrack(
  * states that shared a track (or a tracks array) go on sharing one;
  * `current` is the current track and tracks array before and after the add,
  * so that a saved state that held the same objects gets the current ones (the
- * history compares by identity, review of #995). The caller takes an older
+ * history's walks map each object once, and a walk tells a changed state by its
+ * object, review of #995). The caller takes an older
  * clip of that id out first (D4).
  */
 export function stateWithClip(

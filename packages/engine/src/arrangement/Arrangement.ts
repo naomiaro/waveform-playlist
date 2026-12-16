@@ -71,8 +71,7 @@ import {
   purgeTrack,
   pushStep,
   redoStep,
-  sameState,
-  sameStateAsideFromLaws,
+  sameStateByContent,
   stateWithDecidedPanLaws,
   stateWithClip,
   stateWithMixerValues,
@@ -127,6 +126,8 @@ import type {
 
 const DEFAULT_UNDO_LIMIT = 100;
 const EMPTY_RECORDING: ReadonlySet<string> = new Set();
+/** No track is let off its pan law: steps compared as they are. */
+const NO_LAW_FREE: ReadonlySet<string> = new Set();
 
 /**
  * Whether a saved state's track can take an added clip (#994, D5): the clips
@@ -518,11 +519,7 @@ export class ArrangementImpl implements Arrangement {
     // ... and only if the tracks and the mix are not back where the transaction began.
     if (
       transaction.changed &&
-      !sameStateAsideFromLaws(
-        transaction.state,
-        this._currentState(),
-        transaction.lawFree ?? new Set()
-      )
+      !sameStateByContent(transaction.state, this._currentState(), transaction.lawFree ?? new Set())
     ) {
       this._pushStep(transaction.state);
       this._emit({ type: 'history' });
@@ -1065,7 +1062,7 @@ export class ArrangementImpl implements Arrangement {
     const gesture = this._gesture;
     if (!gesture) return;
     const { undo } = this._history;
-    if (!sameState(undo[undo.length - 1], this._currentState())) return;
+    if (!sameStateByContent(undo[undo.length - 1], this._currentState(), NO_LAW_FREE)) return;
     // A removal on arrival (#859) can leave a saved track equal to the
     // current one in another object: compare by content first.
     const current = this._currentState();
@@ -1108,7 +1105,11 @@ export class ArrangementImpl implements Arrangement {
       // older of two equal steps). It holds where the gesture began, so the
       // gesture goes on joining it.
       const newTop = this._history.undo[this._history.undo.length - 1];
-      if (newTop !== undefined && top !== undefined && sameState(newTop, top)) {
+      if (
+        newTop !== undefined &&
+        top !== undefined &&
+        sameStateByContent(newTop, top, NO_LAW_FREE)
+      ) {
         this._gesture = { ...this._gesture, before: mapHistoryStates(this._gesture.before, write) };
       } else {
         this._dropGesture();
@@ -1388,7 +1389,13 @@ export class ArrangementImpl implements Arrangement {
       // on top is the one it joined, as the purge left it (`dropRepeats`
       // keeps the older of two equal steps); its `before` is purged too.
       const newTop = purged.history.undo[purged.history.undo.length - 1];
-      if (!(top !== undefined && newTop !== undefined && sameState(newTop, purged.strip(top)))) {
+      if (
+        !(
+          top !== undefined &&
+          newTop !== undefined &&
+          sameStateByContent(newTop, purged.strip(top), NO_LAW_FREE)
+        )
+      ) {
         this._gesture = null;
       }
     }
@@ -1468,7 +1475,13 @@ export class ArrangementImpl implements Arrangement {
         // and `dropRepeats` kept the older of the two). When its own step is
         // gone, its next change pushes a new one.
         const newTop = kept.undo[kept.undo.length - 1];
-        if (!(newTop !== undefined && top !== undefined && sameState(newTop, top))) {
+        if (
+          !(
+            newTop !== undefined &&
+            top !== undefined &&
+            sameStateByContent(newTop, top, NO_LAW_FREE)
+          )
+        ) {
           this._gesture = null;
         }
       }
