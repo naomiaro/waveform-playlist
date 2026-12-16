@@ -344,7 +344,7 @@ interface SelectedTrackIdContextValue {
 
 ### useUndoRedo
 
-`WebAudioProvider` only. Whether undo and redo are available. The value changes after an edit.
+`WebAudioProvider` only. Whether undo and redo are available. The value changes after an edit. Both are the arrangement's history, with or without an engine playing it; `<daw-editor>`'s `canUndo` / `canRedo` are the same (#1243).
 
 ```typescript
 function useUndoRedo(): UndoRedoContextValue;
