@@ -1,13 +1,14 @@
 /**
- * One table of theme defaults (#493): `<daw-editor>`'s own values and every
- * element's `var()` fallback come from `THEME_DEFAULTS`, so the two can never
- * disagree again (the track controls fell back to `#c49a6c` where the editor
- * declared `#e0d4c8`).
+ * One table of theme defaults (#493): every element's `var()` fallback comes
+ * from `THEME_DEFAULTS`, so two elements can never disagree again (the track
+ * controls fell back to `#c49a6c` where the editor declared `#e0d4c8`). No
+ * element declares a theme property on itself (#1239), so a value set on any
+ * ancestor of an element reaches it.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, it, expect, beforeAll } from 'vitest';
-import { HOST_THEME_PROPERTIES, THEME_DEFAULTS, hostStyles } from '../styles/theme';
+import { THEME_DEFAULTS } from '../styles/theme';
 
 const srcDir = join(__dirname, '..');
 const NAMES = Object.keys(THEME_DEFAULTS);
@@ -90,6 +91,24 @@ describe('theme defaults', () => {
       expect(read).toBeGreaterThan(20);
     });
 
+    it('no element declares a theme property on itself, so an ancestor’s value reaches it', () => {
+      // A declaration on an element (its `:host`, or any rule of its sheet)
+      // wins over the value it would inherit: a page's `:root`, wrapper or
+      // `<body>` value would stop there (#1239). Reads are `var(--daw-…, …)`,
+      // never `--daw-…:`.
+      const declared: string[] = [];
+      for (const { tag, css } of sheets) {
+        for (const m of css.matchAll(/(--daw-[a-z0-9-]+)\s*:/g)) declared.push(`${tag}: ${m[1]}`);
+      }
+      expect(declared).toEqual([]);
+    });
+
+    it('every table property is read with its fallback by some element', () => {
+      const read = new Set<string>();
+      for (const { css } of sheets) for (const { name } of fallbacks(css)) read.add(name);
+      expect(NAMES.filter((name) => !read.has(name))).toEqual([]);
+    });
+
     it('the track controls read the new properties', () => {
       const css = (tag: string) => sheets.find((s) => s.tag === tag)?.css ?? '';
       expect(css('daw-volume-slider')).toContain('var(--daw-controls-text-muted,');
@@ -123,13 +142,5 @@ describe('theme defaults', () => {
         }
       }
     });
-  });
-
-  it('the editor declares the base group with the table’s values, and nothing unused', () => {
-    const declared = [...hostStyles.cssText.matchAll(/(--daw-[a-z0-9-]+):\s*([^;]+);/g)].map(
-      (m) => [m[1], m[2].trim()]
-    );
-    expect(declared).toEqual(HOST_THEME_PROPERTIES.map((name) => [name, THEME_DEFAULTS[name]]));
-    expect(hostStyles.cssText).not.toContain('--daw-progress-color');
   });
 });
