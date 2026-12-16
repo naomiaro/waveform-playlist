@@ -170,7 +170,8 @@ describe('inline theme properties', () => {
       const el = document.createElement(tag);
       host.appendChild(el);
       await drawAll(host);
-      // The element ran as the package's class (connected and drawn), not as an unknown tag.
+      // The tag has a registered class (the package's entry imported its file), so the
+      // element was upgraded and drawn, not left an unknown tag.
       if (!ctor || !(el instanceof ctor)) notUpgraded.push(tag);
       found.push(...inlineThemeProperties(walk(host)));
       host.remove();
