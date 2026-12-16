@@ -40,6 +40,7 @@
     "forced-pressed-ui-components",
     "shorthand-clip-reparent-dawcore",
     "split-adapter-error",
+    "theme-properties-inherit",
     "timeline-region-browser",
     "timeline-region-core",
     "timeline-region-dawcore",
