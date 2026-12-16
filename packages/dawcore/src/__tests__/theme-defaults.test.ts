@@ -21,9 +21,12 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-/** The text with its block comments and line comments (not a `://` in a URL) removed. */
-function withoutComments(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+/** The text without its whole comment lines (a trimmed line that starts with `//`, `/*` or `*`). */
+function withoutCommentLines(text: string): string {
+  return text
+    .split('\n')
+    .filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line))
+    .join('\n');
 }
 
 /** Each `var(--daw-…, fallback)` in a text, the fallback cut at its closing parenthesis. */
@@ -62,20 +65,18 @@ describe('theme defaults', () => {
   });
 
   it('no source file names a theme property where it sets one', () => {
-    // A text check of the forms that name the property literally: a
-    // `setProperty('--daw-…'` call, and a name followed by a colon (a
-    // `styleMap` key, a `style=` or `cssText` declaration). Comments are
-    // skipped, and so is a name whose colon is a ternary's before another
-    // quoted name. A name the source builds (a template literal, a variable,
-    // a loop over the table) is not seen here: theme-inline-styles.test.ts
-    // runs the elements and reads their inline styles. Any of these on the
-    // editor would stop an ancestor's value as a `:host` declaration did
-    // (#1239). The table in theme.ts is the one place a name is followed by
-    // a colon.
+    // A text scan that sees literal names only: a `setProperty('--daw-…'`
+    // call, and a name followed by a colon (a `styleMap` key, a `style=` or
+    // `cssText` declaration), outside whole comment lines and not a
+    // ternary's colon before another quoted name. The complete check is
+    // theme-inline-styles.test.ts, which runs every element and reads its
+    // inline style. Either on the editor would stop an ancestor's value as a
+    // `:host` declaration did (#1239). The table in theme.ts is the one
+    // place a name is followed by a colon.
     const set: string[] = [];
     for (const file of sourceFiles(srcDir)) {
       if (file.endsWith(join('styles', 'theme.ts'))) continue;
-      const text = withoutComments(readFileSync(file, 'utf8'));
+      const text = withoutCommentLines(readFileSync(file, 'utf8'));
       for (const m of text.matchAll(/setProperty\(\s*['"`](--daw-[a-z0-9-]+)/g)) {
         set.push(`${relative(srcDir, file)}: ${m[1]} (setProperty)`);
       }
