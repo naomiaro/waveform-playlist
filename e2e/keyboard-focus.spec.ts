@@ -88,6 +88,15 @@ test.describe('Shortcuts and focused controls', { tag: ['@react', '@accessibilit
     page,
     baseURL,
   }) => {
+    // Hold the autocomplete chunk until after the Tab, so the index always
+    // finishes loading after focus has left the box: on a warm server it can
+    // load before the Tab, and the test then passes without the fix.
+    let releaseChunk!: () => void;
+    const chunkHeld = new Promise<void>((resolve) => (releaseChunk = resolve));
+    await page.route(/autocomplete/, async (route) => {
+      await chunkHeld;
+      await route.continue();
+    });
     await page.goto(`${baseURL}/examples/recording`);
     const searchInput = page.locator('input.navbar__search-input');
     await expect(searchInput).toBeVisible();
@@ -102,12 +111,14 @@ test.describe('Shortcuts and focused controls', { tag: ['@react', '@accessibilit
     const tabTarget = page.locator('[data-e2e-tab-target]');
     await expect(tabTarget).toBeFocused();
 
+    releaseChunk();
     // The index has loaded once autocomplete has wrapped the input: it sets
     // role="combobox" just before the plugin's focus call. A fixed wait passes
     // on the unpatched plugin whenever the index loads slower than the wait.
     await expect(searchInput).toHaveAttribute('role', 'combobox');
     await expect(searchInput).not.toBeFocused();
     await expect(tabTarget).toBeFocused();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
   test.describe('multi-clip', () => {

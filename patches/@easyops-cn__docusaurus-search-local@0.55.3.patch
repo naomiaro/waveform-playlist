@@ -1,5 +1,5 @@
 diff --git a/dist/client/client/theme/SearchBar/SearchBar.jsx b/dist/client/client/theme/SearchBar/SearchBar.jsx
-index 10ef222e098d751b8f0d402585c6643909af9ed3..770fa29109fa5b7962715d33dd9704b202e80a47 100644
+index 10ef222e098d751b8f0d402585c6643909af9ed3..6ba11af36b34df5a863af9dc3371b6ef0abf2763 100644
 --- a/dist/client/client/theme/SearchBar/SearchBar.jsx
 +++ b/dist/client/client/theme/SearchBar/SearchBar.jsx
 @@ -120,6 +120,9 @@ export default function SearchBar({ handleSearchBarToggle, }) {
