@@ -957,7 +957,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this.requestUpdate();
     });
     let tracksVersion = arrangement.tracksVersion;
-    let mixerVersion = arrangement.mixerVersion;
     const stopTracks = arrangement.subscribe((info) => {
       if (info.removedClips) this._reportRemovedClips(info.removedClips);
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
@@ -967,11 +966,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // back is the engine's selection again (an entry meanwhile gave it null).
       if (info.type === 'set') this._handSelectionToEngine();
       this._watchDrags();
-      // A mix change (a volume drag frame) is drawn again, and nothing more.
-      if (arrangement.mixerVersion !== mixerVersion) {
-        mixerVersion = arrangement.mixerVersion;
-        this.requestUpdate();
-      }
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
       this._refreshLinkStates();
@@ -4816,8 +4810,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _onEngineState(engineState: EngineState): void {
     this._isPlaying = engineState.isPlaying;
-    // The adapter took a structural change: a transport's setTracks rebuilds
-    // its TrackNodes, severing the effects hookups.
+    // The tracks changed since the last statechange: a transport's setTracks
+    // rebuilds its TrackNodes, severing the effects hookups. A change the
+    // adapter threw on sends no statechange, so the rewire comes with the
+    // next one of any kind (#1254: the nodes the adapter rebuilt before it
+    // threw stay unwired until then).
     if (engineState.tracksVersion !== this._lastTracksVersion) {
       this._lastTracksVersion = engineState.tracksVersion;
       this._effectsManager?.rewireTrackChains();
@@ -5451,9 +5448,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         { signal: call.signal }
       );
       // The caller's abort (D3): the clip goes for good, and the call rejects.
+      // Once the clip is ready (also while the call that adds it runs, from a
+      // `daw-clip-ready` listener) an abort changes nothing.
       callerSignal?.addEventListener(
         'abort',
         () => {
+          if (readyWhileAdding) return;
           cleanup();
           this._discardAddedClip(trackId, clipId);
           reject(reasonOf(callerSignal));

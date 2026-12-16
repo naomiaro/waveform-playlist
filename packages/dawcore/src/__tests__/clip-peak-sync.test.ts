@@ -258,3 +258,62 @@ describe('syncPeaksForChangedClips', () => {
     });
   });
 });
+
+describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
+  type Pipeline = ClipPeakSyncHost['_peakPipeline'];
+
+  function heldPipeline() {
+    const releases: Array<(peaks: PeakData) => void> = [];
+    const generatePeaks = vi.fn(() => new Promise<PeakData>((resolve) => releases.push(resolve)));
+    return { generatePeaks, releases };
+  }
+
+  it('a second sync before the result does not make the same peaks again', () => {
+    const buf = makeAudioBuffer();
+    const { generatePeaks } = heldPipeline();
+    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const tracks = [makeTrack('t', [makeClip('c', 0, 48000, buf)])];
+
+    syncPeaksForChangedClips(host, tracks);
+    syncPeaksForChangedClips(host, tracks);
+
+    expect(generatePeaks).toHaveBeenCalledTimes(1);
+  });
+
+  it('a changed part makes its peaks, and the earlier result is dropped', async () => {
+    const buf = makeAudioBuffer();
+    const { generatePeaks, releases } = heldPipeline();
+    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const early = makePeakData();
+    const late = makePeakData();
+
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, buf)])]);
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 24000, buf)])]);
+    releases[1](late);
+    releases[0](early);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(generatePeaks).toHaveBeenCalledTimes(2);
+    expect(host._peaksData.get('c')).toBe(late);
+  });
+
+  it('a generation that failed is tried again by the next sync', async () => {
+    const buf = makeAudioBuffer();
+    const generatePeaks = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('worker gone'))
+      .mockResolvedValue(makePeakData());
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const tracks = [makeTrack('t', [makeClip('c', 0, 48000, buf)])];
+
+    syncPeaksForChangedClips(host, tracks);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    syncPeaksForChangedClips(host, tracks);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(generatePeaks).toHaveBeenCalledTimes(2);
+    expect(host._peaksData.has('c')).toBe(true);
+    warn.mockRestore();
+  });
+});

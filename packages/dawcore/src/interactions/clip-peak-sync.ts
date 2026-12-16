@@ -15,12 +15,35 @@ export interface ClipPeakSyncHost {
   _clipPeaksReady?(clipId: string, audioBuffer: AudioBuffer): void;
 }
 
+/** A generation of a clip's peaks that has not settled: its buffer and the part of it. */
+interface PeaksJob {
+  readonly buffer: AudioBuffer;
+  readonly offsetSamples: number;
+  readonly durationSamples: number;
+}
+
+/** The generations in progress, by host and clip id. */
+const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
+
+function runningOf(host: ClipPeakSyncHost): Map<string, PeaksJob> {
+  let jobs = running.get(host);
+  if (!jobs) {
+    jobs = new Map();
+    running.set(host, jobs);
+  }
+  return jobs;
+}
+
 /**
  * Regenerate peaks for clips that are new or whose offset/duration changed.
  * Handles split (the left half keeps its id with a shorter duration, the
- * right half is a new id; #848) and trim (same ID, changed bounds).
+ * right half is a new id; #848) and trim (same ID, changed bounds). A clip
+ * whose peaks are being made for the same part of the same buffer is not
+ * sent again: two syncs before the first result (a swap or a connect, then
+ * the engine's attach) make its peaks once.
  *
- * Called from the statechange handler when tracksVersion changes.
+ * Called by `<daw-editor>`'s `_drawTracks`: on each structural change the
+ * arrangement delivers, on a connect and on a swap.
  */
 export function syncPeaksForChangedClips(
   host: ClipPeakSyncHost,
@@ -28,6 +51,7 @@ export function syncPeaksForChangedClips(
 ): void {
   // Collect all current clip IDs for orphan detection
   const currentClipIds = new Set<string>();
+  const jobs = runningOf(host);
 
   for (const track of tracks) {
     for (const clip of track.clips) {
@@ -59,11 +83,24 @@ export function syncPeaksForChangedClips(
         continue;
       }
 
+      const inProgress = jobs.get(clip.id);
+      if (
+        inProgress &&
+        inProgress.buffer === audioBuffer &&
+        inProgress.offsetSamples === inSource.offsetSamples &&
+        inProgress.durationSamples === inSource.durationSamples
+      ) {
+        continue;
+      }
+
       // Update cached state
       host._clipBuffers = new Map(host._clipBuffers).set(clip.id, audioBuffer);
       host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
 
-      // Generate peaks asynchronously
+      // Generate peaks asynchronously. A result that a later generation for
+      // the clip replaced (a trim meanwhile) is dropped.
+      const job: PeaksJob = { buffer: audioBuffer, ...inSource };
+      jobs.set(clip.id, job);
       host._peakPipeline
         .generatePeaks(
           audioBuffer,
@@ -73,6 +110,7 @@ export function syncPeaksForChangedClips(
           inSource.durationSamples
         )
         .then((peakData) => {
+          if (jobs.get(clip.id) !== job) return;
           host._peaksData = new Map(host._peaksData).set(clip.id, peakData);
           host._clipPeaksReady?.(clip.id, audioBuffer);
         })
@@ -80,6 +118,9 @@ export function syncPeaksForChangedClips(
           console.warn(
             '[dawcore] Failed to generate peaks for clip ' + clip.id + ': ' + String(err)
           );
+        })
+        .finally(() => {
+          if (jobs.get(clip.id) === job) jobs.delete(clip.id);
         });
     }
   }

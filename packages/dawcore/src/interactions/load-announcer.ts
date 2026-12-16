@@ -2,7 +2,7 @@
  * The editor's load events, read from its arrangement (#848): the tracks
  * (which clips are still loading) and `sources` (which sources failed). Each
  * event is sent once per transition. The announcer remembers what it last
- * announced, so that a statechange and a sources change telling of the same
+ * announced, so that a structural change and a sources change telling of the same
  * transition do not both dispatch, and so that a track that comes back by an
  * undo or a redo is not announced again.
  *

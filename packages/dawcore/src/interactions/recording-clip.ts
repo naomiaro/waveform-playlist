@@ -85,8 +85,8 @@ export function addRecordedClip(
   });
   host._clipBuffers = new Map(host._clipBuffers).set(clip.id, trimmedBuf);
   // Record the offsets like every other clip-insertion path — without this
-  // entry the statechange peak-sync treats the clip as uncached and re-runs
-  // the worker after EVERY recording.
+  // entry the peak sync of the next structural change treats the clip as
+  // uncached and re-runs the worker after EVERY recording.
   host._clipOffsets.set(clip.id, { offsetSamples: 0, durationSamples: durSamples });
   host._peakPipeline
     .generatePeaks(trimmedBuf, host.renderSamplesPerPixel, host.mono)
