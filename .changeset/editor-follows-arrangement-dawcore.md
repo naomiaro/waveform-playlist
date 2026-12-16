@@ -16,4 +16,5 @@ When `addClip()` or `addTrack()` adds audio that is already loaded and the adapt
 Other fixes:
 
 - An editor with no adapter makes waveforms for the arrangement it is given, and, after a reconnect, for tracks added while it was out of the page.
-- A clip's waveform no longer shows peaks made for a part or a clip that changed while they were being made: a trim followed by `updateClip`, a clip removed or swapped out (whose peaks were also kept), or a trim whose peaks failed (never made again).
+- A clip's waveform no longer shows peaks made for a part that changed while they were being made (a trim followed by `updateClip`). A trim whose peaks failed is made again at the next change; before, it was not made again until the clip's part changed.
+- The editor no longer keeps the peaks of a clip removed or swapped out while they were being made.
