@@ -856,6 +856,18 @@ grep -rnE "daw-(mute|solo)-button|daw-(volume|pan)-slider|daw-(move|remove)-trac
 
 The defaults are a dark palette: a control placed on a light page with none of these set now shows the editor's dark-palette colours (its slider word in a light grey) where it used to take 60 % of the page's text colour. A light page whose `--daw-controls-text` is under about 11:1 against its background checks `--daw-controls-text-muted` and sets it if needed, since the 70 % mix of a lower-contrast text can fall under 4.5:1.
 
+### `undo()`, `redo()`, `canUndo` and `canRedo` work without an engine
+
+The undo history is the arrangement's, and the arrangement outlives its engine. Before the first `adapter` is set, and after the editor is removed and put back until a new one is set, `editor.undo()` and `editor.redo()` warned `engine not ready, call ignored` and did nothing, and `editor.canUndo` / `canRedo` were `false` while `editor.arrangement.canUndo` could be `true`. Now `undo()` and `redo()` undo and redo the arrangement with or without an engine, and `canUndo` / `canRedo` are the arrangement's, as under React's `WebAudioProvider`. The next engine is sent every track.
+
+**Find:** a page that enables its Undo and Redo buttons from `editor.canUndo` / `canRedo`, or that calls `undo()` / `redo()` before an adapter is set:
+
+```bash
+grep -rnE "\.(canUndo|canRedo)\b|\.(undo|redo)\s*\(" src
+```
+
+**Replace with:** nothing to change for a page that reads `canUndo` / `canRedo` when it draws its buttons: they are now enabled whenever the arrangement has a step, also before the adapter is set. A page that read `editor.arrangement.canUndo` to work around the difference can read `editor.canUndo`.
+
 ### From 0.0.39 to 0.0.40
 
 The changes since 0.0.39.

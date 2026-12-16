@@ -5877,29 +5877,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Undo the last edit. Does nothing while a drag is in progress. When the
    * playout adapter throws on it, the Undo stands and the error is sent with
    * `daw-error` (`operation: 'adapter'`, #1224). The history is the
-   * arrangement's, which outlives its engine: without an engine (no adapter
-   * yet, or after a reparent) the arrangement is undone all the same, as
-   * React's Undo does (#1243).
+   * arrangement's, which outlives its engine, so the arrangement is undone
+   * with or without an engine (no adapter yet, or after a reparent), as
+   * React's Undo does (#1243); an engine hears of it through the arrangement.
    */
   undo(): void {
     if (this._dragInProgress) return;
     this._abortAppTransaction();
-    const engine = this._engine;
     const arrangement = this._arrangement;
-    this._callPastAdapter(arrangement, 'undoing', () =>
-      engine ? engine.undo() : arrangement.undo()
-    );
+    this._callPastAdapter(arrangement, 'undoing', () => arrangement.undo());
   }
 
   /** Redo the last undone edit. Does nothing while a drag is in progress. As `undo()`, also without an engine and past an adapter that throws. */
   redo(): void {
     if (this._dragInProgress) return;
     this._abortAppTransaction();
-    const engine = this._engine;
     const arrangement = this._arrangement;
-    this._callPastAdapter(arrangement, 'redoing', () =>
-      engine ? engine.redo() : arrangement.redo()
-    );
+    this._callPastAdapter(arrangement, 'redoing', () => arrangement.redo());
   }
   /**
    * An Undo or a Redo first aborts the app's open transaction (the
