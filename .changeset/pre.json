@@ -29,6 +29,8 @@
     "adapter-failure-engine",
     "adapter-throw-on-entry",
     "browser-focus-ring",
+    "clip-drag-accessibility-browser",
+    "clip-drag-accessibility-ui-components",
     "clip-drag-adapter-throw-cleanup",
     "clip-methods-by-id-browser",
     "clip-methods-by-id-dawcore",
