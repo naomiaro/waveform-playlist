@@ -460,7 +460,7 @@ The annotation keys (arrows, Home, End, Enter, Escape, `[ ] { }`) act only while
 
 ## CSS Theming
 
-Style with CSS custom properties. Eleven of them (`--daw-wave-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`) are declared by `<daw-editor>` itself, so inside an editor a value set on an ancestor does not reach them: set those on `<daw-editor>`. The others are only read with their default as a fallback and may be set on the editor or on any ancestor; they also reach the track-control elements you place on the page (`<daw-mute-button>`, `<daw-volume-slider>`, …), which take the same defaults outside an editor:
+Style with CSS custom properties. No element declares them itself: each is only read, with its default as the fallback, so it may be set on `<daw-editor>` or on any ancestor (`:root`, a wrapper, a theme class on `<body>`), and a value on the editor wins over an ancestor's. They also reach the track-control elements you place on the page (`<daw-mute-button>`, `<daw-volume-slider>`, …), which take the same defaults outside an editor:
 
 ```css
 daw-editor {
@@ -855,6 +855,30 @@ grep -rnE "daw-(mute|solo)-button|daw-(volume|pan)-slider|daw-(move|remove)-trac
 ```
 
 The defaults are a dark palette: a control placed on a light page with none of these set now shows the editor's dark-palette colours (its slider word in a light grey) where it used to take 60 % of the page's text colour. A light page whose `--daw-controls-text` is under about 11:1 against its background checks `--daw-controls-text-muted` and sets it if needed, since the 70 % mix of a lower-contrast text can fall under 4.5:1.
+
+### The editor's base colours can be set on an ancestor
+
+`<daw-editor>` declared, on its own host and each with its default, the eleven custom properties it still reads (`--daw-wave-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`). A value the element declares for itself wins over an inherited one, so a value a page set on an ancestor of the editor (`:root`, a wrapper, a theme class on `<body>`) changed nothing inside the editor. The editor now only reads them, with the same defaults as fallbacks, as it reads every other `--daw-*` property: a value on an ancestor reaches the editor, its waveforms, ruler and track controls. A value set on `<daw-editor>` itself applies as before and wins over an ancestor's, and with none set the editor looks the same.
+
+Read from script, `getComputedStyle(editor).getPropertyValue('--daw-wave-color')` (or any of the eleven) returned the default when the page set nothing; it now returns an empty string, as for every other `--daw-*` property.
+
+Read from the page's CSS, the same holds for content placed inside the editor (a custom controls row of `slot="controls"`, or another light-DOM child): it inherited the editor's defaults, so a rule there that reads one of the eleven with a fallback of its own, `var(--daw-controls-text, #e6e6e6)`, or with none, `var(--daw-controls-text)`, got the editor's default. With nothing set it now gets its own fallback; with no fallback the declaration is invalid at computed-value time, so an inherited property such as `color` inherits from its parent (for content slotted directly into the editor, the element around the slot in the editor's shadow tree) and one that is not inherited, such as `background`, takes its initial value (transparent). `@dawcore/wam`'s parameter panel (`createParameterPanel`, `createWamParameterPanel`) is one such reader: placed inside an editor on a page that sets nothing, its text was `#e0d4c8` on `#1a1a2e`, and is now its own `#e6e6e6` on a transparent background.
+
+**Find:** a page that sets one of the eleven on an element above the editor (it now applies), reads one from script, reads one in CSS for content inside the editor, or places a WAM parameter panel inside it:
+
+```bash
+grep -rnE --exclude-dir=node_modules -e "--daw-(wave-color|playhead-color|background|track-background|ruler-color|ruler-background|controls-background|controls-text|selection-color|clip-header-background|clip-header-text)([^a-z0-9-]|$)" -e "getPropertyValue\(['\"]--daw-" -e "create(Wam)?ParameterPanel" .
+```
+
+**Replace with:** nothing to change for a page that sets the colours on `<daw-editor>`. A page that set them there only because a wrapper's value did not reach the editor can set them once on the wrapper. A page that sets one of the eleven above the editor for something else, and wants the editor to keep its default, sets the default on `<daw-editor>`. Content inside the editor that reads one of them gets the editor's colours again when the page sets the property, on `<daw-editor>` or an ancestor (for the WAM panel, `--daw-controls-text` and `--daw-controls-background`; its slider accent, `--daw-wave-color`, already falls back to the editor's default), or when its own `var()` falls back to the editor's default (`var(--daw-controls-text, #e0d4c8)`). A script that reads a value falls back to the default itself:
+
+```js
+// Before
+const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color');
+
+// After
+const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim() || '#c49a6c';
+```
 
 ### `undo()`, `redo()`, `canUndo` and `canRedo` work without an engine
 

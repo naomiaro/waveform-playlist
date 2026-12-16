@@ -1,13 +1,15 @@
 /**
- * One table of theme defaults (#493): `<daw-editor>`'s own values and every
- * element's `var()` fallback come from `THEME_DEFAULTS`, so the two can never
- * disagree again (the track controls fell back to `#c49a6c` where the editor
- * declared `#e0d4c8`).
+ * One table of theme defaults (#493): every element's `var()` fallback comes
+ * from `THEME_DEFAULTS`, so two elements can never disagree again (the track
+ * controls fell back to `#c49a6c` where the editor declared `#e0d4c8`). No
+ * element declares a theme property on itself (#1239), so a value set on any
+ * ancestor of an element reaches it.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, it, expect, beforeAll } from 'vitest';
-import { HOST_THEME_PROPERTIES, THEME_DEFAULTS, hostStyles } from '../styles/theme';
+import { THEME_DEFAULTS } from '../styles/theme';
+import { definedTags } from './helpers/defined-tags';
 
 const srcDir = join(__dirname, '..');
 const NAMES = Object.keys(THEME_DEFAULTS);
@@ -18,6 +20,14 @@ function sourceFiles(dir: string): string[] {
     if (statSync(path).isDirectory()) return entry === '__tests__' ? [] : sourceFiles(path);
     return path.endsWith('.ts') ? [path] : [];
   });
+}
+
+/** The text without its whole comment lines (a trimmed line that starts with `//`, `/*` or `*`). */
+function withoutCommentLines(text: string): string {
+  return text
+    .split('\n')
+    .filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line))
+    .join('\n');
 }
 
 /** Each `var(--daw-…, fallback)` in a text, the fallback cut at its closing parenthesis. */
@@ -55,23 +65,51 @@ describe('theme defaults', () => {
     expect(written).toEqual([]);
   });
 
+  it('no source file names a theme property where it sets one', () => {
+    // A text scan that sees literal names only: a `setProperty('--daw-…'`
+    // call, and a name followed by a colon (a `styleMap` key, a `style=` or
+    // `cssText` declaration), outside whole comment lines and not a
+    // ternary's colon before another quoted name. The complete check is
+    // theme-inline-styles.test.ts, which runs every element and reads its
+    // inline style. Either on the editor would stop an ancestor's value as a
+    // `:host` declaration did (#1239). The table in theme.ts is the one
+    // place a name is followed by a colon.
+    const set: string[] = [];
+    for (const file of sourceFiles(srcDir)) {
+      if (file.endsWith(join('styles', 'theme.ts'))) continue;
+      const text = withoutCommentLines(readFileSync(file, 'utf8'));
+      for (const m of text.matchAll(/setProperty\(\s*['"`](--daw-[a-z0-9-]+)/g)) {
+        set.push(`${relative(srcDir, file)}: ${m[1]} (setProperty)`);
+      }
+      for (const m of text.matchAll(/(--daw-[a-z0-9-]+)['"`]?\s*:(?!\s*['"`]--daw-)/g)) {
+        set.push(`${relative(srcDir, file)}: ${m[1]}`);
+      }
+    }
+    expect(set).toEqual([]);
+  });
+
   describe('in the elements’ stylesheets', () => {
     const sheets: { tag: string; css: string }[] = [];
+    const defined = definedTags();
+    const undefinedTags: string[] = [];
     beforeAll(async () => {
       await import('../index');
-      const tags = new Set<string>();
-      for (const file of sourceFiles(srcDir)) {
-        for (const m of readFileSync(file, 'utf8').matchAll(/@customElement\('([a-z-]+)'\)/g)) {
-          tags.add(m[1]);
-        }
-      }
-      for (const tag of tags) {
+      for (const tag of defined.tags) {
         const ctor = customElements.get(tag) as unknown as
           | { elementStyles?: { cssText: string }[] }
           | undefined;
+        if (!ctor) undefinedTags.push(tag);
         const css = (ctor?.elementStyles ?? []).map((s) => s.cssText).join('\n');
         sheets.push({ tag, css });
       }
+    });
+
+    it('reads the stylesheet of every element the package defines', () => {
+      // A definition the tag pattern cannot read leaves the counts unequal,
+      // and a tag with no class registered would be read as an empty sheet.
+      expect(defined.tags.length).toBe(defined.calls);
+      expect(defined.tags.length).toBeGreaterThanOrEqual(30);
+      expect(undefinedTags).toEqual([]);
     });
 
     it('every fallback of a table property is the table’s default', () => {
@@ -88,6 +126,24 @@ describe('theme defaults', () => {
       expect(wrong).toEqual([]);
       // The control elements are among the readers (a scan that read nothing passes for nothing).
       expect(read).toBeGreaterThan(20);
+    });
+
+    it('no element declares a theme property on itself, so an ancestor’s value reaches it', () => {
+      // A declaration on an element (its `:host`, or any rule of its sheet)
+      // wins over the value it would inherit: a page's `:root`, wrapper or
+      // `<body>` value would stop there (#1239). Reads are `var(--daw-…, …)`,
+      // never `--daw-…:`.
+      const declared: string[] = [];
+      for (const { tag, css } of sheets) {
+        for (const m of css.matchAll(/(--daw-[a-z0-9-]+)\s*:/g)) declared.push(`${tag}: ${m[1]}`);
+      }
+      expect(declared).toEqual([]);
+    });
+
+    it('every table property is read with its fallback by some element', () => {
+      const read = new Set<string>();
+      for (const { css } of sheets) for (const { name } of fallbacks(css)) read.add(name);
+      expect(NAMES.filter((name) => !read.has(name))).toEqual([]);
     });
 
     it('the track controls read the new properties', () => {
@@ -123,13 +179,5 @@ describe('theme defaults', () => {
         }
       }
     });
-  });
-
-  it('the editor declares the base group with the table’s values, and nothing unused', () => {
-    const declared = [...hostStyles.cssText.matchAll(/(--daw-[a-z0-9-]+):\s*([^;]+);/g)].map(
-      (m) => [m[1], m[2].trim()]
-    );
-    expect(declared).toEqual(HOST_THEME_PROPERTIES.map((name) => [name, THEME_DEFAULTS[name]]));
-    expect(hostStyles.cssText).not.toContain('--daw-progress-color');
   });
 });

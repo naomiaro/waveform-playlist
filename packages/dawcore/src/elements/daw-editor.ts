@@ -107,7 +107,7 @@ import type {
 import { DEFAULT_TRACK_MIX, declaredPanLaw, mixOfElement, mixOfTrack } from '../utils/track-mix';
 import { TRACK_CONTROLS_PARTS } from '../elements/daw-track-controls';
 import '../elements/daw-grid';
-import { hostStyles, clipStyles, themeVar } from '../styles/theme';
+import { clipStyles, themeVar } from '../styles/theme';
 import { ViewportController } from '../controllers/viewport-controller';
 import { AudioResumeController } from '../controllers/audio-resume-controller';
 import { RecordingController } from '../controllers/recording-controller';
@@ -1663,7 +1663,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   };
 
   static styles = [
-    hostStyles,
     css`
       /* The hidden attribute hides the element: :host sets display (modern-web-guidance custom-elements). */
       :host([hidden]) {

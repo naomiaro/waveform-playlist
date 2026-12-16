@@ -2,15 +2,14 @@ import { css, unsafeCSS } from 'lit';
 import type { CSSResult } from 'lit';
 
 /**
- * The default of every theme colour the elements read: one table, so the
- * editor's own value and each element's `var()` fallback cannot disagree
- * (#493). Internal: not exported from the package entry.
+ * The default of every theme colour the elements read: one table, so two
+ * elements' `var()` fallbacks cannot disagree (#493). Internal: not exported
+ * from the package entry.
  *
- * The first group ({@link HOST_THEME_PROPERTIES}) is also declared on
- * `<daw-editor>`'s `:host`, so inside an editor those win over a value an
- * ancestor of the editor sets: set them on `<daw-editor>` itself. The rest
- * are only read with a fallback, so they may be set on the editor or on any
- * ancestor, and they reach the control elements placed on the page too.
+ * No element declares these properties on itself: each is only read, with
+ * its default as the fallback, so a page may set it on the element or on any
+ * ancestor (`:root`, a wrapper, `<body>`), and it reaches the elements inside
+ * an editor and the control elements placed on the page alike (#1239).
  */
 const BASE_DEFAULTS = {
   '--daw-wave-color': '#c49a6c',
@@ -26,7 +25,7 @@ const BASE_DEFAULTS = {
   '--daw-clip-header-text': '#e0d4c8',
 } as const;
 
-/** `var(name, default)` for a property of the base group. */
+/** `var(name, default)` for a property of the first group, for the defaults below that build on it. */
 const baseVar = (name: keyof typeof BASE_DEFAULTS): string => `var(${name}, ${BASE_DEFAULTS[name]})`;
 
 export const THEME_DEFAULTS = Object.freeze({
@@ -52,20 +51,10 @@ export const THEME_DEFAULTS = Object.freeze({
 
 type ThemeProperty = keyof typeof THEME_DEFAULTS;
 
-/** The properties `<daw-editor>` declares on its `:host`. */
-export const HOST_THEME_PROPERTIES = Object.freeze(
-  Object.keys(BASE_DEFAULTS) as (keyof typeof BASE_DEFAULTS)[]
-);
-
 /** `var(name, default)` from the table, for a stylesheet. */
 export function themeVar(name: ThemeProperty): CSSResult {
   return unsafeCSS(`var(${name}, ${THEME_DEFAULTS[name]})`);
 }
-
-/** The editor's own values of the base group (see {@link THEME_DEFAULTS}). */
-export const hostStyles = unsafeCSS(
-  `:host {\n${HOST_THEME_PROPERTIES.map((name) => `    ${name}: ${THEME_DEFAULTS[name]};`).join('\n')}\n  }`
-);
 
 /** Clip container and header styles for the editor timeline. */
 export const clipStyles = css`

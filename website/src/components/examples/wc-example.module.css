@@ -21,11 +21,10 @@
    the site theme.
 
    GOTCHAS for the next person:
-   - <daw-editor> declares eleven --daw-* properties on its :host (the
-     colours set below among them). Those :host declarations stop
-     inheritance from ancestors, so set overrides directly on the host
-     (.editor; the transport's buttons inherit, so .transport works
-     either way), not on a wrapper above them.
+   - The --daw-* properties are inherited (no element declares them on
+     itself), so they could be set once on a wrapper above the editor
+     and the transport; these examples have no such wrapper, so the
+     palette is set on both hosts (.editor and .transport).
    - Do NOT set `display` on .editor — its :host uses `display: flex`
      to put the controls column on the left and scroll-area on the
      right. An external `display: block` collapses it into a stack. */
