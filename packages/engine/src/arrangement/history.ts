@@ -34,7 +34,7 @@ export interface TransactionBase {
   /**
    * The tracks the purges made while it was open took a clip from: the
    * commit does not count a law on one of them that holds no clips
-   * (`sameStateAsideFromLaws`), as the purge itself does not.
+   * (`sameStateByContent`), as the purge itself does not.
    */
   readonly lawFree?: ReadonlySet<string>;
 }
@@ -166,8 +166,9 @@ export function sameStateAsideFromLaws(
 }
 
 /**
- * The same tracks by content (same fields in the same order, and clips with
- * the same fields in the same order) and the same mix, except the pan law
+ * The same tracks by content (the same tracks in the same order, each with the
+ * same fields, and clips with the same fields in the same order; the order of
+ * a record's keys does not count) and the same mix, except the pan law
  * of a track named in `lawFree` that holds no clips (#1242). Used at
  * transaction commit so edits that cancel out push no undo step even when a
  * track or clip was recreated as an equal object.
@@ -175,7 +176,7 @@ export function sameStateAsideFromLaws(
 export function sameStateByContent(
   a: SavedState,
   b: SavedState,
-  lawFree: ReadonlySet<string> = new Set()
+  lawFree: ReadonlySet<string>
 ): boolean {
   if (a === b) return true;
   if (!sameTracksByContent(a.tracks, b.tracks)) return false;
@@ -369,12 +370,13 @@ export function stateWithoutClip(
 }
 
 /**
- * Every saved track that has the same fields and the same clip objects as the
- * current state's track of that id becomes that object (#962, round 7): two
- * walks over different states (the history and a gesture's saved history)
- * can make equal tracks of different objects, and `dropRepeats` compares by
- * identity. Content is not changed; a state with nothing to replace is the
- * same object.
+ * Every saved track that has the same fields as the current state's track of
+ * that id, and clips with the same fields in the same order, becomes that
+ * object (#962, round 7; #1242): two walks over different states (the history
+ * and a gesture's saved history) can make equal tracks of different objects,
+ * and so can an edit that is undone by hand (a clip moved out and back), and
+ * `dropRepeats` compares by identity. Content is not changed; a state with
+ * nothing to replace is the same object.
  */
 export function withCurrentTracks(history: History, current: SavedState): History {
   const byId = new Map(current.tracks.map((t) => [t.id, t] as const));
@@ -382,7 +384,7 @@ export function withCurrentTracks(history: History, current: SavedState): Histor
     let changed = false;
     const tracks = state.tracks.map((t) => {
       const now = byId.get(t.id);
-      if (now && now !== t && sameTrackFields(t, now)) {
+      if (now && now !== t && sameTrackContent(t, now)) {
         changed = true;
         return now;
       }

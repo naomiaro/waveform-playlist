@@ -812,6 +812,17 @@ describe('commitTransaction when edits cancel out (#1242)', () => {
     expect(changes).toEqual([]);
   });
 
+  it('a purge after a transaction that moved a clip out and back leaves no step that changes nothing', () => {
+    const { arrangement } = setup();
+    arrangement.addClip('A', clip('x', 300000), { undoable: true });
+    arrangement.beginTransaction();
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', -1000 / SAMPLE_RATE);
+    arrangement.commitTransaction(); // a1 is a new object with the same fields
+    arrangement.removeClip('x', { undoable: false }); // the add step now changes nothing
+    expect(arrangement.canUndo).toBe(false);
+  });
+
   it('still pushes an undo step when one track cancels out and another track changed', () => {
     const { arrangement, changes, startOf } = setup();
     const originalB = startOf('B', 'b1');
