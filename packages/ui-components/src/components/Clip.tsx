@@ -260,7 +260,12 @@ export const Clip: FunctionComponent<ClipProps> = ({
 
   return (
     <ClipContainer
-      ref={clipRef}
+      // Registered only while the clip can be moved, when the header is
+      // the handle. dnd-kit makes a draggable with no handle its own
+      // activator: a clip without a header, or loading, was a nameless
+      // `role="button"` holding the header and the trim handles, and kept
+      // those attributes after it loaded (#1112).
+      ref={enableDrag ? clipRef : undefined}
       style={style}
       className={className}
       $left={left}
@@ -270,10 +275,8 @@ export const Clip: FunctionComponent<ClipProps> = ({
       data-clip-placeholder={isPlaceholder ? 'true' : undefined}
       data-track-id={trackId}
       onMouseDown={onMouseDown}
-      // Always set tabIndex=-1 so @dnd-kit doesn't add tabindex="0".
-      // Without this, the browser auto-scrolls overflow containers to show
-      // the focused clip element when many clips mount simultaneously.
-      // Drag still works — the handle (ClipHeader) receives keyboard focus.
+      // A tabindex of its own, so dnd-kit never makes it a Tab stop: a
+      // focused clip scrolled its overflow container when many clips mounted.
       tabIndex={-1}
     >
       {showHeader && (

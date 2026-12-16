@@ -23,8 +23,9 @@ For standard clip interactions, use `ClipInteractionProvider` instead — it eli
 ```tsx
 import { useMemo } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
+import { Accessibility } from '@dnd-kit/dom';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
-import type { Modifiers } from '@dnd-kit/abstract'; // The type of a modifier list
+import type { Modifiers, Plugins } from '@dnd-kit/abstract'; // The types of a modifier and a plugin list
 import {
   useAudioSettings, // sampleRate: what a pixel is in seconds
   useZoom,
@@ -48,6 +49,10 @@ import {
 The minimal setup for interactive clips with collision detection:
 
 ```tsx
+// dnd-kit's default plugins without its Accessibility plugin (see the note below).
+const withoutAccessibility = (defaults: Plugins): Plugins =>
+  defaults.filter((plugin) => plugin !== Accessibility);
+
 function PlaylistWithDrag() {
   const { tracks } = useTimeline();
   const arrangement = useArrangement();
@@ -89,6 +94,7 @@ function PlaylistWithDrag() {
   return (
     <DragDropProvider
       sensors={sensors}
+      plugins={withoutAccessibility}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
@@ -108,6 +114,7 @@ function PlaylistWithDrag() {
 - **`useClipDragHandlers()`** — Returns `onDragStart`, `onDragMove`, `onDragEnd` for clip movement and boundary trimming, on the provider's arrangement (it reads it from context, so the component must be under `WebAudioProvider`; it throws elsewhere). A move is one `arrangement.moveClip()` on drop; a trim is previewed in the view while it is dragged and is one `arrangement.trimClip()` on release, so the tracks change once per drag and not per pointer move. Each is one undo step, and one made while no engine is attached is kept. From a clip drag's start to its end (or the unmount of the component that holds the handlers), `useEditorControls().undo()` / `redo()` and the undo keys do nothing, so a drag in a `DragDropProvider` of your own is covered too. A track-reorder drag is covered when `ClipInteractionProvider` handles it; an `onDragEnd` of your own for track reordering is not.
 - **`ClipCollisionModifier`** — Prevents clips from overlapping on the same track. Give it the arrangement's tracks, `tracks: () => arrangement.getTracks()`: a move stops at a clip still loading as `arrangement.moveClip()` does on the drop (where its length is known from a `duration` or peaks, else at its start). `useTimeline().tracks` holds loaded clips only, so a move drawn from them can pass over a clip still loading and then land short of where it was drawn. A function also keeps the configured modifier stable, so you can memoise the `modifiers` array without rebuilding it each time tracks change.
 - **Feedback plugin config is per-entity** — the clip components declare their own `@dnd-kit` Feedback settings (no drop animation on clip moves, no Feedback on trim handles) via `useDraggable({ plugins })`, so a plain `DragDropProvider` needs no `plugins` prop for them.
+- **`plugins={withoutAccessibility}`** — leaves out dnd-kit's `Accessibility` plugin, as `ClipInteractionProvider` does. No sensor here drags with the keyboard, and the plugin tells a screen reader how to (Space and the arrow keys) on every clip header, makes the header a toggle button (`aria-pressed`) and announces each drag in English with internal ids. The clip parts write their own attributes: the header is a button and a Tab stop, the trim handles are out of the Tab order and hidden from assistive technology.
 - **`RestrictToHorizontalAxis`** — Constrains drag to horizontal movement only.
 
 :::
@@ -157,6 +164,7 @@ function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
   return (
     <DragDropProvider
       sensors={sensors}
+      plugins={withoutAccessibility}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
@@ -226,6 +234,7 @@ A clip drag setup has no annotation branch. `<WaveformAnnotationBoxes>` has its 
 ```tsx
 <DragDropProvider
   sensors={sensors}
+  plugins={withoutAccessibility}
   onDragStart={onDragStart}
   onDragMove={onDragMove}
   onDragEnd={onDragEnd}

@@ -2,6 +2,8 @@ import { sitePath } from '../../utils/sitePath';
 import React, { useCallback, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { DragDropProvider } from '@dnd-kit/react';
+import { Accessibility } from '@dnd-kit/dom';
+import type { Plugins } from '@dnd-kit/abstract';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 import {
@@ -97,6 +99,12 @@ const buildTracks = (): ArrangementTrack[] =>
     ),
   }));
 
+// dnd-kit's default plugins without its Accessibility plugin, as
+// ClipInteractionProvider has them: nothing here drags with the keyboard, and
+// the plugin would tell a screen reader how to on every clip header.
+const withoutAccessibility = (defaults: Plugins): Plugins =>
+  defaults.filter((plugin) => plugin !== Accessibility);
+
 interface ClipDragSetupProps {
   touchOptimized: boolean;
   children: React.ReactNode;
@@ -153,6 +161,7 @@ function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
   return (
     <DragDropProvider
       sensors={sensors}
+      plugins={withoutAccessibility}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}

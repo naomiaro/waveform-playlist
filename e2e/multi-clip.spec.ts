@@ -280,16 +280,25 @@ test.describe('Multi-Clip Example', { tag: '@react' }, () => {
       await expect(hihatHeader).toBeVisible();
     });
 
-    test('clip headers are draggable (have dnd-kit attributes)', async ({ page }) => {
-      const header = page.locator('[data-clip-id]').first();
+    test('clip headers are buttons and Tab stops, with no keyboard drag described (#1112)', async ({
+      page,
+    }) => {
+      const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
       await expect(header).toBeVisible();
-
-      // Check for dnd-kit draggable attributes — use retrying assertion
-      // since dnd-kit may attach attributes after initial render
-      await expect(async () => {
-        const roleDescription = await header.getAttribute('aria-roledescription');
-        expect(roleDescription).toBe('draggable');
-      }).toPass({ timeout: 5000 });
+      await expect(header).toHaveAttribute('role', 'button');
+      await expect(header).toHaveAttribute('tabindex', '0');
+      // dnd-kit's Accessibility plugin wrote these a frame after mount; the
+      // library's drag provider leaves it out. A trim handle mounted with the
+      // header is out of the Tab order once both are there.
+      await expect(page.locator('[data-boundary-edge]').first()).toHaveAttribute('tabindex', '-1');
+      for (const name of [
+        'aria-roledescription',
+        'aria-describedby',
+        'aria-pressed',
+        'aria-grabbed',
+      ]) {
+        await expect(header).not.toHaveAttribute(name);
+      }
     });
 
     test('clip headers have pointer-events: auto', async ({ page }) => {

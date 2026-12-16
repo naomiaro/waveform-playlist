@@ -53,49 +53,8 @@ export interface KnownViolation {
     | { readonly all: Surface; readonly except?: readonly PageName[] };
 }
 
-const DND_KIT_DRAGGABLE = '[aria-roledescription="draggable"]';
-
 export const KNOWN: readonly KnownViolation[] = [
-  // React: dnd-kit's attributes (#1112) and target sizes (#1111)
-  {
-    rule: 'aria-command-name',
-    issue: 1112,
-    what: 'dnd-kit draggable with role="button" and no name (clip containers, trim handles)',
-    selectors: [DND_KIT_DRAGGABLE],
-    pages: [
-      '/examples/annotations',
-      '/examples/beats-and-bars',
-      '/examples/custom-drag-setup',
-      '/examples/effects',
-      '/examples/fades',
-      '/examples/flexible-api',
-      '/examples/media-element',
-      '/examples/media-element-annotations',
-      '/examples/midi',
-      '/examples/minimal',
-      '/examples/mobile-annotations',
-      '/examples/mobile-multi-clip',
-      '/examples/multi-clip',
-      '/examples/multiple-views',
-      '/examples/stem-tracks',
-      '/examples/stereo',
-      '/examples/styling',
-      '/examples/wam-effects',
-      '/examples/waveform-data',
-    ],
-  },
-  {
-    rule: 'nested-interactive',
-    issue: 1112,
-    what: 'clip container role="button" that holds the header and trim handles',
-    selectors: ['[data-clip-container]'],
-    pages: [
-      '/examples/beats-and-bars',
-      '/examples/custom-drag-setup',
-      '/examples/mobile-multi-clip',
-      '/examples/multi-clip',
-    ],
-  },
+  // React: target sizes (#1111)
   {
     rule: 'target-size',
     issue: 1111,
@@ -140,13 +99,6 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'target-size',
     issue: 1111,
-    what: 'dnd-kit drag targets: clip headers 22 px high',
-    selectors: [DND_KIT_DRAGGABLE],
-    pages: ['/examples/custom-drag-setup'],
-  },
-  {
-    rule: 'target-size',
-    issue: 1111,
     what: 'Remove track button, 20×16 px',
     selectors: ['button[title^="Remove track "]'],
     pages: ['/examples/effects'],
@@ -186,6 +138,15 @@ export const KNOWN: readonly KnownViolation[] = [
     what: 'white on the docs site primary #ff6b6b (2.77:1): FX, Browse community plugins, On',
     colors: [{ fg: '#ffffff', bg: '#ff6b6b' }],
     pages: ['/examples/effects', '/examples/media-element', '/examples/wam-effects'],
+  },
+  {
+    rule: 'color-contrast',
+    issue: 1121,
+    // Not seen before #1112: the clip containers were `aria-disabled` buttons
+    // then, and axe does not check the contrast of text inside one.
+    what: 'midi-split, light scheme: clip header names #333333 on the dark track #171729 (1.39:1)',
+    colors: [{ fg: '#333333', bg: '#171729' }],
+    pages: ['/examples/midi-split'],
   },
   {
     rule: 'color-contrast',

@@ -146,11 +146,13 @@ const ClipView = React.memo(function ClipView({
   // view without clip headers. A placeholder drawn from peaks gets none.
   const drawsBody = clip.isPlaceholder && width === 0;
 
-  // Pressing a clip selects its track, except when the press starts a drag.
+  // Pressing a clip selects its track, except when the press starts a drag:
+  // on the draggable header or a trim handle, the only parts of a clip that
+  // carry `data-clip-id` (the header without dragging has none).
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement;
-      if (target.closest('[role="button"][aria-roledescription="draggable"]')) {
+      if (target.closest('[data-clip-id]')) {
         return;
       }
       selectTrack(trackIndex);

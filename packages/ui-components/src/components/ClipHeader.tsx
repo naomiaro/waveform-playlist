@@ -112,6 +112,12 @@ export const ClipHeader: FunctionComponent<ClipHeaderProps> = ({
   return (
     <HeaderContainer
       ref={handleRef}
+      // The clip's Tab stop, named by its text. Written here, not left to
+      // dnd-kit: its Accessibility plugin, which the library's drag providers
+      // leave out, also made the header a toggle (`aria-pressed`) and
+      // described keyboard dragging, which no sensor supports (#1112).
+      role="button"
+      tabIndex={0}
       data-clip-id={clipId}
       $interactive={true}
       $isSelected={isSelected}

@@ -18,6 +18,7 @@ import {
   useZoom,
 } from '../contexts/providerContexts';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
+import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
@@ -147,6 +148,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   return (
     <DragDropProvider
       sensors={sensors}
+      plugins={withoutAccessibilityPlugin}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
