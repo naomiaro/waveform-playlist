@@ -66,19 +66,16 @@ export function useProviderGatedDragRefs(): (ref: DragElementRef) => DragElement
   const waiting = useRef(new Map<DragElementRef, Element | null>());
   const wrappers = useRef(new Map<DragElementRef, DragElementRef>());
 
+  // A provider keeps one manager for its life, and adding or removing one
+  // remounts what is under it: the manager a component reads never changes.
   useEffect(() => {
-    held.current = false;
-    let cancelled = false;
     queueMicrotask(() => {
-      if (cancelled || !heldByAProvider(manager)) return;
+      if (!heldByAProvider(manager)) return;
       held.current = true;
       const pending = [...waiting.current];
       waiting.current.clear();
       for (const [ref, element] of pending) ref(element);
     });
-    return () => {
-      cancelled = true;
-    };
   }, [manager]);
 
   return useCallback((ref: DragElementRef) => {
@@ -89,10 +86,9 @@ export function useProviderGatedDragRefs(): (ref: DragElementRef) => DragElement
           ref(element);
           return;
         }
-        // Not handed over yet: keep the latest, and let dnd-kit forget it.
+        // Not handed over yet: keep the latest (dnd-kit has never seen it).
         waiting.current.delete(ref);
         if (element) waiting.current.set(ref, element);
-        else ref(null);
       };
       wrappers.current.set(ref, wrapper);
     }

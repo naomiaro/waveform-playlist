@@ -1,12 +1,4 @@
-import React, {
-  use,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useMemo,
-  type ReactNode,
-  useCallback,
-} from 'react';
+import React, { use, useLayoutEffect, useState, useMemo, type ReactNode, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { CLIP_HEADER_HEIGHT } from '@waveform-playlist/ui-components';
 import {
@@ -184,20 +176,6 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
 
   displayDuration = Math.max(displayDuration, trimPreviewEnd);
 
-  // Reads `tracks` through a ref so its identity survives `tracks` changes:
-  // every memoized clip reads it from `ClipDisplayContext` (TrackRows.tsx).
-  const tracksRef = useRef(tracks);
-  tracksRef.current = tracks;
-  const selectTrack = useCallback(
-    (trackIndex: number) => {
-      const track = tracksRef.current[trackIndex];
-      if (track) {
-        setSelectedTrackId(track.id);
-      }
-    },
-    [setSelectedTrackId]
-  );
-
   // Shared vertical layout for BOTH columns (waveform rows + control slots).
   // Heights use the existing slot formula; order applies the live drag
   // preview so both columns slide together. Worked out here, once, so the two
@@ -253,7 +231,6 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
       animateTrackLayout,
       renderModeById,
       spectrogramHelpersById,
-      selectTrack,
       setSettingsModalTrackId,
       recordingChannelCount,
       dragSourceTrackId,
@@ -267,7 +244,6 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
       animateTrackLayout,
       renderModeById,
       spectrogramHelpersById,
-      selectTrack,
       recordingChannelCount,
       dragSourceTrackId,
     ]

@@ -33,7 +33,6 @@ const counts = vi.hoisted(() => ({
   layout: 0,
   gains: [] as number[],
   canvasRegister: [] as unknown[],
-  clipMouseDown: [] as Array<(event: unknown) => void>,
   clipsWithFades: 0,
 }));
 
@@ -56,7 +55,6 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
       return createElement(actual.SmartChannel, props);
     },
     Clip: (props: React.ComponentProps<typeof actual.Clip>) => {
-      counts.clipMouseDown.push(props.onMouseDown as (event: unknown) => void);
       if (props.showFades) counts.clipsWithFades++;
       return createElement(actual.Clip, props);
     },
@@ -663,18 +661,6 @@ describe('what the tracks part hands every clip', () => {
     counts.clipsWithFades = 0;
     await mountMultitrack(() => <Waveform />, { tracks: [quiet] });
     expect(counts.clipsWithFades).toBe(0);
-  });
-
-  it('a press on a clip selects its track', async () => {
-    counts.clipMouseDown = [];
-    await mountMultitrack(() => <Waveform />);
-    expect(probe.selectedTrackId).not.toBe('t2');
-    // The handler of the last clip rendered: the clip of the second track.
-    const pressSecondClip = counts.clipMouseDown[counts.clipMouseDown.length - 1];
-    await act(async () => {
-      pressSecondClip({ target: document.body });
-    });
-    expect(probe.selectedTrackId).toBe('t2');
   });
 
   it("the spectrogram integration's canvas registration reaches the channels", async () => {

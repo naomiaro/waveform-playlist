@@ -73,7 +73,6 @@ type FrequencyScaleFn = (f: number, minF: number, maxF: number) => number;
 interface ClipDisplayValue {
   gainScaledWaveforms: boolean;
   showFades: boolean;
-  selectTrack: (trackIndex: number) => void;
   registerSpectrogramCanvas: SpectrogramIntegration['registerSpectrogramCanvas'] | undefined;
   unregisterSpectrogramCanvas: SpectrogramIntegration['unregisterSpectrogramCanvas'] | undefined;
 }
@@ -123,13 +122,8 @@ const ClipView = React.memo(function ClipView({
   backgroundColor,
 }: ClipViewProps) {
   // Always present: a clip is only ever rendered by the tracks part.
-  const {
-    gainScaledWaveforms,
-    showFades,
-    selectTrack,
-    registerSpectrogramCanvas,
-    unregisterSpectrogramCanvas,
-  } = use(ClipDisplayContext) as ClipDisplayValue;
+  const { gainScaledWaveforms, showFades, registerSpectrogramCanvas, unregisterSpectrogramCanvas } =
+    use(ClipDisplayContext) as ClipDisplayValue;
   // Never changes after the view mounts (#803): its canvases register with it.
   const viewIdentity = use(WaveformViewIdentityContext);
   // The header's name, as `<daw-editor>` draws it: the clip's, else its
@@ -145,20 +139,6 @@ const ClipView = React.memo(function ClipView({
   // for its channels to draw: its body shows the clip's extent, also in a
   // view without clip headers. A placeholder drawn from peaks gets none.
   const drawsBody = clip.isPlaceholder && width === 0;
-
-  // Pressing a clip selects its track, except when the press starts a drag:
-  // on the draggable header or a trim handle, the only parts of a clip that
-  // carry `data-clip-id` (the header without dragging has none).
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      const target = e.target as HTMLElement;
-      if (target.closest('[data-clip-id]')) {
-        return;
-      }
-      selectTrack(trackIndex);
-    },
-    [selectTrack, trackIndex]
-  );
 
   return (
     <Clip
@@ -179,7 +159,6 @@ const ClipView = React.memo(function ClipView({
       sampleRate={sampleRate}
       showFades={showFades}
       touchOptimized={touchOptimized}
-      onMouseDown={handleMouseDown}
       backgroundColor={backgroundColor}
     >
       {drawsBody && <ClipPlaceholderBody isSelected={isSelected} />}
@@ -680,18 +659,16 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
   });
   // The empty tracks area has a height of its own, grid or not.
   const layoutHeight = rowList.length > 0 ? trackLayout.totalHeight : emptyTracksHeight;
-  const { selectTrack } = rows;
   const registerSpectrogramCanvas = spectrogram?.registerSpectrogramCanvas;
   const unregisterSpectrogramCanvas = spectrogram?.unregisterSpectrogramCanvas;
   const clipDisplay = useMemo<ClipDisplayValue>(
     () => ({
       gainScaledWaveforms: gainScaled,
       showFades,
-      selectTrack,
       registerSpectrogramCanvas,
       unregisterSpectrogramCanvas,
     }),
-    [gainScaled, showFades, selectTrack, registerSpectrogramCanvas, unregisterSpectrogramCanvas]
+    [gainScaled, showFades, registerSpectrogramCanvas, unregisterSpectrogramCanvas]
   );
 
   return (

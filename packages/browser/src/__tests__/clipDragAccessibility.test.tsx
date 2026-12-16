@@ -108,9 +108,19 @@ async function controlWritten() {
   await waitFor(() => expect(control.getAttribute('aria-describedby')).toMatch(/^dnd-kit/));
 }
 
+/**
+ * The height of the press inside the tracks, at the top of `element`'s row:
+ * jsdom lays nothing out, so the tracks area's box is at 0 and a press is
+ * read at its `clientY`; the rows are placed by their `top`.
+ */
+function rowTop(element: Element): number {
+  const row = element.closest('[data-track-row]') as HTMLElement;
+  return parseFloat(row.style.top) + 1;
+}
+
 async function press(element: Element) {
   await act(async () => {
-    fireEvent.mouseDown(element, { button: 0 });
+    fireEvent.mouseDown(element, { button: 0, clientY: rowTop(element) });
   });
   await act(async () => {
     fireEvent.mouseUp(window, { button: 0 });
@@ -144,6 +154,9 @@ describe("ClipInteractionProvider leaves dnd-kit's Accessibility plugin out", ()
   });
 });
 
+// A header that does not drag is part of the timeline, as on `<daw-editor>`:
+// a press on it is the timeline's press, which selects the track under the
+// pointer (and seeks, and starts a selection); a drag part's press is not.
 describe('a press on a clip selects its track unless it starts a drag', () => {
   it('a press on a draggable header or a trim handle leaves the selection', async () => {
     await mount(true);
@@ -206,7 +219,7 @@ describe("no part registers with dnd-kit's default manager", () => {
 });
 
 describe('a press on the header of a clip still loading', () => {
-  it('selects the track, with clip interaction on, and leaves focus where it was', async () => {
+  it("is the timeline's press: it selects the track, with its default kept (focus goes to the timeline)", async () => {
     await mount(true, { tracks: [makeTrack('one'), makeTrack('two', true)], loading: true });
     const container = document.querySelector(
       '[data-track-id="two"] [data-clip-placeholder="true"]'
@@ -215,11 +228,19 @@ describe('a press on the header of a clip still loading', () => {
     const header = container.firstElementChild as HTMLElement;
     expect(header.textContent).toBe('two');
     expect(header.hasAttribute('data-clip-id')).toBe(false);
-    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
-    await act(async () => {
-      header.dispatchEvent(press);
+    const event = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientY: rowTop(header),
     });
-    expect(press.defaultPrevented).toBe(true);
+    await act(async () => {
+      header.dispatchEvent(event);
+    });
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0 });
+    });
+    expect(event.defaultPrevented).toBe(false);
     await waitFor(() => expect(selectedTrackId).toBe('two'));
   });
 });

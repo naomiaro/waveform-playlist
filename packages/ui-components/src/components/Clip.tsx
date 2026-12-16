@@ -268,7 +268,8 @@ export const Clip: FunctionComponent<ClipProps> = ({
     <ClipContainer
       // Registered only while the clip can be moved, when the header is
       // the handle. dnd-kit makes a draggable with no handle its own
-      // activator: a clip without a header, or loading, was a nameless
+      // activator: a clip whose header did not drag (clip interaction off),
+      // without a header, or loading, was a nameless
       // `role="button"` holding the header and the trim handles, and kept
       // those attributes after it loaded (#1112).
       ref={enableDrag ? gate(clipRef) : undefined}

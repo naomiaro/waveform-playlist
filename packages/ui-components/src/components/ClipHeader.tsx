@@ -1,5 +1,6 @@
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
+import { TIMELINE_PART_ATTRIBUTE } from '../utils/timelinePart';
 
 export const CLIP_HEADER_HEIGHT = 22; // Height of the clip header in pixels
 
@@ -51,13 +52,7 @@ const HeaderName = styled.span`
   text-overflow: ellipsis;
 `;
 
-/**
- * A press on a header that does not drag leaves focus where it was, as on
- * `<daw-editor>`: the header is no control, and the press focused the clip
- * container or the scroll area around it. It still reaches the press
- * handlers (`ClipView` selects the track).
- */
-const keepFocus = (e: React.MouseEvent<HTMLDivElement>) => e.preventDefault();
+const TIMELINE_PART = { [TIMELINE_PART_ATTRIBUTE]: '' };
 
 // Presentational-only header (no drag behavior)
 export interface ClipHeaderPresentationalProps {
@@ -66,12 +61,21 @@ export interface ClipHeaderPresentationalProps {
   isSelected?: boolean; // Whether the track is selected
 }
 
+/**
+ * The header of a clip that does not drag (clip interaction off, or a clip
+ * still loading). It is part of the timeline, as on `<daw-editor>` in those
+ * cases: it carries `data-timeline-part`, and `WaveformFrame` hands a press
+ * or click on it to the timeline's own (`onTracksMouseDown`,
+ * `onTracksClick`: seek, the track under the pointer, a selection drag).
+ * Nothing prevents the press's default, so focus goes to the scroll area as
+ * for a press on the clip body.
+ */
 export const ClipHeaderPresentational: FunctionComponent<ClipHeaderPresentationalProps> = ({
   name,
   isSelected = false,
 }) => {
   return (
-    <HeaderContainer $interactive={false} $isSelected={isSelected} onMouseDown={keepFocus}>
+    <HeaderContainer $interactive={false} $isSelected={isSelected} {...TIMELINE_PART}>
       <HeaderName title={name}>{name}</HeaderName>
     </HeaderContainer>
   );

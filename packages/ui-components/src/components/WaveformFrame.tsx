@@ -10,6 +10,7 @@ import React, {
 } from 'react';
 import { timelineLabel as shownTimelineLabel, timelineTabIndex } from '@waveform-playlist/core';
 import { ScrollViewportProvider } from '../contexts/ScrollViewport';
+import { startsOnTimelinePart } from '../utils/timelinePart';
 
 /**
  * Outer wrapper: flex layout separating controls column from scroll area.
@@ -113,7 +114,16 @@ export interface WaveformFrameProps {
   readonly timescaleWidth?: number;
   readonly tracksWidth?: number;
   readonly controlsWidth?: number;
+  /**
+   * A click and a press on the timeline: on the click overlay over the
+   * tracks, and on a part of the timeline drawn above it (a clip header that
+   * does not drag, `ClipHeaderPresentational`), whose press is the timeline's
+   * as on `<daw-editor>`. `currentTarget` is the overlay, or the tracks area
+   * (the overlay's box) for such a part. A press on a drag part (a draggable
+   * header, a trim handle) does not reach them.
+   */
   readonly onTracksClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  /** See `onTracksClick`. */
   readonly onTracksMouseDown?: (e: React.MouseEvent<HTMLDivElement>) => void;
   readonly onTracksMouseMove?: (e: React.MouseEvent<HTMLDivElement>) => void;
   readonly onTracksMouseUp?: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -142,6 +152,15 @@ export interface WaveformFrameProps {
    */
   readonly timelineLabel?: string;
 }
+
+type TracksMouseHandler = (e: React.MouseEvent<HTMLDivElement>) => void;
+
+/** `handler`, for the presses that start on a timeline part only. */
+const forTimelineParts =
+  (handler: TracksMouseHandler): TracksMouseHandler =>
+  (e) => {
+    if (startsOnTimelinePart(e.target)) handler(e);
+  };
 
 /**
  * The scroll area's `tabindex` by core's rule (#1122): 0 while its content
@@ -244,7 +263,15 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
                 {timescale}
               </TimescaleWrapper>
             )}
-            <TracksContainer $width={tracksWidth} $backgroundColor={backgroundColor}>
+            <TracksContainer
+              $width={tracksWidth}
+              $backgroundColor={backgroundColor}
+              // A press on a part of the timeline drawn over the overlay (a
+              // clip header that does not drag) is the overlay's press; the
+              // container has the overlay's box, so the position reads the same.
+              onMouseDown={onTracksMouseDown && forTimelineParts(onTracksMouseDown)}
+              onClick={onTracksClick && forTimelineParts(onTracksClick)}
+            >
               {children}
               {(onTracksClick || onTracksMouseDown) && (
                 <ClickOverlay
