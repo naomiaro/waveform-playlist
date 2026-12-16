@@ -662,7 +662,9 @@ With `getScrollContainers` (pass the provider's, `usePlaybackControls().getScrol
 
 ```tsx
 import { DragDropProvider } from '@dnd-kit/react';
+import { Accessibility } from '@dnd-kit/dom';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
+import type { Plugins } from '@dnd-kit/abstract';
 import {
   useAnnotations,
   useAnnotationOptions,
@@ -674,6 +676,11 @@ import {
 } from '@waveform-playlist/browser';
 
 const HORIZONTAL_ONLY = [RestrictToHorizontalAxis];
+// dnd-kit's plugins without Accessibility, as the built-in row has them: the
+// edges have no keyboard drag (the keys of the lane move them), and the plugin
+// announces each drag in English with internal ids.
+const withoutAccessibility = (defaults: Plugins): Plugins =>
+  defaults.filter((plugin) => plugin !== Accessibility);
 
 function MyAnnotationBoxes({ duration }: { duration: number }) {
   const { annotations } = useAnnotations();
@@ -696,6 +703,7 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
 
   return (
     <DragDropProvider
+      plugins={withoutAccessibility}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}

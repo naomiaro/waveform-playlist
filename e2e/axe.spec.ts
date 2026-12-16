@@ -11,7 +11,7 @@
  * matches nothing on a page it names, so the list shrinks with each fix.
  *
  * Only violations count. Results axe cannot decide ("needs review": colour
- * over an image, `aria-grabbed`) are for a person. A clean run is not an
+ * over an image) are for a person. A clean run is not an
  * accessible page: axe finds no faint focus ring, no state shown by colour
  * alone, no drag without an alternative and no missing announcement (skill
  * `accessibility`).

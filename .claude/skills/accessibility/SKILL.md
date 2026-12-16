@@ -237,8 +237,8 @@ The table has one row per line below. A line that does not apply says why.
   (search the open issues first), with selectors as narrow as the defect.
   An entry covers a kind of failure on a page, not each element: another
   instance of a listed defect on a listed page passes. Only violations fail;
-  the results axe asks a person to review (`aria-grabbed` on dnd-kit
-  draggables, `aria-label` on a span, the scroll area on several pages) do not.
+  the results axe asks a person to review (`aria-label` on a span, the
+  scroll area on several pages) do not.
   axe judges the page it gets: Playwright's Desktop Chrome device reports
   Windows, so the docs search hint reads `ctrl`, a violation, where macOS
   shows `⌘`, which axe puts under review. It does not find a faint or
@@ -265,7 +265,7 @@ The table has one row per line below. A line that does not apply says why.
 - Copying an existing control's styles as the convention. Today they fail:
   theme colours (#818), target sizes in both
   editors (#1111), the selected track shown by
-  a tint (#1116), dnd-kit's attributes on clips and handles (#1112). Build
+  a tint (#1116). Build
   the new control to the rules and leave the old ones to their issues.
 - An ARIA state on a role that does not take it: `aria-selected` is allowed
   on `gridcell`, `option`, `row`, `tab` and the roles that inherit it

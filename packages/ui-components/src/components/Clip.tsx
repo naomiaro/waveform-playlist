@@ -7,6 +7,7 @@ import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
 import { DEFAULT_SAMPLE_RATE, clipPixelWidth, type Fade } from '@waveform-playlist/core';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
+import { useProviderGatedDragRefs } from '../hooks/useProviderGatedDragRefs';
 import type { WaveformTheme } from '../wfpl-theme';
 
 /** The opacity of a placeholder clip when the theme sets no `placeholderClipOpacity`. */
@@ -255,12 +256,23 @@ export const Clip: FunctionComponent<ClipProps> = ({
     plugins: TRIM_HANDLE_PLUGINS,
   });
 
+  // The parts reach dnd-kit only under a DragDropProvider: without one they
+  // would register with dnd-kit's default manager and get its keyboard
+  // instructions (#1112).
+  const gate = useProviderGatedDragRefs();
+
   // Elevate z-index during drag (below controls z-index: 999, above other clips)
   const style = isDragSource ? { zIndex: 100 } : undefined;
 
   return (
     <ClipContainer
-      ref={clipRef}
+      // Registered only while the clip can be moved, when the header is
+      // the handle. dnd-kit makes a draggable with no handle its own
+      // activator: a clip whose header did not drag (clip interaction off),
+      // without a header, or loading, was a nameless
+      // `role="button"` holding the header and the trim handles, and kept
+      // those attributes after it loaded (#1112).
+      ref={enableDrag ? gate(clipRef) : undefined}
       style={style}
       className={className}
       $left={left}
@@ -270,11 +282,6 @@ export const Clip: FunctionComponent<ClipProps> = ({
       data-clip-placeholder={isPlaceholder ? 'true' : undefined}
       data-track-id={trackId}
       onMouseDown={onMouseDown}
-      // Always set tabIndex=-1 so @dnd-kit doesn't add tabindex="0".
-      // Without this, the browser auto-scrolls overflow containers to show
-      // the focused clip element when many clips mount simultaneously.
-      // Drag still works — the handle (ClipHeader) receives keyboard focus.
-      tabIndex={-1}
     >
       {showHeader && (
         <ClipHeader
@@ -282,7 +289,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
           name={name}
           isSelected={isSelected}
           disableDrag={headerDragDisabled}
-          dragHandleProps={enableDrag ? { handleRef } : undefined}
+          dragHandleProps={enableDrag ? { handleRef: gate(handleRef) } : undefined}
         />
       )}
       <ClipViewportOriginProvider originX={left}>
@@ -315,7 +322,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
             edge="left"
             touchOptimized={touchOptimized}
             dragHandleProps={{
-              ref: leftBoundaryRef,
+              ref: gate(leftBoundaryRef),
               isDragging: isLeftBoundaryDragging,
             }}
           />
@@ -324,7 +331,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
             edge="right"
             touchOptimized={touchOptimized}
             dragHandleProps={{
-              ref: rightBoundaryRef,
+              ref: gate(rightBoundaryRef),
               isDragging: isRightBoundaryDragging,
             }}
           />

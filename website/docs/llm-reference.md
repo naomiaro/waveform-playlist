@@ -2116,6 +2116,22 @@ interface DragSensorOptions {
 
 Returns configured PointerSensor descriptors for DragDropProvider's `sensors` prop. Default mode uses distance-based activation for all pointer types. Touch-optimized mode uses delay-based activation for touch and distance-based for mouse/pen.
 
+### useProviderGatedDragRefs
+
+```typescript
+import { useProviderGatedDragRefs } from '@waveform-playlist/ui-components';
+
+function useProviderGatedDragRefs(): (
+  ref: (element: Element | null) => void
+) => (element: Element | null) => void;
+
+// const { ref, handleRef } = useDraggable({ id });
+// const gate = useProviderGatedDragRefs();
+// <div ref={gate(ref)}><button ref={gate(handleRef)}>Grip</button></div>
+```
+
+Hands a draggable's elements to dnd-kit only once a `DragDropProvider` is above it. With none, `useDraggable` and `useSortable` register with @dnd-kit/react's module default manager, whose `Accessibility` plugin describes a keyboard drag, sets `aria-pressed` and `aria-grabbed` on a part nothing can drag. `gate(ref)` wraps a ref of `useDraggable` / `useSortable` (the same wrapper for the same ref); elements wait until the provider is confirmed, a microtask after the component's effects, and are then handed over in the order React attached them. The clip parts of `Clip` and the track reorder grip use it. It tells a provider by the renderer `DragDropProvider` gives its manager (@dnd-kit/react exports no context); a test that reads `manager.registry` right after rendering waits for the hand-over.
+
 ### ClipCollisionModifier
 
 ```typescript

@@ -123,19 +123,21 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
   });
 
   test.describe('Clip Interactions', () => {
-    test('clip headers are draggable (have dnd-kit attributes)', async ({ page }) => {
+    test('clip headers are buttons, with no keyboard drag described (#1112)', async ({ page }) => {
       const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
 
-      // @dnd-kit adds role="button" and aria-roledescription="draggable"
       await expect(header).toHaveAttribute('role', 'button');
-      await expect(header).toHaveAttribute('aria-roledescription', 'draggable');
+      await expect(header).toHaveAttribute('tabindex', '0');
+      await expect(header).not.toHaveAttribute('aria-roledescription');
+      await expect(header).not.toHaveAttribute('aria-describedby');
     });
 
-    test('clip boundaries are draggable', async ({ page }) => {
+    test('clip boundaries are for the pointer only (#1112)', async ({ page }) => {
       const boundary = page.locator('[data-boundary-edge="left"]').first();
 
-      await expect(boundary).toHaveAttribute('role', 'button');
-      await expect(boundary).toHaveAttribute('aria-roledescription', 'draggable');
+      await expect(boundary).toHaveAttribute('tabindex', '-1');
+      await expect(boundary).toHaveAttribute('role', 'none');
+      await expect(boundary).toHaveAttribute('aria-hidden', 'true');
     });
 
     test('clicking on waveform moves playhead', async ({ page }) => {
@@ -184,18 +186,18 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
     });
 
     test(
-      'draggable elements have proper ARIA attributes for touch',
+      'the touch-sized header is a button and a Tab stop, the trim handle is pointer only (#1112)',
       ACCESSIBILITY,
       async ({ page }) => {
         const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
         const boundary = page.locator('[data-boundary-edge="left"]').first();
 
-        // @dnd-kit sets these attributes which enable assistive technology support
-        // and indicate the element is interactive (important for touch)
+        // The components write these; no keyboard sensor drags either part,
+        // so the trim handle is out of the Tab order and the tree (#1113).
         await expect(header).toHaveAttribute('role', 'button');
         await expect(header).toHaveAttribute('tabindex', '0');
-        await expect(boundary).toHaveAttribute('role', 'button');
-        await expect(boundary).toHaveAttribute('tabindex', '0');
+        await expect(boundary).toHaveAttribute('role', 'none');
+        await expect(boundary).toHaveAttribute('tabindex', '-1');
       }
     );
   });

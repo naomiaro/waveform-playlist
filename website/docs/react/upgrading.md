@@ -101,6 +101,43 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|Waveform
 </WebAudioProvider>
 ```
 
+## Clip parts carry no dnd-kit attributes: the header is a button, the trim handles are for the pointer only
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+`ClipInteractionProvider` and `<WaveformAnnotationBoxes>` leave dnd-kit's `Accessibility` plugin out of their drag providers, the clip parts and the track reorder grip register with dnd-kit only under a `DragDropProvider` (with none, they registered with dnd-kit's default manager, which keeps every plugin), and the clip parts write their own attributes (#1112). No sensor drags with the keyboard, and the plugin described keyboard dragging on every part.
+
+| Part                                         | Before                                                                                                                                                                                                                                        | Now                                                                                                                        |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| A clip's draggable header (`[data-clip-id]`) | `role="button"`, `tabindex="0"`, `aria-roledescription="draggable"`, `aria-pressed="false"`, `aria-grabbed`, `aria-disabled="false"`, `aria-describedby` (instructions)                                                                       | `role="button"`, `tabindex="0"`; nothing else. Still the clip's Tab stop                                                   |
+| A trim handle (`[data-boundary-edge]`)       | a Tab stop and a nameless `button`, with the same dnd-kit attributes; a press focused it                                                                                                                                                      | `tabindex="-1"`, `role="none"`, `aria-hidden="true"`, empty `aria-roledescription` and `aria-describedby`; focus stays put |
+| The clip container (`[data-clip-container]`) | `tabindex="-1"`; and `role="button"`, `aria-disabled="true"`, `aria-roledescription="draggable"`, … when its header did not drag (clip interaction off), it had no header, or it was drawn while loading; a press on such a header focused it | no role, no `tabindex` and no dnd-kit attribute; a press on a header that does not drag is the timeline's (below)          |
+| The track reorder grip                       | `aria-roledescription="draggable"`, `aria-pressed`, `aria-grabbed`, `aria-describedby`                                                                                                                                                        | a native `button` named `Drag to reorder track <name>`, with none of them                                                  |
+
+A clip header that does not drag is part of the timeline, as on `<daw-editor>`. With clip interaction off, or on a clip still loading, a press on it moves the playhead, selects the track under the pointer and starts a selection, and focus goes to the timeline, as for a press on the clip body; it did none of these and focused the clip, because the check for "this press starts a drag" read dnd-kit's attributes, which the clip's container had in those cases. On the take being recorded, a press on its header moves the playhead and selects the track, and focus goes to the timeline; it reached no handler and focused the clip. A custom view on ui-components' `WaveformFrame` gets this through its `onTracksMouseDown` and `onTracksClick`: a press that starts on such a header reaches them, with the tracks area as `currentTarget`.
+
+**Find:** tests, CSS and markup that select the parts by dnd-kit's attributes or by `role="button"`, tests that count Tab stops or buttons, and a `DragDropProvider` of your own:
+
+```bash
+grep -rnE "aria-roledescription|aria-grabbed|aria-pressed|aria-describedby|DragDropProvider|role=.button.|keyboard\.press\(.(Shift\+)?Tab.\)|\.tab\(|getAllByRole\(.button." --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.cjs' --include='*.css' --include='*.scss' --include='*.html' --exclude-dir=node_modules .
+```
+
+**Replace with:** the data attributes (`[data-clip-id]:not([data-boundary-edge])` for the draggable header, `[data-boundary-edge]` for a trim handle, `[data-clip-container]`), and in a test that counts Tab stops, one stop per clip (the header) instead of three. With your own `DragDropProvider`, leave the plugin out as the [custom drag setup guide](/docs/react/guides/custom-drag-setup) does; it otherwise still puts its attributes on the header:
+
+```tsx
+import { Accessibility } from '@dnd-kit/dom';
+
+// Before
+<DragDropProvider sensors={sensors} onDragStart={onDragStart} /* … */>
+
+// After
+<DragDropProvider
+  sensors={sensors}
+  plugins={(defaults) => defaults.filter((plugin) => plugin !== Accessibility)}
+  onDragStart={onDragStart} /* … */
+>
+```
+
 ## From v17 to v18
 
 The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.

@@ -101,7 +101,6 @@ export const MediaElementWaveformRoot: React.FC<MediaElementWaveformRootProps> =
       animateTrackLayout: false,
       renderModeById: NO_RENDER_MODES,
       spectrogramHelpersById: NO_SPECTROGRAM_HELPERS,
-      selectTrack: nothing,
       setSettingsModalTrackId: nothing,
       recordingChannelCount: 0,
       dragSourceTrackId: null,

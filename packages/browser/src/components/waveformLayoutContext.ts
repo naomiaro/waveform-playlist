@@ -52,8 +52,6 @@ export interface WaveformRowsValue {
   /** Render mode per track id (spectrogram override, else the track's own). */
   renderModeById: ReadonlyMap<string, RenderMode>;
   spectrogramHelpersById: ReadonlyMap<string, SpectrogramTrackHelpers>;
-  /** Stable: reads the tracks through a ref. */
-  selectTrack: (trackIndex: number) => void;
   /** Opens the spectrogram settings of a track (the modal is the root's). */
   setSettingsModalTrackId: (id: string | null) => void;
   /** Channels of the take being recorded (already 1 when `mono`), else 0. */

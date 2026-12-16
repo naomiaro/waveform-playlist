@@ -28,7 +28,9 @@ const dragOptions = vi.hoisted(
 const sensorOptions = vi.hoisted(() => [] as ({ touchOptimized?: boolean } | undefined)[]);
 // What the sensors hook returned, and what each DragDropProvider was given.
 const sensorResults = vi.hoisted(() => [] as unknown[]);
-const dragProviderProps = vi.hoisted(() => [] as { sensors?: unknown; modifiers?: unknown[] }[]);
+const dragProviderProps = vi.hoisted(
+  () => [] as { sensors?: unknown; modifiers?: unknown[]; plugins?: unknown }[]
+);
 
 vi.mock('@dnd-kit/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@dnd-kit/react')>();
@@ -36,7 +38,7 @@ vi.mock('@dnd-kit/react', async (importOriginal) => {
   return {
     ...actual,
     DragDropProvider: (props: React.ComponentProps<typeof actual.DragDropProvider>) => {
-      dragProviderProps.push(props as { sensors?: unknown; modifiers?: unknown[] });
+      dragProviderProps.push(props as (typeof dragProviderProps)[number]);
       return createElement(actual.DragDropProvider, props);
     },
   };
@@ -70,6 +72,8 @@ vi.mock('../hooks/useDragSensors', async (importOriginal) => {
 
 import WaveformData from 'waveform-data';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
+import { Accessibility, defaultPreset } from '@dnd-kit/dom';
+import type { Plugins } from '@dnd-kit/abstract';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type {
   ClipTrack,
@@ -810,6 +814,16 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       const given = dragProviderProps[dragProviderProps.length - 1];
       expect(given.sensors).toBe(sensorResults[sensorResults.length - 1]);
       expect(given.modifiers).toEqual([RestrictToHorizontalAxis]);
+    });
+
+    it("leaves dnd-kit's Accessibility plugin out of its drag provider, and keeps the others (#1112)", async () => {
+      await mount(kind, view(kind, <WaveformAnnotationBoxes />));
+      const { plugins } = dragProviderProps[dragProviderProps.length - 1];
+      expect(typeof plugins).toBe('function');
+      const used = (plugins as (defaults: Plugins) => Plugins)(defaultPreset.plugins);
+      expect(used).not.toContain(Accessibility);
+      expect(used).toEqual(defaultPreset.plugins.filter((plugin) => plugin !== Accessibility));
+      expect(used.length).toBe(defaultPreset.plugins.length - 1);
     });
 
     it('a toggle of continuous play or link endpoints renders no box', async () => {

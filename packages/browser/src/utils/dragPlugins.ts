@@ -1,0 +1,18 @@
+import { Accessibility } from '@dnd-kit/dom';
+import type { Plugins } from '@dnd-kit/abstract';
+
+/**
+ * dnd-kit's default plugins without its `Accessibility` plugin, for the
+ * library's drag providers (#1112). No package registers a keyboard sensor,
+ * and the plugin told every activator how to drag it with the keyboard
+ * (Space and the arrow keys), made each one a button and a toggle
+ * (`aria-pressed`) and set the deprecated `aria-grabbed`; a draggable with
+ * no handle, a clip without a header, became a nameless button. Its live
+ * region announced a pointer drag in English with internal draggable ids
+ * ("Picked up draggable item clip/…"), text an app cannot supply. The parts
+ * write the attributes they need themselves: the clip header is a button and
+ * a Tab stop, the trim and annotation edge handles are out of the Tab order
+ * and of the accessibility tree, the reorder grip is a native button.
+ */
+export const withoutAccessibilityPlugin = (defaults: Plugins): Plugins =>
+  defaults.filter((plugin) => plugin !== Accessibility);

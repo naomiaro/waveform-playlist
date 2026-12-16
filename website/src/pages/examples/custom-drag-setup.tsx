@@ -77,6 +77,8 @@ const modifiers = useMemo(
 
 <DragDropProvider
   sensors={sensors}
+  // dnd-kit's plugins without Accessibility: no keyboard dragging to describe
+  plugins={(defaults) => defaults.filter((plugin) => plugin !== Accessibility)}
   onDragStart={onDragStart}
   onDragMove={onDragMove}
   onDragEnd={onDragEnd}

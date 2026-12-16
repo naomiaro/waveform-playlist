@@ -1,5 +1,6 @@
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
+import { TIMELINE_PART_ATTRIBUTE } from '../utils/timelinePart';
 
 export const CLIP_HEADER_HEIGHT = 22; // Height of the clip header in pixels
 
@@ -51,6 +52,8 @@ const HeaderName = styled.span`
   text-overflow: ellipsis;
 `;
 
+const TIMELINE_PART = { [TIMELINE_PART_ATTRIBUTE]: '' };
+
 // Presentational-only header (no drag behavior)
 export interface ClipHeaderPresentationalProps {
   /** The name shown, also as its tooltip (it is cut with an ellipsis when it does not fit). */
@@ -58,12 +61,21 @@ export interface ClipHeaderPresentationalProps {
   isSelected?: boolean; // Whether the track is selected
 }
 
+/**
+ * The header of a clip that does not drag (clip interaction off, a clip
+ * still loading, or the take being recorded). It is part of the timeline, as on `<daw-editor>` in those
+ * cases: it carries `data-timeline-part`, and `WaveformFrame` hands a press
+ * or click on it to the timeline's own (`onTracksMouseDown`,
+ * `onTracksClick`: seek, the track under the pointer, a selection drag).
+ * Nothing prevents the press's default, so focus goes to the scroll area as
+ * for a press on the clip body.
+ */
 export const ClipHeaderPresentational: FunctionComponent<ClipHeaderPresentationalProps> = ({
   name,
   isSelected = false,
 }) => {
   return (
-    <HeaderContainer $interactive={false} $isSelected={isSelected}>
+    <HeaderContainer $interactive={false} $isSelected={isSelected} {...TIMELINE_PART}>
       <HeaderName title={name}>{name}</HeaderName>
     </HeaderContainer>
   );
@@ -112,6 +124,12 @@ export const ClipHeader: FunctionComponent<ClipHeaderProps> = ({
   return (
     <HeaderContainer
       ref={handleRef}
+      // The clip's Tab stop, named by its text. Written here, not left to
+      // dnd-kit: its Accessibility plugin, which the library's drag providers
+      // leave out, also made the header a toggle (`aria-pressed`) and
+      // described keyboard dragging, which no sensor supports (#1112).
+      role="button"
+      tabIndex={0}
       data-clip-id={clipId}
       $interactive={true}
       $isSelected={isSelected}

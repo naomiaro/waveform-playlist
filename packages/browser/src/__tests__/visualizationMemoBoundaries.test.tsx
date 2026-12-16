@@ -585,8 +585,8 @@ describe('visualization memo boundaries (#693)', () => {
   });
 
   it('a control panel selects its track by its current index after the tracks change', async () => {
-    // `selectTrack` keeps its identity across `tracks` changes (it is a prop of
-    // every memoized clip and panel), so it must read the current tracks.
+    // The panel's selection keeps working across `tracks` changes: it must
+    // select by the current tracks.
     const { a, b, c, d } = threeTracks();
     const { arrangement } = await mount([
       makeTrack('t1', [a, b]),
