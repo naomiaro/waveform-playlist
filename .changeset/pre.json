@@ -35,6 +35,7 @@
     "clip-methods-by-id-engine",
     "clip-methods-by-id-recording",
     "dawcore-focus-ring",
+    "editor-follows-arrangement-dawcore",
     "focus-ring-core",
     "forced-pressed-core",
     "forced-pressed-ui-components",
