@@ -26,26 +26,37 @@ interface PeaksJob {
 const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
 
 /**
- * The peaks of a generation that lands after the zoom (or mono) changed: the
- * re-extraction the change made could not reach a buffer whose data was not
- * made yet, so they are cut again at the current scale from that data, now
- * cached. Null when the scale is the one generated at, or nothing is cached.
+ * The peaks of a generation, at the current scale. When the zoom (or mono)
+ * changed while they were being made, the re-extraction the change made could
+ * not reach a buffer whose data was not made yet, so they are cut again from
+ * that data, now cached. Undefined when there is nothing to cut them from: the
+ * real pipeline caches the data before the generation resolves, so only a
+ * pipeline that keeps no data gives it, and the caller treats it as a failure.
  */
 function atCurrentScale(
   host: ClipPeakSyncHost,
   clipId: string,
   job: PeaksJob,
-  samplesPerPixel: number,
-  mono: boolean
-): PeakData | null {
-  if (host.renderSamplesPerPixel === samplesPerPixel && host.mono === mono) return null;
-  const peaks = host._peakPipeline.reextractPeaks(
-    new Map([[clipId, job.buffer]]),
-    host.renderSamplesPerPixel,
-    host.mono,
-    new Map([[clipId, job]])
-  );
-  return peaks.get(clipId) ?? null;
+  generated: { peaks: PeakData; samplesPerPixel: number; mono: boolean }
+): PeakData | undefined {
+  if (host.renderSamplesPerPixel === generated.samplesPerPixel && host.mono === generated.mono) {
+    return generated.peaks;
+  }
+  return host._peakPipeline
+    .reextractPeaks(
+      new Map([[clipId, job.buffer]]),
+      host.renderSamplesPerPixel,
+      host.mono,
+      new Map([[clipId, job]])
+    )
+    .get(clipId);
+}
+
+/** Forgets a clip's part, so the next sync makes its peaks again. */
+function forgetPart(host: ClipPeakSyncHost, clipId: string): void {
+  const offsets = new Map(host._clipOffsets);
+  offsets.delete(clipId);
+  host._clipOffsets = offsets;
 }
 
 /** Whether two parts of a buffer are the same, in the buffer's samples. */
@@ -158,18 +169,20 @@ export function syncPeaksForChangedClips(
         .then(
           (peakData) => {
             if (!isCurrent()) return;
-            host._peaksData = new Map(host._peaksData).set(
-              clip.id,
-              atCurrentScale(host, clip.id, job, samplesPerPixel, mono) ?? peakData
-            );
+            const peaks = atCurrentScale(host, clip.id, job, {
+              peaks: peakData,
+              samplesPerPixel,
+              mono,
+            });
+            if (peaks === undefined) {
+              forgetPart(host, clip.id);
+              throw new Error('no data to cut the peaks again at the current zoom');
+            }
+            host._peaksData = new Map(host._peaksData).set(clip.id, peaks);
             host._clipPeaksReady?.(clip.id, audioBuffer);
           },
           (err: unknown) => {
-            if (isCurrent()) {
-              const offsets = new Map(host._clipOffsets);
-              offsets.delete(clip.id);
-              host._clipOffsets = offsets;
-            }
+            if (isCurrent()) forgetPart(host, clip.id);
             throw err;
           }
         )

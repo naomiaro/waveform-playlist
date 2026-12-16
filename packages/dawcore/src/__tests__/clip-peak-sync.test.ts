@@ -352,4 +352,33 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
     expect(host._peaksData.has('c')).toBe(true);
     warn.mockRestore();
   });
+
+  // The real pipeline caches the data before a generation resolves, so this
+  // needs a pipeline that keeps none: such a result is a failed generation.
+  it('a trim the zoom passed, with no data to cut it again, keeps the old peaks and is made again', async () => {
+    const buf = makeAudioBuffer();
+    const { generatePeaks, releases } = heldPipeline();
+    const reextractPeaks = vi.fn(() => new Map());
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, reextractPeaks } as unknown as Pipeline,
+    });
+    const whole = makePeakData();
+    const trimmed = [makeTrack('t', [makeClip('c', 0, 24000, buf)])];
+
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, buf)])]);
+    releases[0](whole);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    syncPeaksForChangedClips(host, trimmed);
+    (host as { renderSamplesPerPixel: number }).renderSamplesPerPixel = 2048;
+    releases[1](makePeakData());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(reextractPeaks).toHaveBeenCalledTimes(1);
+    expect(host._peaksData.get('c')).toBe(whole);
+    expect(warn).toHaveBeenCalledTimes(1);
+    syncPeaksForChangedClips(host, trimmed);
+    expect(generatePeaks).toHaveBeenCalledTimes(3);
+    warn.mockRestore();
+  });
 });
