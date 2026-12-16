@@ -262,6 +262,22 @@ describe('<daw-editor>: addClip() while the adapter throws (#1224)', () => {
     expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
     expect(editor._arrangement.getTracks()[0].clips.every((c) => !isLoadingClip(c))).toBe(true);
   });
+
+  // The clip stands with its audio: it is announced as any loaded clip (#1010).
+  it('the clip that stands is announced ready, and the call still rejects', async () => {
+    const { editor, fake, trackId } = await setup();
+    const ready: string[] = [];
+    editor.addEventListener('daw-clip-ready', (e) =>
+      ready.push((e as CustomEvent<{ clipId: string }>).detail.clipId)
+    );
+    const down = adapterDown(fake);
+
+    const added = editor.addClip(trackId, { src: '/a.wav', start: 4, duration: 1 });
+
+    await expect(added).rejects.toBe(down);
+    const clips = editor._arrangement.getTracks()[0].clips;
+    expect(ready).toEqual([clips[clips.length - 1].id]);
+  });
 });
 
 describe('<daw-editor>: undo() and redo() while the adapter throws (#1224)', () => {

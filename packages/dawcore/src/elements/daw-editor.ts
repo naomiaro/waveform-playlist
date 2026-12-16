@@ -939,7 +939,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Follow the arrangement played: a source that fails changes no track,
    * only `sources` tells of it (the events, the failed look); the elements'
    * link states follow its tracks (a structural change only, not every
-   * mixer frame).
+   * mixer frame). Everything drawn from the tracks follows them here, engine
+   * or not (#1010): a change the adapter threw on stands in the arrangement,
+   * and the engine sends no `statechange` for it.
    */
   private _follow(arrangement: Arrangement): void {
     this._unfollow();
@@ -955,6 +957,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this.requestUpdate();
     });
     let tracksVersion = arrangement.tracksVersion;
+    let mixerVersion = arrangement.mixerVersion;
     const stopTracks = arrangement.subscribe((info) => {
       if (info.removedClips) this._reportRemovedClips(info.removedClips);
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
@@ -964,15 +967,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // back is the engine's selection again (an entry meanwhile gave it null).
       if (info.type === 'set') this._handSelectionToEngine();
       this._watchDrags();
+      // A mix change (a volume drag frame) is drawn again, and nothing more.
+      if (arrangement.mixerVersion !== mixerVersion) {
+        mixerVersion = arrangement.mixerVersion;
+        this.requestUpdate();
+      }
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
       this._refreshLinkStates();
-      // With no engine, no statechange brings the timeline's duration or a
-      // redraw of the rows.
-      if (!this._engine) {
-        this._recomputeDuration();
-        this.requestUpdate();
-      }
+      this._drawTracks();
     });
     this._unfollow = () => {
       stopSources();
@@ -1047,11 +1050,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._follow(this._arrangement);
     this._currentTime = 0;
     this._stopPlayhead();
-    this._recomputeDuration();
     this._refreshLinkStates();
-    this._announceLoading();
+    this._drawTracks();
     this._notifyTrackControls();
-    this.requestUpdate();
   }
   /** @internal The end of a swap: the page and the transport controls read `canPlay` again (#1203). */
   _announceArrangementChange(): void {
@@ -2532,7 +2533,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._follow(this._arrangement);
     this._requestMissingPreviews();
     this._refreshLinkStates();
-    this._recomputeDuration();
+    this._drawTracks();
     // A control that reads the connection (the grip) redraws (#484).
     this._notifyTrackControls();
     // A child appended while out of the page is assigned at this render (#484).
@@ -4640,9 +4641,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
     }
   }
-  /** Last versions the statechange handler worked from; reset for each engine. */
+  /** Last tracks version the statechange handler worked from; reset for each engine. */
   private _lastTracksVersion = -1;
-  private _lastMixerVersion = -1;
   /** The adapter's ppqn wins over the page's meter (#1144): the parts of the
    *  meter it cannot use are dropped, each with a warning, before the ppqn
    *  goes through `_acceptPpqn`, which then accepts it (not the setter, which
@@ -4731,7 +4731,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         .sort((a, b) => a - b),
     });
     this._lastTracksVersion = -1;
-    this._lastMixerVersion = -1;
     engine.on('statechange', (engineState) => this._onEngineState(engineState));
     engine.on('pause', () => {
       this._currentTime = engine.getCurrentTime();
@@ -4745,9 +4744,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // ...and starts where the editor's cursor is: a new engine is at 0, and
     // Play (no start time) and Stop would use that, not the cursor shown (#1120).
     if (this._currentTime !== 0) engine.seek(this._currentTime);
-    // A kept arrangement (a reconnect) already has tracks: draw them now,
-    // and give a spectrogram track its audio again (the controller went with
-    // the disconnect).
+    // The playback state of the new engine. The tracks are drawn already
+    // (they follow the arrangement); a spectrogram track gets its audio
+    // again (the controller went with the disconnect).
     this._onEngineState(engine.getState());
     for (const track of this._loadedTracks()) {
       for (const clip of track.clips) this._maybeRegisterSpectrogramClipAudio(track.id, clip);
@@ -4793,34 +4792,35 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
     }
   }
-  /** The engine's state changed: draw it (the rows are read from the arrangement). */
+  /**
+   * The arrangement's tracks changed (or are drawn for the first time: a
+   * connect, a swap): the timeline's duration, the clips' audio and peaks,
+   * the load events, a render. Called once per structural change, from the
+   * arrangement's delivery, engine or not (#1010).
+   */
+  private _drawTracks(): void {
+    this._recomputeDuration();
+    // MIDI tracks have no AudioBuffer — skip them to avoid noisy
+    // "no AudioBuffer" warnings on every tracksVersion bump.
+    const audioTracks = this._loadedTracks().filter((t) => trackKind(t) !== 'midi');
+    this._adoptLoadedClips(audioTracks);
+    // Regenerate peaks for new or trimmed clips.
+    syncPeaksForChangedClips(this, audioTracks);
+    this._announceLoading();
+    this.requestUpdate();
+  }
+  /**
+   * The engine's state changed: the playback state. What is drawn from the
+   * tracks follows the arrangement (`_drawTracks`), not this event, which an
+   * adapter that throws does not send (#1010).
+   */
   private _onEngineState(engineState: EngineState): void {
     this._isPlaying = engineState.isPlaying;
-    const structuralChange = engineState.tracksVersion !== this._lastTracksVersion;
-    // Per-track mixer edits (volume/mute/solo/pan) bump mixerVersion, NOT
-    // tracksVersion (#501). Draw again on either so the controls show the
-    // current mix — but only run the
-    // expensive structural work below for true structural changes, never on
-    // every volume/pan drag frame.
-    const mixerChange = engineState.mixerVersion !== this._lastMixerVersion;
-    if (structuralChange || mixerChange) {
+    // The adapter took a structural change: a transport's setTracks rebuilds
+    // its TrackNodes, severing the effects hookups.
+    if (engineState.tracksVersion !== this._lastTracksVersion) {
       this._lastTracksVersion = engineState.tracksVersion;
-      this._lastMixerVersion = engineState.mixerVersion;
-      this.requestUpdate();
-    }
-    // Sync clip positions when tracks change structurally (moveClip, trimClip,
-    // splitClip, setTracks, addTrack, removeTrack).
-    if (structuralChange) {
-      this._recomputeDuration();
-      // Transport setTracks rebuilds TrackNodes, severing effects hookups.
       this._effectsManager?.rewireTrackChains();
-      // Regenerate peaks for new or trimmed clips.
-      // MIDI tracks have no AudioBuffer — skip them to avoid noisy
-      // "no AudioBuffer" warnings on every tracksVersion bump.
-      const audioTracks = engineState.tracks.filter((t) => trackKind(t) !== 'midi');
-      this._adoptLoadedClips(audioTracks);
-      syncPeaksForChangedClips(this, audioTracks);
-      this._announceLoading();
     }
     // Tick-based annotations: BPM changes move their time-domain positions —
     // re-derive the seconds caches (write-only-on-change; loop-safe).
@@ -5370,6 +5370,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // listeners.
     return new Promise<string>((resolve, reject) => {
       let seen = false;
+      // A clip whose audio is loaded already is ready during the arrangement
+      // call that adds it (#1010). The call settles after that call returns:
+      // when the playout adapter threw on it, it rejects with that error
+      // (#1224), though the clip stands and is ready.
+      let adding = false;
+      let readyWhileAdding = false;
       // One controller for this call: its abort removes every listener.
       const call = new AbortController();
       const cleanup = () => {
@@ -5380,6 +5386,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         'daw-clip-ready',
         (e: Event) => {
           if ((e as CustomEvent<DawClipIdDetail>).detail.clipId !== clipId) return;
+          if (adding) {
+            readyWhileAdding = true;
+            return;
+          }
           cleanup();
           resolve(clipId);
         },
@@ -5459,7 +5469,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       });
       if (this._isEntered(trackId)) {
         seen = true;
-        this._loadAndAppendClip(trackId, clipDesc, opts.undoable === true);
+        adding = true;
+        try {
+          this._loadAndAppendClip(trackId, clipDesc, opts.undoable === true);
+        } finally {
+          adding = false;
+        }
+        if (readyWhileAdding) {
+          cleanup();
+          resolve(clipId);
+        }
       } else if (pending) {
         // It enters with its track.
         this._pending = new Map(this._pending).set(
