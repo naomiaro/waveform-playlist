@@ -93,7 +93,9 @@ test.describe('Shortcuts and focused controls', { tag: ['@react', '@accessibilit
     // load before the Tab, and the test then passes without the fix.
     let releaseChunk!: () => void;
     const chunkHeld = new Promise<void>((resolve) => (releaseChunk = resolve));
+    let held = false;
     await page.route(/autocomplete/, async (route) => {
+      held = true;
       await chunkHeld;
       await route.continue();
     });
@@ -111,6 +113,8 @@ test.describe('Shortcuts and focused controls', { tag: ['@react', '@accessibilit
     const tabTarget = page.locator('[data-e2e-tab-target]');
     await expect(tabTarget).toBeFocused();
 
+    // The hold must have caught the chunk, or the test would race the load.
+    await expect.poll(() => held).toBe(true);
     releaseChunk();
     // The index has loaded once autocomplete has wrapped the input: it sets
     // role="combobox" just before the plugin's focus call. A fixed wait passes
