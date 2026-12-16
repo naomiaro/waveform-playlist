@@ -62,8 +62,8 @@ export interface ClipHeaderPresentationalProps {
 }
 
 /**
- * The header of a clip that does not drag (clip interaction off, or a clip
- * still loading). It is part of the timeline, as on `<daw-editor>` in those
+ * The header of a clip that does not drag (clip interaction off, a clip
+ * still loading, or the take being recorded). It is part of the timeline, as on `<daw-editor>` in those
  * cases: it carries `data-timeline-part`, and `WaveformFrame` hands a press
  * or click on it to the timeline's own (`onTracksMouseDown`,
  * `onTracksClick`: seek, the track under the pointer, a selection drag).
