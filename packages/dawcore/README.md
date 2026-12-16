@@ -858,12 +858,12 @@ The defaults are a dark palette: a control placed on a light page with none of t
 
 ### `undo()`, `redo()`, `canUndo` and `canRedo` work without an engine
 
-The undo history is the arrangement's, and the arrangement outlives its engine. Before the first `adapter` is set, and after the editor is removed and put back until a new one is set, `editor.undo()` and `editor.redo()` warned `engine not ready, call ignored` and did nothing, and `editor.canUndo` / `canRedo` were `false` while `editor.arrangement.canUndo` could be `true`. Now `undo()` and `redo()` undo and redo the arrangement with or without an engine, and `canUndo` / `canRedo` are the arrangement's, as under React's `WebAudioProvider`. The next engine is sent every track.
+The undo history is the arrangement's, and the arrangement outlives its engine. Before the first `adapter` is set, and from the editor's removal from the document until a new one is set after it is put back, `editor.undo()` and `editor.redo()` warned `engine not ready, call ignored` and did nothing, and `editor.canUndo` / `canRedo` were `false` while `editor.arrangement.canUndo` could be `true`. Now `undo()` and `redo()` undo and redo the arrangement with or without an engine, and `canUndo` / `canRedo` are the arrangement's, as under React's `WebAudioProvider`. The next engine is sent every track.
 
 **Find:** a page that enables its Undo and Redo buttons from `editor.canUndo` / `canRedo`, or that calls `undo()` / `redo()` before an adapter is set:
 
 ```bash
-grep -rnE "\.(canUndo|canRedo)\b|\.(undo|redo)\s*\(" src
+grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\{[^}]*\b(canUndo|canRedo)\b[^}]*\}" src
 ```
 
 **Replace with:** nothing to change for a page that reads `canUndo` / `canRedo` when it draws its buttons: they are now enabled whenever the arrangement has a step, also before the adapter is set. A page that read `editor.arrangement.canUndo` to work around the difference can read `editor.canUndo`.
