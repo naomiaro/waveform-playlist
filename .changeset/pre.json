@@ -45,6 +45,7 @@
     "timeline-region-dawcore",
     "timeline-region-ui-components",
     "track-control-colours-dawcore",
+    "transaction-cancel-out",
     "undo-without-engine-dawcore"
   ]
 }
