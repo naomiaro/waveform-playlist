@@ -37,8 +37,8 @@ function bufferId(buffer: object): number {
   }
   return id;
 }
-const tagOf = (buffer: object, offset: number, duration: number, spp: number) =>
-  bufferId(buffer) + ':' + offset + ':' + duration + ':' + spp;
+const tagOf = (buffer: object, offset: number, duration: number, spp: number, mono: boolean) =>
+  bufferId(buffer) + ':' + offset + ':' + duration + ':' + spp + (mono ? ':mono' : '');
 
 interface Held {
   resolve(): void;
@@ -55,9 +55,9 @@ function heldPipeline() {
     get calls() {
       return calls;
     },
-    generatePeaks(buffer: AudioBuffer, spp: number, _mono: boolean, offset = 0, duration = 0) {
+    generatePeaks(buffer: AudioBuffer, spp: number, mono: boolean, offset = 0, duration = 0) {
       calls++;
-      const tag = tagOf(buffer, offset, duration, spp);
+      const tag = tagOf(buffer, offset, duration, spp, mono);
       return new Promise<TaggedPeaks>((resolve, reject) => {
         pending.push({
           resolve: () => {
@@ -71,7 +71,7 @@ function heldPipeline() {
     reextractPeaks(
       buffers: Map<string, AudioBuffer>,
       spp: number,
-      _mono: boolean,
+      mono: boolean,
       offsets?: Map<string, { offsetSamples: number; durationSamples: number }>
     ) {
       const out = new Map<string, TaggedPeaks>();
@@ -80,7 +80,7 @@ function heldPipeline() {
         const part = offsets?.get(id);
         const offset = part?.offsetSamples ?? 0;
         const duration = part?.durationSamples ?? buffer.length - offset;
-        const tag = tagOf(buffer, offset, duration, spp);
+        const tag = tagOf(buffer, offset, duration, spp, mono);
         out.set(id, { data: [new Int16Array(2)], length: 1, bits: 16, tag });
       }
       return out;
@@ -104,6 +104,7 @@ interface Internals {
     clips: { id: string; offset: number; duration: number; audioBuffer?: AudioBuffer }[];
   }[];
   renderSamplesPerPixel: number;
+  mono: boolean;
 }
 const internals = (editor: DawEditorElement) => editor as unknown as Internals;
 
@@ -123,7 +124,7 @@ function peakMismatches(editor: DawEditorElement): string[] {
       const rate = buffer.sampleRate;
       const offset = Math.round(clip.offset * rate);
       const duration = Math.round((clip.offset + clip.duration) * rate) - offset;
-      want.set(clip.id, tagOf(buffer, offset, duration, host.renderSamplesPerPixel));
+      want.set(clip.id, tagOf(buffer, offset, duration, host.renderSamplesPerPixel, host.mono));
       const part = host._clipOffsets.get(clip.id);
       if (part?.offsetSamples !== offset || part?.durationSamples !== duration) {
         out.push('part ' + clip.id);
@@ -283,6 +284,62 @@ describe('<daw-editor> peaks while their generations are slow (#1010)', () => {
     expect(peakMismatches(editor)).toEqual([]);
   });
 
+  it('a trim away and back: the older generation of the same part fails, the later one lands', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+    await resolveAll(editor, pipeline);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    const older = pipeline.pending.length - 1;
+    arrangement.trimClip('cx', 'right', 0.2);
+    await settle(editor);
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    pipeline.pending.splice(older, 1)[0].reject();
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('a trim away and back with a zoom between: the older result of the same part lands last and is dropped', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+    await resolveAll(editor, pipeline);
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    arrangement.trimClip('cx', 'right', 0.2);
+    await settle(editor);
+    editor.samplesPerPixel = 2048;
+    await settle(editor);
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    // The newest first, the oldest last.
+    while (pipeline.pending.length) {
+      pipeline.pending.pop()!.resolve();
+      await settle(editor);
+    }
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('an older generation of another part fails: the current part lands', async () => {
+    const { editor, arrangement, pipeline } = await setup();
+    await resolveAll(editor, pipeline);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    arrangement.trimClip('cx', 'right', -0.2);
+    await settle(editor);
+    arrangement.trimClip('cx', 'right', -0.1);
+    await settle(editor);
+    pipeline.pending.shift()!.reject();
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
   it('the same clips in two editors: each makes its own peaks', async () => {
     const first = heldPipeline();
     const second = heldPipeline();
@@ -306,5 +363,27 @@ describe('<daw-editor> peaks while their generations are slow (#1010)', () => {
 
     expect(peakMismatches(one)).toEqual([]);
     expect(peakMismatches(two)).toEqual([]);
+  });
+});
+
+describe('<daw-editor> peaks made while the zoom changes (#1010)', () => {
+  it('a first generation that lands after a zoom is drawn at the new zoom', async () => {
+    const { editor, pipeline } = await setup();
+
+    editor.samplesPerPixel = 2048;
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('a first generation that lands after mono is switched on is drawn in mono', async () => {
+    const { editor, pipeline } = await setup();
+
+    editor.mono = true;
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
   });
 });

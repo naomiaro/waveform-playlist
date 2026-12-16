@@ -18,3 +18,4 @@ Other fixes:
 - An editor with no adapter makes waveforms for the arrangement it is given, and, after a reconnect, for tracks added while it was out of the page.
 - A clip's waveform no longer shows peaks made for a part that changed while they were being made (a trim followed by `updateClip`). A trim whose peaks failed is made again at the next change; before, it was not made again until the clip's part changed.
 - The editor no longer keeps the peaks of a clip removed or swapped out while they were being made.
+- A clip's first waveform, when its peaks were still being made as the zoom (or `mono`) changed, is drawn at the new zoom; before, it kept the zoom it was started at until the next zoom change.

@@ -25,6 +25,29 @@ interface PeaksJob {
 /** The generations in progress, by host and clip id. */
 const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
 
+/**
+ * The peaks of a generation that lands after the zoom (or mono) changed: the
+ * re-extraction the change made could not reach a buffer whose data was not
+ * made yet, so they are cut again at the current scale from that data, now
+ * cached. Null when the scale is the one generated at, or nothing is cached.
+ */
+function atCurrentScale(
+  host: ClipPeakSyncHost,
+  clipId: string,
+  job: PeaksJob,
+  samplesPerPixel: number,
+  mono: boolean
+): PeakData | null {
+  if (host.renderSamplesPerPixel === samplesPerPixel && host.mono === mono) return null;
+  const peaks = host._peakPipeline.reextractPeaks(
+    new Map([[clipId, job.buffer]]),
+    host.renderSamplesPerPixel,
+    host.mono,
+    new Map([[clipId, job]])
+  );
+  return peaks.get(clipId) ?? null;
+}
+
 /** Whether two parts of a buffer are the same, in the buffer's samples. */
 function samePart(
   a: { offsetSamples: number; durationSamples: number } | undefined,
@@ -109,28 +132,36 @@ export function syncPeaksForChangedClips(
         continue;
       }
 
-      // Generate peaks asynchronously. A result lands only while the caches
-      // still name its buffer and part: one for a part replaced since (a trim,
-      // updateClip), for another buffer, or for a clip gone (a removal, a
-      // swap) is dropped. A failure clears the part, so the next sync tries
-      // again.
+      // Generate peaks asynchronously. A result lands, and a failure clears
+      // the part (so the next sync tries again), only while the generation is
+      // the clip's latest and the caches still name its buffer and part. A
+      // generation replaced by a later one is dropped, also one for the same
+      // part (a trim away and back: the later one may be at another zoom),
+      // and so is one for a part replaced since (a trim, updateClip), for
+      // another buffer, or for a clip gone (a removal, a swap).
       const job: PeaksJob = { buffer: audioBuffer, ...inSource };
       jobs.set(clip.id, job);
+      const samplesPerPixel = host.renderSamplesPerPixel;
+      const mono = host.mono;
       const isCurrent = () =>
+        jobs.get(clip.id) === job &&
         host._clipBuffers.get(clip.id) === job.buffer &&
         samePart(host._clipOffsets.get(clip.id), job);
       host._peakPipeline
         .generatePeaks(
           audioBuffer,
-          host.renderSamplesPerPixel,
-          host.mono,
+          samplesPerPixel,
+          mono,
           inSource.offsetSamples,
           inSource.durationSamples
         )
         .then(
           (peakData) => {
             if (!isCurrent()) return;
-            host._peaksData = new Map(host._peaksData).set(clip.id, peakData);
+            host._peaksData = new Map(host._peaksData).set(
+              clip.id,
+              atCurrentScale(host, clip.id, job, samplesPerPixel, mono) ?? peakData
+            );
             host._clipPeaksReady?.(clip.id, audioBuffer);
           },
           (err: unknown) => {
