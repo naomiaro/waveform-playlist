@@ -21,11 +21,3 @@ index 10ef222e098d751b8f0d402585c6643909af9ed3..770fa29109fa5b7962715d33dd9704b2
              const input = searchBarRef.current;
              if (input.value) {
                  search.current?.autocomplete.open();
-@@ -322,6 +325,7 @@ export default function SearchBar({ handleSearchBarToggle, }) {
-         }
-     }, [handleSearchBarToggle, loadIndex]);
-     const onInputBlur = useCallback(() => {
-+        focusAfterIndexLoaded.current = false;
-         setFocused(false);
-         handleSearchBarToggle?.(false);
-     }, [handleSearchBarToggle]);

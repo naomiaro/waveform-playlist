@@ -102,8 +102,10 @@ test.describe('Shortcuts and focused controls', { tag: ['@react', '@accessibilit
     const tabTarget = page.locator('[data-e2e-tab-target]');
     await expect(tabTarget).toBeFocused();
 
-    // Wait for loadIndex() to finish and verify focus stays where Tab put it.
-    await page.waitForTimeout(500);
+    // The index has loaded once autocomplete has wrapped the input: it sets
+    // role="combobox" just before the plugin's focus call. A fixed wait passes
+    // on the unpatched plugin whenever the index loads slower than the wait.
+    await expect(searchInput).toHaveAttribute('role', 'combobox');
     await expect(searchInput).not.toBeFocused();
     await expect(tabTarget).toBeFocused();
   });
