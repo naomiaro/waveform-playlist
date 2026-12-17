@@ -1,7 +1,7 @@
 import { LitElement } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
-import type { MidiNoteData } from '@waveform-playlist/core';
+import type { FadeType, MidiNoteData } from '@waveform-playlist/core';
 import {
   detachedWarning,
   linkHostOf,
@@ -68,34 +68,32 @@ export class DawClipElement extends LitElement {
   }
   @property() color = '';
   /** Fade-in length in seconds, 0 or more; read as `start` is (a typo is
-   *  ignored with a warning: once the attributes are carried into the
-   *  arrangement, #489, a fallback to 0 would remove the fade). Declaration only. */
+   *  ignored with a warning; 0 removes the fade from the arrangement). */
   @property({ attribute: 'fade-in', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get fadeIn(): number {
-    return this._fadeIn;
+    return this._linked('fadeIn');
   }
   set fadeIn(given: number | string | null) {
     const value = requestedNumber(given, CLIP_NUMBERS.fadeIn);
-    if (value == null) return;
-    const old = this._fadeIn;
-    this._fadeIn = value;
-    this.requestUpdate('fadeIn', old);
+    if (value != null) this._request('fadeIn', value);
   }
-  private _fadeIn = 0;
   /** Fade-out length in seconds; read as `fadeIn` is. */
   @property({ attribute: 'fade-out', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get fadeOut(): number {
-    return this._fadeOut;
+    return this._linked('fadeOut');
   }
   set fadeOut(given: number | string | null) {
     const value = requestedNumber(given, CLIP_NUMBERS.fadeOut);
-    if (value == null) return;
-    const old = this._fadeOut;
-    this._fadeOut = value;
-    this.requestUpdate('fadeOut', old);
+    if (value != null) this._request('fadeOut', value);
   }
-  private _fadeOut = 0;
-  @property({ attribute: 'fade-type' }) fadeType = 'linear';
+  /** Fade curve type for both fades; read as `fadeIn` is. */
+  @property({ attribute: 'fade-type', noAccessor: true })
+  get fadeType(): FadeType {
+    return this._linked('fadeType');
+  }
+  set fadeType(given: FadeType | string | null) {
+    this._request('fadeType', (given ?? 'linear') as FadeType);
+  }
 
   /** MIDI notes — JS property only, not reflected (note arrays are too large for attributes). */
   @property({ attribute: false, noAccessor: true })
@@ -136,6 +134,9 @@ export class DawClipElement extends LitElement {
     offset: 0,
     gain: 1,
     name: '',
+    fadeIn: 0,
+    fadeOut: 0,
+    fadeType: 'linear',
     midiNotes: null,
     midiChannel: null,
     midiProgram: null,
@@ -182,6 +183,11 @@ export class DawClipElement extends LitElement {
       console.warn(detachedWarning(label, key + ' = ' + String(value), host!._detachedReason()));
     }
     this.requestUpdate(key, old);
+  }
+
+  /** @internal The declared fade type, for a live clip whose arrangement has no fade to carry it yet. */
+  _declaredFadeType(): FadeType {
+    return this._declared.fadeType;
   }
 
   /** @internal Shown as `:state(detached)` (#848). */

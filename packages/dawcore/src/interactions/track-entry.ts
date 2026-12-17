@@ -18,6 +18,8 @@ import type {
   ArrangementTrack,
   AudioClip,
   ClipSource,
+  Fade,
+  FadeType,
   LoadingClip,
   MidiNoteData,
   TrackKind,
@@ -120,6 +122,14 @@ export function midiSourceSeconds(
 }
 
 /**
+ * A fade declared in seconds and a curve type as the core `Fade` the
+ * arrangement holds; no fade when the duration is 0 or negative.
+ */
+export function fadeOf(duration: number, type: FadeType = 'linear'): Fade | undefined {
+  return duration > 0 ? { duration, type } : undefined;
+}
+
+/**
  * A MIDI clip from its descriptor, its times in seconds as declared, its
  * source as long as `midiSourceSeconds` says. Without a declared duration it
  * plays the rest of that span after its offset; core's factory throws a
@@ -137,6 +147,8 @@ export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
     sourceDuration,
     gain: clipDesc.gain,
     name: clipDesc.name,
+    fadeIn: fadeOf(clipDesc.fadeIn, clipDesc.fadeType),
+    fadeOut: fadeOf(clipDesc.fadeOut, clipDesc.fadeType),
     midiNotes: notes,
     midiChannel: clipDesc.midiChannel ?? undefined,
     midiProgram: clipDesc.midiProgram ?? undefined,
@@ -146,11 +158,12 @@ export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
 
 /**
  * The loading clip of an audio clip descriptor (its `clipId` must be set):
- * the source, the times in seconds and the gain. A duration of 0 means the
- * rest of the source after the offset. Fades are not carried into the arrangement
- * (#489).
+ * the source, the times in seconds, the gain and the declared fades (#489).
+ * A duration of 0 means the rest of the source after the offset.
  */
 export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }): LoadingClip {
+  const fadeIn = fadeOf(clipDesc.fadeIn, clipDesc.fadeType);
+  const fadeOut = fadeOf(clipDesc.fadeOut, clipDesc.fadeType);
   return {
     id: clipDesc.clipId,
     src: clipSourceOf(clipDesc) as ClipSource,
@@ -159,6 +172,8 @@ export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }):
     gain: clipDesc.gain,
     ...(clipDesc.duration > 0 && { duration: clipDesc.duration }),
     ...(clipDesc.name && { name: clipDesc.name }),
+    ...(fadeIn && { fadeIn }),
+    ...(fadeOut && { fadeOut }),
   };
 }
 

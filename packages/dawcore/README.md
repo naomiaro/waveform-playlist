@@ -345,7 +345,7 @@ The GUI is created lazily on first open and only destroyed (`destroyGui`) when t
 
 ### Offline Export
 
-`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like). The fades are those of the arrangement's clips (`fadeIn` / `fadeOut` set through `editor.arrangement`); the `<daw-clip>` `fade-in` / `fade-out` / `fade-type` attributes are not carried into the arrangement yet.
+`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like). The fades are those of the arrangement's clips: `<daw-clip>` `fade-in` / `fade-out` / `fade-type` attributes (and `fadeIn` / `fadeOut` / `fadeType` in configs or `updateClip()`) are carried into the arrangement as each clip's `fadeIn` / `fadeOut` `Fade` objects.
 
 ```javascript
 const buffer = await editor.exportAudio();
@@ -554,7 +554,7 @@ Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`
 
 ### `<daw-clip>`
 
-Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
+Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `fadeIn`, `fadeOut`, `fadeType`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
 
 ### `<daw-piano-roll>`
 
@@ -2548,11 +2548,11 @@ To wait for the audio, listen for `daw-track-ready` / `daw-track-error` before t
 
 In 0.0.38 the editor wrote the page's elements: `updateTrack()` set the `name`, `muted`, `soloed` and `render-mode` attributes and the `volume` and `pan` properties of the track's `<daw-track>`, `updateClip()` set the `<daw-clip>`'s properties and its `name` and `fade-type` attributes, and `reorderTrack()` (with the strip's move buttons and reorder drag) moved the `<daw-track>` element, counting its index among the `<daw-track>` elements. Now the attributes are the page's declaration, like `<input value>`:
 
-- The editor writes no attribute of a `<daw-track>` or `<daw-clip>`. Their properties read the arrangement while it holds the element's id: `trackEl.name`, `volume`, `pan`, `muted`, `soloed`, and `clipEl.start`, `duration`, `offset`, `gain`, `name` and the MIDI fields. Setting one, or changing its attribute, is a request to the arrangement (one undo step). `render-mode` and `spectrogramConfig` are declaration only: read what is drawn from `editor.tracks[i].renderMode` / `.spectrogramConfig`.
+- The editor writes no attribute of a `<daw-track>` or `<daw-clip>`. Their properties read the arrangement while it holds the element's id: `trackEl.name`, `volume`, `pan`, `muted`, `soloed`, and `clipEl.start`, `duration`, `offset`, `gain`, `fadeIn`, `fadeOut`, `fadeType`, `name` and the MIDI fields. Setting one, or changing its attribute, is a request to the arrangement (one undo step). `render-mode` and `spectrogramConfig` are declaration only: read what is drawn from `editor.tracks[i].renderMode` / `.spectrogramConfig`.
 - `reorderTrack(trackId, toIndex)` takes an index in the arrangement's order, every track counted (those with no element too), and moves no element; neither does a reorder drag or an Undo of one. `editor.tracks` lists the tracks in that order, and the new `trackEl.index` is a track's position (`-1` when it is not in the arrangement).
 - A `<daw-clip>` moved into another `<daw-track>` moves its clip there, one undo step (in 0.0.38 the new track took the clip and the old one kept it too). A track where it would overlap, or of the other kind, refuses it with `daw-clip-error`.
 - A split keeps the clip's id on its left half: in `daw-clip-split`, `leftClipId` is `originalClipId`, and the `<daw-clip>` follows the left half (both halves had new ids).
-- `fadeIn`, `fadeOut` and `fadeType` passed to `updateClip()` change nothing (they were written to the `<daw-clip>`, which did not apply them either).
+- `fadeIn`, `fadeOut` and `fadeType` passed to `updateClip()` were written to the `<daw-clip>`, which did not apply them either; they now reach the arrangement's clip fades.
 - `<daw-editor>`, `<daw-track-controls>`, `<daw-player>` and `<daw-annotation-list>` honour the `hidden` attribute (their `display` used to override it).
 
 **Find:**

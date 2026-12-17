@@ -15,7 +15,7 @@
  *
  * Attributes are never written by the editor.
  */
-import type { MidiNoteData, PanLaw, TrackKind } from '@waveform-playlist/core';
+import type { FadeType, MidiNoteData, PanLaw, TrackKind } from '@waveform-playlist/core';
 
 export type LinkState = 'pending' | 'live' | 'detached';
 
@@ -37,6 +37,9 @@ export interface ClipLinkValues {
   offset: number;
   gain: number;
   name: string;
+  fadeIn: number;
+  fadeOut: number;
+  fadeType: FadeType;
   midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;
