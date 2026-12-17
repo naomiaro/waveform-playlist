@@ -63,11 +63,9 @@ describe('linearCurve', () => {
     expect(curve[1]).toBeCloseTo(1, 5);
   });
 
-  it('length=1: single value at 0 for fade in (0/0 edge case)', () => {
-    // When length=1, scale=0, so i/scale = 0/0 = NaN
-    // Float32Array stores NaN, this documents the edge case behavior
-    const curve = linearCurve(1, true);
-    expect(curve.length).toBe(1);
+  it("length=1: the fade's first value, not NaN", () => {
+    expect(Array.from(linearCurve(1, true))).toEqual([0]);
+    expect(Array.from(linearCurve(1, false))).toEqual([1]);
   });
 });
 
@@ -78,19 +76,22 @@ describe('exponentialCurve', () => {
     expect(curve.length).toBe(100);
   });
 
-  it('fade in: starts near 0 and ends near 1', () => {
+  it('fade in: the played ramp, from the floor (0.001) to exactly 1', () => {
     const curve = exponentialCurve(100, true);
-    // exp(2*0 - 1) / e = exp(-1)/e = 1/e^2 ~ 0.135
-    expect(curve[0]).toBeCloseTo(Math.exp(-1) / Math.E, 5);
-    // exp(2*1 - 1) / e = exp(1)/e = 1.0
-    expect(curve[99]).toBeCloseTo(1, 5);
+    expect(curve[0]).toBe(Math.fround(0.001));
+    expect(curve[99]).toBe(1);
+    // An exponential: each step multiplies by the same factor.
+    expect(curve[50] / curve[49]).toBeCloseTo(curve[2] / curve[1], 4);
   });
 
-  it('fade out: reverses the curve direction', () => {
+  it('fade out: its mirror, from exactly 1 to the floor', () => {
     const curve = exponentialCurve(100, false);
-    // fade out puts higher values at start
-    expect(curve[0]).toBeCloseTo(1, 5);
-    expect(curve[99]).toBeCloseTo(Math.exp(-1) / Math.E, 5);
+    expect(curve[0]).toBe(1);
+    expect(curve[99]).toBe(Math.fround(0.001));
+    const rise = exponentialCurve(100, true);
+    for (let i = 0; i < 100; i++) {
+      expect(curve[i]).toBeCloseTo(rise[99 - i], 7);
+    }
   });
 
   it('fade in is monotonically non-decreasing', () => {
@@ -110,8 +111,7 @@ describe('exponentialCurve', () => {
   it('length=2 produces valid curve', () => {
     const curve = exponentialCurve(2, true);
     expect(curve.length).toBe(2);
-    expect(curve[0]).toBeCloseTo(Math.exp(-1) / Math.E, 5);
-    expect(curve[1]).toBeCloseTo(1, 5);
+    expect(Array.from(curve)).toEqual([Math.fround(0.001), 1]);
   });
 });
 
@@ -487,9 +487,12 @@ describe('the value curves end exactly where the fade ends', () => {
     expect(curve[1]).toBeCloseTo(1 - curve[3], 7);
   });
 
-  it('a curve of one point is its first value, not NaN', () => {
-    expect(Array.from(logarithmicCurve(1, true))).toEqual([0]);
-    expect(Array.from(sCurveCurve(1, true))).toEqual([0]);
+  it("a curve of one point is the fade's first value, not NaN, for every type", () => {
+    for (const type of ['linear', 'logarithmic', 'sCurve', 'exponential'] as const) {
+      const first = type === 'exponential' ? Math.fround(0.001) : 0;
+      expect(Array.from(generateCurve(type, 1, true))).toEqual([first]);
+      expect(Array.from(generateCurve(type, 1, false))).toEqual([1]);
+    }
   });
 
   it.each(['linear', 'logarithmic', 'sCurve'] as const)(
@@ -561,6 +564,41 @@ describe('fadeGainAt at a clip gain: the fraction of the gain the player reaches
     );
     for (const type of ['linear', 'logarithmic', 'sCurve'] as const) {
       expect(fadeGainAt(type, 0.3, false, 0.5)).toBe(fadeGainAt(type, 0.3, false));
+    }
+  });
+});
+
+describe('every exported curve is the curve that plays (fadeGainAt at its points)', () => {
+  const generators = {
+    linear: linearCurve,
+    exponential: exponentialCurve,
+    logarithmic: (n: number, fadeIn: boolean) => logarithmicCurve(n, fadeIn),
+    sCurve: sCurveCurve,
+  } as const;
+
+  it.each(
+    (['linear', 'exponential', 'logarithmic', 'sCurve'] as const).flatMap((type) => [
+      [type, true] as const,
+      [type, false] as const,
+    ])
+  )('%s (fade-in %s)', (type, fadeIn) => {
+    for (const length of [1, 2, 5, 101, 10000]) {
+      const direct = generators[type](length, fadeIn);
+      const dispatched = generateCurve(type, length, fadeIn);
+      expect(Array.from(dispatched)).toEqual(Array.from(direct));
+      const scale = Math.max(1, length - 1);
+      for (let i = 0; i < length; i += length > 200 ? 37 : 1) {
+        const played = fadeGainAt(type, i / scale, fadeIn);
+        // Single precision, as the curve stores it (and as a param reads it);
+        // the value curves are read between the 10,000 points that play.
+        expect(direct[i]).toBeCloseTo(
+          played,
+          length === 10000 || type === 'linear' || type === 'exponential' ? 7 : 6
+        );
+      }
+      // The ends are exact.
+      expect(direct[0]).toBe(Math.fround(fadeGainAt(type, 0, fadeIn)));
+      expect(direct[length - 1]).toBe(Math.fround(fadeGainAt(type, length === 1 ? 0 : 1, fadeIn)));
     }
   });
 });

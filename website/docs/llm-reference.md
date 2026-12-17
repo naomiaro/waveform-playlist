@@ -174,6 +174,10 @@ const DEFAULT_FADE_TYPE: FadeType; // 'logarithmic'
 // in, 1 to 0 out), as the players schedule it; FadeOverlay draws with it. Only 'exponential'
 // depends on gain (default 1): a ramp from 0.001 whatever the gain, a line at a gain <= 0.001.
 function fadeGainAt(type: FadeType, fraction: number, fadeIn: boolean, gain?: number): number;
+// Unit fade curves (points at i / (length - 1); one point is the fade's first value), each the curve
+// that plays: fadeGainAt at its points. 'exponential' runs from 0.001 to 1 (the played ramp).
+function generateCurve(type: FadeType, length: number, fadeIn: boolean): Float32Array;
+// Also linearCurve, exponentialCurve, sCurveCurve (length, fadeIn) and logarithmicCurve(length, fadeIn, base = 10).
 function isFadeType(value: unknown): value is FadeType;
 // What is wrong with a clip fade, or null (undefined/null is no fade): an object with a finite
 // duration >= 0 and a type of FADE_TYPES or none. The arrangement (so both editors) and MediaElementTrack use it.

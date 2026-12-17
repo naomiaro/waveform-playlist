@@ -9,34 +9,41 @@ import { DEFAULT_FADE_TYPE, isFadeType } from './fadeTypes';
 import type { FadeType } from './types';
 
 /**
- * Generate a linear fade curve
+ * The steps between a curve's points: its points are at `i / (length - 1)`,
+ * so the first and last are the fade's ends. A curve of one point has its
+ * first value.
  */
-export function linearCurve(length: number, fadeIn: boolean): Float32Array {
+function curveScale(length: number): number {
+  return Math.max(1, length - 1);
+}
+
+/**
+ * A ramp's points: `rampGainAt` at `i / (length - 1)`, the ramp the players
+ * schedule (`fadeGainAt` reads the same function).
+ */
+function rampCurve(type: RampType, length: number, fadeIn: boolean): Float32Array {
   const curve = new Float32Array(length);
-  const scale = length - 1;
-
+  const scale = curveScale(length);
   for (let i = 0; i < length; i++) {
-    const x = i / scale;
-    curve[i] = fadeIn ? x : 1 - x;
+    curve[i] = rampGainAt(type, i / scale, fadeIn, 1);
   }
-
   return curve;
 }
 
 /**
- * Generate an exponential fade curve
+ * Generate a linear fade curve: 0 to 1 for a fade-in, 1 to 0 for a fade-out.
+ */
+export function linearCurve(length: number, fadeIn: boolean): Float32Array {
+  return rampCurve('linear', length, fadeIn);
+}
+
+/**
+ * Generate an exponential fade curve, the ramp the players schedule: from
+ * the floor `EXPONENTIAL_FLOOR` (0.001; an exponential cannot start at 0)
+ * to 1 for a fade-in, and its mirror for a fade-out.
  */
 export function exponentialCurve(length: number, fadeIn: boolean): Float32Array {
-  const curve = new Float32Array(length);
-  const scale = length - 1;
-
-  for (let i = 0; i < length; i++) {
-    const x = i / scale;
-    const index = fadeIn ? i : length - 1 - i;
-    curve[index] = Math.exp(2 * x - 1) / Math.E;
-  }
-
-  return curve;
+  return rampCurve('exponential', length, fadeIn);
 }
 
 /**
@@ -47,7 +54,7 @@ export function exponentialCurve(length: number, fadeIn: boolean): Float32Array 
 export function sCurveCurve(length: number, fadeIn: boolean): Float32Array {
   const curve = new Float32Array(length);
   const phase = fadeIn ? Math.PI / 2 : -Math.PI / 2;
-  const scale = Math.max(1, length - 1);
+  const scale = curveScale(length);
 
   for (let i = 0; i < length; i++) {
     curve[i] = Math.sin((Math.PI * i) / scale - phase) / 2 + 0.5;
@@ -62,12 +69,13 @@ export function sCurveCurve(length: number, fadeIn: boolean): Float32Array {
  */
 export function logarithmicCurve(length: number, fadeIn: boolean, base: number = 10): Float32Array {
   const curve = new Float32Array(length);
-  const scale = Math.max(1, length - 1);
+  const scale = curveScale(length);
 
   for (let i = 0; i < length; i++) {
-    const index = fadeIn ? i : length - 1 - i;
-    const x = i / scale;
-    curve[index] = Math.log(1 + base * x) / Math.log(1 + base);
+    // A fade-out is the fade-in read backwards (its point i is the fade-in's
+    // point scale - i), so a curve of one point is 1.
+    const x = (fadeIn ? i : scale - i) / scale;
+    curve[i] = Math.log(1 + base * x) / Math.log(1 + base);
   }
 
   return curve;
@@ -120,6 +128,20 @@ function unitCurve(type: FadeType, fadeIn: boolean): Float32Array {
   return curve;
 }
 
+type RampType = 'linear' | 'exponential';
+
+/**
+ * A ramp's gain at `f` (0..1) of its length, as a fraction of `gain`: the
+ * linear ramp, or the exponential one from the absolute floor to the gain
+ * (`floor * (gain / floor) ** f`, over the gain). The one formula of both
+ * ramps: `fadeGainAt` and the curve generators read it.
+ */
+function rampGainAt(type: RampType, f: number, fadeIn: boolean, gain: number): number {
+  if (type === 'linear') return fadeIn ? f : 1 - f;
+  const floor = EXPONENTIAL_FLOOR / gain;
+  return fadeIn ? floor ** (1 - f) : floor ** f;
+}
+
 /**
  * The gain of a clip's whole fade at `fraction` of its length, as a
  * fraction of the clip's `gain` (0 to 1 for a fade-in, 1 to 0 for a
@@ -143,13 +165,9 @@ export function fadeGainAt(
   // The scheduler's rule (`scheduleFade`): an exponential ramp at or below
   // its floor would raise the clip, so it is a line.
   if (curveType === 'linear' || (curveType === 'exponential' && !(gain > EXPONENTIAL_FLOOR))) {
-    return fadeIn ? f : 1 - f;
+    return rampGainAt('linear', f, fadeIn, gain);
   }
-  if (curveType === 'exponential') {
-    // From the floor to the gain (or back): floor * (gain / floor) ** f, over the gain.
-    const floor = EXPONENTIAL_FLOOR / gain;
-    return fadeIn ? floor ** (1 - f) : floor ** f;
-  }
+  if (curveType === 'exponential') return rampGainAt('exponential', f, fadeIn, gain);
   const unit = unitCurve(curveType, fadeIn);
   const at = f * (CURVE_POINTS - 1);
   const index = Math.floor(at);
