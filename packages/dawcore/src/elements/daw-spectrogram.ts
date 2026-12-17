@@ -102,7 +102,7 @@ export class DawSpectrogramElement extends LitElement {
   private _registeredCanvasIds: string[] = [];
   /** The editor the canvases in `_registeredCanvasIds` went to (#1004). */
   private _registeredHost: SpectrogramHost | null = null;
-  /** The canvases in `_canvases` were transferred: put back, the element needs new ones. */
+  /** Removed while its canvases were registered: they belong to the worker now, so put back, the element needs new ones. */
   private _canvasesSpent = false;
   private _warnedNoHost = false;
 
