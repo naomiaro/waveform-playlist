@@ -3278,7 +3278,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
   }
 
-  /** Drop the controller when no spectrogram tracks remain. */
   /**
    * A track's render mode changed (its `<daw-track>`, or `updateTrack`): a
    * switch into or out of spectrogram mode registers or releases the track's
@@ -3289,6 +3288,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._syncSpectrogramAudio(this._loadedAudioTracks());
     if (old === 'spectrogram') this._disposeSpectrogramControllerIfEmpty();
   }
+  /** Drop the controller when no spectrogram tracks remain. */
   private _disposeSpectrogramControllerIfEmpty(): void {
     if (!this._spectrogramController) return;
     const stillNeeded = Array.from(this._extras.values()).some(
@@ -5067,7 +5067,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
       kind = 'audio';
     }
-    const renderMode = drawnRenderMode(config.renderMode);
+    const renderMode = drawnRenderMode(config.renderMode, kind);
     const clipConfigs: ClipConfig[] = [...(config.clips ?? [])];
     if (config.midi) {
       // Checked here, so a warning names the midi field (`editor.addTrack midi
@@ -5087,7 +5087,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       name: storedTrackName(config.name),
       src: '',
       kind,
-      renderMode: trackDescriptorRenderMode(kind, renderMode),
+      renderMode,
       spectrogramConfig: config.spectrogramConfig ?? null,
       clips: clipConfigs.map((c) => clipDescriptorOf(c, 'editor.addTrack clip')),
     };
@@ -5280,13 +5280,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!extras) return;
     const renderMode =
-      partial.renderMode === undefined ? undefined : drawnRenderMode(partial.renderMode);
+      partial.renderMode === undefined
+        ? undefined
+        : drawnRenderMode(partial.renderMode, extras.kind);
     if (renderMode === undefined && partial.spectrogramConfig === undefined) return;
     const next: TrackExtras = {
       ...extras,
-      ...(renderMode !== undefined && {
-        renderMode: trackDescriptorRenderMode(extras.kind, renderMode),
-      }),
+      ...(renderMode !== undefined && { renderMode }),
       ...(partial.spectrogramConfig !== undefined && {
         spectrogramConfig: partial.spectrogramConfig,
       }),
@@ -5328,10 +5328,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         }),
         ...(partial.name !== undefined && { name: storedTrackName(partial.name) }),
         ...(partial.renderMode !== undefined && {
-          renderMode: trackDescriptorRenderMode(
-            descriptor.kind,
-            drawnRenderMode(partial.renderMode)
-          ),
+          renderMode: drawnRenderMode(partial.renderMode, descriptor.kind),
         }),
       },
       mix: {

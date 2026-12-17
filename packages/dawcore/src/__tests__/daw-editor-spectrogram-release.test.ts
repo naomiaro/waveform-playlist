@@ -22,6 +22,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { resetOrchestratorRecord } from './helpers/stand-in-orchestrator';
 
 const orchestrator = vi.hoisted(() => ({
   held: new Map<string, ClipRegistration>(),
@@ -30,34 +31,12 @@ const orchestrator = vi.hoisted(() => ({
   unknown: [] as string[],
 }));
 
-vi.mock('@dawcore/spectrogram', async (importActual) => {
-  const actual = await importActual<typeof import('@dawcore/spectrogram')>();
-  class StandInOrchestrator {
-    registerClip(reg: ClipRegistration) {
-      orchestrator.held.set(reg.clipId, reg);
-      orchestrator.registered.push(reg.clipId);
-    }
-    unregisterClip(clipId: string) {
-      if (!orchestrator.held.delete(clipId)) {
-        orchestrator.unknown.push(clipId);
-        return;
-      }
-      orchestrator.released.push(clipId);
-    }
-    registerCanvas() {}
-    unregisterCanvas() {}
-    setConfig() {}
-    setColorMap() {}
-    setViewport() {}
-    setDevicePixelRatio() {}
-    dispose() {
-      orchestrator.held.clear();
-    }
-    addEventListener() {}
-    removeEventListener() {}
-  }
-  return { ...actual, SpectrogramOrchestrator: StandInOrchestrator };
-});
+vi.mock('@dawcore/spectrogram', async (importActual) =>
+  (await import('./helpers/stand-in-orchestrator')).withStandInOrchestrator(
+    await importActual<typeof import('@dawcore/spectrogram')>(),
+    orchestrator
+  )
+);
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -66,10 +45,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  orchestrator.held.clear();
-  orchestrator.registered.length = 0;
-  orchestrator.released.length = 0;
-  orchestrator.unknown.length = 0;
+  resetOrchestratorRecord(orchestrator);
 });
 
 afterEach(() => {
@@ -318,6 +294,68 @@ describe('<daw-editor>: a clip that changes track or part', () => {
 
     expect(editor._renderModeOf(id)).toBe('spectrogram');
     expect(Object.values(heldParts()).map((part) => part[0])).toEqual([id]);
+  });
+
+  describe("render-mode 'both': drawn as a spectrogram on an audio track, with one warning that says so", () => {
+    const bothWarnings = (warn: { mock: { calls: unknown[][] } }) =>
+      warn.mock.calls.filter((c) => String(c[0]).includes('render-mode="both"'));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const mounted = async (): Promise<any> => {
+      stubFetch({ '/a.opus': 'ok' });
+      return mountEditor({
+        adapter: makeFakeAdapter().adapter,
+        before: (e) => {
+          stubPeakPipeline(e);
+        },
+      });
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const newPendingId = (editor: any, before: Set<string>): string =>
+      [...editor._pending.keys()].filter((k: string) => !before.has(k))[0];
+
+    it("addTrack({ renderMode: 'both' }) on an audio track", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await mounted();
+      const id = await editor.addTrack({ renderMode: 'both', clips: [{ src: '/a.opus' }] });
+      await settle(editor);
+      for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
+      expect(editor._renderModeOf(id)).toBe('spectrogram');
+      expect(Object.values(heldParts()).map((part) => part[0])).toEqual([id]);
+      expect(bothWarnings(warn)).toHaveLength(1);
+    });
+
+    it("addTrack({ kind: 'midi', renderMode: 'both' }) is drawn as its piano roll, with no fallback warning", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await mounted();
+      const id = await editor.addTrack({ kind: 'midi', renderMode: 'both', midi: { notes: [] } });
+      await settle(editor);
+      expect(editor._renderModeOf(id)).toBe('waveform');
+      expect(bothWarnings(warn)).toEqual([]);
+    });
+
+    it("updateTrack({ renderMode: 'both' }) on a MIDI track waiting to enter: no fallback warning", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await mounted();
+      const before = new Set<string>(editor._pending.keys());
+      const entered = editor.addTrack({ kind: 'midi', midi: { notes: [] } });
+      const id = newPendingId(editor, before);
+      expect(id, 'fixture: the track is waiting to enter').toBeDefined();
+      editor.updateTrack(id, { renderMode: 'both' });
+      await entered;
+      await settle(editor);
+      expect(editor._renderModeOf(id)).toBe('waveform');
+      expect(bothWarnings(warn)).toEqual([]);
+    });
+
+    it("updateTrack({ renderMode: 'both' }) on an entered MIDI track: no fallback warning", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await mounted();
+      const id = await editor.addTrack({ kind: 'midi', midi: { notes: [] } });
+      await settle(editor);
+      editor.updateTrack(id, { renderMode: 'both' });
+      expect(editor._renderModeOf(id)).toBe('waveform');
+      expect(bothWarnings(warn)).toEqual([]);
+    });
   });
 
   it('a <daw-clip> moved into the waveform track is released, and its undo registers it again', async () => {

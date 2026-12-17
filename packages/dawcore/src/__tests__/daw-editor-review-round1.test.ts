@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
-import { SpectrogramController } from '../controllers/spectrogram-controller';
+import type { ClipRegistration } from '@dawcore/spectrogram';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -14,6 +14,21 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+
+// happy-dom has no Worker for the spectrogram's pool: a stand-in orchestrator
+// takes the registrations, so the editor's registration runs.
+const orchestrator = vi.hoisted(() => ({
+  held: new Map<string, ClipRegistration>(),
+  registered: [] as string[],
+  released: [] as string[],
+  unknown: [] as string[],
+}));
+vi.mock('@dawcore/spectrogram', async (importActual) =>
+  (await import('./helpers/stand-in-orchestrator')).withStandInOrchestrator(
+    await importActual<typeof import('@dawcore/spectrogram')>(),
+    orchestrator
+  )
+);
 
 const states = new WeakMap<HTMLElement, Set<string>>();
 const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
@@ -190,12 +205,11 @@ describe('review round 1 of #848 PR 3', () => {
   });
 
   it("updateTrack's render mode is not undone by the element's next unrelated update", async () => {
-    // The spectrogram's worker pool needs a Worker, which happy-dom lacks.
-    vi.spyOn(SpectrogramController.prototype, 'registerClipAudio').mockImplementation(() => {});
     const ed = await setup('<daw-track name="P"><daw-clip src="/a.wav"></daw-clip></daw-track>');
     const el = ed.querySelector('daw-track');
     ed.updateTrack(el.trackId, { renderMode: 'spectrogram' });
     expect(ed.tracks[0].renderMode).toBe('spectrogram');
+    expect(orchestrator.registered).toHaveLength(1); // the switch handed the clip's audio over
     el.volume = 0.5;
     await el.updateComplete;
     await tick();

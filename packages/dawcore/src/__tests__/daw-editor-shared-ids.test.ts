@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
-import { SpectrogramController } from '../controllers/spectrogram-controller';
+import type { ClipRegistration } from '@dawcore/spectrogram';
 import {
   appendTrackElement,
   makeAudioFile,
@@ -19,6 +19,21 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+
+// happy-dom has no Worker for the spectrogram's pool: a stand-in orchestrator
+// takes the registrations, so the editor's registration runs.
+const orchestrator = vi.hoisted(() => ({
+  held: new Map<string, ClipRegistration>(),
+  registered: [] as string[],
+  released: [] as string[],
+  unknown: [] as string[],
+}));
+vi.mock('@dawcore/spectrogram', async (importActual) =>
+  (await import('./helpers/stand-in-orchestrator')).withStandInOrchestrator(
+    await importActual<typeof import('@dawcore/spectrogram')>(),
+    orchestrator
+  )
+);
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -329,8 +344,6 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
 
     it('nothing handed in: an undone track that got extras back is removed for good, as on dev', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      // The spectrogram's worker pool needs a Worker, which happy-dom lacks.
-      vi.spyOn(SpectrogramController.prototype, 'registerClipAudio').mockImplementation(() => {});
       const editor: Any = await mountEditor();
       const own = editor.arrangement;
       // #994: editor.addTrack() is no longer an undo step (the second Undo
@@ -340,12 +353,14 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       await tick(2);
       own.undo(); // the track is back, with no extras
       editor.updateTrack(id, { renderMode: 'spectrogram' }); // extras again, outside an entry
+      expect(orchestrator.registered).toHaveLength(1); // the switch handed the clip's audio over
       own.undo(); // the load: the track is out
       expect(ids(own)).not.toContain(id);
       editor.removeTrack(id);
       await tick(2);
       expect(warn.mock.calls.some((c) => /removeTrack/.test(String(c[0])))).toBe(false);
       expect(own.canRedo).toBe(false);
+      expect(orchestrator.unknown).toEqual([]); // no release of audio it does not hold
     });
 
     it('the record of where a track entered holds no arrangement strongly', async () => {
