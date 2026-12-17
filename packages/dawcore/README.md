@@ -887,7 +887,7 @@ const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim(
 **Find:** every read of `renderMode`. Check each read of a `<daw-track>` element's `renderMode`; reads of `editor.tracks[i].renderMode` need no change.
 
 ```bash
-grep -rnE "\.renderMode\b" src
+grep -rnw renderMode src
 ```
 
 **Replace with:** read what is drawn from the editor, not from the element.
