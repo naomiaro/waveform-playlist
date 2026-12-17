@@ -41,6 +41,7 @@
     "focus-ring-core",
     "forced-pressed-core",
     "forced-pressed-ui-components",
+    "nested-editor-refused-dawcore",
     "shorthand-clip-reparent-dawcore",
     "split-adapter-error",
     "theme-properties-inherit",
