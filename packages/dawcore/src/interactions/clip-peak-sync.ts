@@ -3,7 +3,7 @@ import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
 } from '@waveform-playlist/worklets';
-import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
+import type { ClipTrack, PeakData } from '@waveform-playlist/core';
 import type { PeakPipeline } from '../workers/peakPipeline';
 
 /** Host interface for clip peak synchronization. */
