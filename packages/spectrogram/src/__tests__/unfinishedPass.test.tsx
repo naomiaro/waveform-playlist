@@ -24,7 +24,12 @@ const fake = vi.hoisted(() => ({
   /** FFT requests waiting for the test to resolve them, oldest first. */
   pending: [] as Array<() => void>,
   /** The same requests with the audio key each names, and a way to abort it. */
-  requests: [] as Array<{ audioKey: string; resolve: () => void; abort: () => void }>,
+  requests: [] as Array<{
+    audioKey: string;
+    resolve: () => void;
+    abort: () => void;
+    fail: (err: Error) => void;
+  }>,
   /** Audio keys of every FFT request, in the order they were asked. */
   asked: [] as string[],
   /** The generation of every FFT request: one per pass that asked. */
@@ -77,6 +82,10 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
               abort: () => {
                 settled();
                 reject(new actual.SpectrogramAbortError());
+              },
+              fail: (err: Error) => {
+                settled();
+                reject(err);
               },
             };
             const settled = () => {
@@ -316,6 +325,35 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
 
     expect(lastRatios(['c1-ch0-chunk0'])).toEqual([['c1-ch0-chunk0', 1.5]]);
     vi.restoreAllMocks();
+  });
+
+  it("an error from a replaced pass is not logged; the newer pass's is", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = await mountTwoTracks();
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0));
+      fake.integration!.registerSpectrogramCanvas(registration('c2', 0));
+    });
+    await settle();
+
+    fake.ratio = 2;
+    view.rerender(ui()); // pass A waits on c1's FFT
+    await act(async () => {});
+    const replaced = fake.requests[0];
+    fake.timeline = { tracks: tracks({ t1: 2048, t2: 1024 }), isReady: true };
+    view.rerender(ui()); // pass B replaces A; B asks for c1's FFT too
+    await act(async () => {});
+    await act(async () => replaced.fail(new Error('boom'))); // A's error: not logged
+    const newer = fake.requests.find((r) => r.audioKey === replaced.audioKey);
+    expect(newer, "pass B's request for c1").toBeDefined();
+    await act(async () => newer!.fail(new Error('boom'))); // B's error: logged
+    await settle();
+
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      '[waveform-playlist] Spectrogram worker error for clip c1: boom',
+    ]);
+    expect(lastRatios(['c2-ch0-chunk0'])).toEqual([['c2-ch0-chunk0', 2]]);
+    warn.mockRestore();
   });
 
   it('a finished pass leaves nothing to draw again', async () => {

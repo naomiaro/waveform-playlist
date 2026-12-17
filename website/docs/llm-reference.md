@@ -4506,6 +4506,7 @@ function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErrorActio
 interface ClipAudioChanges {
   readonly added: readonly string[]; // clip ids not seen before, with audio
   readonly replaced: readonly string[]; // clip ids seen before whose audio is now different (or arrived)
+  readonly dropped: readonly string[]; // clip ids seen before with audio that now have none
 }
 // Each map: every clip id, with its audio (compared by identity), or null for a clip without audio
 function clipAudioChanges<A>(

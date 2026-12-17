@@ -614,11 +614,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _maybeRegisterSpectrogramClipAudio(trackId: string, clip: AudioClip): void {
     if (this._renderModeOf(trackId) !== 'spectrogram') return;
-    // Read the buffer off the clip itself — `_clipBuffers` is mutated in-place
-    // by `cleanupOrphanedClipData` during concurrent track loading and may
-    // briefly miss this clip even though the clip object still holds the
-    // buffer reference.
-    const buffer = clip.audioBuffer ?? this._clipBuffers.get(clip.id);
+    // The clip's own audio only, as its waveform (clip-peak-sync.ts).
+    const buffer = clip.audioBuffer;
     if (!buffer) return;
     const channelData: Float32Array[] = [];
     for (let i = 0; i < buffer.numberOfChannels; i++) {
@@ -4796,13 +4793,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // a split's new half, an undo that brings a clip back), or a buffer
     // replaced under the same clip id (#1003: a page's setTracks, or an
     // updateTrack that replaces it, and its undo and redo).
-    const { added, replaced } = clipAudioChanges(this._clipAudio, audio);
+    const { added, replaced, dropped } = clipAudioChanges(this._clipAudio, audio);
     this._clipAudio = audio;
     const changed = new Set([...added, ...replaced]);
-    if (changed.size === 0) return;
+    const gone = new Set(dropped);
+    if (changed.size === 0 && gone.size === 0) return;
     for (const track of tracks) {
       for (const clip of track.clips) {
         if (changed.has(clip.id)) this._maybeRegisterSpectrogramClipAudio(track.id, clip);
+        // A clip whose buffer an updateTrack took away: its audio is released
+        // (registered only on a spectrogram track).
+        if (gone.has(clip.id) && this._renderModeOf(track.id) === 'spectrogram') {
+          this._spectrogramController?.unregisterClipAudio(clip.id);
+        }
       }
     }
   }

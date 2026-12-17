@@ -171,6 +171,66 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
     expect(registered.map((r) => r.clipId)).toEqual([clip.id]);
   });
 
+  it('a clip whose buffer an updateTrack takes away draws nothing, and its undo draws it again', async () => {
+    const { editor, track, clip, registered, pipeline } = await drawnSpectrogramClip();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const unregistered: string[] = [];
+    vi.spyOn(SpectrogramController.prototype, 'unregisterClipAudio').mockImplementation(
+      (id) => void unregistered.push(id)
+    );
+    const buffer = makeAudioBuffer(1, 48000);
+    const loose = { id: 'loose-1', start: 5, offset: 0, duration: 1, sourceDuration: 1, gain: 1 };
+    editor._arrangement.updateTrack(track.id, (t: typeof track) => ({
+      ...t,
+      clips: [clip, { ...loose, audioBuffer: buffer }],
+    }));
+    await settle(editor);
+    expect(editor._peaksData.has('loose-1'), 'fixture: drawn from its buffer').toBe(true);
+    registered.length = 0;
+    pipeline.generatePeaks.mockClear();
+
+    editor._arrangement.updateTrack(track.id, (t: typeof track) => ({
+      ...t,
+      clips: [clip, loose],
+    }));
+    await settle(editor);
+    expect(editor._peaksData.has('loose-1')).toBe(false);
+    expect(editor._clipBuffers.has('loose-1')).toBe(false);
+    expect(unregistered).toEqual(['loose-1']);
+
+    editor._arrangement.undo();
+    await settle(editor);
+    expect(registered.map((r) => r.clipId)).toEqual(['loose-1']);
+    expect(pipeline.generatePeaks.mock.calls.map((call) => call[0])).toEqual([buffer]);
+    expect(editor._clipBuffers.get('loose-1')).toBe(buffer);
+  });
+
+  it('a clip on a waveform track that loses its buffer releases nothing from the spectrogram', async () => {
+    const { editor, track } = await drawnSpectrogramClip();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const unregistered: string[] = [];
+    vi.spyOn(SpectrogramController.prototype, 'unregisterClipAudio').mockImplementation(
+      (id) => void unregistered.push(id)
+    );
+    const loose = { id: 'loose-2', start: 0, offset: 0, duration: 1, sourceDuration: 1, gain: 1 };
+    const waveformTrack = {
+      ...track,
+      id: 'waveform-track',
+      name: 'waveform',
+      clips: [{ ...loose, audioBuffer: makeAudioBuffer(1, 48000) }],
+    };
+    editor._arrangement.addTrack(waveformTrack);
+    await settle(editor);
+    editor._arrangement.updateTrack('waveform-track', (t: typeof track) => ({
+      ...t,
+      clips: [loose],
+    }));
+    await settle(editor);
+
+    expect(editor._renderModeOf('waveform-track')).toBe('waveform');
+    expect(unregistered).toEqual([]);
+  });
+
   it('new track objects on the same audio hand nothing again', async () => {
     const { editor, track, clip, registered, pipeline } = await drawnSpectrogramClip();
 

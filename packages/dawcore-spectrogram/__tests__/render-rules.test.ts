@@ -27,6 +27,7 @@ describe('clipAudioChanges', () => {
     expect(clipAudioChanges(new Map(), new Map([['c1', a]]))).toEqual({
       added: ['c1'],
       replaced: [],
+      dropped: [],
     });
   });
 
@@ -34,6 +35,7 @@ describe('clipAudioChanges', () => {
     expect(clipAudioChanges(new Map([['c1', a]]), new Map([['c1', b]]))).toEqual({
       added: [],
       replaced: ['c1'],
+      dropped: [],
     });
   });
 
@@ -41,6 +43,15 @@ describe('clipAudioChanges', () => {
     expect(clipAudioChanges(new Map([['c1', null]]), new Map([['c1', a]]))).toEqual({
       added: [],
       replaced: ['c1'],
+      dropped: [],
+    });
+  });
+
+  it('a clip seen with audio that now has none is dropped', () => {
+    expect(clipAudioChanges(new Map([['c1', a]]), new Map([['c1', null]]))).toEqual({
+      added: [],
+      replaced: [],
+      dropped: ['c1'],
     });
   });
 
@@ -49,14 +60,12 @@ describe('clipAudioChanges', () => {
       ['same', a],
       ['bare', null],
       ['gone', b],
-      ['dropped', a],
     ]);
     const current = new Map<string, typeof a | null>([
       ['same', a],
       ['bare', null],
-      ['dropped', null],
       ['new-bare', null],
     ]);
-    expect(clipAudioChanges(previous, current)).toEqual({ added: [], replaced: [] });
+    expect(clipAudioChanges(previous, current)).toEqual({ added: [], replaced: [], dropped: [] });
   });
 });

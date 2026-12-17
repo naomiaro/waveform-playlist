@@ -115,7 +115,6 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // pass was asked to draw is lost. Per view: a clip drawn in one view and
   // not yet in another is unfinished (#803).
   const unfinishedRef = useRef<ReadonlyMap<string, ReadonlySet<number>>>(new Map());
-  const backgroundRenderAbortRef = useRef<{ aborted: boolean } | null>(null);
   // One key per AudioBuffer: clips that share a buffer share its registration.
   const [audioKeyOf] = useState(createAudioKeyOf);
 
@@ -216,10 +215,6 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
     if (configChanged) {
       prevSpectrogramConfigRef.current = currentKeys;
-    }
-
-    if (backgroundRenderAbortRef.current) {
-      backgroundRenderAbortRef.current.aborted = true;
     }
 
     const generation = ++spectrogramGenerationRef.current;
@@ -431,15 +426,12 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     };
 
     const computeAsync = async () => {
-      const abortToken = { aborted: false };
-      backgroundRenderAbortRef.current = abortToken;
-
       // Render off-screen chunks in idle-callback batches, computing FFT
       // per contiguous group to avoid allocating one giant Float32Array for the
       // full clip (which OOMs on 1hr+ files — e.g., 310K frames × 2048 bins = 2.5GB).
       // Groups remaining indices into contiguous runs (e.g., [0,1,4,5] → [0,1]+[4,5])
       // so each FFT only covers the sample range actually needed.
-      // Returns true if aborted (caller should return early).
+      // Returns true when a newer pass replaced this one (caller returns).
       const renderBackgroundBatches = async (
         channelRanges: Array<{
           ch: number;
@@ -485,7 +477,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         }
 
         for (const { group, channelRangeEntries } of allGroups) {
-          if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return true;
+          if (spectrogramGenerationRef.current !== generation) return true;
 
           await new Promise<void>((resolve) => {
             if (typeof requestIdleCallback === 'function') {
@@ -495,7 +487,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             }
           });
 
-          if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return true;
+          if (spectrogramGenerationRef.current !== generation) return true;
 
           // Compute FFT once for this contiguous group (covers all channels)
           const { channelInfo: firstChannelInfo } = channelRangeEntries[0];
@@ -509,7 +501,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
           // Render all channels from the cached FFT data
           for (const { ch, channelInfo: ci } of channelRangeEntries) {
-            if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return true;
+            if (spectrogramGenerationRef.current !== generation) return true;
             await renderChunkSubset(workerApi!, cacheKey, ci, group, item, ch, generation);
           }
         }
@@ -517,7 +509,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       };
 
       for (const item of clipsToRender) {
-        if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+        if (spectrogramGenerationRef.current !== generation) return;
 
         try {
           const clipCanvasInfo = item.view.channels;
@@ -554,7 +546,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
                 generation
               );
 
-              if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+              if (spectrogramGenerationRef.current !== generation) return;
 
               for (const { ch, channelInfo, viewportIndices } of channelRanges) {
                 await renderChunkSubset(
@@ -569,7 +561,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
               }
             }
 
-            if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+            if (spectrogramGenerationRef.current !== generation) return;
 
             // Phase 1b: Compute FFT for buffer-zone chunks, render all channels.
             // Buffer indices may be non-contiguous (e.g., chunks [10,14,15] from
@@ -581,7 +573,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
               );
 
               for (const group of bufferGroups) {
-                if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+                if (spectrogramGenerationRef.current !== generation) return;
 
                 const cacheKey = await computeFFTForChunks(
                   workerApi!,
@@ -591,7 +583,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
                   generation
                 );
 
-                if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+                if (spectrogramGenerationRef.current !== generation) return;
 
                 for (const { ch, channelInfo } of channelRanges) {
                   await renderChunkSubset(
@@ -607,7 +599,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
               }
             }
 
-            if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+            if (spectrogramGenerationRef.current !== generation) return;
 
             // Phase 2: Render off-screen chunks in background batches
             // (each batch computes its own bounded FFT range).
@@ -618,10 +610,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           // longer current ends; an abort in the current one means this
           // clip's audio was replaced or removed while it ran (#928), and the
           // rest of the pass still draws (#1003).
-          const action = clipErrorAction(
-            err,
-            spectrogramGenerationRef.current === generation && !abortToken.aborted
-          );
+          const action = clipErrorAction(err, spectrogramGenerationRef.current === generation);
           if (action === 'end-pass') return;
           if (action === 'report') {
             console.warn(

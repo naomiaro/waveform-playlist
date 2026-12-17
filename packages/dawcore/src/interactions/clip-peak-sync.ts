@@ -105,29 +105,29 @@ export function syncPeaksForChangedClips(
 
       const cached = host._clipOffsets.get(clip.id);
       const hasPeaks = host._peaksData.has(clip.id) && cached !== undefined;
-      // The clip's own audio only: a clip without audio draws no waveform
-      // from another clip's buffer (as in the React editor). A split's halves
-      // both carry the buffer.
-      const audioBuffer = clip.audioBuffer ?? host._clipBuffers.get(clip.id);
-      // The part of the buffer the clip plays, in the buffer's own samples:
-      // peaks need regeneration for a new clip or a changed part.
-      const inSource = audioBuffer ? clipSourceSamples(clip, audioBuffer.sampleRate) : null;
-      // A buffer replaced under the same clip id needs new peaks (#1003).
-      if (
-        hasPeaks &&
-        (!inSource ||
-          (host._clipBuffers.get(clip.id) === audioBuffer &&
-            cached.offsetSamples === inSource.offsetSamples &&
-            cached.durationSamples === inSource.durationSamples))
-      ) {
-        continue;
-      }
-      if (!audioBuffer || !inSource) {
+      // The clip's own audio only (as in the React editor): a clip without
+      // audio draws no waveform, from another clip's buffer or from audio it
+      // had before (an updateTrack that took its buffer away, #1003).
+      const audioBuffer = clip.audioBuffer;
+      if (!audioBuffer) {
+        forgetClip(host, clip.id);
         console.warn(
           '[dawcore] syncPeaksForChangedClips: no AudioBuffer for clip ' +
             clip.id +
             ' — waveform will be blank'
         );
+        continue;
+      }
+      // The part of the buffer the clip plays, in the buffer's own samples:
+      // peaks need regeneration for a new clip, a changed part, or a buffer
+      // replaced under the same clip id (#1003).
+      const inSource = clipSourceSamples(clip, audioBuffer.sampleRate);
+      if (
+        hasPeaks &&
+        host._clipBuffers.get(clip.id) === audioBuffer &&
+        cached.offsetSamples === inSource.offsetSamples &&
+        cached.durationSamples === inSource.durationSamples
+      ) {
         continue;
       }
 
@@ -202,6 +202,23 @@ export function syncPeaksForChangedClips(
   // Clean up orphaned entries for clip IDs no longer in any track
   // (e.g., a clip removed, or a whole track undone away)
   cleanupOrphanedClipData(host, currentClipIds);
+}
+
+/**
+ * Drop what a clip's waveform was drawn from: its buffer, its part and its
+ * peaks. A generation still running for it no longer lands (its buffer is
+ * not the cached one).
+ */
+function forgetClip(host: ClipPeakSyncHost, clipId: string): void {
+  const buffers = new Map(host._clipBuffers);
+  buffers.delete(clipId);
+  host._clipBuffers = buffers;
+  const offsets = new Map(host._clipOffsets);
+  offsets.delete(clipId);
+  host._clipOffsets = offsets;
+  const peaks = new Map(host._peaksData);
+  peaks.delete(clipId);
+  host._peaksData = peaks;
 }
 
 /**

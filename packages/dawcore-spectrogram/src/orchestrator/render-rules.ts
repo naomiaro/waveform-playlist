@@ -34,6 +34,12 @@ export interface ClipAudioChanges {
    * registered again and drawn again where it has canvases.
    */
   readonly replaced: readonly string[];
+  /**
+   * Clips seen before with audio that now have none (an `updateTrack` that
+   * takes a clip's buffer away): their audio is released. A clip that is gone
+   * is not listed; the editor releases it with the clip.
+   */
+  readonly dropped: readonly string[];
 }
 
 /**
@@ -43,7 +49,7 @@ export interface ClipAudioChanges {
  * compared by identity: an `AudioBuffer`, or a key that names one.
  *
  * One rule for both editors: `<daw-editor>` registers `added` and `replaced`
- * with its `SpectrogramOrchestrator` (whose `registerClip` draws a clip with
+ * and unregisters `dropped` with its `SpectrogramOrchestrator` (whose `registerClip` draws a clip with
  * canvases again); the React `SpectrogramProvider` registers audio by buffer
  * and starts a pass for the tracks of `replaced` clips that have canvases.
  */
@@ -53,10 +59,13 @@ export function clipAudioChanges<A>(
 ): ClipAudioChanges {
   const added: string[] = [];
   const replaced: string[] = [];
+  const dropped: string[] = [];
   for (const [clipId, audio] of current) {
-    if (audio === null) continue;
-    if (!previous.has(clipId)) added.push(clipId);
-    else if (previous.get(clipId) !== audio) replaced.push(clipId);
+    const before = previous.get(clipId) ?? null;
+    if (audio === null) {
+      if (before !== null) dropped.push(clipId);
+    } else if (!previous.has(clipId)) added.push(clipId);
+    else if (before !== audio) replaced.push(clipId);
   }
-  return { added, replaced };
+  return { added, replaced, dropped };
 }
