@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
+import { DEFAULT_FADE_TYPE } from '@waveform-playlist/core';
 
 // Register elements
 beforeAll(async () => {
@@ -53,10 +54,10 @@ describe('DawClipElement', () => {
     el.fadeOutType = 'bogus';
     el.setAttribute('fade-in-type', 'nope');
     expect(el.fadeOutType).toBe('sCurve');
-    expect(el.fadeInType).toBe('logarithmic');
+    expect(el.fadeInType).toBe(DEFAULT_FADE_TYPE);
     expect(warn).toHaveBeenCalledTimes(2);
     el.removeAttribute('fade-out-type');
-    expect(el.fadeOutType).toBe('logarithmic');
+    expect(el.fadeOutType).toBe(DEFAULT_FADE_TYPE);
     warn.mockRestore();
   });
 

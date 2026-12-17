@@ -33,7 +33,11 @@ vi.mock('tone', () => {
           built.fadeCalls.push(`ramp ${value} @ ${time}`);
         },
         exponentialRampToValueAtTime() {},
-        setValueCurveAtTime() {},
+        setValueCurveAtTime(values: Float32Array, time: number, duration: number) {
+          built.fadeCalls.push(
+            `curve ${Array.from(values.slice(0, 3)).join(',')}…${values.length} @ ${time} for ${duration}`
+          );
+        },
       },
     };
     connect() {
@@ -85,7 +89,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 import { renderHook, act } from '@testing-library/react';
-import { gainToDb } from '@waveform-playlist/core';
+import { DEFAULT_FADE_TYPE, gainToDb } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { useExportWav } from '../hooks/useExportWav';
 
@@ -265,6 +269,24 @@ describe('fades and effect chains', () => {
       );
     });
     expect(built.fadeCalls).toEqual(['set 0 @ 0', 'ramp 1 @ 0.75', 'set 1 @ 0.75', 'ramp 0 @ 1']);
+  });
+
+  it('an untyped fade renders DEFAULT_FADE_TYPE', async () => {
+    const exported = async (type?: typeof DEFAULT_FADE_TYPE) => {
+      built.fadeCalls.length = 0;
+      const { result } = renderHook(() => useExportWav());
+      await act(async () => {
+        await result.current.exportWav(
+          [track('A', {}, { fadeIn: { duration: 0.5, type }, fadeOut: { duration: 0.25, type } })],
+          [state()],
+          { autoDownload: false }
+        );
+      });
+      return [...built.fadeCalls];
+    };
+    const untyped = await exported();
+    expect(untyped.filter((c) => c.startsWith('curve'))).toHaveLength(2);
+    expect(untyped).toEqual(await exported(DEFAULT_FADE_TYPE));
   });
 
   it('a fade-in of no length does not silence the clip', async () => {
