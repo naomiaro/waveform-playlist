@@ -164,8 +164,11 @@ Import the provider and its props type from its own entry: `import { MediaElemen
 // FadeConfig is from @waveform-playlist/core
 interface FadeConfig {
   duration: number; // Duration of the fade in seconds
-  type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'
+  type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve' (an arrangement refuses another value)
 }
+// Also from @waveform-playlist/core: the list and its check
+const FADE_TYPES: readonly FadeType[]; // 'linear', 'logarithmic', 'sCurve', 'exponential' (frozen)
+function isFadeType(value: unknown): value is FadeType;
 
 interface MediaElementTrackConfig {
   source: string; // Audio source URL or Blob URL

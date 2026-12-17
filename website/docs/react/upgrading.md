@@ -138,6 +138,33 @@ import { Accessibility } from '@dnd-kit/dom';
 >
 ```
 
+## A fade whose `type` is not a fade curve type is refused
+
+**Packages:** `@waveform-playlist/engine`.
+
+A clip's `fadeIn` or `fadeOut` whose `type` is not one of `linear`, `logarithmic`, `sCurve` and `exponential` (core's new `FADE_TYPES`) is refused, as a fade whose `duration` is not a number is. Before, any value entered (`'bogus'`, `''`, a misspelt `'scurve'`) and the fade played linear. The arrangement (`useCreateArrangement`, and `setTracks`, `addTrack`, `addClip` and `updateTrack` on it) throws a `TypeError` for a loaded clip with one, `Track "A", clip "c1": fadeOut.type must be one of linear, logarithmic, sCurve, exponential, got the string "scurve"`, before anything changes; a loading clip with one stays a loading clip when its audio arrives, with that reason. A `type` that is `undefined` or `null` is not given, and plays linear. TypeScript already refused these values (`FadeType`); this reaches fades built from JSON or plain JavaScript.
+
+**Find:** fades built from data a user or a file gives:
+
+```bash
+grep -rnE "fade(In|Out)\??:" src
+```
+
+**Replace with:** a type checked with core's `isFadeType` before the fade is built.
+
+```ts
+import { isFadeType } from '@waveform-playlist/core';
+
+// Before
+const fadeIn = { duration: saved.fadeInSeconds, type: saved.fadeInCurve };
+
+// After
+const fadeIn = {
+  duration: saved.fadeInSeconds,
+  ...(isFadeType(saved.fadeInCurve) && { type: saved.fadeInCurve }),
+};
+```
+
 ## From v17 to v18
 
 The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.
