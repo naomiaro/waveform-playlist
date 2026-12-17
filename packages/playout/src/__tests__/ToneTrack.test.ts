@@ -751,7 +751,9 @@ describe('ToneTrack', () => {
 
     it('a clip that starts later gets its whole envelope at its own start', () => {
       const track = new ToneTrack({
-        clips: [makeClipInfo({ startTime: 3, duration: 2, fadeIn: { duration: 1 } })],
+        clips: [
+          makeClipInfo({ startTime: 3, duration: 2, fadeIn: { duration: 1, type: 'linear' } }),
+        ],
         track: makeTrack(),
       });
 
@@ -763,7 +765,7 @@ describe('ToneTrack', () => {
 
     it('clears the earlier envelope first, and skips a clip that has already ended', () => {
       const track = new ToneTrack({
-        clips: [makeClipInfo({ duration: 1, fadeIn: { duration: 0.5 } })],
+        clips: [makeClipInfo({ duration: 1, fadeIn: { duration: 0.5, type: 'linear' } })],
         track: makeTrack(),
       });
 

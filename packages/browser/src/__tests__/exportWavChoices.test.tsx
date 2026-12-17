@@ -250,7 +250,16 @@ describe('fades and effect chains', () => {
     const { result } = renderHook(() => useExportWav());
     await act(async () => {
       await result.current.exportWav(
-        [track('A', {}, { fadeIn: { duration: 1.5 }, fadeOut: { duration: 0.5 } })],
+        [
+          track(
+            'A',
+            {},
+            {
+              fadeIn: { duration: 1.5, type: 'linear' },
+              fadeOut: { duration: 0.5, type: 'linear' },
+            }
+          ),
+        ],
         [state()],
         { autoDownload: false }
       );
