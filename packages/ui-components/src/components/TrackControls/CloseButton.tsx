@@ -15,7 +15,7 @@ const StyledCloseButton = styled.button`
   top: 0;
   border: none;
   background: transparent;
-  color: ${(props) => props.theme.textColorMuted ?? defaultTheme.textColorMuted};
+  color: ${(props) => props.theme.textColorMuted || defaultTheme.textColorMuted};
   cursor: pointer;
   font-size: 16px;
   padding: 2px 4px;
@@ -25,7 +25,7 @@ const StyledCloseButton = styled.button`
   transition: color 0.15s;
 
   &:hover {
-    color: ${(props) => props.theme.removeButtonHoverColor ?? defaultTheme.removeButtonHoverColor};
+    color: ${(props) => props.theme.removeButtonHoverColor || defaultTheme.removeButtonHoverColor};
   }
 `;
 

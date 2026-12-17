@@ -57,9 +57,9 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   `pressedFill`, its word `pressedText` (#493).
  * - `clipBoundary`: a clip's trim handle under the pointer or while it is
  *   dragged, an element whose colours the browser would force: it opts out
- *   (`forced-color-adjust: none`) and draws its line in this colour, its band
- *   a see-through fill of it (`CLIP_BOUNDARY_HOVER_SHARE` and
- *   `CLIP_BOUNDARY_DRAG_SHARE`).
+ *   (`forced-color-adjust: none`) and draws its line in this colour, at
+ *   `CLIP_BOUNDARY_LINE_WIDTH`, or `CLIP_BOUNDARY_DRAG_LINE_WIDTH` while
+ *   dragged.
  */
 export const FORCED_SYSTEM_COLORS = Object.freeze({
   waveform: 'CanvasText',

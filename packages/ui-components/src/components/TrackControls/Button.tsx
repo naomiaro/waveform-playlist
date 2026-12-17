@@ -69,9 +69,9 @@ export const Button = styled.button.attrs({
       // <daw-editor>'s pressed toggles (#818).
       const fill =
         props.$variant === 'danger'
-          ? (props.theme.muteButtonColor ?? defaultTheme.muteButtonColor!)
-          : (props.theme.soloButtonColor ?? defaultTheme.soloButtonColor!);
-      const text = props.theme.pressedButtonTextColor ?? defaultTheme.pressedButtonTextColor!;
+          ? props.theme.muteButtonColor || defaultTheme.muteButtonColor!
+          : props.theme.soloButtonColor || defaultTheme.soloButtonColor!;
+      const text = props.theme.pressedButtonTextColor || defaultTheme.pressedButtonTextColor!;
       return `
         color: ${text};
         background-color: ${fill};

@@ -13,7 +13,7 @@ Industrial / electronic-music-culture aesthetic. When adding examples or UI:
 **Dark-mode palette ("Ampelmännchen Traffic Light"** — DDR pedestrian-signal homage):
 
 - 🟢 Green `#63C75F` — buttons / links
-- 🟡 Amber `#c49a6c` — the clip background around the waveform (the bars are dark `#1a1612`: `darkTheme` is inverted), body text
+- 🟡 Amber — the clip background around the waveform, an incandescent `#ffb15e` around black bars (`darkTheme` is inverted; a selected track `#ffdca8`; the trim handle a burnt-orange `#b44709` line); `#c49a6c` for body text
 - 🔴 Red `#d08070` — headings, accents
 
 Reference: the Flexible API example showcases full customization (custom playheads, grungy timestamps, monospace clip headers).

@@ -1,8 +1,8 @@
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
 import {
-  CLIP_BOUNDARY_DRAG_SHARE,
-  CLIP_BOUNDARY_HOVER_SHARE,
+  CLIP_BOUNDARY_DRAG_LINE_WIDTH,
+  CLIP_BOUNDARY_LINE_WIDTH,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
@@ -19,23 +19,24 @@ interface BoundaryContainerProps {
   readonly $touchOptimized?: boolean;
 }
 
-/** The handle's line colour: the theme's, else `defaultTheme`'s. */
+/** The handle's line colour: the theme's, else (missing or empty) `defaultTheme`'s. */
 const lineOf = (theme: Partial<WaveformTheme> | undefined): string =>
-  theme?.clipBoundaryColor ?? defaultTheme.clipBoundaryColor!;
+  theme?.clipBoundaryColor || defaultTheme.clipBoundaryColor!;
 
-const mixed = (colour: string, share: number) =>
-  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
+/** The line on the clip's edge, `width` px of `colour`. */
+const line = (edge: BoundaryEdge, colour: string, width: number) =>
+  `border-${edge}: ${width}px solid ${colour};`;
 
-/** The line on the clip's edge, and the band over the handle, of `colour`. */
-const drawn = (edge: BoundaryEdge, colour: string, share: number) => `
-  background: ${mixed(colour, share)};
-  border-${edge}: 2px solid ${colour};
-`;
+/** The line's width: core's drag width while dragged, else its hover width. */
+const widthOf = (isDragging: boolean | undefined) =>
+  isDragging ? CLIP_BOUNDARY_DRAG_LINE_WIDTH : CLIP_BOUNDARY_LINE_WIDTH;
 
 /**
- * Under the pointer and while dragged (or pressed), as `<daw-editor>`'s
- * handles: a solid line of the theme's `clipBoundaryColor` on the clip's
- * edge, and a band of it at core's hover or drag share. Above the clip
+ * Under the pointer, as `<daw-editor>`'s handles: a line of the theme's
+ * `clipBoundaryColor` on the clip's edge, core's `CLIP_BOUNDARY_LINE_WIDTH`
+ * wide; while dragged (or pressed) the same line at
+ * `CLIP_BOUNDARY_DRAG_LINE_WIDTH`. Nothing is drawn over the clip beside it,
+ * so the line borders the clip's own colours on both sides. Above the clip
  * header (z-index 110), as `<daw-editor>`'s handles are above its header.
  */
 const BoundaryContainer = styled.div<BoundaryContainerProps>`
@@ -44,45 +45,45 @@ const BoundaryContainer = styled.div<BoundaryContainerProps>`
   top: 0;
   bottom: 0;
   width: ${(props) => (props.$touchOptimized ? CLIP_BOUNDARY_WIDTH_TOUCH : CLIP_BOUNDARY_WIDTH)}px;
+  box-sizing: border-box;
   cursor: col-resize;
   user-select: none;
   z-index: 111; /* Above the waveform and the clip header */
   pointer-events: auto; /* Re-enable pointer events (parent ClipContainer has pointer-events: none) */
   touch-action: none; /* Prevent browser scroll during drag on touch devices */
 
-  /* Invisible by default; the :hover and :active rules below make it visible */
+  /* Nothing at rest; the :hover and :active rules below draw the line */
   background: transparent;
-  border-${(props) => props.$edge}: 2px solid transparent;
-  ${(props) =>
-    props.$isDragging ? drawn(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_DRAG_SHARE) : ''}
+  ${(props) => line(props.$edge, 'transparent', CLIP_BOUNDARY_LINE_WIDTH)}
 
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: border-color 0.15s ease;
 
+  /* A dragged handle under the pointer keeps the drag width. */
   &:hover {
-    ${(props) =>
-      props.$isDragging ? '' : drawn(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_HOVER_SHARE)}
+    ${(props) => line(props.$edge, lineOf(props.theme), widthOf(props.$isDragging))}
   }
 
   &:active {
-    ${(props) => drawn(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_DRAG_SHARE)}
+    ${(props) => line(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_DRAG_LINE_WIDTH)}
   }
 
-  /* Forced colours would paint the band in the page colour and the line in
-     the text colour: core's system colour instead (#818). */
+  ${(props) =>
+    props.$isDragging ? line(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_DRAG_LINE_WIDTH) : ''}
+
+  /* Forced colours would paint the line in the text colour: core's system
+     colour instead (#818). */
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     &:hover {
-      ${(props) =>
-        props.$isDragging
-          ? ''
-          : drawn(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_HOVER_SHARE)}
+      ${(props) => line(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, widthOf(props.$isDragging))}
     }
     &:active {
-      ${(props) => drawn(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_DRAG_SHARE)}
+      ${(props) =>
+        line(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_DRAG_LINE_WIDTH)}
     }
     ${(props) =>
       props.$isDragging
-        ? drawn(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_DRAG_SHARE)
+        ? line(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_DRAG_LINE_WIDTH)
         : ''}
   }
 `;

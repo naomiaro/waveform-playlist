@@ -4378,7 +4378,7 @@ interface WaveformTheme {
   soloButtonColor?: string; // a pressed Solo's. Light '#128293', dark '#63c75f'
   pressedButtonTextColor?: string; // the word on those fills. Light '#ffffff', dark '#0a0a0f'
   removeButtonHoverColor?: string; // the remove glyph under the pointer (textColorMuted at rest). Light '#dc3545', dark '#d08070'
-  clipBoundaryColor?: string; // a trim handle's 2 px line under the pointer and dragged, and its band at the core shares. Light '#000000', dark '#b44709'
+  clipBoundaryColor?: string; // a trim handle's line on the clip's edge, 2 px under the pointer, 4 px dragged (core's CLIP_BOUNDARY_*_WIDTH). Light '#000000', dark '#b44709'; a custom dark theme sets it
   // …
 }
 ```
@@ -4675,7 +4675,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly focusRing: 'Highlight'; // the outline of a focused annotation list row (#723) and <daw-annotation-list> cell, of a focused slider or select (React's BaseSlider and BaseSelect, dawcore's volume and pan sliders), and of a pressed toggle with a keyboard focus, 1 px outside it (#493)
   readonly pressedFill: 'Highlight'; // a pressed Mute / Solo's fill and border (the button opts out of forcing)
   readonly pressedText: 'HighlightText'; // its word
-  readonly clipBoundary: 'Highlight'; // a clip's trim handle under the pointer or dragged: its line, and its band at the core shares (the handle opts out of forcing)
+  readonly clipBoundary: 'Highlight'; // a clip's trim handle under the pointer or dragged: its line (the handle opts out of forcing)
 };
 
 // Track control texts (trackControlText.ts): the English texts of a track's
@@ -4832,11 +4832,11 @@ const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions pro
 const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button (or a track slider) keeps; content in it takes this / 100 as its opacity
 const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
 const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute or Solo, pressed or not, draws the browser's focus ring this far outside the button
-// Clip trim handles (clipBoundaryLook.ts), the same in both editors: under the pointer and while
-// dragged, a solid 2 px line of the handle colour (React's clipBoundaryColor, dawcore's
-// --daw-clip-boundary-color) and a band of it mixed with transparent at:
-const CLIP_BOUNDARY_HOVER_SHARE = 20; // per cent, under the pointer
-const CLIP_BOUNDARY_DRAG_SHARE = 40; // per cent, while dragged
+// Clip trim handles (clipBoundaryLook.ts), the same in both editors: a solid line of the handle
+// colour (React's clipBoundaryColor, dawcore's --daw-clip-boundary-color) on the clip's edge,
+// with nothing beside it:
+const CLIP_BOUNDARY_LINE_WIDTH = 2; // px, under the pointer
+const CLIP_BOUNDARY_DRAG_LINE_WIDTH = 4; // px, while dragged
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

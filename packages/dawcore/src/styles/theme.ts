@@ -1,8 +1,8 @@
 import { css, unsafeCSS } from 'lit';
 import type { CSSResult } from 'lit';
 import {
-  CLIP_BOUNDARY_DRAG_SHARE,
-  CLIP_BOUNDARY_HOVER_SHARE,
+  CLIP_BOUNDARY_DRAG_LINE_WIDTH,
+  CLIP_BOUNDARY_LINE_WIDTH,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
@@ -57,8 +57,8 @@ export const THEME_DEFAULTS = Object.freeze({
   /** The line under each track's row, in the controls column and the timeline. */
   '--daw-track-border': 'rgba(255, 255, 255, 0.05)',
   /**
-   * A clip's trim handle under the pointer and while dragged: a 2 px line of
-   * this colour, and a band of it at core's hover or drag share. Burnt
+   * A clip's trim handle under the pointer and while dragged: a line of
+   * this colour on the clip's edge, 2 px, 4 px while dragged. Burnt
    * orange, 3:1 or more against the bars, the track and editor backgrounds,
    * a selected row, the clip header and the piano roll (#818).
    */
@@ -84,28 +84,28 @@ export function themeVar(name: ThemeProperty): CSSResult {
   return unsafeCSS(`var(${name}, ${THEME_DEFAULTS[name]})`);
 }
 
-/** The hovered and dragged states of both trim handles, in `colour`. */
+/**
+ * The hovered and dragged states of both trim handles, in `colour`: a line
+ * on the clip's edge, core's `CLIP_BOUNDARY_LINE_WIDTH` wide under the
+ * pointer and `CLIP_BOUNDARY_DRAG_LINE_WIDTH` while dragged (the drag rules
+ * come last, so a dragged handle under the pointer keeps the drag width).
+ * Nothing is drawn beside it: the line borders the clip's own colours.
+ */
 function handleStates(colour: CSSResult): CSSResult {
-  const band = (share: number) =>
-    unsafeCSS(`color-mix(in srgb, ${colour.cssText} ${share}%, transparent)`);
-  const hover = band(CLIP_BOUNDARY_HOVER_SHARE);
-  const drag = band(CLIP_BOUNDARY_DRAG_SHARE);
+  const hover = unsafeCSS(`${CLIP_BOUNDARY_LINE_WIDTH}px solid`);
+  const drag = unsafeCSS(`${CLIP_BOUNDARY_DRAG_LINE_WIDTH}px solid`);
   return css`
     .clip-boundary[data-boundary-edge='left']:hover {
-      background: ${hover};
-      border-left: 2px solid ${colour};
+      border-left: ${hover} ${colour};
     }
     .clip-boundary[data-boundary-edge='right']:hover {
-      background: ${hover};
-      border-right: 2px solid ${colour};
+      border-right: ${hover} ${colour};
     }
     .clip-boundary[data-boundary-edge='left'].dragging {
-      background: ${drag};
-      border-left: 2px solid ${colour};
+      border-left: ${drag} ${colour};
     }
     .clip-boundary[data-boundary-edge='right'].dragging {
-      background: ${drag};
-      border-right: 2px solid ${colour};
+      border-right: ${drag} ${colour};
     }
   `;
 }
@@ -159,15 +159,15 @@ export const clipStyles = css`
     text-overflow: ellipsis;
     opacity: 0.8;
   }
-  /* A trim handle draws nothing at rest; under the pointer and while
-     dragged, a line of --daw-clip-boundary-color on the clip's edge and a
-     band of it at core's shares, as React's ClipBoundary (#818). Above the
-     clip header. */
+  /* A trim handle draws nothing at rest; under the pointer a line of
+     --daw-clip-boundary-color on the clip's edge, wider while dragged, as
+     React's ClipBoundary (#818). Above the clip header. */
   .clip-boundary {
     position: absolute;
     top: 0;
     width: 8px;
     height: 100%;
+    box-sizing: border-box;
     z-index: 2;
     cursor: col-resize;
     background: transparent;
@@ -175,9 +175,7 @@ export const clipStyles = css`
     touch-action: none;
     user-select: none;
     -webkit-user-drag: none;
-    transition:
-      background 0.1s,
-      border-color 0.1s;
+    transition: border-color 0.1s;
   }
   .clip-boundary[data-boundary-edge='left'] {
     left: 0;
@@ -186,7 +184,7 @@ export const clipStyles = css`
     right: 0;
   }
   ${handleStates(themeVar('--daw-clip-boundary-color'))}
-  /* Forced colours would paint the band in the page colour: core's system
+  /* Forced colours would paint the line in the text colour: core's system
      colour instead. */
   @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
     .clip-boundary {

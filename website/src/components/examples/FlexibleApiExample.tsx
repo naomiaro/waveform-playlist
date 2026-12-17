@@ -551,7 +551,7 @@ export function FlexibleApiExample() {
   // Custom theme with dark blue/teal aesthetic (matching old flexible-api example)
   const customTheme = {
     ...theme,
-    // Normal mode: waveFillColor draws the bars, waveOutlineColor is background
+    // Inverted mode: waveOutlineColor is the background around the bars, waveFillColor the bars
     waveformDrawMode: 'inverted' as const,
     // Waveforms - Dark blue background with light blue bars
     waveOutlineColor: '#1e3a5f',
@@ -559,7 +559,10 @@ export function FlexibleApiExample() {
     waveProgressColor: '#e74c3c',
     selectedWaveOutlineColor: '#3a5a8f', // Brighter blue for selected waveforms
     selectedWaveFillColor: '#5dade2',
-    // Trim handle line: white stands out on the dark blue around the bars
+    // Trim handle line: white is the best one colour for these clips, but only
+    // 2.46:1 against the bars (#5dade2), 3.82:1 or more against the rest. No
+    // colour reaches 3:1 against both the bars and the dark blue around them
+    // (#1e3a5f), which are 4.68:1 apart.
     clipBoundaryColor: '#ffffff',
 
     // Playback UI - Red accents for contrast

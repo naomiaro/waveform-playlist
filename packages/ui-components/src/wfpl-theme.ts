@@ -112,13 +112,14 @@ export interface WaveformTheme {
   fadeOverlayColor: string;
 
   /**
-   * A clip's trim handles, under the pointer and while dragged: a 2 px line
-   * of this colour on the clip's edge, and a band of it mixed with
-   * `transparent` (20 % on hover, 40 % while dragged: core's
-   * `CLIP_BOUNDARY_HOVER_SHARE` and `CLIP_BOUNDARY_DRAG_SHARE`). Pick a
-   * colour 3:1 against everything a clip draws under it: both waveform
-   * colours, the selected ones, the played part, the clip header and the
-   * piano roll. Optional; without it, `defaultTheme`'s.
+   * A clip's trim handles: a line of this colour on the clip's edge, 2 px
+   * under the pointer and 4 px while dragged (core's
+   * `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), with
+   * nothing drawn beside it. Pick a colour 3:1 against everything a clip
+   * draws under it: both waveform colours, the selected ones, the played
+   * part, the clip header and the piano roll. A dark theme sets it: the
+   * fallback is `defaultTheme`'s black. Optional; missing or empty, it is
+   * `defaultTheme`'s.
    */
   clipBoundaryColor?: string;
 
@@ -252,8 +253,9 @@ export const defaultTheme: WaveformTheme = {
   // Fade overlay colors
   fadeOverlayColor: 'rgba(0, 0, 0, 0.4)', // Semi-transparent overlay for fade regions
 
-  // Trim handle line: 21:1 on the outline, 3.8:1 or more on the fill (played
-  // or not), the selected fill, the headers and the piano roll
+  // Trim handle line: 21:1 on the outline; 3.14:1 or more on everything else
+  // a clip draws (the played fill 3.76, the selected note 3.14, the fill
+  // 4.47, the headers 14.29 or more)
   clipBoundaryColor: '#000000',
 
   // UI component colors

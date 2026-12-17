@@ -848,7 +848,7 @@ Replace styled-components theme with CSS custom properties:
 ```css
 daw-editor {
   --daw-wave-color: #ffc47a;
-  --daw-clip-boundary-color: #aa611e; /* a trim handle's line and band */
+  --daw-clip-boundary-color: #aa611e; /* a trim handle's line */
   --daw-playhead-color: #d08070;
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-background: #1a1a2e;
@@ -900,7 +900,7 @@ daw-annotation-list {
 
 The grid's and the piano roll's properties are under [Timeline Grid](#timeline-grid) and [Piano-Roll Theming](#piano-roll-theming). Where to set them: no element declares one on itself; every property in the block is read with a fallback, so it may be set on `<daw-editor>` or on any ancestor (`:root`, a wrapper, `<body>`), and a value on the editor wins over an ancestor's. Every fallback of a theme colour is the editor's own default, from one table (`THEME_DEFAULTS`), so an element outside an editor looks as it does inside one. `<daw-transport>` has no shadow root and sets none: its buttons read `--daw-controls-background` / `--daw-controls-text` from whatever they inherit. `<daw-annotation-list>` also reads `--daw-annotation-text-color`, `--daw-annotation-box-border`, `--daw-annotation-playing-background` and `--daw-annotation-active-background`; a list outside the editor does not inherit the editor's values.
 
-**Forced colours** (`forced-colors: active`): the canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>`) draw in `FORCED_SYSTEM_COLORS` from `@waveform-playlist/core` and redraw when forced colours turn on or off (`ForcedColorsController`); `<daw-playhead>`, `<daw-selection>` and `<daw-grid>`'s line elements take `forced-color-adjust: none` and a system colour from the same object (`Highlight`; the selection a see-through fill with solid edges; the grid's lines `GrayText`, the minor ones dashed). The properties of those parts (`--daw-wave-color`, `--daw-piano-roll-note-color`, `--daw-piano-roll-selected-note-color`, `--daw-ruler-color`, `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight`, `--daw-playhead-color`, `--daw-selection-color`) are not read there; the ruler's labels are elements, whose colours the browser forces. React's editor uses the same colours.
+**Forced colours** (`forced-colors: active`): the canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>`) draw in `FORCED_SYSTEM_COLORS` from `@waveform-playlist/core` and redraw when forced colours turn on or off (`ForcedColorsController`); `<daw-playhead>`, `<daw-selection>`, `<daw-grid>`'s line elements and the clips' trim handles take `forced-color-adjust: none` and a system colour from the same object (`Highlight`; the selection a see-through fill with solid edges; the grid's lines `GrayText`, the minor ones dashed; a trim handle a `Highlight` line). The properties of those parts (`--daw-wave-color`, `--daw-piano-roll-note-color`, `--daw-piano-roll-selected-note-color`, `--daw-ruler-color`, `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight`, `--daw-playhead-color`, `--daw-selection-color`, `--daw-clip-boundary-color`) are not read there; the ruler's labels are elements, whose colours the browser forces. React's editor uses the same colours.
 
 ### CSS Parts (External Styling)
 

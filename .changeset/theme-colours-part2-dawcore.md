@@ -2,7 +2,7 @@
 '@dawcore/components': patch
 ---
 
-A clip's trim handles are drawn as the React editor's, and can be seen on the default colours (#818). Under the pointer and while dragged a handle draws a solid 2 px line of the new `--daw-clip-boundary-color` (default `#aa611e`, a burnt orange) and a band of it at core's `CLIP_BOUNDARY_HOVER_SHARE` (20 %) or `CLIP_BOUNDARY_DRAG_SHARE` (40 %). It drew see-through white, 1.65:1 against the default bars (2.17:1 dragged). In forced colours the line and band are `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`), and the property is not read.
+A clip's trim handles are drawn as the React editor's, and can be seen on the default colours (#818). Under the pointer a handle draws a solid line of the new `--daw-clip-boundary-color` (default `#aa611e`, a burnt orange) on the clip's edge, 2 px wide (core's `CLIP_BOUNDARY_LINE_WIDTH`), and while dragged the same line 4 px wide (`CLIP_BOUNDARY_DRAG_LINE_WIDTH`); nothing is drawn beside it, so the line borders the clip's own colours. It drew a see-through white fill, 1.65:1 against the default bars (2.17:1 dragged). In forced colours the line is `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`), and the property is not read.
 
 So that the line is 3:1 against everything a clip draws under it (the bars, the track and editor backgrounds, a selected row, the clip header, the piano roll), the bars and notes are a brighter incandescent amber; each pair they are in gains contrast, but one:
 
@@ -11,4 +11,4 @@ So that the line is 3:1 against everything a clip draws under it (the bars, the 
 
 A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.30:1 against the default controls background (was 1.42:1), and the thumb (`--daw-controls-text`) 3.55:1 against it, so the track's extent and the thumb's position are both 3:1 (WCAG 1.4.11).
 
-The peer range on `@waveform-playlist/core` is now `>=14.1.0-next.3 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`: the handles read `CLIP_BOUNDARY_HOVER_SHARE`, `CLIP_BOUNDARY_DRAG_SHARE` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.2 does not have.
+The peer range on `@waveform-playlist/core` is now `>=14.1.0-next.3 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`: the handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.2 does not have.

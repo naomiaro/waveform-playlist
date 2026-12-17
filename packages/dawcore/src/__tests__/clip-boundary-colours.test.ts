@@ -1,23 +1,22 @@
 /**
  * #818: a clip's trim handles are drawn as React's `ClipBoundary` draws them
- * (both editors match): under the pointer and while dragged, a solid 2 px
- * line of `--daw-clip-boundary-color` on the clip's edge and a band of it at
- * core's hover or drag share; core's `clipBoundary` system colour in forced
- * colours; above the clip header. The default line is 3:1 against
- * everything a clip draws under it with the default properties.
+ * (both editors match): under the pointer a line of
+ * `--daw-clip-boundary-color` on the clip's edge at core's line width, and
+ * while dragged the same line at core's drag width, with nothing drawn
+ * beside it; core's `clipBoundary` system colour in forced colours; above
+ * the clip header. The default line is 3:1 against everything a clip draws
+ * under it with the default properties.
  */
 import { describe, it, expect } from 'vitest';
 import {
-  CLIP_BOUNDARY_DRAG_SHARE,
-  CLIP_BOUNDARY_HOVER_SHARE,
+  CLIP_BOUNDARY_DRAG_LINE_WIDTH,
+  CLIP_BOUNDARY_LINE_WIDTH,
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
 import { CANVAS_THEME_DEFAULTS, clipStyles, THEME_DEFAULTS } from '../styles/theme';
 
 const css = clipStyles.cssText.replace(/\s+/g, ' ');
 const LINE = `var(--daw-clip-boundary-color, ${THEME_DEFAULTS['--daw-clip-boundary-color']})`;
-const mix = (colour: string, share: number) =>
-  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
 
 /** The body of the first rule whose selector is exactly `selector`, outside `@media`. */
 function rule(selector: string, text = css): string {
@@ -27,22 +26,31 @@ function rule(selector: string, text = css): string {
 
 describe('<daw-editor> trim handle colours', () => {
   it.each(['left', 'right'] as const)(
-    "the %s handle under the pointer: the line, and a band at core's hover share",
+    "the %s handle under the pointer: only the line, at core's line width",
     (edge) => {
       const body = rule(`.clip-boundary[data-boundary-edge='${edge}']:hover`);
-      expect(body).toContain(`background: ${mix(LINE, CLIP_BOUNDARY_HOVER_SHARE)}`);
-      expect(body).toContain(`border-${edge}: 2px solid ${LINE}`);
+      expect(body).toBe(`border-${edge}: ${CLIP_BOUNDARY_LINE_WIDTH}px solid ${LINE};`);
     }
   );
 
   it.each(['left', 'right'] as const)(
-    "the %s handle while dragged: the line, and a band at core's drag share",
+    "the %s handle while dragged: only the line, at core's drag width, after the hover rule",
     (edge) => {
-      const body = rule(`.clip-boundary[data-boundary-edge='${edge}'].dragging`);
-      expect(body).toContain(`background: ${mix(LINE, CLIP_BOUNDARY_DRAG_SHARE)}`);
-      expect(body).toContain(`border-${edge}: 2px solid ${LINE}`);
+      const selector = `.clip-boundary[data-boundary-edge='${edge}'].dragging`;
+      expect(rule(selector)).toBe(
+        `border-${edge}: ${CLIP_BOUNDARY_DRAG_LINE_WIDTH}px solid ${LINE};`
+      );
+      // Same specificity as :hover: the later rule wins under the pointer.
+      expect(css.indexOf(selector)).toBeGreaterThan(
+        css.indexOf(`.clip-boundary[data-boundary-edge='${edge}']:hover`)
+      );
     }
   );
+
+  it('draws no band: the handle itself stays transparent', () => {
+    expect(rule('.clip-boundary')).toContain('background: transparent');
+    // The hover and drag rules above hold the line alone (no background).
+  });
 
   it("in forced colours, core's clipBoundary system colour", () => {
     const media = css.slice(css.indexOf('@media (forced-colors: active)'));
@@ -50,10 +58,10 @@ describe('<daw-editor> trim handle colours', () => {
     const colour = FORCED_SYSTEM_COLORS.clipBoundary;
     expect(rule('.clip-boundary', media)).toContain('forced-color-adjust: none');
     expect(rule(`.clip-boundary[data-boundary-edge='left']:hover`, media)).toContain(
-      `background: ${mix(colour, CLIP_BOUNDARY_HOVER_SHARE)}`
+      `border-left: ${CLIP_BOUNDARY_LINE_WIDTH}px solid ${colour}`
     );
     expect(rule(`.clip-boundary[data-boundary-edge='left'].dragging`, media)).toContain(
-      `border-left: 2px solid ${colour}`
+      `border-left: ${CLIP_BOUNDARY_DRAG_LINE_WIDTH}px solid ${colour}`
     );
   });
 

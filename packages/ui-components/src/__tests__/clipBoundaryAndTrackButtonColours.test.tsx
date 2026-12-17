@@ -1,7 +1,7 @@
 // #818: the trim handles, the pressed Mute and Solo and the remove glyph take
 // their colours from the theme, as `<daw-editor>`'s do from its `--daw-*`
 // properties, and both editors draw them the same way: the handle a solid
-// line and a band of its colour at core's shares, over the clip header; a
+// line alone, wider while dragged (core's widths), over the clip header; a
 // pressed Mute or Solo keeps its fill under the pointer; the remove glyph a
 // solid muted colour at rest.
 import './jsdom-polyfills'; // must be first
@@ -10,8 +10,8 @@ import { render, cleanup, screen } from '@testing-library/react';
 import { describe, it, expect, afterEach } from 'vitest';
 import { ThemeProvider } from 'styled-components';
 import {
-  CLIP_BOUNDARY_DRAG_SHARE,
-  CLIP_BOUNDARY_HOVER_SHARE,
+  CLIP_BOUNDARY_DRAG_LINE_WIDTH,
+  CLIP_BOUNDARY_LINE_WIDTH,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
@@ -42,9 +42,6 @@ function rulesOf(element: Element, suffix: string): string[] {
   );
 }
 
-const mix = (colour: string, share: number) =>
-  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
-
 function renderHandle(theme: Partial<WaveformTheme>, isDragging = false) {
   const { container } = render(
     // A theme without some keys, as an app's may be.
@@ -58,31 +55,37 @@ function renderHandle(theme: Partial<WaveformTheme>, isDragging = false) {
 const LINE = 'rgb(10, 20, 30)';
 
 describe('ClipBoundary colours', () => {
-  it("draws nothing at rest, and under the pointer a line of the theme's colour over a band at core's hover share", () => {
+  const L = CLIP_BOUNDARY_LINE_WIDTH;
+  const D = CLIP_BOUNDARY_DRAG_LINE_WIDTH;
+
+  it("draws nothing at rest, and under the pointer only a line of the theme's colour at core's line width", () => {
     const handle = renderHandle({ ...defaultTheme, clipBoundaryColor: LINE });
     const style = getComputedStyle(handle);
     expect(['transparent', 'rgba(0, 0, 0, 0)']).toContain(style.backgroundColor);
     const hover = rulesOf(handle, ':hover').join(';');
-    expect(hover).toContain(`background:${mix(LINE, CLIP_BOUNDARY_HOVER_SHARE)}`);
-    expect(hover).toContain(`border-left:2px solid ${LINE}`);
+    expect(hover).toContain(`border-left:${L}px solid ${LINE}`);
+    // No band beside the line: it borders the clip's own colours.
+    expect(hover).not.toContain('background');
   });
 
-  it("draws a drag, and a press, at core's drag share with the same line", () => {
+  it("draws a drag, and a press, as the same line at core's drag width, also under the pointer", () => {
     const dragged = renderHandle({ ...defaultTheme, clipBoundaryColor: LINE }, true);
-    const own = rulesOf(dragged, '').join(';');
-    expect(own).toContain(`background:${mix(LINE, CLIP_BOUNDARY_DRAG_SHARE)}`);
-    expect(own).toContain(`border-left:2px solid ${LINE}`);
-    const active = rulesOf(dragged, ':active').join(';');
-    expect(active).toContain(`background:${mix(LINE, CLIP_BOUNDARY_DRAG_SHARE)}`);
-    expect(active).toContain(`border-left:2px solid ${LINE}`);
+    expect(rulesOf(dragged, '').join(';')).toContain(`border-left:${D}px solid ${LINE}`);
+    expect(rulesOf(dragged, ':hover').join(';')).toContain(`border-left:${D}px solid ${LINE}`);
+    expect(rulesOf(dragged, ':active').join(';')).toContain(`border-left:${D}px solid ${LINE}`);
+    expect(rulesOf(dragged, '').join(';')).not.toContain('color-mix');
+    expect(D).toBeGreaterThan(L);
   });
 
-  it("falls back to defaultTheme's colour for a theme without the key", () => {
+  it("falls back to defaultTheme's colour for a theme without the key, or with it empty", () => {
     const { clipBoundaryColor: _omitted, ...rest } = defaultTheme;
-    const handle = renderHandle(rest);
-    expect(rulesOf(handle, ':hover').join(';')).toContain(
-      `border-left:2px solid ${defaultTheme.clipBoundaryColor}`
-    );
+    for (const theme of [rest, { ...defaultTheme, clipBoundaryColor: '' }]) {
+      const handle = renderHandle(theme);
+      expect(rulesOf(handle, ':hover').join(';')).toContain(
+        `border-left:${L}px solid ${defaultTheme.clipBoundaryColor}`
+      );
+      cleanup();
+    }
   });
 
   it('is drawn over the clip header, as on <daw-editor>', () => {
@@ -102,14 +105,12 @@ describe('ClipBoundary colours', () => {
     expect(zOf(handle)).toBeGreaterThan(zOf(header.closest('[data-clip-id]') ?? header));
   });
 
-  it("in forced colours its line and band are core's clipBoundary system colour", () => {
+  it("in forced colours its line is core's clipBoundary system colour, at both widths", () => {
     renderHandle(defaultTheme, true);
     const query = FORCED_COLORS_QUERY.replace(/[()]/g, '\\$&');
     const block = css().match(new RegExp(`@media ${query}\\{([\\s\\S]*?\\})\\}`))?.[1] ?? '';
     expect(block).toContain('forced-color-adjust:none');
-    expect(block).toContain(`2px solid ${FORCED_SYSTEM_COLORS.clipBoundary}`);
-    expect(block).toContain(mix(FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_HOVER_SHARE));
-    expect(block).toContain(mix(FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_DRAG_SHARE));
+    expect(block).toContain(`${D}px solid ${FORCED_SYSTEM_COLORS.clipBoundary}`);
   });
 });
 
@@ -154,6 +155,17 @@ describe('pressed Mute and Solo colours', () => {
     expect(style.backgroundColor).toBe('rgb(220, 53, 69)');
     expect(style.color).toBe('rgb(255, 255, 255)');
   });
+  it("falls back to defaultTheme's colours for keys set empty", () => {
+    const theme = { ...defaultTheme, soloButtonColor: '', pressedButtonTextColor: '' };
+    render(
+      <ThemeProvider theme={theme}>
+        <Button $variant="info">Solo</Button>
+      </ThemeProvider>
+    );
+    const style = getComputedStyle(screen.getByRole('button', { name: 'Solo' }));
+    expect(style.backgroundColor).toBe('rgb(18, 130, 147)');
+    expect(style.color).toBe('rgb(255, 255, 255)');
+  });
 });
 
 describe('the remove button colours', () => {
@@ -182,6 +194,19 @@ describe('the remove button colours', () => {
       `color:${defaultTheme.removeButtonHoverColor}`
     );
   });
+  it("falls back to defaultTheme's colours for keys set empty", () => {
+    const theme = { ...defaultTheme, removeButtonHoverColor: '', textColorMuted: '' };
+    render(
+      <ThemeProvider theme={theme}>
+        <CloseButton onClick={() => {}} />
+      </ThemeProvider>
+    );
+    const button = screen.getByRole('button', { name: 'Remove track' });
+    expect(rulesOf(button, '').join(';')).toContain(`color:${defaultTheme.textColorMuted}`);
+    expect(rulesOf(button, ':hover').join(';')).toContain(
+      `color:${defaultTheme.removeButtonHoverColor}`
+    );
+  });
 });
 
 describe('track slider and the parts around it', () => {
@@ -198,7 +223,10 @@ describe('track slider and the parts around it', () => {
     );
     const input = container.querySelector('input')!;
     for (const pseudo of ['::-webkit-slider-thumb', '::-moz-range-thumb']) {
-      expect(rulesOf(input, pseudo).join(';')).toContain(`border:2px solid ${RING}`);
+      // The track slider's own thumb rule (its 14 px size), not BaseSlider's.
+      const own = rulesOf(input, pseudo).filter((body) => body.includes('width:14px'));
+      expect(own.length, pseudo).toBeGreaterThan(0);
+      for (const body of own) expect(body).toContain(`border:2px solid ${RING}`);
       // Only the forced-colours block rings a focused thumb (in Highlight).
       expect(rulesOf(input, `:focus${pseudo}`).join(';')).not.toContain(TEXT);
     }

@@ -178,11 +178,12 @@ The table has one row per line below. A line that does not apply says why.
   element fades its outline too, so a focused control under the pointer (a
   hover at 0.8) loses its ring. Change the colour or the fill instead
   (`color-mix(in srgb, X 80%, transparent)`). A control faded at rest by an
-  opacity (`CloseButton`, `TrackMenu`'s button) returns to 1 on
-  `:focus-visible`; dimming it through its colour is better.
-- **A mark drawn over the waveform (a trim handle's line) is measured
-  against every colour a clip draws under it:** both waveform colours,
-  selected or not, the played part (`waveProgressColor` over the bars), the
+  opacity (`TrackMenu`'s button) returns to 1 on `:focus-visible`; dimming
+  it through its colour is better (`CloseButton` is a solid
+  `textColorMuted`).
+- **A mark drawn over the waveform (a trim handle's line) is drawn alone,
+  with no see-through band beside it, and measured against every colour a
+  clip draws under it:** both waveform colours, selected or not, the played part (`waveProgressColor` over the bars), the
   clip header over its row and over a piano roll, the piano roll's
   background and notes. One colour reaches 3:1 against a dark and a light
   colour only when they are about 9:1 apart or more, and in luminance on
