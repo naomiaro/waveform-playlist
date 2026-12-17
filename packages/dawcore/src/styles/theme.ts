@@ -59,8 +59,10 @@ export const THEME_DEFAULTS = Object.freeze({
   /**
    * A clip's trim handle under the pointer and while dragged: a line of
    * this colour on the clip's edge, 2 px, 4 px while dragged. Burnt
-   * orange, 3:1 or more against the bars, the track and editor backgrounds,
-   * a selected row, the clip header and the piano roll (#818).
+   * orange, 3:1 or more against what a clip draws on the line's inner side:
+   * the bars, the track background around them (a selected row's too), the
+   * clip header and the piano roll (#818). The outer side borders the row,
+   * the grid or the next clip, and is not held to 3:1.
    */
   '--daw-clip-boundary-color': '#aa611e',
   /** A MIDI clip's background. */
@@ -91,7 +93,9 @@ export function themeVar(name: ThemeProperty): CSSResult {
  * on a press, so the handle loses :hover), and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`
  * once a drag has started (`.dragging`, past the drag threshold). The drag
  * rules come last, so a dragged handle keeps the drag width.
- * Nothing is drawn beside it: the line borders the clip's own colours.
+ * Nothing is drawn beside it. The colour is 3:1 against the clip's colours on
+ * the line's inner side; its outer side borders the row, the grid or the next
+ * clip.
  */
 function handleStates(colour: CSSResult): CSSResult {
   const hover = unsafeCSS(`${CLIP_BOUNDARY_LINE_WIDTH}px solid`);

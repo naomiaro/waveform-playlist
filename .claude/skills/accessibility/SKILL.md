@@ -183,7 +183,8 @@ The table has one row per line below. A line that does not apply says why.
   `textColorMuted`).
 - **A mark drawn over the waveform (a trim handle's line) is drawn alone,
   with no see-through band beside it, and measured against every colour a
-  clip draws under it:** both waveform colours, selected or not, the played part (`waveProgressColor` over the bars), the
+  clip draws on its inner side (the outer side borders the row, the grid or
+  the next clip, and is not held to 3:1):** both waveform colours, selected or not, the played part (`waveProgressColor` over the bars), the
   clip header over its row and over a piano roll, the piano roll's
   background and notes. One colour reaches 3:1 against a dark and a light
   colour only when they are about 9:1 apart or more, and in luminance on

@@ -498,7 +498,8 @@ daw-editor {
   --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
   --daw-clip-failed-color: #e06c75; /* the outline and tint of a clip whose audio failed */
   /* a trim handle's line on the clip's edge: 2 px under the pointer, 4 px
-     dragged; 3:1 against the default colours on both sides of it */
+     dragged; 3:1 against the clip's default colours on its inner side (the
+     outer side borders the row, the grid or the next clip) */
   --daw-clip-boundary-color: #aa611e;
   --daw-controls-width: 180px;
   --daw-min-height: 200px;

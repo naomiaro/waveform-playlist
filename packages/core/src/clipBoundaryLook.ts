@@ -4,9 +4,9 @@
  * the pointer it draws a solid line of the theme's handle colour (React's
  * `clipBoundaryColor`, dawcore's `--daw-clip-boundary-color`) on the clip's
  * edge, and while it is dragged the same line, wider: the width tells a drag
- * from a hover. Nothing else is drawn over the clip, so the line borders the
- * clip's own colours on both sides, and those are what it meets 3:1 against
- * in the default themes.
+ * from a hover. Nothing else is drawn over the clip. In the default themes
+ * the line is 3:1 against the clip's colours on its inner side; its outer
+ * side borders the row, the grid or the next clip, and is not held to 3:1.
  */
 
 /** The width, in CSS pixels, of a hovered trim handle's line. */

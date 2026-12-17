@@ -121,6 +121,8 @@ describe('the default trim handle line', () => {
   const track = channels(THEME_DEFAULTS['--daw-track-background']);
   const editor = channels(THEME_DEFAULTS['--daw-background']);
   const green = [99, 199, 95];
+  // What a clip draws on the line's inner side; the outer side borders the
+  // row, the grid or the next clip and is not held to 3:1.
   const under: Array<[string, number[]]> = [
     ['the waveform bars', channels(THEME_DEFAULTS['--daw-wave-color'])],
     ['the track background', track],

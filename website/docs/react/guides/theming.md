@@ -205,7 +205,7 @@ A key given as `undefined` or `null` is not given: it keeps the default theme's 
 
 A pressed Mute is a solid fill of `muteButtonColor` and a pressed Solo one of `soloButtonColor`, with the word in `pressedButtonTextColor`; under the pointer they keep that fill, as `<daw-editor>`'s do. Each fill should be at least 3:1 against `surfaceColor` and `selectedTrackControlsBackground` (the track controls' backgrounds), and the word at least 4.5:1 on each fill. The remove-track button's glyph is `textColorMuted` at rest and `removeButtonHoverColor` under the pointer.
 
-A clip's trim handles draw nothing at rest. Under the pointer a handle draws a solid line of `clipBoundaryColor` on the clip's edge, 2 px wide, and while dragged the same line 4 px wide (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`); nothing is drawn beside it, so the line borders the clip's own colours on both sides. The handle is drawn over the clip header. The line has to stand out: pick a colour at least 3:1 against everything a clip draws under it, which is the colours around and of the bars (`waveOutlineColor`, `waveFillColor` and the selected ones), the bars' played part (`waveProgressColor` over the bars), the clip header, and in a MIDI clip `pianoRollBackgroundColor` and the note colours. In each built-in theme those colours are chosen for that: in the light theme a black line on a white waveform with teal bars and a light piano roll, in the dark theme a burnt-orange line between a bright incandescent-amber waveform background and black bars, with the clip header an opaque near-black. A spectrogram is not covered: its colour map runs from dark to light, so no one colour stands out against all of it. In forced colours the line is `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`).
+A clip's trim handles draw nothing at rest. Under the pointer a handle draws a solid line of `clipBoundaryColor` on the clip's edge, 2 px wide, and while dragged the same line 4 px wide (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`); nothing is drawn beside it. The handle is drawn over the clip header. The line has to stand out against the clip on its inner side: pick a colour at least 3:1 against everything a clip draws there, which is the colours around and of the bars (`waveOutlineColor`, `waveFillColor` and the selected ones), the bars' played part (`waveProgressColor` over the bars), the clip header, and in a MIDI clip `pianoRollBackgroundColor` and the note colours. In each built-in theme those colours are chosen for that: in the light theme a black line on a white waveform with teal bars and a light piano roll, in the dark theme a burnt-orange line between a bright incandescent-amber waveform background and black bars, with the clip header an opaque near-black. Its outer side borders what is outside the clip (the row, the grid, the next clip) and is not held to 3:1: a beats-and-bars grid's stripes and lines can come close to the line's colour. A spectrogram is not covered: its colour map runs from dark to light, so no one colour stands out against all of it. In forced colours the line is `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`).
 
 A custom theme with dark clips sets `clipBoundaryColor`: without it the line is `defaultTheme`'s black, which cannot be seen on them. No colour reaches 3:1 against a dark and a light colour less than about 9:1 apart, so a theme whose waveform background and clip header are closer than that leaves the line under 3:1 against one of them; move them apart, as the built-in themes do.
 
@@ -336,10 +336,10 @@ const oceanTheme = {
   surfaceColor: '#caf0f8',
   textColor: '#03045e',
 
-  // Trim handle line: black is the best one colour for these clips, but
-  // only 2.06:1 against waveOutlineColor (#023e8a), 4.31:1 or more against
-  // the rest. No colour reaches 3:1 against both #023e8a and the clip
-  // header (#ade8f4), which are 7.6:1 apart.
+  // Trim handle line, against the clip on its inner side: black is the best
+  // one colour, but only 2.06:1 against waveOutlineColor (#023e8a), 4.31:1
+  // or more against the rest. No colour reaches 3:1 against both #023e8a
+  // and the clip header (#ade8f4), which are 7.6:1 apart.
   clipBoundaryColor: '#000000',
 };
 

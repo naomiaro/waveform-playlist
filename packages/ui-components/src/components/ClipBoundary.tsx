@@ -37,8 +37,9 @@ const widthOf = (isDragging: boolean | undefined) =>
  * wide; once a drag has started (dnd-kit's drag state, past its activation
  * distance, as `<daw-editor>`'s drag threshold: a bare press keeps the hover
  * look) the same line at `CLIP_BOUNDARY_DRAG_LINE_WIDTH`. `border-box`: the
- * wider line does not grow the handle's box. Nothing is drawn over the clip beside it,
- * so the line borders the clip's own colours on both sides. Above the clip
+ * wider line does not grow the handle's box. Nothing is drawn beside it. Its
+ * colour is 3:1 against the clip's colours on its inner side; the outer
+ * side borders the row, the grid or the next clip. Above the clip
  * header (z-index 110), as `<daw-editor>`'s handles are above its header.
  */
 const BoundaryContainer = styled.div<BoundaryContainerProps>`
