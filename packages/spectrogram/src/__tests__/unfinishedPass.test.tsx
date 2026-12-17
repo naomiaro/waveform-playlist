@@ -9,7 +9,7 @@
 //
 // The provider with a fake worker pool whose FFTs resolve when the test says so,
 // and the browser hooks and the ratio, faked.
-import React from 'react';
+import React, { useEffect } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';
 import type { SpectrogramCanvasRegistration } from '@waveform-playlist/core';
@@ -27,6 +27,8 @@ const fake = vi.hoisted(() => ({
   requests: [] as Array<{ audioKey: string; resolve: () => void; abort: () => void }>,
   /** Audio keys of every FFT request, in the order they were asked. */
   asked: [] as string[],
+  /** The generation of every FFT request: one per pass that asked. */
+  askedGenerations: [] as number[],
   renders: [] as Array<{ canvasIds: string[]; devicePixelRatio: number }>,
   /** When set, a draw waits until the test settles or fails it. */
   holdRenders: false,
@@ -62,8 +64,9 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
         abortGeneration() {},
         registerCanvas() {},
         unregisterCanvas() {},
-        computeFFT(params: { clipId: string }) {
+        computeFFT(params: { clipId: string }, generation: number) {
           fake.asked.push(params.clipId);
+          fake.askedGenerations.push(generation);
           return new Promise((resolve, reject) => {
             const request = {
               audioKey: params.clipId,
@@ -235,6 +238,7 @@ afterEach(() => {
   fake.pending = [];
   fake.requests = [];
   fake.asked = [];
+  fake.askedGenerations = [];
   fake.renders = [];
   fake.ratio = 1;
 });
@@ -426,9 +430,10 @@ describe('SpectrogramProvider: audio replaced or removed under a clip', () => {
     return view;
   }
 
-  function withC1(clips: 'none' | AudioBuffer) {
+  function withC1(audio: 'no audio' | AudioBuffer) {
     const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
-    return [{ ...t1, clips: clips === 'none' ? [] : [{ ...t1.clips[0], audioBuffer: clips }] }, t2];
+    const audioBuffer = audio === 'no audio' ? undefined : audio;
+    return [{ ...t1, clips: [{ ...t1.clips[0], audioBuffer }] }, t2];
   }
 
   function newBuffer(): AudioBuffer {
@@ -440,6 +445,7 @@ describe('SpectrogramProvider: audio replaced or removed under a clip', () => {
   }
 
   it('an abort while the pass is current goes on to the next clip', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const view = await drawBoth();
     fake.renders = [];
 
@@ -451,21 +457,28 @@ describe('SpectrogramProvider: audio replaced or removed under a clip', () => {
     await settle();
 
     expect(lastRatios(['c2-ch0-chunk0'])).toEqual([['c2-ch0-chunk0', 2]]);
+    expect(warn).not.toHaveBeenCalled(); // an abort is not an error
+    warn.mockRestore();
   });
 
-  it('a clip removed while its FFT runs: the other track is still drawn', async () => {
+  it('a clip that loses its audio while its FFT runs: the other track is still drawn', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const view = await drawBoth();
     fake.renders = [];
 
     fake.ratio = 2;
     view.rerender(ui()); // the ratio pass waits on c1's FFT
     await act(async () => {});
-    fake.timeline = { tracks: withC1('none'), isReady: true };
-    view.rerender(ui()); // c1's audio is released: its FFT answers aborted
+    // c1 keeps its id and its canvases, and has no audio any more: its audio
+    // is released and its FFT answers aborted, and no new pass starts.
+    fake.timeline = { tracks: withC1('no audio'), isReady: true };
+    view.rerender(ui());
     await act(async () => {});
     await settle();
 
     expect(lastRatios(['c2-ch0-chunk0'])).toEqual([['c2-ch0-chunk0', 2]]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('a clip whose audio is replaced is drawn again from the new audio', async () => {
@@ -501,6 +514,106 @@ describe('SpectrogramProvider: audio replaced or removed under a clip', () => {
       ['c1-ch0-chunk0', 2],
       ['c2-ch0-chunk0', 2],
     ]);
+  });
+
+  it('a clip drawn before its audio arrived is drawn when the audio arrives', async () => {
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    // c1 has no audio yet (a clip drawn from its peaks while its audio loads).
+    fake.timeline = {
+      tracks: [{ ...t1, clips: [{ ...t1.clips[0], audioBuffer: undefined }] }, t2],
+      isReady: true,
+    };
+    const view = render(ui());
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0));
+    });
+    await settle();
+    expect(lastRatios(['c1-ch0-chunk0'])).toEqual([['c1-ch0-chunk0', undefined]]);
+
+    fake.timeline = { tracks: withC1(newBuffer()), isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    expect(lastRatios(['c1-ch0-chunk0'])).toEqual([['c1-ch0-chunk0', 1]]);
+  });
+
+  /** Registers canvases from a child's effect: in the commit that gives the new tracks. */
+  const Registers: React.FC<{ regs: SpectrogramCanvasRegistration[]; drop?: string[] }> = ({
+    regs,
+    drop = [],
+  }) => {
+    useEffect(() => {
+      for (const id of drop) fake.integration!.unregisterSpectrogramCanvas(id);
+      for (const reg of regs) fake.integration!.registerSpectrogramCanvas(reg);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as a mounting view
+    return null;
+  };
+
+  const passes = () => new Set(fake.askedGenerations).size;
+
+  it('a clip added with its canvases draws in one pass', async () => {
+    const view = await drawBoth();
+    fake.askedGenerations = [];
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    const c3 = { ...t1.clips[0], id: 'c3', start: 5, audioBuffer: newBuffer() };
+    fake.timeline = { tracks: [{ ...t1, clips: [...t1.clips, c3] }, t2], isReady: true };
+    view.rerender(
+      <SpectrogramProvider>
+        <Registers regs={[registration('c3', 0)]} />
+      </SpectrogramProvider>
+    );
+    await act(async () => {});
+    await settle();
+
+    expect(lastRatios(['c3-ch0-chunk0'])).toEqual([['c3-ch0-chunk0', 1]]);
+    expect(passes()).toBe(1);
+  });
+
+  it('a split draws in one pass', async () => {
+    const view = await drawBoth();
+    fake.askedGenerations = [];
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    const left = { ...t1.clips[0], duration: 1.5 };
+    const right = { ...t1.clips[0], id: 'c1b', start: 1.5, offset: 1.5, duration: 1.5 };
+    fake.timeline = { tracks: [{ ...t1, clips: [left, right] }, t2], isReady: true };
+    view.rerender(
+      <SpectrogramProvider>
+        <Registers
+          drop={['c1-ch0-chunk0']}
+          regs={[{ ...registration('c1', 0), durationSamples: 72000 }, registration('c1b', 0)]}
+        />
+      </SpectrogramProvider>
+    );
+    await act(async () => {});
+    await settle();
+
+    expect(lastRatios(['c1-ch0-chunk0', 'c1b-ch0-chunk0'])).toEqual([
+      ['c1-ch0-chunk0', 1],
+      ['c1b-ch0-chunk0', 1],
+    ]);
+    expect(passes()).toBe(1);
+  });
+
+  it('new audio for a clip with no canvases starts no pass', async () => {
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    const c3 = { ...t1.clips[0], id: 'c3', start: 5, audioBuffer: newBuffer() };
+    // c1 is not drawn (no canvases, as off screen); c3 on the same track is.
+    fake.timeline = { tracks: [{ ...t1, clips: [t1.clips[0], c3] }, t2], isReady: true };
+    const view = render(ui());
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c3', 0));
+    });
+    await settle();
+    const asked = fake.asked.length;
+
+    const c1 = { ...t1.clips[0], audioBuffer: newBuffer() };
+    fake.timeline = { tracks: [{ ...t1, clips: [c1, c3] }, t2], isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    expect(fake.asked).toHaveLength(asked);
   });
 
   it('new track objects on the same audio start no pass', async () => {

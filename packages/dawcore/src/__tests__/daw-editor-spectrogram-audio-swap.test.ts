@@ -1,12 +1,15 @@
-// A clip's audio replaced under the same clip id (#1003): the page puts a new
-// AudioBuffer on a clip the editor has drawn, with `setTracks` on the editor's
-// arrangement (an undo of that change does the same). The editor draws the clip
-// from the new audio: the spectrogram controller gets it (and
+// New audio for the spectrogram, by `@dawcore/spectrogram`'s `clipAudioChanges`
+// (#1003), the rule the React provider follows too (`spectrogram`'s
+// `unfinishedPass.test.tsx`). A clip's audio replaced under the same clip id (a
+// page's `setTracks` with a new AudioBuffer, or an `updateTrack` that replaces
+// it, and its undo and redo) is handed to the spectrogram controller (whose
 // `SpectrogramOrchestrator.registerClip` draws a clip that has canvases again),
-// and the waveform's peaks are made from it. The React provider draws the
-// spectrogram again too (`spectrogram`'s `unfinishedPass.test.tsx`).
+// and the waveform's peaks are made from it. A recorded take is handed over
+// once, and a clip without audio never.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import type { ClipRegistration } from '@dawcore/spectrogram';
+import { createArrangement } from '@waveform-playlist/engine';
+import { addRecordedClip } from '../interactions/recording-clip';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import {
   appendTrackElement,
@@ -86,6 +89,86 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
     expect(pipeline.generatePeaks).toHaveBeenCalledTimes(1);
     expect(pipeline.generatePeaks.mock.calls[0][0]).toBe(replacement);
     expect(editor._clipBuffers.get(clip.id)).toBe(replacement);
+  });
+
+  it('an updateTrack that replaces the buffer, its undo and its redo each hand over the audio', async () => {
+    const { editor, track, clip, registered, pipeline } = await drawnSpectrogramClip();
+    const a = clip.audioBuffer as AudioBuffer;
+    const b = makeAudioBuffer(2, 48000);
+    const steps: Array<{ registered: Float32Array[]; peaksFrom: unknown[] }> = [];
+    const step = async (change: () => void) => {
+      change();
+      await settle(editor);
+      steps.push({
+        registered: registered.map((r) => r.channelData[0]),
+        peaksFrom: pipeline.generatePeaks.mock.calls.map((call) => call[0]),
+      });
+      registered.length = 0;
+      pipeline.generatePeaks.mockClear();
+    };
+
+    await step(() =>
+      editor._arrangement.updateTrack(track.id, (t: typeof track) => ({
+        ...t,
+        clips: [{ ...t.clips[0], audioBuffer: b }],
+      }))
+    );
+    await step(() => editor._arrangement.undo());
+    await step(() => editor._arrangement.redo());
+
+    expect(steps).toEqual([
+      { registered: [b.getChannelData(0)], peaksFrom: [b] },
+      { registered: [a.getChannelData(0)], peaksFrom: [a] },
+      { registered: [b.getChannelData(0)], peaksFrom: [b] },
+    ]);
+    expect(editor._clipBuffers.get(clip.id)).toBe(b);
+  });
+
+  it('a clip without audio beside a clip with audio is never handed over, nor drawn from it', async () => {
+    const { editor, track, clip, registered, pipeline } = await drawnSpectrogramClip();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bare = { id: 'bare-1', start: 5, offset: 0, duration: 1, sourceDuration: 1, gain: 1 };
+
+    editor._arrangement.setTracks([{ ...track, clips: [clip, bare] }]);
+    await settle(editor);
+    // A later change of the track (a rename) hands nothing over either.
+    editor._arrangement.updateTrack(track.id, (t: typeof track) => ({ ...t, name: 'renamed' }));
+    await settle(editor);
+
+    expect(registered).toEqual([]);
+    expect(pipeline.generatePeaks).not.toHaveBeenCalled();
+    expect(editor._clipBuffers.has('bare-1')).toBe(false);
+  });
+
+  it('a recorded take is handed over once', async () => {
+    const { editor, track, registered } = await drawnSpectrogramClip();
+    const take = makeAudioBuffer(1, 48000);
+
+    addRecordedClip(editor, track.id, take, 5, 1);
+    for (let i = 0; i < 50 && editor._arrangement.getTracks()[0].clips.length < 2; i++) {
+      await tick();
+    }
+    await settle(editor);
+    const takeClip = editor._arrangement
+      .getTracks()[0]
+      .clips.find((c: { audioBuffer?: AudioBuffer }) => c.audioBuffer === take);
+    // A later change of the track hands nothing over again.
+    editor._arrangement.updateTrack(track.id, (t: typeof track) => ({ ...t, name: 'renamed' }));
+    await settle(editor);
+
+    expect(takeClip, 'the take entered the arrangement').toBeDefined();
+    expect(registered.map((r) => r.clipId)).toEqual([takeClip.id]);
+    expect(registered[0].channelData[0]).toBe(take.getChannelData(0));
+  });
+
+  it('an arrangement swap that keeps the clip ids hands each clip over once', async () => {
+    const { editor, clip, registered } = await drawnSpectrogramClip();
+
+    editor.arrangement = createArrangement({ tracks: editor._arrangement.getTracks() });
+    await settle(editor);
+    await tick(5);
+
+    expect(registered.map((r) => r.clipId)).toEqual([clip.id]);
   });
 
   it('new track objects on the same audio hand nothing again', async () => {

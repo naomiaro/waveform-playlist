@@ -1,5 +1,5 @@
 import { clipSourceSamples } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
+import type { ClipTrack, PeakData } from '@waveform-playlist/core';
 import type { PeakPipeline } from '../workers/peakPipeline';
 
 /** Host interface for clip peak synchronization. */
@@ -105,10 +105,10 @@ export function syncPeaksForChangedClips(
 
       const cached = host._clipOffsets.get(clip.id);
       const hasPeaks = host._peaksData.has(clip.id) && cached !== undefined;
-      const audioBuffer =
-        clip.audioBuffer ??
-        host._clipBuffers.get(clip.id) ??
-        findAudioBufferForClip(host, clip, track);
+      // The clip's own audio only: a clip without audio draws no waveform
+      // from another clip's buffer (as in the React editor). A split's halves
+      // both carry the buffer.
+      const audioBuffer = clip.audioBuffer ?? host._clipBuffers.get(clip.id);
       // The part of the buffer the clip plays, in the buffer's own samples:
       // peaks need regeneration for a new clip or a changed part.
       const inSource = audioBuffer ? clipSourceSamples(clip, audioBuffer.sampleRate) : null;
@@ -243,18 +243,4 @@ function cleanupOrphanedClipData(host: ClipPeakSyncHost, currentClipIds: Set<str
   if (peaksChanged) {
     host._peaksData = new Map(host._peaksData);
   }
-}
-
-/** Find an AudioBuffer for a clip by checking siblings on the same track. */
-function findAudioBufferForClip(
-  host: ClipPeakSyncHost,
-  clip: AudioClip,
-  track: ClipTrack
-): AudioBuffer | null {
-  for (const sibling of track.clips) {
-    if (sibling.id === clip.id) continue;
-    const buf = host._clipBuffers.get(sibling.id);
-    if (buf) return buf;
-  }
-  return null;
 }

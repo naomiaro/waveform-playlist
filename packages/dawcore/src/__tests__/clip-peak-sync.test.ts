@@ -153,13 +153,13 @@ describe('syncPeaksForChangedClips', () => {
     });
   });
 
-  describe('sibling AudioBuffer lookup', () => {
-    it('finds AudioBuffer from sibling clip on same track', () => {
+  describe('a clip without audio beside a clip with audio', () => {
+    it("draws no waveform from the other clip's buffer", () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const buf = makeAudioBuffer();
-      // Sibling has the buffer in _clipBuffers, new clip does not
       const siblingClip = makeClip('sibling', 0, 48000);
-      const newClip = makeClip('new-clip', 48000, 48000); // no audioBuffer
-      const track = makeTrack('t1', [siblingClip, newClip]);
+      const bareClip = makeClip('bare', 48000, 48000); // no audioBuffer
+      const track = makeTrack('t1', [siblingClip, bareClip]);
       const host = createMockHost({
         _clipBuffers: new Map([['sibling', buf]]),
         _peaksData: new Map([['sibling', makePeakData()]]),
@@ -168,7 +168,9 @@ describe('syncPeaksForChangedClips', () => {
 
       syncPeaksForChangedClips(host, [track]);
 
-      expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 1024, false, 48000, 48000);
+      expect(host._peakPipeline.generatePeaks).not.toHaveBeenCalled();
+      expect(host._clipBuffers.has('bare')).toBe(false);
+      warnSpy.mockRestore();
     });
   });
 

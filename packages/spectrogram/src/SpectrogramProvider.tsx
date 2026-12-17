@@ -14,7 +14,8 @@ import {
   getColorMap,
   getFrequencyScale,
   createSpectrogramWorkerPool,
-  SpectrogramAbortError,
+  clipErrorAction,
+  clipAudioChanges,
   type SpectrogramWorkerApi,
 } from '@dawcore/spectrogram';
 import {
@@ -39,7 +40,6 @@ import {
   createAudioKeyOf,
   spectrogramAudio,
   clipAudioKeys,
-  clipsWithNewAudio,
   channelData,
 } from './audioRegistration';
 import { useStableByContent } from './useStableByContent';
@@ -108,7 +108,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const prevDevicePixelRatioRef = useRef(devicePixelRatio);
   // The audio key of each clip at the last run: a clip whose buffer is
   // replaced under the same id is drawn again.
-  const prevClipAudioRef = useRef<ReadonlyMap<string, string>>(new Map());
+  const prevClipAudioRef = useRef<ReadonlyMap<string, string | null>>(new Map());
   // The clips the latest pass set out to draw and has not finished, with the
   // views each is unfinished in. A newer pass replaces it (a new look, a
   // canvas registered, a new ratio) and draws these too, or what the replaced
@@ -196,10 +196,14 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     const ratioChanged = devicePixelRatio !== prevDevicePixelRatioRef.current;
     prevDevicePixelRatioRef.current = devicePixelRatio;
     // Clips with canvases whose audio is new (a buffer replaced under the same
-    // clip id): drawn again, as the orchestrator's registerClip does (#1003).
+    // clip id, or audio that arrived after the canvases): drawn again, as the
+    // orchestrator's registerClip does (#1003). A clip not seen before is
+    // drawn by its canvases' registration, not here.
     const clipAudio = clipAudioKeys(tracks, audioKeyOf);
-    const audioChanged = clipsWithNewAudio(prevClipAudioRef.current, clipAudio, (clipId) =>
-      spectrogramCanvasRegistryRef.current.hasClip(clipId)
+    const audioChanged = new Set(
+      clipAudioChanges(prevClipAudioRef.current, clipAudio).replaced.filter((clipId) =>
+        spectrogramCanvasRegistryRef.current.hasClip(clipId)
+      )
     );
     prevClipAudioRef.current = clipAudio;
 
@@ -610,19 +614,23 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             if (await renderBackgroundBatches(channelRanges, item)) return;
           }
         } catch (err) {
-          // An abort of a pass that is no longer current: the loop's check
-          // above ends this pass. One at the current generation means this
-          // clip's audio was replaced or removed while it ran (#928): the
-          // rest of the pass still draws, as the orchestrator's does (#1003).
-          // A replaced buffer starts a pass of its own, which draws the clip.
-          if (!(err instanceof SpectrogramAbortError)) {
+          // The rule both editors follow (@dawcore/spectrogram): a pass no
+          // longer current ends; an abort in the current one means this
+          // clip's audio was replaced or removed while it ran (#928), and the
+          // rest of the pass still draws (#1003).
+          const action = clipErrorAction(
+            err,
+            spectrogramGenerationRef.current === generation && !abortToken.aborted
+          );
+          if (action === 'end-pass') return;
+          if (action === 'report') {
             console.warn(
               `[waveform-playlist] Spectrogram worker error for clip ${item.clipId}: ${err instanceof Error ? err.message : String(err)}`
             );
           }
         }
-        // Done (or failed with a warning) in this view: a newer pass need
-        // not draw it there again.
+        // Done (skipped, or failed with a warning) in this view: a newer
+        // pass need not draw it there again.
         if (spectrogramGenerationRef.current === generation) {
           const next = new Map(unfinishedRef.current);
           const views = new Set(next.get(item.clipId));

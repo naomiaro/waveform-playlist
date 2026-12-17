@@ -114,6 +114,7 @@ import { RecordingController } from '../controllers/recording-controller';
 import type { RecordingOptions } from '../controllers/recording-controller';
 import { AnnotationController } from '../controllers/annotation-controller';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
+import { clipAudioChanges } from '@dawcore/spectrogram';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import { PointerHandler } from '../interactions/pointer-handler';
 import { ClipPointerHandler } from '../interactions/clip-pointer-handler';
@@ -1518,6 +1519,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _warnedMissingSecondsToTicks = false;
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
   _clipBuffers = new Map<string, AudioBuffer>();
+  /**
+   * Each drawn clip's audio at the last draw (`null` for a clip without
+   * audio), by clip id: what `_adoptLoadedClips` compares with
+   * `clipAudioChanges` to hand new audio to the spectrogram.
+   */
+  private _clipAudio: ReadonlyMap<string, AudioBuffer | null> = new Map();
   _clipOffsets = new Map<string, { offsetSamples: number; durationSamples: number }>();
   _peakPipeline = new PeakPipeline();
   /** Coarsest scale from pre-computed peaks — zoom cannot go finer than this. 0 = no limit. */
@@ -4771,8 +4778,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * peak sync then makes their peaks.
    */
   private _adoptLoadedClips(tracks: readonly ClipTrack[]): void {
+    const audio = new Map<string, AudioBuffer | null>();
     for (const track of tracks) {
       for (const clip of track.clips) {
+        audio.set(clip.id, clip.audioBuffer ?? null);
         const waveformData = this._previewWaveforms.get(clip.id);
         if (waveformData && clip.audioBuffer) {
           if (waveformData.sample_rate === clip.audioBuffer.sampleRate) {
@@ -4780,11 +4789,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           }
           this._previewWaveforms.delete(clip.id);
         }
-        // New audio: a clip not drawn yet, or a buffer replaced under the
-        // same clip id (a page's setTracks, an undo of it; #1003).
-        const held = this._clipBuffers.get(clip.id);
-        if (!held || (clip.audioBuffer && clip.audioBuffer !== held))
-          this._maybeRegisterSpectrogramClipAudio(track.id, clip);
+      }
+    }
+    // New audio, by the rule both editors' spectrograms follow
+    // (@dawcore/spectrogram): a clip that enters with audio (a load, a take,
+    // a split's new half, an undo that brings a clip back), or a buffer
+    // replaced under the same clip id (#1003: a page's setTracks, or an
+    // updateTrack that replaces it, and its undo and redo).
+    const { added, replaced } = clipAudioChanges(this._clipAudio, audio);
+    this._clipAudio = audio;
+    const changed = new Set([...added, ...replaced]);
+    if (changed.size === 0) return;
+    for (const track of tracks) {
+      for (const clip of track.clips) {
+        if (changed.has(clip.id)) this._maybeRegisterSpectrogramClipAudio(track.id, clip);
       }
     }
   }

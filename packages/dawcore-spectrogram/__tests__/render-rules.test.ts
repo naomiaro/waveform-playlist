@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import { clipErrorAction, clipAudioChanges, SpectrogramAbortError } from '../src';
+
+// The two rules both editors' spectrograms follow (#1003): the orchestrator
+// (`<daw-editor>`) and the React `SpectrogramProvider` call these.
+describe('clipErrorAction', () => {
+  it('a pass that is no longer current ends, whatever the error', () => {
+    expect(clipErrorAction(new SpectrogramAbortError(), false)).toBe('end-pass');
+    expect(clipErrorAction(new Error('worker error'), false)).toBe('end-pass');
+  });
+
+  it('an abort in the current pass skips the clip only', () => {
+    expect(clipErrorAction(new SpectrogramAbortError(), true)).toBe('next-clip');
+  });
+
+  it('any other error in the current pass is reported', () => {
+    expect(clipErrorAction(new Error('worker error'), true)).toBe('report');
+    expect(clipErrorAction('a string', true)).toBe('report');
+  });
+});
+
+describe('clipAudioChanges', () => {
+  const a = { name: 'a' };
+  const b = { name: 'b' };
+
+  it('a clip not seen before with audio is added', () => {
+    expect(clipAudioChanges(new Map(), new Map([['c1', a]]))).toEqual({
+      added: ['c1'],
+      replaced: [],
+    });
+  });
+
+  it('a clip whose audio is another buffer is replaced', () => {
+    expect(clipAudioChanges(new Map([['c1', a]]), new Map([['c1', b]]))).toEqual({
+      added: [],
+      replaced: ['c1'],
+    });
+  });
+
+  it('a clip whose audio arrives after it was seen without audio is replaced', () => {
+    expect(clipAudioChanges(new Map([['c1', null]]), new Map([['c1', a]]))).toEqual({
+      added: [],
+      replaced: ['c1'],
+    });
+  });
+
+  it('the same audio, a clip without audio, and a removed clip are no change', () => {
+    const previous = new Map<string, typeof a | null>([
+      ['same', a],
+      ['bare', null],
+      ['gone', b],
+      ['dropped', a],
+    ]);
+    const current = new Map<string, typeof a | null>([
+      ['same', a],
+      ['bare', null],
+      ['dropped', null],
+      ['new-bare', null],
+    ]);
+    expect(clipAudioChanges(previous, current)).toEqual({ added: [], replaced: [] });
+  });
+});

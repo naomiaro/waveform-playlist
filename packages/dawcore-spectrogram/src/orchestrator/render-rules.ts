@@ -1,0 +1,62 @@
+import { SpectrogramAbortError } from '../worker';
+
+/**
+ * What a render pass does when the computation or the draw of one clip (or
+ * one group of a clip's chunks) fails:
+ *
+ * - `'end-pass'`: the pass is no longer current (a newer pass replaced it, or
+ *   its owner was disposed). It stops, and its errors are dropped: the newer
+ *   pass draws.
+ * - `'next-clip'`: the worker dropped the computation because the clip's
+ *   audio was replaced or removed while it ran (`SpectrogramAbortError` at an
+ *   unchanged generation). Only this clip is skipped; the rest of the pass
+ *   draws. A clip whose audio was replaced is drawn by the pass its new audio
+ *   starts (`clipAudioChanges`).
+ * - `'report'`: any other error of a current pass.
+ *
+ * One rule for both editors: `SpectrogramOrchestrator` (`<daw-editor>`) and
+ * the React `SpectrogramProvider`.
+ */
+export type ClipErrorAction = 'end-pass' | 'next-clip' | 'report';
+
+export function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErrorAction {
+  if (!passIsCurrent) return 'end-pass';
+  return error instanceof SpectrogramAbortError ? 'next-clip' : 'report';
+}
+
+/** The clips whose audio is new since the last look, by clip id (`clipAudioChanges`). */
+export interface ClipAudioChanges {
+  /** Clips not seen before that have audio: their audio is registered for the first time. */
+  readonly added: readonly string[];
+  /**
+   * Clips seen before whose audio is now different: a buffer replaced under
+   * the same clip id, or audio that arrived for a clip that had none. Each is
+   * registered again and drawn again where it has canvases.
+   */
+  readonly replaced: readonly string[];
+}
+
+/**
+ * Compares each clip's audio with what it was at the last look. Both maps hold
+ * every clip, by id, with its audio, or `null` for a clip without audio (so a
+ * clip whose audio arrives later counts as replaced, not added). Audio is
+ * compared by identity: an `AudioBuffer`, or a key that names one.
+ *
+ * One rule for both editors: `<daw-editor>` registers `added` and `replaced`
+ * with its `SpectrogramOrchestrator` (whose `registerClip` draws a clip with
+ * canvases again); the React `SpectrogramProvider` registers audio by buffer
+ * and starts a pass for the tracks of `replaced` clips that have canvases.
+ */
+export function clipAudioChanges<A>(
+  previous: ReadonlyMap<string, A | null>,
+  current: ReadonlyMap<string, A | null>
+): ClipAudioChanges {
+  const added: string[] = [];
+  const replaced: string[] = [];
+  for (const [clipId, audio] of current) {
+    if (audio === null) continue;
+    if (!previous.has(clipId)) added.push(clipId);
+    else if (previous.get(clipId) !== audio) replaced.push(clipId);
+  }
+  return { added, replaced };
+}

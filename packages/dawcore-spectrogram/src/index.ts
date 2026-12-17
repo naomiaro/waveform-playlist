@@ -31,6 +31,8 @@ export {
   classifyViewport,
   groupContiguousChunks,
   groupRenderableChunks,
+  clipErrorAction,
+  clipAudioChanges,
 } from './orchestrator';
 export type {
   SpectrogramOrchestratorOptions,
@@ -43,4 +45,6 @@ export type {
   ClassifiedTiers,
   ChunkLike,
   RenderableChunkLike,
+  ClipErrorAction,
+  ClipAudioChanges,
 } from './orchestrator';
