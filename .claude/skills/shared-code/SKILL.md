@@ -251,18 +251,14 @@ wrong, not that the twin is missing.
   surface, so a copy written back inline fails there.
 - **What is drawn and what is heard read one formula, not two that agree.**
   A default shared as a constant still drifts when the view draws its own
-  curve: the fade overlay drew `log10(1 + 9p)` and `x²` while the players
-  scheduled `ln(1 + 10x) / ln(11)` and a ramp from 0.001. Core's
-  `fadeGainAt` is the gain the players schedule, at the clip's gain, and
-  the drawing, every exported curve generator and the scheduler's own rules
-  (one predicate for "an exponential fade plays as a line") read it.
+  curve. Core's `fadeGainAt` is the gain the players schedule: the fade
+  drawing reads it, and it reads the same unit curves and ramp rule the
+  scheduler uses, so no shape exists twice.
 - **A drift test fails when either side holds a literal.** Tests that mean
-  "the default" assert the constant (`DEFAULT_FADE_TYPE`), never its value:
-  with the value written out, changing the constant fails them whether or
-  not a side follows, which hides the side that does not. Check it two-sided:
-  set the constant to another value, rebuild, then put the old literal on
-  one side at a time; each side must fail its own test, and only the test
-  that pins the ruling may fail with the constant changed alone.
+  "the default" assert the constant, never its value: a written-out value
+  fails whether or not a side follows, which hides the side that does not.
+  Check it two-sided: set the constant to another value, rebuild, then put
+  the old literal on one side at a time; each side must fail its own test.
 
 ## What stays separate
 
