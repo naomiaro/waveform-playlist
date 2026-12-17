@@ -2,6 +2,7 @@ import React, { FunctionComponent, useMemo } from 'react';
 import styled, { useTheme } from 'styled-components';
 import {
   DEFAULT_FADE_TYPE,
+  fadeGainAt,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
@@ -85,45 +86,30 @@ function round2(value: number): number {
 }
 
 /**
- * The points of a fade in curve, `x,y` from left to right.
- * Always the fadeIn shape - fadeOut is achieved by CSS transform scaleX(-1)
- *
- * The curve shows: more overlay at start (audio quiet), less overlay at end (audio full)
+ * The points of the fade's curve, `x,y` from left to right, before the
+ * fade-out's mirror (CSS `scaleX(-1)`): the fade-in's gain at each x, and
+ * for a fade-out the gain at the mirrored x, so after the mirror both show
+ * the curve the players schedule (core's `fadeGainAt`; drawn is heard).
+ * More overlay where the audio is quiet.
  */
-function generateFadePoints(width: number, height: number, curveType: FadeType): string[] {
+function generateFadePoints(
+  width: number,
+  height: number,
+  curveType: FadeType,
+  side: 'fadeIn' | 'fadeOut'
+): string[] {
   const points: string[] = [];
   const numPoints = Math.max(20, Math.min(width, 100)); // More points for smoother curves
 
   for (let i = 0; i <= numPoints; i++) {
     const x = (i / numPoints) * width;
     const progress = i / numPoints; // 0 to 1
-
-    // Apply curve transformation based on type
-    let curvedProgress: number;
-    switch (curveType) {
-      case 'linear':
-        curvedProgress = progress;
-        break;
-      case 'exponential':
-        curvedProgress = progress * progress;
-        break;
-      case 'sCurve':
-        // S-curve using sine
-        curvedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
-        break;
-      case 'logarithmic':
-        // Logarithmic curve (more natural for audio)
-        curvedProgress = Math.log10(1 + progress * 9) / Math.log10(10);
-        break;
-      default:
-        // Not a curve type (an untyped caller): the default curve.
-        return generateFadePoints(width, height, DEFAULT_FADE_TYPE);
-    }
-
-    // fadeIn: starts covered (y near 0), ends uncovered (y near height)
-    // Y=0 is top of SVG, Y=height is bottom
-    // We draw the curve edge, then fill above it
-    const y = (1 - curvedProgress) * height;
+    const gain =
+      side === 'fadeIn'
+        ? fadeGainAt(curveType, progress, true)
+        : fadeGainAt(curveType, 1 - progress, false);
+    // Y=0 is the top of the SVG: the curve's edge, with the overlay above it.
+    const y = (1 - gain) * height;
     points.push(`${round2(x)},${round2(y)}`);
   }
 
@@ -134,9 +120,10 @@ function generateFadePoints(width: number, height: number, curveType: FadeType):
 function generateFadePaths(
   width: number,
   height: number,
-  curveType: FadeType
+  curveType: FadeType,
+  side: 'fadeIn' | 'fadeOut'
 ): { area: string; curve: string } {
-  const curve = generateFadePoints(width, height, curveType).join(' L ');
+  const curve = generateFadePoints(width, height, curveType, side).join(' L ');
   // Area: start at bottom-left, draw curve, go to top-right, top-left, close
   return { area: `M 0,${height} L ${curve} L ${width},0 L 0,0 Z`, curve: `M ${curve}` };
 }
@@ -161,8 +148,8 @@ export const FadeOverlay: FunctionComponent<FadeOverlayProps> = ({
   // The path depends only on width and curve; left and colour change far more often
   // (a clip being dragged re-renders its overlays on every pointermove).
   const paths = useMemo(
-    () => (width < 1 ? null : generateFadePaths(width, FADE_PATH_HEIGHT, curveType)),
-    [width, curveType]
+    () => (width < 1 ? null : generateFadePaths(width, FADE_PATH_HEIGHT, curveType, type)),
+    [width, curveType, type]
   );
 
   // Don't render if width is too small

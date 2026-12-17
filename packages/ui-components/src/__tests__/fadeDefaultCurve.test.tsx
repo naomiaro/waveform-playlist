@@ -4,7 +4,7 @@ import React from 'react';
 import { render, cleanup } from '@testing-library/react';
 import { describe, it, expect, afterEach } from 'vitest';
 import { ThemeProvider } from 'styled-components';
-import { DEFAULT_FADE_TYPE } from '@waveform-playlist/core';
+import { DEFAULT_FADE_TYPE, FADE_TYPES, fadeGainAt } from '@waveform-playlist/core';
 import type { FadeType } from '@waveform-playlist/core';
 import { FadeOverlay } from '../components/FadeOverlay';
 import { defaultTheme } from '../wfpl-theme';
@@ -37,4 +37,36 @@ describe('a fade drawn with no curve type', () => {
       expect(pathOf(type)).not.toBe(pathOf(DEFAULT_FADE_TYPE));
     }
   });
+});
+
+describe('the drawn curve is the played curve (core fadeGainAt), every type, both sides', () => {
+  function curvePoints(curveType: FadeType, side: 'fadeIn' | 'fadeOut', width: number) {
+    const { container, unmount } = render(
+      <ThemeProvider theme={defaultTheme}>
+        <FadeOverlay left={0} width={width} type={side} curveType={curveType} />
+      </ThemeProvider>
+    );
+    const d = (container.querySelector('[data-fade-curve]') as SVGPathElement).getAttribute('d');
+    unmount();
+    return (d as string)
+      .replace(/^M /, '')
+      .split(' L ')
+      .map((p) => p.split(',').map(Number) as [number, number]);
+  }
+
+  it.each(FADE_TYPES.flatMap((type) => [[type, 'fadeIn'] as const, [type, 'fadeOut'] as const]))(
+    '%s %s',
+    (type, side) => {
+      const width = 80;
+      const points = curvePoints(type, side, width);
+      expect(points.length).toBe(81);
+      for (const [x, y] of points) {
+        // A fade-out is drawn mirrored: the point at x shows the fade at width - x.
+        const fraction = side === 'fadeIn' ? x / width : 1 - x / width;
+        const gain = fadeGainAt(type, fraction, side === 'fadeIn');
+        // The path is rounded to two decimals of a 100-unit height.
+        expect(Math.abs(y - (1 - gain) * 100)).toBeLessThanOrEqual(0.005 + 1e-9);
+      }
+    }
+  );
 });
