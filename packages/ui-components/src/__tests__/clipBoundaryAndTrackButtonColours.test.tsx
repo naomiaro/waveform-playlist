@@ -124,7 +124,7 @@ describe('ClipBoundary colours', () => {
   });
 
   it("in forced colours its line is core's clipBoundary system colour, at both widths", () => {
-    const query = FORCED_COLORS_QUERY.replace(/[()]/g, '\\$&');
+    const query = FORCED_COLORS_QUERY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // The rules of `element`'s classes inside the forced-colours blocks.
     const forcedRulesOf = (element: Element) => {
       const blocks = Array.from(
