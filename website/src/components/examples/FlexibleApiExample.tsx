@@ -559,6 +559,8 @@ export function FlexibleApiExample() {
     waveProgressColor: '#e74c3c',
     selectedWaveOutlineColor: '#3a5a8f', // Brighter blue for selected waveforms
     selectedWaveFillColor: '#5dade2',
+    // Trim handle line: white stands out on the dark blue around the bars
+    clipBoundaryColor: '#ffffff',
 
     // Playback UI - Red accents for contrast
     playheadColor: '#8b0000', // Dark red playhead
