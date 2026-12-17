@@ -226,7 +226,7 @@ function createParamRow(
   slider.value = String(initial);
   slider.style.width = '100%';
   slider.style.margin = '0';
-  slider.style.accentColor = 'var(--daw-wave-color, #c49a6c)';
+  slider.style.accentColor = 'var(--daw-wave-color, #ffc47a)';
 
   readout.textContent = formatValue(initial, param.unit);
 

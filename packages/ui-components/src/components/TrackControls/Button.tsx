@@ -5,6 +5,7 @@ import {
   TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
 } from '@waveform-playlist/core';
+import { defaultTheme } from '../../wfpl-theme';
 
 /**
  * A colour at `share` per cent: how an unavailable button dims its text, fill
@@ -33,8 +34,9 @@ const dimmedChildren = (colour: string, share: number) => `
 /**
  * TrackControls Button - Small button for track controls (Mute, Solo, etc.)
  *
- * Supports variants: outline (default), danger, info
- * Uses theme values for consistent styling.
+ * Supports variants: outline (default), danger (a pressed Mute: the theme's
+ * `muteButtonColor`), info (a pressed Solo: `soloButtonColor`), both with
+ * `pressedButtonTextColor`. Uses theme values for consistent styling.
  */
 export const Button = styled.button.attrs({
   type: 'button',
@@ -61,44 +63,27 @@ export const Button = styled.button.attrs({
   }
 
   ${(props) => {
-    if (props.$variant === 'danger') {
+    if (props.$variant === 'danger' || props.$variant === 'info') {
+      // Pressed Mute (danger) and Solo (info): a solid fill of the theme's
+      // colour with the pressed text, kept under the pointer, as
+      // <daw-editor>'s pressed toggles (#818).
+      const fill =
+        props.$variant === 'danger'
+          ? props.theme.muteButtonColor || defaultTheme.muteButtonColor!
+          : props.theme.soloButtonColor || defaultTheme.soloButtonColor!;
+      const text = props.theme.pressedButtonTextColor || defaultTheme.pressedButtonTextColor!;
       return `
-        color: #fff;
-        background-color: #dc3545;
-        border: 1px solid #dc3545;
+        color: ${text};
+        background-color: ${fill};
+        border: 1px solid ${fill};
 
         &:disabled,
         &[aria-disabled='true'] {
-          color: ${dimmed('#fff')};
-          background-color: ${dimmed('#dc3545')};
-          border-color: ${dimmed('#dc3545')};
+          color: ${dimmed(text)};
+          background-color: ${dimmed(fill)};
+          border-color: ${dimmed(fill)};
         }
-        ${dimmedChildren('#fff', DIM_SHARE)}
-
-        &:hover:not([aria-disabled='true']) {
-          background-color: #c82333;
-          border-color: #bd2130;
-        }
-      `;
-    } else if (props.$variant === 'info') {
-      return `
-        color: #fff;
-        /* White text 4.5:1 on the fill, the fill 3:1 on both themes' surface */
-        background-color: #128293;
-        border: 1px solid #128293;
-
-        &:disabled,
-        &[aria-disabled='true'] {
-          color: ${dimmed('#fff')};
-          background-color: ${dimmed('#128293')};
-          border-color: ${dimmed('#128293')};
-        }
-        ${dimmedChildren('#fff', DIM_SHARE)}
-
-        &:hover:not([aria-disabled='true']) {
-          background-color: #0f6f7f;
-          border-color: #0f6f7f;
-        }
+        ${dimmedChildren(text, DIM_SHARE)}
       `;
     } else {
       // outline variant (default) - uses theme colors

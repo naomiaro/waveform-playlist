@@ -260,7 +260,13 @@ describe('<daw-editor> frozen-panes layout', () => {
 
     const rv = sr.querySelector('.ruler-viewport') as HTMLElement;
     rv.dispatchEvent(
-      new PointerEvent('pointerdown', { clientX: 100, clientY: 15, bubbles: true, composed: true })
+      new PointerEvent('pointerdown', {
+        clientX: 100,
+        clientY: 15,
+        isPrimary: true,
+        bubbles: true,
+        composed: true,
+      })
     );
     // A non-drag pointerdown emits seek on pointerup
     timeline.dispatchEvent(

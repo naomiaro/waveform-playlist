@@ -45,10 +45,12 @@ beforeAll(async () => {
 
 let el: DawPianoRollElement | null = null;
 
-async function mountRoll(selected = false) {
+async function mountRoll(selected = false, themed = true) {
   el = document.createElement('daw-piano-roll') as DawPianoRollElement;
-  el.style.setProperty('--daw-piano-roll-note-color', '#2a7070');
-  el.style.setProperty('--daw-piano-roll-selected-note-color', '#3d9e9e');
+  if (themed) {
+    el.style.setProperty('--daw-piano-roll-note-color', '#2a7070');
+    el.style.setProperty('--daw-piano-roll-selected-note-color', '#3d9e9e');
+  }
   Object.assign(el, { length: 100, samplesPerPixel: 480, sampleRate: 48000, selected });
   el.midiNotes = NOTES;
   document.body.appendChild(el);
@@ -115,4 +117,19 @@ describe('DawPianoRollElement in forced colours', () => {
     flushRaf();
     expect(fills.slice(4).map((f) => f.fillStyle)).toEqual(['#2a7070', '#2a7070']);
   });
+});
+
+describe('DawPianoRollElement default note colours', () => {
+  for (const selected of [false, true]) {
+    it(`draws a page without the properties in the default${selected ? ' selected' : ''} note colour`, async () => {
+      forcedColors(false);
+      const { CANVAS_THEME_DEFAULTS } = await import('../styles/theme');
+      const fills = recordingCtx();
+      await mountRoll(selected, false);
+      const expected = selected
+        ? CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color']
+        : CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'];
+      expect(fills.map((f) => f.fillStyle)).toEqual([expected, expected]);
+    });
+  }
 });

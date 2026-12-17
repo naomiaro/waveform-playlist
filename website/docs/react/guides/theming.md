@@ -50,7 +50,7 @@ const lightTheme = {
   waveFillColor: '#1a7f8e',
   waveProgressColor: 'rgba(0, 0, 0, 0.10)',
   selectedWaveOutlineColor: '#ffffff',
-  selectedWaveFillColor: '#00b4d8',
+  selectedWaveFillColor: '#00a1c1',
   selectedTrackControlsBackground: '#d9e9ff',
   selectedTrackBackground: '#e8f0fe',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.14)',
@@ -69,6 +69,7 @@ const lightTheme = {
   clipHeaderFontFamily: 'inherit',
   selectedClipHeaderBackgroundColor: '#b3d9ff',
   fadeOverlayColor: 'rgba(0, 0, 0, 0.4)',
+  clipBoundaryColor: '#000000',
   backgroundColor: '#ffffff',
   surfaceColor: '#f5f5f5',
   borderColor: '#ddd',
@@ -83,7 +84,11 @@ const lightTheme = {
   buttonText: '#ffffff',
   buttonBorder: '#005bb5',
   buttonHoverBackground: '#005bb5',
-  sliderTrackColor: '#ddd',
+  muteButtonColor: '#dc3545',
+  soloButtonColor: '#128293',
+  pressedButtonTextColor: '#ffffff',
+  removeButtonHoverColor: '#dc3545',
+  sliderTrackColor: '#767676',
   sliderThumbColor: '#946800',
   annotationBoxBackground: 'rgba(255, 255, 255, 0.85)',
   annotationBoxActiveBackground: 'rgba(255, 255, 255, 0.95)',
@@ -95,9 +100,9 @@ const lightTheme = {
   annotationResizeHandleActiveColor: 'rgba(0, 0, 0, 0.8)',
   annotationTextItemHoverBackground: 'rgba(0, 0, 0, 0.03)',
   annotationTextItemActiveColor: '#ff9800',
-  pianoRollNoteColor: '#2a7070',
-  pianoRollSelectedNoteColor: '#3d9e9e',
-  pianoRollBackgroundColor: '#1a1a2e',
+  pianoRollNoteColor: '#379494',
+  pianoRollSelectedNoteColor: '#276565',
+  pianoRollBackgroundColor: '#f4f4f8',
   spectrogramBackgroundColor: '#000',
   borderRadius: '4px',
   fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif',
@@ -114,13 +119,13 @@ import { darkTheme } from '@waveform-playlist/ui-components';
 // darkTheme values
 const dark = {
   waveformDrawMode: 'inverted',
-  waveOutlineColor: '#c49a6c',
-  waveFillColor: '#1a1612',
-  waveProgressColor: 'rgba(100, 70, 40, 0.6)',
-  selectedWaveFillColor: '#241c14',
-  selectedWaveOutlineColor: '#e8c090',
+  waveOutlineColor: '#ffb15e',
+  waveFillColor: '#000000',
+  waveProgressColor: 'rgba(100, 70, 40, 0.4)',
+  selectedWaveFillColor: '#000000',
+  selectedWaveOutlineColor: '#ffdca8',
   selectedTrackControlsBackground: '#2a2218',
-  selectedTrackBackground: '#e8c090',
+  selectedTrackBackground: '#ffdca8',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
@@ -131,12 +136,13 @@ const dark = {
   selectionColor: 'rgba(60, 140, 58, 0.6)',
   loopRegionColor: 'rgba(96, 165, 250, 0.35)',
   loopMarkerColor: '#60a5fa',
-  clipHeaderBackgroundColor: 'rgba(20, 16, 12, 0.85)',
+  clipHeaderBackgroundColor: '#14100c',
   clipHeaderBorderColor: 'rgba(200, 160, 120, 0.25)',
   clipHeaderTextColor: '#d8c0a8',
   clipHeaderFontFamily: 'inherit',
-  selectedClipHeaderBackgroundColor: '#3a2c20',
+  selectedClipHeaderBackgroundColor: '#24180e',
   fadeOverlayColor: 'rgba(200, 100, 80, 0.5)',
+  clipBoundaryColor: '#b44709',
   backgroundColor: '#1e1e1e',
   surfaceColor: '#2d2d2d',
   borderColor: '#444',
@@ -151,7 +157,11 @@ const dark = {
   buttonText: '#0a0a0f',
   buttonBorder: '#52b84e',
   buttonHoverBackground: '#78d074',
-  sliderTrackColor: '#555',
+  muteButtonColor: '#d08070',
+  soloButtonColor: '#63c75f',
+  pressedButtonTextColor: '#0a0a0f',
+  removeButtonHoverColor: '#d08070',
+  sliderTrackColor: '#808080',
   sliderThumbColor: '#f0c040',
   annotationBoxBackground: 'rgba(40, 32, 24, 0.9)',
   annotationBoxActiveBackground: 'rgba(50, 40, 30, 0.95)',
@@ -163,8 +173,8 @@ const dark = {
   annotationResizeHandleActiveColor: 'rgba(220, 180, 140, 0.8)',
   annotationTextItemHoverBackground: 'rgba(200, 160, 120, 0.08)',
   annotationTextItemActiveColor: '#ff9800',
-  pianoRollNoteColor: '#c49a6c',
-  pianoRollSelectedNoteColor: '#e8c090',
+  pianoRollNoteColor: '#ffb15e',
+  pianoRollSelectedNoteColor: '#ffdca8',
   pianoRollBackgroundColor: '#0d0d14',
   spectrogramBackgroundColor: '#000',
   borderRadius: '4px',
@@ -190,6 +200,18 @@ const createAdapter = useToneAdapter();
 ```
 
 A key given as `undefined` or `null` is not given: it keeps the default theme's value.
+
+## Track Buttons and Trim Handles
+
+A pressed Mute is a solid fill of `muteButtonColor` and a pressed Solo one of `soloButtonColor`, with the word in `pressedButtonTextColor`; under the pointer they keep that fill, as `<daw-editor>`'s do. Each fill should be at least 3:1 against `surfaceColor` and `selectedTrackControlsBackground` (the track controls' backgrounds), and the word at least 4.5:1 on each fill. The remove-track button's glyph is `textColorMuted` at rest and `removeButtonHoverColor` under the pointer.
+
+A clip's trim handles draw nothing at rest. Under the pointer a handle draws a solid line of `clipBoundaryColor` on the clip's edge, 2 px wide, and while dragged the same line 4 px wide (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`); nothing is drawn beside it. The handle is drawn over the clip header. The line has to stand out against the clip on its inner side: pick a colour at least 3:1 against everything a clip draws there, which is the colours around and of the bars (`waveOutlineColor`, `waveFillColor` and the selected ones), the bars' played part (`waveProgressColor` over the bars), the clip header, and in a MIDI clip `pianoRollBackgroundColor` and the note colours. In each built-in theme those colours are chosen for that: in the light theme a black line on a white waveform with teal bars and a light piano roll, in the dark theme a burnt-orange line between a bright incandescent-amber waveform background and black bars, with the clip header an opaque near-black. Its outer side borders what is outside the clip (the row, the grid, the next clip) and is not held to 3:1: a beats-and-bars grid's stripes and lines can come close to the line's colour. A spectrogram is not covered: its colour map runs from dark to light, so no one colour stands out against all of it. In forced colours the line is `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`).
+
+A custom theme with dark clips sets `clipBoundaryColor`: without it the line is `defaultTheme`'s black, which cannot be seen on them. No colour reaches 3:1 against a dark and a light colour less than about 9:1 apart, so a theme whose waveform background and clip header are closer than that leaves the line under 3:1 against one of them; move them apart, as the built-in themes do.
+
+The five keys are optional in `WaveformTheme`: a theme without one gets `defaultTheme`'s value.
+
+A track's Volume and Pan sliders draw their track in `sliderTrackColor` and their thumb in `sliderThumbColor`, ringed with `inputBackground`. The track shows the slider's extent and the thumb its value, so each should be at least 3:1 against what is next to it (WCAG 1.4.11): the track against `surfaceColor`, `selectedTrackControlsBackground` and `inputBackground`, the thumb against `inputBackground` (its ring). The speaker icons and the L and R beside them are drawn in `textColor`.
 
 ## Focus Ring
 
@@ -313,6 +335,12 @@ const oceanTheme = {
   backgroundColor: '#e8f4f8',
   surfaceColor: '#caf0f8',
   textColor: '#03045e',
+
+  // Trim handle line, against the clip on its inner side: black is the best
+  // one colour, but only 2.06:1 against waveOutlineColor (#023e8a), 4.31:1
+  // or more against the rest. No colour reaches 3:1 against both #023e8a
+  // and the clip header (#ade8f4), which are 7.6:1 apart.
+  clipBoundaryColor: '#000000',
 };
 
 function OceanThemedPlaylist() {
@@ -394,6 +422,18 @@ interface WaveformTheme {
   // Fade overlay colors
   fadeOverlayColor: string;
 
+  /**
+   * A clip's trim handles: a line of this colour on the clip's edge, 2 px
+   * under the pointer and 4 px while dragged (core's
+   * `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), with
+   * nothing drawn beside it. Pick a colour 3:1 against everything a clip
+   * draws under it: both waveform colours, the selected ones, the played
+   * part, the clip header and the piano roll. A dark theme sets it: the
+   * fallback is `defaultTheme`'s black. Optional; missing or empty, it is
+   * `defaultTheme`'s.
+   */
+  clipBoundaryColor?: string;
+
   // UI component colors
   /** The background of the annotation text box, under its `textColor` and `textColorMuted` text, and the hover text of an unpressed track-control button (Mute, Solo), drawn on a `textColor` fill. Keep it opaque. */
   backgroundColor: string;
@@ -418,6 +458,17 @@ interface WaveformTheme {
   buttonText: string;
   buttonBorder: string;
   buttonHoverBackground: string;
+
+  // Track-control buttons (each optional, so a complete theme object written
+  // before the key existed still type-checks; without it, `defaultTheme`'s)
+  /** The fill and border of a pressed Mute button, kept under the pointer. At least 3:1 against the track controls' backgrounds. */
+  muteButtonColor?: string;
+  /** The fill and border of a pressed Solo button, kept under the pointer. At least 3:1 against the track controls' backgrounds. */
+  soloButtonColor?: string;
+  /** The word on a pressed Mute or Solo fill: at least 4.5:1 on both. */
+  pressedButtonTextColor?: string;
+  /** The remove-track button's glyph under the pointer (at rest it is `textColorMuted`). */
+  removeButtonHoverColor?: string;
 
   // Slider colors
   sliderTrackColor: string;
@@ -594,7 +645,7 @@ For scrolling playlists, prefer solid colors instead.
 
 ## Forced Colors (High Contrast)
 
-When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI and timescale canvases, the grid's lines, the playhead, the selection, the loop region and the fades in system colours of its own, and these theme keys are not read:
+When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI and timescale canvases, the grid's lines, the playhead, the selection, the loop region, the fades and the trim handles in system colours of its own, and these theme keys are not read:
 
 | Part            | In forced colours                                                                                                                                                                                                                                                                           | Theme keys not read                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -606,7 +657,8 @@ When the user's system shows pages in forced colours (a high-contrast theme; the
 | Loop region     | The same see-through fill, with dashed 2 px `Highlight` edges and `Highlight` triangles: the shape tells it from the selection                                                                                                                                                              | `loopRegionColor`, `loopMarkerColor`                                                                                                              |
 | Grid lines      | `GrayText`, the major lines solid and the others dashed; no stripes                                                                                                                                                                                                                         | `gridMajorLineColor`, `gridMinorLineColor`, `gridHighlightColor`                                                                                  |
 | Fades           | A see-through `GrayText` fill over the faded part, with a solid 1 px `GrayText` line along the fade curve                                                                                                                                                                                   | `fadeOverlayColor` (and `FadeOverlay`'s `color` prop)                                                                                             |
-| Track buttons   | A pressed Mute or Solo is a `Highlight` fill under its word in `HighlightText`. An unavailable button (`aria-disabled`) has `GrayText` text and border; a pressed Mute that is unavailable (while a take records onto its track) is a `GrayText` fill and border under its word in `Canvas` | —                                                                                                                                                 |
+| Trim handles    | A `Highlight` line on the clip's edge, 2 px under the pointer, 4 px while dragged                                                                                                                                                                                                           | `clipBoundaryColor`                                                                                                                               |
+| Track buttons   | A pressed Mute or Solo is a `Highlight` fill under its word in `HighlightText`. An unavailable button (`aria-disabled`) has `GrayText` text and border; a pressed Mute that is unavailable (while a take records onto its track) is a `GrayText` fill and border under its word in `Canvas` | `muteButtonColor`, `soloButtonColor`, `pressedButtonTextColor`                                                                                    |
 | Focus ring      | The browser's ring in its forced colour; on the Volume, Pan and master volume sliders, on a select and on a pressed Mute or Solo (1 px outside its fill), a 2 px `Highlight` outline                                                                                                        | —                                                                                                                                                 |
 
 The spectrogram keeps its colours, which are the data: its canvases and the frequency labels beside it (`SpectrogramLabels`) are drawn as in the normal theme. Most other parts are elements, and the browser gives them the system colours itself. The sliders and the select draw themselves in system colours (a `GrayText` track and a `CanvasText` thumb; `CanvasText` text, border and arrow). One part is known to fall short in Chromium's forced-colours emulation (the browser these were run in): the selected track's tint disappears ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)). The fades are SVG, whose `fill` Chromium does not force, so the editor colours them itself (the table above). `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
