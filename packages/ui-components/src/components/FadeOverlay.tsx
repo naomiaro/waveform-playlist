@@ -74,6 +74,11 @@ export interface FadeOverlayProps {
   type: 'fadeIn' | 'fadeOut';
   /** Fade curve type; none is core's `DEFAULT_FADE_TYPE`, the curve the players play */
   curveType?: FadeType;
+  /** The clip's linear gain (default 1). The curve is drawn as a fraction of
+   *  it, and an exponential fade's shape depends on it: the players ramp it
+   *  from an absolute floor, and play it as a line at a gain at or below
+   *  that floor (core's `fadeGainAt`). */
+  gain?: number;
   /** Custom fill color (defaults to theme.fadeOverlayColor); not read in forced colours */
   color?: string;
 }
@@ -96,7 +101,8 @@ function generateFadePoints(
   width: number,
   height: number,
   curveType: FadeType,
-  side: 'fadeIn' | 'fadeOut'
+  side: 'fadeIn' | 'fadeOut',
+  clipGain: number
 ): string[] {
   const points: string[] = [];
   const numPoints = Math.max(20, Math.min(width, 100)); // More points for smoother curves
@@ -106,8 +112,8 @@ function generateFadePoints(
     const progress = i / numPoints; // 0 to 1
     const gain =
       side === 'fadeIn'
-        ? fadeGainAt(curveType, progress, true)
-        : fadeGainAt(curveType, 1 - progress, false);
+        ? fadeGainAt(curveType, progress, true, clipGain)
+        : fadeGainAt(curveType, 1 - progress, false, clipGain);
     // Y=0 is the top of the SVG: the curve's edge, with the overlay above it.
     const y = (1 - gain) * height;
     points.push(`${round2(x)},${round2(y)}`);
@@ -116,14 +122,15 @@ function generateFadePoints(
   return points;
 }
 
-/** The faded area (closed) and the curve alone (open), for one width and curve. */
+/** The faded area (closed) and the curve alone (open), for one width, curve and gain. */
 function generateFadePaths(
   width: number,
   height: number,
   curveType: FadeType,
-  side: 'fadeIn' | 'fadeOut'
+  side: 'fadeIn' | 'fadeOut',
+  clipGain: number
 ): { area: string; curve: string } {
-  const curve = generateFadePoints(width, height, curveType, side).join(' L ');
+  const curve = generateFadePoints(width, height, curveType, side, clipGain).join(' L ');
   // Area: start at bottom-left, draw curve, go to top-right, top-left, close
   return { area: `M 0,${height} L ${curve} L ${width},0 L 0,0 Z`, curve: `M ${curve}` };
 }
@@ -141,15 +148,16 @@ export const FadeOverlay: FunctionComponent<FadeOverlayProps> = ({
   width,
   type,
   curveType = DEFAULT_FADE_TYPE,
+  gain = 1,
   color,
 }) => {
   const theme = useTheme() as WaveformTheme;
 
-  // The path depends only on width and curve; left and colour change far more often
-  // (a clip being dragged re-renders its overlays on every pointermove).
+  // The path depends only on width, curve and gain; left and colour change far
+  // more often (a clip being dragged re-renders its overlays on every pointermove).
   const paths = useMemo(
-    () => (width < 1 ? null : generateFadePaths(width, FADE_PATH_HEIGHT, curveType, type)),
-    [width, curveType, type]
+    () => (width < 1 ? null : generateFadePaths(width, FADE_PATH_HEIGHT, curveType, type, gain)),
+    [width, curveType, type, gain]
   );
 
   // Don't render if width is too small

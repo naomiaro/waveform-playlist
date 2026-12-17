@@ -99,7 +99,12 @@ describe('FadeOverlay path', () => {
     expect(drawn.mock.calls.length).toBe(callsAfterMount);
 
     rerender(themed(<FadeOverlay left={12} width={81} type="fadeIn" color="red" />));
-    expect(drawn.mock.calls.length).toBeGreaterThan(callsAfterMount);
+    const callsAfterWidth = drawn.mock.calls.length;
+    expect(callsAfterWidth).toBeGreaterThan(callsAfterMount);
+
+    // The clip's gain is in the key (it shapes an exponential fade).
+    rerender(themed(<FadeOverlay left={12} width={81} type="fadeIn" color="red" gain={0.5} />));
+    expect(drawn.mock.calls.length).toBeGreaterThan(callsAfterWidth);
   });
 });
 

@@ -40,10 +40,15 @@ describe('a fade drawn with no curve type', () => {
 });
 
 describe('the drawn curve is the played curve (core fadeGainAt), every type, both sides', () => {
-  function curvePoints(curveType: FadeType, side: 'fadeIn' | 'fadeOut', width: number) {
+  function curvePoints(
+    curveType: FadeType,
+    side: 'fadeIn' | 'fadeOut',
+    width: number,
+    gain?: number
+  ) {
     const { container, unmount } = render(
       <ThemeProvider theme={defaultTheme}>
-        <FadeOverlay left={0} width={width} type={side} curveType={curveType} />
+        <FadeOverlay left={0} width={width} type={side} curveType={curveType} gain={gain} />
       </ThemeProvider>
     );
     const d = (container.querySelector('[data-fade-curve]') as SVGPathElement).getAttribute('d');
@@ -69,4 +74,23 @@ describe('the drawn curve is the played curve (core fadeGainAt), every type, bot
       }
     }
   );
+
+  // An exponential fade ramps from an absolute floor whatever the clip's
+  // gain, so its shape, drawn as a fraction of the gain, depends on it.
+  it.each([
+    [0.5, 'fadeIn'],
+    [2, 'fadeIn'],
+    [0.5, 'fadeOut'],
+    [0.0005, 'fadeIn'],
+  ] as const)('exponential at clip gain %s, %s', (clipGain, side) => {
+    const width = 80;
+    const points = curvePoints('exponential', side, width, clipGain);
+    for (const [x, y] of points) {
+      const fraction = side === 'fadeIn' ? x / width : 1 - x / width;
+      const gain = fadeGainAt('exponential', fraction, side === 'fadeIn', clipGain);
+      expect(Math.abs(y - (1 - gain) * 100)).toBeLessThanOrEqual(0.005 + 1e-9);
+    }
+    // The comparison can fail: at gain 1 the path is another one.
+    expect(points).not.toEqual(curvePoints('exponential', side, width));
+  });
 });

@@ -12,11 +12,12 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { DEFAULT_FADE_TYPE, FADE_TYPES } from '@waveform-playlist/core';
 import type { Fade, FadeType } from '@waveform-playlist/core';
 import { Clip } from '../components/Clip';
+import { FadeOverlay } from '../components/FadeOverlay';
 import { defaultTheme } from '../wfpl-theme';
 
 afterEach(cleanup);
 
-function fadePaths(type: FadeType | undefined): string[] {
+function fadePaths(type: FadeType | undefined, gain?: number): string[] {
   const fade = (duration: number): Fade => (type === undefined ? { duration } : { duration, type });
   const { container, unmount } = render(
     <ThemeProvider theme={defaultTheme}>
@@ -32,6 +33,7 @@ function fadePaths(type: FadeType | undefined): string[] {
           samplesPerPixel={480}
           fadeIn={fade(1)}
           fadeOut={fade(1.5)}
+          gain={gain}
           showFades
         >
           <div />
@@ -58,5 +60,26 @@ describe('a clip fade with no type', () => {
       if (type === DEFAULT_FADE_TYPE) continue;
       expect(fadePaths(type)).not.toEqual(fadePaths(DEFAULT_FADE_TYPE));
     }
+  });
+});
+
+describe('a clip draws its fades at its gain', () => {
+  it('an exponential fade at gain 0.5 is drawn as FadeOverlay draws it at that gain', () => {
+    const atHalf = fadePaths('exponential', 0.5);
+    expect(atHalf).toHaveLength(2);
+    expect(atHalf).not.toEqual(fadePaths('exponential'));
+    expect(fadePaths('exponential', 1)).toEqual(fadePaths('exponential'));
+    // Both fades: 1 s and 1.5 s at 100 px a second.
+    const overlay = (side: 'fadeIn' | 'fadeOut', width: number) => {
+      const { container, unmount } = render(
+        <ThemeProvider theme={defaultTheme}>
+          <FadeOverlay left={0} width={width} type={side} curveType="exponential" gain={0.5} />
+        </ThemeProvider>
+      );
+      const d = container.querySelector('[data-fade-curve]')?.getAttribute('d');
+      unmount();
+      return d;
+    };
+    expect(atHalf).toEqual([overlay('fadeIn', 100), overlay('fadeOut', 150)]);
   });
 });

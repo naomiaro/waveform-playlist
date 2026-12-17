@@ -156,6 +156,9 @@ const ClipView = React.memo(function ClipView({
       trackId={trackId}
       fadeIn={clip.fadeIn}
       fadeOut={clip.fadeOut}
+      // The gain the player plays the clip at: an exponential fade's shape
+      // depends on it, so its fades are drawn at it (with or without gainScaled).
+      gain={clip.gain}
       sampleRate={sampleRate}
       showFades={showFades}
       touchOptimized={touchOptimized}
