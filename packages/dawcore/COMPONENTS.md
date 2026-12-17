@@ -8,7 +8,7 @@ All elements are registered as custom elements when `@dawcore/components` is imp
 
 The central orchestrator. Manages the audio engine, loads tracks, renders waveforms, handles interactions.
 
-An editor does not go inside another editor. One that is (a descendant of another `<daw-editor>`, or in a shadow root inside one) is ignored, with a warning: it builds no engine, its `ready()` rejects, its `<daw-track>` and `<daw-annotation-track>` children enter neither editor, and it sends no event about its tracks, as an editor out of the page. Moved out of the other editor, it works again.
+An editor does not go inside another editor. One that is (a descendant of another `<daw-editor>`, or in a shadow root inside one) is ignored, with a warning: it builds no engine, its `ready()` rejects, its `<daw-track>` and `<daw-annotation-track>` children enter neither editor, and it observes none, as an editor out of the page (`removeTrack()` and `removeClip()` act at once, with no `daw-track-removed`). Moved out of the other editor, it works again.
 
 **Attributes:**
 
