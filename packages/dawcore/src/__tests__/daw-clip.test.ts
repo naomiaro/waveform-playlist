@@ -37,10 +37,27 @@ describe('DawClipElement', () => {
     const el = document.createElement('daw-clip') as any;
     el.setAttribute('fade-in', '0.5');
     el.setAttribute('fade-out', '1.0');
-    el.setAttribute('fade-type', 'sCurve');
+    el.setAttribute('fade-in-type', 'sCurve');
+    el.setAttribute('fade-out-type', 'exponential');
     expect(el.fadeIn).toBe(0.5);
     expect(el.fadeOut).toBe(1.0);
-    expect(el.fadeType).toBe('sCurve');
+    expect(el.fadeInType).toBe('sCurve');
+    expect(el.fadeOutType).toBe('exponential');
+    expect('fadeType' in el).toBe(false);
+  });
+
+  it('keeps a declared fade type when an unknown one is set (#489)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = document.createElement('daw-clip') as any;
+    el.setAttribute('fade-out-type', 'sCurve');
+    el.fadeOutType = 'bogus';
+    el.setAttribute('fade-in-type', 'nope');
+    expect(el.fadeOutType).toBe('sCurve');
+    expect(el.fadeInType).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(2);
+    el.removeAttribute('fade-out-type');
+    expect(el.fadeOutType).toBeNull();
+    warn.mockRestore();
   });
 
   it('exposes midiNotes JS property defaulting to null', () => {

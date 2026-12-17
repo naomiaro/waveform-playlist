@@ -18,7 +18,6 @@ function makeClip(id: string, startSample: number, durationSamples: number): Aud
     gain: 1,
     fadeIn: 0,
     fadeOut: 0,
-    fadeType: 'linear',
     sourceDuration: durationSamples / 48000,
   } as unknown as AudioClip;
 }

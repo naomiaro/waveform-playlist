@@ -311,7 +311,8 @@ interface ElementClipConfig {
   name?: string;
   fadeIn?: number;
   fadeOut?: number;
-  fadeType?: string;
+  fadeInType?: string;
+  fadeOutType?: string;
   midiNotes?: unknown[];
   midiChannel?: number;
   midiProgram?: number;
@@ -370,7 +371,8 @@ export async function appendTrackElement(
       ['name', c.name],
       ['fade-in', c.fadeIn],
       ['fade-out', c.fadeOut],
-      ['fade-type', c.fadeType],
+      ['fade-in-type', c.fadeInType],
+      ['fade-out-type', c.fadeOutType],
       ['midi-channel', c.midiChannel],
       ['midi-program', c.midiProgram],
     ];

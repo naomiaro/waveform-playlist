@@ -39,7 +39,8 @@ export interface ClipLinkValues {
   name: string;
   fadeIn: number;
   fadeOut: number;
-  fadeType: FadeType;
+  fadeInType: FadeType | null;
+  fadeOutType: FadeType | null;
   midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;

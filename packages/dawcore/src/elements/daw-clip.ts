@@ -8,6 +8,7 @@ import {
   setCustomState,
   type ClipLinkValues,
 } from '../interactions/element-links';
+import { requestedFadeType } from '../interactions/clip-fades';
 import { ATTRIBUTE_TEXT, requestedNumber } from '../utils/html-numbers';
 import { CLIP_NUMBERS } from '../utils/number-specs';
 
@@ -68,7 +69,7 @@ export class DawClipElement extends LitElement {
   }
   @property() color = '';
   /** Fade-in length in seconds, 0 or more; read as `start` is (a typo is
-   *  ignored with a warning; 0 removes the fade from the arrangement). */
+   *  ignored with a warning; 0 is no fade). A change keeps the fade's type. */
   @property({ attribute: 'fade-in', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get fadeIn(): number {
     return this._linked('fadeIn');
@@ -86,13 +87,29 @@ export class DawClipElement extends LitElement {
     const value = requestedNumber(given, CLIP_NUMBERS.fadeOut);
     if (value != null) this._request('fadeOut', value);
   }
-  /** Fade curve type for both fades; read as `fadeIn` is. */
-  @property({ attribute: 'fade-type', noAccessor: true })
-  get fadeType(): FadeType {
-    return this._linked('fadeType');
+  // The curve type of each fade (#489), one of core's `FADE_TYPES`; `null`
+  // when the fade has none (linear) or there is no such fade. Another value
+  // is ignored with a warning and the previous one is kept, as a number's;
+  // removing the attribute (or `null`) takes the type off the fade. A type
+  // needs its fade: set where that fade has no length, it is ignored with a
+  // warning (give both, as attributes at load or in one `updateClip`).
+  /** The fade-in's curve type. */
+  @property({ attribute: 'fade-in-type', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get fadeInType(): FadeType | null {
+    return this._linked('fadeInType');
   }
-  set fadeType(given: FadeType | string | null) {
-    this._request('fadeType', (given ?? 'linear') as FadeType);
+  set fadeInType(given: FadeType | string | null) {
+    const value = requestedFadeType(given, '<daw-clip> fade-in-type');
+    if (value !== undefined) this._request('fadeInType', value);
+  }
+  /** The fade-out's curve type; read as `fadeInType` is. */
+  @property({ attribute: 'fade-out-type', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get fadeOutType(): FadeType | null {
+    return this._linked('fadeOutType');
+  }
+  set fadeOutType(given: FadeType | string | null) {
+    const value = requestedFadeType(given, '<daw-clip> fade-out-type');
+    if (value !== undefined) this._request('fadeOutType', value);
   }
 
   /** MIDI notes — JS property only, not reflected (note arrays are too large for attributes). */
@@ -136,7 +153,8 @@ export class DawClipElement extends LitElement {
     name: '',
     fadeIn: 0,
     fadeOut: 0,
-    fadeType: 'linear',
+    fadeInType: null,
+    fadeOutType: null,
     midiNotes: null,
     midiChannel: null,
     midiProgram: null,
@@ -183,11 +201,6 @@ export class DawClipElement extends LitElement {
       console.warn(detachedWarning(label, key + ' = ' + String(value), host!._detachedReason()));
     }
     this.requestUpdate(key, old);
-  }
-
-  /** @internal The declared fade type, for a live clip whose arrangement has no fade to carry it yet. */
-  _declaredFadeType(): FadeType {
-    return this._declared.fadeType;
   }
 
   /** @internal Shown as `:state(detached)` (#848). */
@@ -266,7 +279,8 @@ export class DawClipElement extends LitElement {
       'name',
       'fadeIn',
       'fadeOut',
-      'fadeType',
+      'fadeInType',
+      'fadeOutType',
       'midiNotes',
       'midiChannel',
       'midiProgram',

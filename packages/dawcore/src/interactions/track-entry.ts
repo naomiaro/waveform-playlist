@@ -19,7 +19,6 @@ import type {
   AudioClip,
   ClipSource,
   Fade,
-  FadeType,
   LoadingClip,
   MidiNoteData,
   TrackKind,
@@ -28,6 +27,7 @@ import { findClipOverlap } from '@waveform-playlist/engine';
 import type { TrackMixerValues } from '@waveform-playlist/engine';
 import type { ClipDescriptor, StoredTrackDescriptor } from '../types';
 import { isDomClip } from '../types';
+import { requestedFade } from './clip-fades';
 
 /**
  * Keep only notes with finite, in-range fields; warn for each one dropped.
@@ -122,11 +122,19 @@ export function midiSourceSeconds(
 }
 
 /**
- * A fade declared in seconds and a curve type as the core `Fade` the
- * arrangement holds; no fade when the duration is 0 or negative.
+ * A descriptor's declared fades as the core `Fade`s the arrangement holds
+ * (#489): no fade for a length of 0, and a type declared where that fade
+ * has no length is refused with a warning (`requestedFade`).
  */
-export function fadeOf(duration: number, type: FadeType = 'linear'): Fade | undefined {
-  return duration > 0 ? { duration, type } : undefined;
+export function declaredFades(clipDesc: ClipDescriptor & { clipId?: string }): {
+  fadeIn: Fade | undefined;
+  fadeOut: Fade | undefined;
+} {
+  const clip = clipDesc.name || clipDesc.clipId || '';
+  return {
+    fadeIn: requestedFade(undefined, clipDesc.fadeIn, clipDesc.fadeInType, 'fadeIn', clip),
+    fadeOut: requestedFade(undefined, clipDesc.fadeOut, clipDesc.fadeOutType, 'fadeOut', clip),
+  };
 }
 
 /**
@@ -147,8 +155,7 @@ export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
     sourceDuration,
     gain: clipDesc.gain,
     name: clipDesc.name,
-    fadeIn: fadeOf(clipDesc.fadeIn, clipDesc.fadeType),
-    fadeOut: fadeOf(clipDesc.fadeOut, clipDesc.fadeType),
+    ...declaredFades(clipDesc),
     midiNotes: notes,
     midiChannel: clipDesc.midiChannel ?? undefined,
     midiProgram: clipDesc.midiProgram ?? undefined,
@@ -162,8 +169,7 @@ export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
  * A duration of 0 means the rest of the source after the offset.
  */
 export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }): LoadingClip {
-  const fadeIn = fadeOf(clipDesc.fadeIn, clipDesc.fadeType);
-  const fadeOut = fadeOf(clipDesc.fadeOut, clipDesc.fadeType);
+  const { fadeIn, fadeOut } = declaredFades(clipDesc);
   return {
     id: clipDesc.clipId,
     src: clipSourceOf(clipDesc) as ClipSource,
