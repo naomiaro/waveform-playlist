@@ -100,6 +100,10 @@ export class DawSpectrogramElement extends LitElement {
 
   private _canvases: HTMLCanvasElement[] = [];
   private _registeredCanvasIds: string[] = [];
+  /** The editor the canvases in `_registeredCanvasIds` went to (#1004). */
+  private _registeredHost: SpectrogramHost | null = null;
+  /** Removed with canvases registered: they were transferred, so a reconnect needs new ones. */
+  private _canvasesSpent = false;
   private _warnedNoHost = false;
 
   /**
@@ -200,21 +204,37 @@ export class DawSpectrogramElement extends LitElement {
         heightPx: this.waveHeight,
       });
       this._registeredCanvasIds.push(canvasId);
+      this._registeredHost = editor;
     }
   }
 
   private _unregisterAllCanvases(): void {
-    const editor = this._findHostEditor();
+    // The editor they went to: once removed, the element can no longer find it
+    // through its root node.
+    const editor = this._registeredHost ?? this._findHostEditor();
     if (editor && typeof editor._spectrogramUnregisterCanvas === 'function') {
       for (const id of this._registeredCanvasIds) {
         editor._spectrogramUnregisterCanvas(id);
       }
     }
     this._registeredCanvasIds = [];
+    this._registeredHost = null;
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    // Put back after a removal (a keyed `repeat` moving an item): the old
+    // canvases are the worker's now, so make new ones and register those.
+    if (this._canvasesSpent) {
+      this._canvasesSpent = false;
+      this._rebuildChunks();
+      this.requestUpdate();
+    }
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    if (this._registeredCanvasIds.length > 0) this._canvasesSpent = true;
     this._unregisterAllCanvases();
   }
 
