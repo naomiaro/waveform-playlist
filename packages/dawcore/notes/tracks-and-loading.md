@@ -22,13 +22,14 @@ Notes of the dawcore package (`@dawcore/components`). Read before changing `addT
 
 ## Web Worker Peak Generation
 
-- **`peaksWorker.ts`** — Inline Blob worker (portable across bundlers). Generates WaveformData binary format from AudioBuffer channel data at a given scale. Uses `generateWaveformData` algorithm from BBC's waveform-data.js (MIT). Includes fix for upstream trailing-bin offset bug in 16-bit multi-channel.
+- **`peaksWorker.ts`** — Reads core's `createWaveformDataWorker()` result into a `WaveformData` (the same file as browser's). The worker itself, the BBC generator with the 16-bit trailing-bin fix, and the `blob:` URL's lifetime (kept until the worker's first message, error or terminate) are in core (`packages/core/src/workers/`).
 - **`waveformDataUtils.ts`** — `extractPeaks()` converts WaveformData → PeakData. Handles all channels, mono merging (weighted average), slicing, and aligned resampling.
 - **`peakPipeline.ts`** — Orchestrates worker lifecycle, WaveformData cache (WeakMap per AudioBuffer), inflight dedup, and peak extraction at any zoom level.
 - **Peak resolution order:** (1) WaveformData cache hit → `extractPeaks()` (synchronous resample), (2) worker generation → cache → extract.
 - **Zoom re-extraction:** `willUpdate()` detects `samplesPerPixel` changes and re-extracts peaks from cached WaveformData. Only works for scales coarser than the cached base — finer zoom requires regeneration via worker.
 - **Aligned resampling** — When slicing WaveformData before resampling to a different scale, source slice indices must align to the resampling ratio. Uses `floor(targetStart * ratio)` / `ceil(targetEnd * ratio)` to include all contributing source bins. See `packages/browser/notes/peaks.md`, "Aligned Peak Resampling (waveformDataLoader.ts)", for full explanation.
-- **CSP fallback** — Worker creation can fail in CSP-restricted environments blocking blob: URLs. The fallback rejects with actionable error message suggesting `worker-src blob:` directive.
+- **CSP fallback** — Worker creation can fail in CSP-restricted environments blocking blob: URLs. Core's worker then rejects every request with an error suggesting the `worker-src blob:` directive.
+- **One warning per failed request, and a limit** — `PeakPipeline` does not warn; it counts failed requests per `AudioBuffer` (`failedAttempts`). `syncPeaksForChangedClips` warns once per clip and failure (`[dawcore] Clip <id>: ` + core's `peakGenerationFailureText`) and stops asking for a buffer at core's `MAX_PEAK_GENERATION_ATTEMPTS` (3), as React's `useWaveformDataCache` does. A failed request is otherwise tried again at the next sync (each track that loads makes one).
 - **Events that settle promises are dispatched also when detached** — the listeners of `addClip()` live on the editor element itself and still fire when it is detached (a disconnect ends `_whenTrackLoaded`'s waits as loaded); only ancestor bubbling is lost (the `isConnected` gate of the `daw-track-removed` entry in `CLAUDE.md` applies to purely-outbound notifications like `daw-track-removed`).
 
 ## Virtual Scrolling

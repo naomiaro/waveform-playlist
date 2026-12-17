@@ -8,7 +8,7 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before touching pe
 
 **Key files:**
 
-- `src/workers/peaksWorker.ts` — Inline Blob worker (portable across bundlers)
+- `src/workers/peaksWorker.ts` — Reads core's `createWaveformDataWorker()` result into a `WaveformData` (the worker and its `blob:` URL's lifetime are in core, `src/workers/`)
 - `src/hooks/useWaveformDataCache.ts` — Cache hook, watches tracks for clips with `audioBuffer` but no `waveformData`
 - `src/waveformDataLoader.ts` — `extractPeaksFromWaveformDataFull()` for resample + channel extraction
 
@@ -20,7 +20,7 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before touching pe
 
 **Automatic:** Any clip with `audioBuffer` (loaded or recorded) gets worker treatment — no opt-in needed.
 
-**A failed job is retried on the next `tracks` change, three attempts per buffer.** A crashed worker is replaced, so a retry can succeed; the limit is for a buffer that can never succeed (a CSP that blocks blob workers), which would otherwise be copied and sent again on every `tracks` change, i.e. every pointer move of a trim. Rejections caused by the unmount's `terminate()` are not counted.
+**A failed job is retried on the next `tracks` change, three attempts per buffer (core's `MAX_PEAK_GENERATION_ATTEMPTS`, which dawcore applies too; the warning is core's `peakGenerationFailureText`).** A crashed worker is replaced, so a retry can succeed; the limit is for a buffer that can never succeed (a CSP that blocks blob workers), which would otherwise be copied and sent again on every `tracks` change, i.e. every pointer move of a trim. Rejections caused by the unmount's `terminate()` are not counted.
 
 ## Pre-Computed Peaks Rate Mismatch
 

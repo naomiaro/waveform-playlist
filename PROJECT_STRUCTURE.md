@@ -132,6 +132,7 @@ waveform-playlist/
   - `utils/withTake.ts` — `withTake(track, take, tracks)` (`TrackWithTake`): a take added to the track it was recorded onto, the one implementation of both editors (React's `useIntegratedRecording`, dawcore's `addRecordedClip`): `carveTrackClipRange` with every clip id of the arrangement and the take's as `takenIds`, the take last, the dropped tails as `removedClips`
   - `utils/abort.ts` — `isAbortSignal` (a duck test) and `refuseSignalAsOptions`: the `TypeError` every call that takes its signal in an options object (the loaders, `<daw-editor>`'s `addTrack`, `addClip` and `loadFiles`) gives for a signal passed where its options go
   - `sourceLabel.ts` — `sourceLabel(src)`: what an error message calls a source (a URL without its query, fragment and credentials)
+  - `workers/` — the workers both editors start from script text: `startSourceWorker` (a `blob:` URL kept until the worker's first message, error or terminate; also `@dawcore/transport`'s timer), `createWaveformDataWorker` (the peaks worker; browser's and dawcore's `workers/peaksWorker.ts` read its binary into a `WaveformData`), `MAX_PEAK_GENERATION_ATTEMPTS` and `peakGenerationFailureText` (when both editors stop asking for a buffer's peaks, and the warning)
   - `probeRangeSupport.ts` — `probeRangeSupport(url, fetchImpl?, { stallTimeout })`: whether a server answers range requests, `'unknown'` when no response starts in time
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
@@ -449,7 +450,7 @@ interface AudioClip {
   │   ├── effectFactory.ts              # Effect instance creation
   │   └── index.ts
   ├── workers/                          # Web workers
-  │   └── peaksWorker.ts                # Inline Blob worker for peak generation
+  │   └── peaksWorker.ts                # Core's peaks worker, its result read into a WaveformData
   ├── waveformDataLoader.ts            # BBC waveform-data.js support
   ├── index.tsx                        # `.` entry: what works under both providers
   ├── web-audio.ts                     # `/web-audio` entry: WebAudioProvider and what works under it alone

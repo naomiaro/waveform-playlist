@@ -310,7 +310,9 @@ describe('PeakPipeline', () => {
       isTerminated: vi.fn(() => false),
       terminate: vi.fn(),
     };
-    vi.mocked(createPeaksWorker).mockImplementationOnce(() => failing as any);
+    vi.mocked(createPeaksWorker).mockImplementationOnce(
+      () => failing as unknown as ReturnType<typeof createPeaksWorker>
+    );
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const pipeline = new PeakPipeline();
     const buf = makeBuffer();
