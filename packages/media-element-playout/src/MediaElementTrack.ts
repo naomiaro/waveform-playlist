@@ -1,5 +1,5 @@
 import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
-import { scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
+import { FADE_TYPES, isFadeType, scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
 
 /**
  * Package-internal (not exported by the package entry): one listener per
@@ -138,8 +138,8 @@ export class MediaElementTrack {
     this._name = options.name ?? 'Track';
     const initialRate = options.playbackRate ?? 1;
     this._volume = options.volume ?? 1;
-    this._fadeIn = options.fadeIn;
-    this._fadeOut = options.fadeOut;
+    this._fadeIn = this._playableFade(options.fadeIn, 'fadeIn');
+    this._fadeOut = this._playableFade(options.fadeOut, 'fadeOut');
 
     // Create or use provided audio element
     if (typeof options.source === 'string') {
@@ -491,14 +491,40 @@ export class MediaElementTrack {
    * Set fade in configuration
    */
   setFadeIn(fadeIn: FadeConfig | undefined): void {
-    this._fadeIn = fadeIn;
+    this._fadeIn = this._playableFade(fadeIn, 'fadeIn');
   }
 
   /**
    * Set fade out configuration
    */
   setFadeOut(fadeOut: FadeConfig | undefined): void {
-    this._fadeOut = fadeOut;
+    this._fadeOut = this._playableFade(fadeOut, 'fadeOut');
+  }
+
+  /**
+   * The fade as it is played: one whose `type` is not one of core's
+   * `FADE_TYPES` is not played, with a warning (#489), as a fade whose
+   * duration is not a usable number plays none; the arrangement refuses
+   * such a fade too. A `type` that is undefined or null is linear.
+   */
+  private _playableFade(
+    fade: FadeConfig | undefined,
+    side: 'fadeIn' | 'fadeOut'
+  ): FadeConfig | undefined {
+    const type: unknown = fade?.type;
+    if (type == null || isFadeType(type)) return fade;
+    console.warn(
+      '[waveform-playlist] media element track "' +
+        this._name +
+        '": ' +
+        side +
+        '.type ' +
+        shownValue(type) +
+        ' is not a fade curve type (' +
+        FADE_TYPES.join(', ') +
+        ') — the fade is not played'
+    );
+    return undefined;
   }
 
   /**

@@ -175,6 +175,30 @@ describe('MediaElementTrack fades', () => {
     expect(param.linearRampToValueAtTime).not.toHaveBeenCalled();
   });
 
+  it('a fade whose type is not a fade curve type is not played, with a warning (#489)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { track, param } = setup({
+      duration: 10,
+      fadeIn: { duration: 2, type: 'bogus' as never },
+    });
+    track.setFadeOut({ duration: 1, type: 'scurve' as never });
+    track.play(3);
+    expect(param.setValueAtTime.mock.calls).toEqual([[1, 100]]);
+    expect(param.linearRampToValueAtTime).not.toHaveBeenCalled();
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      '[waveform-playlist] media element track "Track": fadeIn.type the string "bogus" is not a fade curve type (linear, logarithmic, sCurve, exponential) — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeOut.type the string "scurve" is not a fade curve type (linear, logarithmic, sCurve, exponential) — the fade is not played',
+    ]);
+    // A valid type, or none, is kept.
+    track.setFadeOut({ duration: 1, type: 'sCurve' });
+    track.setFadeIn({ duration: 2 });
+    warn.mockClear();
+    track.play(0);
+    expect(warn).not.toHaveBeenCalled();
+    expect(param.linearRampToValueAtTime).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   describe('at a playback rate other than 1 (a fade is media seconds)', () => {
     function setupAtRate(rate: number, options: Parameters<typeof setup>[0]) {
       const result = setup(options);
