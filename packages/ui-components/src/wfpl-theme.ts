@@ -159,7 +159,9 @@ export interface WaveformTheme {
   removeButtonHoverColor?: string;
 
   // Slider colors
+  /** A slider's track: 3:1 or more against the track controls (`surfaceColor`, `selectedTrackControlsBackground`) and `inputBackground`. */
   sliderTrackColor: string;
+  /** A slider's thumb, ringed with `inputBackground`: 3:1 or more against that ring. */
   sliderThumbColor: string;
 
   // Annotation colors
@@ -283,8 +285,9 @@ export const defaultTheme: WaveformTheme = {
   removeButtonHoverColor: '#dc3545',
 
   // Slider colors
-  sliderTrackColor: '#ddd',
-  // Dark goldenrod: 3:1 on the track, the focused track and the selected row
+  sliderTrackColor: '#767676',
+  // Dark goldenrod, ringed with inputBackground: 4.95:1 against the ring.
+  // The track is 3:1 against the controls, selected or not, and the ring.
   sliderThumbColor: '#946800',
 
   // Annotation colors
@@ -317,16 +320,16 @@ export const defaultTheme: WaveformTheme = {
 export const darkTheme: WaveformTheme = {
   // Inverted mode: waveOutlineColor = background, waveFillColor = bars
   waveformDrawMode: 'inverted',
-  // Black bars on a pale warm background, far enough apart that the trim
-  // handle's mid-tone line (clipBoundaryColor) is 3:1 against both
-  waveOutlineColor: '#e6d5c1', // Pale warm beige for background
+  // Black bars in the glow of an incandescent bulb, far enough apart that the
+  // trim handle's burnt-orange line (clipBoundaryColor) is 3:1 against both
+  waveOutlineColor: '#ffb15e', // Tungsten amber for background
   waveFillColor: '#000000', // Black bars
-  waveProgressColor: 'rgba(100, 70, 40, 0.6)', // Warm brown progress overlay
-  // Selected: the same bars on a paler background
+  waveProgressColor: 'rgba(100, 70, 40, 0.4)', // Warm brown progress overlay
+  // Selected: the same bars in a brighter glow
   selectedWaveFillColor: '#000000',
-  selectedWaveOutlineColor: '#f6e8d6', // Paler beige background when selected
+  selectedWaveOutlineColor: '#ffdca8', // Brighter amber background when selected
   selectedTrackControlsBackground: '#2a2218', // Dark warm brown for selected track controls
-  selectedTrackBackground: '#f6e8d6', // Selected track waveform area (matches selected clip)
+  selectedTrackBackground: '#ffdca8', // Selected track waveform area (matches selected clip)
   gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
@@ -337,18 +340,18 @@ export const darkTheme: WaveformTheme = {
   selectionColor: 'rgba(60, 140, 58, 0.6)', // Darker Ampelmännchen green selection - visible on dark backgrounds
   loopRegionColor: 'rgba(96, 165, 250, 0.35)', // Light blue - distinct from green selection
   loopMarkerColor: '#60a5fa', // Light blue marker triangles
-  clipHeaderBackgroundColor: 'rgba(20, 16, 12, 0.9)', // Dark background for clip headers
+  clipHeaderBackgroundColor: '#14100c', // Dark background for clip headers
   clipHeaderBorderColor: 'rgba(200, 160, 120, 0.25)',
   clipHeaderTextColor: '#d8c0a8', // Warm amber text
   clipHeaderFontFamily: 'inherit',
-  selectedClipHeaderBackgroundColor: '#2c2118', // Darker warm brown for selected clip headers
+  selectedClipHeaderBackgroundColor: '#24180e', // Darker warm brown for selected clip headers
 
   // Fade overlay colors
   fadeOverlayColor: 'rgba(200, 100, 80, 0.5)', // Warm red-orange overlay visible on dark backgrounds
 
-  // Trim handle line, a mid-tone warm brown: 3.1:1 or more on the outline,
-  // the bars (played or not), the headers and the piano roll
-  clipBoundaryColor: '#9b6f3e',
+  // Trim handle line, burnt orange: 3.0:1 or more on the amber, the bars
+  // (played or not), the headers and the piano roll
+  clipBoundaryColor: '#b44709',
 
   // UI component colors
   backgroundColor: '#1e1e1e',
@@ -378,7 +381,7 @@ export const darkTheme: WaveformTheme = {
   removeButtonHoverColor: '#d08070',
 
   // Slider colors
-  sliderTrackColor: '#555',
+  sliderTrackColor: '#808080',
   sliderThumbColor: '#f0c040', // brighter goldenrod for dark mode
 
   // Annotation colors (dark mode - warm amber theme)
@@ -394,8 +397,8 @@ export const darkTheme: WaveformTheme = {
   annotationTextItemActiveColor: '#ff9800',
 
   // Piano roll colors
-  pianoRollNoteColor: '#e6d5c1',
-  pianoRollSelectedNoteColor: '#f6e8d6',
+  pianoRollNoteColor: '#ffb15e',
+  pianoRollSelectedNoteColor: '#ffdca8',
   pianoRollBackgroundColor: '#0d0d14',
   spectrogramBackgroundColor: '#000',
 

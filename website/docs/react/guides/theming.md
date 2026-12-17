@@ -88,7 +88,7 @@ const lightTheme = {
   soloButtonColor: '#128293',
   pressedButtonTextColor: '#ffffff',
   removeButtonHoverColor: '#dc3545',
-  sliderTrackColor: '#ddd',
+  sliderTrackColor: '#767676',
   sliderThumbColor: '#946800',
   annotationBoxBackground: 'rgba(255, 255, 255, 0.85)',
   annotationBoxActiveBackground: 'rgba(255, 255, 255, 0.95)',
@@ -119,13 +119,13 @@ import { darkTheme } from '@waveform-playlist/ui-components';
 // darkTheme values
 const dark = {
   waveformDrawMode: 'inverted',
-  waveOutlineColor: '#e6d5c1',
+  waveOutlineColor: '#ffb15e',
   waveFillColor: '#000000',
-  waveProgressColor: 'rgba(100, 70, 40, 0.6)',
+  waveProgressColor: 'rgba(100, 70, 40, 0.4)',
   selectedWaveFillColor: '#000000',
-  selectedWaveOutlineColor: '#f6e8d6',
+  selectedWaveOutlineColor: '#ffdca8',
   selectedTrackControlsBackground: '#2a2218',
-  selectedTrackBackground: '#f6e8d6',
+  selectedTrackBackground: '#ffdca8',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
@@ -136,13 +136,13 @@ const dark = {
   selectionColor: 'rgba(60, 140, 58, 0.6)',
   loopRegionColor: 'rgba(96, 165, 250, 0.35)',
   loopMarkerColor: '#60a5fa',
-  clipHeaderBackgroundColor: 'rgba(20, 16, 12, 0.9)',
+  clipHeaderBackgroundColor: '#14100c',
   clipHeaderBorderColor: 'rgba(200, 160, 120, 0.25)',
   clipHeaderTextColor: '#d8c0a8',
   clipHeaderFontFamily: 'inherit',
-  selectedClipHeaderBackgroundColor: '#2c2118',
+  selectedClipHeaderBackgroundColor: '#24180e',
   fadeOverlayColor: 'rgba(200, 100, 80, 0.5)',
-  clipBoundaryColor: '#9b6f3e',
+  clipBoundaryColor: '#b44709',
   backgroundColor: '#1e1e1e',
   surfaceColor: '#2d2d2d',
   borderColor: '#444',
@@ -161,7 +161,7 @@ const dark = {
   soloButtonColor: '#63c75f',
   pressedButtonTextColor: '#0a0a0f',
   removeButtonHoverColor: '#d08070',
-  sliderTrackColor: '#555',
+  sliderTrackColor: '#808080',
   sliderThumbColor: '#f0c040',
   annotationBoxBackground: 'rgba(40, 32, 24, 0.9)',
   annotationBoxActiveBackground: 'rgba(50, 40, 30, 0.95)',
@@ -173,8 +173,8 @@ const dark = {
   annotationResizeHandleActiveColor: 'rgba(220, 180, 140, 0.8)',
   annotationTextItemHoverBackground: 'rgba(200, 160, 120, 0.08)',
   annotationTextItemActiveColor: '#ff9800',
-  pianoRollNoteColor: '#e6d5c1',
-  pianoRollSelectedNoteColor: '#f6e8d6',
+  pianoRollNoteColor: '#ffb15e',
+  pianoRollSelectedNoteColor: '#ffdca8',
   pianoRollBackgroundColor: '#0d0d14',
   spectrogramBackgroundColor: '#000',
   borderRadius: '4px',
@@ -205,9 +205,11 @@ A key given as `undefined` or `null` is not given: it keeps the default theme's 
 
 A pressed Mute is a solid fill of `muteButtonColor` and a pressed Solo one of `soloButtonColor`, with the word in `pressedButtonTextColor`; under the pointer they keep that fill, as `<daw-editor>`'s do. Each fill should be at least 3:1 against `surfaceColor` and `selectedTrackControlsBackground` (the track controls' backgrounds), and the word at least 4.5:1 on each fill. The remove-track button's glyph is `textColorMuted` at rest and `removeButtonHoverColor` under the pointer.
 
-A clip's trim handles draw nothing at rest. Under the pointer and while dragged, a handle draws a solid 2 px line of `clipBoundaryColor` on the clip's edge and a band of the same colour over the handle, mixed with `transparent` at 20 % on hover and 40 % while dragged (core's `CLIP_BOUNDARY_HOVER_SHARE` and `CLIP_BOUNDARY_DRAG_SHARE`). The handle is drawn over the clip header. The line is what has to stand out: pick a colour at least 3:1 against everything a clip draws under it, which is the colours around and of the bars (`waveOutlineColor`, `waveFillColor` and the selected ones), the bars' played part (`waveProgressColor` over the bars), the clip header, and in a MIDI clip `pianoRollBackgroundColor` and the note colours. In each built-in theme those colours are chosen for that: in the light theme a black line on a white waveform with teal bars and a light piano roll, in the dark theme a mid-tone brown line between a pale beige waveform background and black bars. A spectrogram is not covered: its colour map runs from dark to light, so no one colour stands out against all of it. In forced colours the line and the band are `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`).
+A clip's trim handles draw nothing at rest. Under the pointer and while dragged, a handle draws a solid 2 px line of `clipBoundaryColor` on the clip's edge and a band of the same colour over the handle, mixed with `transparent` at 20 % on hover and 40 % while dragged (core's `CLIP_BOUNDARY_HOVER_SHARE` and `CLIP_BOUNDARY_DRAG_SHARE`). The handle is drawn over the clip header. The line is what has to stand out: pick a colour at least 3:1 against everything a clip draws under it, which is the colours around and of the bars (`waveOutlineColor`, `waveFillColor` and the selected ones), the bars' played part (`waveProgressColor` over the bars), the clip header, and in a MIDI clip `pianoRollBackgroundColor` and the note colours. In each built-in theme those colours are chosen for that: in the light theme a black line on a white waveform with teal bars and a light piano roll, in the dark theme a burnt-orange line between a bright incandescent-amber waveform background and black bars, with the clip header an opaque near-black. A spectrogram is not covered: its colour map runs from dark to light, so no one colour stands out against all of it. In forced colours the line and the band are `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`).
 
 The five keys are optional in `WaveformTheme`: a theme without one gets `defaultTheme`'s value.
+
+A track's Volume and Pan sliders draw their track in `sliderTrackColor` and their thumb in `sliderThumbColor`, ringed with `inputBackground`. The track shows the slider's extent and the thumb its value, so each should be at least 3:1 against what is next to it (WCAG 1.4.11): the track against `surfaceColor`, `selectedTrackControlsBackground` and `inputBackground`, the thumb against `inputBackground` (its ring). The speaker icons and the L and R beside them are drawn in `textColor`.
 
 ## Focus Ring
 

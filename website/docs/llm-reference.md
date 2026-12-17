@@ -4378,7 +4378,7 @@ interface WaveformTheme {
   soloButtonColor?: string; // a pressed Solo's. Light '#128293', dark '#63c75f'
   pressedButtonTextColor?: string; // the word on those fills. Light '#ffffff', dark '#0a0a0f'
   removeButtonHoverColor?: string; // the remove glyph under the pointer (textColorMuted at rest). Light '#dc3545', dark '#d08070'
-  clipBoundaryColor?: string; // a trim handle's 2 px line under the pointer and dragged, and its band at the core shares. Light '#000000', dark '#9b6f3e'
+  clipBoundaryColor?: string; // a trim handle's 2 px line under the pointer and dragged, and its band at the core shares. Light '#000000', dark '#b44709'
   // …
 }
 ```

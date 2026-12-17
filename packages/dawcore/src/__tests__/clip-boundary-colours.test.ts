@@ -116,3 +116,20 @@ describe('the default trim handle line', () => {
     }
   });
 });
+
+describe('the default track sliders', () => {
+  const controls = channels(THEME_DEFAULTS['--daw-controls-background']);
+  // The track is a see-through white over the controls background.
+  const [r, g, b, a] = THEME_DEFAULTS['--daw-controls-slider-track'].match(/[\d.]+/g)!.map(Number);
+  const track = over([r, g, b], a, controls);
+  const thumb = channels(THEME_DEFAULTS['--daw-controls-text']);
+
+  it('has a track 3:1 against the controls background (its extent)', () => {
+    expect(contrast(track, controls)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('has a thumb 3:1 against the track and the controls background (its value)', () => {
+    expect(contrast(thumb, track)).toBeGreaterThanOrEqual(3);
+    expect(contrast(thumb, controls)).toBeGreaterThanOrEqual(3);
+  });
+});

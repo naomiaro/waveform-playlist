@@ -72,16 +72,20 @@ describe.each(THEMES)('the %s theme', (_name, theme) => {
     expect(contrast(theme.textColorMuted, theme.backgroundColor)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('a slider thumb is 3:1 against its track and the track-control backgrounds', () => {
+  // The track shows the slider's extent, the thumb its value (WCAG 1.4.11).
+  // The thumb is ringed with inputBackground, so its neighbour is the ring.
+  it('a slider track is 3:1 against the track controls, selected or not, and the thumb ring', () => {
     for (const next of [
-      theme.sliderTrackColor,
       theme.surfaceColor,
-      theme.backgroundColor,
       theme.selectedTrackControlsBackground,
-      theme.inputBorder, // the track while the slider has focus
+      theme.inputBackground,
     ]) {
-      expect(contrast(theme.sliderThumbColor, next), next).toBeGreaterThanOrEqual(3);
+      expect(contrast(theme.sliderTrackColor, next), next).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('a slider thumb is 3:1 against its ring (inputBackground)', () => {
+    expect(contrast(theme.sliderThumbColor, theme.inputBackground)).toBeGreaterThanOrEqual(3);
   });
 });
 

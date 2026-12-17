@@ -18,8 +18,8 @@ import {
  * an editor and the control elements placed on the page alike (#1239).
  */
 const BASE_DEFAULTS = {
-  /** Pale enough that the trim handle's mid-tone line is 3:1 against it, and the track background (#818). */
-  '--daw-wave-color': '#e6d5c1',
+  /** Incandescent amber, bright enough that the trim handle's burnt-orange line is 3:1 against it and against the track background (#818). */
+  '--daw-wave-color': '#ffc47a',
   '--daw-playhead-color': '#d08070',
   '--daw-background': '#1a1a2e',
   '--daw-track-background': '#16213e',
@@ -51,29 +51,30 @@ export const THEME_DEFAULTS = Object.freeze({
   '--daw-controls-pressed-text': '#1a1a2e',
   /** The remove button's glyph under the pointer. */
   '--daw-controls-remove-color': '#d08070',
-  '--daw-controls-slider-track': 'rgba(255, 255, 255, 0.12)',
+  /** A slider's track: 3:1 against the controls background and against the thumb (3.30:1 and 3.55:1 on the default palette). */
+  '--daw-controls-slider-track': 'rgba(255, 255, 255, 0.36)',
   '--daw-controls-slider-thumb': baseVar('--daw-controls-text'),
   /** The line under each track's row, in the controls column and the timeline. */
   '--daw-track-border': 'rgba(255, 255, 255, 0.05)',
   /**
    * A clip's trim handle under the pointer and while dragged: a 2 px line of
-   * this colour, and a band of it at core's hover or drag share. A mid tone,
-   * 3:1 or more against the bars, the track and editor backgrounds, a
-   * selected row, the clip header and the piano roll (#818).
+   * this colour, and a band of it at core's hover or drag share. Burnt
+   * orange, 3:1 or more against the bars, the track and editor backgrounds,
+   * a selected row, the clip header and the piano roll (#818).
    */
-  '--daw-clip-boundary-color': '#9b6f3e',
+  '--daw-clip-boundary-color': '#aa611e',
   /** A MIDI clip's background. */
   '--daw-piano-roll-background': '#1a1a2e',
 });
 
 /**
  * The defaults of the properties only a canvas reads (in script, not in a
- * stylesheet): the notes of a MIDI clip, and on a selected track. Pale, so
+ * stylesheet): the notes of a MIDI clip, and on a selected track. Bright, so
  * the trim handle's line is 3:1 against them (#818).
  */
 export const CANVAS_THEME_DEFAULTS = Object.freeze({
-  '--daw-piano-roll-note-color': '#e6d5c1',
-  '--daw-piano-roll-selected-note-color': '#f6e8d6',
+  '--daw-piano-roll-note-color': '#ffc47a',
+  '--daw-piano-roll-selected-note-color': '#ffe6c4',
 });
 
 type ThemeProperty = keyof typeof THEME_DEFAULTS;

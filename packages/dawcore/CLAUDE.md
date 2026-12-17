@@ -161,8 +161,8 @@ Read before writing or changing a test in `src/__tests__` (after the skill `unit
 
 Custom properties, inherited through Shadow DOM, each read with its default as the fallback: set them on the editor or any ancestor:
 
-- `--daw-wave-color` (default: `#e6d5c1`)
-- `--daw-clip-boundary-color` (default: `#9b6f3e`) — a clip's trim handle under the pointer and dragged: a 2 px line and a band of it at core's `CLIP_BOUNDARY_HOVER_SHARE` / `CLIP_BOUNDARY_DRAG_SHARE`, as React's `ClipBoundary` (`clipBoundaryColor`); core's `FORCED_SYSTEM_COLORS.clipBoundary` in forced colours
+- `--daw-wave-color` (default: `#ffc47a`)
+- `--daw-clip-boundary-color` (default: `#aa611e`) — a clip's trim handle under the pointer and dragged: a 2 px line and a band of it at core's `CLIP_BOUNDARY_HOVER_SHARE` / `CLIP_BOUNDARY_DRAG_SHARE`, as React's `ClipBoundary` (`clipBoundaryColor`); core's `FORCED_SYSTEM_COLORS.clipBoundary` in forced colours
 - `--daw-playhead-color` (default: `#d08070`)
 - `--daw-background` (default: `#1a1a2e`)
 - `--daw-track-background` (default: `#16213e`)

@@ -19,6 +19,9 @@ import { ClipBoundary } from '../components/ClipBoundary';
 import { ClipHeader } from '../components/ClipHeader';
 import { Button } from '../components/TrackControls/Button';
 import { CloseButton } from '../components/TrackControls/CloseButton';
+import { Slider } from '../components/TrackControls/Slider';
+import { SliderWrapper } from '../components/TrackControls/SliderWrapper';
+import { ReorderRail } from '../components/TrackControls/ReorderRail';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 afterEach(cleanup);
@@ -178,5 +181,51 @@ describe('the remove button colours', () => {
     expect(rulesOf(button, ':hover').join(';')).toContain(
       `color:${defaultTheme.removeButtonHoverColor}`
     );
+  });
+});
+
+describe('track slider and the parts around it', () => {
+  const RING = 'rgb(1, 2, 3)';
+  const TEXT = 'rgb(4, 5, 6)';
+  const MUTED = 'rgb(7, 8, 9)';
+  const theme = { ...defaultTheme, inputBackground: RING, textColor: TEXT, textColorMuted: MUTED };
+
+  it('rings the thumb with inputBackground, focused or not, and keeps the track colour on focus', () => {
+    const { container } = render(
+      <ThemeProvider theme={theme}>
+        <Slider aria-label="Volume" />
+      </ThemeProvider>
+    );
+    const input = container.querySelector('input')!;
+    for (const pseudo of ['::-webkit-slider-thumb', '::-moz-range-thumb']) {
+      expect(rulesOf(input, pseudo).join(';')).toContain(`border:2px solid ${RING}`);
+      // Only the forced-colours block rings a focused thumb (in Highlight).
+      expect(rulesOf(input, `:focus${pseudo}`).join(';')).not.toContain(TEXT);
+    }
+    for (const pseudo of ['::-webkit-slider-runnable-track', '::-moz-range-track']) {
+      expect(rulesOf(input, `:focus${pseudo}`).join(';')).not.toContain(defaultTheme.inputBorder);
+    }
+  });
+
+  it("draws the speaker icons and the L / R words in the theme's text colour", () => {
+    const { container } = render(
+      <ThemeProvider theme={theme}>
+        <SliderWrapper>L</SliderWrapper>
+      </ThemeProvider>
+    );
+    expect(getComputedStyle(container.firstElementChild!).color).toBe(TEXT);
+  });
+
+  it('draws the reorder rail in textColorMuted at rest, with no opacity', () => {
+    const { container } = render(
+      <ThemeProvider theme={theme}>
+        <ReorderRail onMoveUp={() => {}} onMoveDown={() => {}} />
+      </ThemeProvider>
+    );
+    const rail = container.firstElementChild!;
+    const style = getComputedStyle(rail);
+    expect(style.color).toBe(MUTED);
+    expect(['', '1']).toContain(style.opacity);
+    expect(rulesOf(rail, ':focus-within').join(';')).toContain(`color:${TEXT}`);
   });
 });

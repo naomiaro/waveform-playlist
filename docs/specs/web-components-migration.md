@@ -847,8 +847,8 @@ Replace styled-components theme with CSS custom properties:
 
 ```css
 daw-editor {
-  --daw-wave-color: #e6d5c1;
-  --daw-clip-boundary-color: #9b6f3e; /* a trim handle's line and band */
+  --daw-wave-color: #ffc47a;
+  --daw-clip-boundary-color: #aa611e; /* a trim handle's line and band */
   --daw-playhead-color: #d08070;
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-background: #1a1a2e;
@@ -872,7 +872,7 @@ daw-editor {
   --daw-controls-solo-color: #63c75f; /* pressed Solo */
   --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
   --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
-  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.36);
   --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
   --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
   --daw-controls-width: 180px; /* Track-controls column width */
@@ -1428,8 +1428,8 @@ CSS custom properties, consistent with the overall theme system:
 
 ```css
 daw-editor {
-  --daw-piano-roll-note-color: #e6d5c1;
-  --daw-piano-roll-selected-note-color: #f6e8d6;
+  --daw-piano-roll-note-color: #ffc47a;
+  --daw-piano-roll-selected-note-color: #ffe6c4;
   --daw-piano-roll-background: #1a1a2e;
 }
 ```
