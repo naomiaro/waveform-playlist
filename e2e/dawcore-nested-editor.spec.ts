@@ -68,8 +68,8 @@ test.describe(
       expect(warnings.filter((w) => w.includes(NESTED_WARNING))).toHaveLength(0);
 
       await page.evaluate(() => {
-        const outer = document.getElementById('outer') as Element & {
-          moveBefore(node: Node, child: Node | null): void;
+        const outer = document.getElementById('outer') as unknown as {
+          moveBefore(n: Node, c: Node | null): void;
         };
         outer.moveBefore(document.getElementById('other')!, null);
       });
@@ -86,9 +86,7 @@ test.describe(
 
       // Moved out, it works again: it registers the track appended meanwhile.
       await page.evaluate(() => {
-        const body = document.body as HTMLElement & {
-          moveBefore(node: Node, child: Node | null): void;
-        };
+        const body = document.body as unknown as { moveBefore(n: Node, c: Node | null): void };
         body.moveBefore(document.getElementById('other')!, null);
       });
       expect(await names(page)).toEqual({ outer: ['A'], other: ['S', 'T'] });
@@ -102,9 +100,9 @@ test.describe(
       await open(page, warnings);
       expect(await names(page)).toEqual({ outer: ['A'], other: ['S'] });
       await page.evaluate(() => {
-        type Mover = Element & { moveBefore(node: Node, child: Node | null): void };
-        const outer = document.getElementById('outer') as Mover;
-        const other = document.getElementById('other') as Mover;
+        type Mover = Element & { moveBefore(n: Node, c: Node | null): void };
+        const outer = document.getElementById('outer') as unknown as Mover;
+        const other = document.getElementById('other') as unknown as Mover;
         outer.moveBefore(other, null);
         other.moveBefore(outer.querySelector('daw-track[name="A"]')!, null);
       });

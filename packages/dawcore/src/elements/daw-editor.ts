@@ -1,4 +1,5 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
+import type { ReactiveController } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -1531,9 +1532,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * page; a connect outside any editor clears it.
    */
   private _refused = false;
-  /** Connected and not refused: the editor loads, plays and observes its children. */
-  private get _inPage(): boolean {
+  /**
+   * @internal Connected and not refused: the editor loads, plays and
+   * observes its children, and its controls and shortcuts act.
+   */
+  get _inPage(): boolean {
     return this.isConnected && !this._refused;
+  }
+  /**
+   * The controllers that act on the page (a gesture resumes the adapter's
+   * context; the annotation listeners and removal observer): taken off the
+   * element while it is refused, so its connect does not start them (#1226).
+   */
+  private _pageControllersOff = false;
+  private _pageControllers(): ReactiveController[] {
+    return [this._audioResume, this._annotations];
   }
   /**
    * A data element this editor declares from: its nearest `<daw-editor>` is
@@ -2180,7 +2193,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   _trackControlState(trackId: string): TrackControlState | null {
     // The track of that id in the arrangement played (a handed-in one may
     // hold a page track's id: its strip draws it), or a waiting one.
-    if (!this._listsTrack(trackId)) return null;
+    // A refused editor's controls are unavailable (#1226).
+    if (this._refused || !this._listsTrack(trackId)) return null;
     const entered = this._arrangement.getTracks().find((t) => t.id === trackId);
     return {
       mix: this._mixOf(trackId),
@@ -2546,17 +2560,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   // --- Lifecycle ---
   connectedCallback() {
-    super.connectedCallback();
     // An editor inside another one is refused (#1226): the other editor's
-    // child observer and events would take its children too. It acts as an
-    // editor out of the page until a connect outside any editor.
+    // child observer and events would take its children too. It draws its
+    // empty shell (maintainer) and acts as an editor out of the page until a
+    // connect outside any editor. Decided before Lit's connect, which starts
+    // the controllers.
     this._refused = enclosingEditorOf(this) !== null;
+    if (this._refused && !this._pageControllersOff) {
+      for (const controller of this._pageControllers()) this.removeController(controller);
+      this._pageControllersOff = true;
+    }
+    super.connectedCallback();
     if (this._refused) {
       console.warn(
         '[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: ' +
           'it loads and plays nothing there; place it outside the other editor.'
       );
+      // Its rows go, and its controls draw unavailable, at the render and
+      // the control notice its disconnect in the same task asked for.
       return;
+    }
+    if (this._pageControllersOff) {
+      // Added to a connected element, each one connects now.
+      for (const controller of this._pageControllers()) this.addController(controller);
+      this._pageControllersOff = false;
     }
     if (this._connection.signal.aborted) this._connection = new AbortController();
     this._replayPresetArrangement();
@@ -2736,6 +2763,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    // Out of the page it draws its tracks again, as a detached editor (#1226).
+    if (this._refused) {
+      this._refused = false;
+      this.requestUpdate();
+    }
     // A removed editor does not follow its arrangement: a handed-in one would
     // keep it alive and run its listeners (review of #919).
     this._unfollow();
@@ -2970,6 +3002,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._annotations.handleTrackConnected(e.detail.element as DawAnnotationTrackElement);
   };
   private _onAnnotationSelect = (e: CustomEvent<{ annotation: { start: number } | null }>) => {
+    // A nested editor's track: not this editor's lane (#1226).
+    if (e.target instanceof Element && this._inNestedEditor(e.target)) return;
     const annotation = e.detail.annotation;
     if (!annotation) return;
     const scrollArea = this.shadowRoot?.querySelector('.scroll-area') as HTMLElement | null;
@@ -3309,6 +3343,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const detail = e.detail as { clipId: string; element: DawClipElement };
     const clipEl = detail.element;
     if (!(clipEl instanceof HTMLElement)) return;
+    // A nested editor's own (#1226); one moved there from this editor left
+    // it, which the child observer sees.
+    if (this._inNestedEditor(clipEl)) return;
     const trackEl = clipEl.closest('daw-track') as DawTrackElement | null;
     if (!trackEl) return;
     const trackId = trackEl.trackId;
@@ -5244,7 +5281,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * controls column; the drag would start on zero rects).
    */
   _beginTrackReorder(trackId: string, e: PointerEvent, gripEl: HTMLElement): void {
-    if (!this.isConnected || !this.trackReordering) return;
+    if (!this._inPage || !this.trackReordering) return;
     this._trackReorderDrag.onGrab(trackId, e, gripEl);
   }
 
@@ -6316,6 +6353,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _getOrderedTracks(): Array<[string, ClipTrack, LoadingClip[]]> {
     const rows: Array<[string, ClipTrack, LoadingClip[]]> = [];
+    // A refused editor draws its empty shell (maintainer, #1226).
+    if (this._refused) return rows;
     for (const track of this._arrangement.getTracks()) {
       const loaded = loadedTrack(
         track,

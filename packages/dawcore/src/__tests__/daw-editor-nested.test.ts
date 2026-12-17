@@ -407,6 +407,213 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     expect(history.canUndo).toBe(false);
   });
 
+  /** A working editor whose track I holds `markup`, moved into an outer editor. */
+  async function workingMovedIn(markup: string, attributes: Record<string, string> = {}) {
+    const outer = document.createElement('daw-editor') as Editor;
+    outer.adapter = makeFakeAdapter().adapter;
+    const other = document.createElement('daw-editor') as Editor;
+    for (const [name, value] of Object.entries(attributes)) other.setAttribute(name, value);
+    other.adapter = makeFakeAdapter().adapter;
+    other.innerHTML = '<daw-track name="I" kind="midi">' + markup + '</daw-track>';
+    document.body.append(outer, other);
+    await vi.waitFor(() => expect(arranged(other)).toEqual(['I']));
+    await (other as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    return { outer, other, trackId: other._arrangement.getTracks()[0].id };
+  }
+  const rows = (editor: Editor) => editor.shadowRoot!.querySelectorAll('.controls-row').length;
+  const settled = async (editor: Editor) => {
+    await flush();
+    await (editor as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+  };
+
+  it('a refused editor draws no rows; moved out, it draws them again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other } = await workingMovedIn('');
+    expect(rows(other)).toBe(1);
+    outer.appendChild(other);
+    await settled(other);
+    expect(rows(other)).toBe(0);
+    // Its arrangement stays, as for an editor out of the page.
+    expect(names(other)).toEqual(['I']);
+    other.remove();
+    await settled(other);
+    expect(rows(other)).toBe(1);
+  });
+
+  it("a refused editor's track controls are inert: no change, no undo step", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other, trackId } = await workingMovedIn('<daw-mute-button></daw-mute-button>');
+    const mixer = () =>
+      other._arrangement as unknown as {
+        getMixer(): Map<string, { muted: boolean }>;
+        canUndo: boolean;
+      };
+    outer.appendChild(other);
+    await settled(other);
+    const mute = other.querySelector('daw-mute-button') as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    await mute.updateComplete;
+    // Drawn unavailable, and a press does nothing.
+    expect(mute.shadowRoot!.querySelector('button')!.getAttribute('aria-disabled')).toBe('true');
+    mute.shadowRoot!.querySelector('button')!.click();
+    expect(mixer().getMixer().get(trackId)?.muted).toBe(false);
+    expect(mixer().canUndo).toBe(false);
+    // Moved out, the control acts again.
+    document.body.appendChild(other);
+    await settled(other);
+    await mute.updateComplete;
+    mute.shadowRoot!.querySelector('button')!.click();
+    expect(mixer().getMixer().get(trackId)?.muted).toBe(true);
+  });
+
+  it('a control linked with `for` from outside a refused editor is drawn unavailable', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other } = await workingMovedIn('');
+    other.querySelector('daw-track')!.id = 'track-i';
+    const mute = document.createElement('daw-mute-button') as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    mute.setAttribute('for', 'track-i');
+    document.body.appendChild(mute);
+    await mute.updateComplete;
+    const disabled = () => mute.shadowRoot!.querySelector('button')!.getAttribute('aria-disabled');
+    expect(disabled()).not.toBe('true');
+    outer.appendChild(other);
+    await settled(other);
+    await mute.updateComplete;
+    expect(disabled()).toBe('true');
+  });
+
+  it('a refused editor starts no track reorder drag', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other, trackId } = await workingMovedIn('');
+    other.setAttribute('track-reordering', '');
+    outer.appendChild(other);
+    await settled(other);
+    const internals = other as unknown as {
+      _trackReorderDrag: { onGrab: (...args: unknown[]) => void };
+      _beginTrackReorder(id: string, e: PointerEvent, grip: HTMLElement): void;
+    };
+    const grab = vi.spyOn(internals._trackReorderDrag, 'onGrab').mockImplementation(() => {});
+    internals._beginTrackReorder(trackId, new PointerEvent('pointerdown'), other);
+    expect(grab).not.toHaveBeenCalled();
+  });
+
+  it("a refused editor's <daw-keyboard-shortcuts> presets do nothing", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other, trackId } = await workingMovedIn('');
+    other.insertAdjacentHTML('beforeend', '<daw-keyboard-shortcuts undo></daw-keyboard-shortcuts>');
+    (other as unknown as { updateTrack(id: string, p: object): void }).updateTrack(trackId, {
+      volume: 0.5,
+    });
+    outer.appendChild(other);
+    await settled(other);
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })
+    );
+    const volume = () =>
+      (other._arrangement as unknown as { getMixer(): Map<string, { volume: number }> })
+        .getMixer()
+        .get(trackId)?.volume;
+    expect(volume()).toBe(0.5);
+    // Moved out, Ctrl+Z undoes again.
+    document.body.appendChild(other);
+    await settled(other);
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })
+    );
+    expect(volume()).toBe(1);
+  });
+
+  it('a refused editor with eager-resume listens for no gesture; moved out, it does', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other } = await workingMovedIn('', { 'eager-resume': '' });
+    const add = vi.spyOn(other, 'addEventListener');
+    const captures = () =>
+      add.mock.calls.filter(([, , opts]) => (opts as AddEventListenerOptions)?.capture === true)
+        .length;
+    outer.appendChild(other);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(captures()).toBe(0);
+    document.body.appendChild(other);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(captures()).toBeGreaterThanOrEqual(2);
+  });
+
+  it('loadFiles() on a refused editor fails at once and sends no event', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, inner } = await nestedPage({ innerAdapter: true });
+    const errors = vi.fn();
+    outer.addEventListener('daw-files-load-error', errors);
+    const file = new File([new Uint8Array(4)], 'a.wav', { type: 'audio/wav' });
+    const result = await (
+      inner as unknown as {
+        loadFiles(files: File[]): Promise<{ loaded: string[]; failed: { error: unknown }[] }>;
+      }
+    ).loadFiles([file]);
+    expect(result.loaded).toEqual([]);
+    expect(String(result.failed[0].error)).toContain('inside another <daw-editor>');
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("a nested editor's <daw-annotation-select> does not scroll the editor", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, inner } = await nestedPage();
+    await settled(outer);
+    const scrollArea = outer.shadowRoot!.querySelector('.scroll-area') as HTMLElement;
+    const set = vi.fn();
+    Object.defineProperty(scrollArea, 'scrollLeft', { configurable: true, get: () => 0, set });
+    inner.querySelector('daw-track')!.dispatchEvent(
+      new CustomEvent('daw-annotation-select', {
+        bubbles: true,
+        composed: true,
+        detail: { annotation: { start: 10 } },
+      })
+    );
+    expect(set).not.toHaveBeenCalled();
+    // Control: one from the editor's own child scrolls it.
+    outer.querySelector('daw-track')!.dispatchEvent(
+      new CustomEvent('daw-annotation-select', {
+        bubbles: true,
+        composed: true,
+        detail: { annotation: { start: 10 } },
+      })
+    );
+    expect(set).toHaveBeenCalled();
+  });
+
+  it("a <daw-clip> added to a nested editor's track is not counted as the editor's", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, inner } = await nestedPage();
+    const clip = document.createElement('daw-clip') as HTMLElement & { clipId: string };
+    clip.setAttribute('start', '0');
+    clip.setAttribute('duration', '1');
+    inner.querySelector('daw-track')!.appendChild(clip);
+    await flush();
+    expect(
+      (outer as unknown as { _elementClipIds: Set<string> })._elementClipIds.has(clip.clipId)
+    ).toBe(false);
+  });
+
+  it('an annotation track taken out of a removed wrapper into a nested editor loses its lane', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, inner } = await nestedPage();
+    outer.insertAdjacentHTML(
+      'afterbegin',
+      '<div><daw-annotation-track><daw-annotation start="0" end="1">x</daw-annotation></daw-annotation-track></div>'
+    );
+    await settled(outer);
+    const track = outer.querySelector('daw-annotation-track') as HTMLElement & {
+      _isDrawnByEditor?: boolean;
+    };
+    expect(track._isDrawnByEditor).toBe(true);
+    track.parentElement!.remove();
+    inner.appendChild(track); // in no removal record the editor reads
+    await settled(outer);
+    expect(track._isDrawnByEditor).toBe(false);
+  });
+
   it('two editors side by side both work (control)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const a = document.createElement('daw-editor') as Editor;

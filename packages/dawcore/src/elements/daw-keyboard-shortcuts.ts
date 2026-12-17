@@ -232,7 +232,9 @@ export class DawKeyboardShortcutsElement extends LitElement {
   // --- Event handler ---
 
   private _onKeyDown = (e: KeyboardEvent) => {
-    const shortcuts = this.shortcuts;
+    // The presets act on the editor only while it is in the page: one inside
+    // another <daw-editor> is refused, and only the page's own shortcuts run (#1226).
+    const shortcuts = this._editor?._inPage === false ? this.customShortcuts : this.shortcuts;
     if (shortcuts.length === 0) return;
     try {
       handleKeyboardEvent(e, shortcuts, true);

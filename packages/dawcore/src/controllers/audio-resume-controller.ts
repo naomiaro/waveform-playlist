@@ -61,6 +61,9 @@ export class AudioResumeController implements ReactiveController {
   }
 
   hostDisconnected() {
+    // A frame still pending from the last connect attaches nothing: the
+    // next connect may not come (an editor refused inside another, #1226).
+    this._generation++;
     this._removeListeners();
     this._attached = false;
   }

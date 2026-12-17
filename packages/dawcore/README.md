@@ -894,15 +894,17 @@ grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\b(canUndo|canRedo)\b *([,:}]|$)|\{[^
 
 ### A `<daw-editor>` inside another `<daw-editor>` is ignored
 
-A `<daw-editor>` placed inside another one (a descendant of it, or in a shadow root inside it, such as the render output of a component placed in the editor) is ignored, with a warning: `[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: it loads and plays nothing there; place it outside the other editor.` It builds no engine, also when an `adapter` is set, its `ready()` rejects, its `<daw-track>` and `<daw-annotation-track>` children enter neither editor, and it observes none: it acts as an editor that is out of the page (`removeTrack()` and `removeClip()` act at once, with no `daw-track-removed`). Moved out of the other editor, it works again (with an adapter set after the move when it played before it). Before, the outer editor took the nested editor's `<daw-track>` and `<daw-annotation-track>` children too, so both editors listed and played the same tracks, and a `<daw-track>` the page moved from the outer editor into the nested one stayed in the outer editor's arrangement.
+A `<daw-editor>` placed inside another one (a descendant of it, or in a shadow root inside it, such as the render output of a component placed in the editor) is ignored, with a warning: `[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: it loads and plays nothing there; place it outside the other editor.` It draws its empty shell: no track rows and no annotation lanes. It keeps its arrangement, which `editor.tracks` lists, as an editor out of the page does. It builds no engine, also when an `adapter` is set, and its `ready()` rejects. Its `<daw-track>` and `<daw-annotation-track>` children enter neither editor. The controls linked to its tracks are unavailable, the presets of a `<daw-keyboard-shortcuts>` inside it do nothing (its `customShortcuts` still run), `eager-resume` listens for no gesture, `loadFiles()` and a file drop fail at once (`<daw-editor> is inside another <daw-editor>`), and `removeTrack()` and `removeClip()` act at once, with no `daw-track-removed`. Moved out of the other editor, it works again. An editor that had built an engine (an `adapter` set while it was in the page) let go of that adapter when it left its place, as at any removal from the page: set a new `adapter` after moving it out.
+
+Before: an editor nested in another editor's light DOM had its `<daw-track>` and `<daw-annotation-track>` children taken by both editors, which listed and played the same tracks, and a `<daw-track>` or `<daw-clip>` the page moved from the outer editor into the nested one stayed in the outer editor's arrangement. An editor in a shadow root inside another editor worked, and the outer editor refused each of its tracks with the warning of the entry "A `<daw-track>` or `<daw-annotation-track>` outside the editor's light DOM is ignored".
 
 **Find:** run the page and look for the warning above in the console. In the markup, a `<daw-editor>` written inside another:
 
 ```bash
-grep -roE "<daw-editor[[:space:]>]" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.vue' --include='*.svelte' --exclude-dir=node_modules . | cut -d: -f1 | sort | uniq -c | awk '$1 > 1'
+grep -roE "<daw-editor([[:space:]>]|$)" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.vue' --include='*.svelte' --exclude-dir=node_modules . | cut -d: -f1 | sort | uniq -c | awk '$1 > 1'
 ```
 
-This lists the files that write `<daw-editor` more than once, with the count; check whether one is inside another.
+This lists each file that writes an opening `<daw-editor` tag more than once, with the count (a tag at the end of a line counts; `</daw-editor>` and other tag names do not); check whether one is inside another. It does not find an editor rendered into a shadow root by a component: the warning does.
 
 **Replace with:** place each `<daw-editor>` outside every other editor, side by side in a common parent.
 
