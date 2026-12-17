@@ -168,7 +168,7 @@ export function addRecordedClip(
     // Once the take is in (a refused take raises nothing). The same floor policy as every loaded clip (_clipPeaksReady): the worker cached this
     // buffer's WaveformData at the base scale — zooming finer than it
     // would render the recorded waveform squeezed in its container.
-    if (pd) host._raiseZoomFloor(host._peakPipeline.getCachedScale(trimmedBuf));
+    host._raiseZoomFloor(host._peakPipeline.getCachedScale(trimmedBuf));
     // daw-recording-complete fires BEFORE the clip exists (it is
     // cancelable), so it cannot carry the id. This follow-up fires once
     // the clip is in the engine and addressable (#659).

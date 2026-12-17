@@ -5376,9 +5376,10 @@ sourceLabel(src: string | Blob): string;                  // what a message call
 // messageerror, or at terminate(); new Worker throwing (a CSP without worker-src blob:) is rethrown.
 interface SourceWorker { readonly worker: Worker; terminate(): void }
 startSourceWorker(source: string): SourceWorker;
-workerErrorText(event: unknown): string;                  // 'worker error: <message> at <file>:<line>' for a warning
+workerErrorText(event: unknown): string;                  // 'worker error: <message> at <file>:<line>' for a warning; names a messageerror
 // The peaks worker both editors use: resolves the waveform-data binary (WaveformData.create reads it). A refused
-// worker rejects every request with the CSP hint; a worker that fails rejects what runs and isTerminated() is true.
+// worker rejects every request with the CSP hint; a worker that fails (error, or an unreadable answer: messageerror)
+// rejects what runs and isTerminated() is true.
 interface WaveformDataRequest { channels: ArrayBuffer[]; length: number; sampleRate: number; scale: number; bits: 8 | 16; splitChannels: boolean }
 interface WaveformDataWorker { generate(request: WaveformDataRequest): Promise<ArrayBuffer>; isTerminated(): boolean; terminate(): void }
 createWaveformDataWorker(): WaveformDataWorker;
