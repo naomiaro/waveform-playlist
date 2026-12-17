@@ -52,13 +52,18 @@ export interface ClipAudioChanges {
 /**
  * Compares each clip's audio with what it was at the last look. Both maps hold
  * every clip, by id, with its audio, or `null` for a clip without audio (so a
- * clip whose audio arrives later counts as replaced, not added). Audio is
- * compared by identity: an `AudioBuffer`, or a key that names one.
+ * clip whose audio arrives later counts as replaced, not added). Values are
+ * compared by identity: an `AudioBuffer`, a key that names one, or a record
+ * the caller keeps as one object for as long as it does not change.
  *
- * One rule for both editors: `<daw-editor>` registers `added` and `replaced`
- * and unregisters `dropped` and `removed` with its `SpectrogramOrchestrator`
- * (whose `registerClip` draws a clip with canvases again); the React `SpectrogramProvider` registers audio by buffer
- * and starts a pass for the tracks of `replaced` clips that have canvases.
+ * One rule for both editors, over what each one's spectrogram holds.
+ * `<daw-editor>` compares each clip's part (its buffer, its track and the
+ * range it plays, `null` on a track that draws no spectrogram), registers
+ * `added` and `replaced` and unregisters `dropped` and `removed` with its
+ * `SpectrogramOrchestrator` (whose `registerClip` draws a clip with canvases
+ * again). The React `SpectrogramProvider` compares each clip's buffer key,
+ * starts a pass for the tracks of `replaced` clips that have canvases, and
+ * registers audio by buffer (a range comes with each canvas).
  */
 export function clipAudioChanges<A>(
   previous: ReadonlyMap<string, A | null>,

@@ -161,14 +161,15 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
     expect(registered[0].channelData[0]).toBe(take.getChannelData(0));
   });
 
-  it('an arrangement swap that keeps the clip ids hands each clip over once', async () => {
-    const { editor, clip, registered } = await drawnSpectrogramClip();
+  it('an arrangement swap that keeps the clips and their audio hands nothing over again', async () => {
+    const { editor, registered } = await drawnSpectrogramClip();
 
     editor.arrangement = createArrangement({ tracks: editor._arrangement.getTracks() });
     await settle(editor);
     await tick(5);
 
-    expect(registered.map((r) => r.clipId)).toEqual([clip.id]);
+    // The orchestrator still holds them (daw-editor-spectrogram-release.test.ts).
+    expect(registered).toEqual([]);
   });
 
   it('a clip whose buffer an updateTrack takes away draws nothing, and its undo draws it again', async () => {

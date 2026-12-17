@@ -4509,7 +4509,7 @@ interface ClipAudioChanges {
   readonly dropped: readonly string[]; // clip ids seen before with audio that now have none
   readonly removed: readonly string[]; // clip ids seen before with audio that are gone
 }
-// Each map: every clip id, with its audio (compared by identity), or null for a clip without audio
+// Each map: every clip id, with its audio or a record standing for it (compared by identity), or null for none
 function clipAudioChanges<A>(
   previous: ReadonlyMap<string, A | null>,
   current: ReadonlyMap<string, A | null>

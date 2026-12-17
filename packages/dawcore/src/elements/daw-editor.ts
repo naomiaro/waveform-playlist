@@ -148,6 +148,7 @@ import {
 import { addRecordedClip } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
 import { syncPeaksForChangedClips } from '../interactions/clip-peak-sync';
+import { spectrogramPart, type SpectrogramPart } from '../interactions/spectrogram-parts';
 import {
   buildArrangementTrack,
   buildLoadingClip,
@@ -607,27 +608,60 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
 
   /**
-   * Forward a clip's AudioBuffer to the spectrogram controller if the parent
-   * track is in spectrogram render-mode. Eagerly creates the controller via
-   * `_ensureSpectrogramController` so the audio data is queued for the first
-   * render — even if no canvases have been registered yet.
+   * Bring the spectrogram in line with the tracks: what each clip gives it
+   * (its audio, its track and the part of the buffer it plays; `null` for a
+   * clip on a track that does not draw a spectrogram, or without audio) is
+   * compared with the last look by `@dawcore/spectrogram`'s
+   * `clipAudioChanges`. A part that changed in any way (new audio, a move to
+   * another track, a trim, a split) is registered again; a clip that moved off
+   * a spectrogram track, lost its audio or left has its audio released. The
+   * record of a part is the same object while nothing in it changes, so the
+   * identity compare sees only real changes. Called on each structural change
+   * and on a render-mode switch.
    */
-  private _maybeRegisterSpectrogramClipAudio(trackId: string, clip: AudioClip): void {
-    if (this._renderModeOf(trackId) !== 'spectrogram') return;
-    // The clip's own audio only, as its waveform (clip-peak-sync.ts).
-    const buffer = clip.audioBuffer;
-    if (!buffer) return;
+  private _syncSpectrogramAudio(tracks: readonly ClipTrack[]): void {
+    const parts = new Map<string, SpectrogramPart | null>();
+    for (const track of tracks) {
+      const drawn = this._renderModeOf(track.id) === 'spectrogram';
+      for (const clip of track.clips) {
+        // The clip's own audio only, as its waveform (clip-peak-sync.ts).
+        const buffer = clip.audioBuffer;
+        parts.set(
+          clip.id,
+          drawn && buffer
+            ? spectrogramPart(this._spectrogramParts.get(clip.id), buffer, track.id, clip)
+            : null
+        );
+      }
+    }
+    const { added, replaced, dropped, removed } = clipAudioChanges(this._spectrogramParts, parts);
+    this._spectrogramParts = parts;
+    // The controller releases only what it registered, once.
+    for (const clipId of [...dropped, ...removed]) {
+      this._spectrogramController?.unregisterClipAudio(clipId);
+    }
+    for (const clipId of [...added, ...replaced]) {
+      this._registerSpectrogramPart(clipId, parts.get(clipId)!);
+    }
+  }
+  /**
+   * Give the spectrogram controller a clip's part. Eagerly creates the
+   * controller via `_ensureSpectrogramController` so the audio data is queued
+   * for the first render, even if no canvases have been registered yet.
+   */
+  private _registerSpectrogramPart(clipId: string, part: SpectrogramPart): void {
+    const { buffer, trackId, offsetSamples, durationSamples } = part;
     const channelData: Float32Array[] = [];
     for (let i = 0; i < buffer.numberOfChannels; i++) {
       channelData.push(buffer.getChannelData(i));
     }
     this._ensureSpectrogramController().registerClipAudio({
-      clipId: clip.id,
+      clipId,
       trackId,
       channelData,
       sampleRate: buffer.sampleRate,
-      // The part of the buffer the clip plays, in the buffer's own samples.
-      ...clipSourceSamples(clip, buffer.sampleRate),
+      offsetSamples,
+      durationSamples,
     });
   }
   @property({ type: String, attribute: 'scale-mode' })
@@ -1517,12 +1551,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
   _clipBuffers = new Map<string, AudioBuffer>();
   /**
-   * The audio of each clip of an audio track at the last draw (`null` for a
-   * clip without audio; MIDI tracks are left out), by clip id: what
-   * `_adoptLoadedClips` compares with `clipAudioChanges` to hand audio to the
-   * spectrogram and release it.
+   * What each clip of an audio track gives the spectrogram, as of the last
+   * `_syncSpectrogramAudio` (`null` for a clip on a track that does not draw
+   * a spectrogram, or without audio; MIDI tracks are left out), by clip id.
    */
-  private _clipAudio: ReadonlyMap<string, AudioBuffer | null> = new Map();
+  private _spectrogramParts: ReadonlyMap<string, SpectrogramPart | null> = new Map();
   _clipOffsets = new Map<string, { offsetSamples: number; durationSamples: number }>();
   _peakPipeline = new PeakPipeline();
   /** Coarsest scale from pre-computed peaks — zoom cannot go finer than this. 0 = no limit. */
@@ -1615,6 +1648,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return clip !== undefined && !isLoadingClip(clip) && clip.midiNotes != null;
   }
   /** The arrangement's tracks as they are played: loaded clips, the current mix (#848). */
+  /** The loaded tracks that hold audio: MIDI tracks have no AudioBuffer. */
+  private _loadedAudioTracks(): ClipTrack[] {
+    return this._loadedTracks().filter((t) => trackKind(t) !== 'midi');
+  }
   _loadedTracks(): ClipTrack[] {
     const arrangement = this._arrangement;
     return arrangement
@@ -2751,6 +2788,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._peakPipeline.terminate();
     this._spectrogramController?.dispose();
     this._spectrogramController = null;
+    // Nothing is registered now: the connect's draw registers every part again.
+    this._spectrogramParts = new Map();
     this._lastSpectrogramViewport = null;
     const hadEngine = this._engine !== null;
     try {
@@ -3212,17 +3251,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // The mix and the name are not handled here: the element's setters ask
     // the editor directly (`_requestTrackChange`, #848, element-links.ts).
     if (old.src !== next.src) this._replaceShorthandClips(trackId, trackEl);
-    const loaded = this._loadedTracks().find((t) => t.id === trackId)?.clips ?? [];
-    // Track switched into spectrogram mode — push existing clip audio into the controller.
-    if (next.renderMode === 'spectrogram' && old.renderMode !== 'spectrogram') {
-      for (const clip of loaded) this._maybeRegisterSpectrogramClipAudio(trackId, clip);
-    }
-    // Track switched OUT of spectrogram mode — drop clip audio.
-    if (next.renderMode !== 'spectrogram' && old.renderMode === 'spectrogram') {
-      if (this._spectrogramController) {
-        for (const clip of loaded) this._spectrogramController.unregisterClipAudio(clip.id);
-      }
-      this._disposeSpectrogramControllerIfEmpty();
+    // A switch into or out of spectrogram mode registers or releases the
+    // track's clip audio, by the same comparison as a structural change.
+    if (next.renderMode !== old.renderMode) {
+      this._syncSpectrogramAudio(this._loadedAudioTracks());
+      if (old.renderMode === 'spectrogram') this._disposeSpectrogramControllerIfEmpty();
     }
     if (next.spectrogramConfig !== old.spectrogramConfig) {
       this._spectrogramController?.setTrackConfig(trackId, next.spectrogramConfig ?? null);
@@ -3589,7 +3622,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return null;
     }
   }
-  /** Remove a single clip from all per-clip caches. Used by error rollbacks. */
+  /**
+   * Remove a single clip from all per-clip caches: a clip the editor takes
+   * out (`removeClip`, the page removing a `<daw-clip>` or a detached
+   * `<daw-track>`, a clip no history holds) or a `<daw-clip>` turned into MIDI.
+   */
   private _purgeClipCaches(clipId: string) {
     const nextBuffers = new Map(this._clipBuffers);
     nextBuffers.delete(clipId);
@@ -4743,12 +4780,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Play (no start time) and Stop would use that, not the cursor shown (#1120).
     if (this._currentTime !== 0) engine.seek(this._currentTime);
     // The playback state of the new engine. The tracks are drawn already
-    // (they follow the arrangement); a spectrogram track gets its audio
-    // again (the controller went with the disconnect).
+    // (they follow the arrangement), their spectrogram audio included (the
+    // connect's draw registers it again after a disconnect).
     this._onEngineState(engine.getState());
-    for (const track of this._loadedTracks()) {
-      for (const clip of track.clips) this._maybeRegisterSpectrogramClipAudio(track.id, clip);
-    }
     this._flushTrackEntries();
     // The engine's attach checks for the first ready in a microtask. An
     // editor connects before its children, and the `<daw-track>` children of
@@ -4771,18 +4805,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return engine;
   }
   /**
-   * The audio of the audio tracks' clips against the last draw, by
-   * `clipAudioChanges`. A clip whose audio has just arrived gives a `.dat`
-   * preview's data to the peak pipeline (no worker run). A clip that enters
-   * with audio, or whose buffer was replaced under its id, gives its audio to
-   * a spectrogram track; a clip whose buffer was taken away, or that left the
-   * arrangement, has its audio released. The peak sync then makes the peaks.
+   * Clips whose audio has just arrived give a `.dat` preview's data to the
+   * peak pipeline (no worker run); then the spectrogram is brought in line
+   * (`_syncSpectrogramAudio`). The peak sync then makes the peaks.
    */
   private _adoptLoadedClips(tracks: readonly ClipTrack[]): void {
-    const audio = new Map<string, AudioBuffer | null>();
     for (const track of tracks) {
       for (const clip of track.clips) {
-        audio.set(clip.id, clip.audioBuffer ?? null);
         const waveformData = this._previewWaveforms.get(clip.id);
         if (waveformData && clip.audioBuffer) {
           if (waveformData.sample_rate === clip.audioBuffer.sampleRate) {
@@ -4792,25 +4821,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         }
       }
     }
-    // New audio, by the rule both editors' spectrograms follow
-    // (@dawcore/spectrogram): a clip that enters with audio (a load, a take,
-    // a split's new half, an undo that brings a clip back), or a buffer
-    // replaced under the same clip id (#1003: a page's setTracks, or an
-    // updateTrack that replaces it, and its undo and redo).
-    const { added, replaced, dropped, removed } = clipAudioChanges(this._clipAudio, audio);
-    this._clipAudio = audio;
-    // A clip whose buffer was taken away, or that left the arrangement: its
-    // audio is released (the controller releases only what it registered, once).
-    for (const clipId of [...dropped, ...removed]) {
-      this._spectrogramController?.unregisterClipAudio(clipId);
-    }
-    const changed = new Set([...added, ...replaced]);
-    if (changed.size === 0) return;
-    for (const track of tracks) {
-      for (const clip of track.clips) {
-        if (changed.has(clip.id)) this._maybeRegisterSpectrogramClipAudio(track.id, clip);
-      }
-    }
+    this._syncSpectrogramAudio(tracks);
   }
   /**
    * The arrangement's tracks changed (or are drawn for the first time: a
@@ -4822,7 +4833,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._recomputeDuration();
     // MIDI tracks have no AudioBuffer — skip them to avoid noisy
     // "no AudioBuffer" warnings on every tracksVersion bump.
-    const audioTracks = this._loadedTracks().filter((t) => trackKind(t) !== 'midi');
+    const audioTracks = this._loadedAudioTracks();
     this._adoptLoadedClips(audioTracks);
     // Regenerate peaks for new or trimmed clips.
     syncPeaksForChangedClips(this, audioTracks);

@@ -43,9 +43,9 @@ export class SpectrogramController implements ReactiveController {
   /**
    * The clips whose audio this controller gave the orchestrator, so a release
    * reaches it once: a clip can be released by the path that removed it
-   * (`removeClip`, a track's removal, a rollback) and by the arrangement
-   * change that follows, and the orchestrator warns about a clip it does not
-   * hold.
+   * (`removeClip`, a track's removal, the page removing the element, a
+   * `<daw-clip>` turned into MIDI) and by the arrangement change that follows,
+   * and the orchestrator warns about a clip it does not hold.
    */
   private clipsWithAudio = new Set<string>();
 

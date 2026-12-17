@@ -89,7 +89,7 @@ Notes of the dawcore package (`@dawcore/components`). Read before adding or chan
 - **`editor.spectrogramConfig` + `editor.spectrogramColorMap`** — editor-level defaults. Separate properties because `ColorMapValue` is not a field on `SpectrogramConfig`. Both setters forward to the controller and `requestUpdate()`.
 - **`track.spectrogramConfig`** (on `<daw-track>`) — per-track override. Reflected through `daw-track-update` like the other track props.
 - **`daw-spectrogram-ready` event** — fired (bubbles + composed) when the viewport tier completes for a track. Re-dispatched from the orchestrator's `viewport-ready` by the controller. Typed in `DawEventMap`.
-- **`_maybeRegisterSpectrogramClipAudio(trackId, clip)` reads `clip.audioBuffer` directly** — see "Read `clip.audioBuffer` Directly" in `notes/tracks-and-loading.md` for the rationale.
+- **`_syncSpectrogramAudio(tracks)` reads `clip.audioBuffer` directly** — see "Read `clip.audioBuffer` Directly" in `notes/tracks-and-loading.md` for the rationale.
 - **Worker URL** — `new URL('@dawcore/spectrogram/worker/spectrogram.worker', import.meta.url)` inside `_ensureSpectrogramController`. Bundler must support package-relative URL resolution (Vite does).
 
 ## `<daw-keyboard-shortcuts>` Must Be Inside `<daw-editor>`

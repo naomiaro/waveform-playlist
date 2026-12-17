@@ -1,12 +1,16 @@
-// A clip's audio leaves the spectrogram once, whichever way the clip goes
-// (#1003): an `updateTrack` or a `setTracks` without it (`clipAudioChanges`'
-// `removed`), an `updateTrack` that takes its buffer away (`dropped`),
-// `editor.removeClip` and `editor.removeTrack` (which release it themselves,
-// before the arrangement change that follows). The orchestrator here is a
-// stand-in that keeps the clips it holds and records a release of a clip it
-// does not hold, as the real one warns about it ("unknown clip").
+// The orchestrator holds the audio of exactly the clips on spectrogram tracks,
+// each registered with its track and the part of its buffer it plays (#1003).
+// A clip's audio leaves once, whichever way the clip goes: an `updateTrack` or
+// a `setTracks` without it, a move to a track that draws no spectrogram, an
+// `updateTrack` that takes its buffer away, `editor.removeClip` and
+// `editor.removeTrack` (which release it themselves, before the arrangement
+// change that follows). A move between tracks, a trim and a split register
+// the clip again with its new track or part. The orchestrator here is a
+// stand-in that keeps the registrations it holds and records a release of a
+// clip it does not hold, as the real one warns about it ("unknown clip").
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import type { ClipRegistration } from '@dawcore/spectrogram';
+import { createArrangement } from '@waveform-playlist/engine';
 import {
   appendTrackElement,
   makeAudioBuffer,
@@ -20,7 +24,7 @@ import {
 } from './helpers/editor-harness';
 
 const orchestrator = vi.hoisted(() => ({
-  held: new Set<string>(),
+  held: new Map<string, ClipRegistration>(),
   registered: [] as string[],
   released: [] as string[],
   unknown: [] as string[],
@@ -30,7 +34,7 @@ vi.mock('@dawcore/spectrogram', async (importActual) => {
   const actual = await importActual<typeof import('@dawcore/spectrogram')>();
   class StandInOrchestrator {
     registerClip(reg: ClipRegistration) {
-      orchestrator.held.add(reg.clipId);
+      orchestrator.held.set(reg.clipId, reg);
       orchestrator.registered.push(reg.clipId);
     }
     unregisterClip(clipId: string) {
@@ -74,6 +78,60 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+/** What the orchestrator holds: each clip with the track and part it was registered with. */
+function heldParts() {
+  return Object.fromEntries(
+    [...orchestrator.held].map(([id, r]) => [id, [r.trackId, r.offsetSamples, r.durationSamples]])
+  );
+}
+
+const clipOf = (id: string, start: number) => ({
+  id,
+  start,
+  offset: 0,
+  duration: 1,
+  sourceDuration: 1,
+  gain: 1,
+  name: id,
+  audioBuffer: makeAudioBuffer(1, 48000),
+});
+
+/** A spectrogram track and a waveform track, loaded, then given clips A and B. */
+async function twoTracks(spec: string, wave: string) {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  stubFetch({ '/a.opus': 'ok', '/b.opus': 'ok' });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const editor: any = await mountEditor({
+    adapter: makeFakeAdapter().adapter,
+    before: (e) => {
+      stubPeakPipeline(e);
+    },
+  });
+  await appendTrackElement(editor, { renderMode: 'spectrogram', clips: [{ src: '/a.opus' }] });
+  await appendTrackElement(editor, { renderMode: 'waveform', clips: [{ src: '/b.opus' }] });
+  await settle(editor);
+  const unloaded = () =>
+    editor._arrangement
+      .getTracks()
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .some((t: any) => t.clips.some((c: any) => !c.audioBuffer));
+  for (let i = 0; i < 50 && unloaded(); i++) await tick();
+  const [t1, t2] = editor._arrangement.getTracks();
+  expect(editor._renderModeOf(t1.id)).toBe('spectrogram');
+  expect(editor._renderModeOf(t2.id)).toBe('waveform');
+  const A = clipOf('A', 0);
+  const B = clipOf('B', 5);
+  const on = (ids: string) => [A, B].filter((c) => ids.includes(c.id));
+  editor._arrangement.setTracks([
+    { ...t1, clips: on(spec) },
+    { ...t2, clips: on(wave) },
+  ]);
+  await settle(editor);
+  orchestrator.registered.length = 0;
+  orchestrator.released.length = 0;
+  return { editor, t1, t2, A, B };
+}
+
 async function drawnSpectrogramClip() {
   const fake = makeFakeAdapter();
   stubFetch({ '/a.opus': 'ok' });
@@ -93,10 +151,183 @@ async function drawnSpectrogramClip() {
   const [track] = editor._arrangement.getTracks();
   const [clip] = track.clips;
   // Fixture guard: the clip's audio is held.
-  expect([...orchestrator.held]).toEqual([clip.id]);
+  expect([...orchestrator.held.keys()]).toEqual([clip.id]);
   orchestrator.registered.length = 0;
   return { editor, track, clip };
 }
+
+describe('<daw-editor>: a clip that changes track or part', () => {
+  it('a clip moved off the spectrogram track is released', async () => {
+    const { editor, t1, t2, A, B } = await twoTracks('A', 'B');
+    expect(heldParts()).toEqual({ A: [t1.id, 0, 48000] });
+
+    editor._arrangement.setTracks([
+      { ...t1, clips: [] },
+      { ...t2, clips: [B, A] },
+    ]);
+    await settle(editor);
+
+    expect(heldParts()).toEqual({});
+    expect(orchestrator.released).toEqual(['A']);
+    expect(orchestrator.unknown).toEqual([]);
+  });
+
+  it('a clip moved onto the spectrogram track is registered there', async () => {
+    const { editor, t1, t2, A, B } = await twoTracks('', 'AB');
+    expect(heldParts()).toEqual({});
+
+    editor._arrangement.setTracks([
+      { ...t1, clips: [B] },
+      { ...t2, clips: [A] },
+    ]);
+    await settle(editor);
+
+    expect(heldParts()).toEqual({ B: [t1.id, 0, 48000] });
+    expect(orchestrator.registered).toEqual(['B']);
+  });
+
+  it('a move by two updateTracks, and its undo', async () => {
+    const { editor, t1, t2, A } = await twoTracks('', 'A');
+
+    editor._arrangement.updateTrack(t2.id, (x: typeof t2) => ({ ...x, clips: [] }));
+    editor._arrangement.updateTrack(t1.id, (x: typeof t1) => ({ ...x, clips: [A] }));
+    await settle(editor);
+    expect(heldParts()).toEqual({ A: [t1.id, 0, 48000] });
+
+    editor._arrangement.undo();
+    await settle(editor);
+    expect(heldParts()).toEqual({});
+    expect(orchestrator.unknown).toEqual([]);
+  });
+
+  it('a clip moved between two spectrogram tracks is registered with its new track', async () => {
+    const { editor, t2, A } = await twoTracks('A', '');
+    const trackEls = editor.querySelectorAll('daw-track');
+    trackEls[1].renderMode = 'spectrogram';
+    await settle(editor);
+    expect(editor._renderModeOf(t2.id)).toBe('spectrogram');
+
+    editor._arrangement.setTracks([
+      { ...editor._arrangement.getTracks()[0], clips: [] },
+      { ...editor._arrangement.getTracks()[1], clips: [A] },
+    ]);
+    await settle(editor);
+
+    expect(heldParts()).toEqual({ A: [t2.id, 0, 48000] });
+    expect(orchestrator.unknown).toEqual([]);
+  });
+
+  it('a trim, a slip and a split register the part the clip plays', async () => {
+    const { editor, t1, A } = await twoTracks('A', '');
+
+    // A trim of the end: the duration alone changes.
+    editor._arrangement.updateTrack(t1.id, (x: typeof t1) => ({
+      ...x,
+      clips: [{ ...A, duration: 0.5 }],
+    }));
+    await settle(editor);
+    expect(heldParts()).toEqual({ A: [t1.id, 0, 24000] });
+
+    // A slip: the offset alone changes.
+    editor._arrangement.updateTrack(t1.id, (x: typeof t1) => ({
+      ...x,
+      clips: [{ ...A, offset: 0.25, duration: 0.5, start: 0.25 }],
+    }));
+    await settle(editor);
+    expect(heldParts()).toEqual({ A: [t1.id, 12000, 24000] });
+
+    editor._arrangement.updateTrack(t1.id, (x: typeof t1) => ({
+      ...x,
+      clips: [
+        { ...A, offset: 0.25, duration: 0.25, start: 0.25 },
+        { ...A, id: 'A2', offset: 0.5, duration: 0.25, start: 0.5 },
+      ],
+    }));
+    await settle(editor);
+    expect(heldParts()).toEqual({ A: [t1.id, 12000, 12000], A2: [t1.id, 24000, 12000] });
+  });
+
+  it('switching a track out of spectrogram mode and back releases and registers its clips', async () => {
+    const { editor, t1 } = await twoTracks('A', 'B');
+    const trackEls = editor.querySelectorAll('daw-track');
+
+    trackEls[0].renderMode = 'waveform';
+    await settle(editor);
+    expect(heldParts()).toEqual({});
+    trackEls[1].renderMode = 'spectrogram';
+    trackEls[0].renderMode = 'spectrogram';
+    await settle(editor);
+
+    expect(Object.keys(heldParts()).sort()).toEqual(['A', 'B']);
+    expect(heldParts().A).toEqual([t1.id, 0, 48000]);
+    expect(orchestrator.unknown).toEqual([]);
+  });
+
+  it('a <daw-clip> moved into the waveform track is released, and its undo registers it again', async () => {
+    const { editor } = await drawnSpectrogramClip();
+    await appendTrackElement(editor, { renderMode: 'waveform' });
+    await settle(editor);
+    const [specEl, waveEl] = editor.querySelectorAll('daw-track');
+    const clipEl = specEl.querySelector('daw-clip');
+    const clipId = editor._arrangement.getTracks()[0].clips[0].id;
+
+    waveEl.appendChild(clipEl);
+    await settle(editor);
+    expect(editor._arrangement.getTracks()[1].clips.map((c: { id: string }) => c.id)).toEqual([
+      clipId,
+    ]);
+    expect(heldParts()).toEqual({});
+
+    editor._arrangement.undo();
+    await settle(editor);
+    expect(Object.keys(heldParts())).toEqual([clipId]);
+    expect(orchestrator.unknown).toEqual([]);
+  });
+});
+
+describe('<daw-editor>: the spectrogram audio over a swap and a reconnect', () => {
+  it('an arrangement swap keeps what the orchestrator holds', async () => {
+    const { editor, clip } = await drawnSpectrogramClip();
+    const before = orchestrator.held.get(clip.id);
+
+    editor.arrangement = createArrangement({ tracks: editor._arrangement.getTracks() });
+    await settle(editor);
+    await tick(5);
+
+    expect(orchestrator.held.get(clip.id)).toBe(before);
+    expect(orchestrator.unknown).toEqual([]);
+  });
+
+  it('an editor put back in the page without a new adapter registers its clips again', async () => {
+    const { editor, track, clip } = await drawnSpectrogramClip();
+    const parent = editor.parentNode;
+
+    editor.remove();
+    await tick(2);
+    expect(orchestrator.held.size).toBe(0); // the controller went with the disconnect
+    parent.appendChild(editor);
+    await settle(editor);
+    await tick(5);
+
+    expect(heldParts()).toEqual({ [clip.id]: [track.id, 0, clip.audioBuffer.length] });
+    expect(orchestrator.registered).toEqual([clip.id]);
+  });
+
+  it('an editor put back with a fresh adapter registers its clips once', async () => {
+    const { editor, clip } = await drawnSpectrogramClip();
+    const parent = editor.parentNode;
+
+    editor.remove();
+    await tick(2);
+    parent.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter;
+    await settle(editor);
+    await tick(5);
+
+    expect(Object.keys(heldParts())).toEqual([clip.id]);
+    expect(orchestrator.registered).toEqual([clip.id]);
+  });
+});
 
 describe('<daw-editor>: a clip that leaves releases its spectrogram audio once', () => {
   it('an updateTrack without the clip releases it, and its undo registers it again', async () => {
@@ -109,7 +340,7 @@ describe('<daw-editor>: a clip that leaves releases its spectrogram audio once',
     editor._arrangement.undo();
     await settle(editor);
     expect(orchestrator.registered).toEqual([clip.id]);
-    expect([...orchestrator.held]).toEqual([clip.id]);
+    expect([...orchestrator.held.keys()]).toEqual([clip.id]);
     expect(orchestrator.unknown).toEqual([]);
   });
 
