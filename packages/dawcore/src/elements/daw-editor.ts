@@ -4780,7 +4780,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           }
           this._previewWaveforms.delete(clip.id);
         }
-        if (!this._clipBuffers.has(clip.id))
+        // New audio: a clip not drawn yet, or a buffer replaced under the
+        // same clip id (a page's setTracks, an undo of it; #1003).
+        const held = this._clipBuffers.get(clip.id);
+        if (!held || (clip.audioBuffer && clip.audioBuffer !== held))
           this._maybeRegisterSpectrogramClipAudio(track.id, clip);
       }
     }

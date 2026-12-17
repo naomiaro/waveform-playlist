@@ -35,7 +35,13 @@ import { CanvasRegistry, type ViewCanvases } from './canvasRegistry';
 
 // Replaced by bundlers; read inside `try` where there is none (no bundler).
 declare const process: { env: { NODE_ENV?: string } };
-import { createAudioKeyOf, spectrogramAudio, channelData } from './audioRegistration';
+import {
+  createAudioKeyOf,
+  spectrogramAudio,
+  clipAudioKeys,
+  clipsWithNewAudio,
+  channelData,
+} from './audioRegistration';
 import { useStableByContent } from './useStableByContent';
 import { docsUrl } from './docsUrl';
 import { spectrogramMenuItems } from './components';
@@ -100,6 +106,9 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const spectrogramGenerationRef = useRef(0);
   const prevCanvasVersionRef = useRef(0);
   const prevDevicePixelRatioRef = useRef(devicePixelRatio);
+  // The audio key of each clip at the last run: a clip whose buffer is
+  // replaced under the same id is drawn again.
+  const prevClipAudioRef = useRef<ReadonlyMap<string, string>>(new Map());
   // The clips the latest pass set out to draw and has not finished, with the
   // views each is unfinished in. A newer pass replaces it (a new look, a
   // canvas registered, a new ratio) and draws these too, or what the replaced
@@ -186,10 +195,19 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     // transferred bitmaps from the ratio it is sent, so every one is drawn again.
     const ratioChanged = devicePixelRatio !== prevDevicePixelRatioRef.current;
     prevDevicePixelRatioRef.current = devicePixelRatio;
+    // Clips with canvases whose audio is new (a buffer replaced under the same
+    // clip id): drawn again, as the orchestrator's registerClip does (#1003).
+    const clipAudio = clipAudioKeys(tracks, audioKeyOf);
+    const audioChanged = clipsWithNewAudio(prevClipAudioRef.current, clipAudio, (clipId) =>
+      spectrogramCanvasRegistryRef.current.hasClip(clipId)
+    );
+    prevClipAudioRef.current = clipAudio;
 
     // Nothing new to draw: the pass in flight, if any, goes on. A render that
     // changes nothing here (a mixer move gives new tracks) must not restart it.
-    if (!configChanged && !canvasVersionChanged && !ratioChanged) return;
+    if (!configChanged && !canvasVersionChanged && !ratioChanged && audioChanged.size === 0) {
+      return;
+    }
     const unfinished = unfinishedRef.current;
 
     if (configChanged) {
@@ -237,7 +255,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         (canvasVersionChanged || ratioChanged) &&
         track.clips.some((clip) => spectrogramCanvasRegistryRef.current.hasClip(clip.id));
       const leftUnfinished = track.clips.some((clip) => unfinished.has(clip.id));
-      if (!trackConfigChanged && !hasRegisteredCanvases && !leftUnfinished) return;
+      const newAudio = track.clips.some((clip) => audioChanged.has(clip.id));
+      if (!trackConfigChanged && !hasRegisteredCanvases && !leftUnfinished && !newAudio) return;
 
       const cfg = track.spectrogramConfig ?? spectrogramConfig ?? {};
       const cm = track.spectrogramColorMap ?? spectrogramColorMap ?? 'viridis';
@@ -591,10 +610,16 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             if (await renderBackgroundBatches(channelRanges, item)) return;
           }
         } catch (err) {
-          if (err instanceof SpectrogramAbortError) return;
-          console.warn(
-            `[waveform-playlist] Spectrogram worker error for clip ${item.clipId}: ${err instanceof Error ? err.message : String(err)}`
-          );
+          // An abort of a pass that is no longer current: the loop's check
+          // above ends this pass. One at the current generation means this
+          // clip's audio was replaced or removed while it ran (#928): the
+          // rest of the pass still draws, as the orchestrator's does (#1003).
+          // A replaced buffer starts a pass of its own, which draws the clip.
+          if (!(err instanceof SpectrogramAbortError)) {
+            console.warn(
+              `[waveform-playlist] Spectrogram worker error for clip ${item.clipId}: ${err instanceof Error ? err.message : String(err)}`
+            );
+          }
         }
         // Done (or failed with a warning) in this view: a newer pass need
         // not draw it there again.

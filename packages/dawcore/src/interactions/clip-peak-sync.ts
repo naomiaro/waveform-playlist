@@ -112,10 +112,12 @@ export function syncPeaksForChangedClips(
       // The part of the buffer the clip plays, in the buffer's own samples:
       // peaks need regeneration for a new clip or a changed part.
       const inSource = audioBuffer ? clipSourceSamples(clip, audioBuffer.sampleRate) : null;
+      // A buffer replaced under the same clip id needs new peaks (#1003).
       if (
         hasPeaks &&
         (!inSource ||
-          (cached.offsetSamples === inSource.offsetSamples &&
+          (host._clipBuffers.get(clip.id) === audioBuffer &&
+            cached.offsetSamples === inSource.offsetSamples &&
             cached.durationSamples === inSource.durationSamples))
       ) {
         continue;

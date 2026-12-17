@@ -23,6 +23,10 @@ const fake = vi.hoisted(() => ({
   },
   /** FFT requests waiting for the test to resolve them, oldest first. */
   pending: [] as Array<() => void>,
+  /** The same requests with the audio key each names, and a way to abort it. */
+  requests: [] as Array<{ audioKey: string; resolve: () => void; abort: () => void }>,
+  /** Audio keys of every FFT request, in the order they were asked. */
+  asked: [] as string[],
   renders: [] as Array<{ canvasIds: string[]; devicePixelRatio: number }>,
   /** When set, a draw waits until the test settles or fails it. */
   holdRenders: false,
@@ -40,21 +44,45 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
     createSpectrogramWorkerPool: () => {
       const audio = new Set<string>();
       let n = 0;
+      // As the real pool: a computation whose audio is replaced or removed
+      // while it runs answers `aborted`, at an unchanged generation (#928).
+      const supersede = (key: string) => {
+        for (const request of fake.requests.filter((r) => r.audioKey === key)) request.abort();
+      };
       return {
         registerAudioData(key: string) {
+          supersede(key);
           audio.add(key);
         },
         unregisterAudioData(key: string) {
+          supersede(key);
           audio.delete(key);
         },
         registeredAudioClipIds: () => [...audio],
         abortGeneration() {},
         registerCanvas() {},
         unregisterCanvas() {},
-        computeFFT() {
-          return new Promise((resolve) =>
-            fake.pending.push(() => resolve({ cacheKey: `key-${++n}` }))
-          );
+        computeFFT(params: { clipId: string }) {
+          fake.asked.push(params.clipId);
+          return new Promise((resolve, reject) => {
+            const request = {
+              audioKey: params.clipId,
+              resolve: () => {
+                settled();
+                resolve({ cacheKey: `key-${++n}` });
+              },
+              abort: () => {
+                settled();
+                reject(new actual.SpectrogramAbortError());
+              },
+            };
+            const settled = () => {
+              fake.pending = fake.pending.filter((p) => p !== request.resolve);
+              fake.requests = fake.requests.filter((r) => r !== request);
+            };
+            fake.pending.push(request.resolve);
+            fake.requests.push(request);
+          });
         },
         async renderChunks(params: { canvasIds: string[]; devicePixelRatio: number }) {
           if (fake.holdRenders) {
@@ -205,6 +233,8 @@ afterEach(() => {
   fake.holdRenders = false;
   fake.heldRenders = [];
   fake.pending = [];
+  fake.requests = [];
+  fake.asked = [];
   fake.renders = [];
   fake.ratio = 1;
 });
@@ -377,5 +407,113 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
       cleanup();
     }
     expect(failures).toEqual([]);
+  });
+});
+
+// A computation whose clip's audio is replaced or removed while it runs answers
+// `aborted` at an unchanged generation (#928). That stops only that clip: the
+// rest of the pass draws, as `SpectrogramOrchestrator` does (#1003). And a clip
+// whose audio is replaced under the same id is drawn again, as the
+// orchestrator's `registerClip` does for a clip with canvases.
+describe('SpectrogramProvider: audio replaced or removed under a clip', () => {
+  async function drawBoth() {
+    const view = await mountTwoTracks();
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0));
+      fake.integration!.registerSpectrogramCanvas(registration('c2', 0));
+    });
+    await settle();
+    return view;
+  }
+
+  function withC1(clips: 'none' | AudioBuffer) {
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    return [{ ...t1, clips: clips === 'none' ? [] : [{ ...t1.clips[0], audioBuffer: clips }] }, t2];
+  }
+
+  function newBuffer(): AudioBuffer {
+    return {
+      numberOfChannels: 1,
+      sampleRate: SAMPLE_RATE,
+      getChannelData: () => new Float32Array(SAMPLE_RATE * 4),
+    } as unknown as AudioBuffer;
+  }
+
+  it('an abort while the pass is current goes on to the next clip', async () => {
+    const view = await drawBoth();
+    fake.renders = [];
+
+    fake.ratio = 2;
+    view.rerender(ui()); // the ratio pass waits on c1's FFT
+    await act(async () => {});
+    expect(fake.requests).toHaveLength(1);
+    await act(async () => fake.requests[0].abort()); // c1's audio changed: same generation
+    await settle();
+
+    expect(lastRatios(['c2-ch0-chunk0'])).toEqual([['c2-ch0-chunk0', 2]]);
+  });
+
+  it('a clip removed while its FFT runs: the other track is still drawn', async () => {
+    const view = await drawBoth();
+    fake.renders = [];
+
+    fake.ratio = 2;
+    view.rerender(ui()); // the ratio pass waits on c1's FFT
+    await act(async () => {});
+    fake.timeline = { tracks: withC1('none'), isReady: true };
+    view.rerender(ui()); // c1's audio is released: its FFT answers aborted
+    await act(async () => {});
+    await settle();
+
+    expect(lastRatios(['c2-ch0-chunk0'])).toEqual([['c2-ch0-chunk0', 2]]);
+  });
+
+  it('a clip whose audio is replaced is drawn again from the new audio', async () => {
+    const view = await drawBoth();
+    fake.renders = [];
+    const askedBefore = new Set(fake.asked);
+
+    fake.timeline = { tracks: withC1(newBuffer()), isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    const newKeys = fake.asked.filter((key) => !askedBefore.has(key));
+    expect(newKeys.length).toBeGreaterThan(0);
+    expect(lastRatios(['c1-ch0-chunk0'])).toEqual([['c1-ch0-chunk0', 1]]);
+  });
+
+  it('a clip whose audio is replaced while its FFT runs is drawn from the new audio', async () => {
+    const view = await drawBoth();
+    fake.renders = [];
+
+    fake.ratio = 2;
+    view.rerender(ui()); // the ratio pass waits on c1's FFT
+    await act(async () => {});
+    const askedBefore = new Set(fake.asked);
+    fake.timeline = { tracks: withC1(newBuffer()), isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    expect(fake.asked.some((key) => !askedBefore.has(key))).toBe(true);
+    expect(lastRatios(['c1-ch0-chunk0', 'c2-ch0-chunk0'])).toEqual([
+      ['c1-ch0-chunk0', 2],
+      ['c2-ch0-chunk0', 2],
+    ]);
+  });
+
+  it('new track objects on the same audio start no pass', async () => {
+    const view = await drawBoth();
+    fake.renders = [];
+    const asked = fake.asked.length;
+
+    fake.timeline = { tracks: tracks({ t1: 2048, t2: 2048 }), isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    expect(fake.asked).toHaveLength(asked);
+    expect(fake.renders).toEqual([]);
   });
 });

@@ -54,7 +54,7 @@ function createMockHost(overrides: Partial<ClipPeakSyncHost> = {}): ClipPeakSync
       generatePeaks: vi.fn().mockResolvedValue(makePeakData()),
       reextractPeaks: vi.fn().mockReturnValue(new Map()),
       terminate: vi.fn(),
-    } as any,
+    } as unknown as ClipPeakSyncHost['_peakPipeline'],
     ...overrides,
   };
 }
@@ -113,6 +113,7 @@ describe('syncPeaksForChangedClips', () => {
       const clip = makeClip('clip-1', 0, 48000, buf);
       const track = makeTrack('track-1', [clip]);
       const host = createMockHost({
+        _clipBuffers: new Map([['clip-1', buf]]),
         _peaksData: new Map([['clip-1', makePeakData()]]),
         _clipOffsets: new Map([['clip-1', { offsetSamples: 0, durationSamples: 44100 }]]),
       });
