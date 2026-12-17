@@ -8,7 +8,12 @@ import {
   setCustomState,
   type ClipLinkValues,
 } from '../interactions/element-links';
-import { requestedFadeType } from '../interactions/clip-fades';
+import {
+  requestedFadeType,
+  warnTypeWaits,
+  warnTypeWithoutFade,
+  type FadeSide,
+} from '../interactions/clip-fades';
 import { ATTRIBUTE_TEXT, requestedNumber } from '../utils/html-numbers';
 import { CLIP_NUMBERS } from '../utils/number-specs';
 
@@ -87,29 +92,32 @@ export class DawClipElement extends LitElement {
     const value = requestedNumber(given, CLIP_NUMBERS.fadeOut);
     if (value != null) this._request('fadeOut', value);
   }
-  // The curve type of each fade (#489), one of core's `FADE_TYPES`; `null`
-  // when the fade has none (linear) or there is no such fade. Another value
-  // is ignored with a warning and the previous one is kept, as a number's;
-  // removing the attribute (or `null`) takes the type off the fade. A type
-  // needs its fade: set where that fade has no length, it is ignored with a
-  // warning (give both, as attributes at load or in one `updateClip`).
+  // The curve type of each fade (#489), one of core's `FADE_TYPES`. It reads
+  // `'linear'` when the fade has none or there is no such fade, as a missing
+  // enumerated attribute reads its default; setting the value it reads
+  // changes nothing. Another value is ignored with a warning and the
+  // previous one is kept, as a number's; removing the attribute (or `null`,
+  // or `'linear'`) takes the type off the fade. A type needs its fade: set
+  // from code where that fade has no length it is ignored with a warning and
+  // kept nowhere; the attribute waits, and applies when the fade gets a
+  // length (the attributes decide; maintainer, 2026-12-17).
   /** The fade-in's curve type. */
   @property({ attribute: 'fade-in-type', noAccessor: true, converter: ATTRIBUTE_TEXT })
-  get fadeInType(): FadeType | null {
+  get fadeInType(): FadeType {
     return this._linked('fadeInType');
   }
   set fadeInType(given: FadeType | string | null) {
     const value = requestedFadeType(given, '<daw-clip> fade-in-type');
-    if (value !== undefined) this._request('fadeInType', value);
+    if (value !== undefined) this._requestFadeType('fadeIn', value ?? 'linear');
   }
   /** The fade-out's curve type; read as `fadeInType` is. */
   @property({ attribute: 'fade-out-type', noAccessor: true, converter: ATTRIBUTE_TEXT })
-  get fadeOutType(): FadeType | null {
+  get fadeOutType(): FadeType {
     return this._linked('fadeOutType');
   }
   set fadeOutType(given: FadeType | string | null) {
     const value = requestedFadeType(given, '<daw-clip> fade-out-type');
-    if (value !== undefined) this._request('fadeOutType', value);
+    if (value !== undefined) this._requestFadeType('fadeOut', value ?? 'linear');
   }
 
   /** MIDI notes — JS property only, not reflected (note arrays are too large for attributes). */
@@ -153,8 +161,8 @@ export class DawClipElement extends LitElement {
     name: '',
     fadeIn: 0,
     fadeOut: 0,
-    fadeInType: null,
-    fadeOutType: null,
+    fadeInType: 'linear',
+    fadeOutType: 'linear',
     midiNotes: null,
     midiChannel: null,
     midiProgram: null,
@@ -201,6 +209,38 @@ export class DawClipElement extends LitElement {
       console.warn(detachedWarning(label, key + ' = ' + String(value), host!._detachedReason()));
     }
     this.requestUpdate(key, old);
+  }
+
+  /**
+   * A fade type where that fade has no length (#489): the attribute is kept
+   * as the declaration and waits (with a warning on a live clip; at entry
+   * the editor gives it), a set from code is refused with a warning and kept
+   * nowhere. Otherwise a request as any other.
+   */
+  private _requestFadeType(side: FadeSide, type: FadeType): void {
+    const key = side === 'fadeIn' ? 'fadeInType' : 'fadeOutType';
+    if (type === 'linear' || this._linked(side) > 0) {
+      this._request(key, type);
+      return;
+    }
+    const clip = this.name || this.clipId;
+    if (!this._fromAttribute) {
+      warnTypeWithoutFade(side, type, clip);
+      return;
+    }
+    const old = this._linked(key);
+    this._declared = { ...this._declared, [key]: type };
+    this.requestUpdate(key, old);
+    const host = linkHostOf(this);
+    const trackId = this._trackId;
+    if (host && trackId && host._clipLinkState(trackId, this.clipId) === 'live') {
+      warnTypeWaits(side, type, clip);
+    }
+  }
+
+  /** @internal The fade type the attributes declare, for a fade that gets a length (#489). */
+  _declaredFadeType(side: FadeSide): FadeType {
+    return this._declared[side === 'fadeIn' ? 'fadeInType' : 'fadeOutType'];
   }
 
   /** @internal Shown as `:state(detached)` (#848). */

@@ -95,9 +95,6 @@ const DAWCORE_WARNINGS = [
   'play() was called before the editor was ready',
   // <daw-editor> timelineLabel that is not a string
   '<daw-editor> timelineLabel must be a string: ',
-  // <daw-clip> / updateClip: a fade type where that fade has no length
-  ' longer than 0',
-  'a fade type needs a ',
 ];
 const DAWCORE_ENTRIES = [join(pkgRoot, '../dawcore/src/index.ts')];
 

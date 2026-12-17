@@ -8,6 +8,7 @@ import type {
   AudioClip,
   ClipTrack,
   Fade,
+  FadeType,
   TrackKind,
   LoadingClip,
   Peaks,
@@ -188,6 +189,7 @@ import {
 import {
   fadeValues,
   requestedFade,
+  type FadeSide,
   withFades,
   withValidFadeTypes,
 } from '../interactions/clip-fades';
@@ -275,8 +277,8 @@ function clipDescriptorOf(
     name: config.name ?? '',
     fadeIn: config.fadeIn ?? 0,
     fadeOut: config.fadeOut ?? 0,
-    fadeInType: config.fadeInType ?? null,
-    fadeOutType: config.fadeOutType ?? null,
+    fadeInType: config.fadeInType ?? 'linear',
+    fadeOutType: config.fadeOutType ?? 'linear',
     midiNotes: config.midiNotes ?? null,
     midiChannel: config.midiChannel ?? null,
     midiProgram: config.midiProgram ?? null,
@@ -2391,13 +2393,38 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // the clip's own object, its type included.
     const { fadeIn, fadeOut, fadeInType, fadeOutType, ...rest } = partial;
     const label = clip.name || clipId;
+    // A fade that gets a length with no type named takes the type its
+    // `<daw-clip>` attribute declares (the attributes decide, as at entry).
+    const typeOf = (side: FadeSide, length: number | undefined, type?: FadeType) =>
+      type === undefined && length !== undefined && !clip[side]
+        ? this._clipElement(clipId)?._declaredFadeType(side)
+        : type;
     this._applyClipUpdate(holderId, clipId, {
       ...current,
       ...rest,
       src,
-      fadeIn: requestedFade(clip.fadeIn, fadeIn, fadeInType, 'fadeIn', label),
-      fadeOut: requestedFade(clip.fadeOut, fadeOut, fadeOutType, 'fadeOut', label),
+      fadeIn: requestedFade(
+        clip.fadeIn,
+        fadeIn,
+        typeOf('fadeIn', fadeIn, fadeInType),
+        'fadeIn',
+        label
+      ),
+      fadeOut: requestedFade(
+        clip.fadeOut,
+        fadeOut,
+        typeOf('fadeOut', fadeOut, fadeOutType),
+        'fadeOut',
+        label
+      ),
     });
+  }
+  /** The `<daw-clip>` of a clip id in this editor, if the page has one. */
+  private _clipElement(clipId: string): DawClipElement | undefined {
+    for (const el of this.querySelectorAll('daw-clip')) {
+      if ((el as DawClipElement).clipId === clipId) return el as DawClipElement;
+    }
+    return undefined;
   }
   /** The clip of that id another track of the arrangement holds (a `<daw-clip>` the page moved here), if any. */
   private _heldElsewhere(trackId: string, clipId: string): AudioClip | LoadingClip | undefined {
@@ -4142,8 +4169,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         name: trackEl.name || '',
         fadeIn: 0,
         fadeOut: 0,
-        fadeInType: null,
-        fadeOutType: null,
+        fadeInType: 'linear',
+        fadeOutType: 'linear',
         midiNotes: null,
         midiChannel: null,
         midiProgram: null,
@@ -4626,8 +4653,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           name,
           fadeIn: 0,
           fadeOut: 0,
-          fadeInType: null,
-          fadeOutType: null,
+          fadeInType: 'linear',
+          fadeOutType: 'linear',
           midiNotes: null,
           midiChannel: null,
           midiProgram: null,
@@ -5862,8 +5889,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (partial.name !== undefined) request.name = partial.name;
     if (partial.fadeIn !== undefined) request.fadeIn = partial.fadeIn;
     if (partial.fadeOut !== undefined) request.fadeOut = partial.fadeOut;
-    if (partial.fadeInType !== undefined) request.fadeInType = partial.fadeInType;
-    if (partial.fadeOutType !== undefined) request.fadeOutType = partial.fadeOutType;
+    // null takes the type off, as 'linear' does: an untyped fade reads linear.
+    if (partial.fadeInType !== undefined) request.fadeInType = partial.fadeInType ?? 'linear';
+    if (partial.fadeOutType !== undefined) request.fadeOutType = partial.fadeOutType ?? 'linear';
     if (partial.midiNotes !== undefined) request.midiNotes = partial.midiNotes;
     if (partial.midiChannel !== undefined) request.midiChannel = partial.midiChannel;
     if (partial.midiProgram !== undefined) request.midiProgram = partial.midiProgram;

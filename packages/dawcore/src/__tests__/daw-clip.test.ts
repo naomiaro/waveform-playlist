@@ -53,10 +53,10 @@ describe('DawClipElement', () => {
     el.fadeOutType = 'bogus';
     el.setAttribute('fade-in-type', 'nope');
     expect(el.fadeOutType).toBe('sCurve');
-    expect(el.fadeInType).toBeNull();
+    expect(el.fadeInType).toBe('linear');
     expect(warn).toHaveBeenCalledTimes(2);
     el.removeAttribute('fade-out-type');
-    expect(el.fadeOutType).toBeNull();
+    expect(el.fadeOutType).toBe('linear');
     warn.mockRestore();
   });
 

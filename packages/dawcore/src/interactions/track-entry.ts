@@ -19,6 +19,7 @@ import type {
   AudioClip,
   ClipSource,
   Fade,
+  FadeType,
   LoadingClip,
   MidiNoteData,
   TrackKind,
@@ -27,7 +28,7 @@ import { findClipOverlap } from '@waveform-playlist/engine';
 import type { TrackMixerValues } from '@waveform-playlist/engine';
 import type { ClipDescriptor, StoredTrackDescriptor } from '../types';
 import { isDomClip } from '../types';
-import { requestedFade } from './clip-fades';
+import { requestedFade, warnTypeWaits, type FadeSide } from './clip-fades';
 
 /**
  * Keep only notes with finite, in-range fields; warn for each one dropped.
@@ -123,17 +124,25 @@ export function midiSourceSeconds(
 
 /**
  * A descriptor's declared fades as the core `Fade`s the arrangement holds
- * (#489): no fade for a length of 0, and a type declared where that fade
- * has no length is refused with a warning (`requestedFade`).
+ * (#489): no fade for a length of 0. A type declared where that fade has no
+ * length: a `<daw-clip>`'s type attribute waits for one (a warning says so;
+ * the element keeps it), a config's is refused with a warning.
  */
 export function declaredFades(clipDesc: ClipDescriptor & { clipId?: string }): {
   fadeIn: Fade | undefined;
   fadeOut: Fade | undefined;
 } {
   const clip = clipDesc.name || clipDesc.clipId || '';
+  const fade = (side: FadeSide, length: number, type: FadeType) => {
+    if (!(length > 0) && type !== 'linear' && clipDesc.kind === 'dom') {
+      warnTypeWaits(side, type, clip);
+      return undefined;
+    }
+    return requestedFade(undefined, length, type, side, clip);
+  };
   return {
-    fadeIn: requestedFade(undefined, clipDesc.fadeIn, clipDesc.fadeInType, 'fadeIn', clip),
-    fadeOut: requestedFade(undefined, clipDesc.fadeOut, clipDesc.fadeOutType, 'fadeOut', clip),
+    fadeIn: fade('fadeIn', clipDesc.fadeIn, clipDesc.fadeInType),
+    fadeOut: fade('fadeOut', clipDesc.fadeOut, clipDesc.fadeOutType),
   };
 }
 

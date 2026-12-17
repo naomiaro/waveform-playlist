@@ -131,10 +131,10 @@ interface BaseClipDescriptor {
   name: string;
   fadeIn: number;
   fadeOut: number;
-  /** The fade-in's curve type; `null` when it has none (linear) or there is no fade-in. */
-  fadeInType: FadeType | null;
+  /** The fade-in's curve type; `'linear'` when it has none or there is no fade-in. */
+  fadeInType: FadeType;
   /** The fade-out's curve type, as `fadeInType`. */
-  fadeOutType: FadeType | null;
+  fadeOutType: FadeType;
   midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;
@@ -274,9 +274,10 @@ export interface ClipConfig {
   fadeIn?: number;
   fadeOut?: number;
   /**
-   * The fade-in's curve type, one of core's `FADE_TYPES`; `null` takes the
-   * type off (linear). It needs a fade-in: given where the fade-in has no
-   * length (with none in the same config), it is refused with a warning.
+   * The fade-in's curve type, one of core's `FADE_TYPES`; `null` (or
+   * `'linear'`) takes the type off. It needs a fade-in: another type given
+   * where the fade-in has no length (with none in the same config) is
+   * refused with a warning.
    */
   fadeInType?: FadeType | null;
   /** The fade-out's curve type, as `fadeInType`. */

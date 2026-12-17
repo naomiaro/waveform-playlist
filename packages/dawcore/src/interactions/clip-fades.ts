@@ -4,12 +4,17 @@
  *
  * - A request changes only the fades it names: a fade it does not name stays
  *   the same object.
- * - A length of 0 is no fade. A type needs a fade: a type asked for where
- *   that fade has no length is refused with a warning, and nothing keeps it
- *   for a fade added later.
+ * - A length of 0 is no fade. A type read back is `'linear'` when the fade
+ *   has none or there is no fade (as a missing enumerated attribute reads its
+ *   default), and asking for the type a fade already reads changes nothing.
+ *   `'linear'` and `null` both take a type off: dawcore never writes
+ *   `type: 'linear'` (the arrangement plays an untyped fade linear).
+ * - A type needs a fade: one set from code where that fade has no length is
+ *   refused with a warning and kept nowhere. A `fade-in-type` attribute
+ *   waits: the element keeps it as its declaration, and it applies when the
+ *   fade gets a length (maintainer's rulings, 2026-12-17).
  * - A type is one of core's `FADE_TYPES`; anything else is refused with a
- *   warning and the previous value is kept, as the number rules do. `null`
- *   takes the type off (the curve is linear).
+ *   warning and the previous value is kept, as the number rules do.
  */
 import { isFadeType, shownValue } from '@waveform-playlist/core';
 import type { Fade, FadeType } from '@waveform-playlist/core';
@@ -17,46 +22,69 @@ import type { Fade, FadeType } from '@waveform-playlist/core';
 /** Which fade of a clip. */
 export type FadeSide = 'fadeIn' | 'fadeOut';
 
+const ATTRIBUTE: Record<FadeSide, string> = { fadeIn: 'fade-in', fadeOut: 'fade-out' };
+
+/** The type a fade reads back as: its own, else `'linear'`. */
+export function typeOf(fade: Fade | undefined): FadeType {
+  return fade?.type ?? 'linear';
+}
+
+/** The warning for a type set from code where that fade has no length. */
+export function warnTypeWithoutFade(side: FadeSide, type: FadeType, clip: string): void {
+  console.warn(
+    '[dawcore] clip "' +
+      clip +
+      '": ' +
+      side +
+      'Type "' +
+      type +
+      '" is ignored — a fade type needs a ' +
+      side +
+      ' longer than 0'
+  );
+}
+
+/** The warning for a type attribute that waits for its fade's length. */
+export function warnTypeWaits(side: FadeSide, type: FadeType, clip: string): void {
+  const attribute = ATTRIBUTE[side];
+  console.warn(
+    '[dawcore] clip "' +
+      clip +
+      '": ' +
+      attribute +
+      '-type "' +
+      type +
+      '" waits for a ' +
+      attribute +
+      ' longer than 0; the clip has no ' +
+      attribute +
+      ' until then'
+  );
+}
+
 /**
  * The fade a request asks for. `duration` and `type` are what the request
  * names (`undefined`: not named); a request that names neither gives back
- * `old` itself, and so does one that asks for what `old` already is. `clip`
- * names the clip in the warning.
+ * `old` itself, and so does one that asks for what `old` already is. A type
+ * named where the fade has no length is refused with a warning (`clip`
+ * names the clip), unless it is the `'linear'` such a fade already reads.
  */
 export function requestedFade(
   old: Fade | undefined,
   duration: number | undefined,
-  type: FadeType | null | undefined,
+  type: FadeType | undefined,
   side: FadeSide,
   clip: string
 ): Fade | undefined {
   if (duration === undefined && type === undefined) return old;
   const length = duration ?? old?.duration ?? 0;
+  const wanted = type ?? typeOf(old);
   if (!(length > 0)) {
-    if (type != null) {
-      try {
-        if (process.env.NODE_ENV !== 'production') {
-          console.warn(
-            '[dawcore] clip "' +
-              clip +
-              '": ' +
-              side +
-              'Type "' +
-              type +
-              '" is ignored — a fade type needs a ' +
-              side +
-              ' longer than 0'
-          );
-        }
-      } catch {
-        // No `process` (no bundler): a production page.
-      }
-    }
+    if (type !== undefined && type !== 'linear') warnTypeWithoutFade(side, wanted, clip);
     return undefined;
   }
-  const nextType = type === undefined ? old?.type : (type ?? undefined);
-  if (old && old.duration === length && old.type === nextType) return old;
-  return nextType ? { duration: length, type: nextType } : { duration: length };
+  if (old && old.duration === length && typeOf(old) === wanted) return old;
+  return wanted === 'linear' ? { duration: length } : { duration: length, type: wanted };
 }
 
 /** The clip with these fades: a fade that is undefined leaves no key behind. */
@@ -103,18 +131,18 @@ export function withValidFadeTypes<T extends object>(values: T, call: string): T
 /**
  * A clip's fades as `<daw-clip>`'s properties and `editor.tracks` show them,
  * read from the arrangement's clip: each length (0 for no fade) and each
- * type (`null` for none).
+ * type (`'linear'` for none, or no fade).
  */
 export function fadeValues(clip: { readonly fadeIn?: Fade; readonly fadeOut?: Fade }): {
   fadeIn: number;
   fadeOut: number;
-  fadeInType: FadeType | null;
-  fadeOutType: FadeType | null;
+  fadeInType: FadeType;
+  fadeOutType: FadeType;
 } {
   return {
     fadeIn: clip.fadeIn?.duration ?? 0,
     fadeOut: clip.fadeOut?.duration ?? 0,
-    fadeInType: clip.fadeIn?.type ?? null,
-    fadeOutType: clip.fadeOut?.type ?? null,
+    fadeInType: typeOf(clip.fadeIn),
+    fadeOutType: typeOf(clip.fadeOut),
   };
 }
