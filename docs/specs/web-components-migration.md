@@ -35,7 +35,7 @@ The original plan renamed every `@waveform-playlist/*` package into the `@dawcor
 | `@dawcore/wam`         | `packages/dawcore-wam`         | WAM 2.0 plugin hosting (optional peer)                                             |
 | `@dawcore/faust`       | `packages/dawcore-faust`       | In-browser Faust DSP → WAM compilation (optional peer)                             |
 
-`@dawcore/components` consumes the shared foundations as peers (`@waveform-playlist/core`, `@waveform-playlist/engine`, `@waveform-playlist/worklets`) — the engine and type layer serve both surfaces. When a React package has framework-agnostic logic worth sharing, it follows the two-flavor split convention: `@dawcore/X` core + `@waveform-playlist/X` React wrapper (precedent: spectrogram). A wrapper with no React code left is removed: `@waveform-playlist/midi` went in #807, and React apps import `loadMidiTracks` from `@dawcore/midi`.
+`@dawcore/components` consumes the shared foundations as peers (`@waveform-playlist/core`, `@waveform-playlist/engine`) and `@waveform-playlist/worklets` as a dependency (the peaks worker and the recording processor) — the engine and type layer serve both surfaces. When a React package has framework-agnostic logic worth sharing, it follows the two-flavor split convention: `@dawcore/X` core + `@waveform-playlist/X` React wrapper (precedent: spectrogram). A wrapper with no React code left is removed: `@waveform-playlist/midi` went in #807, and React apps import `loadMidiTracks` from `@dawcore/midi`.
 
 React packages without a Web Components equivalent yet: the recording arming surface (epic #453).
 

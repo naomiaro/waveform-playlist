@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { syncPeaksForChangedClips } from '../interactions/clip-peak-sync';
 import type { ClipPeakSyncHost } from '../interactions/clip-peak-sync';
 import type { ClipTrack, PeakData } from '@waveform-playlist/core';
-import { MAX_PEAK_GENERATION_ATTEMPTS } from '@waveform-playlist/core';
+import { MAX_PEAK_GENERATION_ATTEMPTS } from '@waveform-playlist/worklets';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -367,7 +367,7 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
     warn.mockRestore();
   });
 
-  it("a buffer that failed core's limit of times is not asked for again; each failure is warned once", async () => {
+  it("a buffer that failed worklets' limit of times is not asked for again; each failure is warned once", async () => {
     const buf = makeAudioBuffer();
     let failures = 0;
     const generatePeaks = vi.fn(() => {

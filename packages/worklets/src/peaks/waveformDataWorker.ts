@@ -9,7 +9,7 @@
  * a `blob:` URL ({@link startSourceWorker}).
  */
 
-import { startSourceWorker, workerErrorText, type SourceWorker } from './sourceWorker';
+import { startSourceWorker, workerErrorText, type SourceWorker } from '@waveform-playlist/core';
 
 /**
  * Self-contained worker source.

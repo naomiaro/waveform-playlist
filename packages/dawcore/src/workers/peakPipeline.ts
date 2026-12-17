@@ -175,7 +175,7 @@ export class PeakPipeline {
     return max;
   }
 
-  /** Failed worker requests for this buffer so far (core's
+  /** Failed worker requests for this buffer so far (worklets'
    *  `MAX_PEAK_GENERATION_ATTEMPTS` says when to stop asking). */
   failedAttempts(audioBuffer: AudioBuffer): number {
     return this._failures.get(audioBuffer) ?? 0;

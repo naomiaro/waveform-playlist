@@ -1,10 +1,10 @@
 import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWaveformDataWorker } from '../workers/waveformDataWorker';
+import { createWaveformDataWorker } from '../peaks/waveformDataWorker';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
-} from '../workers/peakGenerationAttempts';
+} from '../peaks/peakGenerationAttempts';
 
 /** A Worker that records posts and lets a test answer as the worker thread. */
 class FakeWorker extends EventTarget {

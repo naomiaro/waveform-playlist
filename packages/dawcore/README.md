@@ -46,10 +46,9 @@ npm install @dawcore/transport          # Native Web Audio (recommended)
 npm install @waveform-playlist/playout tone  # Tone.js
 ```
 
-Optional peer dependencies — each is dynamic-imported on first use, so you only install (and ship) what you use:
+Optional peer dependencies — each is dynamic-imported on first use, so you only install (and ship) what you use. Recording needs nothing more: `@waveform-playlist/worklets` (the recording processor and the peaks worker) is a dependency of `@dawcore/components` and comes with it.
 
 ```bash
-npm install @waveform-playlist/worklets  # recording
 npm install @dawcore/midi                # editor.loadMidi()
 npm install @dawcore/wam                 # WAM 2.0 plugins (addWamPlugin) + generic effect GUIs
 npm install @dawcore/faust @dawcore/wam  # in-browser Faust compilation (addFaustEffect)
@@ -1705,6 +1704,20 @@ grep -rn "clipName" --exclude-dir=node_modules .
 ```
 
 **Replace with:** nothing to change unless a blank name was meant to hide the preview's header; give the take the name to show instead.
+
+### `@waveform-playlist/worklets` is installed with the editor, and a take whose peaks fail is kept (#683)
+
+`@waveform-playlist/worklets` is a dependency of `@dawcore/components` (it holds the peaks worker as well as the recording processor), no longer an optional peer. A page that installed it for recording needs to do nothing; it may remove it from its own dependencies.
+
+A recorded take whose peaks cannot be made is kept on its track with no waveform and one console warning, as any clip whose peaks fail. `daw-recording-clip-add` follows it, and `daw-error` with `operation: 'recording-peaks'` is no longer sent.
+
+**Find:**
+
+```bash
+grep -rn "recording-peaks" --exclude-dir=node_modules .
+```
+
+**Replace with:** a `daw-error` handler for `'recording-peaks'` can go; a take that was reported there is now on its track.
 
 ### From 0.0.38 to 0.0.39
 

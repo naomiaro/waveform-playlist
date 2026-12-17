@@ -7,10 +7,10 @@ import type { PeakData } from '@waveform-playlist/core';
 import {
   clipSourceSamples,
   createClipFromSeconds,
-  peakGenerationFailureText,
   recordedClipName,
   withTake,
 } from '@waveform-playlist/core';
+import { peakGenerationFailureText } from '@waveform-playlist/worklets';
 import { callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
@@ -187,7 +187,7 @@ export function addRecordedClip(
     .then(enterTake, (err: unknown) => {
       // The take is kept without its peaks, as any clip whose peaks fail is
       // (#683; React keeps a take the same way): the next sync asks again, up
-      // to core's limit. Cancelled by the editor's own disconnect, it is not
+      // to worklets' limit. Cancelled by the editor's own disconnect, it is not
       // warned (a track's load is kept too, #917).
       if (!(err instanceof Error && err.name === 'AbortError')) {
         console.warn(

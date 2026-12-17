@@ -16,16 +16,16 @@
  * - Generates waveform data once per unique AudioBuffer; a job keeps running
  *   across `tracks` changes
  * - A failed job is warned once and tried again on the next `tracks` change,
- *   up to core's `MAX_PEAK_GENERATION_ATTEMPTS` per buffer
+ *   up to worklets' `MAX_PEAK_GENERATION_ATTEMPTS` per buffer
  * - Terminates the worker on unmount
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import type { ClipTrack } from '@waveform-playlist/core';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
-  type ClipTrack,
-} from '@waveform-playlist/core';
+} from '@waveform-playlist/worklets';
 import type WaveformData from 'waveform-data';
 import { createPeaksWorker, type PeaksWorkerApi } from '../workers/peaksWorker';
 

@@ -1,8 +1,8 @@
+import { clipSourceSamples } from '@waveform-playlist/core';
 import {
-  clipSourceSamples,
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
-} from '@waveform-playlist/core';
+} from '@waveform-playlist/worklets';
 import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
 import type { PeakPipeline } from '../workers/peakPipeline';
 
@@ -204,7 +204,7 @@ export function syncPeaksForChangedClips(
             host._clipPeaksReady?.(clip.id, audioBuffer);
           },
           (err: unknown) => {
-            // The next sync asks again, up to core's limit of attempts for
+            // The next sync asks again, up to worklets' limit of attempts for
             // the buffer.
             if (isCurrent()) forgetPart(host, clip.id);
             // Cancelled by the editor (its worker ended at a disconnect): the

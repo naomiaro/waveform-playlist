@@ -606,7 +606,7 @@ Package-specific conventions, architecture, and patterns live in each package's 
 - `packages/ui-components/CLAUDE.md` — Theming, virtual scrolling, ClipViewportOrigin
 - `packages/recording/CLAUDE.md` — AudioWorklets, Firefox compat, VU meter, mic access
 - `packages/annotations/CLAUDE.md` — Integration context, annotation provider pattern
-- `packages/worklets/CLAUDE.md` — AudioWorklet processors (metering, recording)
+- `packages/worklets/CLAUDE.md` — AudioWorklet processors (metering, recording) and the peaks worker
 - `packages/spectrogram/CLAUDE.md` — Integration context, SpectrogramChannel index
 - `packages/dawcore/CLAUDE.md` — Lit Web Components, native AudioContext (no Tone.js), element types, CSS theming
 - `packages/transport/CLAUDE.md` — Native Web Audio transport, scheduler, clock, MeterMap, PlayoutAdapter bridge

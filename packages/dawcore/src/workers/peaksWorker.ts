@@ -1,11 +1,12 @@
 /**
- * The peaks worker as this editor uses it: core's waveform-data worker, whose
- * binary result is read into a `WaveformData` here (core has no runtime
- * dependency, so the reading stays in the packages that have waveform-data).
+ * The peaks worker as this editor uses it: the waveform-data worker of
+ * `@waveform-playlist/worklets`, whose binary result is read into a
+ * `WaveformData` here (worklets does not depend on waveform-data, so the
+ * reading stays in the packages that have it).
  */
 
 import WaveformData from 'waveform-data';
-import { createWaveformDataWorker, type WaveformDataRequest } from '@waveform-playlist/core';
+import { createWaveformDataWorker, type WaveformDataRequest } from '@waveform-playlist/worklets';
 
 export interface PeaksWorkerApi {
   generate(request: WaveformDataRequest): Promise<WaveformData>;

@@ -5377,14 +5377,16 @@ sourceLabel(src: string | Blob): string;                  // what a message call
 interface SourceWorker { readonly worker: Worker; terminate(): void }
 startSourceWorker(source: string): SourceWorker;
 workerErrorText(event: unknown): string;                  // 'worker error: <message> at <file>:<line>' for a warning; names a messageerror
-// The peaks worker both editors use: resolves the waveform-data binary (WaveformData.create reads it). A refused
-// worker rejects every request with the CSP hint; a worker that fails (error, or an unreadable answer: messageerror)
-// rejects what runs and isTerminated() is true.
+// From @waveform-playlist/worklets (a dependency of browser, recording and @dawcore/components): the peaks
+// worker both editors use, started with core's startSourceWorker. Resolves the waveform-data binary
+// (WaveformData.create reads it). A refused worker rejects every request with the CSP hint; a worker that fails
+// (error, or an unreadable answer: messageerror) rejects what runs and isTerminated() is true.
 interface WaveformDataRequest { channels: ArrayBuffer[]; length: number; sampleRate: number; scale: number; bits: 8 | 16; splitChannels: boolean }
 interface WaveformDataWorker { generate(request: WaveformDataRequest): Promise<ArrayBuffer>; isTerminated(): boolean; terminate(): void }
 createWaveformDataWorker(): WaveformDataWorker;
 const MAX_PEAK_GENERATION_ATTEMPTS = 3;                    // both editors stop asking for a buffer's peaks after 3 failed requests
 peakGenerationFailureText(attempts: number, err: unknown): string; // the warning for one failed request ('… giving up …' at the limit)
+// (back to @waveform-playlist/core)
 isTimeLimit(milliseconds: number): boolean;               // false for Infinity and for more than a timer holds (2^31 - 1 ms)
 assertTimeLimit(value: number, label: string): void;      // throws unless a number above 0
 timeoutError(message: string): Error;                     // an Error named 'TimeoutError'
