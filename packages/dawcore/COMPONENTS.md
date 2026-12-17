@@ -8,6 +8,8 @@ All elements are registered as custom elements when `@dawcore/components` is imp
 
 The central orchestrator. Manages the audio engine, loads tracks, renders waveforms, handles interactions.
 
+An editor does not go inside another editor. One that is (a descendant of another `<daw-editor>`, or in a shadow root inside one) is ignored, with a warning: it builds no engine, its `ready()` rejects, its `<daw-track>` and `<daw-annotation-track>` children enter neither editor, and it sends no event about its tracks, as an editor out of the page. Moved out of the other editor, it works again.
+
 **Attributes:**
 
 | Attribute               | Type    | Default          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -117,7 +119,7 @@ Data elements declare timeline content as HTML. Their children are light-DOM chi
 
 ### `<daw-track>`
 
-Declares a track. Place it in the light DOM of `<daw-editor>`, usually as a direct child (a custom controls row needs that); one inside a page element in the editor declares a track too. A `<daw-track>` outside the editor's light DOM (in a shadow root inside the editor, or slotted into it) is ignored, with a warning.
+Declares a track. Place it in the light DOM of `<daw-editor>`, usually as a direct child (a custom controls row needs that); one inside a page element in the editor declares a track too. A `<daw-track>` outside the editor's light DOM (in a shadow root inside the editor, or slotted into it) is ignored, with a warning. One inside a `<daw-editor>` nested in the editor belongs to the nested editor, which is ignored: it enters neither.
 
 **Attributes:**
 
@@ -220,7 +222,7 @@ Annotation elements let you attach a timeline of labeled regions (lyrics, chapte
 
 ### `<daw-annotation-track>`
 
-Declarative annotation track. Place it in the light DOM of `<daw-editor>` (a direct child, or inside a page element in the editor); one outside it (in a shadow root inside the editor, or slotted into it) is ignored, with a warning. Its children stay light-DOM children; the element draws nothing itself (a shadow root with no slot, `display: none`) and writes no attribute or style on connect: a default stays off the markup, and removing an attribute goes back to its default. Owns its annotations (a store made with the element and kept for its life, also while the track is out of the page), the ephemeral selection state, the navigation API and the annotation keys of its two views (the lane and the list). Children are `<daw-annotation>` elements that declare the annotations; the editor renders the timeline lane and `<daw-annotation-list>` renders the text panel from the track's store.
+Declarative annotation track. Place it in the light DOM of `<daw-editor>` (a direct child, or inside a page element in the editor); one outside it (in a shadow root inside the editor, or slotted into it) is ignored, with a warning, and one inside a nested `<daw-editor>` is drawn by neither editor. Its children stay light-DOM children; the element draws nothing itself (a shadow root with no slot, `display: none`) and writes no attribute or style on connect: a default stays off the markup, and removing an attribute goes back to its default. Owns its annotations (a store made with the element and kept for its life, also while the track is out of the page), the ephemeral selection state, the navigation API and the annotation keys of its two views (the lane and the list). Children are `<daw-annotation>` elements that declare the annotations; the editor renders the timeline lane and `<daw-annotation-list>` renders the text panel from the track's store.
 
 **Attributes:**
 

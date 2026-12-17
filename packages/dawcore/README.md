@@ -892,6 +892,20 @@ grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\b(canUndo|canRedo)\b *([,:}]|$)|\{[^
 
 **Replace with:** nothing to change for a page that reads `canUndo` / `canRedo` when it draws its buttons: they are now enabled whenever the arrangement has a step, also before the adapter is set. A page that read `editor.arrangement.canUndo` to work around the difference can read `editor.canUndo`.
 
+### A `<daw-editor>` inside another `<daw-editor>` is ignored
+
+A `<daw-editor>` placed inside another one (a descendant of it, or in a shadow root inside it, such as the render output of a component placed in the editor) is ignored, with a warning: `[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: it loads and plays nothing there; place it outside the other editor.` It builds no engine, also when an `adapter` is set, its `ready()` rejects, its `<daw-track>` and `<daw-annotation-track>` children enter neither editor, and it sends no event about its tracks; it acts as an editor that is out of the page. Moved out of the other editor, it works again (with an adapter set after the move when it played before it). Before, the outer editor took the nested editor's `<daw-track>` and `<daw-annotation-track>` children too, so both editors listed and played the same tracks, and a `<daw-track>` the page moved from the outer editor into the nested one stayed in the outer editor's arrangement.
+
+**Find:** run the page and look for the warning above in the console. In the markup, a `<daw-editor>` written inside another:
+
+```bash
+grep -roE "<daw-editor[[:space:]>]" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.vue' --include='*.svelte' --exclude-dir=node_modules . | cut -d: -f1 | sort | uniq -c | awk '$1 > 1'
+```
+
+This lists the files that write `<daw-editor` more than once, with the count; check whether one is inside another.
+
+**Replace with:** place each `<daw-editor>` outside every other editor, side by side in a common parent.
+
 ### From 0.0.39 to 0.0.40
 
 The changes since 0.0.39.
