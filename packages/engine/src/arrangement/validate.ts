@@ -13,6 +13,8 @@ import {
   clipRunsPastSource,
   clipSourceDuration,
   clipTimeUnits,
+  FADE_TYPES,
+  isFadeType,
   isLoadingClip,
   isValidTempo,
   shownValue,
@@ -206,7 +208,11 @@ export function assertNonNegative(value: number, label: string): void {
   }
 }
 
-/** A clip fade, when given (not undefined or null), must be an object with a finite duration >= 0. */
+/**
+ * A clip fade, when given (not undefined or null), must be an object with a
+ * finite duration >= 0, and a `type` that is one of core's `FADE_TYPES` or
+ * not given (#489).
+ */
 export function assertValidFade(fade: unknown, label: string): void {
   if (typeof fade !== 'object') {
     throw new TypeError(
@@ -214,6 +220,19 @@ export function assertValidFade(fade: unknown, label: string): void {
     );
   }
   assertNonNegative((fade as { duration: number }).duration, `${label}.duration`);
+  const typeProblem = fadeTypeProblem(fade as object, label);
+  if (typeProblem) throw new TypeError(`[waveform-playlist] ${typeProblem}`);
+}
+
+/**
+ * What is wrong with a fade's `type`, or null. A type that is undefined or
+ * null is not given (the curve is linear); any other value must be one of
+ * core's `FADE_TYPES` (#489).
+ */
+export function fadeTypeProblem(fade: object, label: string): string | null {
+  const type = (fade as { type?: unknown }).type;
+  if (type == null || isFadeType(type)) return null;
+  return `${label}.type must be one of ${FADE_TYPES.join(', ')}, got ${shownValue(type)}`;
 }
 
 /** Volume is linear gain: a finite number >= 0 (above 1 boosts). */

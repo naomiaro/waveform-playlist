@@ -27,6 +27,7 @@ import {
 } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import type { ClipSpan } from '../operations/clipOperations';
+import { fadeTypeProblem } from './validate';
 
 /**
  * What a loading clip becomes with its audio: a loaded clip; a clip that
@@ -71,7 +72,7 @@ function fadeProblem(fade: unknown, name: 'fadeIn' | 'fadeOut'): string | null {
   if (typeof duration !== 'number' || !isNonNegative(duration)) {
     return `${name}.duration must be a finite number >= 0, got ${shownValue(duration)}`;
   }
-  return null;
+  return fadeTypeProblem(fade, name);
 }
 
 /** What is wrong with the loading clip's own numbers, or null. */
