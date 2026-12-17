@@ -278,14 +278,14 @@ function extrasOf(descriptor: StoredTrackDescriptor): TrackExtras {
   };
 }
 
-/**
- * The name a track stores: a string as it is given (`''` included, drawn
- * as `untitledTrack`); any other value (`0`, `false`, `null`) is `''` (#484).
- */
 /** A `<daw-track>` of kind audio whose `render-mode` is `'both'`, drawn as a spectrogram (#491). */
 function bothOnAudioTrack(trackEl: DawTrackElement): boolean {
   return trackEl.kind !== 'midi' && trackEl.renderMode === 'both';
 }
+/**
+ * The name a track stores: a string as it is given (`''` included, drawn
+ * as `untitledTrack`); any other value (`0`, `false`, `null`) is `''` (#484).
+ */
 function storedTrackName(name: unknown): string {
   return typeof name === 'string' ? name : '';
 }

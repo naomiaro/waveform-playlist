@@ -884,10 +884,10 @@ const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim(
 
 `<daw-track render-mode="both">`, or `trackEl.renderMode = 'both'`, now reads back `'both'`, what the page set; in 0.0.40 the property read `'spectrogram'`. What is drawn is unchanged: an audio track draws the spectrogram until #491 (waveform and spectrogram together), and a MIDI track its piano roll. The warning moved from the set to the editor: one warning when an audio track enters with `'both'` or is set to it, and none on a MIDI track (it used to warn that it fell back to the spectrogram). What is drawn is `editor.tracks[i].renderMode`.
 
-**Find:**
+**Find:** every read of `renderMode`. Check each read of a `<daw-track>` element's `renderMode`; reads of `editor.tracks[i].renderMode` need no change.
 
 ```bash
-grep -rnE "renderMode ?(===|!==|==) ?['\"]spectrogram['\"]" src
+grep -rnE "\.renderMode\b" src
 ```
 
 **Replace with:** read what is drawn from the editor, not from the element.

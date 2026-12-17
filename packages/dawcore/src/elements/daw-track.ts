@@ -227,8 +227,9 @@ export class DawTrackElement extends LitElement {
   }
   private _kind: TrackKind = 'audio';
 
-  // Custom getter/setter so we can warn-and-fallback on 'both' (dawcore
-  // doesn't yet support rendering waveform + spectrogram simultaneously).
+  // Custom getter/setter so any value from markup or code is stored as a
+  // render mode (`normalizeRenderMode`). 'both' is stored as set; the editor
+  // decides what is drawn from it and the track's kind.
   @property({ attribute: 'render-mode', noAccessor: true })
   get renderMode(): RenderMode {
     return this._renderMode;
