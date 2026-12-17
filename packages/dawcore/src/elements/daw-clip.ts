@@ -96,8 +96,9 @@ export class DawClipElement extends LitElement {
   // `'linear'` when the fade has none or there is no such fade, as a missing
   // enumerated attribute reads its default; setting the value it reads
   // changes nothing. Another value is ignored with a warning and the
-  // previous one is kept, as a number's; removing the attribute (or `null`,
-  // or `'linear'`) takes the type off the fade. A type needs its fade: set
+  // previous one is kept, as a number's; removing the attribute (or `null`)
+  // takes the type off the fade, and `'linear'` is stored as asked when it
+  // changes what the property reads. A type needs its fade: set
   // from code where that fade has no length it is ignored with a warning and
   // kept nowhere; the attribute waits, and applies when the fade gets a
   // length (the attributes decide; maintainer, 2026-12-17).

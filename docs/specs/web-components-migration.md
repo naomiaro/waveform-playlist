@@ -1853,7 +1853,7 @@ interface ClipConfig {
   name?: string;
   fadeIn?: number;
   fadeOut?: number;
-  fadeInType?: FadeType | null;   // needs fadeIn > 0 (or a fade-in the clip has); null or 'linear' takes it off
+  fadeInType?: FadeType | null;   // needs fadeIn > 0 (or a fade-in the clip has); null takes it off, 'linear' is stored
   fadeOutType?: FadeType | null;  // needs fadeOut > 0 (or a fade-out the clip has)
 }
 ```

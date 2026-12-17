@@ -278,8 +278,8 @@ export interface ClipConfig {
   fadeIn?: number;
   fadeOut?: number;
   /**
-   * The fade-in's curve type, one of core's `FADE_TYPES`; `null` (or
-   * `'linear'`) takes the type off. It needs a fade-in: another type given
+   * The fade-in's curve type, one of core's `FADE_TYPES`; `null` takes the
+   * type off, `'linear'` is stored as asked. It needs a fade-in: another type given
    * where the fade-in has no length (with none in the same config) is
    * refused with a warning.
    */
