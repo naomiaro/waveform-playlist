@@ -43,10 +43,11 @@ const tagOf = (buffer: object, offset: number, duration: number, spp: number, mo
 interface Held {
   resolve(): void;
   reject(): void;
+  abort(): void;
 }
 
 /** A peak pipeline whose generations wait for the test; a buffer made once can be re-sliced. */
-function heldPipeline() {
+function heldPipeline(options: { abortOnTerminate?: boolean } = {}) {
   const made = new WeakSet<object>();
   const pending: Held[] = [];
   let calls = 0;
@@ -55,6 +56,7 @@ function heldPipeline() {
     get calls() {
       return calls;
     },
+    failedAttempts: () => 0,
     generatePeaks(buffer: AudioBuffer, spp: number, mono: boolean, offset = 0, duration = 0) {
       calls++;
       const tag = tagOf(buffer, offset, duration, spp, mono);
@@ -65,6 +67,7 @@ function heldPipeline() {
             resolve({ data: [new Int16Array(2)], length: 1, bits: 16, tag });
           },
           reject: () => reject(new Error('generation failed')),
+          abort: () => reject(new DOMException('cancelled', 'AbortError')),
         });
       });
     },
@@ -90,7 +93,11 @@ function heldPipeline() {
     },
     getCachedScale: () => 0,
     getMaxCachedScale: () => 0,
-    terminate() {},
+    /** As the real pipeline: what runs rejects with an AbortError (the editor ended it). */
+    terminate() {
+      if (!options.abortOnTerminate) return;
+      for (const held of pending.splice(0)) held.abort();
+    },
   };
 }
 type Pipeline = ReturnType<typeof heldPipeline>;
@@ -166,12 +173,12 @@ async function resolveAll(editor: DawEditorElement, pipeline: Pipeline): Promise
   await settle(editor);
 }
 
-async function setup(): Promise<{
+async function setup(options: { abortOnTerminate?: boolean } = {}): Promise<{
   editor: DawEditorElement;
   arrangement: Arrangement;
   pipeline: Pipeline;
 }> {
-  const pipeline = heldPipeline();
+  const pipeline = heldPipeline(options);
   const editor = await mountEditor({
     before: (e) => {
       internals(e)._peakPipeline = pipeline;
@@ -363,6 +370,34 @@ describe('<daw-editor> peaks while their generations are slow (#1010)', () => {
 
     expect(peakMismatches(one)).toEqual([]);
     expect(peakMismatches(two)).toEqual([]);
+  });
+});
+
+describe('<daw-editor> moved while its peaks are made (#683)', () => {
+  it('moved in the same task: every clip gets its peaks', async () => {
+    const { editor, pipeline } = await setup({ abortOnTerminate: true });
+    expect(pipeline.pending.length).toBe(2);
+    const parent = editor.parentNode!;
+    editor.remove();
+    parent.appendChild(editor);
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('removed, then put back later: every clip gets its peaks, and nothing is warned', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, pipeline } = await setup({ abortOnTerminate: true });
+    const parent = editor.parentNode!;
+    editor.remove();
+    await settle(editor);
+    parent.appendChild(editor);
+    await settle(editor);
+    await resolveAll(editor, pipeline);
+
+    expect(peakMismatches(editor)).toEqual([]);
+    expect(warn.mock.calls.filter((c) => /peak/i.test(String(c[0])))).toEqual([]);
   });
 });
 

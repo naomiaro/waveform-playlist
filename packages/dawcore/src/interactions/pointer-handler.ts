@@ -16,6 +16,8 @@ export interface PointerEngineContract {
 export interface PointerHandlerHost {
   readonly samplesPerPixel: number;
   readonly _engine: PointerEngineContract | null;
+  /** False while the editor is inside another `<daw-editor>`: its shell is inert. */
+  readonly _inPage: boolean;
   readonly _isPlaying: boolean;
   readonly effectiveSampleRate: number;
   _currentTime: number;
@@ -117,6 +119,8 @@ export class PointerHandler {
   }
 
   onPointerDown = (e: PointerEvent) => {
+    // A refused editor (inside another <daw-editor>) seeks and selects nothing.
+    if (!this._host._inPage) return;
     // Check if click landed on an interactive clip element
     const clipHandler = this._host._clipHandler;
     if (clipHandler) {

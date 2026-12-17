@@ -1,4 +1,8 @@
 import { clipSourceSamples } from '@waveform-playlist/core';
+import {
+  MAX_PEAK_GENERATION_ATTEMPTS,
+  peakGenerationFailureText,
+} from '@waveform-playlist/worklets';
 import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
 import type { PeakPipeline } from '../workers/peakPipeline';
 
@@ -21,6 +25,13 @@ interface PeaksJob {
   readonly offsetSamples: number;
   readonly durationSamples: number;
 }
+
+/**
+ * Failures already warned, per audio buffer: the clips of one buffer all
+ * receive its request's failure, and a worker that fails rejects the requests
+ * of every buffer it holds with one reason, which is warned once per buffer.
+ */
+const warnedFailures = new WeakMap<AudioBuffer, WeakSet<object>>();
 
 /** The generations in progress, by host and clip id. */
 const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
@@ -81,6 +92,16 @@ function runningOf(host: ClipPeakSyncHost): Map<string, PeaksJob> {
 }
 
 /**
+ * Forgets the generations in progress, when the editor ends its peaks worker
+ * (a disconnect): what they were making is cancelled, so the next sync, at a
+ * reconnect in the same task too, makes those peaks again. Cleared in place:
+ * a cancelled generation's result then finds itself no longer the latest.
+ */
+export function cancelPeaksInProgress(host: ClipPeakSyncHost): void {
+  running.get(host)?.clear();
+}
+
+/**
  * Regenerate peaks for clips that are new or whose offset/duration changed.
  * Handles split (the left half keeps its id with a shorter duration, the
  * right half is a new id; #848) and trim (same ID, changed bounds). A clip
@@ -138,6 +159,11 @@ export function syncPeaksForChangedClips(
       if (!samePart(host._clipOffsets.get(clip.id), inSource)) {
         host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
       }
+      // A buffer whose peaks failed too often is not asked for again: its
+      // clips draw no waveform, and the last failure's warning said so.
+      if (host._peakPipeline.failedAttempts(audioBuffer) >= MAX_PEAK_GENERATION_ATTEMPTS) {
+        continue;
+      }
       const inProgress = jobs.get(clip.id);
       if (inProgress && inProgress.buffer === audioBuffer && samePart(inProgress, inSource)) {
         continue;
@@ -182,8 +208,24 @@ export function syncPeaksForChangedClips(
             host._clipPeaksReady?.(clip.id, audioBuffer);
           },
           (err: unknown) => {
+            // The next sync asks again, up to worklets' limit of attempts for
+            // the buffer.
             if (isCurrent()) forgetPart(host, clip.id);
-            throw err;
+            // Cancelled by the editor (its worker ended at a disconnect): the
+            // next sync makes the peaks, and there is nothing to report.
+            if (err instanceof Error && err.name === 'AbortError') return;
+            // Clips of one buffer share its request, and its failure: warned
+            // once per buffer, as React warns once per buffer.
+            if (typeof err === 'object' && err !== null) {
+              let warned = warnedFailures.get(audioBuffer);
+              if (!warned) warnedFailures.set(audioBuffer, (warned = new WeakSet()));
+              if (warned.has(err)) return;
+              warned.add(err);
+            }
+            console.warn(
+              '[dawcore] ' +
+                peakGenerationFailureText(host._peakPipeline.failedAttempts(audioBuffer), err)
+            );
           }
         )
         .catch((err) => {

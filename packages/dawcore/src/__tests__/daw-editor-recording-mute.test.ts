@@ -5,7 +5,8 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 // `recordingTrackIds` holds that track, and the editor reads it (#848,
 // `mixOf` / `loadedTrack`) for the controls and for an export.
 
-vi.mock('@waveform-playlist/worklets', () => ({
+vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@waveform-playlist/worklets')>()),
   addRecordingWorkletModule: vi.fn(async (addModule: (url: string) => Promise<void>) => {
     await addModule('blob:mock-recording-processor');
   }),

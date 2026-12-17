@@ -75,6 +75,7 @@ function createMockHost(
     _selectionEndTime: 0,
     _dragOver: false,
     _inSeekTransition: false,
+    _inPage: true,
     _selectedTrackId: null as string | null,
     _setSelectedTrackId: vi.fn(),
     _startPlayhead: vi.fn(),

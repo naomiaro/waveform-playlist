@@ -11,4 +11,4 @@ So that the line is 3:1 against everything a clip draws on its inner side (the b
 
 A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.30:1 against the default controls background (was 1.42:1), and the thumb (`--daw-controls-text`) 3.55:1 against it, so the track's extent and the thumb's position are both 3:1 (WCAG 1.4.11).
 
-The peer range on `@waveform-playlist/core` is now `>=14.1.0-next.3 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`: the handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.2 does not have.
+The peer range on `@waveform-playlist/core` is now `>=14.1.0-next.4 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`: the handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have.

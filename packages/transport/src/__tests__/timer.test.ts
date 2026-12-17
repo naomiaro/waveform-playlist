@@ -22,6 +22,9 @@ class FakeWorker {
   terminate(): void {
     this.terminated = true;
   }
+  /** core's startSourceWorker frees the URL on these events; the ticks below
+   *  call onmessage directly, so the URL stays held until dispose. */
+  addEventListener(): void {}
   /** Deliver one tick from the "worker thread". */
   tick(): void {
     this.onmessage?.({ data: 'tick' });
