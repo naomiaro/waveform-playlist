@@ -502,29 +502,45 @@ export class MediaElementTrack {
   }
 
   /**
-   * The fade as it is played: one whose `type` is not one of core's
-   * `FADE_TYPES` is not played, with a warning (#489), as a fade whose
-   * duration is not a usable number plays none; the arrangement refuses
-   * such a fade too. A `type` that is undefined or null is linear.
+   * The fade as it is played (#489): one whose `duration` is not a finite
+   * number of 0 or more, or whose `type` is not one of core's `FADE_TYPES`,
+   * is not played, with a warning each time; the arrangement refuses such a
+   * fade too. A `type` that is undefined or null is linear; a duration of 0
+   * is no fade.
    */
   private _playableFade(
     fade: FadeConfig | undefined,
     side: 'fadeIn' | 'fadeOut'
   ): FadeConfig | undefined {
-    const type: unknown = fade?.type;
+    if (fade == null) return fade;
+    const duration: unknown = fade.duration;
+    if (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0) {
+      this._warnFadeNotPlayed(
+        side + '.duration ' + shownValue(duration) + ' is not a finite number of 0 or more'
+      );
+      return undefined;
+    }
+    const type: unknown = fade.type;
     if (type == null || isFadeType(type)) return fade;
-    console.warn(
-      '[waveform-playlist] media element track "' +
-        this._name +
-        '": ' +
-        side +
+    this._warnFadeNotPlayed(
+      side +
         '.type ' +
         shownValue(type) +
         ' is not a fade curve type (' +
         FADE_TYPES.join(', ') +
-        ') — the fade is not played'
+        ')'
     );
     return undefined;
+  }
+
+  private _warnFadeNotPlayed(problem: string): void {
+    console.warn(
+      '[waveform-playlist] media element track "' +
+        this._name +
+        '": ' +
+        problem +
+        ' — the fade is not played'
+    );
   }
 
   /**

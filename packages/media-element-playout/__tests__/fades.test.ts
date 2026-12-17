@@ -199,6 +199,30 @@ describe('MediaElementTrack fades', () => {
     warn.mockRestore();
   });
 
+  it('a fade whose duration is not a finite number of 0 or more is not played, with a warning (#489)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { track, param } = setup({
+      duration: 10,
+      fadeIn: { duration: Number.NaN },
+    });
+    track.setFadeOut({ duration: -1 });
+    track.setFadeOut({ duration: '2' as never });
+    track.play(3);
+    expect(param.setValueAtTime.mock.calls).toEqual([[1, 100]]);
+    expect(param.linearRampToValueAtTime).not.toHaveBeenCalled();
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      '[waveform-playlist] media element track "Track": fadeIn.duration NaN is not a finite number of 0 or more — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeOut.duration -1 is not a finite number of 0 or more — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeOut.duration the string "2" is not a finite number of 0 or more — the fade is not played',
+    ]);
+    // A length of 0 is no fade, not a refusal; none given is no fade.
+    warn.mockClear();
+    track.setFadeIn({ duration: 0 });
+    track.setFadeOut(undefined);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   describe('at a playback rate other than 1 (a fade is media seconds)', () => {
     function setupAtRate(rate: number, options: Parameters<typeof setup>[0]) {
       const result = setup(options);
