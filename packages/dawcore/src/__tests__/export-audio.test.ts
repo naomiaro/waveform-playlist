@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { exportAudioImpl, type ExportAudioHost } from '../interactions/export-audio';
 import type { SerializedEffectEntry } from '../effects/types';
-import { registerEffect } from '@waveform-playlist/core';
+import { DEFAULT_FADE_TYPE, registerEffect } from '@waveform-playlist/core';
 import { _resetEffectRegistryForTests } from '../effects/effect-registry';
 
 const { ensureWamHost, createWamInstance, createWamInstanceFromFactory } = vi.hoisted(() => ({
@@ -793,7 +793,7 @@ describe('exportAudioImpl clip fades', () => {
     await exportAudioImpl(
       hostWithClip({
         fadeIn: { duration: 0.5, type: 'sCurve' },
-        fadeOut: { duration: 0.25 },
+        fadeOut: { duration: 0.25, type: 'linear' },
       })
     );
 
@@ -808,7 +808,7 @@ describe('exportAudioImpl clip fades', () => {
   });
 
   it('a clip with fades and gain 1 still gets a gain node for them', async () => {
-    await exportAudioImpl(hostWithClip({ gain: 1, fadeIn: { duration: 0.5 } }));
+    await exportAudioImpl(hostWithClip({ gain: 1, fadeIn: { duration: 0.5, type: 'linear' } }));
 
     const gain = clipGain(offlineInstances[0]);
     expect(gain.setValueAtTime.mock.calls[0]).toEqual([0, 1]);
@@ -817,7 +817,7 @@ describe('exportAudioImpl clip fades', () => {
 
   it('a window that starts inside the fade-in continues the fade', async () => {
     // Window from 1.25s: a quarter of the way through a 1s fade-in.
-    await exportAudioImpl(hostWithClip({ gain: 0.8, fadeIn: { duration: 1 } }), {
+    await exportAudioImpl(hostWithClip({ gain: 0.8, fadeIn: { duration: 1, type: 'linear' } }), {
       startTime: 1.25,
       duration: 1,
     });
@@ -833,10 +833,26 @@ describe('exportAudioImpl clip fades', () => {
 
   it('a window that ends before the clip does not move the fade-out to the window end', async () => {
     // Window 0..2s; the clip runs 1s..3s and fades out from 2.5s.
-    await exportAudioImpl(hostWithClip({ gain: 1, fadeOut: { duration: 0.5 } }), { duration: 2 });
+    await exportAudioImpl(hostWithClip({ gain: 1, fadeOut: { duration: 0.5, type: 'linear' } }), {
+      duration: 2,
+    });
 
     const gain = clipGain(offlineInstances[0]);
     expect(gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 3]]);
     expect(gain.setValueAtTime.mock.calls).not.toContainEqual([1, 1.5]);
+  });
+
+  it('an untyped fade renders the default curve (DEFAULT_FADE_TYPE), also from a window inside it', async () => {
+    const window = { startTime: 1.25, duration: 1 };
+    await exportAudioImpl(hostWithClip({ gain: 0.8, fadeIn: { duration: 1 } }), window);
+    await exportAudioImpl(
+      hostWithClip({ gain: 0.8, fadeIn: { duration: 1, type: DEFAULT_FADE_TYPE } }),
+      window
+    );
+    const untyped = clipGain(offlineInstances[0]).setValueCurveAtTime.mock.calls;
+    const typed = clipGain(offlineInstances[1]).setValueCurveAtTime.mock.calls;
+    expect(untyped.length).toBe(1);
+    expect(untyped).toEqual(typed);
+    expect(clipGain(offlineInstances[0]).linearRampToValueAtTime).not.toHaveBeenCalled();
   });
 });

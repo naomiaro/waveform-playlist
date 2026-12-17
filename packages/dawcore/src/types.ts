@@ -10,13 +10,7 @@ import type {
 // dawcore's name for core's `RenderMode` (the same type).
 export type TrackRenderMode = RenderMode;
 
-/**
- * `T` is the type of a clip's `fadeInType` / `fadeOutType`: `FadeType` in
- * what `editor.tracks` lists (`'linear'` when there is no type), and
- * `FadeType | null` in what the editor stores for a track that has not
- * entered (`DeclaredTrackDescriptor`: `null` is "no type given", #489).
- */
-export interface TrackDescriptor<T extends FadeType | null = FadeType> {
+export interface TrackDescriptor {
   name: string;
   src: string;
   volume: number;
@@ -31,7 +25,7 @@ export interface TrackDescriptor<T extends FadeType | null = FadeType> {
    *  its `kind`; its `renderMode` is always `'waveform'` and means nothing. */
   renderMode: TrackRenderMode;
   spectrogramConfig?: SpectrogramConfig | null;
-  clips: ClipDescriptor<T>[];
+  clips: ClipDescriptor[];
 }
 
 /**
@@ -101,10 +95,27 @@ export type TrackMixFields = 'volume' | 'pan' | 'muted' | 'soloed' | 'panLaw';
  * package): a `TrackDescriptor` without its mix. The mix is the arrangement's
  * (#843); `editor.tracks` fills the mix fields in from it.
  */
-export type StoredTrackDescriptor = Omit<TrackDescriptor<FadeType | null>, TrackMixFields>;
+export type StoredTrackDescriptor = Omit<TrackDescriptor, TrackMixFields | 'clips'> & {
+  clips: DeclaredClipDescriptor[];
+};
 
-/** A clip as declared, before it enters (internal): `null` is "no fade type given" (#489). */
-export type DeclaredClipDescriptor = ClipDescriptor<FadeType | null>;
+/**
+ * The fade types of a clip as declared, before it enters (internal, not
+ * exported from the package): `null` is "no fade type given" (#489).
+ * `editor.tracks` lists `DEFAULT_FADE_TYPE` for it.
+ */
+interface DeclaredFadeTypes {
+  fadeInType: FadeType | null;
+  fadeOutType: FadeType | null;
+}
+type FadeTypeField = keyof DeclaredFadeTypes;
+/** A `DomClipDescriptor` as declared (internal). */
+export type DeclaredDomClipDescriptor = Omit<DomClipDescriptor, FadeTypeField> & DeclaredFadeTypes;
+/** A `DropClipDescriptor` as declared (internal). */
+export type DeclaredDropClipDescriptor = Omit<DropClipDescriptor, FadeTypeField> &
+  DeclaredFadeTypes;
+/** A clip as declared, before it enters (internal). */
+export type DeclaredClipDescriptor = DeclaredDomClipDescriptor | DeclaredDropClipDescriptor;
 
 /**
  * What `<daw-editor>` keeps per track that the arrangement has no field for
@@ -130,7 +141,7 @@ export type TrackWithId = TrackDescriptor & { trackId: string };
 /**
  * Common fields shared by all clip descriptors regardless of source.
  */
-interface BaseClipDescriptor<T extends FadeType | null> {
+interface BaseClipDescriptor {
   src: string;
   peaksSrc: string;
   start: number;
@@ -140,10 +151,10 @@ interface BaseClipDescriptor<T extends FadeType | null> {
   name: string;
   fadeIn: number;
   fadeOut: number;
-  /** The fade-in's curve type; `'linear'` when it has none or there is no fade-in. */
-  fadeInType: T;
+  /** The fade-in's curve type; core's `DEFAULT_FADE_TYPE` (logarithmic) when it has none or there is no fade-in. */
+  fadeInType: FadeType;
   /** The fade-out's curve type, as `fadeInType`. */
-  fadeOutType: T;
+  fadeOutType: FadeType;
   midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;
@@ -155,8 +166,7 @@ interface BaseClipDescriptor<T extends FadeType | null> {
  * construction. The arrangement clip's id is this id (`buildArrangementTrack`,
  * `_loadAndAppendClip`), so the DOM and the arrangement name the same clip.
  */
-export interface DomClipDescriptor<T extends FadeType | null = FadeType>
-  extends BaseClipDescriptor<T> {
+export interface DomClipDescriptor extends BaseClipDescriptor {
   kind: 'dom';
   clipId: string;
 }
@@ -171,26 +181,23 @@ export interface DomClipDescriptor<T extends FadeType | null = FadeType>
  * arrangement (#848). Pass it to `editor.updateClip()` / `removeClip()` to
  * address the clip.
  */
-export interface DropClipDescriptor<T extends FadeType | null = FadeType>
-  extends BaseClipDescriptor<T> {
+export interface DropClipDescriptor extends BaseClipDescriptor {
   kind: 'drop';
   clipId?: string;
   /** A dropped file the clip loads (`src` is then ''): a File cannot be an attribute (#848). */
   file?: File;
 }
 
-export type ClipDescriptor<T extends FadeType | null = FadeType> =
-  | DomClipDescriptor<T>
-  | DropClipDescriptor<T>;
+export type ClipDescriptor = DomClipDescriptor | DropClipDescriptor;
 
 /**
  * Type predicate for the `'dom'` discriminator. Use to narrow a
  * `ClipDescriptor` to `DomClipDescriptor` (which has `clipId`) without
  * inline `c.kind === 'dom'` repetition.
  */
-export function isDomClip<T extends FadeType | null>(
-  desc: ClipDescriptor<T>
-): desc is DomClipDescriptor<T> {
+export function isDomClip<T extends { kind: 'dom' | 'drop' }>(
+  desc: T
+): desc is Extract<T, { kind: 'dom' }> {
   return desc.kind === 'dom';
 }
 
@@ -290,7 +297,8 @@ export interface ClipConfig {
   fadeOut?: number;
   /**
    * The fade-in's curve type, one of core's `FADE_TYPES`; `null` takes the
-   * type off, `'linear'` is stored as asked. It needs a fade-in: another type given
+   * type off, any type is stored as asked. It needs a fade-in: a type other
+   * than core's `DEFAULT_FADE_TYPE` (what a clip with no fade-in reads) given
    * where the fade-in has no length (with none in the same config) is
    * refused with a warning.
    */

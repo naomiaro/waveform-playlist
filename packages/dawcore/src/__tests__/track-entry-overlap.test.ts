@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import type { AudioClip, FadeType, LoadingClip } from '@waveform-playlist/core';
+import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { buildArrangementTrack } from '../interactions/track-entry';
-import type { DomClipDescriptor, StoredTrackDescriptor } from '../types';
+import type { DeclaredDomClipDescriptor, StoredTrackDescriptor } from '../types';
 
 const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
 const MIX = { volume: 1, pan: 0, muted: false, soloed: false, panLaw: 'auto' as const };
 
-function midiClip(clipId: string, start: number, duration = 1): DomClipDescriptor<FadeType | null> {
+function midiClip(clipId: string, start: number, duration = 1): DeclaredDomClipDescriptor {
   return {
     kind: 'dom',
     clipId,
@@ -27,7 +27,7 @@ function midiClip(clipId: string, start: number, duration = 1): DomClipDescripto
   };
 }
 
-function descriptor(clips: DomClipDescriptor<FadeType | null>[]): StoredTrackDescriptor {
+function descriptor(clips: DeclaredDomClipDescriptor[]): StoredTrackDescriptor {
   return {
     name: 'Keys',
     src: '',

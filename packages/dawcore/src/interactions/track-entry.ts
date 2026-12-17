@@ -11,6 +11,7 @@ import {
   clipTimeSeconds,
   createClipFromSeconds,
   createTrack,
+  DEFAULT_FADE_TYPE,
   isDecidedPanLaw,
   isPositiveFinite,
 } from '@waveform-playlist/core';
@@ -134,7 +135,7 @@ export function declaredFades(clipDesc: DeclaredClipDescriptor & { clipId?: stri
 } {
   const clip = clipDesc.name || clipDesc.clipId || '';
   const fade = (side: FadeSide, length: number, type: FadeType | null) => {
-    if (!(length > 0) && type != null && type !== 'linear' && clipDesc.kind === 'dom') {
+    if (!(length > 0) && type != null && type !== DEFAULT_FADE_TYPE && clipDesc.kind === 'dom') {
       warnTypeWaits(side, type, clip);
       return undefined;
     }

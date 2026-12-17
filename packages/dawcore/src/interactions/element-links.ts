@@ -40,7 +40,7 @@ export interface ClipLinkValues {
   fadeIn: number;
   fadeOut: number;
   // The declaration keeps `null` for "no type given"; the live values and
-  // the element's getters read `'linear'` then (#489).
+  // the element's getters read core's `DEFAULT_FADE_TYPE` then (#489).
   fadeInType: FadeType | null;
   fadeOutType: FadeType | null;
   midiNotes: readonly MidiNoteData[] | null;

@@ -25,8 +25,8 @@ import type {
   TrackWithId,
   ClipDescriptor,
   DeclaredClipDescriptor,
-  DomClipDescriptor,
-  DropClipDescriptor,
+  DeclaredDomClipDescriptor,
+  DeclaredDropClipDescriptor,
   TrackConfig,
   UpdateTrackOptions,
   EditorCallOptions,
@@ -73,6 +73,7 @@ import {
   recordingPreviewName,
   timelineLabel as shownTimelineLabel,
   DEFAULT_TIMELINE_LABEL,
+  DEFAULT_FADE_TYPE,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -236,7 +237,7 @@ const UNRENDERED_SCROLL_AREA_HEIGHT = DEFAULT_EMPTY_TRACKS_HEIGHT;
  * declaration with no element (`addTrack()`, a dropped file) and its mix.
  */
 type PendingEntry =
-  | { element: DawTrackElement; extraClips: DropClipDescriptor<FadeType | null>[] }
+  | { element: DawTrackElement; extraClips: DeclaredDropClipDescriptor[] }
   | { descriptor: StoredTrackDescriptor; mix: TrackMixerValues };
 
 /**
@@ -262,7 +263,7 @@ interface RowInfo {
 function clipDescriptorOf(
   given: ClipConfig,
   call: string
-): DropClipDescriptor<FadeType | null> & { clipId: string } {
+): DeclaredDropClipDescriptor & { clipId: string } {
   // A number field the rules refuse is left out, with a warning (#980): the
   // clip takes its default for it.
   const config = withValidFadeTypes(withValidNumbers(given, CLIP_NUMBERS, call), call);
@@ -2131,11 +2132,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const waiting = this._waitingTrackIds().flatMap((trackId) => {
       const descriptor = this._pendingDescriptor(trackId);
       if (!descriptor) return [];
-      // A type not given lists as 'linear', as a live clip's does (#489).
+      // A type not given lists as the default type, as a live clip's does (#489).
       const clips = descriptor.clips.map((clip) => ({
         ...clip,
-        fadeInType: clip.fadeInType ?? 'linear',
-        fadeOutType: clip.fadeOutType ?? 'linear',
+        fadeInType: clip.fadeInType ?? DEFAULT_FADE_TYPE,
+        fadeOutType: clip.fadeOutType ?? DEFAULT_FADE_TYPE,
       }));
       return [{ trackId, ...descriptor, clips, ...this._mixOf(trackId) }];
     });
@@ -4204,7 +4205,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       clips,
     };
   }
-  private _readClipDescriptor(clipEl: DawClipElement): DomClipDescriptor<FadeType | null> {
+  private _readClipDescriptor(clipEl: DawClipElement): DeclaredDomClipDescriptor {
     this._elementClipIds.add(clipEl.clipId);
     return {
       kind: 'dom',
@@ -5831,7 +5832,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         'element' in pending
           ? {
               ...pending,
-              extraClips: without(pending.extraClips) as DropClipDescriptor<FadeType | null>[],
+              extraClips: without(pending.extraClips) as DeclaredDropClipDescriptor[],
             }
           : {
               ...pending,

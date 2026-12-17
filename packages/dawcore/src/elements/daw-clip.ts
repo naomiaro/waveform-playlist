@@ -1,6 +1,7 @@
 import { LitElement } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
+import { DEFAULT_FADE_TYPE } from '@waveform-playlist/core';
 import type { FadeType, MidiNoteData } from '@waveform-playlist/core';
 import {
   detachedWarning,
@@ -93,19 +94,20 @@ export class DawClipElement extends LitElement {
     if (value != null) this._request('fadeOut', value);
   }
   // The curve type of each fade (#489), one of core's `FADE_TYPES`. It reads
-  // `'linear'` when the fade has none or there is no such fade, as a missing
-  // enumerated attribute reads its default; setting the value it reads
-  // changes nothing. Another value is ignored with a warning and the
-  // previous one is kept, as a number's; removing the attribute (or `null`)
-  // takes the type off the fade, and `'linear'` is stored as asked when it
-  // changes what the property reads. A type needs its fade: set
+  // core's `DEFAULT_FADE_TYPE` (logarithmic, the curve an untyped fade plays)
+  // when the fade has none or there is no such fade, as a missing enumerated
+  // attribute reads its default; setting from code the value it reads
+  // changes nothing, and an attribute is stored as written. Another value is
+  // ignored with a warning and the previous one is kept, as a number's;
+  // removing the attribute (or `null`) takes the type off the fade. A type
+  // needs its fade: set
   // from code where that fade has no length it is ignored with a warning and
   // kept nowhere; the attribute waits, and applies when the fade gets a
   // length (the attributes decide; maintainer, 2026-12-17).
   /** The fade-in's curve type. */
   @property({ attribute: 'fade-in-type', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get fadeInType(): FadeType {
-    return this._linked('fadeInType') ?? 'linear';
+    return this._linked('fadeInType') ?? DEFAULT_FADE_TYPE;
   }
   set fadeInType(given: FadeType | string | null) {
     const value = requestedFadeType(given, '<daw-clip> fade-in-type');
@@ -114,7 +116,7 @@ export class DawClipElement extends LitElement {
   /** The fade-out's curve type; read as `fadeInType` is. */
   @property({ attribute: 'fade-out-type', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get fadeOutType(): FadeType {
-    return this._linked('fadeOutType') ?? 'linear';
+    return this._linked('fadeOutType') ?? DEFAULT_FADE_TYPE;
   }
   set fadeOutType(given: FadeType | string | null) {
     const value = requestedFadeType(given, '<daw-clip> fade-out-type');
@@ -222,13 +224,14 @@ export class DawClipElement extends LitElement {
    * changes nothing. Where that fade has no length the attribute is kept as
    * the declaration and waits (with a warning on a live clip; at entry the
    * editor gives it), a set from code is refused with a warning and kept
-   * nowhere. Otherwise a request as any other: `'linear'` is stored as asked,
-   * `null` takes the type off.
+   * nowhere (the default type, which such a fade reads, is no refusal).
+   * Otherwise a request as any other: a type is stored as asked, `null`
+   * takes the type off.
    */
   private _requestFadeType(side: FadeSide, type: FadeType | null): void {
     const key = side === 'fadeIn' ? 'fadeInType' : 'fadeOutType';
-    if (!this._fromAttribute && type === (this._linked(key) ?? 'linear')) return;
-    if (type === null || type === 'linear' || this._linked(side) > 0) {
+    if (!this._fromAttribute && type === (this._linked(key) ?? DEFAULT_FADE_TYPE)) return;
+    if (type === null || type === DEFAULT_FADE_TYPE || this._linked(side) > 0) {
       this._request(key, type);
       return;
     }

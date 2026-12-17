@@ -4,11 +4,12 @@
  *
  * - A request changes only the fades it names: a fade it does not name stays
  *   the same object.
- * - A length of 0 is no fade. A type read back is `'linear'` when the fade
- *   has none or there is no fade (as a missing enumerated attribute reads its
- *   default), and asking for the type a fade already reads changes nothing.
- *   Another `'linear'` is stored as asked (`type: 'linear'`); `null` takes
- *   the type off (maintainer, 2026-12-17).
+ * - A length of 0 is no fade. A type read back is core's `DEFAULT_FADE_TYPE`
+ *   (logarithmic, the curve an untyped fade plays) when the fade has none or
+ *   there is no fade, as a missing enumerated attribute reads its default;
+ *   asking from code for the type a fade already reads changes nothing.
+ *   Any other type is stored as asked; `null` takes the type off
+ *   (maintainer, 2026-12-17).
  * - A type needs a fade: one set from code where that fade has no length is
  *   refused with a warning and kept nowhere. A `fade-in-type` attribute
  *   waits: the element keeps it as its declaration, and it applies when the
@@ -16,7 +17,7 @@
  * - A type is one of core's `FADE_TYPES`; anything else is refused with a
  *   warning and the previous value is kept, as the number rules do.
  */
-import { isFadeType, shownValue } from '@waveform-playlist/core';
+import { DEFAULT_FADE_TYPE, isFadeType, shownValue } from '@waveform-playlist/core';
 import type { Fade, FadeType } from '@waveform-playlist/core';
 
 /** Which fade of a clip. */
@@ -24,9 +25,9 @@ export type FadeSide = 'fadeIn' | 'fadeOut';
 
 const ATTRIBUTE: Record<FadeSide, string> = { fadeIn: 'fade-in', fadeOut: 'fade-out' };
 
-/** The type a fade reads back as: its own, else `'linear'`. */
+/** The type a fade reads back as: its own, else core's `DEFAULT_FADE_TYPE`. */
 export function typeOf(fade: Fade | undefined): FadeType {
-  return fade?.type ?? 'linear';
+  return fade?.type ?? DEFAULT_FADE_TYPE;
 }
 
 /** The warning for a type set from code where that fade has no length. */
@@ -67,7 +68,7 @@ export function warnTypeWaits(side: FadeSide, type: FadeType, clip: string): voi
  * names (`undefined`: not named); a request that names neither gives back
  * `old` itself, and so does one that asks for what `old` already is. A type
  * named where the fade has no length is refused with a warning (`clip`
- * names the clip), unless it is the `'linear'` such a fade already reads.
+ * names the clip), unless it is the default type such a fade already reads.
  * `typeAsWritten` (an attribute set): a type equal to what the fade reads
  * but not to what it stores is written (`sameType`).
  */
@@ -82,7 +83,7 @@ export function requestedFade(
   if (duration === undefined && type === undefined) return old;
   const length = duration ?? old?.duration ?? 0;
   if (!(length > 0)) {
-    if (type != null && type !== 'linear') warnTypeWithoutFade(side, type, clip);
+    if (type != null && type !== DEFAULT_FADE_TYPE) warnTypeWithoutFade(side, type, clip);
     return undefined;
   }
   if (old && old.duration === length && sameType(old, type, typeAsWritten)) return old;
@@ -92,9 +93,9 @@ export function requestedFade(
 
 /**
  * Whether asking `type` of a fade changes nothing: not named, `null` on a
- * fade with no type, or the type the fade already reads (`'linear'` on an
+ * fade with no type, or the type the fade already reads (the default on an
  * untyped fade included). `asWritten` (an attribute set): only the type the
- * fade stores, so `'linear'` on an untyped fade is written.
+ * fade stores, so the default type on an untyped fade is written.
  */
 function sameType(old: Fade, type: FadeType | null | undefined, asWritten: boolean): boolean {
   if (type === undefined) return true;
@@ -146,7 +147,7 @@ export function withValidFadeTypes<T extends object>(values: T, call: string): T
 /**
  * A clip's fades as `<daw-clip>`'s properties and `editor.tracks` show them,
  * read from the arrangement's clip: each length (0 for no fade) and each
- * type (`'linear'` for none, or no fade).
+ * type (`DEFAULT_FADE_TYPE` for none, or no fade).
  */
 export function fadeValues(clip: { readonly fadeIn?: Fade; readonly fadeOut?: Fade }): {
   fadeIn: number;
