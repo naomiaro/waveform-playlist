@@ -7,6 +7,7 @@ import type {
   ArrangementTrack,
   AudioClip,
   ClipTrack,
+  Fade,
   FadeType,
   TrackKind,
   LoadingClip,
@@ -23,8 +24,9 @@ import type {
   TrackRenderMode,
   TrackWithId,
   ClipDescriptor,
-  DomClipDescriptor,
-  DropClipDescriptor,
+  DeclaredClipDescriptor,
+  DeclaredDomClipDescriptor,
+  DeclaredDropClipDescriptor,
   TrackConfig,
   UpdateTrackOptions,
   EditorCallOptions,
@@ -71,6 +73,7 @@ import {
   recordingPreviewName,
   timelineLabel as shownTimelineLabel,
   DEFAULT_TIMELINE_LABEL,
+  DEFAULT_FADE_TYPE,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -185,6 +188,13 @@ import {
   type LinkState,
   type TrackLinkValues,
 } from '../interactions/element-links';
+import {
+  fadeValues,
+  requestedFade,
+  type FadeSide,
+  withFades,
+  withValidFadeTypes,
+} from '../interactions/clip-fades';
 import { EffectsManager } from '../effects/effects-manager';
 import { exportAudioImpl } from '../interactions/export-audio';
 import type { ExportOptions } from '../interactions/export-audio';
@@ -227,11 +237,20 @@ const UNRENDERED_SCROLL_AREA_HEIGHT = DEFAULT_EMPTY_TRACKS_HEIGHT;
  * declaration with no element (`addTrack()`, a dropped file) and its mix.
  */
 type PendingEntry =
-  | { element: DawTrackElement; extraClips: DropClipDescriptor[] }
+  | { element: DawTrackElement; extraClips: DeclaredDropClipDescriptor[] }
   | { descriptor: StoredTrackDescriptor; mix: TrackMixerValues };
 
-/** The values a clip change is computed from: the live values with the request applied (#848). */
-type ClipUpdateValues = ClipLinkValues & { src: string };
+/**
+ * The values a clip change is computed from: the live values with the
+ * request applied (#848), and the fades as the arrangement will hold them
+ * (#489; a fade the request does not name is the clip's own object).
+ */
+type ClipUpdateValues = Omit<ClipLinkValues, FadeField> & {
+  src: string;
+  fadeIn: Fade | undefined;
+  fadeOut: Fade | undefined;
+};
+type FadeField = 'fadeIn' | 'fadeOut' | 'fadeInType' | 'fadeOutType';
 
 /** What a row of the template reads about its track (#848: from the arrangement and the extras). */
 interface RowInfo {
@@ -244,10 +263,10 @@ interface RowInfo {
 function clipDescriptorOf(
   given: ClipConfig,
   call: string
-): DropClipDescriptor & { clipId: string } {
+): DeclaredDropClipDescriptor & { clipId: string } {
   // A number field the rules refuse is left out, with a warning (#980): the
   // clip takes its default for it.
-  const config = withValidNumbers(given, CLIP_NUMBERS, call);
+  const config = withValidFadeTypes(withValidNumbers(given, CLIP_NUMBERS, call), call);
   return {
     kind: 'drop',
     clipId: crypto.randomUUID(),
@@ -260,7 +279,8 @@ function clipDescriptorOf(
     name: config.name ?? '',
     fadeIn: config.fadeIn ?? 0,
     fadeOut: config.fadeOut ?? 0,
-    fadeType: config.fadeType ?? 'linear',
+    fadeInType: config.fadeInType ?? null,
+    fadeOutType: config.fadeOutType ?? null,
     midiNotes: config.midiNotes ?? null,
     midiChannel: config.midiChannel ?? null,
     midiProgram: config.midiProgram ?? null,
@@ -2112,7 +2132,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const waiting = this._waitingTrackIds().flatMap((trackId) => {
       const descriptor = this._pendingDescriptor(trackId);
       if (!descriptor) return [];
-      const clips = descriptor.clips.map((clip) => ({ ...clip }));
+      // A type not given lists as the default type, as a live clip's does (#489).
+      const clips = descriptor.clips.map((clip) => ({
+        ...clip,
+        fadeInType: clip.fadeInType ?? DEFAULT_FADE_TYPE,
+        fadeOutType: clip.fadeOutType ?? DEFAULT_FADE_TYPE,
+      }));
       return [{ trackId, ...descriptor, clips, ...this._mixOf(trackId) }];
     });
     return [...listed, ...waiting];
@@ -2138,9 +2163,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         ...times,
         gain: clip.gain ?? 1,
         name: clip.name ?? '',
-        fadeIn: el?.fadeIn ?? 0,
-        fadeOut: el?.fadeOut ?? 0,
-        fadeType: ((el?.fadeType as FadeType) ?? 'linear') as FadeType,
+        ...fadeValues(clip),
         midiNotes: midi?.midiNotes ?? null,
         midiChannel: midi?.midiChannel ?? null,
         midiProgram: midi?.midiProgram ?? null,
@@ -2335,6 +2358,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       ...clipSeconds(clip),
       gain: clip.gain ?? 1,
       name: clip.name ?? '',
+      ...fadeValues(clip),
       midiNotes: midi?.midiNotes ?? null,
       midiChannel: midi?.midiChannel ?? null,
       midiProgram: midi?.midiProgram ?? null,
@@ -2362,7 +2386,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return id;
   }
   /** @internal A property or attribute set on a live `<daw-clip>`: one undo step. */
-  _requestClipChange(trackId: string, clipId: string, partial: Partial<ClipLinkValues>): void {
+  _requestClipChange(
+    trackId: string,
+    clipId: string,
+    partial: Partial<ClipLinkValues>,
+    typesAsWritten = false
+  ): void {
     const current = this._clipValues(trackId, clipId);
     if (!current) return;
     const holderId = this._clipHolderId(trackId, clipId);
@@ -2370,8 +2399,47 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       .getTracks()
       .find((t) => t.id === holderId)
       ?.clips.find((c) => c.id === clipId);
-    const src = clip && typeof clip.src === 'string' ? clip.src : '';
-    this._applyClipUpdate(holderId, clipId, { ...current, ...partial, src });
+    if (!clip) return;
+    const src = typeof clip.src === 'string' ? clip.src : '';
+    // Only the fades the request names change (#489): another one stays
+    // the clip's own object, its type included.
+    const { fadeIn, fadeOut, fadeInType, fadeOutType, ...rest } = partial;
+    const label = clip.name || clipId;
+    // A fade that gets a length above 0 with no type named takes the type
+    // its `<daw-clip>` attribute declares (the attributes decide, as at
+    // entry); a length of 0 is no fade and takes none.
+    const typeOf = (side: FadeSide, length: number | undefined, type?: FadeType | null) =>
+      type === undefined && (length ?? 0) > 0 && !clip[side]
+        ? (this._clipElement(clipId)?._declaredFadeType(side) ?? undefined)
+        : type;
+    this._applyClipUpdate(holderId, clipId, {
+      ...current,
+      ...rest,
+      src,
+      fadeIn: requestedFade(
+        clip.fadeIn,
+        fadeIn,
+        typeOf('fadeIn', fadeIn, fadeInType),
+        'fadeIn',
+        label,
+        typesAsWritten
+      ),
+      fadeOut: requestedFade(
+        clip.fadeOut,
+        fadeOut,
+        typeOf('fadeOut', fadeOut, fadeOutType),
+        'fadeOut',
+        label,
+        typesAsWritten
+      ),
+    });
+  }
+  /** The `<daw-clip>` of a clip id in this editor, if the page has one. */
+  private _clipElement(clipId: string): DawClipElement | undefined {
+    for (const el of this.querySelectorAll('daw-clip')) {
+      if ((el as DawClipElement).clipId === clipId) return el as DawClipElement;
+    }
+    return undefined;
   }
   /** The clip of that id another track of the arrangement holds (a `<daw-clip>` the page moved here), if any. */
   private _heldElsewhere(trackId: string, clipId: string): AudioClip | LoadingClip | undefined {
@@ -3640,7 +3708,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _loadAndAppendClip(
     trackId: string,
-    clipDesc: ClipDescriptor & { clipId: string },
+    clipDesc: DeclaredClipDescriptor & { clipId: string },
     undoable = false
   ) {
     const arrangement = this._arrangementOf(trackId);
@@ -3840,6 +3908,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
       return;
     }
+    const { fadeIn, fadeOut } = clipEl;
     if (isMidiNow || wasMidi) {
       // The value the arrangement holds already changes nothing (#848).
       if (
@@ -3850,7 +3919,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         sameTime(clipEl.offset, oldClip.offset) &&
         (clipEl.duration <= 0 || sameTime(clipEl.duration, oldClip.duration)) &&
         clipEl.gain === (oldClip.gain ?? 1) &&
-        (clipEl.name || oldClip.name) === oldClip.name
+        (clipEl.name || oldClip.name) === oldClip.name &&
+        fadeIn === oldClip.fadeIn &&
+        fadeOut === oldClip.fadeOut
       ) {
         return;
       }
@@ -3866,19 +3937,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         duration,
       });
 
-      const updatedClip: AudioClip = {
-        ...oldClip,
-        audioBuffer: undefined,
-        start: clipEl.start,
-        offset: clipEl.offset,
-        duration,
-        sourceDuration,
-        gain: clipEl.gain,
-        name: clipEl.name || oldClip.name,
-        midiNotes: notes,
-        midiChannel: clipEl.midiChannel ?? undefined,
-        midiProgram: clipEl.midiProgram ?? undefined,
-      };
+      const updatedClip: AudioClip = withFades(
+        {
+          ...oldClip,
+          audioBuffer: undefined,
+          start: clipEl.start,
+          offset: clipEl.offset,
+          duration,
+          sourceDuration,
+          gain: clipEl.gain,
+          name: clipEl.name || oldClip.name,
+          midiNotes: notes,
+          midiChannel: clipEl.midiChannel ?? undefined,
+          midiProgram: clipEl.midiProgram ?? undefined,
+        },
+        fadeIn,
+        fadeOut
+      );
       // Drop any audio caches in case this clip was previously loaded as audio.
       this._purgeClipCaches(clipId);
       this._replaceClip(trackId, clipId, updatedClip);
@@ -3889,19 +3964,25 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // The value the arrangement holds already changes nothing (#848).
     const boundsChanged =
       !sameTime(clipEl.offset, oldClip.offset) || !sameTime(newDuration, oldClip.duration);
-    const updatedClip = {
-      ...oldClip,
-      start: clipEl.start,
-      duration: newDuration,
-      offset: clipEl.offset,
-      gain: clipEl.gain,
-      name: clipEl.name || oldClip.name,
-    };
+    const updatedClip = withFades(
+      {
+        ...oldClip,
+        start: clipEl.start,
+        duration: newDuration,
+        offset: clipEl.offset,
+        gain: clipEl.gain,
+        name: clipEl.name || oldClip.name,
+      },
+      fadeIn,
+      fadeOut
+    );
     if (
       sameTime(clipEl.start, oldClip.start) &&
       !boundsChanged &&
       updatedClip.gain === (oldClip.gain ?? 1) &&
-      updatedClip.name === oldClip.name
+      updatedClip.name === oldClip.name &&
+      fadeIn === oldClip.fadeIn &&
+      fadeOut === oldClip.fadeOut
     ) {
       return;
     }
@@ -3927,24 +4008,33 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._peaksData = keptPeaks;
   }
   /**
-   * A change to a clip still loading (#848 P10): its times, gain and name in
-   * seconds on the `LoadingClip`, one undo step; the audio loads into it.
+   * A change to a clip still loading (#848 P10): its times, gain, fades and
+   * name in seconds on the `LoadingClip`, one undo step; the audio loads into
+   * it.
    */
   private _updateLoadingClip(trackId: string, clip: LoadingClip, values: ClipUpdateValues): void {
-    const next: LoadingClip = {
-      ...clip,
-      start: values.start,
-      ...(values.duration > 0 ? { duration: values.duration } : {}),
-      offset: values.offset,
-      gain: values.gain,
-      ...(values.name ? { name: values.name } : {}),
-    };
+    const { fadeIn, fadeOut } = values;
+    // Built without a fade key the request removed (#489).
+    const next: LoadingClip = withFades(
+      {
+        ...clip,
+        start: values.start,
+        ...(values.duration > 0 ? { duration: values.duration } : {}),
+        offset: values.offset,
+        gain: values.gain,
+        ...(values.name ? { name: values.name } : {}),
+      },
+      fadeIn,
+      fadeOut
+    );
     if (
       (next.start ?? 0) === (clip.start ?? 0) &&
       next.duration === clip.duration &&
       (next.offset ?? 0) === (clip.offset ?? 0) &&
       (next.gain ?? 1) === (clip.gain ?? 1) &&
-      next.name === clip.name
+      next.name === clip.name &&
+      fadeIn === clip.fadeIn &&
+      fadeOut === clip.fadeOut
     ) {
       return;
     }
@@ -4078,7 +4168,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   private _readTrackDescriptor(trackEl: DawTrackElement): StoredTrackDescriptor {
     const clipEls = trackEl.querySelectorAll('daw-clip') as NodeListOf<DawClipElement>;
-    const clips: ClipDescriptor[] = [];
+    const clips: DeclaredClipDescriptor[] = [];
 
     if (clipEls.length === 0 && trackEl.src) {
       // <daw-track src> shorthand — synthetic descriptor with no <daw-clip>
@@ -4094,7 +4184,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         name: trackEl.name || '',
         fadeIn: 0,
         fadeOut: 0,
-        fadeType: 'linear',
+        fadeInType: null,
+        fadeOutType: null,
         midiNotes: null,
         midiChannel: null,
         midiProgram: null,
@@ -4114,7 +4205,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       clips,
     };
   }
-  private _readClipDescriptor(clipEl: DawClipElement): DomClipDescriptor {
+  private _readClipDescriptor(clipEl: DawClipElement): DeclaredDomClipDescriptor {
     this._elementClipIds.add(clipEl.clipId);
     return {
       kind: 'dom',
@@ -4128,7 +4219,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       name: clipEl.name,
       fadeIn: clipEl.fadeIn,
       fadeOut: clipEl.fadeOut,
-      fadeType: clipEl.fadeType as FadeType,
+      fadeInType: clipEl._declaredFadeType('fadeIn'),
+      fadeOutType: clipEl._declaredFadeType('fadeOut'),
       midiNotes: clipEl.midiNotes,
       midiChannel: clipEl.midiChannel,
       midiProgram: clipEl.midiProgram,
@@ -4576,7 +4668,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           name,
           fadeIn: 0,
           fadeOut: 0,
-          fadeType: 'linear',
+          fadeInType: null,
+          fadeOutType: null,
           midiNotes: null,
           midiChannel: null,
           midiProgram: null,
@@ -5733,11 +5826,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // A clip addClip() gave a track that has not entered yet.
     const pending = this._pending.get(trackId);
     if (pending) {
-      const without = (clips: ClipDescriptor[]) => clips.filter((c) => c.clipId !== clipId);
+      const without = (clips: DeclaredClipDescriptor[]) => clips.filter((c) => c.clipId !== clipId);
       this._pending = new Map(this._pending).set(
         trackId,
         'element' in pending
-          ? { ...pending, extraClips: without(pending.extraClips) as DropClipDescriptor[] }
+          ? {
+              ...pending,
+              extraClips: without(pending.extraClips) as DeclaredDropClipDescriptor[],
+            }
           : {
               ...pending,
               descriptor: { ...pending.descriptor, clips: without(pending.descriptor.clips) },
@@ -5778,20 +5874,24 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return undefined;
   }
   /**
-   * Change a clip's position (start/duration/offset), gain, name or MIDI
-   * fields (`midiNotes`, `midiChannel`, `midiProgram`): one undo
-   * step on the arrangement (#848; a clip still loading changes its loading
-   * clip). A `<daw-clip>`'s properties show the change, its attributes do
-   * not. Fades are a `<daw-clip>` declaration only (they are not carried
-   * into the arrangement, #489): `fadeIn` / `fadeOut` / `fadeType` here
-   * change nothing.
+   * Change a clip's position (start/duration/offset), gain, name, fades
+   * (`fadeIn`, `fadeOut`, `fadeInType`, `fadeOutType`) or MIDI fields
+   * (`midiNotes`, `midiChannel`, `midiProgram`): one undo step on the
+   * arrangement (#848; a clip still loading changes its loading clip). Only
+   * the fades named change: a type keeps its fade's length, a length keeps
+   * its fade's type, and a type needs a fade (given where that fade has no
+   * length, with none in the same call, it is ignored with a warning). A
+   * `<daw-clip>`'s properties show the change, its attributes do not.
    *
    * Re-decoding (changing `src`) is not supported via this method — remove and
    * re-add the clip instead.
    */
   updateClip(clipId: string, given: Partial<ClipConfig>): void {
     // A number field the rules refuse is left out, with a warning (#980).
-    const partial = withValidNumbers(given, UPDATED_CLIP_NUMBERS, 'editor.updateClip');
+    const partial = withValidFadeTypes(
+      withValidNumbers(given, UPDATED_CLIP_NUMBERS, 'editor.updateClip'),
+      'editor.updateClip'
+    );
     const trackId = this._arrangement
       .getTracks()
       .find((t) => t.clips.some((c) => c.id === clipId))?.id;
@@ -5805,6 +5905,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (partial.offset !== undefined) request.offset = partial.offset;
     if (partial.gain !== undefined) request.gain = partial.gain;
     if (partial.name !== undefined) request.name = partial.name;
+    if (partial.fadeIn !== undefined) request.fadeIn = partial.fadeIn;
+    if (partial.fadeOut !== undefined) request.fadeOut = partial.fadeOut;
+    if (partial.fadeInType !== undefined) request.fadeInType = partial.fadeInType;
+    if (partial.fadeOutType !== undefined) request.fadeOutType = partial.fadeOutType;
     if (partial.midiNotes !== undefined) request.midiNotes = partial.midiNotes;
     if (partial.midiChannel !== undefined) request.midiChannel = partial.midiChannel;
     if (partial.midiProgram !== undefined) request.midiProgram = partial.midiProgram;

@@ -69,12 +69,14 @@ export function withValidNumbers<T extends object>(
   return (checked ?? values) as T;
 }
 
-/** The numbers `updateClip` applies: not the fades, which it does not change (a declaration only). */
+/** The numbers `updateClip` applies: times, gain, fades and MIDI fields. */
 export const UPDATED_CLIP_NUMBERS = {
   start: CLIP_NUMBERS.start,
   duration: CLIP_NUMBERS.duration,
   offset: CLIP_NUMBERS.offset,
   gain: CLIP_NUMBERS.gain,
+  fadeIn: CLIP_NUMBERS.fadeIn,
+  fadeOut: CLIP_NUMBERS.fadeOut,
   midiChannel: CLIP_NUMBERS.midiChannel,
   midiProgram: CLIP_NUMBERS.midiProgram,
 } as const satisfies Record<string, DataNumberSpec>;

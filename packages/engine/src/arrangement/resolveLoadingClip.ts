@@ -21,6 +21,7 @@ import {
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
+  fadeProblem,
   fitClipToSource,
   isPositiveFinite,
   shownValue,
@@ -59,19 +60,6 @@ const isNonNegative = (n: number): boolean => Number.isFinite(n) && n >= 0;
 /** The clip's duration; `null` (plain JavaScript, JSON) is a duration that was not given. */
 function givenDuration(loading: LoadingClip): number | undefined {
   return loading.duration ?? undefined;
-}
-
-/** What is wrong with a fade; undefined or null is no fade. */
-function fadeProblem(fade: unknown, name: 'fadeIn' | 'fadeOut'): string | null {
-  if (fade == null) return null;
-  if (typeof fade !== 'object') {
-    return `${name} must be an object with a finite duration >= 0, got ${shownValue(fade)}`;
-  }
-  const duration = (fade as { duration?: unknown }).duration;
-  if (typeof duration !== 'number' || !isNonNegative(duration)) {
-    return `${name}.duration must be a finite number >= 0, got ${shownValue(duration)}`;
-  }
-  return null;
 }
 
 /** What is wrong with the loading clip's own numbers, or null. */

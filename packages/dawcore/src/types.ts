@@ -95,7 +95,27 @@ export type TrackMixFields = 'volume' | 'pan' | 'muted' | 'soloed' | 'panLaw';
  * package): a `TrackDescriptor` without its mix. The mix is the arrangement's
  * (#843); `editor.tracks` fills the mix fields in from it.
  */
-export type StoredTrackDescriptor = Omit<TrackDescriptor, TrackMixFields>;
+export type StoredTrackDescriptor = Omit<TrackDescriptor, TrackMixFields | 'clips'> & {
+  clips: DeclaredClipDescriptor[];
+};
+
+/**
+ * The fade types of a clip as declared, before it enters (internal, not
+ * exported from the package): `null` is "no fade type given" (#489).
+ * `editor.tracks` lists `DEFAULT_FADE_TYPE` for it.
+ */
+interface DeclaredFadeTypes {
+  fadeInType: FadeType | null;
+  fadeOutType: FadeType | null;
+}
+type FadeTypeField = keyof DeclaredFadeTypes;
+/** A `DomClipDescriptor` as declared (internal). */
+export type DeclaredDomClipDescriptor = Omit<DomClipDescriptor, FadeTypeField> & DeclaredFadeTypes;
+/** A `DropClipDescriptor` as declared (internal). */
+export type DeclaredDropClipDescriptor = Omit<DropClipDescriptor, FadeTypeField> &
+  DeclaredFadeTypes;
+/** A clip as declared, before it enters (internal). */
+export type DeclaredClipDescriptor = DeclaredDomClipDescriptor | DeclaredDropClipDescriptor;
 
 /**
  * What `<daw-editor>` keeps per track that the arrangement has no field for
@@ -131,7 +151,10 @@ interface BaseClipDescriptor {
   name: string;
   fadeIn: number;
   fadeOut: number;
-  fadeType: FadeType;
+  /** The fade-in's curve type; core's `DEFAULT_FADE_TYPE` (logarithmic) when it has none or there is no fade-in. */
+  fadeInType: FadeType;
+  /** The fade-out's curve type, as `fadeInType`. */
+  fadeOutType: FadeType;
   midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;
@@ -172,7 +195,9 @@ export type ClipDescriptor = DomClipDescriptor | DropClipDescriptor;
  * `ClipDescriptor` to `DomClipDescriptor` (which has `clipId`) without
  * inline `c.kind === 'dom'` repetition.
  */
-export function isDomClip(desc: ClipDescriptor): desc is DomClipDescriptor {
+export function isDomClip<T extends { kind: 'dom' | 'drop' }>(
+  desc: T
+): desc is Extract<T, { kind: 'dom' }> {
   return desc.kind === 'dom';
 }
 
@@ -270,7 +295,16 @@ export interface ClipConfig {
   name?: string;
   fadeIn?: number;
   fadeOut?: number;
-  fadeType?: FadeType;
+  /**
+   * The fade-in's curve type, one of core's `FADE_TYPES`; `null` takes the
+   * type off, any type is stored as asked. It needs a fade-in: a type other
+   * than core's `DEFAULT_FADE_TYPE` (what a clip with no fade-in reads) given
+   * where the fade-in has no length (with none in the same config) is
+   * refused with a warning.
+   */
+  fadeInType?: FadeType | null;
+  /** The fade-out's curve type, as `fadeInType`. */
+  fadeOutType?: FadeType | null;
   midiNotes?: readonly MidiNoteData[];
   midiChannel?: number;
   midiProgram?: number;

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ClipPlayer } from '../audio/clip-player';
+import { DEFAULT_FADE_TYPE } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { TrackNode } from '../audio/track-node';
 import { SampleTimeline } from '../timeline/sample-timeline';
@@ -526,8 +527,8 @@ describe('ClipPlayer sample-rate domains', () => {
     const clip = makeClip({
       startSample: 0,
       durationSamples: 48000,
-      fadeIn: { duration: 0.25 },
-      fadeOut: { duration: 0.25 },
+      fadeIn: { duration: 0.25, type: 'linear' },
+      fadeOut: { duration: 0.25, type: 'linear' },
     });
     const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
@@ -601,7 +602,7 @@ describe('ClipPlayer fades', () => {
 
   it('a start inside the fade-in continues the fade instead of jumping to full gain', () => {
     const { player, gainParam } = setup(
-      makeClip({ durationSamples: 96000, gain: 0.8, fadeIn: { duration: 1 } })
+      makeClip({ durationSamples: 96000, gain: 0.8, fadeIn: { duration: 1, type: 'linear' } })
     );
     // 0.25s = 480 ticks at 120 BPM: a quarter of the way through the fade-in.
     player.onPositionJump(480 as Tick);
@@ -615,9 +616,26 @@ describe('ClipPlayer fades', () => {
     expect(rampEnd).toBeCloseTo(1, 9);
   });
 
+  it('an untyped fade plays the default curve (DEFAULT_FADE_TYPE), also from a start inside it', () => {
+    const calls = (fadeIn: AudioClip['fadeIn']) => {
+      const { player, gainParam } = setup(
+        makeClip({ durationSamples: 96000, gain: 0.8, fadeIn, fadeOut: { duration: 0.5 } })
+      );
+      player.onPositionJump(480 as Tick);
+      return gainParam().setValueCurveAtTime.mock.calls;
+    };
+    const untyped = calls({ duration: 1 });
+    expect(untyped.length).toBe(2);
+    expect(untyped).toEqual(calls({ duration: 1, type: DEFAULT_FADE_TYPE }));
+  });
+
   it('a start mid-clip keeps the fade-out at the end of the clip', () => {
     const { player, gainParam } = setup(
-      makeClip({ durationSamples: 96000, fadeIn: { duration: 0.5 }, fadeOut: { duration: 0.5 } })
+      makeClip({
+        durationSamples: 96000,
+        fadeIn: { duration: 0.5, type: 'linear' },
+        fadeOut: { duration: 0.5, type: 'linear' },
+      })
     );
     player.onPositionJump(1920 as Tick); // 1s into the 2s clip
 
@@ -631,7 +649,7 @@ describe('ClipPlayer fades', () => {
 
   it('a clip cut short by the loop end does not fade out at the loop end', () => {
     const { player, gainParam } = setup(
-      makeClip({ durationSamples: 96000, fadeOut: { duration: 0.5 } })
+      makeClip({ durationSamples: 96000, fadeOut: { duration: 0.5, type: 'linear' } })
     );
     // Loop 0..1s; the clip is 2s long and fades out over its last 0.5s.
     player.setLoopSamples(true, 0 as Sample, 48000 as Sample);
@@ -647,7 +665,7 @@ describe('ClipPlayer fades', () => {
 
   it('a jump into a clip the loop end cuts short keeps the fade-out at the clip end', () => {
     const { player, gainParam } = setup(
-      makeClip({ durationSamples: 96000, fadeOut: { duration: 0.5 } })
+      makeClip({ durationSamples: 96000, fadeOut: { duration: 0.5, type: 'linear' } })
     );
     player.setLoopSamples(true, 0 as Sample, 48000 as Sample);
     player.onPositionJump(960 as Tick); // 0.5s; the source plays 0.5s..1s of the 2s clip
@@ -699,8 +717,8 @@ describe('ClipPlayer fades', () => {
 
     it('from the clip start: fades in seconds, the fade-out at the end of the 2s clip', () => {
       const { player, gainParam } = setup441({
-        fadeIn: { duration: 0.5 },
-        fadeOut: { duration: 0.5 },
+        fadeIn: { duration: 0.5, type: 'linear' },
+        fadeOut: { duration: 0.5, type: 'linear' },
       });
       player.consume(player.generate(0 as Tick, 960 as Tick)[0]);
 
@@ -724,6 +742,7 @@ describe('ClipPlayer fades', () => {
       gain: 1,
       fadeInDuration: 0,
       fadeOutDuration: 0.5,
+      fadeOutType: 'linear',
       clipElapsed: 1,
     });
 

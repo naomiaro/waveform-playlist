@@ -85,7 +85,9 @@ export interface ClipPeaks {
   /** How much of its source the clip plays, in samples at `sampleRate`. */
   sourceSamples?: number;
   /** The clip's linear gain — drawn into the waveform when
-   *  `<WaveformTracks gainScaled />` is set. */
+   *  `<WaveformTracks gainScaled />` is set. The clip's fades are drawn at
+   *  it whether or not `gainScaled` is set (an exponential fade's shape
+   *  depends on it). */
   gain?: number;
   isPlaceholder: boolean;
 }

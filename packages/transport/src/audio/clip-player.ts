@@ -21,9 +21,9 @@ export interface ClipEvent extends SchedulerEvent {
   fadeInDuration: number;
   /** Fade out duration, in seconds. */
   fadeOutDuration: number;
-  /** The fade-in's curve. Default: 'linear'. */
+  /** The fade-in's curve. Default: core's `DEFAULT_FADE_TYPE` (logarithmic). */
   fadeInType?: FadeType;
-  /** The fade-out's curve. Default: 'linear'. */
+  /** The fade-out's curve. Default: core's `DEFAULT_FADE_TYPE` (logarithmic). */
   fadeOutType?: FadeType;
   /**
    * How far into the clip this source starts, in seconds: more than 0 for a

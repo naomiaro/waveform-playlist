@@ -11,7 +11,8 @@
  * continues each fade from where it had got to.
  */
 
-import { EXPONENTIAL_FLOOR, scheduleFadePart } from './fades';
+import { exponentialPlaysAsLine, scheduleFadePart } from './fades';
+import { DEFAULT_FADE_TYPE } from './fadeTypes';
 import type { Fade, FadeType } from './types';
 import { isPositiveFinite } from './positiveFinite';
 
@@ -98,7 +99,16 @@ function gainAtElapsed(schedule: ClipFadeSchedule): number {
     linearRampToValueAtTime: () => {},
     exponentialRampToValueAtTime: () => {},
   };
-  scheduleClipFades(recorder as unknown as AudioParam, { ...schedule, rate: undefined });
+  // At time 0: the values do not depend on the start time, and a fade part
+  // too short for the double at a late start time is no part there (it
+  // sets its last value, `scheduleFadePart`), which is not its value at
+  // `elapsed`.
+  scheduleClipFades(recorder as unknown as AudioParam, {
+    ...schedule,
+    startTime: 0,
+    now: undefined,
+    rate: undefined,
+  });
   // The caller has checked that the start is finite: a first value is always
   // scheduled.
   return value as number;
@@ -127,8 +137,9 @@ function scheduleFade(
   gain: number
 ): number {
   // An exponential ramp cannot go below its floor: a clip quieter than that
-  // would be raised to it, so its fades are lines.
-  const type = fadeType === 'exponential' && gain <= EXPONENTIAL_FLOOR ? 'linear' : fadeType;
+  // would be raised to it, so its fades are lines (the rule `fadeGainAt`
+  // draws with).
+  const type = fadeType === 'exponential' && exponentialPlaysAsLine(gain) ? 'linear' : fadeType;
   return scheduleFadePart(
     param,
     fadeIn,
@@ -194,7 +205,7 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
   // Seconds from this start until the fade-out begins; negative when the
   // start is inside it (the fade-in is over by then: the two do not overlap).
   const untilFadeOut = clipDuration - fadeOutDuration - elapsed;
-  const fadeOutType = schedule.fadeOut?.type ?? 'linear';
+  const fadeOutType = schedule.fadeOut?.type ?? DEFAULT_FADE_TYPE;
   if (fadeOutDuration > 0 && untilFadeOut < 0) {
     // The rest of the fade-out is all there is to schedule.
     const past = -untilFadeOut;
@@ -211,7 +222,7 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
   // sums for one time can differ by a rounding step.
   let fadeInEnd = startTime;
   if (fadeInDuration > 0 && elapsed < fadeInDuration) {
-    const type = schedule.fadeIn?.type ?? 'linear';
+    const type = schedule.fadeIn?.type ?? DEFAULT_FADE_TYPE;
     fadeInEnd = scheduleFade(param, true, type, startTime, fadeInDuration, elapsed, gain);
   } else {
     param.setValueAtTime(gain, startTime);

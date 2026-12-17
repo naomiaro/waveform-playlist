@@ -789,6 +789,33 @@ it('a fade that is not an object is named as such, not by its missing duration (
   ).toThrow('[waveform-playlist] Track "A", clip "c1": fadeIn must be an object');
 });
 
+it.each([
+  ['bogus', 'the string "bogus"'],
+  ['', 'the string ""'],
+  [3, '3'],
+])('a fade whose type is not a fade curve type (%j) is refused (#489)', (type, shown) => {
+  const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+  const before = arrangement.getTracks();
+  const fade = { duration: 1, type } as unknown as AudioClip['fadeOut'];
+  expect(() =>
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [makeClip('c1', { fadeOut: fade })] }))
+  ).toThrow(
+    `[waveform-playlist] Track "A", clip "c1": fadeOut.type must be one of linear, logarithmic, sCurve, exponential, got ${shown}`
+  );
+  expect(arrangement.getTracks()).toBe(before);
+});
+
+it('a fade with each fade curve type, or with no type, is accepted (#489)', () => {
+  const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+  for (const type of ['linear', 'logarithmic', 'sCurve', 'exponential', undefined] as const) {
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [makeClip('c1', { fadeIn: { duration: 0.5, type } })],
+    }));
+    expect((arrangement.getTracks()[0].clips[0] as AudioClip).fadeIn?.type).toBe(type);
+  }
+});
+
 it('a loading clip whose fade is not an object is refused by name, not by its missing duration (#985)', () => {
   const buf = { sampleRate: SAMPLE_RATE, length: 48000, duration: 1, numberOfChannels: 1 };
   const res = resolveLoadingClip(
@@ -933,6 +960,11 @@ describe('a refused string is named as a string, not as the number it holds (#11
       'fadeIn',
       { duration: '1' },
       'fadeIn.duration must be a finite number >= 0, got the string "1"',
+    ],
+    [
+      'fadeOut',
+      { duration: 1, type: 'bogus' },
+      'fadeOut.type must be one of linear, logarithmic, sCurve, exponential, got the string "bogus"',
     ],
     ['offset', '1', 'offset must be a finite number of seconds >= 0, got the string "1"'],
     ['duration', '2', 'duration must be a positive, finite number of seconds, got the string "2"'],

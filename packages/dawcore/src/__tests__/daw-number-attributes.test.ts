@@ -458,7 +458,7 @@ describe('a live element: a refused value reaches nothing', () => {
     ]);
   });
 
-  it('editor.addTrack names a midi field in its warning; updateClip does not check the fades it ignores', async () => {
+  it('editor.addTrack names a midi field in its warning; updateClip checks fadeIn like any number', async () => {
     const editor = await mountLive();
     const warn = silence();
     const api = editor as unknown as {
@@ -470,6 +470,7 @@ describe('a live element: a refused value reaches nothing', () => {
     api.updateClip(clip.clipId, { fadeIn: 'abc' });
     expect(invalidWarnings(warn)).toEqual([
       '[dawcore] editor.addTrack midi channel 20 is invalid — ignored',
+      '[dawcore] editor.updateClip fadeIn the string "abc" is invalid — ignored',
     ]);
   });
 

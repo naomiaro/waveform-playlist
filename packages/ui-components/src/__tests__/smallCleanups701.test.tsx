@@ -9,6 +9,13 @@ import { ClipBoundary } from '../components/ClipBoundary';
 import { FadeOverlay } from '../components/FadeOverlay';
 import { TimeInput } from '../components/TimeInput';
 import { defaultTheme } from '../wfpl-theme';
+import { fadeGainAt } from '@waveform-playlist/core';
+
+// FadeOverlay draws through core's fadeGainAt: counted to see when a path is made.
+vi.mock('@waveform-playlist/core', async (importOriginal) => {
+  const core = await importOriginal<typeof import('@waveform-playlist/core')>();
+  return { ...core, fadeGainAt: vi.fn(core.fadeGainAt) };
+});
 
 afterEach(() => {
   cleanup();
@@ -81,17 +88,23 @@ describe('FadeOverlay path', () => {
   });
 
   it('does not recompute the path when re-rendered with the same width and curve', () => {
-    const log10 = vi.spyOn(Math, 'log10');
+    const drawn = vi.mocked(fadeGainAt);
+    drawn.mockClear();
     const { rerender } = render(themed(<FadeOverlay left={0} width={80} type="fadeIn" />));
-    const callsAfterMount = log10.mock.calls.length;
+    const callsAfterMount = drawn.mock.calls.length;
     expect(callsAfterMount).toBeGreaterThan(0);
 
     // left and colour change (a clip being dragged, a theme change); the path does not.
     rerender(themed(<FadeOverlay left={12} width={80} type="fadeIn" color="red" />));
-    expect(log10.mock.calls.length).toBe(callsAfterMount);
+    expect(drawn.mock.calls.length).toBe(callsAfterMount);
 
     rerender(themed(<FadeOverlay left={12} width={81} type="fadeIn" color="red" />));
-    expect(log10.mock.calls.length).toBeGreaterThan(callsAfterMount);
+    const callsAfterWidth = drawn.mock.calls.length;
+    expect(callsAfterWidth).toBeGreaterThan(callsAfterMount);
+
+    // The clip's gain is in the key (it shapes an exponential fade).
+    rerender(themed(<FadeOverlay left={12} width={81} type="fadeIn" color="red" gain={0.5} />));
+    expect(drawn.mock.calls.length).toBeGreaterThan(callsAfterWidth);
   });
 });
 

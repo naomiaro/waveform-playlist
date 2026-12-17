@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `engine` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
 
 ## The clip methods take a clip id, and no track id
 
@@ -136,6 +136,62 @@ import { Accessibility } from '@dnd-kit/dom';
   plugins={(defaults) => defaults.filter((plugin) => plugin !== Accessibility)}
   onDragStart={onDragStart} /* … */
 >
+```
+
+## A fade whose `type` is not a fade curve type is refused
+
+**Packages:** `@waveform-playlist/engine`, `media-element-playout`, `browser`.
+
+A clip's `fadeIn` or `fadeOut` whose `type` is not one of `linear`, `logarithmic`, `sCurve` and `exponential` (core's new `FADE_TYPES`) is refused, as a fade whose `duration` is not a number is. Before, any value entered (`'bogus'`, `''`, a misspelt `'scurve'`) and the fade played linear. The arrangement (`useCreateArrangement`, and `setTracks`, `addTrack`, `addClip` and `updateTrack` on it) throws a `TypeError` for a loaded clip with one, `Track "A", clip "c1": fadeOut.type must be one of linear, logarithmic, sCurve, exponential, got the string "scurve"`, before anything changes; a loading clip with one stays a loading clip when its audio arrives, with that reason. A `type` that is `undefined` or `null` is not given, and plays the default curve ([the next entry](#a-fade-with-no-type-plays-logarithmic-as-it-is-drawn)). `MediaElementProvider` (its `MediaElementTrack`) does not play such a fade, with a warning (`media element track "Track": fadeIn.type must be one of linear, logarithmic, sCurve, exponential, got the string "bogus" — the fade is not played`), where it played it linear; a fade whose `duration` is not a finite number of 0 or more is not played either, now with a warning too (`fadeIn.duration must be a finite number >= 0, got NaN — the fade is not played`), where it was dropped silently. Its view does not draw such a fade: in v18 it drew one whose `type` was not a curve type, or whose `duration` was a numeric string (one whose `duration` was `NaN`, below 0 or `Infinity` drew nothing then either). Core's `fadeProblem(fade, label)` is the rule all of these use: call it to check a fade before you pass it. TypeScript already refused these values (`FadeType`); this reaches fades built from JSON or plain JavaScript.
+
+**Find:** fades built from data a user or a file gives (an object literal, a shorthand property, JSON):
+
+```bash
+grep -rnwE "fade(In|Out)" src
+```
+
+**Replace with:** a type checked with core's `isFadeType` before the fade is built.
+
+```ts
+import { isFadeType } from '@waveform-playlist/core';
+
+// Before
+const fadeIn = { duration: saved.fadeInSeconds, type: saved.fadeInCurve };
+
+// After
+const fadeIn = {
+  duration: saved.fadeInSeconds,
+  ...(isFadeType(saved.fadeInCurve) && { type: saved.fadeInCurve }),
+};
+```
+
+## A fade with no `type` plays logarithmic, as it is drawn
+
+**Packages:** `@waveform-playlist/core`, `playout`, `media-element-playout`, `browser`.
+
+A clip fade whose `type` is `undefined` or `null` now plays and exports with a logarithmic curve, the curve the waveform view draws for it. In v18 it was drawn logarithmic and played and exported linear. The default is one constant, core's new `DEFAULT_FADE_TYPE` (`'logarithmic'`), read by the Tone.js adapter (`useToneAdapter`), `MediaElementProvider`, `useExportWav`, `<daw-editor>` and the view's `FadeOverlay`. Core's own functions follow it: `scheduleClipFades` and `scheduleLiveClipFades` schedule an untyped fade with it, `applyFadeIn` and `applyFadeOut` default their `type` to it, and `generateCurve` falls back to it for a value that is not a curve type (all were linear). A fade with a `type` sounds as before, but for its ends: core's logarithmic and sCurve curves (`logarithmicCurve`, `sCurveCurve`, `generateCurve`) now put their points at `i / (length - 1)`, so a fade-in ends at exactly the clip's gain and a fade-out at exactly 0 (a logarithmic fade-in ended 0.0003 dB low), far below hearing. `exponentialCurve` and `generateCurve('exponential')`, which no player used, now return the ramp an exponential fade plays, from 0.001 to 1, instead of `exp(2x - 1) / e` (which started at 0.135). The view now draws every type with core's new `fadeGainAt`, the curve the players schedule: a logarithmic fade's drawing moves by up to 1.1% of its height, and an exponential one is drawn as the played ramp from 0.001 rather than as `x²`, at the clip's gain (the tracks part passes it to `Clip`'s new `gain` prop; a hand-built view passes it to `Clip` or `FadeOverlay`), since the ramp starts at 0.001 whatever the gain and is a line at a gain at or below 0.001.
+
+**Find:** fades without a `type`. The first command lists one-line literals with no `type` on the line; a line that holds a typed and an untyped fade, a literal over several lines, a fade built in code and the `applyFade*` calls with three arguments come from the second, broad command, read by hand:
+
+```bash
+grep -rnE "fade(In|Out)\??: *\{[^}]*\}" src | grep -vw type
+grep -rnwE "fade(In|Out)|applyFade(In|Out)|generateCurve" src
+```
+
+**Replace with:** nothing, to take the new sound (it matches the drawing); or `type: 'linear'` to keep the old one, which the view then draws linear too.
+
+```ts
+// Before: played linear, drawn logarithmic
+const clip = createClipFromSeconds({ audioBuffer, start: 0, fadeIn: { duration: 0.5 } });
+applyFadeOut(gain.gain, start, 1);
+
+// After: keeps the linear sound
+const clip = createClipFromSeconds({
+  audioBuffer,
+  start: 0,
+  fadeIn: { duration: 0.5, type: 'linear' },
+});
+applyFadeOut(gain.gain, start, 1, 'linear');
 ```
 
 ## From v17 to v18

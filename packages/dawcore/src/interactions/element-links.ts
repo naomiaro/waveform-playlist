@@ -15,7 +15,7 @@
  *
  * Attributes are never written by the editor.
  */
-import type { MidiNoteData, PanLaw, TrackKind } from '@waveform-playlist/core';
+import type { FadeType, MidiNoteData, PanLaw, TrackKind } from '@waveform-playlist/core';
 
 export type LinkState = 'pending' | 'live' | 'detached';
 
@@ -37,6 +37,12 @@ export interface ClipLinkValues {
   offset: number;
   gain: number;
   name: string;
+  fadeIn: number;
+  fadeOut: number;
+  // The declaration keeps `null` for "no type given"; the live values and
+  // the element's getters read core's `DEFAULT_FADE_TYPE` then (#489).
+  fadeInType: FadeType | null;
+  fadeOutType: FadeType | null;
   midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;
@@ -50,7 +56,17 @@ export interface ElementLinkHost {
   _trackValues(trackId: string): TrackLinkValues | null;
   _clipValues(trackId: string, clipId: string): ClipLinkValues | null;
   _requestTrackChange(trackId: string, partial: Partial<TrackLinkValues>): void;
-  _requestClipChange(trackId: string, clipId: string, partial: Partial<ClipLinkValues>): void;
+  /**
+   * `typesAsWritten`: a fade type is stored as asked also when the fade
+   * already reads it (an attribute set, #489); otherwise asking for the
+   * type a fade reads changes nothing.
+   */
+  _requestClipChange(
+    trackId: string,
+    clipId: string,
+    partial: Partial<ClipLinkValues>,
+    typesAsWritten?: boolean
+  ): void;
   /** The track's position in the arrangement, -1 when it is not there. */
   _trackIndex(trackId: string): number;
   /** The kind of a track the arrangement holds, null when it holds none. */

@@ -101,7 +101,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 
 import { ToneTrack } from '../ToneTrack';
 import type { ClipInfo } from '../ToneTrack';
-import { createPanStage } from '@waveform-playlist/core'; // mocked above
+import { createPanStage, DEFAULT_FADE_TYPE } from '@waveform-playlist/core'; // mocked above
 import { Gain, Volume } from 'tone'; // mocked above
 import type { Track } from '@waveform-playlist/core';
 
@@ -749,9 +749,37 @@ describe('ToneTrack', () => {
       ]);
     });
 
+    it('an untyped fade plays DEFAULT_FADE_TYPE, also from a start inside it', () => {
+      const scheduled = (type?: typeof DEFAULT_FADE_TYPE) => {
+        param.setValueCurveAtTime.mockClear();
+        const track = new ToneTrack({
+          clips: [
+            makeClipInfo({
+              duration: 4,
+              gain: 0.5,
+              fadeIn: { duration: 2, type },
+              fadeOut: { duration: 1, type },
+            }),
+          ],
+          track: makeTrack(),
+        });
+        track.prepareFades(10, 0.5);
+        return param.setValueCurveAtTime.mock.calls.map(([values, time, duration]) => [
+          Array.from(values as Float32Array),
+          time,
+          duration,
+        ]);
+      };
+      const untyped = scheduled();
+      expect(untyped).toHaveLength(2);
+      expect(untyped).toEqual(scheduled(DEFAULT_FADE_TYPE));
+    });
+
     it('a clip that starts later gets its whole envelope at its own start', () => {
       const track = new ToneTrack({
-        clips: [makeClipInfo({ startTime: 3, duration: 2, fadeIn: { duration: 1 } })],
+        clips: [
+          makeClipInfo({ startTime: 3, duration: 2, fadeIn: { duration: 1, type: 'linear' } }),
+        ],
         track: makeTrack(),
       });
 
@@ -763,7 +791,7 @@ describe('ToneTrack', () => {
 
     it('clears the earlier envelope first, and skips a clip that has already ended', () => {
       const track = new ToneTrack({
-        clips: [makeClipInfo({ duration: 1, fadeIn: { duration: 0.5 } })],
+        clips: [makeClipInfo({ duration: 1, fadeIn: { duration: 0.5, type: 'linear' } })],
         track: makeTrack(),
       });
 

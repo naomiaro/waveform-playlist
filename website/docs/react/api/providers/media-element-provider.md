@@ -92,7 +92,7 @@ interface MediaElementTrackConfig {
 interface FadeConfig {
   /** Duration of the fade in seconds */
   duration: number;
-  /** Type of fade curve (default: 'linear') */
+  /** Type of fade curve (default: core's `DEFAULT_FADE_TYPE`, 'logarithmic') */
   type?: 'linear' | 'logarithmic' | 'exponential' | 'sCurve';
 }
 ```

@@ -34,6 +34,7 @@ const counts = vi.hoisted(() => ({
   gains: [] as number[],
   canvasRegister: [] as unknown[],
   clipsWithFades: 0,
+  clipGains: [] as (number | undefined)[],
 }));
 
 vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
@@ -56,6 +57,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
     },
     Clip: (props: React.ComponentProps<typeof actual.Clip>) => {
       if (props.showFades) counts.clipsWithFades++;
+      counts.clipGains.push(props.gain);
       return createElement(actual.Clip, props);
     },
   };
@@ -661,6 +663,26 @@ describe('what the tracks part hands every clip', () => {
     counts.clipsWithFades = 0;
     await mountMultitrack(() => <Waveform />, { tracks: [quiet] });
     expect(counts.clipsWithFades).toBe(0);
+  });
+
+  it('a clip gets its gain, for drawing its fades as played, also without gainScaled', async () => {
+    counts.clipGains = [];
+    await mountMultitrack(() => <WaveformEditor />, { tracks: [quiet] });
+    expect(counts.clipGains.length).toBeGreaterThan(0);
+    expect(counts.clipGains.every((gain) => gain === 0.5)).toBe(true);
+  });
+
+  it('MediaElement: the one clip is drawn at gain 1, the gain its player plays', async () => {
+    counts.clipGains = [];
+    await mountMediaElement(() => (
+      <MediaElementWaveformRoot>
+        <WaveformTracks>
+          <WaveformFades />
+        </WaveformTracks>
+      </MediaElementWaveformRoot>
+    ));
+    expect(counts.clipGains.length).toBeGreaterThan(0);
+    expect(counts.clipGains.every((gain) => (gain ?? 1) === 1)).toBe(true);
   });
 
   it("the spectrogram integration's canvas registration reaches the channels", async () => {

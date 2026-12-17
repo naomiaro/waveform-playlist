@@ -149,6 +149,11 @@ export interface ClipProps {
   fadeOut?: Fade; // Fade out effect
   sampleRate?: number; // Sample rate for converting fade duration to pixels
   showFades?: boolean; // Show fade in/out overlays
+  /** The clip's linear gain (default 1), for drawing its fades as they are
+   *  played: an exponential fade's shape depends on it (`FadeOverlay`'s
+   *  `gain`). The waveform is not scaled by it; that is the channels' own
+   *  `gain`. */
+  gain?: number;
   // Mobile optimization
   touchOptimized?: boolean; // Enable larger touch targets for mobile devices
   /** The clip's audio is not loaded yet. Its body (the channels) is drawn
@@ -195,6 +200,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
   fadeOut,
   sampleRate = DEFAULT_SAMPLE_RATE,
   showFades = false,
+  gain = 1,
   touchOptimized = false,
   isPlaceholder = false,
   backgroundColor,
@@ -302,6 +308,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
               width={Math.floor((fadeIn.duration * sampleRate) / samplesPerPixel)}
               type="fadeIn"
               curveType={fadeIn.type}
+              gain={gain}
             />
           )}
           {showFades && fadeOut && fadeOut.duration > 0 && (
@@ -310,6 +317,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
               width={Math.floor((fadeOut.duration * sampleRate) / samplesPerPixel)}
               type="fadeOut"
               curveType={fadeOut.type}
+              gain={gain}
             />
           )}
         </ChannelsWrapper>

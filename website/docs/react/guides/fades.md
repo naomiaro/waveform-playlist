@@ -138,7 +138,7 @@ Each fade is defined with just two properties:
 interface Fade {
   /** Duration of the fade in seconds */
   readonly duration: number;
-  /** Type of fade curve (default: 'linear') */
+  /** Type of fade curve (default: core's `DEFAULT_FADE_TYPE`, 'logarithmic') */
   readonly type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'
 }
 ```
@@ -148,6 +148,8 @@ interface Fade {
 **For fade out:** The fade ends at the end of the clip, starting `duration` seconds before the clip ends.
 
 Playback that starts inside a fade (a seek, a loop) continues it from where it had got to, on the same curve. A fade-in and a fade-out that together are longer than the clip are both shortened in proportion, so they meet and do not overlap. Playback and export place the fades by the same code.
+
+A fade with no `type` plays logarithmic, the curve the view draws for it: core's `DEFAULT_FADE_TYPE`, which the players, the export and the drawing all read. Give `type: 'linear'` for a linear fade.
 
 ## Fade Type Comparison
 
@@ -342,7 +344,7 @@ type FadeType = 'linear' | 'logarithmic' | 'exponential' | 'sCurve';
 interface Fade {
   /** Duration of the fade in seconds */
   readonly duration: number;
-  /** Type of fade curve (default: 'linear') */
+  /** Type of fade curve (default: core's `DEFAULT_FADE_TYPE`, 'logarithmic') */
   readonly type?: FadeType;
 }
 

@@ -237,7 +237,7 @@ adapter.transport.connectTrackEffects('track-id', reverbNode, reverbNode);
 
 ## Effects
 
-Per-track and master effect chains (the native adapter needs `@dawcore/transport` 0.0.16, the first with the pre-fader effects hook, or a later version its peer range admits). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
+Per-track and master effect chains (the native adapter needs the pre-fader effects hook, in `@dawcore/transport` from 0.0.16; the peer range asks for 0.0.18). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
 
 ```javascript
 const track = document.querySelector('daw-track');
@@ -345,7 +345,7 @@ The GUI is created lazily on first open and only destroyed (`destroyGui`) when t
 
 ### Offline Export
 
-`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like). The fades are those of the arrangement's clips (`fadeIn` / `fadeOut` set through `editor.arrangement`); the `<daw-clip>` `fade-in` / `fade-out` / `fade-type` attributes are not carried into the arrangement yet.
+`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like). The fades are those of the arrangement's clips: `<daw-clip>`'s `fade-in` / `fade-out` and `fade-in-type` / `fade-out-type` attributes (and `fadeIn` / `fadeOut` / `fadeInType` / `fadeOutType` in configs or `updateClip()`) are carried into the arrangement as each clip's `fadeIn` / `fadeOut` `Fade` objects.
 
 ```javascript
 const buffer = await editor.exportAudio();
@@ -558,7 +558,7 @@ Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`
 
 ### `<daw-clip>`
 
-Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
+Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-in-type`, `fade-out-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `fadeIn`, `fadeOut`, `fadeInType`, `fadeOutType`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
 
 ### `<daw-piano-roll>`
 
@@ -726,11 +726,109 @@ Changes to `@dawcore/components` a page can observe, each with what to search fo
 
 ### From 0.0.40 to 0.0.41
 
-The changes since 0.0.40.
+The changes since 0.0.40. Do the rename of the first entry before the others (the rest of this part uses the new names).
 
-### Install `@waveform-playlist/core` 14.1
+### Rename first: `fade-type` is `fade-in-type` and `fade-out-type`, one per fade
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.4 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's.
+| In 0.0.40                                                                                       | Now                                                                                              |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `<daw-clip fade-type>`, `clipEl.fadeType`: one curve type for both fades                        | `<daw-clip fade-in-type fade-out-type>`, `clipEl.fadeInType`, `clipEl.fadeOutType`: one per fade |
+| `fadeType` in `ClipConfig` (`addTrack`, `addClip`, `updateClip`) and in `editor.tracks`'s clips | `fadeInType`, `fadeOutType` (`'logarithmic'` when that fade has no type, or there is no fade)    |
+
+Give each fade the type it had, and give a type only to a fade that has a length: a type attribute where that fade has none waits for one, with a warning, and a type set from code is ignored with a warning (the next entry). In 0.0.40 these values were a declaration only and played nothing (the next entry says what they do now).
+
+**Find:**
+
+```bash
+grep -rnwE --exclude-dir=node_modules "fade-type|fadeType" .
+```
+
+**Replace with:**
+
+```html
+<!-- Before -->
+<daw-clip src="/a.mp3" fade-in="0.5" fade-out="1" fade-type="sCurve"></daw-clip>
+<daw-clip src="/b.mp3" fade-in="0.5" fade-type="exponential"></daw-clip>
+
+<!-- After -->
+<daw-clip
+  src="/a.mp3"
+  fade-in="0.5"
+  fade-out="1"
+  fade-in-type="sCurve"
+  fade-out-type="sCurve"
+></daw-clip>
+<daw-clip src="/b.mp3" fade-in="0.5" fade-in-type="exponential"></daw-clip>
+```
+
+```js
+// Before
+editor.updateClip(clipId, { fadeIn: 0.5, fadeOut: 1, fadeType: 'sCurve' });
+clipEl.fadeType = 'linear';
+
+// After
+editor.updateClip(clipId, { fadeIn: 0.5, fadeOut: 1, fadeInType: 'sCurve', fadeOutType: 'sCurve' });
+clipEl.fadeInType = 'linear';
+clipEl.fadeOutType = 'linear';
+```
+
+### Clip fades play and export, and change through the arrangement
+
+In 0.0.40 a clip's fades were a declaration only: `<daw-clip>`'s `fade-in` / `fade-out`, the same fields of an `addTrack` / `addClip` clip config, and `fadeIn` / `fadeOut` in `updateClip()` reached no clip, so nothing played or exported them (only fades set through `editor.arrangement` did). Now:
+
+- The declared and configured fades become the clip's `fadeIn` / `fadeOut` in the arrangement (on its loading clip, then its loaded clip): playback and `exportAudio()` apply them. 0 is no fade. A MIDI clip's fades are stored with it and changed the same way, but neither playback nor the export applies them to its notes.
+- `editor.updateClip(clipId, { fadeIn, fadeOut, fadeInType, fadeOutType })` changes them as one undo step, and so does a set of a live `<daw-clip>`'s `fadeIn`, `fadeOut`, `fadeInType` or `fadeOutType` (property or attribute). Only the fades named change: a type keeps its fade's length, a length keeps its fade's type, and an edit of anything else (gain, start, name, a drag, a trim) leaves both fades as they are; a split gives the left half the fade-in and the right half the fade-out. `null` or removing the type attribute takes a fade's type off (it plays the default curve, logarithmic: the next entry); any other type is stored as asked, `'linear'` on an untyped fade included (`type: 'linear'`).
+- `clipEl.fadeIn`, `fadeOut`, `fadeInType` and `fadeOutType` of a live clip, and the same fields of `editor.tracks`, read the arrangement (a fade changed through `editor.arrangement`, an Undo or a split shows there); the attributes keep what the page wrote. A type reads `'logarithmic'` (core's `DEFAULT_FADE_TYPE`) when the fade has none or there is no such fade, as a missing enumerated attribute reads its default, and setting from code the type a property already reads changes nothing and warns nothing, while a type attribute is stored as written (`fade-in-type="logarithmic"` on an untyped fade writes `type: 'logarithmic'`, one undo step).
+- A type needs its fade. A `fade-in-type` / `fade-out-type` attribute other than `logarithmic` (what such a clip reads) on a clip with no such fade waits, with a warning: when the fade gets a length from a request that names no type (a length above 0 from the `fade-in` attribute or `fadeIn` property, `updateClip({ fadeIn })`, or the clip entering again; a length of 0 hands nothing over), the attribute's type applies. A type other than `'logarithmic'` set from code (a property, `updateClip`, a config) where that fade has no length, with none given in the same call, is ignored with a warning and kept nowhere (a type property set before the clip enters, on a clip whose fade is declared, is kept and applies at entry): give the length and the type together.
+- A type that is not one of `linear`, `logarithmic`, `sCurve` and `exponential` (core's `FADE_TYPES`; `'Linear'` and `''` too) is ignored with a warning and the previous value is kept, as a number the rules refuse is; `addTrack`, `addClip` and `updateClip` leave such a field out and apply the rest. These warnings print in production builds too, as the number refusals do. The arrangement refuses a `Fade` whose `type` is another value, also one given through `editor.arrangement` (engine 16).
+
+A page that declared fades it did not hear now hears them: remove the ones it does not want.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
+```
+
+**Replace with:** keep the fades the page should play; read a fade back from `clipEl.fadeIn` / `fadeInType` (or `editor.tracks`) rather than from the attribute.
+
+### A fade with no type plays logarithmic, as the React editor draws it
+
+A fade whose type is not given (no `fade-in-type`, `null`, or a `Fade` with no `type` given through `editor.arrangement`) now plays and exports with a logarithmic curve, core's new `DEFAULT_FADE_TYPE`, which every player, the export and the React view's fade drawing read. In 0.0.40 a fade set through `editor.arrangement` with no type played and exported linear (the declared fades played nothing: the entry above). `clipEl.fadeInType` / `fadeOutType` and `editor.tracks` read `'logarithmic'` for such a fade (the first entry of this part).
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
+```
+
+**Replace with:** nothing, to take the new sound; or `linear` to keep the old one.
+
+```html
+<!-- Before: played linear -->
+<daw-clip src="/a.mp3" fade-in="0.5"></daw-clip>
+
+<!-- After: keeps the linear sound -->
+<daw-clip src="/a.mp3" fade-in="0.5" fade-in-type="linear"></daw-clip>
+```
+
+```js
+// Before
+editor.arrangement.updateTrack(trackId, (t) => ({
+  ...t,
+  clips: [{ ...clip, fadeIn: { duration: 0.5 } }],
+}));
+
+// After
+editor.arrangement.updateTrack(trackId, (t) => ({
+  ...t,
+  clips: [{ ...clip, fadeIn: { duration: 0.5, type: 'linear' } }],
+}));
+```
+
+### Install `@waveform-playlist/core` 15
+
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.5 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them). With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`.
 
 **Find:**
 
@@ -741,7 +839,25 @@ grep -n '"@waveform-playlist/core"' package.json
 **Replace with:**
 
 ```bash
-npm install @dawcore/components @waveform-playlist/core@^14.1.0
+npm install @dawcore/components @waveform-playlist/core@^15.0.0
+```
+
+### Install `@dawcore/transport` 0.0.18, or `@waveform-playlist/playout` 15 for the Tone.js adapter
+
+`@dawcore/components` now needs `@dawcore/transport` 0.0.18 (its peer range is `>=0.0.18-next.5 <0.0.19-0`; it admitted 0.0.16 and 0.0.17). A transport pins the core it was built with, and the native adapter plays a clip's fades with that core: 0.0.17 and earlier pin core 14 or earlier and play a fade with no type linear, while the editor's `exportAudio()` (core 15) renders it logarithmic (the entry above). A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15 for the same reason: playout 14 pins core 14.
+
+**Find:**
+
+```bash
+grep -nE '"@dawcore/transport"|"@waveform-playlist/playout"' package.json
+```
+
+**Replace with:**
+
+```bash
+npm install @dawcore/transport@^0.0.18
+# or, on the Tone.js adapter
+npm install @waveform-playlist/playout@^15.0.0
 ```
 
 ### Install `@waveform-playlist/engine` 16
