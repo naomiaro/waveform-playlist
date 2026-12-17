@@ -936,3 +936,27 @@ describe('a fade-in with no room left at a late start time (WebKit: "Events are 
     expect(fadeOut.values[0]).toBeCloseTo(0.5, 6);
   });
 });
+
+describe('a curve fade ends exactly at the clip gain, and a fade-out exactly at 0', () => {
+  it.each([
+    ['logarithmic', 1],
+    ['logarithmic', 0.7],
+    ['sCurve', 0.7],
+  ] as const)('%s at gain %s', (type, gain) => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 0,
+      clipDuration: 4,
+      gain,
+      fadeIn: { duration: 1, type },
+      fadeOut: { duration: 1, type },
+    });
+    const [rise, fall] = curves(calls);
+    // The param holds a curve's last value after it: the gain itself, as a
+    // Float32Array stores it (an AudioParam's value is single precision too).
+    expect(rise.values[0]).toBe(0);
+    expect(rise.values[rise.values.length - 1]).toBe(Math.fround(gain));
+    expect(fall.values[0]).toBe(Math.fround(gain));
+    expect(fall.values[fall.values.length - 1]).toBe(0);
+  });
+});

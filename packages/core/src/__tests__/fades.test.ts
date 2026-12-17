@@ -11,6 +11,7 @@ import {
   scheduleFadePart,
 } from '../fades';
 import { DEFAULT_FADE_TYPE } from '../fadeTypes';
+import { scheduleClipFades } from '../clipFades';
 
 describe('linearCurve', () => {
   it('produces correct length', () => {
@@ -167,11 +168,11 @@ describe('logarithmicCurve', () => {
     expect(curve.length).toBe(100);
   });
 
-  it('fade in: starts at 0 and approaches 1', () => {
+  it('fade in: starts at 0 and ends at 1', () => {
     const curve = logarithmicCurve(100, true);
-    expect(curve[0]).toBeCloseTo(0, 5);
-    // Last value: log(1 + 10 * 99/100) / log(11) ~ log(10.9)/log(11) ~ 0.996
-    expect(curve[99]).toBeCloseTo(Math.log(1 + 10 * (99 / 100)) / Math.log(11), 3);
+    expect(curve[0]).toBe(0);
+    // The last point is at x = 1: log(1 + 10) / log(11).
+    expect(curve[99]).toBe(1);
   });
 
   it('fade out: reverses the curve direction', () => {
@@ -457,5 +458,109 @@ describe('fadeGainAt: the gain of a unit fade as it is played', () => {
     expect(fadeGainAt('linear', -1, true)).toBe(0);
     expect(fadeGainAt('linear', 2, true)).toBe(1);
     expect(fadeGainAt('linear', NaN, true)).toBe(0);
+  });
+});
+
+describe('the value curves end exactly where the fade ends', () => {
+  it.each(['linear', 'logarithmic', 'sCurve'] as const)(
+    '%s: a fade-in runs from exactly 0 to exactly 1, a fade-out from 1 to 0',
+    (type) => {
+      for (const length of [2, 3, 100, 10000]) {
+        const rise = generateCurve(type, length, true);
+        const fall = generateCurve(type, length, false);
+        expect([rise[0], rise[length - 1]]).toEqual([0, 1]);
+        expect([fall[0], fall[length - 1]]).toEqual([1, 0]);
+      }
+    }
+  );
+
+  it('logarithmic: its points are at i / (length - 1), the scheduled positions', () => {
+    const curve = logarithmicCurve(5, true);
+    for (let i = 0; i < 5; i++) {
+      expect(curve[i]).toBe(Math.fround(Math.log(1 + 10 * (i / 4)) / Math.log(11)));
+    }
+  });
+
+  it('sCurve: symmetric about its middle, 0.5 there', () => {
+    const curve = sCurveCurve(5, true);
+    expect(curve[2]).toBeCloseTo(0.5, 7);
+    expect(curve[1]).toBeCloseTo(1 - curve[3], 7);
+  });
+
+  it('a curve of one point is its first value, not NaN', () => {
+    expect(Array.from(logarithmicCurve(1, true))).toEqual([0]);
+    expect(Array.from(sCurveCurve(1, true))).toEqual([0]);
+  });
+
+  it.each(['linear', 'logarithmic', 'sCurve'] as const)(
+    '%s: fadeGainAt is 0 and 1 at the ends, both directions',
+    (type) => {
+      expect(fadeGainAt(type, 0, true)).toBe(0);
+      expect(fadeGainAt(type, 1, true)).toBe(1);
+      expect(fadeGainAt(type, 0, false)).toBe(1);
+      expect(fadeGainAt(type, 1, false)).toBe(0);
+    }
+  );
+});
+
+describe('fadeGainAt at a clip gain: the fraction of the gain the player reaches', () => {
+  type Event = { kind: string; value: number; time: number };
+  /** The value of a set + ramp pair at `t`, as the Web Audio spec computes it. */
+  function rampAt(events: Event[], t: number): number {
+    const [start, ramp] = events;
+    const f = (t - start.time) / (ramp.time - start.time);
+    if (ramp.kind === 'exponential') return start.value * (ramp.value / start.value) ** f;
+    return start.value + (ramp.value - start.value) * f;
+  }
+  function scheduled(gain: number, fadeIn: boolean): Event[] {
+    const events: Event[] = [];
+    const param = {
+      setValueAtTime: (value: number, time: number) => events.push({ kind: 'set', value, time }),
+      linearRampToValueAtTime: (value: number, time: number) =>
+        events.push({ kind: 'linear', value, time }),
+      exponentialRampToValueAtTime: (value: number, time: number) =>
+        events.push({ kind: 'exponential', value, time }),
+      setValueCurveAtTime: () => {
+        throw new Error('no curve expected');
+      },
+    } as unknown as AudioParam;
+    // One fade of one second on a clip of four, at the given gain.
+    scheduleClipFades(param, {
+      startTime: 0,
+      clipDuration: 4,
+      gain,
+      fadeIn: fadeIn ? { duration: 1, type: 'exponential' } : undefined,
+      fadeOut: fadeIn ? undefined : { duration: 1, type: 'exponential' },
+    });
+    // The fade's own set and ramp (a fade-out follows a hold at the gain).
+    return fadeIn ? events.slice(0, 2) : events.slice(-2);
+  }
+
+  it.each([0.5, 2, 1, 0.001, 0.0005])('exponential at gain %s, both directions', (gain) => {
+    for (const fadeIn of [true, false]) {
+      const events = scheduled(gain, fadeIn);
+      const fadeStart = events[0].time;
+      for (const f of [0, 0.1, 0.25, 0.5, 0.9, 1]) {
+        const played = rampAt(events, fadeStart + f) / gain;
+        expect(fadeGainAt('exponential', f, fadeIn, gain)).toBeCloseTo(played, 12);
+      }
+    }
+  });
+
+  it('a gain at or below the floor plays, and draws, a line', () => {
+    expect(scheduled(0.001, true)[1].kind).toBe('linear');
+    expect(fadeGainAt('exponential', 0.25, true, 0.001)).toBe(0.25);
+    expect(fadeGainAt('exponential', 0.25, false, 0)).toBe(0.75);
+    expect(fadeGainAt('exponential', 0.25, true, NaN)).toBe(0.25);
+  });
+
+  it('the gain is 1 when not given; other types do not depend on it', () => {
+    expect(fadeGainAt('exponential', 0.3, true)).toBe(fadeGainAt('exponential', 0.3, true, 1));
+    expect(fadeGainAt('exponential', 0.3, true, 0.5)).not.toBe(
+      fadeGainAt('exponential', 0.3, true, 1)
+    );
+    for (const type of ['linear', 'logarithmic', 'sCurve'] as const) {
+      expect(fadeGainAt(type, 0.3, false, 0.5)).toBe(fadeGainAt(type, 0.3, false));
+    }
   });
 });

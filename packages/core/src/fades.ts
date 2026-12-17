@@ -40,28 +40,33 @@ export function exponentialCurve(length: number, fadeIn: boolean): Float32Array 
 }
 
 /**
- * Generate an S-curve (sine-based smooth curve)
+ * Generate an S-curve (sine-based smooth curve). Its points are at
+ * `i / (length - 1)`, so a fade-in runs from exactly 0 to exactly 1 and a
+ * fade-out from 1 to 0.
  */
 export function sCurveCurve(length: number, fadeIn: boolean): Float32Array {
   const curve = new Float32Array(length);
   const phase = fadeIn ? Math.PI / 2 : -Math.PI / 2;
+  const scale = Math.max(1, length - 1);
 
   for (let i = 0; i < length; i++) {
-    curve[i] = Math.sin((Math.PI * i) / length - phase) / 2 + 0.5;
+    curve[i] = Math.sin((Math.PI * i) / scale - phase) / 2 + 0.5;
   }
 
   return curve;
 }
 
 /**
- * Generate a logarithmic fade curve
+ * Generate a logarithmic fade curve. Its points are at `i / (length - 1)`,
+ * so a fade-in runs from exactly 0 to exactly 1 and a fade-out from 1 to 0.
  */
 export function logarithmicCurve(length: number, fadeIn: boolean, base: number = 10): Float32Array {
   const curve = new Float32Array(length);
+  const scale = Math.max(1, length - 1);
 
   for (let i = 0; i < length; i++) {
     const index = fadeIn ? i : length - 1 - i;
-    const x = i / length;
+    const x = i / scale;
     curve[index] = Math.log(1 + base * x) / Math.log(1 + base);
   }
 
@@ -116,20 +121,34 @@ function unitCurve(type: FadeType, fadeIn: boolean): Float32Array {
 }
 
 /**
- * The gain of a whole unit fade (0 to 1 for a fade-in, 1 to 0 for a
- * fade-out) at `fraction` of its length, as it is played: the ramp of a
- * `linear` or `exponential` fade (from its floor, `EXPONENTIAL_FLOOR`), the
- * value curve of the others, read between its points as the browser reads
- * it. A type that is not a fade type is `DEFAULT_FADE_TYPE`; `fraction` is
- * held to 0..1. The views draw a fade with it, so the drawn curve is the
- * heard one.
+ * The gain of a clip's whole fade at `fraction` of its length, as a
+ * fraction of the clip's `gain` (0 to 1 for a fade-in, 1 to 0 for a
+ * fade-out), as it is played: the ramp of a `linear` fade; the ramp of an
+ * `exponential` one, which runs from the absolute floor `EXPONENTIAL_FLOOR`
+ * whatever the gain, and is a line at a gain at or below the floor (as
+ * `scheduleClipFades` plays it); the value curve of the others, read
+ * between its points as the browser reads it. Only an exponential fade
+ * depends on the gain (default 1). A type that is not a fade type is
+ * `DEFAULT_FADE_TYPE`; `fraction` is held to 0..1. The views draw a fade
+ * with it, so the drawn curve is the heard one.
  */
-export function fadeGainAt(type: FadeType, fraction: number, fadeIn: boolean): number {
+export function fadeGainAt(
+  type: FadeType,
+  fraction: number,
+  fadeIn: boolean,
+  gain: number = 1
+): number {
   const f = fraction > 0 ? Math.min(fraction, 1) : 0;
   const curveType = curveTypeOf(type);
-  if (curveType === 'linear') return fadeIn ? f : 1 - f;
+  // The scheduler's rule (`scheduleFade`): an exponential ramp at or below
+  // its floor would raise the clip, so it is a line.
+  if (curveType === 'linear' || (curveType === 'exponential' && !(gain > EXPONENTIAL_FLOOR))) {
+    return fadeIn ? f : 1 - f;
+  }
   if (curveType === 'exponential') {
-    return fadeIn ? EXPONENTIAL_FLOOR ** (1 - f) : EXPONENTIAL_FLOOR ** f;
+    // From the floor to the gain (or back): floor * (gain / floor) ** f, over the gain.
+    const floor = EXPONENTIAL_FLOOR / gain;
+    return fadeIn ? floor ** (1 - f) : floor ** f;
   }
   const unit = unitCurve(curveType, fadeIn);
   const at = f * (CURVE_POINTS - 1);
