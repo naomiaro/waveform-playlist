@@ -100,6 +100,10 @@ export class DawSpectrogramElement extends LitElement {
 
   private _canvases: HTMLCanvasElement[] = [];
   private _registeredCanvasIds: string[] = [];
+  /** The editor the canvases in `_registeredCanvasIds` went to (#1004). */
+  private _registeredHost: SpectrogramHost | null = null;
+  /** Removed while its canvases were registered: they belong to the worker now, so put back, the element needs new ones. */
+  private _canvasesSpent = false;
   private _warnedNoHost = false;
 
   /**
@@ -132,6 +136,7 @@ export class DawSpectrogramElement extends LitElement {
   private _rebuildChunks(): void {
     this._unregisterAllCanvases();
     this._canvases = [];
+    this._canvasesSpent = false;
 
     if (this.length <= 0) return;
 
@@ -155,6 +160,9 @@ export class DawSpectrogramElement extends LitElement {
   }
 
   private _registerCanvases(): void {
+    // A frame that fires while the element is removed (it registers when put
+    // back), or a second frame queued before the first registered the canvases.
+    if (!this.isConnected || this._registeredCanvasIds.length > 0) return;
     const editor = this._findHostEditor();
     if (!editor || typeof editor._spectrogramRegisterCanvas !== 'function') {
       if (!this._warnedNoHost) {
@@ -200,21 +208,37 @@ export class DawSpectrogramElement extends LitElement {
         heightPx: this.waveHeight,
       });
       this._registeredCanvasIds.push(canvasId);
+      this._registeredHost = editor;
     }
   }
 
   private _unregisterAllCanvases(): void {
-    const editor = this._findHostEditor();
+    // The editor they went to, not the one found now: a removed element no
+    // longer reaches it through its root node.
+    const editor = this._registeredHost;
     if (editor && typeof editor._spectrogramUnregisterCanvas === 'function') {
       for (const id of this._registeredCanvasIds) {
         editor._spectrogramUnregisterCanvas(id);
       }
     }
     this._registeredCanvasIds = [];
+    this._registeredHost = null;
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    // Put back after a removal (a keyed `repeat` moving an item). Canvases
+    // that were transferred are the worker's now, so make new ones; then
+    // updated() queues the frame that registers them (none are registered
+    // here: the removal unregistered them, and a frame does not register a
+    // removed element's).
+    if (this._canvasesSpent) this._rebuildChunks();
+    this.requestUpdate();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    if (this._registeredCanvasIds.length > 0) this._canvasesSpent = true;
     this._unregisterAllCanvases();
   }
 
