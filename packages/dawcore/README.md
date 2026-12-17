@@ -733,7 +733,7 @@ The changes since 0.0.40. Do the rename of the first entry before the others (th
 | In 0.0.40                                                                                       | Now                                                                                              |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `<daw-clip fade-type>`, `clipEl.fadeType`: one curve type for both fades                        | `<daw-clip fade-in-type fade-out-type>`, `clipEl.fadeInType`, `clipEl.fadeOutType`: one per fade |
-| `fadeType` in `ClipConfig` (`addTrack`, `addClip`, `updateClip`) and in `editor.tracks`'s clips | `fadeInType`, `fadeOutType` (`'linear'` when that fade has no type, or there is no fade)         |
+| `fadeType` in `ClipConfig` (`addTrack`, `addClip`, `updateClip`) and in `editor.tracks`'s clips | `fadeInType`, `fadeOutType` (`'logarithmic'` when that fade has no type, or there is no fade)    |
 
 Give each fade the type it had, and give a type only to a fade that has a length: a type attribute where that fade has none waits for one, with a warning, and a type set from code is ignored with a warning (the next entry). In 0.0.40 these values were a declaration only and played nothing (the next entry says what they do now).
 
@@ -777,9 +777,9 @@ clipEl.fadeOutType = 'linear';
 In 0.0.40 a clip's fades were a declaration only: `<daw-clip>`'s `fade-in` / `fade-out`, the same fields of an `addTrack` / `addClip` clip config, and `fadeIn` / `fadeOut` in `updateClip()` reached no clip, so nothing played or exported them (only fades set through `editor.arrangement` did). Now:
 
 - The declared and configured fades become the clip's `fadeIn` / `fadeOut` in the arrangement (on its loading clip, then its loaded clip): playback and `exportAudio()` apply them. 0 is no fade. A MIDI clip's fades are stored with it and changed the same way, but neither playback nor the export applies them to its notes.
-- `editor.updateClip(clipId, { fadeIn, fadeOut, fadeInType, fadeOutType })` changes them as one undo step, and so does a set of a live `<daw-clip>`'s `fadeIn`, `fadeOut`, `fadeInType` or `fadeOutType` (property or attribute). Only the fades named change: a type keeps its fade's length, a length keeps its fade's type, and an edit of anything else (gain, start, name, a drag, a trim) leaves both fades as they are; a split gives the left half the fade-in and the right half the fade-out. `null` or removing the type attribute takes a fade's type off (it plays linear); `'linear'` is stored as asked (`type: 'linear'`) when it changes what the property reads.
-- `clipEl.fadeIn`, `fadeOut`, `fadeInType` and `fadeOutType` of a live clip, and the same fields of `editor.tracks`, read the arrangement (a fade changed through `editor.arrangement`, an Undo or a split shows there); the attributes keep what the page wrote. A type reads `'linear'` when the fade has none or there is no such fade, as a missing enumerated attribute reads its default, and setting from code the type a property already reads changes nothing and warns nothing, while a type attribute is stored as written (`fade-in-type="linear"` on an untyped fade writes `type: 'linear'`, one undo step).
-- A type needs its fade. A `fade-in-type` / `fade-out-type` attribute on a clip with no such fade waits, with a warning: when the fade gets a length from a request that names no type (a length above 0 from the `fade-in` attribute or `fadeIn` property, `updateClip({ fadeIn })`, or the clip entering again; a length of 0 hands nothing over), the attribute's type applies. A type set from code (a property, `updateClip`, a config) where that fade has no length, with none given in the same call, is ignored with a warning and kept nowhere (a type property set before the clip enters, on a clip whose fade is declared, is kept and applies at entry): give the length and the type together.
+- `editor.updateClip(clipId, { fadeIn, fadeOut, fadeInType, fadeOutType })` changes them as one undo step, and so does a set of a live `<daw-clip>`'s `fadeIn`, `fadeOut`, `fadeInType` or `fadeOutType` (property or attribute). Only the fades named change: a type keeps its fade's length, a length keeps its fade's type, and an edit of anything else (gain, start, name, a drag, a trim) leaves both fades as they are; a split gives the left half the fade-in and the right half the fade-out. `null` or removing the type attribute takes a fade's type off (it plays the default curve, logarithmic: the next entry); any other type is stored as asked, `'linear'` on an untyped fade included (`type: 'linear'`).
+- `clipEl.fadeIn`, `fadeOut`, `fadeInType` and `fadeOutType` of a live clip, and the same fields of `editor.tracks`, read the arrangement (a fade changed through `editor.arrangement`, an Undo or a split shows there); the attributes keep what the page wrote. A type reads `'logarithmic'` (core's `DEFAULT_FADE_TYPE`) when the fade has none or there is no such fade, as a missing enumerated attribute reads its default, and setting from code the type a property already reads changes nothing and warns nothing, while a type attribute is stored as written (`fade-in-type="logarithmic"` on an untyped fade writes `type: 'logarithmic'`, one undo step).
+- A type needs its fade. A `fade-in-type` / `fade-out-type` attribute other than `logarithmic` (what such a clip reads) on a clip with no such fade waits, with a warning: when the fade gets a length from a request that names no type (a length above 0 from the `fade-in` attribute or `fadeIn` property, `updateClip({ fadeIn })`, or the clip entering again; a length of 0 hands nothing over), the attribute's type applies. A type other than `'logarithmic'` set from code (a property, `updateClip`, a config) where that fade has no length, with none given in the same call, is ignored with a warning and kept nowhere (a type property set before the clip enters, on a clip whose fade is declared, is kept and applies at entry): give the length and the type together.
 - A type that is not one of `linear`, `logarithmic`, `sCurve` and `exponential` (core's `FADE_TYPES`; `'Linear'` and `''` too) is ignored with a warning and the previous value is kept, as a number the rules refuse is; `addTrack`, `addClip` and `updateClip` leave such a field out and apply the rest. These warnings print in production builds too, as the number refusals do. The arrangement refuses a `Fade` whose `type` is another value, also one given through `editor.arrangement` (engine 16).
 
 A page that declared fades it did not hear now hears them: remove the ones it does not want.
@@ -792,9 +792,43 @@ grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
 
 **Replace with:** keep the fades the page should play; read a fade back from `clipEl.fadeIn` / `fadeInType` (or `editor.tracks`) rather than from the attribute.
 
-### Install `@waveform-playlist/core` 14.1
+### A fade with no type plays logarithmic, as it is drawn
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.5 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType`, which 14.1.0-next.4 and earlier do not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`.
+A fade whose type is not given (no `fade-in-type`, `null`, or a `Fade` with no `type` given through `editor.arrangement`) now plays and exports with a logarithmic curve, core's new `DEFAULT_FADE_TYPE`, which every player, the export and the React view's fade drawing read. In 0.0.40 a fade set through `editor.arrangement` with no type played and exported linear (the declared fades played nothing: the entry above). `clipEl.fadeInType` / `fadeOutType` and `editor.tracks` read `'logarithmic'` for such a fade (the first entry of this part).
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
+```
+
+**Replace with:** nothing, to take the new sound; or `linear` to keep the old one.
+
+```html
+<!-- Before: played linear -->
+<daw-clip src="/a.mp3" fade-in="0.5"></daw-clip>
+
+<!-- After: keeps the linear sound -->
+<daw-clip src="/a.mp3" fade-in="0.5" fade-in-type="linear"></daw-clip>
+```
+
+```js
+// Before
+editor.arrangement.updateTrack(trackId, (t) => ({
+  ...t,
+  clips: [{ ...clip, fadeIn: { duration: 0.5 } }],
+}));
+
+// After
+editor.arrangement.updateTrack(trackId, (t) => ({
+  ...t,
+  clips: [{ ...clip, fadeIn: { duration: 0.5, type: 'linear' } }],
+}));
+```
+
+### Install `@waveform-playlist/core` 15
+
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.5 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them). With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`.
 
 **Find:**
 
@@ -805,7 +839,7 @@ grep -n '"@waveform-playlist/core"' package.json
 **Replace with:**
 
 ```bash
-npm install @dawcore/components @waveform-playlist/core@^14.1.0
+npm install @dawcore/components @waveform-playlist/core@^15.0.0
 ```
 
 ### Install `@waveform-playlist/engine` 16

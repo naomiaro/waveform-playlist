@@ -164,13 +164,15 @@ Import the provider and its props type from its own entry: `import { MediaElemen
 // FadeConfig is from @waveform-playlist/core
 interface FadeConfig {
   duration: number; // Duration of the fade in seconds
-  type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve' (an arrangement refuses another value; MediaElementProvider does not play such a fade, with a warning)
+  type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'; none is DEFAULT_FADE_TYPE (an arrangement refuses another value; MediaElementProvider does not play such a fade, with a warning)
 }
 // Also from @waveform-playlist/core: the list and its check
 const FADE_TYPES: readonly FadeType[]; // 'linear', 'logarithmic', 'sCurve', 'exponential' (frozen)
+// The curve of a fade with no type: every player, the export and the drawing read it.
+const DEFAULT_FADE_TYPE: FadeType; // 'logarithmic'
 function isFadeType(value: unknown): value is FadeType;
 // What is wrong with a clip fade, or null (undefined/null is no fade): an object with a finite
-// duration >= 0 and a type of FADE_TYPES or none. The arrangement, both editors and MediaElementTrack use it.
+// duration >= 0 and a type of FADE_TYPES or none. The arrangement (so both editors) and MediaElementTrack use it.
 function fadeProblem(fade: unknown, label: string): string | null;
 
 interface MediaElementTrackConfig {
