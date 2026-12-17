@@ -90,9 +90,10 @@ export interface DawRecordingCompleteDetail {
 
 /** Follows `daw-recording-complete` once the take's clip is in the engine.
  *  NOT guaranteed after every complete — it is skipped when the consumer
- *  cancelled `daw-recording-complete`, when peak generation for the take
- *  failed (`daw-error` with `operation: 'recording-peaks'` fires instead),
- *  when the track was removed meanwhile, and on a disconnected editor.
+ *  cancelled `daw-recording-complete`, when the arrangement refused the
+ *  take (`daw-recording-error` fires instead), when the track was removed
+ *  meanwhile, and on a disconnected editor. A take whose peaks fail is kept
+ *  without a waveform, as any clip, and announced here.
  *  Don't await it without a fallback. */
 export interface DawRecordingClipAddDetail {
   trackId: string;

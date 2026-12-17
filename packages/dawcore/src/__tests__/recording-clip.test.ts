@@ -581,23 +581,29 @@ describe("a take whose peaks the editor's own disconnect cut off (#683)", () => 
     warn.mockRestore();
   });
 
-  it('a real failure of its peaks still loses the take and reports it', async () => {
+  it('a real failure of its peaks keeps the take with no waveform, warned once, as any clip (#683)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const host = abortedHost({
       _peakPipeline: {
         generatePeaks: vi.fn(() => Promise.reject(new Error('worker error'))),
         getCachedScale: vi.fn(() => 0),
+        failedAttempts: vi.fn(() => 1),
       } as unknown as RecordingClipHost['_peakPipeline'],
     });
 
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
-    await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0, 'Take 1');
+    await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
 
-    expect(trackOf(host).clips).toEqual([]);
-    const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
-    expect(event.type).toBe('daw-error');
-    expect(event.detail.operation).toBe('recording-peaks');
-    expect(warn).toHaveBeenCalledTimes(1);
+    const take = trackOf(host).clips[0];
+    expect(take).toMatchObject({ name: 'Take 1' });
+    expect(host._clipBuffers.get(take.id)).toBeDefined();
+    expect(host._peaksData.has(take.id)).toBe(false);
+    const types = vi.mocked(host.dispatchEvent).mock.calls.map((c) => (c[0] as Event).type);
+    expect(types).toEqual(['daw-recording-clip-add']);
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      '[dawcore] Worker peak generation failed: Error: worker error',
+    ]);
     warn.mockRestore();
   });
 });

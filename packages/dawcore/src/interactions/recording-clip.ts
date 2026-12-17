@@ -7,6 +7,7 @@ import type { PeakData } from '@waveform-playlist/core';
 import {
   clipSourceSamples,
   createClipFromSeconds,
+  peakGenerationFailureText,
   recordedClipName,
   withTake,
 } from '@waveform-playlist/core';
@@ -15,7 +16,6 @@ import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
 import type {
   DawClipErrorDetail,
-  DawErrorDetail,
   DawRecordingClipAddDetail,
   DawRecordingErrorDetail,
 } from '../events';
@@ -185,23 +185,17 @@ export function addRecordedClip(
   host._peakPipeline
     .generatePeaks(trimmedBuf, host.renderSamplesPerPixel, host.mono)
     .then(enterTake, (err: unknown) => {
-      // Cancelled by the editor's own disconnect: the take is kept, as a
-      // track's load is (#917), and its peaks are made at the next sync.
-      if (err instanceof Error && err.name === 'AbortError') return enterTake(null);
-      throw err;
-    })
-    .catch((err) => {
-      console.warn('[dawcore] Failed to generate peaks for recorded clip: ' + String(err));
-      forgetClip(host, clip.id);
-      if (host.isConnected) {
-        host.dispatchEvent(
-          new CustomEvent<DawErrorDetail>('daw-error', {
-            bubbles: true,
-            composed: true,
-            detail: { operation: 'recording-peaks', error: err },
-          })
+      // The take is kept without its peaks, as any clip whose peaks fail is
+      // (#683; React keeps a take the same way): the next sync asks again, up
+      // to core's limit. Cancelled by the editor's own disconnect, it is not
+      // warned (a track's load is kept too, #917).
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        console.warn(
+          '[dawcore] ' +
+            peakGenerationFailureText(host._peakPipeline.failedAttempts(trimmedBuf), err)
         );
       }
+      enterTake(null);
     });
 }
 
