@@ -186,8 +186,10 @@ describe('clip fades in the arrangement (#489)', () => {
     const clipEl = editor.querySelector('daw-clip') as any;
     const tracks = editor._arrangement.getTracks();
     const warn = warnSpy();
-    clipEl.fadeInType = clipEl.fadeInType;
-    clipEl.fadeOutType = clipEl.fadeOutType;
+    // `clip.fadeInType = clip.fadeInType`, through a variable for no-self-assign.
+    const { fadeInType, fadeOutType } = clipEl;
+    clipEl.fadeInType = fadeInType;
+    clipEl.fadeOutType = fadeOutType;
     clipEl.fadeInType = 'linear';
     clipEl.fadeOutType = null;
     editor.updateClip(clipEl.clipId, { fadeInType: 'linear', fadeOutType: 'linear' });
