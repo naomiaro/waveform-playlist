@@ -303,6 +303,26 @@ describe('PeakPipeline', () => {
     expect(crashedWorker.generate).toHaveBeenCalledTimes(1);
   });
 
+  it('a request its own terminate() ends is an AbortError, and not a failure of the buffer', async () => {
+    const { createPeaksWorker } = await import('../workers/peaksWorker');
+    let rejectRunning: (reason: unknown) => void = () => {};
+    const held = {
+      generate: vi.fn(() => new Promise((_, reject) => (rejectRunning = reject))),
+      isTerminated: vi.fn(() => false),
+      terminate: vi.fn(() => rejectRunning(new Error('Peaks worker terminated'))),
+    };
+    vi.mocked(createPeaksWorker).mockImplementationOnce(
+      () => held as unknown as ReturnType<typeof createPeaksWorker>
+    );
+    const pipeline = new PeakPipeline();
+    const buf = makeBuffer();
+
+    const running = pipeline.generatePeaks(buf, 512, true);
+    pipeline.terminate(); // the editor left the page
+    await expect(running).rejects.toMatchObject({ name: 'AbortError' });
+    expect(pipeline.failedAttempts(buf)).toBe(0);
+  });
+
   it('counts the failed requests of each buffer, and leaves the warning to its caller', async () => {
     const { createPeaksWorker } = await import('../workers/peaksWorker');
     const failing = {

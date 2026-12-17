@@ -395,6 +395,29 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
     warn.mockRestore();
   });
 
+  it('a generation the editor cancelled (its worker ended) is not warned, and is made again', async () => {
+    const buf = makeAudioBuffer();
+    const generatePeaks = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('cancelled', 'AbortError'))
+      .mockResolvedValue(makePeakData());
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, failedAttempts: () => 0 } as unknown as Pipeline,
+    });
+    const tracks = [makeTrack('t', [makeClip('c', 0, 48000, buf)])];
+
+    syncPeaksForChangedClips(host, tracks);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warn).not.toHaveBeenCalled();
+    syncPeaksForChangedClips(host, tracks);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(generatePeaks).toHaveBeenCalledTimes(2);
+    expect(host._peaksData.has('c')).toBe(true);
+    warn.mockRestore();
+  });
+
   // The real pipeline caches the data before a generation resolves, so this
   // needs a pipeline that keeps none: such a result is a failed generation.
   it('a trim the zoom passed, with no data to cut it again, keeps the old peaks and is made again', async () => {

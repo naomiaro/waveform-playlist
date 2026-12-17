@@ -20,6 +20,8 @@ export class PeakPipeline {
   private _cache = new WeakMap<AudioBuffer, WaveformData>();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
   private _failures = new WeakMap<AudioBuffer, number>();
+  /** Workers this pipeline ended: what they were doing was cancelled, not failed. */
+  private _ended = new WeakSet<PeaksWorkerApi>();
   private _baseScale: number;
   private _bits: 8 | 16;
 
@@ -180,7 +182,10 @@ export class PeakPipeline {
   }
 
   terminate() {
-    this._worker?.terminate();
+    if (this._worker) {
+      this._ended.add(this._worker);
+      this._worker.terminate();
+    }
     this._worker = null;
   }
 
@@ -204,7 +209,8 @@ export class PeakPipeline {
       channels.push(audioBuffer.getChannelData(c).slice().buffer as ArrayBuffer);
     }
 
-    const promise = this._worker
+    const worker = this._worker;
+    const promise = worker
       .generate({
         channels,
         length: audioBuffer.length,
@@ -221,6 +227,14 @@ export class PeakPipeline {
       .catch((err) => {
         // Not warned here: the caller warns once, naming the clip.
         this._inflight.delete(audioBuffer);
+        if (this._ended.has(worker)) {
+          // terminate() (the editor left the page) is not a failure of the
+          // buffer, as React does not count its unmount's terminate.
+          throw new DOMException(
+            'Peak generation cancelled: the peaks worker was ended',
+            'AbortError'
+          );
+        }
         this._failures.set(audioBuffer, this.failedAttempts(audioBuffer) + 1);
         throw err;
       });

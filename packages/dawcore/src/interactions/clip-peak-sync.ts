@@ -194,6 +194,9 @@ export function syncPeaksForChangedClips(
             // A failed request is warned once per clip; the next sync asks
             // again, up to core's limit of attempts for the buffer.
             if (isCurrent()) forgetPart(host, clip.id);
+            // Cancelled by the editor (its worker ended at a disconnect): the
+            // next sync makes the peaks, and there is nothing to report.
+            if (err instanceof Error && err.name === 'AbortError') return;
             console.warn(
               '[dawcore] Clip ' +
                 clip.id +
