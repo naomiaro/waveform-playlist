@@ -1,5 +1,12 @@
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
+import {
+  CLIP_BOUNDARY_DRAG_SHARE,
+  CLIP_BOUNDARY_HOVER_SHARE,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+} from '@waveform-playlist/core';
+import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 export const CLIP_BOUNDARY_WIDTH = 8; // Width of the draggable boundary in pixels
 export const CLIP_BOUNDARY_WIDTH_TOUCH = 24; // Larger touch target for mobile (minimum 44px recommended, but 24px works well for trim handles)
@@ -12,6 +19,25 @@ interface BoundaryContainerProps {
   readonly $touchOptimized?: boolean;
 }
 
+/** The handle's line colour: the theme's, else `defaultTheme`'s. */
+const lineOf = (theme: Partial<WaveformTheme> | undefined): string =>
+  theme?.clipBoundaryColor ?? defaultTheme.clipBoundaryColor!;
+
+const mixed = (colour: string, share: number) =>
+  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
+
+/** The line on the clip's edge, and the band over the handle, of `colour`. */
+const drawn = (edge: BoundaryEdge, colour: string, share: number) => `
+  background: ${mixed(colour, share)};
+  border-${edge}: 2px solid ${colour};
+`;
+
+/**
+ * Under the pointer and while dragged (or pressed), as `<daw-editor>`'s
+ * handles: a solid line of the theme's `clipBoundaryColor` on the clip's
+ * edge, and a band of it at core's hover or drag share. Above the clip
+ * header (z-index 110), as `<daw-editor>`'s handles are above its header.
+ */
 const BoundaryContainer = styled.div<BoundaryContainerProps>`
   position: absolute;
   ${(props) => (props.$edge === 'left' ? 'left: 0;' : 'right: 0;')}
@@ -20,34 +46,44 @@ const BoundaryContainer = styled.div<BoundaryContainerProps>`
   width: ${(props) => (props.$touchOptimized ? CLIP_BOUNDARY_WIDTH_TOUCH : CLIP_BOUNDARY_WIDTH)}px;
   cursor: col-resize;
   user-select: none;
-  z-index: 105; /* Above waveform, below header */
+  z-index: 111; /* Above the waveform and the clip header */
   pointer-events: auto; /* Re-enable pointer events (parent ClipContainer has pointer-events: none) */
   touch-action: none; /* Prevent browser scroll during drag on touch devices */
 
   /* Invisible by default; the :hover and :active rules below make it visible */
-  background: ${(props) => (props.$isDragging ? 'rgba(255, 255, 255, 0.4)' : 'transparent')};
-
+  background: transparent;
+  border-${(props) => props.$edge}: 2px solid transparent;
   ${(props) =>
-    props.$edge === 'left'
-      ? `border-left: 2px solid ${props.$isDragging ? 'rgba(255, 255, 255, 0.8)' : 'transparent'};`
-      : `border-right: 2px solid ${props.$isDragging ? 'rgba(255, 255, 255, 0.8)' : 'transparent'};`}
+    props.$isDragging ? drawn(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_DRAG_SHARE) : ''}
 
   transition: background 0.15s ease, border-color 0.15s ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.2);
     ${(props) =>
-      props.$edge === 'left'
-        ? 'border-left: 2px solid rgba(255, 255, 255, 0.5);'
-        : 'border-right: 2px solid rgba(255, 255, 255, 0.5);'}
+      props.$isDragging ? '' : drawn(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_HOVER_SHARE)}
   }
 
   &:active {
-    background: rgba(255, 255, 255, 0.4);
+    ${(props) => drawn(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_DRAG_SHARE)}
+  }
+
+  /* Forced colours would paint the band in the page colour and the line in
+     the text colour: core's system colour instead (#818). */
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    &:hover {
+      ${(props) =>
+        props.$isDragging
+          ? ''
+          : drawn(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_HOVER_SHARE)}
+    }
+    &:active {
+      ${(props) => drawn(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_DRAG_SHARE)}
+    }
     ${(props) =>
-      props.$edge === 'left'
-        ? 'border-left: 2px solid rgba(255, 255, 255, 0.8);'
-        : 'border-right: 2px solid rgba(255, 255, 255, 0.8);'}
+      props.$isDragging
+        ? drawn(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_DRAG_SHARE)
+        : ''}
   }
 `;
 

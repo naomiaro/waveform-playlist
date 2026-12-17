@@ -184,7 +184,7 @@ This adds a MIDI track with one clip that holds the notes, and creates no elemen
 
 A clip is treated as MIDI iff `clip.midiNotes != null`. MIDI clips skip audio fetch + decode + peak generation. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); trim handles are inert on them.
 
-**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#2a7070`), `--daw-piano-roll-selected-note-color` (default `#3d9e9e`), and `--daw-piano-roll-background` (default `#1a1a2e`).
+**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#e6d5c1`), `--daw-piano-roll-selected-note-color` (default `#f6e8d6`), and `--daw-piano-roll-background` (default `#1a1a2e`).
 
 See `examples/dawcore-tone/midi.html` for a runnable demo (C major scale, PolySynth playback). For SoundFont sample playback, pass `createToneAdapter({ soundFontCache })` and see `examples/dawcore-tone/soundfont.html`.
 
@@ -464,7 +464,7 @@ Style with CSS custom properties. No element declares them itself: each is only 
 
 ```css
 daw-editor {
-  --daw-wave-color: #c49a6c;
+  --daw-wave-color: #e6d5c1;
   --daw-playhead-color: #d08070;
   --daw-background: #1a1a2e;
   --daw-track-background: #16213e;
@@ -497,15 +497,18 @@ daw-editor {
   --daw-clip-header-text: #e0d4c8;
   --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
   --daw-clip-failed-color: #e06c75; /* the outline and tint of a clip whose audio failed */
+  /* a trim handle under the pointer and dragged: a 2 px line, and a band of it
+     at 20 % (hover) or 40 % (drag); 3:1 against the default colours under it */
+  --daw-clip-boundary-color: #9b6f3e;
   --daw-controls-width: 180px;
   --daw-min-height: 200px;
-  --daw-piano-roll-note-color: #2a7070;
-  --daw-piano-roll-selected-note-color: #3d9e9e;
+  --daw-piano-roll-note-color: #e6d5c1;
+  --daw-piano-roll-selected-note-color: #f6e8d6;
   --daw-piano-roll-background: #1a1a2e;
 }
 ```
 
-In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`. `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
+In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`; a clip's trim handle under the pointer or dragged a `Highlight` line and band (`--daw-clip-boundary-color` is not read). `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
 
 ## Elements
 
@@ -878,6 +881,27 @@ const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color');
 
 // After
 const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim() || '#c49a6c';
+```
+
+### The trim handles, the waveform and the piano-roll notes have new default colours
+
+A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid 2 px line of the new `--daw-clip-boundary-color` (default `#9b6f3e`, a mid-tone brown) on the clip's edge, and a band of it at 20 % under the pointer and 40 % while dragged (core's `CLIP_BOUNDARY_HOVER_SHARE` and `CLIP_BOUNDARY_DRAG_SHARE`), the same as the React editor's handle. In forced colours it is a `Highlight` line and band. So that one line is 3:1 against everything a clip draws under it, two defaults are paler: `--daw-wave-color` is `#e6d5c1` (was `#c49a6c`; the bars are 11.1:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` and `--daw-piano-roll-selected-note-color` are `#e6d5c1` and `#f6e8d6` (were `#2a7070` and `#3d9e9e`; against the piano-roll background 11.9:1 and 14.2:1, were 3.0:1 and 5.4:1). `--daw-ruler-color` keeps `#c49a6c`.
+
+**Find:** a page that relies on the default wave or note colours, or styles `.clip-boundary` (it is in the editor's shadow root, which a page stylesheet does not reach):
+
+```bash
+grep -rnE "daw-wave-color|daw-piano-roll-(selected-)?note-color|clip-boundary" src
+```
+
+**Replace with:** the old colours set on the editor or an ancestor, with a handle colour 3:1 against them (a white line is 2.57:1 against `#c49a6c`):
+
+```css
+daw-editor {
+  --daw-wave-color: #c49a6c;
+  --daw-piano-roll-note-color: #2a7070;
+  --daw-piano-roll-selected-note-color: #3d9e9e;
+  --daw-clip-boundary-color: #ffffff;
+}
 ```
 
 ### `undo()`, `redo()`, `canUndo` and `canRedo` work without an engine

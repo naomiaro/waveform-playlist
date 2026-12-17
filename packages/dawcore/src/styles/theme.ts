@@ -1,5 +1,11 @@
 import { css, unsafeCSS } from 'lit';
 import type { CSSResult } from 'lit';
+import {
+  CLIP_BOUNDARY_DRAG_SHARE,
+  CLIP_BOUNDARY_HOVER_SHARE,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+} from '@waveform-playlist/core';
 
 /**
  * The default of every theme colour the elements read: one table, so two
@@ -12,7 +18,8 @@ import type { CSSResult } from 'lit';
  * an editor and the control elements placed on the page alike (#1239).
  */
 const BASE_DEFAULTS = {
-  '--daw-wave-color': '#c49a6c',
+  /** Pale enough that the trim handle's mid-tone line is 3:1 against it, and the track background (#818). */
+  '--daw-wave-color': '#e6d5c1',
   '--daw-playhead-color': '#d08070',
   '--daw-background': '#1a1a2e',
   '--daw-track-background': '#16213e',
@@ -26,7 +33,8 @@ const BASE_DEFAULTS = {
 } as const;
 
 /** `var(name, default)` for a property of the first group, for the defaults below that build on it. */
-const baseVar = (name: keyof typeof BASE_DEFAULTS): string => `var(${name}, ${BASE_DEFAULTS[name]})`;
+const baseVar = (name: keyof typeof BASE_DEFAULTS): string =>
+  `var(${name}, ${BASE_DEFAULTS[name]})`;
 
 export const THEME_DEFAULTS = Object.freeze({
   ...BASE_DEFAULTS,
@@ -47,6 +55,25 @@ export const THEME_DEFAULTS = Object.freeze({
   '--daw-controls-slider-thumb': baseVar('--daw-controls-text'),
   /** The line under each track's row, in the controls column and the timeline. */
   '--daw-track-border': 'rgba(255, 255, 255, 0.05)',
+  /**
+   * A clip's trim handle under the pointer and while dragged: a 2 px line of
+   * this colour, and a band of it at core's hover or drag share. A mid tone,
+   * 3:1 or more against the bars, the track and editor backgrounds, a
+   * selected row, the clip header and the piano roll (#818).
+   */
+  '--daw-clip-boundary-color': '#9b6f3e',
+  /** A MIDI clip's background. */
+  '--daw-piano-roll-background': '#1a1a2e',
+});
+
+/**
+ * The defaults of the properties only a canvas reads (in script, not in a
+ * stylesheet): the notes of a MIDI clip, and on a selected track. Pale, so
+ * the trim handle's line is 3:1 against them (#818).
+ */
+export const CANVAS_THEME_DEFAULTS = Object.freeze({
+  '--daw-piano-roll-note-color': '#e6d5c1',
+  '--daw-piano-roll-selected-note-color': '#f6e8d6',
 });
 
 type ThemeProperty = keyof typeof THEME_DEFAULTS;
@@ -54,6 +81,32 @@ type ThemeProperty = keyof typeof THEME_DEFAULTS;
 /** `var(name, default)` from the table, for a stylesheet. */
 export function themeVar(name: ThemeProperty): CSSResult {
   return unsafeCSS(`var(${name}, ${THEME_DEFAULTS[name]})`);
+}
+
+/** The hovered and dragged states of both trim handles, in `colour`. */
+function handleStates(colour: CSSResult): CSSResult {
+  const band = (share: number) =>
+    unsafeCSS(`color-mix(in srgb, ${colour.cssText} ${share}%, transparent)`);
+  const hover = band(CLIP_BOUNDARY_HOVER_SHARE);
+  const drag = band(CLIP_BOUNDARY_DRAG_SHARE);
+  return css`
+    .clip-boundary[data-boundary-edge='left']:hover {
+      background: ${hover};
+      border-left: 2px solid ${colour};
+    }
+    .clip-boundary[data-boundary-edge='right']:hover {
+      background: ${hover};
+      border-right: 2px solid ${colour};
+    }
+    .clip-boundary[data-boundary-edge='left'].dragging {
+      background: ${drag};
+      border-left: 2px solid ${colour};
+    }
+    .clip-boundary[data-boundary-edge='right'].dragging {
+      background: ${drag};
+      border-right: 2px solid ${colour};
+    }
+  `;
 }
 
 /** Clip container and header styles for the editor timeline. */
@@ -105,6 +158,10 @@ export const clipStyles = css`
     text-overflow: ellipsis;
     opacity: 0.8;
   }
+  /* A trim handle draws nothing at rest; under the pointer and while
+     dragged, a line of --daw-clip-boundary-color on the clip's edge and a
+     band of it at core's shares, as React's ClipBoundary (#818). Above the
+     clip header. */
   .clip-boundary {
     position: absolute;
     top: 0;
@@ -117,7 +174,9 @@ export const clipStyles = css`
     touch-action: none;
     user-select: none;
     -webkit-user-drag: none;
-    transition: background 0.1s, border-color 0.1s;
+    transition:
+      background 0.1s,
+      border-color 0.1s;
   }
   .clip-boundary[data-boundary-edge='left'] {
     left: 0;
@@ -125,21 +184,14 @@ export const clipStyles = css`
   .clip-boundary[data-boundary-edge='right'] {
     right: 0;
   }
-  .clip-boundary[data-boundary-edge='left']:hover {
-    background: rgba(255, 255, 255, 0.2);
-    border-left: 2px solid rgba(255, 255, 255, 0.5);
-  }
-  .clip-boundary[data-boundary-edge='right']:hover {
-    background: rgba(255, 255, 255, 0.2);
-    border-right: 2px solid rgba(255, 255, 255, 0.5);
-  }
-  .clip-boundary[data-boundary-edge='left'].dragging {
-    background: rgba(255, 255, 255, 0.4);
-    border-left: 2px solid rgba(255, 255, 255, 0.8);
-  }
-  .clip-boundary[data-boundary-edge='right'].dragging {
-    background: rgba(255, 255, 255, 0.4);
-    border-right: 2px solid rgba(255, 255, 255, 0.8);
+  ${handleStates(themeVar('--daw-clip-boundary-color'))}
+  /* Forced colours would paint the band in the page colour: core's system
+     colour instead. */
+  @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+    .clip-boundary {
+      forced-color-adjust: none;
+    }
+    ${handleStates(unsafeCSS(FORCED_SYSTEM_COLORS.clipBoundary))}
   }
   .clip-header[data-interactive] {
     cursor: grab;

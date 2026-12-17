@@ -17,6 +17,7 @@ import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
 import { ATTRIBUTE_TEXT, drawnNumber } from '../utils/html-numbers';
+import { CANVAS_THEME_DEFAULTS, themeVar } from '../styles/theme';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
 /** Drawn numbers (#980): an invalid value draws the default, with a warning. */
@@ -90,7 +91,7 @@ export class DawPianoRollElement extends LitElement {
     }
     .container {
       position: relative;
-      background: var(--daw-piano-roll-background, #1a1a2e);
+      background: ${themeVar('--daw-piano-roll-background')};
     }
     canvas {
       position: absolute;
@@ -147,9 +148,12 @@ export class DawPianoRollElement extends LitElement {
     // in a system colour, which resolves to the forced palette (#1140).
     if (this._forcedColors.active) return FORCED_SYSTEM_COLORS.pianoRollNote;
     const cs = getComputedStyle(this);
-    const note = cs.getPropertyValue('--daw-piano-roll-note-color').trim() || '#2a7070';
+    const note =
+      cs.getPropertyValue('--daw-piano-roll-note-color').trim() ||
+      CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'];
     const selectedColor =
-      cs.getPropertyValue('--daw-piano-roll-selected-note-color').trim() || '#3d9e9e';
+      cs.getPropertyValue('--daw-piano-roll-selected-note-color').trim() ||
+      CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color'];
     return this.selected ? selectedColor : note;
   }
 

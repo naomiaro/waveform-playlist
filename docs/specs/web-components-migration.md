@@ -847,7 +847,8 @@ Replace styled-components theme with CSS custom properties:
 
 ```css
 daw-editor {
-  --daw-wave-color: #c49a6c;
+  --daw-wave-color: #e6d5c1;
+  --daw-clip-boundary-color: #9b6f3e; /* a trim handle's line and band */
   --daw-playhead-color: #d08070;
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-background: #1a1a2e;
@@ -1427,8 +1428,8 @@ CSS custom properties, consistent with the overall theme system:
 
 ```css
 daw-editor {
-  --daw-piano-roll-note-color: #2a7070;
-  --daw-piano-roll-selected-note-color: #3d9e9e;
+  --daw-piano-roll-note-color: #e6d5c1;
+  --daw-piano-roll-selected-note-color: #f6e8d6;
   --daw-piano-roll-background: #1a1a2e;
 }
 ```

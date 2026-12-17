@@ -50,7 +50,7 @@ const lightTheme = {
   waveFillColor: '#1a7f8e',
   waveProgressColor: 'rgba(0, 0, 0, 0.10)',
   selectedWaveOutlineColor: '#ffffff',
-  selectedWaveFillColor: '#00b4d8',
+  selectedWaveFillColor: '#00a1c1',
   selectedTrackControlsBackground: '#d9e9ff',
   selectedTrackBackground: '#e8f0fe',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.14)',
@@ -69,6 +69,7 @@ const lightTheme = {
   clipHeaderFontFamily: 'inherit',
   selectedClipHeaderBackgroundColor: '#b3d9ff',
   fadeOverlayColor: 'rgba(0, 0, 0, 0.4)',
+  clipBoundaryColor: '#000000',
   backgroundColor: '#ffffff',
   surfaceColor: '#f5f5f5',
   borderColor: '#ddd',
@@ -83,6 +84,10 @@ const lightTheme = {
   buttonText: '#ffffff',
   buttonBorder: '#005bb5',
   buttonHoverBackground: '#005bb5',
+  muteButtonColor: '#dc3545',
+  soloButtonColor: '#128293',
+  pressedButtonTextColor: '#ffffff',
+  removeButtonHoverColor: '#dc3545',
   sliderTrackColor: '#ddd',
   sliderThumbColor: '#946800',
   annotationBoxBackground: 'rgba(255, 255, 255, 0.85)',
@@ -95,9 +100,9 @@ const lightTheme = {
   annotationResizeHandleActiveColor: 'rgba(0, 0, 0, 0.8)',
   annotationTextItemHoverBackground: 'rgba(0, 0, 0, 0.03)',
   annotationTextItemActiveColor: '#ff9800',
-  pianoRollNoteColor: '#2a7070',
-  pianoRollSelectedNoteColor: '#3d9e9e',
-  pianoRollBackgroundColor: '#1a1a2e',
+  pianoRollNoteColor: '#379494',
+  pianoRollSelectedNoteColor: '#276565',
+  pianoRollBackgroundColor: '#f4f4f8',
   spectrogramBackgroundColor: '#000',
   borderRadius: '4px',
   fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif',
@@ -114,13 +119,13 @@ import { darkTheme } from '@waveform-playlist/ui-components';
 // darkTheme values
 const dark = {
   waveformDrawMode: 'inverted',
-  waveOutlineColor: '#c49a6c',
-  waveFillColor: '#1a1612',
+  waveOutlineColor: '#e6d5c1',
+  waveFillColor: '#000000',
   waveProgressColor: 'rgba(100, 70, 40, 0.6)',
-  selectedWaveFillColor: '#241c14',
-  selectedWaveOutlineColor: '#e8c090',
+  selectedWaveFillColor: '#000000',
+  selectedWaveOutlineColor: '#f6e8d6',
   selectedTrackControlsBackground: '#2a2218',
-  selectedTrackBackground: '#e8c090',
+  selectedTrackBackground: '#f6e8d6',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
@@ -131,12 +136,13 @@ const dark = {
   selectionColor: 'rgba(60, 140, 58, 0.6)',
   loopRegionColor: 'rgba(96, 165, 250, 0.35)',
   loopMarkerColor: '#60a5fa',
-  clipHeaderBackgroundColor: 'rgba(20, 16, 12, 0.85)',
+  clipHeaderBackgroundColor: 'rgba(20, 16, 12, 0.9)',
   clipHeaderBorderColor: 'rgba(200, 160, 120, 0.25)',
   clipHeaderTextColor: '#d8c0a8',
   clipHeaderFontFamily: 'inherit',
-  selectedClipHeaderBackgroundColor: '#3a2c20',
+  selectedClipHeaderBackgroundColor: '#2c2118',
   fadeOverlayColor: 'rgba(200, 100, 80, 0.5)',
+  clipBoundaryColor: '#9b6f3e',
   backgroundColor: '#1e1e1e',
   surfaceColor: '#2d2d2d',
   borderColor: '#444',
@@ -151,6 +157,10 @@ const dark = {
   buttonText: '#0a0a0f',
   buttonBorder: '#52b84e',
   buttonHoverBackground: '#78d074',
+  muteButtonColor: '#d08070',
+  soloButtonColor: '#63c75f',
+  pressedButtonTextColor: '#0a0a0f',
+  removeButtonHoverColor: '#d08070',
   sliderTrackColor: '#555',
   sliderThumbColor: '#f0c040',
   annotationBoxBackground: 'rgba(40, 32, 24, 0.9)',
@@ -163,8 +173,8 @@ const dark = {
   annotationResizeHandleActiveColor: 'rgba(220, 180, 140, 0.8)',
   annotationTextItemHoverBackground: 'rgba(200, 160, 120, 0.08)',
   annotationTextItemActiveColor: '#ff9800',
-  pianoRollNoteColor: '#c49a6c',
-  pianoRollSelectedNoteColor: '#e8c090',
+  pianoRollNoteColor: '#e6d5c1',
+  pianoRollSelectedNoteColor: '#f6e8d6',
   pianoRollBackgroundColor: '#0d0d14',
   spectrogramBackgroundColor: '#000',
   borderRadius: '4px',
@@ -190,6 +200,14 @@ const createAdapter = useToneAdapter();
 ```
 
 A key given as `undefined` or `null` is not given: it keeps the default theme's value.
+
+## Track Buttons and Trim Handles
+
+A pressed Mute is a solid fill of `muteButtonColor` and a pressed Solo one of `soloButtonColor`, with the word in `pressedButtonTextColor`; under the pointer they keep that fill, as `<daw-editor>`'s do. Each fill should be at least 3:1 against `surfaceColor` and `selectedTrackControlsBackground` (the track controls' backgrounds), and the word at least 4.5:1 on each fill. The remove-track button's glyph is `textColorMuted` at rest and `removeButtonHoverColor` under the pointer.
+
+A clip's trim handles draw nothing at rest. Under the pointer and while dragged, a handle draws a solid 2 px line of `clipBoundaryColor` on the clip's edge and a band of the same colour over the handle, mixed with `transparent` at 20 % on hover and 40 % while dragged (core's `CLIP_BOUNDARY_HOVER_SHARE` and `CLIP_BOUNDARY_DRAG_SHARE`). The handle is drawn over the clip header. The line is what has to stand out: pick a colour at least 3:1 against everything a clip draws under it, which is the colours around and of the bars (`waveOutlineColor`, `waveFillColor` and the selected ones), the bars' played part (`waveProgressColor` over the bars), the clip header, and in a MIDI clip `pianoRollBackgroundColor` and the note colours. In each built-in theme those colours are chosen for that: in the light theme a black line on a white waveform with teal bars and a light piano roll, in the dark theme a mid-tone brown line between a pale beige waveform background and black bars. A spectrogram is not covered: its colour map runs from dark to light, so no one colour stands out against all of it. In forced colours the line and the band are `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`).
+
+The five keys are optional in `WaveformTheme`: a theme without one gets `defaultTheme`'s value.
 
 ## Focus Ring
 
@@ -394,6 +412,17 @@ interface WaveformTheme {
   // Fade overlay colors
   fadeOverlayColor: string;
 
+  /**
+   * A clip's trim handles, under the pointer and while dragged: a 2 px line
+   * of this colour on the clip's edge, and a band of it mixed with
+   * `transparent` (20 % on hover, 40 % while dragged: core's
+   * `CLIP_BOUNDARY_HOVER_SHARE` and `CLIP_BOUNDARY_DRAG_SHARE`). Pick a
+   * colour 3:1 against everything a clip draws under it: both waveform
+   * colours, the selected ones, the played part, the clip header and the
+   * piano roll. Optional; without it, `defaultTheme`'s.
+   */
+  clipBoundaryColor?: string;
+
   // UI component colors
   /** The background of the annotation text box, under its `textColor` and `textColorMuted` text, and the hover text of an unpressed track-control button (Mute, Solo), drawn on a `textColor` fill. Keep it opaque. */
   backgroundColor: string;
@@ -418,6 +447,17 @@ interface WaveformTheme {
   buttonText: string;
   buttonBorder: string;
   buttonHoverBackground: string;
+
+  // Track-control buttons (each optional, so a complete theme object written
+  // before the key existed still type-checks; without it, `defaultTheme`'s)
+  /** The fill and border of a pressed Mute button, kept under the pointer. At least 3:1 against the track controls' backgrounds. */
+  muteButtonColor?: string;
+  /** The fill and border of a pressed Solo button, kept under the pointer. At least 3:1 against the track controls' backgrounds. */
+  soloButtonColor?: string;
+  /** The word on a pressed Mute or Solo fill: at least 4.5:1 on both. */
+  pressedButtonTextColor?: string;
+  /** The remove-track button's glyph under the pointer (at rest it is `textColorMuted`). */
+  removeButtonHoverColor?: string;
 
   // Slider colors
   sliderTrackColor: string;

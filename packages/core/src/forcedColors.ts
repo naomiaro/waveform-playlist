@@ -55,6 +55,11 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   would force to the button colour of an unpressed one. The button opts
  *   out (`forced-color-adjust: none`): its fill and border take
  *   `pressedFill`, its word `pressedText` (#493).
+ * - `clipBoundary`: a clip's trim handle under the pointer or while it is
+ *   dragged, an element whose colours the browser would force: it opts out
+ *   (`forced-color-adjust: none`) and draws its line in this colour, its band
+ *   a see-through fill of it (`CLIP_BOUNDARY_HOVER_SHARE` and
+ *   `CLIP_BOUNDARY_DRAG_SHARE`).
  */
 export const FORCED_SYSTEM_COLORS = Object.freeze({
   waveform: 'CanvasText',
@@ -70,4 +75,5 @@ export const FORCED_SYSTEM_COLORS = Object.freeze({
   focusRing: 'Highlight',
   pressedFill: 'Highlight',
   pressedText: 'HighlightText',
+  clipBoundary: 'Highlight',
 } as const);

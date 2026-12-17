@@ -1,0 +1,118 @@
+/**
+ * #818: a clip's trim handles are drawn as React's `ClipBoundary` draws them
+ * (both editors match): under the pointer and while dragged, a solid 2 px
+ * line of `--daw-clip-boundary-color` on the clip's edge and a band of it at
+ * core's hover or drag share; core's `clipBoundary` system colour in forced
+ * colours; above the clip header. The default line is 3:1 against
+ * everything a clip draws under it with the default properties.
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  CLIP_BOUNDARY_DRAG_SHARE,
+  CLIP_BOUNDARY_HOVER_SHARE,
+  FORCED_SYSTEM_COLORS,
+} from '@waveform-playlist/core';
+import { CANVAS_THEME_DEFAULTS, clipStyles, THEME_DEFAULTS } from '../styles/theme';
+
+const css = clipStyles.cssText.replace(/\s+/g, ' ');
+const LINE = `var(--daw-clip-boundary-color, ${THEME_DEFAULTS['--daw-clip-boundary-color']})`;
+const mix = (colour: string, share: number) =>
+  `color-mix(in srgb, ${colour} ${share}%, transparent)`;
+
+/** The body of the first rule whose selector is exactly `selector`, outside `@media`. */
+function rule(selector: string, text = css): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.match(new RegExp(`(?:^|[}\\s])${escaped} \\{([^}]*)\\}`))?.[1].trim() ?? '';
+}
+
+describe('<daw-editor> trim handle colours', () => {
+  it.each(['left', 'right'] as const)(
+    "the %s handle under the pointer: the line, and a band at core's hover share",
+    (edge) => {
+      const body = rule(`.clip-boundary[data-boundary-edge='${edge}']:hover`);
+      expect(body).toContain(`background: ${mix(LINE, CLIP_BOUNDARY_HOVER_SHARE)}`);
+      expect(body).toContain(`border-${edge}: 2px solid ${LINE}`);
+    }
+  );
+
+  it.each(['left', 'right'] as const)(
+    "the %s handle while dragged: the line, and a band at core's drag share",
+    (edge) => {
+      const body = rule(`.clip-boundary[data-boundary-edge='${edge}'].dragging`);
+      expect(body).toContain(`background: ${mix(LINE, CLIP_BOUNDARY_DRAG_SHARE)}`);
+      expect(body).toContain(`border-${edge}: 2px solid ${LINE}`);
+    }
+  );
+
+  it("in forced colours, core's clipBoundary system colour", () => {
+    const media = css.slice(css.indexOf('@media (forced-colors: active)'));
+    expect(media.length).toBeGreaterThan(0);
+    const colour = FORCED_SYSTEM_COLORS.clipBoundary;
+    expect(rule('.clip-boundary', media)).toContain('forced-color-adjust: none');
+    expect(rule(`.clip-boundary[data-boundary-edge='left']:hover`, media)).toContain(
+      `background: ${mix(colour, CLIP_BOUNDARY_HOVER_SHARE)}`
+    );
+    expect(rule(`.clip-boundary[data-boundary-edge='left'].dragging`, media)).toContain(
+      `border-left: 2px solid ${colour}`
+    );
+  });
+
+  it('is drawn above the clip header', () => {
+    const z = (selector: string) => Number(rule(selector).match(/z-index: (\d+)/)?.[1]);
+    expect(z('.clip-boundary')).toBeGreaterThan(z('.clip-header'));
+  });
+});
+
+function channels(hex: string): number[] {
+  const digits = hex.slice(1);
+  expect(digits).toMatch(/^[0-9a-f]{6}$/i);
+  return [0, 2, 4].map((at) => parseInt(digits.slice(at, at + 2), 16));
+}
+function luminance(rgb: number[]): number {
+  const [r, g, b] = rgb.map((value) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(a: number[], b: number[]): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+/** `top` at `alpha` drawn over the opaque `under`. */
+const over = (top: number[], alpha: number, under: number[]) =>
+  top.map((value, at) => Math.round(value * alpha + under[at] * (1 - alpha)));
+
+describe('the default trim handle line', () => {
+  const line = channels(THEME_DEFAULTS['--daw-clip-boundary-color']);
+  const track = channels(THEME_DEFAULTS['--daw-track-background']);
+  const editor = channels(THEME_DEFAULTS['--daw-background']);
+  const green = [99, 199, 95];
+  const under: Array<[string, number[]]> = [
+    ['the waveform bars', channels(THEME_DEFAULTS['--daw-wave-color'])],
+    ['the track background', track],
+    // A selected row is a see-through green over the editor's background;
+    // over the grid, a clip is the track background with a green inset.
+    ['a selected row', over(green, 0.08, editor)],
+    ['a selected clip over the grid', over(green, 0.06, track)],
+    ['the clip header', over([0, 0, 0], 0.4, track)],
+    ['the piano roll background', channels(THEME_DEFAULTS['--daw-piano-roll-background'])],
+    ['a note', channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'])],
+    ['a selected note', channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color'])],
+  ];
+  it.each(under)('is 3:1 against %s', (_name, colour) => {
+    expect(contrast(line, colour)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('leaves the bars and the notes 3:1 against their backgrounds', () => {
+    expect(contrast(channels(THEME_DEFAULTS['--daw-wave-color']), track)).toBeGreaterThanOrEqual(3);
+    for (const note of [
+      CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'],
+      CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color'],
+    ]) {
+      expect(
+        contrast(channels(note), channels(THEME_DEFAULTS['--daw-piano-roll-background']))
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+});

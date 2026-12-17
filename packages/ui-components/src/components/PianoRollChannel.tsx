@@ -8,6 +8,7 @@ import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
+import { defaultTheme } from '../wfpl-theme';
 
 interface CanvasProps {
   readonly $cssWidth: number;
@@ -73,11 +74,11 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
   samplesPerPixel,
   sampleRate,
   clipOffsetSeconds,
-  noteColor = '#2a7070',
-  selectedNoteColor = '#3d9e9e',
+  noteColor = defaultTheme.pianoRollNoteColor,
+  selectedNoteColor = defaultTheme.pianoRollSelectedNoteColor,
   isSelected = false,
   transparentBackground = false,
-  backgroundColor = '#1a1a2e',
+  backgroundColor = defaultTheme.pianoRollBackgroundColor,
 }) => {
   const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
   const clipOriginX = useClipViewportOrigin();

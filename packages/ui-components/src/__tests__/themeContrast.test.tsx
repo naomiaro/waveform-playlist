@@ -85,29 +85,127 @@ describe.each(THEMES)('the %s theme', (_name, theme) => {
   });
 });
 
+/** The red, green, blue and alpha of a `#rgb`, `#rrggbb` or `rgb[a](…)` colour. */
+function rgba(colour: string): [number, number, number, number] {
+  if (colour.startsWith('#')) return [...channels(colour), 1];
+  const parts = colour.match(/[\d.]+/g)?.map(Number) ?? [];
+  expect(parts.length === 3 || parts.length === 4, colour).toBe(true);
+  return [parts[0], parts[1], parts[2], parts[3] ?? 1];
+}
+
+/** `#rrggbb` of `top` drawn over the opaque `under`, as the browser composites it. */
+function over(top: string, under: string): string {
+  const [r, g, b, a] = rgba(top);
+  const base = rgba(under);
+  return (
+    '#' +
+    [r, g, b]
+      .map((value, at) => Math.round(value * a + base[at] * (1 - a)))
+      .map((value) => value.toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+/** A theme key every built-in theme sets. */
+function key(theme: WaveformTheme, name: keyof WaveformTheme): string {
+  const value = theme[name];
+  expect(typeof value, name).toBe('string');
+  return value as string;
+}
+
+// #818: the trim handle's line, the pressed Mute and Solo and the remove
+// glyph come from theme keys; each built-in theme's pairs are checked here.
+describe.each(THEMES)('the %s theme: track buttons and trim handles', (_name, theme) => {
+  const controlBackgrounds = [theme.surfaceColor, theme.selectedTrackControlsBackground];
+
+  it('a pressed Mute or Solo: its word 4.5:1 on the fill, the fill 3:1 against the track controls', () => {
+    const text = key(theme, 'pressedButtonTextColor');
+    for (const fill of [key(theme, 'muteButtonColor'), key(theme, 'soloButtonColor')]) {
+      expect(contrast(text, fill), fill).toBeGreaterThanOrEqual(4.5);
+      for (const next of controlBackgrounds) {
+        expect(contrast(fill, next), `${fill} on ${next}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it('the remove glyph is 3:1 against the track controls at rest and under the pointer', () => {
+    for (const glyph of [theme.textColorMuted, key(theme, 'removeButtonHoverColor')]) {
+      for (const next of controlBackgrounds) {
+        expect(contrast(glyph, next), `${glyph} on ${next}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it('the trim handle line is 3:1 against everything a clip draws under it', () => {
+    const line = key(theme, 'clipBoundaryColor');
+    const fills = [theme.waveFillColor, theme.selectedWaveFillColor] as string[];
+    const rows = [
+      theme.tracksBackgroundColor ?? theme.waveOutlineColor,
+      theme.selectedTrackBackground,
+    ] as string[];
+    const under = [
+      // The waveform: the colour around the bars, the bars, played or not.
+      theme.waveOutlineColor as string,
+      theme.selectedWaveOutlineColor as string,
+      ...fills,
+      ...fills.map((fill) => over(theme.waveProgressColor, fill)),
+      // The clip header, over the track's row or a MIDI clip's piano roll.
+      ...rows.map((row) => over(theme.clipHeaderBackgroundColor, row)),
+      over(theme.clipHeaderBackgroundColor, theme.pianoRollBackgroundColor),
+      theme.selectedClipHeaderBackgroundColor,
+      // A MIDI clip: the background and the notes at full velocity.
+      theme.pianoRollBackgroundColor,
+      theme.pianoRollNoteColor,
+      theme.pianoRollSelectedNoteColor,
+    ];
+    for (const next of under) {
+      expect(contrast(line, next), `${line} on ${next}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('the waveform bars are 3:1 against the colour around them, selected or not', () => {
+    expect(
+      contrast(theme.waveFillColor as string, theme.waveOutlineColor as string)
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+      contrast(theme.selectedWaveFillColor as string, theme.selectedWaveOutlineColor as string)
+    ).toBeGreaterThanOrEqual(3);
+  });
+
+  it('the clip header text is 4.5:1 on the header, selected or not', () => {
+    for (const row of [
+      theme.tracksBackgroundColor ?? theme.waveOutlineColor,
+      theme.selectedTrackBackground,
+    ] as string[]) {
+      expect(
+        contrast(theme.clipHeaderTextColor, over(theme.clipHeaderBackgroundColor, row))
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(
+      contrast(theme.clipHeaderTextColor, theme.selectedClipHeaderBackgroundColor)
+    ).toBeGreaterThanOrEqual(4.5);
+    // A MIDI clip's header is over the piano roll (#1253).
+    expect(
+      contrast(
+        theme.clipHeaderTextColor,
+        over(theme.clipHeaderBackgroundColor, theme.pianoRollBackgroundColor)
+      )
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('piano roll notes at full velocity are 3:1 against the piano roll background', () => {
+    for (const note of [theme.pianoRollNoteColor, theme.pianoRollSelectedNoteColor]) {
+      expect(contrast(note, theme.pianoRollBackgroundColor), note).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
 /** `#rrggbb` of a computed `rgb(r, g, b)` colour. */
 function hexOf(rgb: string): string {
   const parts = rgb.match(/\d+/g);
   expect(parts).toHaveLength(3);
   return '#' + parts!.map((part) => Number(part).toString(16).padStart(2, '0')).join('');
 }
-
-describe('colours written outside the theme', () => {
-  it.each(THEMES)(
-    "a pressed Solo button (TrackControls' info variant) has white text at 4.5:1, and its fill is 3:1 on the surface (%s theme)",
-    (_name, theme) => {
-      const { getByRole } = render(
-        <ThemeProvider theme={theme}>
-          <Button $variant="info">Solo</Button>
-        </ThemeProvider>
-      );
-      const style = getComputedStyle(getByRole('button', { name: 'Solo' }));
-      const fill = hexOf(style.backgroundColor);
-      expect(contrast(hexOf(style.color), fill)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(fill, theme.surfaceColor)).toBeGreaterThanOrEqual(3);
-    }
-  );
-});
 
 describe('components draw the theme keys the pairs above check', () => {
   it.each(THEMES)(
