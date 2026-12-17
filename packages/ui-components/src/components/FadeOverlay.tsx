@@ -1,6 +1,10 @@
 import React, { FunctionComponent, useMemo } from 'react';
 import styled, { useTheme } from 'styled-components';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import {
+  DEFAULT_FADE_TYPE,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+} from '@waveform-playlist/core';
 import type { FadeType } from '@waveform-playlist/core';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
@@ -67,7 +71,7 @@ export interface FadeOverlayProps {
   width: number;
   /** Type of fade: fadeIn or fadeOut */
   type: 'fadeIn' | 'fadeOut';
-  /** Fade curve type */
+  /** Fade curve type; none is core's `DEFAULT_FADE_TYPE`, the curve the players play */
   curveType?: FadeType;
   /** Custom fill color (defaults to theme.fadeOverlayColor); not read in forced colours */
   color?: string;
@@ -86,11 +90,7 @@ function round2(value: number): number {
  *
  * The curve shows: more overlay at start (audio quiet), less overlay at end (audio full)
  */
-function generateFadePoints(
-  width: number,
-  height: number,
-  curveType: FadeType = 'logarithmic'
-): string[] {
+function generateFadePoints(width: number, height: number, curveType: FadeType): string[] {
   const points: string[] = [];
   const numPoints = Math.max(20, Math.min(width, 100)); // More points for smoother curves
 
@@ -112,10 +112,12 @@ function generateFadePoints(
         curvedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
         break;
       case 'logarithmic':
-      default:
         // Logarithmic curve (more natural for audio)
         curvedProgress = Math.log10(1 + progress * 9) / Math.log10(10);
         break;
+      default:
+        // Not a curve type (an untyped caller): the default curve.
+        return generateFadePoints(width, height, DEFAULT_FADE_TYPE);
     }
 
     // fadeIn: starts covered (y near 0), ends uncovered (y near height)
@@ -151,7 +153,7 @@ export const FadeOverlay: FunctionComponent<FadeOverlayProps> = ({
   left,
   width,
   type,
-  curveType = 'logarithmic',
+  curveType = DEFAULT_FADE_TYPE,
   color,
 }) => {
   const theme = useTheme() as WaveformTheme;
