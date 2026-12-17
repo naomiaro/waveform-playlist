@@ -1,12 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { installSpecs } from '../../../../scripts/build/install-specs.mjs';
-
-// What each dawcore hint names (#884): a caret on the version in the manifests
-// where dawcore's peer floor admits it, else the peer range; playout (no peer) a caret.
-const specs = installSpecs('dawcore', ['@waveform-playlist/playout']);
 
 // Mock dependencies
-vi.mock('@waveform-playlist/worklets', () => ({
+vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@waveform-playlist/worklets')>()),
   addRecordingWorkletModule: vi.fn(async (addModule: (url: string) => Promise<void>) => {
     await addModule('blob:mock-recording-processor');
   }),
@@ -825,42 +821,6 @@ describe('RecordingController', () => {
     expect(errorEvent).toBeTruthy();
     expect(errorEvent!.detail.trackId).toBe('track-1');
   });
-
-  it('dispatches actionable error when @waveform-playlist/worklets is missing', async () => {
-    // Force worklet re-import by clearing the cached context
-    const controller = new RecordingController(host);
-    // Mock dynamic import to simulate missing optional peer dep
-    vi.doMock('@waveform-playlist/worklets', () => {
-      throw new Error('Cannot find module');
-    });
-
-    const events: CustomEvent[] = [];
-    const origDispatch = host.dispatchEvent.bind(host);
-    host.dispatchEvent = vi.fn((e: Event) => {
-      if (e instanceof CustomEvent) events.push(e);
-      return origDispatch(e);
-    });
-
-    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
-
-    expect(controller.isRecording).toBe(false);
-    expect(controller.getSession('track-1')).toBeUndefined();
-    const errorEvent = events.find((e) => e.type === 'daw-recording-error');
-    expect(errorEvent).toBeTruthy();
-    expect(errorEvent!.detail.trackId).toBe('track-1');
-    expect(String(errorEvent!.detail.error)).toContain(
-      `npm install "${specs['@waveform-playlist/worklets']}"`
-    );
-
-    // Restore the original mock for subsequent tests
-    vi.doMock('@waveform-playlist/worklets', () => ({
-      addRecordingWorkletModule: vi.fn(async (addModule: (url: string) => Promise<void>) => {
-        await addModule('blob:mock-recording-processor');
-      }),
-    }));
-  });
-
-  // --- _onWorkletMessage tests ---
 
   it('worklet message accumulates chunks and totalSamples', async () => {
     const { appendPeaks: mockAppendPeaks } = await import('@waveform-playlist/core');

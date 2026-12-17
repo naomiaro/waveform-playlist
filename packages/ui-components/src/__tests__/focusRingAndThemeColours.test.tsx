@@ -140,7 +140,7 @@ describe('focus rings and theme colours', () => {
     // Button's three variants at core's share (30 %, as dawcore's track
     // buttons), in the variant's full text colour.
     expect(at('0.3').map(({ body }) => body.match(/color:\s*([^;]+)/)?.[1].trim())).toEqual(
-      expect.arrayContaining(['#fff', rgbTheme.textColor])
+      expect.arrayContaining([rgbTheme.pressedButtonTextColor, rgbTheme.textColor])
     );
     expect(at('0.3').length).toBeGreaterThanOrEqual(3);
     // BaseButton at 60 %; BaseControlButton (the transport buttons) at
@@ -198,9 +198,10 @@ describe('focus rings and theme colours', () => {
     const focusRules = Array.from(css().matchAll(/([^{}]*:focus-visible[^{}]*)\{([^{}]*)\}/g))
       .map(([, , body]) => body)
       .filter((body) => /opacity/.test(body));
-    // The close button and the track menu's button.
+    // The track menu's button (the close button is a solid muted colour at
+    // rest, #818).
     expect(focusRules.filter((body) => /opacity:\s*1\b/.test(body)).length).toBeGreaterThanOrEqual(
-      2
+      1
     );
   });
 

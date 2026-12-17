@@ -19,9 +19,8 @@
  *
  * The container query test runs in Chromium here (the suite runs Chromium
  * only); Firefox and WebKit ran it in a one-off run with a temporary config,
- * 2026-11-30. It builds its own editor with a MIDI track and no clips,
- * because Playwright's WebKit loads no audio tracks on dawcore pages (skill
- * e2e-playwright).
+ * 2026-11-30. It builds its own editor with a MIDI track and no clips, so
+ * it needs no audio: it waits for the page's adapter only.
  *
  * Runs against the dawcore-native Vite example (see dawcore-spectrogram.spec.ts);
  * controls-slot.html: #lead (a row of its own), #drums (an <app-row> with
@@ -774,7 +773,7 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
 test.describe('dawcore: a custom row is a size container (#484)', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(PAGE);
-    // Only the page's adapter is needed (WebKit loads no audio tracks here).
+    // Only the page's adapter is needed: the test's editor has no audio.
     await page.waitForFunction(
       () => !!(document.querySelector('#editor') as unknown as Editor | null)?.adapter,
       null,

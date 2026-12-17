@@ -10,7 +10,7 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 - **Drag interactions** — Move clips, trim boundaries, split at playhead
 - **Keyboard shortcuts** — Play/pause, split, undo/redo via `<daw-keyboard-shortcuts>`
 - **Undo/redo** — Full transaction-based undo with Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z; mixer moves are undo steps too (one per slider drag, click, attribute update or `updateTrack` call). What the page adds (`<daw-track>`, `<daw-clip>`, `addTrack()`, `addClip()`) is not an undo step unless asked (`{ undoable: true }`); a file drop, `loadFiles()` and `loadMidi()` are one step per call (none with `{ undoable: false }`)
-- **File drop** — Drag audio files onto the editor to add tracks (enable with the `file-drop` attribute)
+- **File drop** — Drag audio files onto the editor to add tracks (enable with the `file-drop` attribute; not while the editor is inside another `<daw-editor>`)
 - **Recording** — Live mic recording with waveform preview (full clip chrome incl. header while capturing), pause/resume, cancelable clip creation; takes land at the playhead and replace overlapped clip content (punch-in), the recorded-over track plays muted during the take, and takes run past existing audio (the timeline has no end)
 - **Pre-computed peaks** — Instant waveform rendering from `.dat` files before audio decodes
 - **MIDI tracks** — Declarative or programmatic MIDI clips render as piano-roll. Playback via the Tone.js adapter. See [MIDI Tracks](#midi-tracks).
@@ -46,10 +46,9 @@ npm install @dawcore/transport          # Native Web Audio (recommended)
 npm install @waveform-playlist/playout tone  # Tone.js
 ```
 
-Optional peer dependencies — each is dynamic-imported on first use, so you only install (and ship) what you use:
+Optional peer dependencies — each is dynamic-imported on first use, so you only install (and ship) what you use. Recording needs nothing more: `@waveform-playlist/worklets` (the recording processor and the peaks worker) is a dependency of `@dawcore/components` and comes with it.
 
 ```bash
-npm install @waveform-playlist/worklets  # recording
 npm install @dawcore/midi                # editor.loadMidi()
 npm install @dawcore/wam                 # WAM 2.0 plugins (addWamPlugin) + generic effect GUIs
 npm install @dawcore/faust @dawcore/wam  # in-browser Faust compilation (addFaustEffect)
@@ -184,7 +183,7 @@ This adds a MIDI track with one clip that holds the notes, and creates no elemen
 
 A clip is treated as MIDI iff `clip.midiNotes != null`. MIDI clips skip audio fetch + decode + peak generation. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); trim handles are inert on them.
 
-**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#2a7070`), `--daw-piano-roll-selected-note-color` (default `#3d9e9e`), and `--daw-piano-roll-background` (default `#1a1a2e`).
+**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#ffc47a`), `--daw-piano-roll-selected-note-color` (default `#ffe6c4`), and `--daw-piano-roll-background` (default `#1a1a2e`).
 
 See `examples/dawcore-tone/midi.html` for a runnable demo (C major scale, PolySynth playback). For SoundFont sample playback, pass `createToneAdapter({ soundFontCache })` and see `examples/dawcore-tone/soundfont.html`.
 
@@ -402,7 +401,7 @@ const result = await editor.loadFiles(fileList);
 
 A recorded take has no `<daw-clip>` element; its engine clip id is the `clipId` in `daw-recording-clip-add`, and it is also on the take's entry in `editor.tracks[n].clips` (`kind: 'drop'`, `clipId`). `editor.tracks` reads the arrangement, so the entry is where the clip is after `updateClip()`, a drag or a trim, and it is gone when the clip goes away (`removeClip()`, undo, a later punch-in over it). Splitting a take keeps its id on the left half (#848); the right half is a new clip, listed with its own id.
 
-`daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when peak generation for the take fails (`daw-error` with `operation: 'recording-peaks'`), and when the track was removed in the meantime.
+`daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when the take cannot be saved on its track (`daw-recording-error`), when the track was removed in the meantime, and while the editor is out of the page (a disconnected editor sends no events, also none for that take once it is back). A take whose peaks cannot be made is kept, with no waveform and a console warning, as any clip whose peaks fail.
 
 During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, trimmed, default "Recording…"; the clip is saved with the same name, default "Recording"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
 
@@ -464,7 +463,7 @@ Style with CSS custom properties. No element declares them itself: each is only 
 
 ```css
 daw-editor {
-  --daw-wave-color: #c49a6c;
+  --daw-wave-color: #ffc47a;
   --daw-playhead-color: #d08070;
   --daw-background: #1a1a2e;
   --daw-track-background: #16213e;
@@ -490,22 +489,26 @@ daw-editor {
   --daw-controls-solo-color: #63c75f; /* a pressed Solo's fill and border */
   --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
   --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
-  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.36);
   --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
   --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
   --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
   --daw-clip-failed-color: #e06c75; /* the outline and tint of a clip whose audio failed */
+  /* a trim handle's line on the clip's edge: 2 px under the pointer, 4 px
+     dragged; 3:1 against the clip's default colours on its inner side (the
+     outer side borders the row, the grid or the next clip) */
+  --daw-clip-boundary-color: #aa611e;
   --daw-controls-width: 180px;
   --daw-min-height: 200px;
-  --daw-piano-roll-note-color: #2a7070;
-  --daw-piano-roll-selected-note-color: #3d9e9e;
+  --daw-piano-roll-note-color: #ffc47a;
+  --daw-piano-roll-selected-note-color: #ffe6c4;
   --daw-piano-roll-background: #1a1a2e;
 }
 ```
 
-In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`. `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
+In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`; a clip's trim handle under the pointer or dragged a `Highlight` line (`--daw-clip-boundary-color` is not read). `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
 
 ## Elements
 
@@ -523,7 +526,7 @@ Core orchestrator. Attributes:
 | `clip-header-height`    | number  | `20`             | Clip header height in pixels                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `interactive-clips`     | boolean | `false`          | Enable drag/trim/split                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `timeline-label`        | string  | `'Timeline'`     | The spoken name of the scroll area, a region that is a Tab stop while it has something to scroll; give each editor on a page its own                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `file-drop`             | boolean | `false`          | Accept audio files dropped onto the editor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `file-drop`             | boolean | `false`          | Accept audio files dropped onto the editor (not while the editor is inside another `<daw-editor>`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `mono`                  | boolean | `false`          | Merge stereo to mono display                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `bar-width` / `bar-gap` | number  | `1` / `0`        | Waveform bar rendering style                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `rounded-bars`          | boolean | `false`          | Pill-shaped bar caps (radius `bar-width / 2`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -727,7 +730,7 @@ The changes since 0.0.40.
 
 ### Install `@waveform-playlist/core` 14.1
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.2 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the last three.
+`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.4 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's.
 
 **Find:**
 
@@ -877,7 +880,28 @@ grep -rnE --exclude-dir=node_modules -e "--daw-(wave-color|playhead-color|backgr
 const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color');
 
 // After
-const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim() || '#c49a6c';
+const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim() || '#ffc47a';
+```
+
+### The trim handles, the waveform, the piano-roll notes and the slider tracks have new default colours
+
+A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid line of the new `--daw-clip-boundary-color` (default `#aa611e`, a burnt orange) on the clip's edge, 2 px wide under the pointer and 4 px while dragged (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), and nothing beside it, the same as the React editor's handle. In forced colours it is a `Highlight` line. So that one line is 3:1 against everything a clip draws under it, the bars and notes are a brighter incandescent amber: `--daw-wave-color` is `#ffc47a` (was `#c49a6c`; the bars are 10.2:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` and `--daw-piano-roll-selected-note-color` are `#ffc47a` and `#ffe6c4` (were `#2a7070` and `#3d9e9e`; against the piano-roll background 10.9:1 and 14.1:1, were 3.0:1 and 5.3:1). `--daw-ruler-color` keeps `#c49a6c`. A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.3:1 against the controls background, was 1.4:1, and 3.5:1 against the thumb.
+
+**Find:** a page that relies on the default wave, note or slider-track colours, or styles `.clip-boundary` (it is in the editor's shadow root, which a page stylesheet does not reach):
+
+```bash
+grep -rnE "daw-wave-color|daw-piano-roll-(selected-)?note-color|daw-controls-slider-track|clip-boundary" src
+```
+
+**Replace with:** nothing, for a page that takes the new defaults. A page that keeps the old colours sets them on the editor or an ancestor, and its trim handle is then under 3:1 against one side of it: no single colour is 3:1 against both the old bars (`#c49a6c`) and the track background (`#16213e`), the closest being white at 2.57:1 against the bars, and the new default line is 1.84:1 against them. To keep a handle that can be seen, choose bars that leave room for a line 3:1 against them and against the track background, as the new defaults do.
+
+```css
+daw-editor {
+  --daw-wave-color: #c49a6c;
+  --daw-piano-roll-note-color: #2a7070;
+  --daw-piano-roll-selected-note-color: #3d9e9e;
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+}
 ```
 
 ### `trackEl.renderMode` reads back `'both'`
@@ -911,6 +935,22 @@ grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\b(canUndo|canRedo)\b *([,:}]|$)|\{[^
 ```
 
 **Replace with:** nothing to change for a page that reads `canUndo` / `canRedo` when it draws its buttons: they are now enabled whenever the arrangement has a step, also before the adapter is set. A page that read `editor.arrangement.canUndo` to work around the difference can read `editor.canUndo`.
+
+### A `<daw-editor>` inside another `<daw-editor>` is ignored
+
+A `<daw-editor>` placed inside another one (a descendant of it, or in a shadow root inside it, such as the render output of a component placed in the editor) is ignored, with a warning: `[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: it loads and plays nothing there; place it outside the other editor.` It draws its empty shell: no track rows and no annotation lanes. It keeps its arrangement, which `editor.tracks` lists, as an editor out of the page does. It builds no engine, also when an `adapter` is set, and its `ready()` rejects. Its `<daw-track>` and `<daw-annotation-track>` children enter neither editor. The controls linked to its tracks are unlinked (`:state(unlinked)`, drawn unavailable), the presets of a `<daw-keyboard-shortcuts>` inside it do nothing (its `customShortcuts` still run), `eager-resume` listens for no gesture, `loadFiles()` fails at once (`<daw-editor> is inside another <daw-editor>`), a click on its shell does nothing (no seek, no event), a file dragged onto it with `file-drop` set is refused: it cancels the drag with `dropEffect` `none`, so the browser does not take the file, and nothing loads and no event is sent, and `removeTrack()` and `removeClip()` act at once, with no `daw-track-removed`. Moved out of the other editor, it works again. An editor that had built an engine (an `adapter` set while it was in the page) let go of that adapter when it left its place, as at any removal from the page: set a new `adapter` after moving it out.
+
+Before: an editor nested in another editor's light DOM had its `<daw-track>` and `<daw-annotation-track>` children taken by both editors, which listed and played the same tracks, and a `<daw-track>` or `<daw-clip>` the page moved from the outer editor into the nested one stayed in the outer editor's arrangement. An editor in a shadow root inside another editor worked, and the outer editor refused each of its tracks with the warning of the entry "A `<daw-track>` or `<daw-annotation-track>` outside the editor's light DOM is ignored".
+
+**Find:** run the page and look for the warning above in the console. In the markup, a `<daw-editor>` written inside another:
+
+```bash
+grep -roE "<daw-editor([[:space:]>]|$)" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.vue' --include='*.svelte' --exclude-dir=node_modules . | cut -d: -f1 | sort | uniq -c | awk '$1 > 1'
+```
+
+This lists each file that writes an opening `<daw-editor` tag more than once, with the count (a tag at the end of a line counts; `</daw-editor>` and other tag names do not); check whether one is inside another. It does not find an editor rendered into a shadow root by a component: the warning does.
+
+**Replace with:** place each `<daw-editor>` outside every other editor, side by side in a common parent.
 
 ### From 0.0.39 to 0.0.40
 
@@ -1725,6 +1765,20 @@ grep -rn "clipName" --exclude-dir=node_modules .
 ```
 
 **Replace with:** nothing to change unless a blank name was meant to hide the preview's header; give the take the name to show instead.
+
+### `@waveform-playlist/worklets` is installed with the editor, and a take whose peaks fail is kept (#683)
+
+`@waveform-playlist/worklets` is a dependency of `@dawcore/components` (it holds the peaks worker as well as the recording processor), no longer an optional peer. A page that installed it for recording needs to do nothing; it may remove it from its own dependencies.
+
+A recorded take whose peaks cannot be made is kept on its track with no waveform and one console warning, as any clip whose peaks fail. `daw-recording-clip-add` follows it when the editor is in the page, and `daw-error` with `operation: 'recording-peaks'` is no longer sent.
+
+**Find:**
+
+```bash
+grep -rn "recording-peaks" --exclude-dir=node_modules .
+```
+
+**Replace with:** a `daw-error` handler for `'recording-peaks'` can go; a take that was reported there is now on its track.
 
 ### From 0.0.38 to 0.0.39
 

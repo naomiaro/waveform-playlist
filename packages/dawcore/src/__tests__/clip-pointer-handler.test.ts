@@ -164,6 +164,25 @@ describe('ClipPointerHandler', () => {
       expect(handler.tryHandle(el, e)).toBe(true);
     });
 
+    it('marks a pressed boundary .pressed, adds .dragging past the threshold, and clears both on release', () => {
+      const el = makeBoundaryEl('clip-1', 'track-1', 'right');
+      handler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
+      expect([...el.classList]).toEqual(['clip-boundary', 'pressed']);
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 101 }));
+      expect(el.classList.contains('dragging')).toBe(false);
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 130 }));
+      expect(el.classList.contains('dragging')).toBe(true);
+      handler.onPointerUp(pointerEvent('pointerup', { clientX: 130 }));
+      expect([...el.classList]).toEqual(['clip-boundary']);
+    });
+
+    it('clears .pressed when a press ends without a drag', () => {
+      const el = makeBoundaryEl('clip-1', 'track-1', 'left');
+      handler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
+      handler.onPointerUp(pointerEvent('pointerup', { clientX: 100 }));
+      expect([...el.classList]).toEqual(['clip-boundary']);
+    });
+
     it('returns false for non-clip elements', () => {
       const el = document.createElement('div');
       el.classList.add('timeline');

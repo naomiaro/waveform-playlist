@@ -302,4 +302,111 @@ describe('PeakPipeline', () => {
     expect(peaks.length).toBeGreaterThan(0);
     expect(crashedWorker.generate).toHaveBeenCalledTimes(1);
   });
+
+  it('a request its own terminate() ends is an AbortError, and not a failure of the buffer', async () => {
+    const { createPeaksWorker } = await import('../workers/peaksWorker');
+    let rejectRunning: (reason: unknown) => void = () => {};
+    const held = {
+      generate: vi.fn(() => new Promise((_, reject) => (rejectRunning = reject))),
+      isTerminated: vi.fn(() => false),
+      terminate: vi.fn(() => rejectRunning(new Error('Peaks worker terminated'))),
+    };
+    vi.mocked(createPeaksWorker).mockImplementationOnce(
+      () => held as unknown as ReturnType<typeof createPeaksWorker>
+    );
+    const pipeline = new PeakPipeline();
+    const buf = makeBuffer();
+
+    const running = pipeline.generatePeaks(buf, 512, true);
+    pipeline.terminate(); // the editor left the page
+    await expect(running).rejects.toMatchObject({ name: 'AbortError' });
+    expect(pipeline.failedAttempts(buf)).toBe(0);
+  });
+
+  it('after terminate(), a request for a buffer that was being made goes to a new worker', async () => {
+    const { createPeaksWorker } = await import('../workers/peaksWorker');
+    let rejectRunning: (reason: unknown) => void = () => {};
+    const ended = {
+      generate: vi.fn(() => new Promise((_, reject) => (rejectRunning = reject))),
+      isTerminated: vi.fn(() => false),
+      terminate: vi.fn(),
+    };
+    vi.mocked(createPeaksWorker).mockImplementationOnce(
+      () => ended as unknown as ReturnType<typeof createPeaksWorker>
+    );
+    const pipeline = new PeakPipeline();
+    const buf = makeBuffer();
+
+    const first = pipeline.generatePeaks(buf, 512, true);
+    pipeline.terminate(); // the editor left the page; it comes back at once
+    const second = pipeline.generatePeaks(buf, 512, true);
+    rejectRunning(new Error('Peaks worker terminated')); // the ended worker's answer lands late
+
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(second).resolves.toBeDefined();
+  });
+
+  it("an ended worker's late answer does not drop the request made since: a third request joins it", async () => {
+    const { createPeaksWorker } = await import('../workers/peaksWorker');
+    let rejectEnded: (reason: unknown) => void = () => {};
+    const ended = {
+      generate: vi.fn(() => new Promise((_, reject) => (rejectEnded = reject))),
+      isTerminated: vi.fn(() => false),
+      terminate: vi.fn(),
+    };
+    let resolveNext: (value: unknown) => void = () => {};
+    const next = {
+      generate: vi.fn(() => new Promise((resolve) => (resolveNext = resolve))),
+      isTerminated: vi.fn(() => false),
+      terminate: vi.fn(),
+    };
+    vi.mocked(createPeaksWorker)
+      .mockImplementationOnce(() => ended as unknown as ReturnType<typeof createPeaksWorker>)
+      .mockImplementationOnce(() => next as unknown as ReturnType<typeof createPeaksWorker>);
+    const pipeline = new PeakPipeline();
+    const buf = makeBuffer();
+
+    const first = pipeline.generatePeaks(buf, 512, true);
+    pipeline.terminate();
+    const second = pipeline.generatePeaks(buf, 512, true);
+    rejectEnded(new Error('Peaks worker terminated'));
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    const third = pipeline.generatePeaks(buf, 512, true);
+    resolveNext({
+      scale: 512,
+      length: 1,
+      channels: 1,
+      channel: () => ({ min_array: () => [0], max_array: () => [0] }),
+      resample: () => ({}),
+    });
+
+    await Promise.allSettled([second, third]);
+    expect(ended.generate).toHaveBeenCalledTimes(1);
+    expect(next.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the failed requests of each buffer, and leaves the warning to its caller', async () => {
+    const { createPeaksWorker } = await import('../workers/peaksWorker');
+    const failing = {
+      generate: vi.fn(() => Promise.reject(new Error('worker error'))),
+      isTerminated: vi.fn(() => false),
+      terminate: vi.fn(),
+    };
+    vi.mocked(createPeaksWorker).mockImplementationOnce(
+      () => failing as unknown as ReturnType<typeof createPeaksWorker>
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const pipeline = new PeakPipeline();
+    const buf = makeBuffer();
+    const other = makeBuffer();
+
+    expect(pipeline.failedAttempts(buf)).toBe(0);
+    await expect(pipeline.generatePeaks(buf, 512, true)).rejects.toThrow('worker error');
+    await expect(pipeline.generatePeaks(buf, 512, true)).rejects.toThrow('worker error');
+
+    expect(pipeline.failedAttempts(buf)).toBe(2);
+    expect(pipeline.failedAttempts(other)).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
 });

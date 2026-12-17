@@ -11,7 +11,9 @@ import { BaseSlider } from '../../styled/index';
  *
  * Extends BaseSlider with track-specific styling:
  * - Smaller thumb and track for compact layout
- * - Uses theme's sliderThumbColor (dark goldenrod by default)
+ * - The thumb (theme's sliderThumbColor) is ringed with inputBackground, so
+ *   it stands apart from the track whatever their colours; the track is 3:1
+ *   against the controls and the ring (#818)
  */
 export const Slider = styled(BaseSlider)`
   width: 75%;
@@ -19,19 +21,21 @@ export const Slider = styled(BaseSlider)`
   background: ${(props) => props.theme.sliderTrackColor};
 
   &::-webkit-slider-thumb {
-    width: 12px;
-    height: 12px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
     background: ${(props) => props.theme.sliderThumbColor};
-    border: none;
-    margin-top: -4px;
+    border: 2px solid ${(props) => props.theme.inputBackground};
+    margin-top: -4.5px;
     cursor: ew-resize;
   }
 
   &::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
     background: ${(props) => props.theme.sliderThumbColor};
-    border: none;
+    border: 2px solid ${(props) => props.theme.inputBackground};
     cursor: ew-resize;
   }
 
@@ -62,24 +66,8 @@ export const Slider = styled(BaseSlider)`
     cursor: not-allowed;
   }
 
-  &:focus::-webkit-slider-runnable-track {
-    background: ${(props) => props.theme.inputBorder};
-  }
-
-  &:focus::-moz-range-track {
-    background: ${(props) => props.theme.inputBorder};
-  }
-
-  &:focus::-webkit-slider-thumb {
-    border: 2px solid ${(props) => props.theme.textColor};
-  }
-
-  &:focus::-moz-range-thumb {
-    border: 2px solid ${(props) => props.theme.textColor};
-  }
-
   /* Forced colours (#1149): BaseSlider's opt-out, redone for this slider's
-     track and borderless thumb, which would otherwise be the page colour. */
+     track and thumb, which would otherwise be the page colour. */
   @media ${FORCED_COLORS_QUERY} {
     &::-webkit-slider-runnable-track,
     &:focus::-webkit-slider-runnable-track {
@@ -91,21 +79,18 @@ export const Slider = styled(BaseSlider)`
       background: ${FORCED_SYSTEM_COLORS.sliderTrack};
     }
 
-    /* The ring goes around the 12 px thumb (16 px in all), not into it. */
+    /* The thumb's ring in the page colour, as the theme's in inputBackground. */
     &::-webkit-slider-thumb {
-      box-sizing: content-box;
       background: ${FORCED_SYSTEM_COLORS.sliderThumb};
       border: 2px solid Canvas;
-      margin-top: -5.5px;
     }
 
     &::-moz-range-thumb {
-      box-sizing: content-box;
       background: ${FORCED_SYSTEM_COLORS.sliderThumb};
       border: 2px solid Canvas;
     }
 
-    /* The focused thumb's ring, which the theme draws in the text colour. */
+    /* The focused thumb: a Highlight ring. */
     &:focus::-webkit-slider-thumb {
       border-color: Highlight;
     }

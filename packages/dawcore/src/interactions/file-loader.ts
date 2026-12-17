@@ -17,6 +17,8 @@ import type { Arrangement } from '@waveform-playlist/engine';
 
 export interface FileLoaderHost {
   readonly isConnected: boolean;
+  /** Connected and not inside another `<daw-editor>` (#1226). */
+  readonly _inPage: boolean;
   /**
    * Add the file as a track; resolves with its id once it has entered. The
    * files of one `group` enter as one undo step; without a group, no step.
@@ -66,7 +68,8 @@ export async function loadFiles(
 
   const dispatchLoadError = (file: File, error: unknown) => {
     failed.push({ file, error });
-    if (host.isConnected) {
+    // No event from an editor out of the page or inside another (#1226).
+    if (host._inPage) {
       host.dispatchEvent(
         new CustomEvent<DawFilesLoadErrorDetail>('daw-files-load-error', {
           bubbles: true,
@@ -83,6 +86,13 @@ export async function loadFiles(
   const group = options.undoable === false ? undefined : {};
   const queued: Array<{ file: File; adding: Promise<string>; loading: Promise<void> }> = [];
   for (const file of fileArray) {
+    // An editor inside another editor (#1226) takes no file, whatever its
+    // type, and says nothing: its tracks would wait for an engine it never
+    // builds.
+    if (host.isConnected && !host._inPage) {
+      dispatchLoadError(file, new Error('<daw-editor> is inside another <daw-editor>'));
+      continue;
+    }
     // file.type can be '' for valid audio (.opus on some browsers) — only
     // reject explicitly non-audio MIME types.
     if (file.type && !file.type.startsWith('audio/')) {

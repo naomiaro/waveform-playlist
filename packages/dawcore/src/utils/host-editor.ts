@@ -41,3 +41,18 @@ export function whenEditorDefined(signal: AbortSignal, onDefined: () => void): v
     () => {}
   );
 }
+
+/**
+ * The `<daw-editor>` an editor is inside, if any (#1226): its nearest
+ * ancestor of that tag, looking through shadow roots to their hosts, so an
+ * editor rendered by a component placed in another editor is found too.
+ * By tag name: an ancestor editor not defined yet counts.
+ */
+export function enclosingEditorOf(editor: Element): Element | null {
+  let node: Node | null = editor.parentNode;
+  while (node) {
+    if (node instanceof Element && node.localName === 'daw-editor') return node;
+    node = node instanceof ShadowRoot ? node.host : node.parentNode;
+  }
+  return null;
+}

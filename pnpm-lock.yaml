@@ -362,6 +362,9 @@ importers:
       '@waveform-playlist/media-element-playout':
         specifier: workspace:*
         version: link:../media-element-playout
+      '@waveform-playlist/worklets':
+        specifier: workspace:*
+        version: link:../worklets
       lit:
         specifier: ^3.3.3
         version: 3.3.3
@@ -387,9 +390,6 @@ importers:
       '@waveform-playlist/engine':
         specifier: workspace:*
         version: link:../engine
-      '@waveform-playlist/worklets':
-        specifier: workspace:*
-        version: link:../worklets
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -760,6 +760,10 @@ importers:
         version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
 
   packages/worklets:
+    dependencies:
+      '@waveform-playlist/core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       '@types/audioworklet':
         specifier: ^0.0.96
