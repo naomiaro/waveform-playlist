@@ -121,6 +121,13 @@ export class PointerHandler {
   onPointerDown = (e: PointerEvent) => {
     // A refused editor (inside another <daw-editor>) seeks and selects nothing.
     if (!this._host._inPage) return;
+    // One clip gesture at a time, as React's editor (dnd-kit runs one drag):
+    // a press of another pointer while a clip press or drag is under way is
+    // ignored, and does not end or restart the first.
+    if (this._cancelArmedClipDrag) {
+      e.preventDefault();
+      return;
+    }
     // Check if click landed on an interactive clip element
     const clipHandler = this._host._clipHandler;
     if (clipHandler) {
@@ -136,7 +143,12 @@ export class PointerHandler {
           } catch (err) {
             console.warn('[dawcore] setPointerCapture failed: ' + String(err));
           }
-          const onMove = (me: Event) => clipHandler.onPointerMove(me as PointerEvent);
+          // Only the pointer that pressed moves and ends this gesture.
+          const downPointerId = e.pointerId;
+          const onMove = (me: Event) => {
+            if ((me as PointerEvent).pointerId !== downPointerId) return;
+            clipHandler.onPointerMove(me as PointerEvent);
+          };
           // This clip drag's listeners: aborted on every way it ends.
           const gesture = new AbortController();
           const detach = (pointerId: number) => {
@@ -152,6 +164,7 @@ export class PointerHandler {
             this._timeline = null;
           };
           const onUp = (ue: Event) => {
+            if ((ue as PointerEvent).pointerId !== downPointerId) return;
             try {
               clipHandler.onPointerUp(ue as PointerEvent);
             } finally {
@@ -163,7 +176,6 @@ export class PointerHandler {
           // or it stays armed and its transaction stays open. Only the
           // initiating pointer's cancel counts (palm rejection cancels the
           // palm's pointer, not the drag).
-          const downPointerId = e.pointerId;
           const onCancel = (ce: Event) => {
             if ((ce as PointerEvent).pointerId !== downPointerId) return;
             try {

@@ -4,8 +4,9 @@
  * `--daw-clip-boundary-color` on the clip's edge at core's line width, and
  * while dragged the same line at core's drag width, with nothing drawn
  * beside it; core's `clipBoundary` system colour in forced colours; above
- * the clip header. The default line is 3:1 against everything a clip draws
- * under it with the default properties.
+ * the clip header. The default line is 3:1 against the clip's colours on its
+ * inner side with the default properties; its outer side (the row, the grid,
+ * the next clip) is not held to 3:1.
  */
 import { describe, it, expect } from 'vitest';
 import {

@@ -588,6 +588,61 @@ describe('PointerHandler', () => {
   });
 });
 
+describe('PointerHandler: a second press during a clip gesture (#818)', () => {
+  // As React's editor (dnd-kit runs one drag at a time): a press of another
+  // pointer while a clip press or drag is under way is ignored, and the
+  // other pointer's moves and release do not reach the first gesture.
+  function setup() {
+    const clipHandler = {
+      tryHandle: vi.fn().mockReturnValue(true),
+      onPointerMove: vi.fn(),
+      onPointerUp: vi.fn(),
+      onPointerCancel: vi.fn(),
+      isActive: true,
+    };
+    const host = createMockHost({ _clipHandler: clipHandler });
+    const handler = new PointerHandler(host);
+    const timeline = host.shadowRoot!.querySelector('.timeline')! as HTMLElement;
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    first.classList.add('clip-boundary');
+    second.classList.add('clip-boundary');
+    timeline.append(first, second);
+    timeline.addEventListener('pointerdown', handler.onPointerDown as EventListener);
+    return { clipHandler, host, handler, timeline, first, second };
+  }
+
+  for (const phase of ['a press', 'a drag'] as const) {
+    it(`during ${phase}: no second gesture, and the first ends on its own pointer's release`, () => {
+      const { clipHandler, host, timeline, first, second } = setup();
+      first.dispatchEvent(pointerEvent('pointerdown', { clientX: 150, pointerId: 1 }));
+      if (phase === 'a drag') {
+        timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 170, pointerId: 1 }));
+      }
+      const movesBefore = clipHandler.onPointerMove.mock.calls.length;
+
+      second.dispatchEvent(pointerEvent('pointerdown', { clientX: 300, pointerId: 7 }));
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 330, pointerId: 7 }));
+      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 330, pointerId: 7 }));
+
+      expect(clipHandler.tryHandle).toHaveBeenCalledTimes(1);
+      expect(clipHandler.onPointerMove).toHaveBeenCalledTimes(movesBefore);
+      expect(clipHandler.onPointerUp).not.toHaveBeenCalled();
+      expect(host.events.find((e) => e.type === 'daw-seek')).toBeUndefined();
+
+      // The first gesture still runs, and ends on its own release.
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 180, pointerId: 1 }));
+      expect(clipHandler.onPointerMove).toHaveBeenCalledTimes(movesBefore + 1);
+      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 180, pointerId: 1 }));
+      expect(clipHandler.onPointerUp).toHaveBeenCalledTimes(1);
+
+      // Nothing is left armed: a new press starts a new gesture.
+      second.dispatchEvent(pointerEvent('pointerdown', { clientX: 300, pointerId: 7 }));
+      expect(clipHandler.tryHandle).toHaveBeenCalledTimes(2);
+    });
+  }
+});
+
 describe('PointerHandler.cancelClipDrag (#848)', () => {
   it('cancelClipDrag reverts an armed clip drag and detaches its listeners', () => {
     const mockClipHandler = {

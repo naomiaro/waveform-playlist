@@ -9,6 +9,8 @@ So that the line is 3:1 against everything a clip draws on its inner side (the b
 - `--daw-wave-color` `#c49a6c` → `#ffc47a`: the bars 6.20:1 → 10.16:1 against the track background, 5.80:1 → 9.52:1 on a selected row. `--daw-ruler-color` keeps `#c49a6c`.
 - `--daw-piano-roll-note-color` `#2a7070` → `#ffc47a` and `--daw-piano-roll-selected-note-color` `#3d9e9e` → `#ffe6c4`: 2.96:1 → 10.91:1 and 5.35:1 → 14.11:1 against the piano roll's background. A selected track's notes against an unselected track's: 1.80:1 → 1.29:1.
 
+One clip press or drag at a time, as in the React editor: a press of a second pointer (another finger, a pen) while a clip's header or trim handle is pressed or dragged is ignored. It started a second gesture that took over the first, whose handle kept its pressed look after both were released. Moves and the release of the other pointer no longer reach the gesture either; only its own pointer moves and ends it.
+
 A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.30:1 against the default controls background (was 1.42:1), and the thumb (`--daw-controls-text`) 3.55:1 against it, so the track's extent and the thumb's position are both 3:1 (WCAG 1.4.11).
 
 The peer range on `@waveform-playlist/core` is now `>=14.1.0-next.4 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`: the handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have.
