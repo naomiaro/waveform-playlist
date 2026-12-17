@@ -600,8 +600,8 @@ name             String    —        Clip label
 color            String    —        Clip color for visual distinction
 fade-in          Number    0        Fade in duration (seconds)
 fade-out         Number    0        Fade out duration (seconds)
-fade-in-type     String    —        Fade-in curve: 'linear' | 'logarithmic' | 'sCurve' | 'exponential'; needs fade-in > 0
-fade-out-type    String    —        Fade-out curve, as fade-in-type; needs fade-out > 0
+fade-in-type     String    —        Fade-in curve: 'linear' | 'logarithmic' | 'sCurve' | 'exponential'; without fade-in > 0 it waits for one
+fade-out-type    String    —        Fade-out curve, as fade-in-type
 midi-channel     Number    —        MIDI channel (0-indexed, 9 = percussion)
 midi-program     Number    —        MIDI program number (0-127)
 ```
@@ -1853,7 +1853,7 @@ interface ClipConfig {
   name?: string;
   fadeIn?: number;
   fadeOut?: number;
-  fadeInType?: FadeType | null;   // needs fadeIn > 0 (or a fade-in the clip has)
+  fadeInType?: FadeType | null;   // needs fadeIn > 0 (or a fade-in the clip has); null or 'linear' takes it off
   fadeOutType?: FadeType | null;  // needs fadeOut > 0 (or a fade-out the clip has)
 }
 ```
