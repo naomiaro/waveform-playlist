@@ -169,6 +169,9 @@ interface FadeConfig {
 // Also from @waveform-playlist/core: the list and its check
 const FADE_TYPES: readonly FadeType[]; // 'linear', 'logarithmic', 'sCurve', 'exponential' (frozen)
 function isFadeType(value: unknown): value is FadeType;
+// What is wrong with a clip fade, or null (undefined/null is no fade): an object with a finite
+// duration >= 0 and a type of FADE_TYPES or none. The arrangement, both editors and MediaElementTrack use it.
+function fadeProblem(fade: unknown, label: string): string | null;
 
 interface MediaElementTrackConfig {
   source: string; // Audio source URL or Blob URL
