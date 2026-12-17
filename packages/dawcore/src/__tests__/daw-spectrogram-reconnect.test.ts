@@ -10,12 +10,14 @@ beforeAll(async () => {
 });
 
 let rafCallbacks: Array<(time: number) => void>;
+let warn: ReturnType<typeof vi.spyOn>;
 function flushRaf() {
   rafCallbacks.splice(0).forEach((cb) => cb(performance.now()));
 }
 
 beforeEach(() => {
   rafCallbacks = [];
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.stubGlobal(
     'requestAnimationFrame',
     vi.fn((cb: (time: number) => void) => {
@@ -67,6 +69,13 @@ function mountInEditor() {
   return { editor, row, el, registered };
 }
 
+/** The same canvas objects (toEqual would pass two fresh canvases alike). */
+function expectSameCanvases(el: DawSpectrogramElement, canvases: HTMLCanvasElement[]) {
+  const now = [...el.shadowRoot!.querySelectorAll('canvas')];
+  expect(now).toHaveLength(canvases.length);
+  now.forEach((canvas, i) => expect(canvas).toBe(canvases[i]));
+}
+
 describe('<daw-spectrogram> put back in its editor (#1004)', () => {
   it('registers its canvases again after a remove and re-insert', async () => {
     const { editor, row, el, registered } = mountInEditor();
@@ -88,11 +97,97 @@ describe('<daw-spectrogram> put back in its editor (#1004)', () => {
   it('removed and put back before its canvases were registered, it registers them once', async () => {
     const { editor, row, el, registered } = mountInEditor();
     await el.updateComplete;
+    const canvases = [...el.shadowRoot!.querySelectorAll('canvas')];
     el.remove();
     row.appendChild(el);
     await el.updateComplete;
     flushRaf();
     expect([...registered].sort()).toEqual(['c1-ch0-chunk0', 'c1-ch0-chunk1']);
     expect(editor._spectrogramRegisterCanvas).toHaveBeenCalledTimes(2);
+    // Never transferred, so the same canvases are kept.
+    expectSameCanvases(el, canvases);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('its frame firing while it is removed, it registers once when put back, with no warning', async () => {
+    const { editor, row, el, registered } = mountInEditor();
+    await el.updateComplete;
+    el.remove();
+    flushRaf();
+    expect(editor._spectrogramRegisterCanvas).not.toHaveBeenCalled();
+
+    row.appendChild(el);
+    await el.updateComplete;
+    flushRaf();
+    expect([...registered].sort()).toEqual(['c1-ch0-chunk0', 'c1-ch0-chunk1']);
+    expect(editor._spectrogramRegisterCanvas).toHaveBeenCalledTimes(2);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('its layout changed while it is removed, it registers the new canvases when put back', async () => {
+    const { editor, row, el, registered } = mountInEditor();
+    await el.updateComplete;
+    flushRaf();
+    el.remove();
+    el.length = 2500;
+    await el.updateComplete;
+    flushRaf();
+    const canvases = [...el.shadowRoot!.querySelectorAll('canvas')];
+    expect(canvases).toHaveLength(3);
+
+    row.appendChild(el);
+    await el.updateComplete;
+    flushRaf();
+    expect([...registered].sort()).toEqual(['c1-ch0-chunk0', 'c1-ch0-chunk1', 'c1-ch0-chunk2']);
+    expect(editor._spectrogramRegisterCanvas).toHaveBeenCalledTimes(5);
+    // Made while removed and never transferred: kept, not made again.
+    expectSameCanvases(el, canvases);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('its layout changed while it is removed before its first frame, it registers when put back', async () => {
+    const { editor, row, el, registered } = mountInEditor();
+    await el.updateComplete;
+    el.remove();
+    el.length = 2500;
+    await el.updateComplete;
+    flushRaf();
+
+    row.appendChild(el);
+    await el.updateComplete;
+    flushRaf();
+    expect([...registered].sort()).toEqual(['c1-ch0-chunk0', 'c1-ch0-chunk1', 'c1-ch0-chunk2']);
+    expect(editor._spectrogramRegisterCanvas).toHaveBeenCalledTimes(3);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('put back once, then removed and put back again before its frame, it keeps its new canvases', async () => {
+    const { editor, row, el, registered } = mountInEditor();
+    await el.updateComplete;
+    flushRaf();
+    el.remove();
+    row.appendChild(el);
+    await el.updateComplete;
+    const canvases = [...el.shadowRoot!.querySelectorAll('canvas')];
+
+    el.remove();
+    row.appendChild(el);
+    await el.updateComplete;
+    flushRaf();
+    expect([...registered].sort()).toEqual(['c1-ch0-chunk0', 'c1-ch0-chunk1']);
+    expect(editor._spectrogramRegisterCanvas).toHaveBeenCalledTimes(4);
+    expectSameCanvases(el, canvases);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('two updates before its frame register its canvases once', async () => {
+    const { editor, el, registered } = mountInEditor();
+    await el.updateComplete;
+    el.trackId = 't1';
+    await el.updateComplete;
+    flushRaf();
+    expect([...registered].sort()).toEqual(['c1-ch0-chunk0', 'c1-ch0-chunk1']);
+    expect(editor._spectrogramRegisterCanvas).toHaveBeenCalledTimes(2);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
