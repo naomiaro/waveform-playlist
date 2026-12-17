@@ -431,7 +431,8 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     const { outer, other } = await workingMovedIn('');
     expect(rows(other)).toBe(1);
     outer.appendChild(other);
-    await settled(other);
+    // The move in asks for its own render: no frame is needed.
+    await (other as unknown as { updateComplete: Promise<unknown> }).updateComplete;
     expect(rows(other)).toBe(0);
     // Its arrangement stays, as for an editor out of the page.
     expect(names(other)).toEqual(['I']);
@@ -483,6 +484,67 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     await settled(other);
     await mute.updateComplete;
     expect(disabled()).toBe('true');
+  });
+
+  /** A press and release at x = 100 on the editor's timeline. */
+  const clickTimeline = (editor: Editor) => {
+    const timeline = editor.shadowRoot!.querySelector('.timeline')!;
+    const at = { clientX: 100, clientY: 10, pointerId: 1, bubbles: true, composed: true };
+    timeline.dispatchEvent(new PointerEvent('pointerdown', at));
+    timeline.dispatchEvent(new PointerEvent('pointerup', at));
+  };
+
+  it("a click on a refused editor's timeline moves no cursor and sends no event", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other } = await workingMovedIn('');
+    const sent = vi.fn();
+    for (const name of ['daw-seek', 'daw-timeupdate', 'daw-selection', 'daw-track-select']) {
+      other.addEventListener(name, sent);
+    }
+    const cursor = () => (other as unknown as { _currentTime: number })._currentTime;
+    outer.appendChild(other);
+    await settled(other);
+    clickTimeline(other);
+    await settled(other);
+    expect(cursor()).toBe(0);
+    expect(sent).not.toHaveBeenCalled();
+    // Moved out, the same click seeks (the test can fail).
+    document.body.appendChild(other);
+    await settled(other);
+    clickTimeline(other);
+    await settled(other);
+    expect(cursor()).toBeGreaterThan(0);
+    expect(sent).toHaveBeenCalled();
+  });
+
+  it('a file dropped on a refused editor with file-drop is not taken and sends no event', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other } = await workingMovedIn('', { 'file-drop': '' });
+    const errors = vi.fn();
+    other.addEventListener('daw-error', errors);
+    other.addEventListener('daw-files-load-error', errors);
+    outer.appendChild(other);
+    await settled(other);
+    const timeline = other.shadowRoot!.querySelector('.timeline')!;
+    const file = new File([new Uint8Array(4)], 'a.wav', { type: 'audio/wav' });
+    const drag = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
+      Object.defineProperty(event, 'dataTransfer', {
+        value: { files: [file], dropEffect: 'none' },
+      });
+      timeline.dispatchEvent(event);
+      return event;
+    };
+    expect(drag('dragover').defaultPrevented).toBe(false);
+    expect(drag('drop').defaultPrevented).toBe(false);
+    await flush();
+    await flush();
+    expect(errors).not.toHaveBeenCalled();
+    expect((other as unknown as { _dragOver: boolean })._dragOver).toBe(false);
+    // Moved out, the editor takes the drop.
+    document.body.appendChild(other);
+    await settled(other);
+    expect(drag('dragover').defaultPrevented).toBe(true);
   });
 
   it('a refused editor starts no track reorder drag', async () => {
@@ -539,6 +601,21 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     document.body.appendChild(other);
     await new Promise((r) => setTimeout(r, 50));
     expect(captures()).toBeGreaterThanOrEqual(2);
+  });
+
+  it("a refused editor's annotation controller is disconnected; moved out, it connects", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other } = await workingMovedIn('');
+    const observer = () =>
+      (other as unknown as { _annotations: { _removalObserver: MutationObserver | null } })
+        ._annotations._removalObserver;
+    expect(observer()).not.toBeNull();
+    outer.appendChild(other);
+    await settled(other);
+    expect(observer()).toBeNull();
+    document.body.appendChild(other);
+    await settled(other);
+    expect(observer()).not.toBeNull();
   });
 
   it('loadFiles() on a refused editor fails at once and sends no event', async () => {

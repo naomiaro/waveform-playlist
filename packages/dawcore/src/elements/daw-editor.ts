@@ -2576,8 +2576,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         '[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: ' +
           'it loads and plays nothing there; place it outside the other editor.'
       );
-      // Its rows go, and its controls draw unavailable, at the render and
-      // the control notice its disconnect in the same task asked for.
+      // Its rows go at the render asked for here: the disconnect of a move in
+      // asks for none. Its controls draw unavailable at the notice that
+      // disconnect sent them.
+      this.requestUpdate();
       return;
     }
     if (this._pageControllersOff) {
@@ -4983,7 +4985,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   // --- File Drop ---
   private _onDragOver = (e: DragEvent) => {
-    if (!this.fileDrop) return;
+    // A refused editor (inside another <daw-editor>) takes no file.
+    if (!this.fileDrop || !this._inPage) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
     this._dragOver = true;
@@ -4998,7 +5001,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   };
   private _onDrop = async (e: DragEvent) => {
-    if (!this.fileDrop) return;
+    // A refused editor (inside another <daw-editor>) takes no file.
+    if (!this.fileDrop || !this._inPage) return;
     e.preventDefault();
     this._dragOver = false;
     const files = e.dataTransfer?.files;
