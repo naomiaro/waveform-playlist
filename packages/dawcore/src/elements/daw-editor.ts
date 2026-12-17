@@ -1517,9 +1517,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
   _clipBuffers = new Map<string, AudioBuffer>();
   /**
-   * Each drawn clip's audio at the last draw (`null` for a clip without
-   * audio), by clip id: what `_adoptLoadedClips` compares with
-   * `clipAudioChanges` to hand new audio to the spectrogram.
+   * The audio of each clip of an audio track at the last draw (`null` for a
+   * clip without audio; MIDI tracks are left out), by clip id: what
+   * `_adoptLoadedClips` compares with `clipAudioChanges` to hand audio to the
+   * spectrogram and release it.
    */
   private _clipAudio: ReadonlyMap<string, AudioBuffer | null> = new Map();
   _clipOffsets = new Map<string, { offsetSamples: number; durationSamples: number }>();
@@ -4770,9 +4771,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return engine;
   }
   /**
-   * Clips whose audio has just arrived: a `.dat` preview's data goes to the
-   * peak pipeline (no worker run), a spectrogram track gets the audio. The
-   * peak sync then makes their peaks.
+   * The audio of the audio tracks' clips against the last draw, by
+   * `clipAudioChanges`. A clip whose audio has just arrived gives a `.dat`
+   * preview's data to the peak pipeline (no worker run). A clip that enters
+   * with audio, or whose buffer was replaced under its id, gives its audio to
+   * a spectrogram track; a clip whose buffer was taken away, or that left the
+   * arrangement, has its audio released. The peak sync then makes the peaks.
    */
   private _adoptLoadedClips(tracks: readonly ClipTrack[]): void {
     const audio = new Map<string, AudioBuffer | null>();
@@ -4793,19 +4797,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // a split's new half, an undo that brings a clip back), or a buffer
     // replaced under the same clip id (#1003: a page's setTracks, or an
     // updateTrack that replaces it, and its undo and redo).
-    const { added, replaced, dropped } = clipAudioChanges(this._clipAudio, audio);
+    const { added, replaced, dropped, removed } = clipAudioChanges(this._clipAudio, audio);
     this._clipAudio = audio;
+    // A clip whose buffer was taken away, or that left the arrangement: its
+    // audio is released (the controller releases only what it registered, once).
+    for (const clipId of [...dropped, ...removed]) {
+      this._spectrogramController?.unregisterClipAudio(clipId);
+    }
     const changed = new Set([...added, ...replaced]);
-    const gone = new Set(dropped);
-    if (changed.size === 0 && gone.size === 0) return;
+    if (changed.size === 0) return;
     for (const track of tracks) {
       for (const clip of track.clips) {
         if (changed.has(clip.id)) this._maybeRegisterSpectrogramClipAudio(track.id, clip);
-        // A clip whose buffer an updateTrack took away: its audio is released
-        // (registered only on a spectrogram track).
-        if (gone.has(clip.id) && this._renderModeOf(track.id) === 'spectrogram') {
-          this._spectrogramController?.unregisterClipAudio(clip.id);
-        }
       }
     }
   }

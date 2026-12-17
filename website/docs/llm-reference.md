@@ -4504,9 +4504,10 @@ type ClipErrorAction = 'end-pass' | 'next-clip' | 'report';
 // pass (the clip's audio was replaced or removed while it ran), skip that clip only; 'report': any other error
 function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErrorAction;
 interface ClipAudioChanges {
-  readonly added: readonly string[]; // clip ids not seen before, with audio
+  readonly added: readonly string[]; // clip ids with audio that were not in the last look (an undo brings one back)
   readonly replaced: readonly string[]; // clip ids seen before whose audio is now different (or arrived)
   readonly dropped: readonly string[]; // clip ids seen before with audio that now have none
+  readonly removed: readonly string[]; // clip ids seen before with audio that are gone
 }
 // Each map: every clip id, with its audio (compared by identity), or null for a clip without audio
 function clipAudioChanges<A>(

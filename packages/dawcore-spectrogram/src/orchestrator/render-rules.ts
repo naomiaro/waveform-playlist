@@ -26,7 +26,10 @@ export function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErr
 
 /** The clips whose audio is new since the last look, by clip id (`clipAudioChanges`). */
 export interface ClipAudioChanges {
-  /** Clips not seen before that have audio: their audio is registered for the first time. */
+  /**
+   * Clips with audio that were not in the last look: their audio is
+   * registered. A clip an undo brings back is added again.
+   */
   readonly added: readonly string[];
   /**
    * Clips seen before whose audio is now different: a buffer replaced under
@@ -36,10 +39,14 @@ export interface ClipAudioChanges {
   readonly replaced: readonly string[];
   /**
    * Clips seen before with audio that now have none (an `updateTrack` that
-   * takes a clip's buffer away): their audio is released. A clip that is gone
-   * is not listed; the editor releases it with the clip.
+   * takes a clip's buffer away): their audio is released.
    */
   readonly dropped: readonly string[];
+  /**
+   * Clips seen before with audio that are gone (an `updateTrack` or a
+   * `setTracks` without them, a removed track): their audio is released.
+   */
+  readonly removed: readonly string[];
 }
 
 /**
@@ -49,8 +56,8 @@ export interface ClipAudioChanges {
  * compared by identity: an `AudioBuffer`, or a key that names one.
  *
  * One rule for both editors: `<daw-editor>` registers `added` and `replaced`
- * and unregisters `dropped` with its `SpectrogramOrchestrator` (whose `registerClip` draws a clip with
- * canvases again); the React `SpectrogramProvider` registers audio by buffer
+ * and unregisters `dropped` and `removed` with its `SpectrogramOrchestrator`
+ * (whose `registerClip` draws a clip with canvases again); the React `SpectrogramProvider` registers audio by buffer
  * and starts a pass for the tracks of `replaced` clips that have canvases.
  */
 export function clipAudioChanges<A>(
@@ -67,5 +74,9 @@ export function clipAudioChanges<A>(
     } else if (!previous.has(clipId)) added.push(clipId);
     else if (before !== audio) replaced.push(clipId);
   }
-  return { added, replaced, dropped };
+  const removed: string[] = [];
+  for (const [clipId, audio] of previous) {
+    if (audio !== null && !current.has(clipId)) removed.push(clipId);
+  }
+  return { added, replaced, dropped, removed };
 }

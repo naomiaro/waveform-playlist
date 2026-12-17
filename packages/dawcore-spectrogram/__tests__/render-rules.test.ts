@@ -28,6 +28,7 @@ describe('clipAudioChanges', () => {
       added: ['c1'],
       replaced: [],
       dropped: [],
+      removed: [],
     });
   });
 
@@ -36,6 +37,7 @@ describe('clipAudioChanges', () => {
       added: [],
       replaced: ['c1'],
       dropped: [],
+      removed: [],
     });
   });
 
@@ -44,6 +46,20 @@ describe('clipAudioChanges', () => {
       added: [],
       replaced: ['c1'],
       dropped: [],
+      removed: [],
+    });
+  });
+
+  it('a clip seen with audio that is gone is removed; one seen without audio is not', () => {
+    const previous = new Map<string, typeof a | null>([
+      ['gone', a],
+      ['bare-gone', null],
+    ]);
+    expect(clipAudioChanges(previous, new Map())).toEqual({
+      added: [],
+      replaced: [],
+      dropped: [],
+      removed: ['gone'],
     });
   });
 
@@ -52,10 +68,11 @@ describe('clipAudioChanges', () => {
       added: [],
       replaced: [],
       dropped: ['c1'],
+      removed: [],
     });
   });
 
-  it('the same audio, a clip without audio, and a removed clip are no change', () => {
+  it('the same audio and a clip without audio are no change; a gone clip is removed', () => {
     const previous = new Map<string, typeof a | null>([
       ['same', a],
       ['bare', null],
@@ -66,6 +83,11 @@ describe('clipAudioChanges', () => {
       ['bare', null],
       ['new-bare', null],
     ]);
-    expect(clipAudioChanges(previous, current)).toEqual({ added: [], replaced: [], dropped: [] });
+    expect(clipAudioChanges(previous, current)).toEqual({
+      added: [],
+      replaced: [],
+      dropped: [],
+      removed: ['gone'],
+    });
   });
 });

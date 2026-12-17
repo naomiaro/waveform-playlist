@@ -81,9 +81,12 @@ function runningOf(host: ClipPeakSyncHost): Map<string, PeaksJob> {
 }
 
 /**
- * Regenerate peaks for clips that are new or whose offset/duration changed.
- * Handles split (the left half keeps its id with a shorter duration, the
- * right half is a new id; #848) and trim (same ID, changed bounds). A clip
+ * Regenerate peaks for clips that are new, whose offset/duration changed, or
+ * whose buffer was replaced under the same id (#1003). Handles split (the
+ * left half keeps its id with a shorter duration, the right half is a new id;
+ * #848) and trim (same ID, changed bounds). A clip without audio (one whose
+ * buffer an `updateTrack` took away) has its buffer, part and peaks dropped:
+ * it draws no waveform. A clip
  * whose peaks are being made for the same part of the same buffer is not
  * sent again: two syncs before the first result (a swap or a connect, then
  * the engine's attach) make its peaks once.
