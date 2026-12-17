@@ -9,7 +9,7 @@
 //
 // The provider with a fake worker pool whose FFTs resolve when the test says so,
 // and the browser hooks and the ratio, faked.
-import React from 'react';
+import React, { useEffect } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';
 import type { SpectrogramCanvasRegistration } from '@waveform-playlist/core';
@@ -23,6 +23,17 @@ const fake = vi.hoisted(() => ({
   },
   /** FFT requests waiting for the test to resolve them, oldest first. */
   pending: [] as Array<() => void>,
+  /** The same requests with the audio key each names, and a way to abort it. */
+  requests: [] as Array<{
+    audioKey: string;
+    resolve: () => void;
+    abort: () => void;
+    fail: (err: Error) => void;
+  }>,
+  /** Audio keys of every FFT request, in the order they were asked. */
+  asked: [] as string[],
+  /** The generation of every FFT request: one per pass that asked. */
+  askedGenerations: [] as number[],
   renders: [] as Array<{ canvasIds: string[]; devicePixelRatio: number }>,
   /** When set, a draw waits until the test settles or fails it. */
   holdRenders: false,
@@ -40,21 +51,50 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
     createSpectrogramWorkerPool: () => {
       const audio = new Set<string>();
       let n = 0;
+      // As the real pool: a computation whose audio is replaced or removed
+      // while it runs answers `aborted`, at an unchanged generation (#928).
+      const supersede = (key: string) => {
+        for (const request of fake.requests.filter((r) => r.audioKey === key)) request.abort();
+      };
       return {
         registerAudioData(key: string) {
+          supersede(key);
           audio.add(key);
         },
         unregisterAudioData(key: string) {
+          supersede(key);
           audio.delete(key);
         },
         registeredAudioClipIds: () => [...audio],
         abortGeneration() {},
         registerCanvas() {},
         unregisterCanvas() {},
-        computeFFT() {
-          return new Promise((resolve) =>
-            fake.pending.push(() => resolve({ cacheKey: `key-${++n}` }))
-          );
+        computeFFT(params: { clipId: string }, generation: number) {
+          fake.asked.push(params.clipId);
+          fake.askedGenerations.push(generation);
+          return new Promise((resolve, reject) => {
+            const request = {
+              audioKey: params.clipId,
+              resolve: () => {
+                settled();
+                resolve({ cacheKey: `key-${++n}` });
+              },
+              abort: () => {
+                settled();
+                reject(new actual.SpectrogramAbortError());
+              },
+              fail: (err: Error) => {
+                settled();
+                reject(err);
+              },
+            };
+            const settled = () => {
+              fake.pending = fake.pending.filter((p) => p !== request.resolve);
+              fake.requests = fake.requests.filter((r) => r !== request);
+            };
+            fake.pending.push(request.resolve);
+            fake.requests.push(request);
+          });
         },
         async renderChunks(params: { canvasIds: string[]; devicePixelRatio: number }) {
           if (fake.holdRenders) {
@@ -205,6 +245,9 @@ afterEach(() => {
   fake.holdRenders = false;
   fake.heldRenders = [];
   fake.pending = [];
+  fake.requests = [];
+  fake.asked = [];
+  fake.askedGenerations = [];
   fake.renders = [];
   fake.ratio = 1;
 });
@@ -282,6 +325,35 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
 
     expect(lastRatios(['c1-ch0-chunk0'])).toEqual([['c1-ch0-chunk0', 1.5]]);
     vi.restoreAllMocks();
+  });
+
+  it("an error from a replaced pass is not logged; the newer pass's is", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = await mountTwoTracks();
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0));
+      fake.integration!.registerSpectrogramCanvas(registration('c2', 0));
+    });
+    await settle();
+
+    fake.ratio = 2;
+    view.rerender(ui()); // pass A waits on c1's FFT
+    await act(async () => {});
+    const replaced = fake.requests[0];
+    fake.timeline = { tracks: tracks({ t1: 2048, t2: 1024 }), isReady: true };
+    view.rerender(ui()); // pass B replaces A; B asks for c1's FFT too
+    await act(async () => {});
+    await act(async () => replaced.fail(new Error('boom'))); // A's error: not logged
+    const newer = fake.requests.find((r) => r.audioKey === replaced.audioKey);
+    expect(newer, "pass B's request for c1").toBeDefined();
+    await act(async () => newer!.fail(new Error('boom'))); // B's error: logged
+    await settle();
+
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      '[waveform-playlist] Spectrogram worker error for clip c1: boom',
+    ]);
+    expect(lastRatios(['c2-ch0-chunk0'])).toEqual([['c2-ch0-chunk0', 2]]);
+    warn.mockRestore();
   });
 
   it('a finished pass leaves nothing to draw again', async () => {
@@ -377,5 +449,222 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
       cleanup();
     }
     expect(failures).toEqual([]);
+  });
+});
+
+// A computation whose clip's audio is replaced or removed while it runs answers
+// `aborted` at an unchanged generation (#928). That stops only that clip: the
+// rest of the pass draws, as `SpectrogramOrchestrator` does (#1003). And a clip
+// whose audio is replaced under the same id is drawn again, as the
+// orchestrator's `registerClip` does for a clip with canvases.
+describe('SpectrogramProvider: audio replaced or removed under a clip', () => {
+  async function drawBoth() {
+    const view = await mountTwoTracks();
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0));
+      fake.integration!.registerSpectrogramCanvas(registration('c2', 0));
+    });
+    await settle();
+    return view;
+  }
+
+  function withC1(audio: 'no audio' | AudioBuffer) {
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    const audioBuffer = audio === 'no audio' ? undefined : audio;
+    return [{ ...t1, clips: [{ ...t1.clips[0], audioBuffer }] }, t2];
+  }
+
+  function newBuffer(): AudioBuffer {
+    return {
+      numberOfChannels: 1,
+      sampleRate: SAMPLE_RATE,
+      getChannelData: () => new Float32Array(SAMPLE_RATE * 4),
+    } as unknown as AudioBuffer;
+  }
+
+  it('an abort while the pass is current goes on to the next clip', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = await drawBoth();
+    fake.renders = [];
+
+    fake.ratio = 2;
+    view.rerender(ui()); // the ratio pass waits on c1's FFT
+    await act(async () => {});
+    expect(fake.requests).toHaveLength(1);
+    await act(async () => fake.requests[0].abort()); // c1's audio changed: same generation
+    await settle();
+
+    expect(lastRatios(['c2-ch0-chunk0'])).toEqual([['c2-ch0-chunk0', 2]]);
+    expect(warn).not.toHaveBeenCalled(); // an abort is not an error
+    warn.mockRestore();
+  });
+
+  it('a clip that loses its audio while its FFT runs: the other track is still drawn', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = await drawBoth();
+    fake.renders = [];
+
+    fake.ratio = 2;
+    view.rerender(ui()); // the ratio pass waits on c1's FFT
+    await act(async () => {});
+    // c1 keeps its id and its canvases, and has no audio any more: its audio
+    // is released and its FFT answers aborted, and no new pass starts.
+    fake.timeline = { tracks: withC1('no audio'), isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    expect(lastRatios(['c2-ch0-chunk0'])).toEqual([['c2-ch0-chunk0', 2]]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a clip whose audio is replaced is drawn again from the new audio', async () => {
+    const view = await drawBoth();
+    fake.renders = [];
+    const askedBefore = new Set(fake.asked);
+
+    fake.timeline = { tracks: withC1(newBuffer()), isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    const newKeys = fake.asked.filter((key) => !askedBefore.has(key));
+    expect(newKeys.length).toBeGreaterThan(0);
+    expect(lastRatios(['c1-ch0-chunk0'])).toEqual([['c1-ch0-chunk0', 1]]);
+  });
+
+  it('a clip whose audio is replaced while its FFT runs is drawn from the new audio', async () => {
+    const view = await drawBoth();
+    fake.renders = [];
+
+    fake.ratio = 2;
+    view.rerender(ui()); // the ratio pass waits on c1's FFT
+    await act(async () => {});
+    const askedBefore = new Set(fake.asked);
+    fake.timeline = { tracks: withC1(newBuffer()), isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    expect(fake.asked.some((key) => !askedBefore.has(key))).toBe(true);
+    expect(lastRatios(['c1-ch0-chunk0', 'c2-ch0-chunk0'])).toEqual([
+      ['c1-ch0-chunk0', 2],
+      ['c2-ch0-chunk0', 2],
+    ]);
+  });
+
+  it('a clip drawn before its audio arrived is drawn when the audio arrives', async () => {
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    // c1 has no audio yet (a clip drawn from its peaks while its audio loads).
+    fake.timeline = {
+      tracks: [{ ...t1, clips: [{ ...t1.clips[0], audioBuffer: undefined }] }, t2],
+      isReady: true,
+    };
+    const view = render(ui());
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0));
+    });
+    await settle();
+    expect(lastRatios(['c1-ch0-chunk0'])).toEqual([['c1-ch0-chunk0', undefined]]);
+
+    fake.timeline = { tracks: withC1(newBuffer()), isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    expect(lastRatios(['c1-ch0-chunk0'])).toEqual([['c1-ch0-chunk0', 1]]);
+  });
+
+  /** Registers canvases from a child's effect: in the commit that gives the new tracks. */
+  const Registers: React.FC<{ regs: SpectrogramCanvasRegistration[]; drop?: string[] }> = ({
+    regs,
+    drop = [],
+  }) => {
+    useEffect(() => {
+      for (const id of drop) fake.integration!.unregisterSpectrogramCanvas(id);
+      for (const reg of regs) fake.integration!.registerSpectrogramCanvas(reg);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as a mounting view
+    return null;
+  };
+
+  const passes = () => new Set(fake.askedGenerations).size;
+
+  it('a clip added with its canvases draws in one pass', async () => {
+    const view = await drawBoth();
+    fake.askedGenerations = [];
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    const c3 = { ...t1.clips[0], id: 'c3', start: 5, audioBuffer: newBuffer() };
+    fake.timeline = { tracks: [{ ...t1, clips: [...t1.clips, c3] }, t2], isReady: true };
+    view.rerender(
+      <SpectrogramProvider>
+        <Registers regs={[registration('c3', 0)]} />
+      </SpectrogramProvider>
+    );
+    await act(async () => {});
+    await settle();
+
+    expect(lastRatios(['c3-ch0-chunk0'])).toEqual([['c3-ch0-chunk0', 1]]);
+    expect(passes()).toBe(1);
+  });
+
+  it('a split draws in one pass', async () => {
+    const view = await drawBoth();
+    fake.askedGenerations = [];
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    const left = { ...t1.clips[0], duration: 1.5 };
+    const right = { ...t1.clips[0], id: 'c1b', start: 1.5, offset: 1.5, duration: 1.5 };
+    fake.timeline = { tracks: [{ ...t1, clips: [left, right] }, t2], isReady: true };
+    view.rerender(
+      <SpectrogramProvider>
+        <Registers
+          drop={['c1-ch0-chunk0']}
+          regs={[{ ...registration('c1', 0), durationSamples: 72000 }, registration('c1b', 0)]}
+        />
+      </SpectrogramProvider>
+    );
+    await act(async () => {});
+    await settle();
+
+    expect(lastRatios(['c1-ch0-chunk0', 'c1b-ch0-chunk0'])).toEqual([
+      ['c1-ch0-chunk0', 1],
+      ['c1b-ch0-chunk0', 1],
+    ]);
+    expect(passes()).toBe(1);
+  });
+
+  it('new audio for a clip with no canvases starts no pass', async () => {
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    const c3 = { ...t1.clips[0], id: 'c3', start: 5, audioBuffer: newBuffer() };
+    // c1 is not drawn (no canvases, as off screen); c3 on the same track is.
+    fake.timeline = { tracks: [{ ...t1, clips: [t1.clips[0], c3] }, t2], isReady: true };
+    const view = render(ui());
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c3', 0));
+    });
+    await settle();
+    const asked = fake.asked.length;
+
+    const c1 = { ...t1.clips[0], audioBuffer: newBuffer() };
+    fake.timeline = { tracks: [{ ...t1, clips: [c1, c3] }, t2], isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    expect(fake.asked).toHaveLength(asked);
+  });
+
+  it('new track objects on the same audio start no pass', async () => {
+    const view = await drawBoth();
+    fake.renders = [];
+    const asked = fake.asked.length;
+
+    fake.timeline = { tracks: tracks({ t1: 2048, t2: 2048 }), isReady: true };
+    view.rerender(ui());
+    await act(async () => {});
+    await settle();
+
+    expect(fake.asked).toHaveLength(asked);
+    expect(fake.renders).toEqual([]);
   });
 });

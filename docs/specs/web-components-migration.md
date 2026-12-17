@@ -544,7 +544,7 @@ soloed           Boolean   false    Track is soloed
 record-armed     Boolean   false    Track is armed for recording — not implemented (#469)
 input-device     String    —        MediaDeviceInfo.deviceId for mic input — not implemented (#469)
 kind             String    audio    'audio' | 'midi'. What the track holds; every clip must be of this kind (#756)
-render-mode      String    waveform 'waveform' | 'spectrogram' | 'split'. Audio tracks only; a MIDI track is a piano roll. 'split' not implemented (#491): it warns and draws the waveform
+render-mode      String    waveform 'waveform' | 'spectrogram' | 'both'. Audio tracks only; a MIDI track is a piano roll. 'both' reads back as set and draws the spectrogram, with a warning, until #491; 'split' is not a render mode: it warns and draws the waveform
 ```
 
 **Properties (JS only):**
@@ -1287,7 +1287,7 @@ Spectrogram is a **render mode on `<daw-track>`**, not a standalone element: an 
 <daw-track name="Piano" kind="midi"></daw-track>
 ```
 
-`waveform` and `spectrogram` are shipped, and so is the piano roll of MIDI tracks. `split` is tracked in #491 — today it warns and draws the waveform (`both` warns and draws the spectrogram).
+`waveform` and `spectrogram` are shipped, and so is the piano roll of MIDI tracks. `split` is tracked in #491 — today it warns and draws the waveform (`both` reads back as set and draws the spectrogram, with one warning when an audio track enters with it or is set to it).
 
 Switchable at runtime:
 

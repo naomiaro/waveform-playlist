@@ -1,0 +1,5 @@
+---
+'@waveform-playlist/spectrogram': patch
+---
+
+`SpectrogramProvider` goes on to the next clip when a clip's FFT is aborted because its audio was replaced or removed while it ran (#1003). The rest of the pass is drawn, as `<daw-editor>`'s spectrogram does. Before, every clip after the aborted one stayed undrawn until another pass started: for example, a clip that kept its id and its canvases but lost its `audioBuffer` during the redraw at a new device pixel ratio left the other tracks at the old ratio. A clip with canvases whose `audioBuffer` is replaced under the same clip id (a `setTracks` with a new buffer, or an `updateTrack` that replaces it, and its undo and redo), or whose audio arrives after its canvases were drawn, is drawn again from the new audio; before, its spectrogram showed the old audio (or nothing) until a later pass drew its track (a change of its look, a canvas registered, a new pixel ratio). An error from a pass that a newer pass has replaced is no longer logged (the newer pass draws), as in `<daw-editor>`. The two rules are `@dawcore/spectrogram`'s `clipErrorAction` and `clipAudioChanges`, which both editors call.

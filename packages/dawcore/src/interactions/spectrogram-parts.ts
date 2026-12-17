@@ -1,0 +1,40 @@
+import { clipSourceSamples } from '@waveform-playlist/core';
+import type { AudioClip } from '@waveform-playlist/core';
+
+/**
+ * What a clip gives the spectrogram: its audio, the track that draws it, and
+ * the part of the buffer it plays, in the buffer's own samples. The
+ * orchestrator's registration holds the same four, so a change of any of them
+ * (new audio, a move to another track, a trim, a split's left half) needs a
+ * registration again.
+ */
+export interface SpectrogramPart {
+  readonly buffer: AudioBuffer;
+  readonly trackId: string;
+  readonly offsetSamples: number;
+  readonly durationSamples: number;
+}
+
+/**
+ * The part of `clip` on `trackId`: `previous` itself when nothing in it
+ * changed, else a new record. `clipAudioChanges` compares by identity, so it
+ * sees a change only when one of the four fields changed.
+ */
+export function spectrogramPart(
+  previous: SpectrogramPart | null | undefined,
+  buffer: AudioBuffer,
+  trackId: string,
+  clip: Pick<AudioClip, 'start' | 'duration' | 'offset'>
+): SpectrogramPart {
+  const { offsetSamples, durationSamples } = clipSourceSamples(clip, buffer.sampleRate);
+  if (
+    previous &&
+    previous.buffer === buffer &&
+    previous.trackId === trackId &&
+    previous.offsetSamples === offsetSamples &&
+    previous.durationSamples === durationSamples
+  ) {
+    return previous;
+  }
+  return { buffer, trackId, offsetSamples, durationSamples };
+}

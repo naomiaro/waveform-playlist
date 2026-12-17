@@ -14,7 +14,8 @@ import {
   getColorMap,
   getFrequencyScale,
   createSpectrogramWorkerPool,
-  SpectrogramAbortError,
+  clipErrorAction,
+  clipAudioChanges,
   type SpectrogramWorkerApi,
 } from '@dawcore/spectrogram';
 import {
@@ -35,7 +36,12 @@ import { CanvasRegistry, type ViewCanvases } from './canvasRegistry';
 
 // Replaced by bundlers; read inside `try` where there is none (no bundler).
 declare const process: { env: { NODE_ENV?: string } };
-import { createAudioKeyOf, spectrogramAudio, channelData } from './audioRegistration';
+import {
+  createAudioKeyOf,
+  spectrogramAudio,
+  clipAudioKeys,
+  channelData,
+} from './audioRegistration';
 import { useStableByContent } from './useStableByContent';
 import { docsUrl } from './docsUrl';
 import { spectrogramMenuItems } from './components';
@@ -100,13 +106,15 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const spectrogramGenerationRef = useRef(0);
   const prevCanvasVersionRef = useRef(0);
   const prevDevicePixelRatioRef = useRef(devicePixelRatio);
+  // The audio key of each clip at the last run: a clip whose buffer is
+  // replaced under the same id is drawn again.
+  const prevClipAudioRef = useRef<ReadonlyMap<string, string | null>>(new Map());
   // The clips the latest pass set out to draw and has not finished, with the
   // views each is unfinished in. A newer pass replaces it (a new look, a
   // canvas registered, a new ratio) and draws these too, or what the replaced
   // pass was asked to draw is lost. Per view: a clip drawn in one view and
   // not yet in another is unfinished (#803).
   const unfinishedRef = useRef<ReadonlyMap<string, ReadonlySet<number>>>(new Map());
-  const backgroundRenderAbortRef = useRef<{ aborted: boolean } | null>(null);
   // One key per AudioBuffer: clips that share a buffer share its registration.
   const [audioKeyOf] = useState(createAudioKeyOf);
 
@@ -186,18 +194,27 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     // transferred bitmaps from the ratio it is sent, so every one is drawn again.
     const ratioChanged = devicePixelRatio !== prevDevicePixelRatioRef.current;
     prevDevicePixelRatioRef.current = devicePixelRatio;
+    // Clips with canvases whose audio is new (a buffer replaced under the same
+    // clip id, or audio that arrived after the canvases): drawn again, as the
+    // orchestrator's registerClip does (#1003). A clip not seen before is
+    // drawn by its canvases' registration, not here.
+    const clipAudio = clipAudioKeys(tracks, audioKeyOf);
+    const audioChanged = new Set(
+      clipAudioChanges(prevClipAudioRef.current, clipAudio).replaced.filter((clipId) =>
+        spectrogramCanvasRegistryRef.current.hasClip(clipId)
+      )
+    );
+    prevClipAudioRef.current = clipAudio;
 
     // Nothing new to draw: the pass in flight, if any, goes on. A render that
     // changes nothing here (a mixer move gives new tracks) must not restart it.
-    if (!configChanged && !canvasVersionChanged && !ratioChanged) return;
+    if (!configChanged && !canvasVersionChanged && !ratioChanged && audioChanged.size === 0) {
+      return;
+    }
     const unfinished = unfinishedRef.current;
 
     if (configChanged) {
       prevSpectrogramConfigRef.current = currentKeys;
-    }
-
-    if (backgroundRenderAbortRef.current) {
-      backgroundRenderAbortRef.current.aborted = true;
     }
 
     const generation = ++spectrogramGenerationRef.current;
@@ -237,7 +254,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         (canvasVersionChanged || ratioChanged) &&
         track.clips.some((clip) => spectrogramCanvasRegistryRef.current.hasClip(clip.id));
       const leftUnfinished = track.clips.some((clip) => unfinished.has(clip.id));
-      if (!trackConfigChanged && !hasRegisteredCanvases && !leftUnfinished) return;
+      const newAudio = track.clips.some((clip) => audioChanged.has(clip.id));
+      if (!trackConfigChanged && !hasRegisteredCanvases && !leftUnfinished && !newAudio) return;
 
       const cfg = track.spectrogramConfig ?? spectrogramConfig ?? {};
       const cm = track.spectrogramColorMap ?? spectrogramColorMap ?? 'viridis';
@@ -408,15 +426,12 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     };
 
     const computeAsync = async () => {
-      const abortToken = { aborted: false };
-      backgroundRenderAbortRef.current = abortToken;
-
       // Render off-screen chunks in idle-callback batches, computing FFT
       // per contiguous group to avoid allocating one giant Float32Array for the
       // full clip (which OOMs on 1hr+ files — e.g., 310K frames × 2048 bins = 2.5GB).
       // Groups remaining indices into contiguous runs (e.g., [0,1,4,5] → [0,1]+[4,5])
       // so each FFT only covers the sample range actually needed.
-      // Returns true if aborted (caller should return early).
+      // Returns true when a newer pass replaced this one (caller returns).
       const renderBackgroundBatches = async (
         channelRanges: Array<{
           ch: number;
@@ -462,7 +477,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         }
 
         for (const { group, channelRangeEntries } of allGroups) {
-          if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return true;
+          if (spectrogramGenerationRef.current !== generation) return true;
 
           await new Promise<void>((resolve) => {
             if (typeof requestIdleCallback === 'function') {
@@ -472,7 +487,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             }
           });
 
-          if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return true;
+          if (spectrogramGenerationRef.current !== generation) return true;
 
           // Compute FFT once for this contiguous group (covers all channels)
           const { channelInfo: firstChannelInfo } = channelRangeEntries[0];
@@ -486,7 +501,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
           // Render all channels from the cached FFT data
           for (const { ch, channelInfo: ci } of channelRangeEntries) {
-            if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return true;
+            if (spectrogramGenerationRef.current !== generation) return true;
             await renderChunkSubset(workerApi!, cacheKey, ci, group, item, ch, generation);
           }
         }
@@ -494,7 +509,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       };
 
       for (const item of clipsToRender) {
-        if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+        if (spectrogramGenerationRef.current !== generation) return;
 
         try {
           const clipCanvasInfo = item.view.channels;
@@ -531,7 +546,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
                 generation
               );
 
-              if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+              if (spectrogramGenerationRef.current !== generation) return;
 
               for (const { ch, channelInfo, viewportIndices } of channelRanges) {
                 await renderChunkSubset(
@@ -546,7 +561,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
               }
             }
 
-            if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+            if (spectrogramGenerationRef.current !== generation) return;
 
             // Phase 1b: Compute FFT for buffer-zone chunks, render all channels.
             // Buffer indices may be non-contiguous (e.g., chunks [10,14,15] from
@@ -558,7 +573,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
               );
 
               for (const group of bufferGroups) {
-                if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+                if (spectrogramGenerationRef.current !== generation) return;
 
                 const cacheKey = await computeFFTForChunks(
                   workerApi!,
@@ -568,7 +583,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
                   generation
                 );
 
-                if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+                if (spectrogramGenerationRef.current !== generation) return;
 
                 for (const { ch, channelInfo } of channelRanges) {
                   await renderChunkSubset(
@@ -584,20 +599,27 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
               }
             }
 
-            if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
+            if (spectrogramGenerationRef.current !== generation) return;
 
             // Phase 2: Render off-screen chunks in background batches
             // (each batch computes its own bounded FFT range).
             if (await renderBackgroundBatches(channelRanges, item)) return;
           }
         } catch (err) {
-          if (err instanceof SpectrogramAbortError) return;
-          console.warn(
-            `[waveform-playlist] Spectrogram worker error for clip ${item.clipId}: ${err instanceof Error ? err.message : String(err)}`
-          );
+          // The rule both editors follow (@dawcore/spectrogram): a pass no
+          // longer current ends; an abort in the current one means this
+          // clip's audio was replaced or removed while it ran (#928), and the
+          // rest of the pass still draws (#1003).
+          const action = clipErrorAction(err, spectrogramGenerationRef.current === generation);
+          if (action === 'end-pass') return;
+          if (action === 'report') {
+            console.warn(
+              `[waveform-playlist] Spectrogram worker error for clip ${item.clipId}: ${err instanceof Error ? err.message : String(err)}`
+            );
+          }
         }
-        // Done (or failed with a warning) in this view: a newer pass need
-        // not draw it there again.
+        // Done (skipped, or failed with a warning) in this view: a newer
+        // pass need not draw it there again.
         if (spectrogramGenerationRef.current === generation) {
           const next = new Map(unfinishedRef.current);
           const views = new Set(next.get(item.clipId));

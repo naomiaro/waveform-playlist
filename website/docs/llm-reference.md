@@ -4516,6 +4516,23 @@ interface SpectrogramWorkerApi {
 
 class SpectrogramAbortError extends Error {} // instanceof check for aborted FFT computations
 
+// The two rules both editors' spectrograms follow (the orchestrator, <daw-editor>, SpectrogramProvider)
+type ClipErrorAction = 'end-pass' | 'next-clip' | 'report';
+// 'end-pass': the pass is no longer current; 'next-clip': a SpectrogramAbortError in the current
+// pass (the clip's audio was replaced or removed while it ran), skip that clip only; 'report': any other error
+function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErrorAction;
+interface ClipAudioChanges {
+  readonly added: readonly string[]; // clip ids with audio that were not in the last look (an undo brings one back)
+  readonly replaced: readonly string[]; // clip ids seen before whose audio is now different (or arrived)
+  readonly dropped: readonly string[]; // clip ids seen before with audio that now have none
+  readonly removed: readonly string[]; // clip ids seen before with audio that are gone
+}
+// Each map: every clip id, with its audio or a record standing for it (compared by identity), or null for none
+function clipAudioChanges<A>(
+  previous: ReadonlyMap<string, A | null>,
+  current: ReadonlyMap<string, A | null>
+): ClipAudioChanges;
+
 // Key exports — note the split:
 //   computation/worker/orchestrator → @dawcore/spectrogram (framework-agnostic, used by both layers)
 //   React Provider + UI components  → @waveform-playlist/spectrogram (no re-exports of @dawcore/spectrogram symbols)
@@ -4529,6 +4546,8 @@ export {
   createSpectrogramWorker,
   createSpectrogramWorkerPool,
   SpectrogramAbortError,
+  clipErrorAction,
+  clipAudioChanges,
 } from '@dawcore/spectrogram';
 export { SpectrogramOrchestrator } from '@dawcore/spectrogram/orchestrator';
 export {

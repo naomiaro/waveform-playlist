@@ -42,6 +42,24 @@ export function spectrogramAudio(
   return wanted;
 }
 
+/**
+ * The audio key of every clip, by clip id, or `null` for a clip without audio
+ * (a clip whose audio arrives later is then a replacement, not a new clip).
+ * Compared run to run with `@dawcore/spectrogram`'s `clipAudioChanges`.
+ */
+export function clipAudioKeys(
+  tracks: readonly ClipTrack[],
+  audioKeyOf: AudioKeyOf
+): Map<string, string | null> {
+  const byClip = new Map<string, string | null>();
+  for (const track of tracks) {
+    for (const clip of track.clips) {
+      byClip.set(clip.id, clip.audioBuffer ? audioKeyOf(clip.audioBuffer) : null);
+    }
+  }
+  return byClip;
+}
+
 /** Every channel of a buffer, as the views `getChannelData` returns (not copies). */
 export function channelData(buffer: AudioBuffer): Float32Array[] {
   return Array.from({ length: buffer.numberOfChannels }, (_, ch) => buffer.getChannelData(ch));

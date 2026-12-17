@@ -7,6 +7,7 @@ import {
   isPositiveFinite,
 } from '@waveform-playlist/core';
 import { createSpectrogramWorkerPool, SpectrogramAbortError } from '../worker';
+import { clipErrorAction } from './render-rules';
 import type { SpectrogramWorkerApi } from '../worker';
 import { computePaddedFftRange } from '../computation/fftSampleRange';
 import { ColorLUTCache } from './color-lut-cache';
@@ -424,13 +425,14 @@ export class SpectrogramOrchestrator extends EventTarget {
       await this.renderGroupOnce(group, generation, viewport, clip);
       return true;
     } catch (err) {
-      if (this.generation !== generation || this.disposed) throw err;
-      if (err instanceof SpectrogramAbortError) {
-        // Same generation: the worker dropped a computation whose clip audio
-        // was replaced or removed while it ran (#928). Skip this group only;
-        // the rest of the pass still draws. Wait for the next pass only when
-        // one is queued: an unregister, or a register of a clip with no
-        // canvas left, queues none, and the track is ready in this pass.
+      const action = clipErrorAction(err, this.generation === generation && !this.disposed);
+      if (action === 'end-pass') throw err;
+      if (action === 'next-clip') {
+        // The worker dropped a computation whose clip audio was replaced or
+        // removed while it ran (#928). Skip this group only; the rest of the
+        // pass still draws. Wait for the next pass only when one is queued:
+        // an unregister, or a register of a clip with no canvas left, queues
+        // none, and the track is ready in this pass.
         return !this.renderQueued;
       }
       // Concurrent computes can LRU-evict the FFT entry between computeFFT

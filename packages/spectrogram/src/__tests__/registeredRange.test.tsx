@@ -86,6 +86,16 @@ import { SpectrogramProvider } from '../SpectrogramProvider';
 
 const SAMPLE_RATE = 48000;
 
+/**
+ * The clip's one buffer: a trim, an undo and a redo keep the clip's audio (a
+ * new buffer under the clip's id is drawn again, #1003).
+ */
+const audioBuffer = {
+  numberOfChannels: 1,
+  sampleRate: SAMPLE_RATE,
+  getChannelData: () => new Float32Array(SAMPLE_RATE * 4),
+} as unknown as AudioBuffer;
+
 /** A track of one clip; the counts are samples of its buffer (and of the view, at the same rate). */
 function makeTrack(clip: {
   startSample?: number;
@@ -93,11 +103,6 @@ function makeTrack(clip: {
   durationSamples?: number;
 }): ClipTrack {
   const { startSample = 0, offsetSamples = SAMPLE_RATE, durationSamples = SAMPLE_RATE } = clip;
-  const audioBuffer = {
-    numberOfChannels: 1,
-    sampleRate: SAMPLE_RATE,
-    getChannelData: () => new Float32Array(SAMPLE_RATE * 4),
-  } as unknown as AudioBuffer;
   return {
     id: 't1',
     name: 't1',
