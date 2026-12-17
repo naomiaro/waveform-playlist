@@ -416,6 +416,36 @@ describe('fades are the clip’s', () => {
     expect(boxes[1].style.width).toBe(`${fadeOutWidth}px`);
   });
 
+  it('a fade the player does not play is not drawn either (#489)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mount({
+      playlist: <ComposedMediaElementWaveform showFades />,
+      provider: {
+        track: {
+          ...TRACK,
+          fadeIn: { duration: 1, type: 'bogus' as never },
+          fadeOut: { duration: Number.POSITIVE_INFINITY },
+        },
+      },
+    });
+    const clip = trackValue.peaksDataArray[0][0];
+    expect(clip.fadeIn).toBeUndefined();
+    expect(clip.fadeOut).toBeUndefined();
+    expect(fadeBoxes().length).toBe(0);
+    warn.mockRestore();
+  });
+
+  it('a fade with a string duration is not drawn; a usable one beside it is', async () => {
+    await mount({
+      provider: {
+        track: { ...TRACK, fadeIn: { duration: '2' as never }, fadeOut: { duration: 2 } },
+      },
+    });
+    const clip = trackValue.peaksDataArray[0][0];
+    expect(clip.fadeIn).toBeUndefined();
+    expect(clip.fadeOut).toEqual({ duration: 2 });
+  });
+
   it('a change of the fades alone does not extract the peaks again', async () => {
     const fake = createFakePlayout();
     const ui = (track: MediaElementTrackConfig) => (

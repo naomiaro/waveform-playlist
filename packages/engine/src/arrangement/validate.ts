@@ -13,8 +13,7 @@ import {
   clipRunsPastSource,
   clipSourceDuration,
   clipTimeUnits,
-  FADE_TYPES,
-  isFadeType,
+  fadeProblem,
   isLoadingClip,
   isValidTempo,
   shownValue,
@@ -211,28 +210,17 @@ export function assertNonNegative(value: number, label: string): void {
 /**
  * A clip fade, when given (not undefined or null), must be an object with a
  * finite duration >= 0, and a `type` that is one of core's `FADE_TYPES` or
- * not given (#489).
+ * not given (#489): core's `fadeProblem`, thrown as a `RangeError` for a
+ * duration below 0 and a `TypeError` otherwise.
  */
 export function assertValidFade(fade: unknown, label: string): void {
-  if (typeof fade !== 'object') {
-    throw new TypeError(
-      `[waveform-playlist] ${label} must be an object with a finite duration >= 0, got ${shownValue(fade)}`
-    );
-  }
-  assertNonNegative((fade as { duration: number }).duration, `${label}.duration`);
-  const typeProblem = fadeTypeProblem(fade as object, label);
-  if (typeProblem) throw new TypeError(`[waveform-playlist] ${typeProblem}`);
-}
-
-/**
- * What is wrong with a fade's `type`, or null. A type that is undefined or
- * null is not given (the curve is linear); any other value must be one of
- * core's `FADE_TYPES` (#489).
- */
-export function fadeTypeProblem(fade: object, label: string): string | null {
-  const type = (fade as { type?: unknown }).type;
-  if (type == null || isFadeType(type)) return null;
-  return `${label}.type must be one of ${FADE_TYPES.join(', ')}, got ${shownValue(type)}`;
+  const problem = fadeProblem(fade, label);
+  if (!problem) return;
+  const duration = (fade as { duration?: unknown }).duration;
+  // A finite duration below 0 is out of range; anything else is the wrong kind.
+  const outOfRange = typeof duration === 'number' && Number.isFinite(duration) && duration < 0;
+  const message = `[waveform-playlist] ${problem}`;
+  throw outOfRange ? new RangeError(message) : new TypeError(message);
 }
 
 /** Volume is linear gain: a finite number >= 0 (above 1 boosts). */

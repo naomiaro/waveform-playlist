@@ -1,5 +1,5 @@
 import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
-import { FADE_TYPES, isFadeType, scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
+import { fadeProblem, scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
 
 /**
  * Package-internal (not exported by the package entry): one listener per
@@ -502,38 +502,17 @@ export class MediaElementTrack {
   }
 
   /**
-   * The fade as it is played (#489): one whose `duration` is not a finite
-   * number of 0 or more, or whose `type` is not one of core's `FADE_TYPES`,
-   * is not played, with a warning each time; the arrangement refuses such a
-   * fade too. A `type` that is undefined or null is linear; a duration of 0
-   * is no fade.
+   * The fade as it is played (#489): one core's `fadeProblem` refuses (a
+   * `duration` that is not a finite number of 0 or more, a `type` that is
+   * not one of `FADE_TYPES`) is not played, with a warning each time; the
+   * arrangement refuses such a fade too. A duration of 0 is no fade.
    */
   private _playableFade(
     fade: FadeConfig | undefined,
     side: 'fadeIn' | 'fadeOut'
   ): FadeConfig | undefined {
-    if (fade == null) return fade;
-    const duration: unknown = fade.duration;
-    if (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0) {
-      this._warnFadeNotPlayed(
-        side + '.duration ' + shownValue(duration) + ' is not a finite number of 0 or more'
-      );
-      return undefined;
-    }
-    const type: unknown = fade.type;
-    if (type == null || isFadeType(type)) return fade;
-    this._warnFadeNotPlayed(
-      side +
-        '.type ' +
-        shownValue(type) +
-        ' is not a fade curve type (' +
-        FADE_TYPES.join(', ') +
-        ')'
-    );
-    return undefined;
-  }
-
-  private _warnFadeNotPlayed(problem: string): void {
+    const problem = fadeProblem(fade, side);
+    if (!problem) return fade;
     console.warn(
       '[waveform-playlist] media element track "' +
         this._name +
@@ -541,6 +520,7 @@ export class MediaElementTrack {
         problem +
         ' — the fade is not played'
     );
+    return undefined;
   }
 
   /**

@@ -186,8 +186,8 @@ describe('MediaElementTrack fades', () => {
     expect(param.setValueAtTime.mock.calls).toEqual([[1, 100]]);
     expect(param.linearRampToValueAtTime).not.toHaveBeenCalled();
     expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-      '[waveform-playlist] media element track "Track": fadeIn.type the string "bogus" is not a fade curve type (linear, logarithmic, sCurve, exponential) — the fade is not played',
-      '[waveform-playlist] media element track "Track": fadeOut.type the string "scurve" is not a fade curve type (linear, logarithmic, sCurve, exponential) — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeIn.type must be one of linear, logarithmic, sCurve, exponential, got the string "bogus" — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeOut.type must be one of linear, logarithmic, sCurve, exponential, got the string "scurve" — the fade is not played',
     ]);
     // A valid type, or none, is kept.
     track.setFadeOut({ duration: 1, type: 'sCurve' });
@@ -211,9 +211,9 @@ describe('MediaElementTrack fades', () => {
     expect(param.setValueAtTime.mock.calls).toEqual([[1, 100]]);
     expect(param.linearRampToValueAtTime).not.toHaveBeenCalled();
     expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-      '[waveform-playlist] media element track "Track": fadeIn.duration NaN is not a finite number of 0 or more — the fade is not played',
-      '[waveform-playlist] media element track "Track": fadeOut.duration -1 is not a finite number of 0 or more — the fade is not played',
-      '[waveform-playlist] media element track "Track": fadeOut.duration the string "2" is not a finite number of 0 or more — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeIn.duration must be a finite number >= 0, got NaN — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeOut.duration must be a finite number >= 0, got -1 — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeOut.duration must be a finite number >= 0, got the string "2" — the fade is not played',
     ]);
     // A length of 0 is no fade, not a refusal; none given is no fade.
     warn.mockClear();

@@ -14,7 +14,7 @@ import type {
   MediaElementTrackContextValue,
   PlaybackRateContextValue,
 } from './contexts/mediaElementContexts';
-import { type WaveformDataObject } from '@waveform-playlist/core';
+import { fadeProblem, type WaveformDataObject } from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { extractPeaksFromWaveformData } from './waveformDataLoader';
@@ -446,8 +446,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       peaks: trackPeaks.peaks,
       startSample: 0,
       durationSamples: trackPeaks.durationSamples,
-      fadeIn: trackFadeIn,
-      fadeOut: trackFadeOut,
+      // A fade the player does not play (core's `fadeProblem`: a duration or
+      // a type it refuses, with a warning) is not drawn either (#489).
+      fadeIn: fadeProblem(trackFadeIn, 'fadeIn') ? undefined : trackFadeIn,
+      fadeOut: fadeProblem(trackFadeOut, 'fadeOut') ? undefined : trackFadeOut,
       isPlaceholder: false,
     };
     return [[clipPeaks]];
