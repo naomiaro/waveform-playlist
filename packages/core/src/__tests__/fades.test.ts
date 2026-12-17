@@ -411,7 +411,7 @@ describe('the unit curves are made once and never handed out', () => {
 
 describe('fadeGainAt: the gain of a unit fade as it is played', () => {
   function played(type: 'logarithmic' | 'sCurve', fadeIn: boolean): Float32Array {
-    let values = new Float32Array(0);
+    let values: Float32Array = new Float32Array(0);
     const param = {
       setValueAtTime: () => {},
       setValueCurveAtTime: (v: Float32Array) => {

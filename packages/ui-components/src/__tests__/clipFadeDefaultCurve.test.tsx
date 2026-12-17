@@ -25,6 +25,7 @@ function fadePaths(type: FadeType | undefined): string[] {
           clipId="c1"
           trackIndex={0}
           clipIndex={0}
+          name="Clip"
           startSample={0}
           durationSamples={48000 * 4}
           sampleRate={48000}
