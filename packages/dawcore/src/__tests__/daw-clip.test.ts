@@ -48,7 +48,7 @@ describe('DawClipElement', () => {
 
   it('keeps a declared fade type when an unknown one is set (#489)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const el = document.createElement('daw-clip') as any;
+    const el = document.createElement('daw-clip');
     el.setAttribute('fade-out-type', 'sCurve');
     el.fadeOutType = 'bogus';
     el.setAttribute('fade-in-type', 'nope');
