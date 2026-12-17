@@ -103,7 +103,8 @@ export function cancelPeaksInProgress(host: ClipPeakSyncHost): void {
 
 /**
  * Regenerate peaks for clips that are new, whose offset/duration changed, or
- * whose buffer was replaced under the same id (#1003). Handles split (the
+ * whose buffer was replaced under the same id (#1003): such a clip draws no
+ * peaks until the new buffer's land, and none when they fail. Handles split (the
  * left half keeps its id with a shorter duration, the right half is a new id;
  * #848) and trim (same ID, changed bounds). A clip without audio (one whose
  * buffer an `updateTrack` took away) has its buffer, part and peaks dropped:
@@ -158,8 +159,19 @@ export function syncPeaksForChangedClips(
       // The caches name the clip's buffer and part now, also when its peaks
       // are being made already (the clip came back by an undo after a
       // cleanup, or an undo returned to the part being made).
-      if (host._clipBuffers.get(clip.id) !== audioBuffer) {
+      const cachedBuffer = host._clipBuffers.get(clip.id);
+      if (cachedBuffer !== audioBuffer) {
         host._clipBuffers = new Map(host._clipBuffers).set(clip.id, audioBuffer);
+        // Peaks are only ever stored with the buffer they were made from, so
+        // peaks held now are another buffer's (one replaced under the same
+        // id): the clip draws nothing until its own peaks land, and nothing
+        // when they fail or are not asked for, as in the React editor, which
+        // looks peaks up by buffer (#1003).
+        if (host._peaksData.has(clip.id)) {
+          const peaks = new Map(host._peaksData);
+          peaks.delete(clip.id);
+          host._peaksData = peaks;
+        }
       }
       if (!samePart(host._clipOffsets.get(clip.id), inSource)) {
         host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
