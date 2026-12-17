@@ -29,6 +29,7 @@
     "adapter-failure-engine",
     "adapter-throw-on-entry",
     "browser-focus-ring",
+    "clip-boundary-colours-core",
     "clip-drag-accessibility-browser",
     "clip-drag-accessibility-ui-components",
     "clip-drag-adapter-throw-cleanup",
@@ -49,6 +50,8 @@
     "peak-worker-url-worklets",
     "shorthand-clip-reparent-dawcore",
     "split-adapter-error",
+    "theme-colours-part2-dawcore",
+    "theme-colours-part2-ui-components",
     "theme-properties-inherit",
     "timeline-region-browser",
     "timeline-region-core",
@@ -56,6 +59,7 @@
     "timeline-region-ui-components",
     "track-control-colours-dawcore",
     "transaction-cancel-out",
-    "undo-without-engine-dawcore"
+    "undo-without-engine-dawcore",
+    "wam-panel-wave-fallback"
   ]
 }
