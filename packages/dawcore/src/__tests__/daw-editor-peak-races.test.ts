@@ -55,6 +55,7 @@ function heldPipeline() {
     get calls() {
       return calls;
     },
+    failedAttempts: () => 0,
     generatePeaks(buffer: AudioBuffer, spp: number, mono: boolean, offset = 0, duration = 0) {
       calls++;
       const tag = tagOf(buffer, offset, duration, spp, mono);

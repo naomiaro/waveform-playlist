@@ -293,6 +293,7 @@ export function stubPeakPipeline(editor: DawEditorElement): Record<string, Mock>
     getCachedScale: vi.fn().mockReturnValue(0),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
     getBaseScalePeaks: vi.fn().mockReturnValue(null),
+    failedAttempts: vi.fn().mockReturnValue(0),
     terminate: vi.fn(),
   };
   (editor as unknown as { _peakPipeline: unknown })._peakPipeline = pipeline;

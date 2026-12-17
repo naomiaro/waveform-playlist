@@ -53,6 +53,7 @@ function stubAudioPipeline(editor: any) {
     getMaxCachedScale: vi.fn().mockReturnValue(0),
     getCachedScale: vi.fn().mockReturnValue(0),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
+    failedAttempts: vi.fn().mockReturnValue(0),
     terminate: vi.fn(),
   };
   // Mock the engine so _ensureEngine resolves without building one.

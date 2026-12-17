@@ -302,4 +302,27 @@ describe('PeakPipeline', () => {
     expect(peaks.length).toBeGreaterThan(0);
     expect(crashedWorker.generate).toHaveBeenCalledTimes(1);
   });
+
+  it('counts the failed requests of each buffer, and leaves the warning to its caller', async () => {
+    const { createPeaksWorker } = await import('../workers/peaksWorker');
+    const failing = {
+      generate: vi.fn(() => Promise.reject(new Error('worker error'))),
+      isTerminated: vi.fn(() => false),
+      terminate: vi.fn(),
+    };
+    vi.mocked(createPeaksWorker).mockImplementationOnce(() => failing as any);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const pipeline = new PeakPipeline();
+    const buf = makeBuffer();
+    const other = makeBuffer();
+
+    expect(pipeline.failedAttempts(buf)).toBe(0);
+    await expect(pipeline.generatePeaks(buf, 512, true)).rejects.toThrow('worker error');
+    await expect(pipeline.generatePeaks(buf, 512, true)).rejects.toThrow('worker error');
+
+    expect(pipeline.failedAttempts(buf)).toBe(2);
+    expect(pipeline.failedAttempts(other)).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
 });

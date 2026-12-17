@@ -19,6 +19,7 @@ export class PeakPipeline {
   private _worker: PeaksWorkerApi | null = null;
   private _cache = new WeakMap<AudioBuffer, WaveformData>();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
+  private _failures = new WeakMap<AudioBuffer, number>();
   private _baseScale: number;
   private _bits: 8 | 16;
 
@@ -172,6 +173,12 @@ export class PeakPipeline {
     return max;
   }
 
+  /** Failed worker requests for this buffer so far (core's
+   *  `MAX_PEAK_GENERATION_ATTEMPTS` says when to stop asking). */
+  failedAttempts(audioBuffer: AudioBuffer): number {
+    return this._failures.get(audioBuffer) ?? 0;
+  }
+
   terminate() {
     this._worker?.terminate();
     this._worker = null;
@@ -212,8 +219,9 @@ export class PeakPipeline {
         return waveformData;
       })
       .catch((err) => {
+        // Not warned here: the caller warns once, naming the clip.
         this._inflight.delete(audioBuffer);
-        console.warn('[dawcore] Peak generation via worker failed: ' + String(err));
+        this._failures.set(audioBuffer, this.failedAttempts(audioBuffer) + 1);
         throw err;
       });
 

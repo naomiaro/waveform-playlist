@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { syncPeaksForChangedClips } from '../interactions/clip-peak-sync';
 import type { ClipPeakSyncHost } from '../interactions/clip-peak-sync';
 import type { ClipTrack, PeakData } from '@waveform-playlist/core';
+import { MAX_PEAK_GENERATION_ATTEMPTS } from '@waveform-playlist/core';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -53,6 +54,7 @@ function createMockHost(overrides: Partial<ClipPeakSyncHost> = {}): ClipPeakSync
     _peakPipeline: {
       generatePeaks: vi.fn().mockResolvedValue(makePeakData()),
       reextractPeaks: vi.fn().mockReturnValue(new Map()),
+      failedAttempts: vi.fn(() => 0),
       terminate: vi.fn(),
     } as any,
     ...overrides,
@@ -271,7 +273,9 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
   it('a second sync before the result does not make the same peaks again', () => {
     const buf = makeAudioBuffer();
     const { generatePeaks } = heldPipeline();
-    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, failedAttempts: () => 0 } as unknown as Pipeline,
+    });
     const tracks = [makeTrack('t', [makeClip('c', 0, 48000, buf)])];
 
     syncPeaksForChangedClips(host, tracks);
@@ -282,7 +286,9 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
 
   it('the same part of another buffer makes its peaks', () => {
     const { generatePeaks } = heldPipeline();
-    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, failedAttempts: () => 0 } as unknown as Pipeline,
+    });
 
     syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, makeAudioBuffer())])]);
     syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, makeAudioBuffer())])]);
@@ -292,7 +298,9 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
 
   it('the result for the buffer the clip had before is dropped', async () => {
     const { generatePeaks, releases } = heldPipeline();
-    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, failedAttempts: () => 0 } as unknown as Pipeline,
+    });
     const early = makePeakData();
     const late = makePeakData();
 
@@ -308,7 +316,9 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
   it('a part that starts elsewhere, of the same length, makes its peaks', () => {
     const buf = makeAudioBuffer();
     const { generatePeaks } = heldPipeline();
-    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, failedAttempts: () => 0 } as unknown as Pipeline,
+    });
 
     syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 24000, buf)])]);
     syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 24000, 24000, buf)])]);
@@ -319,7 +329,9 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
   it('a changed part makes its peaks, and the earlier result is dropped', async () => {
     const buf = makeAudioBuffer();
     const { generatePeaks, releases } = heldPipeline();
-    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, failedAttempts: () => 0 } as unknown as Pipeline,
+    });
     const early = makePeakData();
     const late = makePeakData();
 
@@ -340,7 +352,9 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
       .mockRejectedValueOnce(new Error('worker gone'))
       .mockResolvedValue(makePeakData());
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const host = createMockHost({ _peakPipeline: { generatePeaks } as unknown as Pipeline });
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, failedAttempts: () => 0 } as unknown as Pipeline,
+    });
     const tracks = [makeTrack('t', [makeClip('c', 0, 48000, buf)])];
 
     syncPeaksForChangedClips(host, tracks);
@@ -353,6 +367,34 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
     warn.mockRestore();
   });
 
+  it("a buffer that failed core's limit of times is not asked for again; each failure is warned once", async () => {
+    const buf = makeAudioBuffer();
+    let failures = 0;
+    const generatePeaks = vi.fn(() => {
+      failures++;
+      return Promise.reject(new Error('worker error'));
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, failedAttempts: () => failures } as unknown as Pipeline,
+    });
+    const tracks = [makeTrack('t', [makeClip('c', 0, 48000, buf)])];
+
+    for (let i = 0; i < MAX_PEAK_GENERATION_ATTEMPTS + 2; i++) {
+      syncPeaksForChangedClips(host, tracks);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    expect(generatePeaks).toHaveBeenCalledTimes(MAX_PEAK_GENERATION_ATTEMPTS);
+    const messages = warn.mock.calls.map((call) => String(call[0]));
+    expect(messages).toEqual([
+      '[dawcore] Clip c: Worker peak generation failed: Error: worker error',
+      '[dawcore] Clip c: Worker peak generation failed: Error: worker error',
+      '[dawcore] Clip c: Worker peak generation failed 3 times, giving up on this audio buffer: Error: worker error',
+    ]);
+    warn.mockRestore();
+  });
+
   // The real pipeline caches the data before a generation resolves, so this
   // needs a pipeline that keeps none: such a result is a failed generation.
   it('a trim the zoom passed, with no data to cut it again, keeps the old peaks and is made again', async () => {
@@ -361,7 +403,11 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
     const reextractPeaks = vi.fn(() => new Map());
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const host = createMockHost({
-      _peakPipeline: { generatePeaks, reextractPeaks } as unknown as Pipeline,
+      _peakPipeline: {
+        generatePeaks,
+        reextractPeaks,
+        failedAttempts: () => 0,
+      } as unknown as Pipeline,
     });
     const whole = makePeakData();
     const trimmed = [makeTrack('t', [makeClip('c', 0, 24000, buf)])];
