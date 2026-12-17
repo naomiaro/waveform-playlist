@@ -15,6 +15,7 @@ export {
   applyFadeOut,
 } from './fades';
 export * from './clipFades';
+export * from './fadeTypes';
 export * from './keyboard';
 export * from './shortcuts';
 export * from './probeRangeSupport';
