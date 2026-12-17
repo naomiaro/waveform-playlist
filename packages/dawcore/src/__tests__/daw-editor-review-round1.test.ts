@@ -2,10 +2,11 @@
  * Findings of the first review round of #848 PR 3 (PR #919), each pinned:
  * the reviewers' probes, made into tests.
  */
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import type { ClipRegistration } from '@dawcore/spectrogram';
+import { resetOrchestratorRecord } from './helpers/stand-in-orchestrator';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -29,6 +30,10 @@ vi.mock('@dawcore/spectrogram', async (importActual) =>
     orchestrator
   )
 );
+
+beforeEach(() => {
+  resetOrchestratorRecord(orchestrator);
+});
 
 const states = new WeakMap<HTMLElement, Set<string>>();
 const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };

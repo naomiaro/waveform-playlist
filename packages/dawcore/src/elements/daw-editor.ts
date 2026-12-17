@@ -29,7 +29,12 @@ import type {
   EditorCallOptions,
   ClipConfig,
 } from '../types';
-import { drawnRenderMode, isDomClip, trackDescriptorRenderMode } from '../types';
+import {
+  drawnRenderMode,
+  isDomClip,
+  trackDescriptorRenderMode,
+  warnBothDrawnAsSpectrogram,
+} from '../types';
 import {
   createMixerGesture,
   clipPixelWidth,
@@ -277,6 +282,10 @@ function extrasOf(descriptor: StoredTrackDescriptor): TrackExtras {
  * The name a track stores: a string as it is given (`''` included, drawn
  * as `untitledTrack`); any other value (`0`, `false`, `null`) is `''` (#484).
  */
+/** A `<daw-track>` of kind audio whose `render-mode` is `'both'`, drawn as a spectrogram (#491). */
+function bothOnAudioTrack(trackEl: DawTrackElement): boolean {
+  return trackEl.kind !== 'midi' && trackEl.renderMode === 'both';
+}
 function storedTrackName(name: unknown): string {
   return typeof name === 'string' ? name : '';
 }
@@ -3252,6 +3261,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // The mix and the name are not handled here: the element's setters ask
     // the editor directly (`_requestTrackChange`, #848, element-links.ts).
     if (old.src !== next.src) this._replaceShorthandClips(trackId, trackEl);
+    if (changed.includes('renderMode') && bothOnAudioTrack(trackEl)) warnBothDrawnAsSpectrogram();
     if (next.renderMode !== old.renderMode) this._renderModeChanged(old.renderMode);
     if (next.spectrogramConfig !== old.spectrogramConfig) {
       this._spectrogramController?.setTrackConfig(trackId, next.spectrogramConfig ?? null);
@@ -4145,6 +4155,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const descriptor = this._pendingDescriptor(trackId);
     if (!descriptor || this._isEntered(trackId)) return false;
     const el = this._trackElements.get(trackId);
+    const declared = this._pending.get(trackId);
+    // A <daw-track> keeps 'both' as the page set it; the read above draws it
+    // silently (it runs on every listing), so the warning is given here, once.
+    if (declared && 'element' in declared && bothOnAudioTrack(declared.element)) {
+      warnBothDrawnAsSpectrogram();
+    }
     const built = buildArrangementTrack(trackId, descriptor, this._mixOf(trackId), (clipId) =>
       this._heldElsewhere(trackId, clipId)
     );

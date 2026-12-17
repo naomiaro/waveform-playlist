@@ -347,6 +347,75 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       expect(bothWarnings(warn)).toEqual([]);
     });
 
+    it.each([
+      ['kind first', '<daw-track kind="midi" render-mode="both"></daw-track>'],
+      ['render-mode first', '<daw-track render-mode="both" kind="midi"></daw-track>'],
+    ])(
+      'a MIDI <daw-track render-mode="both"> (%s) keeps \'both\', is drawn as its piano roll, and does not warn',
+      async (_order, html) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const editor = await mounted();
+        editor.insertAdjacentHTML('beforeend', html);
+        const trackEl = editor.querySelector('daw-track');
+        await settle(editor);
+        expect(editor._isEntered(trackEl.trackId), 'fixture: the track entered').toBe(true);
+        expect(trackEl.renderMode).toBe('both');
+        expect(editor._renderModeOf(trackEl.trackId)).toBe('waveform');
+        expect(bothWarnings(warn)).toEqual([]);
+      }
+    );
+
+    it('an audio <daw-track render-mode="both"> keeps \'both\', is drawn as a spectrogram, and warns once, when it enters', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      stubFetch({ '/a.opus': 'ok' });
+      // No adapter yet: the track waits, and listings read its element.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const editor: any = await mountEditor({
+        adapter: null,
+        before: (e) => {
+          stubPeakPipeline(e);
+        },
+      });
+      editor.insertAdjacentHTML(
+        'beforeend',
+        '<daw-track render-mode="both"><daw-clip src="/a.opus"></daw-clip></daw-track>'
+      );
+      const trackEl = editor.querySelector('daw-track');
+      await settle(editor);
+      expect(editor._pending.has(trackEl.trackId), 'fixture: the track is waiting').toBe(true);
+      for (let i = 0; i < 3; i++) expect(editor.tracks[0].renderMode).toBe('spectrogram');
+      expect(bothWarnings(warn)).toEqual([]);
+
+      editor.adapter = makeFakeAdapter().adapter;
+      await settle(editor);
+      for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
+      expect(trackEl.renderMode).toBe('both');
+      expect(editor._renderModeOf(trackEl.trackId)).toBe('spectrogram');
+      expect(Object.values(heldParts()).map((part) => part[0])).toEqual([trackEl.trackId]);
+      for (let i = 0; i < 3; i++) void editor.tracks;
+      editor.requestUpdate();
+      trackEl.volume = 0.5; // an unrelated change of the element
+      await settle(editor);
+      expect(bothWarnings(warn)).toHaveLength(1);
+    });
+
+    it("an entered audio <daw-track> set to 'both' is drawn as a spectrogram and warns once", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await mounted();
+      const trackEl = await appendTrackElement(editor, { clips: [{ src: '/a.opus' }] });
+      await settle(editor);
+      expect(editor._renderModeOf(trackEl.trackId)).toBe('waveform');
+      trackEl.renderMode = 'both';
+      await settle(editor);
+      for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
+      expect(trackEl.renderMode).toBe('both');
+      expect(editor._renderModeOf(trackEl.trackId)).toBe('spectrogram');
+      expect(Object.values(heldParts()).map((part) => part[0])).toEqual([trackEl.trackId]);
+      void editor.tracks;
+      await settle(editor);
+      expect(bothWarnings(warn)).toHaveLength(1);
+    });
+
     it("updateTrack({ renderMode: 'both' }) on an entered MIDI track: no fallback warning", async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const editor = await mounted();

@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { ClipRegistration } from '@dawcore/spectrogram';
+import { resetOrchestratorRecord } from './helpers/stand-in-orchestrator';
 import {
   appendTrackElement,
   makeAudioFile,
@@ -43,6 +44,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  resetOrchestratorRecord(orchestrator);
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('fetch should not be called')));
 });

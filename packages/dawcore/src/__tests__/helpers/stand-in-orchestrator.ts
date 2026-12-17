@@ -32,11 +32,15 @@ export function withStandInOrchestrator<M extends object>(
   record: OrchestratorRecord
 ): M {
   class StandInOrchestrator {
+    /** The clips this instance registered: `dispose` drops these, not another editor's. */
+    private readonly own = new Set<string>();
     registerClip(reg: ClipRegistration) {
+      this.own.add(reg.clipId);
       record.held.set(reg.clipId, reg);
       record.registered.push(reg.clipId);
     }
     unregisterClip(clipId: string) {
+      this.own.delete(clipId);
       if (!record.held.delete(clipId)) {
         record.unknown.push(clipId);
         return;
@@ -50,7 +54,8 @@ export function withStandInOrchestrator<M extends object>(
     setViewport() {}
     setDevicePixelRatio() {}
     dispose() {
-      record.held.clear();
+      for (const clipId of this.own) record.held.delete(clipId);
+      this.own.clear();
     }
     addEventListener() {}
     removeEventListener() {}

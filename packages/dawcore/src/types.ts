@@ -48,36 +48,43 @@ export function normalizeRenderMode(value: unknown): TrackRenderMode {
 }
 
 /**
- * The render mode a track is drawn with, from untyped input:
- * `normalizeRenderMode`; a MIDI track is always drawn as `'waveform'` (its
- * piano roll), so its mode gets no warning; and `'both'`, which dawcore does
- * not draw yet (#491), falls back to `'spectrogram'` with a warning. The one
- * rule for every path that sets a mode: `addTrack`, `updateTrack` before and
- * after entry, and the `<daw-track>` attribute and property. The element
- * passes no kind (it may get its `kind` after its `render-mode`), and the
- * editor applies the kind when the track enters (`trackDescriptorRenderMode`).
+ * The warning for `'both'` on an audio track: dawcore does not draw both yet
+ * (#491) and draws the spectrogram. Given once, where the track's kind is
+ * known and the mode is set: `addTrack`, `updateTrack`, a `<daw-track>`
+ * entering with it, an entered `<daw-track>` set to it.
  */
-export function drawnRenderMode(value: unknown, kind: TrackKind = 'audio'): TrackRenderMode {
-  const mode = normalizeRenderMode(value);
-  if (kind === 'midi') return 'waveform';
-  if (mode !== 'both') return mode;
+export function warnBothDrawnAsSpectrogram(): void {
   console.warn(
     '[dawcore] render-mode="both" is not yet supported; falling back to \'spectrogram\''
   );
-  return 'spectrogram';
 }
 
 /**
- * The render mode a track descriptor carries, given its kind. Render modes are
- * for audio tracks; a MIDI track always carries `'waveform'`, so that a
- * `render-mode="spectrogram"` left on it does not start the spectrogram
- * pipeline for a track with no audio.
+ * The render mode a track is drawn with, from untyped input given to
+ * `addTrack` or `updateTrack`: `normalizeRenderMode`, then
+ * `trackDescriptorRenderMode`, with the warning for `'both'` on an audio
+ * track. A MIDI track gets no warning: it is drawn as its piano roll.
+ */
+export function drawnRenderMode(value: unknown, kind: TrackKind = 'audio'): TrackRenderMode {
+  const mode = normalizeRenderMode(value);
+  if (kind !== 'midi' && mode === 'both') warnBothDrawnAsSpectrogram();
+  return trackDescriptorRenderMode(kind, mode);
+}
+
+/**
+ * The render mode a track is drawn with, given its kind, with no warning (it
+ * is read again on every listing of a waiting `<daw-track>`). A MIDI track is
+ * drawn as `'waveform'`, its piano roll, so that a `render-mode` left on it
+ * does not start the spectrogram pipeline for a track with no audio. `'both'`
+ * is drawn as `'spectrogram'` until #491; a `<daw-track>` keeps `'both'` as
+ * the page set it.
  */
 export function trackDescriptorRenderMode(
   kind: TrackKind,
   requested: TrackRenderMode
 ): TrackRenderMode {
-  return kind === 'midi' ? 'waveform' : requested;
+  if (kind === 'midi') return 'waveform';
+  return requested === 'both' ? 'spectrogram' : requested;
 }
 
 /** The mixer fields of a `TrackDescriptor`. */

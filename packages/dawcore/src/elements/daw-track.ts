@@ -3,7 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { PanLaw, RenderMode, SpectrogramConfig, TrackKind } from '@waveform-playlist/core';
 import type { EffectState as TrackEffectState, SerializedEffectEntry } from '../effects/types';
-import { drawnRenderMode } from '../types';
+import { normalizeRenderMode } from '../types';
 import type { DawTrackUpdateDetail } from '../events';
 import {
   detachedWarning,
@@ -236,8 +236,10 @@ export class DawTrackElement extends LitElement {
   set renderMode(value: RenderMode) {
     const old = this._renderMode;
     // From markup the value is any string, and null when the attribute is
-    // removed.
-    this._renderMode = drawnRenderMode(value);
+    // removed. 'both' is kept as set: the editor draws it as a spectrogram
+    // (#491), and a MIDI track as its piano roll, and warns where it knows
+    // the kind.
+    this._renderMode = normalizeRenderMode(value);
     this.requestUpdate('renderMode', old);
   }
   private _renderMode: RenderMode = 'waveform';
