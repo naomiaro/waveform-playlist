@@ -1090,7 +1090,8 @@ interface ClipPeaks {
   offsetSamples?: number;
   /** How much of its source the clip plays, in samples at `sampleRate`. */
   sourceSamples?: number;
-  /** The clip's linear gain — drawn into the waveform under `<WaveformTracks gainScaled>`. */
+  /** The clip's linear gain — drawn into the waveform under `<WaveformTracks gainScaled>`. Its fades are
+   *  drawn at it whether or not `gainScaled` is set (an exponential fade's shape depends on it). */
   gain?: number;
   /** True for the record of a clip whose audio is still loading (WebAudioProvider, #812):
    *  its body drawn dimmed (theme placeholderClipOpacity, default 0.5; the header is not) without drag or trim handles,
