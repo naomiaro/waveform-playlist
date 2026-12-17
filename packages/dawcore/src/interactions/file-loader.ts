@@ -86,6 +86,13 @@ export async function loadFiles(
   const group = options.undoable === false ? undefined : {};
   const queued: Array<{ file: File; adding: Promise<string>; loading: Promise<void> }> = [];
   for (const file of fileArray) {
+    // An editor inside another editor (#1226) takes no file, whatever its
+    // type, and says nothing: its tracks would wait for an engine it never
+    // builds.
+    if (host.isConnected && !host._inPage) {
+      dispatchLoadError(file, new Error('<daw-editor> is inside another <daw-editor>'));
+      continue;
+    }
     // file.type can be '' for valid audio (.opus on some browsers) — only
     // reject explicitly non-audio MIME types.
     if (file.type && !file.type.startsWith('audio/')) {
@@ -94,17 +101,9 @@ export async function loadFiles(
       dispatchLoadError(file, error);
       continue;
     }
-    // A disconnected editor adds nothing (#917), nor one inside another
-    // editor (#1226), whose tracks would wait for an engine it never builds.
-    if (!host._inPage) {
-      dispatchLoadError(
-        file,
-        new Error(
-          host.isConnected
-            ? '<daw-editor> is inside another <daw-editor>'
-            : '<daw-editor> was disconnected'
-        )
-      );
+    // A disconnected editor adds nothing (#917).
+    if (!host.isConnected) {
+      dispatchLoadError(file, new Error('<daw-editor> was disconnected'));
       continue;
     }
     const adding = host._addDroppedFile(file, group);

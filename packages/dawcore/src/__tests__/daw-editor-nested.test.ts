@@ -551,6 +551,33 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     expect(drag(other, 'dragover')).toEqual({ prevented: true, dropEffect: 'copy' });
   });
 
+  it('a file of any type given to a refused editor is refused with no warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { inner } = await nestedPage({ innerAdapter: true });
+    warn.mockClear();
+    const text = new File(['x'], 'n.txt', { type: 'text/plain' });
+    const result = await (
+      inner as unknown as {
+        loadFiles(files: File[]): Promise<{ failed: { error: unknown }[] }>;
+      }
+    ).loadFiles([text]);
+    expect(String(result.failed[0].error)).toContain('inside another <daw-editor>');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a detached editor (control) still warns for a non-audio file and refuses an audio one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = document.createElement('daw-editor') as unknown as {
+      loadFiles(files: File[]): Promise<{ failed: { error: unknown }[] }>;
+    };
+    const text = new File(['x'], 'n.txt', { type: 'text/plain' });
+    const audio = new File([new Uint8Array(4)], 'a.wav', { type: 'audio/wav' });
+    const result = await editor.loadFiles([text, audio]);
+    expect(String(result.failed[0].error)).toContain('Non-audio MIME type');
+    expect(String(result.failed[1].error)).toContain('was disconnected');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Skipping non-audio file'));
+  });
+
   it('a refused editor without file-drop leaves a drop alone, as it does in the page', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { outer, other } = await workingMovedIn('');
