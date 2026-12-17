@@ -131,10 +131,14 @@ interface BaseClipDescriptor {
   name: string;
   fadeIn: number;
   fadeOut: number;
-  /** The fade-in's curve type; `'linear'` when it has none or there is no fade-in. */
-  fadeInType: FadeType;
+  /**
+   * The fade-in's curve type. `editor.tracks` lists `'linear'` when the
+   * fade-in has none or there is none; `null` is a descriptor's "no type
+   * given" (a waiting track's is listed as `'linear'` too).
+   */
+  fadeInType: FadeType | null;
   /** The fade-out's curve type, as `fadeInType`. */
-  fadeOutType: FadeType;
+  fadeOutType: FadeType | null;
   midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;

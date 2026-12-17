@@ -7,8 +7,8 @@
  * - A length of 0 is no fade. A type read back is `'linear'` when the fade
  *   has none or there is no fade (as a missing enumerated attribute reads its
  *   default), and asking for the type a fade already reads changes nothing.
- *   `'linear'` and `null` both take a type off: dawcore never writes
- *   `type: 'linear'` (the arrangement plays an untyped fade linear).
+ *   Another `'linear'` is stored as asked (`type: 'linear'`); `null` takes
+ *   the type off (maintainer, 2026-12-17).
  * - A type needs a fade: one set from code where that fade has no length is
  *   refused with a warning and kept nowhere. A `fade-in-type` attribute
  *   waits: the element keeps it as its declaration, and it applies when the
@@ -72,19 +72,29 @@ export function warnTypeWaits(side: FadeSide, type: FadeType, clip: string): voi
 export function requestedFade(
   old: Fade | undefined,
   duration: number | undefined,
-  type: FadeType | undefined,
+  type: FadeType | null | undefined,
   side: FadeSide,
   clip: string
 ): Fade | undefined {
   if (duration === undefined && type === undefined) return old;
   const length = duration ?? old?.duration ?? 0;
-  const wanted = type ?? typeOf(old);
   if (!(length > 0)) {
-    if (type !== undefined && type !== 'linear') warnTypeWithoutFade(side, wanted, clip);
+    if (type != null && type !== 'linear') warnTypeWithoutFade(side, type, clip);
     return undefined;
   }
-  if (old && old.duration === length && typeOf(old) === wanted) return old;
-  return wanted === 'linear' ? { duration: length } : { duration: length, type: wanted };
+  if (old && old.duration === length && sameType(old, type)) return old;
+  const stored = type === undefined ? old?.type : (type ?? undefined);
+  return stored ? { duration: length, type: stored } : { duration: length };
+}
+
+/**
+ * Whether asking `type` of a fade changes nothing: not named, `null` on a
+ * fade with no type, or the type the fade already reads (`'linear'` on an
+ * untyped fade included).
+ */
+function sameType(old: Fade, type: FadeType | null | undefined): boolean {
+  if (type === undefined) return true;
+  return type === null ? old.type === undefined : typeOf(old) === type;
 }
 
 /** The clip with these fades: a fade that is undefined leaves no key behind. */

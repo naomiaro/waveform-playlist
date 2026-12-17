@@ -222,6 +222,9 @@ describe('clip fades in the arrangement (#489)', () => {
     // A type the request names wins.
     editor.updateClip(clipEl.clipId, { fadeIn: 0.2, fadeInType: 'logarithmic' });
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.2, type: 'logarithmic' });
+    // A fade that has a type keeps it when its length changes.
+    clipEl.fadeIn = 0.3;
+    expect(clipOf(editor).fadeIn).toEqual({ duration: 0.3, type: 'logarithmic' });
 
     // A type attribute set on the live clip while it has no such fade waits too.
     editor.updateClip(clipEl.clipId, { fadeOut: 0 });
@@ -349,8 +352,58 @@ describe('clip fades in the arrangement (#489)', () => {
 
     const fadeIn = clipOf(editor).fadeIn;
     clipEl.fadeOutType = 'linear';
-    expect(clipOf(editor).fadeOut).toEqual({ duration: 1 });
+    expect(clipOf(editor).fadeOut).toEqual({ duration: 1, type: 'linear' });
     expect(clipOf(editor).fadeIn).toBe(fadeIn);
+  });
+
+  it("'linear' asked for is stored as asked; asked again it changes nothing; null takes it off", async () => {
+    const { editor } = await mount(CLIP_WITH_FADES);
+    await settle(editor);
+    const clipEl = editor.querySelector('daw-clip') as any;
+    editor.updateClip(clipEl.clipId, { fadeInType: 'linear' });
+    expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5, type: 'linear' });
+    expect(clipEl.fadeInType).toBe('linear');
+    expect(editor.tracks[0].clips[0]).toMatchObject({ fadeInType: 'linear' });
+
+    const tracks = editor._arrangement.getTracks();
+    clipEl.fadeInType = 'linear';
+    editor.updateClip(clipEl.clipId, { fadeInType: 'linear' });
+    expect(editor._arrangement.getTracks()).toBe(tracks);
+
+    clipEl.fadeInType = null;
+    expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5 });
+    editor.updateClip(clipEl.clipId, { fadeOutType: null });
+    expect(clipOf(editor).fadeOut).toEqual({ duration: 1 });
+  });
+
+  it('a fade-in-type="linear" attribute is kept on the fade as written', async () => {
+    const { editor } = await mount(
+      track('<daw-clip src="/a.wav" duration="2" fade-in="0.5" fade-in-type="linear"></daw-clip>')
+    );
+    await settle(editor);
+    expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5, type: 'linear' });
+  });
+
+  it('a type property set before the clip enters, with its fade declared, enters with the clip', async () => {
+    const clipEl = document.createElement('daw-clip') as any;
+    clipEl.setAttribute('src', '/a.wav');
+    clipEl.setAttribute('duration', '2');
+    clipEl.setAttribute('fade-in', '0.5');
+    clipEl.setAttribute('fade-out', '1');
+    const warn = warnSpy();
+    clipEl.fadeInType = 'sCurve';
+    clipEl.fadeOutType = 'linear';
+    expect(warn).not.toHaveBeenCalled();
+    expect(clipEl.fadeInType).toBe('sCurve');
+    const trackEl = document.createElement('daw-track');
+    trackEl.appendChild(clipEl);
+    const { editor } = await mount('');
+    editor.appendChild(trackEl);
+    await tick(2);
+    await settle(editor);
+    expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5, type: 'sCurve' });
+    // 'linear' on a fade that reads 'linear' changed nothing: no type.
+    expect(clipOf(editor).fadeOut).toEqual({ duration: 1 });
   });
 
   it('removing a type attribute, or setting null, takes the type off the fade and keeps its length', async () => {
@@ -599,11 +652,15 @@ describe('clip fades in the arrangement (#489)', () => {
   it('a waiting track lists its declared types', async () => {
     const { editor } = await mount('');
     const trackId = editor.addTrack({
-      clips: [{ src: '/a.wav', fadeIn: 0.5, fadeInType: 'sCurve' }],
+      clips: [
+        { src: '/a.wav', fadeIn: 0.5, fadeInType: 'sCurve' },
+        { src: '/b.wav', start: 5, fadeOut: 0.5, fadeOutType: 'exponential' },
+      ],
     });
-    // Before the entry flush the track waits.
-    const listed = editor.tracks.find((t: any) => t.clips.length)?.clips[0];
-    expect(listed).toMatchObject({ fadeIn: 0.5, fadeInType: 'sCurve', fadeOutType: 'linear' });
+    // Before the entry flush the track waits; a type not given lists as linear.
+    const listed = editor.tracks.find((t: any) => t.clips.length)?.clips;
+    expect(listed[0]).toMatchObject({ fadeIn: 0.5, fadeInType: 'sCurve', fadeOutType: 'linear' });
+    expect(listed[1]).toMatchObject({ fadeInType: 'linear', fadeOutType: 'exponential' });
     await trackId;
   });
 

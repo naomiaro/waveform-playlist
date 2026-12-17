@@ -133,8 +133,8 @@ export function declaredFades(clipDesc: ClipDescriptor & { clipId?: string }): {
   fadeOut: Fade | undefined;
 } {
   const clip = clipDesc.name || clipDesc.clipId || '';
-  const fade = (side: FadeSide, length: number, type: FadeType) => {
-    if (!(length > 0) && type !== 'linear' && clipDesc.kind === 'dom') {
+  const fade = (side: FadeSide, length: number, type: FadeType | null) => {
+    if (!(length > 0) && type != null && type !== 'linear' && clipDesc.kind === 'dom') {
       warnTypeWaits(side, type, clip);
       return undefined;
     }

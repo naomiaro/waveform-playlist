@@ -104,20 +104,20 @@ export class DawClipElement extends LitElement {
   /** The fade-in's curve type. */
   @property({ attribute: 'fade-in-type', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get fadeInType(): FadeType {
-    return this._linked('fadeInType');
+    return this._linked('fadeInType') ?? 'linear';
   }
   set fadeInType(given: FadeType | string | null) {
     const value = requestedFadeType(given, '<daw-clip> fade-in-type');
-    if (value !== undefined) this._requestFadeType('fadeIn', value ?? 'linear');
+    if (value !== undefined) this._requestFadeType('fadeIn', value);
   }
   /** The fade-out's curve type; read as `fadeInType` is. */
   @property({ attribute: 'fade-out-type', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get fadeOutType(): FadeType {
-    return this._linked('fadeOutType');
+    return this._linked('fadeOutType') ?? 'linear';
   }
   set fadeOutType(given: FadeType | string | null) {
     const value = requestedFadeType(given, '<daw-clip> fade-out-type');
-    if (value !== undefined) this._requestFadeType('fadeOut', value ?? 'linear');
+    if (value !== undefined) this._requestFadeType('fadeOut', value);
   }
 
   /** MIDI notes — JS property only, not reflected (note arrays are too large for attributes). */
@@ -161,8 +161,8 @@ export class DawClipElement extends LitElement {
     name: '',
     fadeIn: 0,
     fadeOut: 0,
-    fadeInType: 'linear',
-    fadeOutType: 'linear',
+    fadeInType: null,
+    fadeOutType: null,
     midiNotes: null,
     midiChannel: null,
     midiProgram: null,
@@ -212,14 +212,17 @@ export class DawClipElement extends LitElement {
   }
 
   /**
-   * A fade type where that fade has no length (#489): the attribute is kept
-   * as the declaration and waits (with a warning on a live clip; at entry
-   * the editor gives it), a set from code is refused with a warning and kept
-   * nowhere. Otherwise a request as any other.
+   * A fade type set (#489). From code, the type the property already reads
+   * changes nothing. Where that fade has no length the attribute is kept as
+   * the declaration and waits (with a warning on a live clip; at entry the
+   * editor gives it), a set from code is refused with a warning and kept
+   * nowhere. Otherwise a request as any other: `'linear'` is stored as asked,
+   * `null` takes the type off.
    */
-  private _requestFadeType(side: FadeSide, type: FadeType): void {
+  private _requestFadeType(side: FadeSide, type: FadeType | null): void {
     const key = side === 'fadeIn' ? 'fadeInType' : 'fadeOutType';
-    if (type === 'linear' || this._linked(side) > 0) {
+    if (!this._fromAttribute && type === (this._linked(key) ?? 'linear')) return;
+    if (type === null || type === 'linear' || this._linked(side) > 0) {
       this._request(key, type);
       return;
     }
@@ -239,7 +242,7 @@ export class DawClipElement extends LitElement {
   }
 
   /** @internal The fade type the attributes declare, for a fade that gets a length (#489). */
-  _declaredFadeType(side: FadeSide): FadeType {
+  _declaredFadeType(side: FadeSide): FadeType | null {
     return this._declared[side === 'fadeIn' ? 'fadeInType' : 'fadeOutType'];
   }
 
