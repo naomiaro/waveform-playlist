@@ -761,6 +761,31 @@ describe('PointerHandler: one press at a time (#818)', () => {
     expect(seeks()).toBe(1);
   });
 
+  it("a second finger's move during a selection drag does not move the selection", () => {
+    const { host, timeline } = setup();
+    timeline.dispatchEvent(pointerEvent('pointerdown', { clientX: 100 }));
+    timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 130 }));
+    timeline.dispatchEvent(
+      pointerEvent('pointerdown', { ...touch, isPrimary: false, clientX: 300 })
+    );
+    timeline.dispatchEvent(
+      pointerEvent('pointermove', { ...touch, isPrimary: false, clientX: 400 })
+    );
+    const span = host._selectionEndTime - host._selectionStartTime;
+    expect(span).toBeCloseTo((30 * 1024) / 48000, 6);
+  });
+
+  it('an ended mouse seek refuses nothing: a later touch press is handled', () => {
+    const { clipHandler, timeline, first, seeks } = setup();
+    timeline.dispatchEvent(pointerEvent('pointerdown', { clientX: 100 }));
+    timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 100 }));
+    expect(seeks()).toBe(1);
+    first.dispatchEvent(pointerEvent('pointerdown', { ...touch, clientX: 150 }));
+    expect(clipHandler.tryHandle.mock.calls.map(([target]) => target)).toEqual([timeline, first]);
+    timeline.dispatchEvent(pointerEvent('pointerup', { ...touch, clientX: 150 }));
+    expect(clipHandler.onPointerUp).toHaveBeenCalledTimes(1);
+  });
+
   it('cancelPress cancels a seek press as well as a clip gesture', () => {
     const { handler, clipHandler, timeline, first, seeks } = setup();
     timeline.dispatchEvent(pointerEvent('pointerdown', { clientX: 100 }));
