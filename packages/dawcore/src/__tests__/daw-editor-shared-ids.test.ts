@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
+import { SpectrogramController } from '../controllers/spectrogram-controller';
 import {
   appendTrackElement,
   makeAudioFile,
@@ -328,6 +329,8 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
 
     it('nothing handed in: an undone track that got extras back is removed for good, as on dev', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      // The spectrogram's worker pool needs a Worker, which happy-dom lacks.
+      vi.spyOn(SpectrogramController.prototype, 'registerClipAudio').mockImplementation(() => {});
       const editor: Any = await mountEditor();
       const own = editor.arrangement;
       // #994: editor.addTrack() is no longer an undo step (the second Undo

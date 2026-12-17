@@ -254,6 +254,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     trackEls[0].renderMode = 'waveform';
     await settle(editor);
     expect(heldParts()).toEqual({});
+    expect(editor._spectrogramController).toBeNull(); // no spectrogram track left
     trackEls[1].renderMode = 'spectrogram';
     trackEls[0].renderMode = 'spectrogram';
     await settle(editor);
@@ -261,6 +262,62 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     expect(Object.keys(heldParts()).sort()).toEqual(['A', 'B']);
     expect(heldParts().A).toEqual([t1.id, 0, 48000]);
     expect(orchestrator.unknown).toEqual([]);
+  });
+
+  it('editor.updateTrack switching the render mode registers and releases, as the element does', async () => {
+    const { editor, t1, t2 } = await twoTracks('A', 'B');
+
+    editor.updateTrack(t2.id, { renderMode: 'spectrogram' });
+    await settle(editor);
+    expect(heldParts()).toEqual({ A: [t1.id, 0, 48000], B: [t2.id, 0, 48000] });
+
+    editor.updateTrack(t1.id, { renderMode: 'waveform' });
+    editor.updateTrack(t2.id, { renderMode: 'waveform' });
+    await settle(editor);
+    expect(heldParts()).toEqual({});
+    expect(editor._spectrogramController).toBeNull();
+    expect(orchestrator.unknown).toEqual([]);
+  });
+
+  it("a render mode is the editor's, not an undo step: undo and redo leave it and what is held", async () => {
+    const { editor, t1, t2 } = await twoTracks('A', 'B');
+    editor._arrangement.updateTrack(t2.id, (x: typeof t2) => ({ ...x, name: 'renamed' }));
+    await settle(editor);
+
+    editor.updateTrack(t2.id, { renderMode: 'spectrogram' });
+    await settle(editor);
+    editor._arrangement.undo();
+    await settle(editor);
+    expect(editor._renderModeOf(t2.id)).toBe('spectrogram');
+    expect(Object.keys(heldParts()).sort()).toEqual(['A', 'B']);
+    editor._arrangement.redo();
+    await settle(editor);
+    expect(editor._renderModeOf(t2.id)).toBe('spectrogram');
+    expect(heldParts()).toEqual({ A: [t1.id, 0, 48000], B: [t2.id, 0, 48000] });
+  });
+
+  it("updateTrack({ renderMode: 'both' }) on a track waiting to enter draws it as a spectrogram", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch({ '/a.opus': 'ok' });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const editor: any = await mountEditor({
+      adapter: makeFakeAdapter().adapter,
+      before: (e) => {
+        stubPeakPipeline(e);
+      },
+    });
+    const before = new Set(editor._pending.keys());
+    const entered = editor.addTrack({ clips: [{ src: '/a.opus' }] });
+    const [id] = [...editor._pending.keys()].filter((k: string) => !before.has(k));
+    expect(id, 'fixture: the track is waiting to enter').toBeDefined();
+
+    editor.updateTrack(id, { renderMode: 'both' });
+    await entered;
+    await settle(editor);
+    for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
+
+    expect(editor._renderModeOf(id)).toBe('spectrogram');
+    expect(Object.values(heldParts()).map((part) => part[0])).toEqual([id]);
   });
 
   it('a <daw-clip> moved into the waveform track is released, and its undo registers it again', async () => {

@@ -32,14 +32,19 @@ export interface ClipAudioChanges {
    */
   readonly added: readonly string[];
   /**
-   * Clips seen before whose audio is now different: a buffer replaced under
-   * the same clip id, or audio that arrived for a clip that had none. Each is
-   * registered again and drawn again where it has canvases.
+   * Clips seen before whose value is now different: a buffer replaced under
+   * the same clip id, audio that arrived for a clip that had none, or, where
+   * the value is a record of the clip's track and part (`<daw-editor>`), a
+   * move between spectrogram tracks, a trim, a slip, a split's left half, or
+   * a move onto a spectrogram track. Each is registered again and drawn again
+   * where it has canvases.
    */
   readonly replaced: readonly string[];
   /**
-   * Clips seen before with audio that now have none (an `updateTrack` that
-   * takes a clip's buffer away): their audio is released.
+   * Clips seen before with a value that now have none: an `updateTrack` that
+   * takes a clip's buffer away or, where the value is a record of the clip's
+   * part (`<daw-editor>`), a move off a spectrogram track or a switch of its
+   * track to another render mode. Their audio is released.
    */
   readonly dropped: readonly string[];
   /**

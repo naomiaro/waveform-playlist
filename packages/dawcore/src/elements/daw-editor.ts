@@ -29,7 +29,7 @@ import type {
   EditorCallOptions,
   ClipConfig,
 } from '../types';
-import { isDomClip, normalizeRenderMode, trackDescriptorRenderMode } from '../types';
+import { drawnRenderMode, isDomClip, trackDescriptorRenderMode } from '../types';
 import {
   createMixerGesture,
   clipPixelWidth,
@@ -617,7 +617,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * a spectrogram track, lost its audio or left has its audio released. The
    * record of a part is the same object while nothing in it changes, so the
    * identity compare sees only real changes. Called on each structural change
-   * and on a render-mode switch.
+   * and on a render-mode switch, by a `<daw-track>` or by `updateTrack`
+   * (`_renderModeChanged`).
    */
   private _syncSpectrogramAudio(tracks: readonly ClipTrack[]): void {
     const parts = new Map<string, SpectrogramPart | null>();
@@ -1647,11 +1648,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       .find((c) => c.id === clipId);
     return clip !== undefined && !isLoadingClip(clip) && clip.midiNotes != null;
   }
-  /** The arrangement's tracks as they are played: loaded clips, the current mix (#848). */
   /** The loaded tracks that hold audio: MIDI tracks have no AudioBuffer. */
   private _loadedAudioTracks(): ClipTrack[] {
     return this._loadedTracks().filter((t) => trackKind(t) !== 'midi');
   }
+  /** The arrangement's tracks as they are played: loaded clips, the current mix (#848). */
   _loadedTracks(): ClipTrack[] {
     const arrangement = this._arrangement;
     return arrangement
@@ -3251,12 +3252,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // The mix and the name are not handled here: the element's setters ask
     // the editor directly (`_requestTrackChange`, #848, element-links.ts).
     if (old.src !== next.src) this._replaceShorthandClips(trackId, trackEl);
-    // A switch into or out of spectrogram mode registers or releases the
-    // track's clip audio, by the same comparison as a structural change.
-    if (next.renderMode !== old.renderMode) {
-      this._syncSpectrogramAudio(this._loadedAudioTracks());
-      if (old.renderMode === 'spectrogram') this._disposeSpectrogramControllerIfEmpty();
-    }
+    if (next.renderMode !== old.renderMode) this._renderModeChanged(old.renderMode);
     if (next.spectrogramConfig !== old.spectrogramConfig) {
       this._spectrogramController?.setTrackConfig(trackId, next.spectrogramConfig ?? null);
     }
@@ -3283,6 +3279,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
 
   /** Drop the controller when no spectrogram tracks remain. */
+  /**
+   * A track's render mode changed (its `<daw-track>`, or `updateTrack`): a
+   * switch into or out of spectrogram mode registers or releases the track's
+   * clip audio, by the same comparison as a structural change, and the
+   * controller goes when no spectrogram track is left.
+   */
+  private _renderModeChanged(old: TrackRenderMode): void {
+    this._syncSpectrogramAudio(this._loadedAudioTracks());
+    if (old === 'spectrogram') this._disposeSpectrogramControllerIfEmpty();
+  }
   private _disposeSpectrogramControllerIfEmpty(): void {
     if (!this._spectrogramController) return;
     const stillNeeded = Array.from(this._extras.values()).some(
@@ -5061,13 +5067,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
       kind = 'audio';
     }
-    let renderMode = normalizeRenderMode(config.renderMode);
-    if (renderMode === 'both') {
-      console.warn(
-        '[dawcore] render-mode="both" is not yet supported; falling back to \'spectrogram\''
-      );
-      renderMode = 'spectrogram';
-    }
+    const renderMode = drawnRenderMode(config.renderMode);
     const clipConfigs: ClipConfig[] = [...(config.clips ?? [])];
     if (config.midi) {
       // Checked here, so a warning names the midi field (`editor.addTrack midi
@@ -5279,14 +5279,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _updateTrackView(trackId: string, partial: Partial<TrackConfig>): void {
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!extras) return;
-    let renderMode =
-      partial.renderMode === undefined ? undefined : normalizeRenderMode(partial.renderMode);
-    if (renderMode === 'both') {
-      console.warn(
-        '[dawcore] render-mode="both" is not yet supported; falling back to \'spectrogram\''
-      );
-      renderMode = 'spectrogram';
-    }
+    const renderMode =
+      partial.renderMode === undefined ? undefined : drawnRenderMode(partial.renderMode);
     if (renderMode === undefined && partial.spectrogramConfig === undefined) return;
     const next: TrackExtras = {
       ...extras,
@@ -5298,6 +5292,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }),
     };
     this._extras = new Map(this._extras).set(trackId, next);
+    if (next.renderMode !== extras.renderMode) this._renderModeChanged(extras.renderMode);
     if (next.spectrogramConfig !== extras.spectrogramConfig) {
       this._spectrogramController?.setTrackConfig(trackId, next.spectrogramConfig ?? null);
     }
@@ -5335,7 +5330,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         ...(partial.renderMode !== undefined && {
           renderMode: trackDescriptorRenderMode(
             descriptor.kind,
-            normalizeRenderMode(partial.renderMode)
+            drawnRenderMode(partial.renderMode)
           ),
         }),
       },

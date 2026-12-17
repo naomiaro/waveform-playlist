@@ -48,6 +48,21 @@ export function normalizeRenderMode(value: unknown): TrackRenderMode {
 }
 
 /**
+ * The render mode a track is drawn with, from untyped input: `normalizeRenderMode`,
+ * and `'both'`, which is not drawn yet, falls back to `'spectrogram'` with a
+ * warning. The one rule for every path that sets a mode (the element's
+ * attribute and property, `addTrack`, `updateTrack` before and after entry).
+ */
+export function drawnRenderMode(value: unknown): TrackRenderMode {
+  const mode = normalizeRenderMode(value);
+  if (mode !== 'both') return mode;
+  console.warn(
+    '[dawcore] render-mode="both" is not yet supported; falling back to \'spectrogram\''
+  );
+  return 'spectrogram';
+}
+
+/**
  * The render mode a track descriptor carries, given its kind. Render modes are
  * for audio tracks; a MIDI track always carries `'waveform'`, so that a
  * `render-mode="spectrogram"` left on it does not start the spectrogram

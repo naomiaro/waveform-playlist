@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
+import { SpectrogramController } from '../controllers/spectrogram-controller';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -189,6 +190,8 @@ describe('review round 1 of #848 PR 3', () => {
   });
 
   it("updateTrack's render mode is not undone by the element's next unrelated update", async () => {
+    // The spectrogram's worker pool needs a Worker, which happy-dom lacks.
+    vi.spyOn(SpectrogramController.prototype, 'registerClipAudio').mockImplementation(() => {});
     const ed = await setup('<daw-track name="P"><daw-clip src="/a.wav"></daw-clip></daw-track>');
     const el = ed.querySelector('daw-track');
     ed.updateTrack(el.trackId, { renderMode: 'spectrogram' });

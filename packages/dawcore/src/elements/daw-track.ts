@@ -3,7 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { PanLaw, RenderMode, SpectrogramConfig, TrackKind } from '@waveform-playlist/core';
 import type { EffectState as TrackEffectState, SerializedEffectEntry } from '../effects/types';
-import { normalizeRenderMode } from '../types';
+import { drawnRenderMode } from '../types';
 import type { DawTrackUpdateDetail } from '../events';
 import {
   detachedWarning,
@@ -237,14 +237,7 @@ export class DawTrackElement extends LitElement {
     const old = this._renderMode;
     // From markup the value is any string, and null when the attribute is
     // removed.
-    let next = normalizeRenderMode(value);
-    if (next === 'both') {
-      console.warn(
-        '[dawcore] <daw-track render-mode="both"> is not yet supported; falling back to \'spectrogram\''
-      );
-      next = 'spectrogram';
-    }
-    this._renderMode = next;
+    this._renderMode = drawnRenderMode(value);
     this.requestUpdate('renderMode', old);
   }
   private _renderMode: RenderMode = 'waveform';
