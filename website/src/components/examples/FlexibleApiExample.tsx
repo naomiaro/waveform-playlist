@@ -559,9 +559,15 @@ export function FlexibleApiExample() {
     waveProgressColor: '#e74c3c',
     selectedWaveOutlineColor: '#3a5a8f', // Brighter blue for selected waveforms
     selectedWaveFillColor: '#5dade2',
+    // The tracks area and a selected row, in this palette (without them a
+    // selected row takes the site theme's light tint)
+    tracksBackgroundColor: '#16304f',
+    selectedTrackBackground: '#2c4a78',
     // Trim handle line: white is the best one colour for these clips, but only
-    // 2.46:1 against the bars (#5dade2), 3.82:1 or more against the rest. No
-    // colour reaches 3:1 against both the bars and the dark blue around them
+    // 2.46:1 against the bars (#5dade2); 3.82:1 or more against the rest (the
+    // played bars 3.82, a selected clip header 5.75, the blue around the bars
+    // 11.5, the selected 6.91, the rows 13.38 and 8.91, a clip header 11.31).
+    // No colour reaches 3:1 against both the bars and the blue around them
     // (#1e3a5f), which are 4.68:1 apart.
     clipBoundaryColor: '#ffffff',
 

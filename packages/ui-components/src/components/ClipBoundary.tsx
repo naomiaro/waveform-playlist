@@ -34,8 +34,10 @@ const widthOf = (isDragging: boolean | undefined) =>
 /**
  * Under the pointer, as `<daw-editor>`'s handles: a line of the theme's
  * `clipBoundaryColor` on the clip's edge, core's `CLIP_BOUNDARY_LINE_WIDTH`
- * wide; while dragged (or pressed) the same line at
- * `CLIP_BOUNDARY_DRAG_LINE_WIDTH`. Nothing is drawn over the clip beside it,
+ * wide; once a drag has started (dnd-kit's drag state, past its activation
+ * distance, as `<daw-editor>`'s drag threshold: a bare press keeps the hover
+ * look) the same line at `CLIP_BOUNDARY_DRAG_LINE_WIDTH`. `border-box`: the
+ * wider line does not grow the handle's box. Nothing is drawn over the clip beside it,
  * so the line borders the clip's own colours on both sides. Above the clip
  * header (z-index 110), as `<daw-editor>`'s handles are above its header.
  */
@@ -52,8 +54,7 @@ const BoundaryContainer = styled.div<BoundaryContainerProps>`
   pointer-events: auto; /* Re-enable pointer events (parent ClipContainer has pointer-events: none) */
   touch-action: none; /* Prevent browser scroll during drag on touch devices */
 
-  /* Nothing at rest; the :hover and :active rules below draw the line */
-  background: transparent;
+  /* Nothing at rest; the :hover rule and the drag state below draw the line */
   ${(props) => line(props.$edge, 'transparent', CLIP_BOUNDARY_LINE_WIDTH)}
 
   transition: border-color 0.15s ease;
@@ -61,10 +62,6 @@ const BoundaryContainer = styled.div<BoundaryContainerProps>`
   /* A dragged handle under the pointer keeps the drag width. */
   &:hover {
     ${(props) => line(props.$edge, lineOf(props.theme), widthOf(props.$isDragging))}
-  }
-
-  &:active {
-    ${(props) => line(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_DRAG_LINE_WIDTH)}
   }
 
   ${(props) =>
@@ -76,10 +73,6 @@ const BoundaryContainer = styled.div<BoundaryContainerProps>`
     forced-color-adjust: none;
     &:hover {
       ${(props) => line(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, widthOf(props.$isDragging))}
-    }
-    &:active {
-      ${(props) =>
-        line(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_DRAG_LINE_WIDTH)}
     }
     ${(props) =>
       props.$isDragging

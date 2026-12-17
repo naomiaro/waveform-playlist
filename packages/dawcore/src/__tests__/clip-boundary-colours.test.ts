@@ -47,9 +47,34 @@ describe('<daw-editor> trim handle colours', () => {
     }
   );
 
-  it('draws no band: the handle itself stays transparent', () => {
-    expect(rule('.clip-boundary')).toContain('background: transparent');
-    // The hover and drag rules above hold the line alone (no background).
+  it('draws no band: no rule of the handle, in any state or in forced colours, sets a background', () => {
+    const handleRules = Array.from(
+      clipStyles.cssText.matchAll(/([^{}]*\.clip-boundary[^{}]*)\{([^}]*)\}/g),
+      (m) => ({ selector: m[1].trim(), body: m[2] })
+    );
+    // the base, :hover and .dragging of both edges, and the forced-colours copies
+    expect(handleRules.length).toBeGreaterThanOrEqual(10);
+    for (const { selector, body } of handleRules) expect(body, selector).not.toMatch(/background/);
+  });
+
+  it.each(['left', 'right'] as const)(
+    'the %s handle pressed, before a drag starts: the hover line (the timeline captures the pointer, so :hover is lost)',
+    (edge) => {
+      const selector = `.clip-boundary[data-boundary-edge='${edge}'].pressed`;
+      expect(rule(selector)).toBe(`border-${edge}: ${CLIP_BOUNDARY_LINE_WIDTH}px solid ${LINE};`);
+      // .dragging comes later, so a drag (still pressed) draws the wider line.
+      expect(css.indexOf(`.clip-boundary[data-boundary-edge='${edge}'].dragging`)).toBeGreaterThan(
+        css.indexOf(selector)
+      );
+    }
+  );
+
+  it('widens the line only in the drag state (.dragging, past the drag threshold), not on a press', () => {
+    expect(clipStyles.cssText).not.toMatch(/\.clip-boundary[^{}]*:active/);
+  });
+
+  it('keeps its box when the line widens: the border is inside the 8 px', () => {
+    expect(rule('.clip-boundary')).toContain('box-sizing: border-box');
   });
 
   it("in forced colours, core's clipBoundary system colour", () => {

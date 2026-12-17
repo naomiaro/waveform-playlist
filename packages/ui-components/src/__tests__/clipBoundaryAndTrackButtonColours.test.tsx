@@ -64,17 +64,35 @@ describe('ClipBoundary colours', () => {
     expect(['transparent', 'rgba(0, 0, 0, 0)']).toContain(style.backgroundColor);
     const hover = rulesOf(handle, ':hover').join(';');
     expect(hover).toContain(`border-left:${L}px solid ${LINE}`);
-    // No band beside the line: it borders the clip's own colours.
+    // No band beside the line, at rest, under the pointer or dragged.
     expect(hover).not.toContain('background');
+    expect(rulesOf(handle, '').join(';')).not.toContain('background');
+    const dragged = renderHandle({ ...defaultTheme, clipBoundaryColor: LINE }, true);
+    for (const suffix of ['', ':hover']) {
+      expect(rulesOf(dragged, suffix).join(';')).not.toContain('background');
+    }
   });
 
-  it("draws a drag, and a press, as the same line at core's drag width, also under the pointer", () => {
+  it("draws a drag as the same line at core's drag width, also under the pointer", () => {
     const dragged = renderHandle({ ...defaultTheme, clipBoundaryColor: LINE }, true);
     expect(rulesOf(dragged, '').join(';')).toContain(`border-left:${D}px solid ${LINE}`);
     expect(rulesOf(dragged, ':hover').join(';')).toContain(`border-left:${D}px solid ${LINE}`);
-    expect(rulesOf(dragged, ':active').join(';')).toContain(`border-left:${D}px solid ${LINE}`);
     expect(rulesOf(dragged, '').join(';')).not.toContain('color-mix');
     expect(D).toBeGreaterThan(L);
+  });
+
+  it('keeps the hover look on a press that has not started a drag, as <daw-editor>', () => {
+    const pressed = renderHandle({ ...defaultTheme, clipBoundaryColor: LINE });
+    // Only the drag state (dnd-kit's, past its activation distance) widens the line.
+    expect(rulesOf(pressed, ':active')).toEqual([]);
+    for (const suffix of ['', ':hover']) {
+      expect(rulesOf(pressed, suffix).join(';')).not.toContain(`${D}px solid`);
+    }
+  });
+
+  it('keeps its box when the line widens: the border is inside the 8 px', () => {
+    const dragged = renderHandle(defaultTheme, true);
+    expect(rulesOf(dragged, '').join(';')).toContain('box-sizing:border-box');
   });
 
   it("falls back to defaultTheme's colour for a theme without the key, or with it empty", () => {
@@ -106,11 +124,30 @@ describe('ClipBoundary colours', () => {
   });
 
   it("in forced colours its line is core's clipBoundary system colour, at both widths", () => {
-    renderHandle(defaultTheme, true);
     const query = FORCED_COLORS_QUERY.replace(/[()]/g, '\\$&');
-    const block = css().match(new RegExp(`@media ${query}\\{([\\s\\S]*?\\})\\}`))?.[1] ?? '';
-    expect(block).toContain('forced-color-adjust:none');
-    expect(block).toContain(`${D}px solid ${FORCED_SYSTEM_COLORS.clipBoundary}`);
+    // The rules of `element`'s classes inside the forced-colours blocks.
+    const forcedRulesOf = (element: Element) => {
+      const blocks = Array.from(
+        css().matchAll(new RegExp(`@media ${query}\\{((?:[^{}]*\\{[^}]*\\})*)\\}`, 'g')),
+        (m) => m[1]
+      ).join('');
+      return Array.from(element.classList)
+        .flatMap((name) =>
+          Array.from(
+            blocks.matchAll(new RegExp(`\\.${name}(:hover)?\\{([^}]*)\\}`, 'g')),
+            (m) => `${m[1] ?? ''}{${m[2]}}`
+          )
+        )
+        .join('');
+    };
+    const colour = FORCED_SYSTEM_COLORS.clipBoundary;
+    const hovered = forcedRulesOf(renderHandle(defaultTheme));
+    expect(hovered).toContain('forced-color-adjust:none');
+    expect(hovered).toContain(`:hover{border-left:${L}px solid ${colour}`);
+    expect(hovered).not.toContain(`${D}px solid`);
+    const dragged = forcedRulesOf(renderHandle(defaultTheme, true));
+    expect(dragged).toContain(`:hover{border-left:${D}px solid ${colour}`);
+    expect(dragged).toContain(`{forced-color-adjust:none;border-left:${D}px solid ${colour}`);
   });
 });
 
@@ -155,6 +192,16 @@ describe('pressed Mute and Solo colours', () => {
     expect(style.backgroundColor).toBe('rgb(220, 53, 69)');
     expect(style.color).toBe('rgb(255, 255, 255)');
   });
+  it("falls back to defaultTheme's Mute fill for the key set empty", () => {
+    render(
+      <ThemeProvider theme={{ ...defaultTheme, muteButtonColor: '' }}>
+        <Button $variant="danger">Mute</Button>
+      </ThemeProvider>
+    );
+    const style = getComputedStyle(screen.getByRole('button', { name: 'Mute' }));
+    expect(style.backgroundColor).toBe('rgb(220, 53, 69)');
+  });
+
   it("falls back to defaultTheme's colours for keys set empty", () => {
     const theme = { ...defaultTheme, soloButtonColor: '', pressedButtonTextColor: '' };
     render(

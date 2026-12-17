@@ -87,8 +87,10 @@ export function themeVar(name: ThemeProperty): CSSResult {
 /**
  * The hovered and dragged states of both trim handles, in `colour`: a line
  * on the clip's edge, core's `CLIP_BOUNDARY_LINE_WIDTH` wide under the
- * pointer and `CLIP_BOUNDARY_DRAG_LINE_WIDTH` while dragged (the drag rules
- * come last, so a dragged handle under the pointer keeps the drag width).
+ * pointer and while pressed (`.pressed`: the timeline captures the pointer
+ * on a press, so the handle loses :hover), and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`
+ * once a drag has started (`.dragging`, past the drag threshold). The drag
+ * rules come last, so a dragged handle keeps the drag width.
  * Nothing is drawn beside it: the line borders the clip's own colours.
  */
 function handleStates(colour: CSSResult): CSSResult {
@@ -99,6 +101,12 @@ function handleStates(colour: CSSResult): CSSResult {
       border-left: ${hover} ${colour};
     }
     .clip-boundary[data-boundary-edge='right']:hover {
+      border-right: ${hover} ${colour};
+    }
+    .clip-boundary[data-boundary-edge='left'].pressed {
+      border-left: ${hover} ${colour};
+    }
+    .clip-boundary[data-boundary-edge='right'].pressed {
       border-right: ${hover} ${colour};
     }
     .clip-boundary[data-boundary-edge='left'].dragging {
@@ -170,7 +178,6 @@ export const clipStyles = css`
     box-sizing: border-box;
     z-index: 2;
     cursor: col-resize;
-    background: transparent;
     border: none;
     touch-action: none;
     user-select: none;
