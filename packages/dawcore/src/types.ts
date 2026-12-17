@@ -10,7 +10,13 @@ import type {
 // dawcore's name for core's `RenderMode` (the same type).
 export type TrackRenderMode = RenderMode;
 
-export interface TrackDescriptor {
+/**
+ * `T` is the type of a clip's `fadeInType` / `fadeOutType`: `FadeType` in
+ * what `editor.tracks` lists (`'linear'` when there is no type), and
+ * `FadeType | null` in what the editor stores for a track that has not
+ * entered (`DeclaredTrackDescriptor`: `null` is "no type given", #489).
+ */
+export interface TrackDescriptor<T extends FadeType | null = FadeType> {
   name: string;
   src: string;
   volume: number;
@@ -25,7 +31,7 @@ export interface TrackDescriptor {
    *  its `kind`; its `renderMode` is always `'waveform'` and means nothing. */
   renderMode: TrackRenderMode;
   spectrogramConfig?: SpectrogramConfig | null;
-  clips: ClipDescriptor[];
+  clips: ClipDescriptor<T>[];
 }
 
 /**
@@ -95,7 +101,10 @@ export type TrackMixFields = 'volume' | 'pan' | 'muted' | 'soloed' | 'panLaw';
  * package): a `TrackDescriptor` without its mix. The mix is the arrangement's
  * (#843); `editor.tracks` fills the mix fields in from it.
  */
-export type StoredTrackDescriptor = Omit<TrackDescriptor, TrackMixFields>;
+export type StoredTrackDescriptor = Omit<TrackDescriptor<FadeType | null>, TrackMixFields>;
+
+/** A clip as declared, before it enters (internal): `null` is "no fade type given" (#489). */
+export type DeclaredClipDescriptor = ClipDescriptor<FadeType | null>;
 
 /**
  * What `<daw-editor>` keeps per track that the arrangement has no field for
@@ -121,7 +130,7 @@ export type TrackWithId = TrackDescriptor & { trackId: string };
 /**
  * Common fields shared by all clip descriptors regardless of source.
  */
-interface BaseClipDescriptor {
+interface BaseClipDescriptor<T extends FadeType | null> {
   src: string;
   peaksSrc: string;
   start: number;
@@ -131,14 +140,10 @@ interface BaseClipDescriptor {
   name: string;
   fadeIn: number;
   fadeOut: number;
-  /**
-   * The fade-in's curve type. `editor.tracks` lists `'linear'` when the
-   * fade-in has none or there is none; `null` is a descriptor's "no type
-   * given" (a waiting track's is listed as `'linear'` too).
-   */
-  fadeInType: FadeType | null;
+  /** The fade-in's curve type; `'linear'` when it has none or there is no fade-in. */
+  fadeInType: T;
   /** The fade-out's curve type, as `fadeInType`. */
-  fadeOutType: FadeType | null;
+  fadeOutType: T;
   midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;
@@ -150,7 +155,8 @@ interface BaseClipDescriptor {
  * construction. The arrangement clip's id is this id (`buildArrangementTrack`,
  * `_loadAndAppendClip`), so the DOM and the arrangement name the same clip.
  */
-export interface DomClipDescriptor extends BaseClipDescriptor {
+export interface DomClipDescriptor<T extends FadeType | null = FadeType>
+  extends BaseClipDescriptor<T> {
   kind: 'dom';
   clipId: string;
 }
@@ -165,21 +171,26 @@ export interface DomClipDescriptor extends BaseClipDescriptor {
  * arrangement (#848). Pass it to `editor.updateClip()` / `removeClip()` to
  * address the clip.
  */
-export interface DropClipDescriptor extends BaseClipDescriptor {
+export interface DropClipDescriptor<T extends FadeType | null = FadeType>
+  extends BaseClipDescriptor<T> {
   kind: 'drop';
   clipId?: string;
   /** A dropped file the clip loads (`src` is then ''): a File cannot be an attribute (#848). */
   file?: File;
 }
 
-export type ClipDescriptor = DomClipDescriptor | DropClipDescriptor;
+export type ClipDescriptor<T extends FadeType | null = FadeType> =
+  | DomClipDescriptor<T>
+  | DropClipDescriptor<T>;
 
 /**
  * Type predicate for the `'dom'` discriminator. Use to narrow a
  * `ClipDescriptor` to `DomClipDescriptor` (which has `clipId`) without
  * inline `c.kind === 'dom'` repetition.
  */
-export function isDomClip(desc: ClipDescriptor): desc is DomClipDescriptor {
+export function isDomClip<T extends FadeType | null>(
+  desc: ClipDescriptor<T>
+): desc is DomClipDescriptor<T> {
   return desc.kind === 'dom';
 }
 

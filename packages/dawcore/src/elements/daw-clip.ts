@@ -204,7 +204,12 @@ export class DawClipElement extends LitElement {
       this._declared = { ...this._declared, [key]: value };
     }
     if (state === 'live') {
-      host!._requestClipChange(trackId, this.clipId, { [key]: value } as Partial<ClipLinkValues>);
+      host!._requestClipChange(
+        trackId,
+        this.clipId,
+        { [key]: value } as Partial<ClipLinkValues>,
+        this._fromAttribute
+      );
     } else if (state === 'detached') {
       const label = '<daw-clip> of track "' + trackId + '"';
       console.warn(detachedWarning(label, key + ' = ' + String(value), host!._detachedReason()));

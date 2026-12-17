@@ -56,7 +56,17 @@ export interface ElementLinkHost {
   _trackValues(trackId: string): TrackLinkValues | null;
   _clipValues(trackId: string, clipId: string): ClipLinkValues | null;
   _requestTrackChange(trackId: string, partial: Partial<TrackLinkValues>): void;
-  _requestClipChange(trackId: string, clipId: string, partial: Partial<ClipLinkValues>): void;
+  /**
+   * `typesAsWritten`: a fade type is stored as asked also when the fade
+   * already reads it (an attribute set, #489); otherwise asking for the
+   * type a fade reads changes nothing.
+   */
+  _requestClipChange(
+    trackId: string,
+    clipId: string,
+    partial: Partial<ClipLinkValues>,
+    typesAsWritten?: boolean
+  ): void;
   /** The track's position in the arrangement, -1 when it is not there. */
   _trackIndex(trackId: string): number;
   /** The kind of a track the arrangement holds, null when it holds none. */

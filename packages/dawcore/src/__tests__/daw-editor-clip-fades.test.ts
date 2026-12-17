@@ -247,6 +247,54 @@ describe('clip fades in the arrangement (#489)', () => {
     expect(again.fadeOut).toBeUndefined();
   });
 
+  it('a waiting type is handed over only with a length above 0: a 0 length or another edit warns nothing', async () => {
+    const { editor } = await mount(
+      track('<daw-clip src="/a.wav" duration="2" fade-in-type="sCurve"></daw-clip>')
+    );
+    await settle(editor);
+    const clipEl = editor.querySelector('daw-clip') as any;
+    const warn = warnSpy();
+    editor.updateClip(clipEl.clipId, { fadeIn: 0 });
+    clipEl.fadeIn = 0;
+    clipEl.setAttribute('fade-in', '0');
+    editor.updateClip(clipEl.clipId, { gain: 0.5 });
+    clipEl.start = 0.25;
+    expect(warn).not.toHaveBeenCalled();
+    expect(clipOf(editor).fadeIn).toBeUndefined();
+    clipEl.setAttribute('fade-in', '0.5');
+    expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5, type: 'sCurve' });
+  });
+
+  it('a linear type attribute where there is no fade warns nothing, at load or live', async () => {
+    const warn = warnSpy();
+    const { editor } = await mount(
+      track('<daw-clip src="/a.wav" duration="2" fade-in-type="linear"></daw-clip>')
+    );
+    await settle(editor);
+    const clipEl = editor.querySelector('daw-clip') as any;
+    clipEl.setAttribute('fade-out-type', 'linear');
+    expect(warn).not.toHaveBeenCalled();
+    expect(clipOf(editor).fadeIn).toBeUndefined();
+    expect(clipOf(editor).fadeOut).toBeUndefined();
+  });
+
+  it('a linear type attribute on an untyped live fade is stored as written, one undo step; from code it is a no-op', async () => {
+    const { editor } = await mount(
+      track('<daw-clip src="/a.wav" duration="2" fade-in="0.5" fade-out="1"></daw-clip>')
+    );
+    await settle(editor);
+    const clipEl = editor.querySelector('daw-clip') as any;
+    const tracks = editor._arrangement.getTracks();
+    clipEl.fadeOutType = 'linear';
+    expect(editor._arrangement.getTracks()).toBe(tracks);
+    clipEl.setAttribute('fade-in-type', 'linear');
+    expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5, type: 'linear' });
+    expect(clipOf(editor).fadeOut).toEqual({ duration: 1 });
+    editor._arrangement.undo();
+    expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5 });
+    expect(editor._arrangement.canUndo).toBe(false);
+  });
+
   it('a type property set before the clip enters, with no fade declared, is refused and never applies', async () => {
     const warn = warnSpy();
     const clipEl = document.createElement('daw-clip') as any;

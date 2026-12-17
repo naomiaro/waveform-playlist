@@ -26,7 +26,7 @@ import type {
 } from '@waveform-playlist/core';
 import { findClipOverlap } from '@waveform-playlist/engine';
 import type { TrackMixerValues } from '@waveform-playlist/engine';
-import type { ClipDescriptor, StoredTrackDescriptor } from '../types';
+import type { DeclaredClipDescriptor, StoredTrackDescriptor } from '../types';
 import { isDomClip } from '../types';
 import { requestedFade, warnTypeWaits, type FadeSide } from './clip-fades';
 
@@ -54,7 +54,7 @@ export function validMidiNotes(notes: readonly MidiNoteData[]): MidiNoteData[] {
 }
 
 /** What a clip descriptor loads: its `File` (a dropped file) or its `src` URL; '' for none. */
-export function clipSourceOf(clipDesc: ClipDescriptor): ClipSource | '' {
+export function clipSourceOf(clipDesc: DeclaredClipDescriptor): ClipSource | '' {
   return (!isDomClip(clipDesc) && clipDesc.file) || clipDesc.src;
 }
 
@@ -64,7 +64,7 @@ export function clipSourceOf(clipDesc: ClipDescriptor): ClipSource | '' {
  * clip update). Warns when a clip has both a source and notes: it is audio,
  * and the notes are ignored.
  */
-export function isMidiDescriptor(clipDesc: ClipDescriptor): boolean {
+export function isMidiDescriptor(clipDesc: DeclaredClipDescriptor): boolean {
   if (clipSourceOf(clipDesc)) {
     if (clipDesc.midiNotes != null) {
       console.warn(
@@ -128,7 +128,7 @@ export function midiSourceSeconds(
  * length: a `<daw-clip>`'s type attribute waits for one (a warning says so;
  * the element keeps it), a config's is refused with a warning.
  */
-export function declaredFades(clipDesc: ClipDescriptor & { clipId?: string }): {
+export function declaredFades(clipDesc: DeclaredClipDescriptor & { clipId?: string }): {
   fadeIn: Fade | undefined;
   fadeOut: Fade | undefined;
 } {
@@ -153,7 +153,7 @@ export function declaredFades(clipDesc: ClipDescriptor & { clipId?: string }): {
  * `RangeError` for an offset at or past the span's end, or for a time at the
  * clip-time limit.
  */
-export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
+export function buildMidiClip(clipDesc: DeclaredClipDescriptor): AudioClip {
   const notes = validMidiNotes(clipDesc.midiNotes ?? []);
   const sourceDuration = midiSourceSeconds(notes, clipDesc.duration > 0 ? clipDesc : null);
   const clip = createClipFromSeconds({
@@ -177,7 +177,9 @@ export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
  * the source, the times in seconds, the gain and the declared fades (#489).
  * A duration of 0 means the rest of the source after the offset.
  */
-export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }): LoadingClip {
+export function buildLoadingClip(
+  clipDesc: DeclaredClipDescriptor & { clipId: string }
+): LoadingClip {
   const { fadeIn, fadeOut } = declaredFades(clipDesc);
   return {
     id: clipDesc.clipId,
@@ -193,8 +195,10 @@ export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }):
 }
 
 /** A clip descriptor with an id: a drop descriptor without one gets a new id. */
-export function withClipId(clipDesc: ClipDescriptor): ClipDescriptor & { clipId: string } {
-  if (clipDesc.clipId) return clipDesc as ClipDescriptor & { clipId: string };
+export function withClipId(
+  clipDesc: DeclaredClipDescriptor
+): DeclaredClipDescriptor & { clipId: string } {
+  if (clipDesc.clipId) return clipDesc as DeclaredClipDescriptor & { clipId: string };
   return { ...clipDesc, clipId: crypto.randomUUID() };
 }
 

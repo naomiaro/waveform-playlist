@@ -68,13 +68,16 @@ export function warnTypeWaits(side: FadeSide, type: FadeType, clip: string): voi
  * `old` itself, and so does one that asks for what `old` already is. A type
  * named where the fade has no length is refused with a warning (`clip`
  * names the clip), unless it is the `'linear'` such a fade already reads.
+ * `typeAsWritten` (an attribute set): a type equal to what the fade reads
+ * but not to what it stores is written (`sameType`).
  */
 export function requestedFade(
   old: Fade | undefined,
   duration: number | undefined,
   type: FadeType | null | undefined,
   side: FadeSide,
-  clip: string
+  clip: string,
+  typeAsWritten = false
 ): Fade | undefined {
   if (duration === undefined && type === undefined) return old;
   const length = duration ?? old?.duration ?? 0;
@@ -82,7 +85,7 @@ export function requestedFade(
     if (type != null && type !== 'linear') warnTypeWithoutFade(side, type, clip);
     return undefined;
   }
-  if (old && old.duration === length && sameType(old, type)) return old;
+  if (old && old.duration === length && sameType(old, type, typeAsWritten)) return old;
   const stored = type === undefined ? old?.type : (type ?? undefined);
   return stored ? { duration: length, type: stored } : { duration: length };
 }
@@ -90,11 +93,13 @@ export function requestedFade(
 /**
  * Whether asking `type` of a fade changes nothing: not named, `null` on a
  * fade with no type, or the type the fade already reads (`'linear'` on an
- * untyped fade included).
+ * untyped fade included). `asWritten` (an attribute set): only the type the
+ * fade stores, so `'linear'` on an untyped fade is written.
  */
-function sameType(old: Fade, type: FadeType | null | undefined): boolean {
+function sameType(old: Fade, type: FadeType | null | undefined, asWritten: boolean): boolean {
   if (type === undefined) return true;
-  return type === null ? old.type === undefined : typeOf(old) === type;
+  if (type === null) return old.type === undefined;
+  return asWritten ? old.type === type : typeOf(old) === type;
 }
 
 /** The clip with these fades: a fade that is undefined leaves no key behind. */
