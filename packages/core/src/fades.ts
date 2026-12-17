@@ -131,6 +131,17 @@ function unitCurve(type: FadeType, fadeIn: boolean): Float32Array {
 type RampType = 'linear' | 'exponential';
 
 /**
+ * Whether an exponential fade at a clip's `gain` plays as a line: an
+ * exponential ramp runs from the floor up, so a gain at or below it (or one
+ * that is not a finite number) would be raised or cannot be ramped to. The
+ * one test of it: `scheduleClipFades` schedules with it and `fadeGainAt`
+ * draws with it. Not exported from the package.
+ */
+export function exponentialPlaysAsLine(gain: number): boolean {
+  return !(gain > EXPONENTIAL_FLOOR && gain < Infinity);
+}
+
+/**
  * A ramp's gain at `f` (0..1) of its length, as a fraction of `gain`: the
  * linear ramp, or the exponential one from the absolute floor to the gain
  * (`floor * (gain / floor) ** f`, over the gain). The one formula of both
@@ -164,11 +175,19 @@ export function fadeGainAt(
   const curveType = curveTypeOf(type);
   // The scheduler's rule (`scheduleFade`): an exponential ramp at or below
   // its floor would raise the clip, so it is a line.
-  if (curveType === 'linear' || (curveType === 'exponential' && !(gain > EXPONENTIAL_FLOOR))) {
+  if (curveType === 'linear' || (curveType === 'exponential' && exponentialPlaysAsLine(gain))) {
     return rampGainAt('linear', f, fadeIn, gain);
   }
   if (curveType === 'exponential') return rampGainAt('exponential', f, fadeIn, gain);
-  const unit = unitCurve(curveType, fadeIn);
+  return unitGainAt(unitCurve(curveType, fadeIn), f);
+}
+
+/**
+ * A unit curve's value at `f` (0..1) of its length, read between its points
+ * as the browser reads a value curve. `fadeGainAt` and a curve continued
+ * from part-way (`scheduleFadePart`) read it.
+ */
+function unitGainAt(unit: Float32Array, f: number): number {
   const at = f * (CURVE_POINTS - 1);
   const index = Math.floor(at);
   if (index >= CURVE_POINTS - 1) return unit[CURVE_POINTS - 1];
@@ -220,19 +239,42 @@ export function scheduleFadePart(
     param.setValueAtTime(start * Math.pow(finish / start, progress), time);
     param.exponentialRampToValueAtTime(finish, end);
   } else {
-    // A value curve: the unit curve's points from `progress` on, scaled.
+    // A value curve: the unit curve scaled, or the rest of it from `progress`.
     const unit = unitCurve(curveTypeOf(type), fadeIn);
-    // Below 1, `progress` leaves at least the curve's last two points.
-    const first = Math.floor(progress * (CURVE_POINTS - 1));
     const low = fadeIn ? from : to;
     const range = fadeIn ? to - from : from - to;
-    const values = new Float32Array(CURVE_POINTS - first);
-    for (let i = 0; i < values.length; i++) {
-      values[i] = low + unit[first + i] * range;
-    }
-    param.setValueCurveAtTime(values, time, remaining);
+    param.setValueCurveAtTime(curveRest(unit, progress, low, range), time, remaining);
   }
   return end;
+}
+
+/**
+ * The points of a value curve from `progress` of the way to its end, each
+ * `low + value * range`: as many points as the unit curve has from
+ * `progress` on, spread evenly over the rest and read from the unit curve
+ * (`unitGainAt`, as `fadeGainAt` reads it), so the first is the fade's
+ * value at `progress` exactly and the last its end. A whole curve
+ * (`progress` 0) is the unit curve's points. Always a new array (the unit
+ * curve is never handed out), at least two points.
+ */
+function curveRest(unit: Float32Array, progress: number, low: number, range: number): Float32Array {
+  if (!(progress > 0)) {
+    // A whole curve: the unit curve's points, the same values the loop below
+    // reads at their own positions, without reading between them (a clip
+    // start schedules this in about a third of the time).
+    const values = new Float32Array(CURVE_POINTS);
+    for (let i = 0; i < CURVE_POINTS; i++) values[i] = low + unit[i] * range;
+    return values;
+  }
+  // Below 1, `progress` leaves at least two points.
+  const count = Math.max(2, CURVE_POINTS - Math.floor(progress * (CURVE_POINTS - 1)));
+  const span = 1 - progress;
+  const values = new Float32Array(count);
+  for (let j = 0; j < count; j++) {
+    const f = j === count - 1 ? 1 : progress + span * (j / (count - 1));
+    values[j] = low + unitGainAt(unit, f) * range;
+  }
+  return values;
 }
 
 /**

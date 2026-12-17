@@ -11,7 +11,7 @@
  * continues each fade from where it had got to.
  */
 
-import { EXPONENTIAL_FLOOR, scheduleFadePart } from './fades';
+import { exponentialPlaysAsLine, scheduleFadePart } from './fades';
 import { DEFAULT_FADE_TYPE } from './fadeTypes';
 import type { Fade, FadeType } from './types';
 import { isPositiveFinite } from './positiveFinite';
@@ -137,8 +137,9 @@ function scheduleFade(
   gain: number
 ): number {
   // An exponential ramp cannot go below its floor: a clip quieter than that
-  // would be raised to it, so its fades are lines.
-  const type = fadeType === 'exponential' && gain <= EXPONENTIAL_FLOOR ? 'linear' : fadeType;
+  // would be raised to it, so its fades are lines (the rule `fadeGainAt`
+  // draws with).
+  const type = fadeType === 'exponential' && exponentialPlaysAsLine(gain) ? 'linear' : fadeType;
   return scheduleFadePart(
     param,
     fadeIn,

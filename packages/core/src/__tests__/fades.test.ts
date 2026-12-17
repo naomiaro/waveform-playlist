@@ -602,3 +602,104 @@ describe('every exported curve is the curve that plays (fadeGainAt at its points
     }
   });
 });
+
+describe('a value curve continued from part-way starts on the curve, exactly', () => {
+  type Curve = { values: Float32Array; time: number; duration: number };
+  function curveOf(type: 'logarithmic' | 'sCurve', fadeIn: boolean, progress: number, gain = 0.8) {
+    let curve: Curve | undefined;
+    const param = {
+      setValueAtTime: () => {},
+      setValueCurveAtTime: (values: Float32Array, time: number, duration: number) => {
+        curve = { values, time, duration };
+      },
+    } as unknown as AudioParam;
+    const from = fadeIn ? 0 : gain;
+    const to = fadeIn ? gain : 0;
+    const end = scheduleFadePart(param, fadeIn, type, 3, 2 * (1 - progress), from, to, progress);
+    return { curve: curve as Curve, end };
+  }
+
+  const seeded = (() => {
+    let a = 7;
+    return () => (a = (a * 16807) % 2147483647) / 2147483647;
+  })();
+  const progresses = [0, 1e-6, 0.25, 0.5, 1 - 1e-6, seeded(), seeded(), seeded()];
+
+  it.each(
+    (['logarithmic', 'sCurve'] as const).flatMap((type) => [
+      [type, true] as const,
+      [type, false] as const,
+    ])
+  )('%s (fade-in %s)', (type, fadeIn) => {
+    for (const progress of progresses) {
+      const { curve, end } = curveOf(type, fadeIn, progress);
+      const n = curve.values.length;
+      expect(n).toBeGreaterThanOrEqual(2);
+      expect(curve.time).toBe(3);
+      expect(end).toBe(3 + curve.duration);
+      // The first point is the fade's value at the seek, the last its end.
+      expect(curve.values[0]).toBe(Math.fround(fadeGainAt(type, progress, fadeIn) * 0.8));
+      expect(curve.values[n - 1]).toBe(fadeIn ? Math.fround(0.8) : 0);
+      // Every point is the fade's value at its own time.
+      const step = Math.max(1, Math.floor(n / 97));
+      for (let j = 0; j < n; j += step) {
+        const f = progress + (1 - progress) * (j / (n - 1));
+        expect(curve.values[j]).toBeCloseTo(fadeGainAt(type, f, fadeIn) * 0.8, 6);
+      }
+      // Monotonic, as the whole fade is.
+      for (let j = 1; j < n; j++) {
+        if (fadeIn) expect(curve.values[j]).toBeGreaterThanOrEqual(curve.values[j - 1]);
+        else expect(curve.values[j]).toBeLessThanOrEqual(curve.values[j - 1]);
+      }
+    }
+  });
+
+  it.each([
+    ['logarithmic', true],
+    ['logarithmic', false],
+    ['sCurve', true],
+    ['sCurve', false],
+  ] as const)('a whole %s fade (fade-in %s) is the unit curve, point for point', (type, fadeIn) => {
+    const { curve } = curveOf(type, fadeIn, 0, 1);
+    expect(Array.from(curve.values)).toEqual(Array.from(generateCurve(type, 10000, fadeIn)));
+  });
+});
+
+describe('one rule for an exponential fade at a gain, drawn and scheduled', () => {
+  it.each([NaN, Infinity, -Infinity, -1, 0.0005, 0.001])('gain %s: a line in both', (gain) => {
+    const kinds: string[] = [];
+    const param = {
+      setValueAtTime: () => kinds.push('set'),
+      linearRampToValueAtTime: () => kinds.push('linear'),
+      exponentialRampToValueAtTime: () => kinds.push('exponential'),
+      setValueCurveAtTime: () => kinds.push('curve'),
+    } as unknown as AudioParam;
+    scheduleClipFades(param, {
+      startTime: 0,
+      clipDuration: 4,
+      gain,
+      fadeIn: { duration: 1, type: 'exponential' },
+    });
+    expect(kinds).toContain('linear');
+    expect(kinds).not.toContain('exponential');
+    expect(fadeGainAt('exponential', 0.25, true, gain)).toBe(0.25);
+  });
+
+  it.each([0.0011, 0.5, 2, 1e6])('gain %s: an exponential in both', (gain) => {
+    const kinds: string[] = [];
+    const param = {
+      setValueAtTime: () => kinds.push('set'),
+      linearRampToValueAtTime: () => kinds.push('linear'),
+      exponentialRampToValueAtTime: () => kinds.push('exponential'),
+      setValueCurveAtTime: () => kinds.push('curve'),
+    } as unknown as AudioParam;
+    scheduleClipFades(param, {
+      startTime: 0,
+      clipDuration: 4,
+      gain,
+      fadeIn: { duration: 1, type: 'exponential' },
+    });
+    expect(kinds).toContain('exponential');
+    expect(fadeGainAt('exponential', 0.25, true, gain)).not.toBe(0.25);
+  });
+});

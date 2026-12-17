@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { scheduleClipFades, scheduleLiveClipFades } from '../clipFades';
-import { generateCurve } from '../fades';
+import { fadeGainAt, generateCurve } from '../fades';
 import { DEFAULT_FADE_TYPE } from '../fadeTypes';
 
 type Call =
@@ -158,10 +158,14 @@ describe('scheduleClipFades', () => {
       const [curve] = curves(calls);
       expect(curve.time).toBe(5);
       expect(curve.duration).toBeCloseTo(0.75, 9);
-      // The rest starts on the curve's point at or before the start: point
-      // 2499 of 10000 (0.25 × 9999 = 2499.75), so 7501 points remain.
+      // The rest is as many points as remain after the seek (0.25 × 9999 =
+      // 2499.75: 7501), spread over the rest; the first is the fade's value
+      // at the seek exactly, between points 2499 and 2500.
       expect(curve.values).toHaveLength(7501);
-      expect(curve.values[0]).toBe(Math.fround(generateCurve('sCurve', 10000, true)[2499] * 0.5));
+      expect(curve.values[0]).toBe(Math.fround(fadeGainAt('sCurve', 0.25, true) * 0.5));
+      const unit = generateCurve('sCurve', 10000, true);
+      expect(curve.values[0]).toBeGreaterThan(Math.fround(unit[2499] * 0.5));
+      expect(curve.values[0]).toBeLessThan(Math.fround(unit[2500] * 0.5));
       // A quarter of the way through an sCurve: about 0.146 of the gain, not 0.25 of it.
       expect(curve.values[0]).toBeCloseTo(0.5 * 0.1464, 3);
       const last = curve.values[curve.values.length - 1];
