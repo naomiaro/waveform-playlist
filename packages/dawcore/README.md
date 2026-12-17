@@ -401,7 +401,7 @@ const result = await editor.loadFiles(fileList);
 
 A recorded take has no `<daw-clip>` element; its engine clip id is the `clipId` in `daw-recording-clip-add`, and it is also on the take's entry in `editor.tracks[n].clips` (`kind: 'drop'`, `clipId`). `editor.tracks` reads the arrangement, so the entry is where the clip is after `updateClip()`, a drag or a trim, and it is gone when the clip goes away (`removeClip()`, undo, a later punch-in over it). Splitting a take keeps its id on the left half (#848); the right half is a new clip, listed with its own id.
 
-`daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when the take cannot be saved on its track (`daw-recording-error`), and when the track was removed in the meantime. A take whose peaks cannot be made is kept, with no waveform and a console warning, as any clip whose peaks fail.
+`daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when the take cannot be saved on its track (`daw-recording-error`), when the track was removed in the meantime, and while the editor is out of the page (a disconnected editor sends no events, also none for that take once it is back). A take whose peaks cannot be made is kept, with no waveform and a console warning, as any clip whose peaks fail.
 
 During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, trimmed, default "Recording…"; the clip is saved with the same name, default "Recording"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
 
@@ -1709,7 +1709,7 @@ grep -rn "clipName" --exclude-dir=node_modules .
 
 `@waveform-playlist/worklets` is a dependency of `@dawcore/components` (it holds the peaks worker as well as the recording processor), no longer an optional peer. A page that installed it for recording needs to do nothing; it may remove it from its own dependencies.
 
-A recorded take whose peaks cannot be made is kept on its track with no waveform and one console warning, as any clip whose peaks fail. `daw-recording-clip-add` follows it, and `daw-error` with `operation: 'recording-peaks'` is no longer sent.
+A recorded take whose peaks cannot be made is kept on its track with no waveform and one console warning, as any clip whose peaks fail. `daw-recording-clip-add` follows it when the editor is in the page, and `daw-error` with `operation: 'recording-peaks'` is no longer sent.
 
 **Find:**
 

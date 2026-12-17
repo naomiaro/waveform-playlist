@@ -417,6 +417,38 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
     warn.mockRestore();
   });
 
+  it('one crash that rejects the requests of two buffers is warned once for each buffer', async () => {
+    const bufA = makeAudioBuffer();
+    const bufB = makeAudioBuffer();
+    // A worker that fails rejects every request it holds with one reason.
+    const crash = new Error('worker crashed');
+    // The third request of each buffer: the crash counts it, and the warning says it gives up.
+    const attempts = new Map<AudioBuffer, number>([
+      [bufA, 2],
+      [bufB, 2],
+    ]);
+    const generatePeaks = vi.fn((buffer: AudioBuffer) => {
+      attempts.set(buffer, attempts.get(buffer)! + 1);
+      return Promise.reject(crash);
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = createMockHost({
+      _peakPipeline: {
+        generatePeaks,
+        failedAttempts: (buffer: AudioBuffer) => attempts.get(buffer)!,
+      } as unknown as Pipeline,
+    });
+    const tracks = [makeTrack('t', [makeClip('a', 0, 24000, bufA), makeClip('b', 0, 24000, bufB)])];
+
+    syncPeaksForChangedClips(host, tracks);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const giveUp =
+      '[dawcore] Worker peak generation failed 3 times, giving up on this audio buffer: Error: worker crashed';
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([giveUp, giveUp]);
+    warn.mockRestore();
+  });
+
   it('a generation the editor cancelled (its worker ended) is not warned, and is made again', async () => {
     const buf = makeAudioBuffer();
     const generatePeaks = vi

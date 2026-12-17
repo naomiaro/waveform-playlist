@@ -26,8 +26,12 @@ interface PeaksJob {
   readonly durationSamples: number;
 }
 
-/** Failures already warned: the clips of one buffer all receive its request's failure. */
-const warnedFailures = new WeakSet<object>();
+/**
+ * Failures already warned, per audio buffer: the clips of one buffer all
+ * receive its request's failure, and a worker that fails rejects the requests
+ * of every buffer it holds with one reason, which is warned once per buffer.
+ */
+const warnedFailures = new WeakMap<AudioBuffer, WeakSet<object>>();
 
 /** The generations in progress, by host and clip id. */
 const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
@@ -211,10 +215,12 @@ export function syncPeaksForChangedClips(
             // next sync makes the peaks, and there is nothing to report.
             if (err instanceof Error && err.name === 'AbortError') return;
             // Clips of one buffer share its request, and its failure: warned
-            // once, as React warns once per buffer.
+            // once per buffer, as React warns once per buffer.
             if (typeof err === 'object' && err !== null) {
-              if (warnedFailures.has(err)) return;
-              warnedFailures.add(err);
+              let warned = warnedFailures.get(audioBuffer);
+              if (!warned) warnedFailures.set(audioBuffer, (warned = new WeakSet()));
+              if (warned.has(err)) return;
+              warned.add(err);
             }
             console.warn(
               '[dawcore] ' +
