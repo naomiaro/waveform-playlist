@@ -913,3 +913,26 @@ describe('a fade with no type plays the default curve, DEFAULT_FADE_TYPE (logari
     expect(calls.some((c) => c.kind === 'linear')).toBe(false);
   });
 });
+
+describe('a fade-in with no room left at a late start time (WebKit: "Events are overlapping")', () => {
+  it('sets the gain and leaves the fade-out curve alone at its own start', () => {
+    const { param, calls } = recordingParam();
+    const elapsed = 1 - 1e-12;
+    expect(1e6 + (1 - elapsed)).toBe(1e6);
+    scheduleClipFades(param, {
+      startTime: 1e6,
+      clipDuration: 2,
+      gain: 0.5,
+      elapsed,
+      fadeIn: { duration: 1, type: 'sCurve' },
+      fadeOut: { duration: 1, type: 'sCurve' },
+    });
+    expect(calls.filter((c) => c.kind !== 'curve')).toEqual([
+      { kind: 'set', value: 0.5, time: 1e6 },
+    ]);
+    const [fadeOut] = curves(calls);
+    expect(curves(calls)).toHaveLength(1);
+    expect(fadeOut.time).toBe(1e6);
+    expect(fadeOut.values[0]).toBeCloseTo(0.5, 6);
+  });
+});

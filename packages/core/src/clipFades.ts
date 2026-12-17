@@ -99,7 +99,16 @@ function gainAtElapsed(schedule: ClipFadeSchedule): number {
     linearRampToValueAtTime: () => {},
     exponentialRampToValueAtTime: () => {},
   };
-  scheduleClipFades(recorder as unknown as AudioParam, { ...schedule, rate: undefined });
+  // At time 0: the values do not depend on the start time, and a fade part
+  // too short for the double at a late start time is no part there (it
+  // sets its last value, `scheduleFadePart`), which is not its value at
+  // `elapsed`.
+  scheduleClipFades(recorder as unknown as AudioParam, {
+    ...schedule,
+    startTime: 0,
+    now: undefined,
+    rate: undefined,
+  });
   // The caller has checked that the start is finite: a first value is always
   // scheduled.
   return value as number;

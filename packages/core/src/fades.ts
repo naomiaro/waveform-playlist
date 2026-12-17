@@ -5,7 +5,7 @@
  * No Tone.js dependency — works with native Web Audio nodes.
  */
 
-import { DEFAULT_FADE_TYPE } from './fadeTypes';
+import { DEFAULT_FADE_TYPE, isFadeType } from './fadeTypes';
 import type { FadeType } from './types';
 
 /**
@@ -92,6 +92,52 @@ const CURVE_POINTS = 10000;
 /** The floor of an exponential ramp, which cannot reach 0. */
 export const EXPONENTIAL_FLOOR = 0.001;
 
+/** A type to draw or play: the type given, or the default for any other value. */
+function curveTypeOf(type: FadeType): FadeType {
+  return isFadeType(type) ? type : DEFAULT_FADE_TYPE;
+}
+
+/**
+ * The unit curves of the value-curve types, one per type and direction:
+ * each is the same for every fade, so it is made once. Never handed out:
+ * every reader copies the points it needs (`scheduleFadePart` scales them
+ * into an array of its own).
+ */
+const unitCurves = new Map<string, Float32Array>();
+
+function unitCurve(type: FadeType, fadeIn: boolean): Float32Array {
+  const key = `${type} ${fadeIn ? 'in' : 'out'}`;
+  let curve = unitCurves.get(key);
+  if (!curve) {
+    curve = generateCurve(type, CURVE_POINTS, fadeIn);
+    unitCurves.set(key, curve);
+  }
+  return curve;
+}
+
+/**
+ * The gain of a whole unit fade (0 to 1 for a fade-in, 1 to 0 for a
+ * fade-out) at `fraction` of its length, as it is played: the ramp of a
+ * `linear` or `exponential` fade (from its floor, `EXPONENTIAL_FLOOR`), the
+ * value curve of the others, read between its points as the browser reads
+ * it. A type that is not a fade type is `DEFAULT_FADE_TYPE`; `fraction` is
+ * held to 0..1. The views draw a fade with it, so the drawn curve is the
+ * heard one.
+ */
+export function fadeGainAt(type: FadeType, fraction: number, fadeIn: boolean): number {
+  const f = fraction > 0 ? Math.min(fraction, 1) : 0;
+  const curveType = curveTypeOf(type);
+  if (curveType === 'linear') return fadeIn ? f : 1 - f;
+  if (curveType === 'exponential') {
+    return fadeIn ? EXPONENTIAL_FLOOR ** (1 - f) : EXPONENTIAL_FLOOR ** f;
+  }
+  const unit = unitCurve(curveType, fadeIn);
+  const at = f * (CURVE_POINTS - 1);
+  const index = Math.floor(at);
+  if (index >= CURVE_POINTS - 1) return unit[CURVE_POINTS - 1];
+  return unit[index] + (unit[index + 1] - unit[index]) * (at - index);
+}
+
 /**
  * Schedule a fade, or the rest of one, on an AudioParam. The one place a
  * fade's events are written: `applyFadeIn`, `applyFadeOut` and
@@ -119,6 +165,13 @@ export function scheduleFadePart(
   progress: number = 0
 ): number {
   const end = time + remaining;
+  if (!(end > time)) {
+    // A rest shorter than one step of the double at `time` ends where it
+    // starts: no ramp or curve has room (WebKit refuses a curve of no
+    // length, "Events are overlapping"), so the fade's last value is set.
+    param.setValueAtTime(to, time);
+    return end;
+  }
   if (type === 'linear') {
     param.setValueAtTime(from + (to - from) * progress, time);
     param.linearRampToValueAtTime(to, end);
@@ -131,7 +184,7 @@ export function scheduleFadePart(
     param.exponentialRampToValueAtTime(finish, end);
   } else {
     // A value curve: the unit curve's points from `progress` on, scaled.
-    const unit = generateCurve(type, CURVE_POINTS, fadeIn);
+    const unit = unitCurve(curveTypeOf(type), fadeIn);
     // Below 1, `progress` leaves at least the curve's last two points.
     const first = Math.floor(progress * (CURVE_POINTS - 1));
     const low = fadeIn ? from : to;

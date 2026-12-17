@@ -11,6 +11,7 @@ export {
   sCurveCurve,
   logarithmicCurve,
   generateCurve,
+  fadeGainAt,
   applyFadeIn,
   applyFadeOut,
 } from './fades';
