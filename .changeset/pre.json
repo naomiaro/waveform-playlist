@@ -52,6 +52,7 @@
     "peak-worker-url-worklets",
     "shorthand-clip-reparent-dawcore",
     "spectrogram-abort-goes-on",
+    "spectrogram-reconnect-dawcore",
     "split-adapter-error",
     "theme-colours-part2-dawcore",
     "theme-colours-part2-ui-components",
