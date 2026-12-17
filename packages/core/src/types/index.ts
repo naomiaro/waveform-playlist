@@ -59,7 +59,7 @@ export interface Track {
 export interface Fade {
   /** Duration of the fade in seconds */
   readonly duration: number;
-  /** Type of fade curve (default: 'linear') */
+  /** Type of fade curve (default: `DEFAULT_FADE_TYPE`, logarithmic) */
   readonly type?: FadeType;
 }
 

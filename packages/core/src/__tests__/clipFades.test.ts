@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { scheduleClipFades, scheduleLiveClipFades } from '../clipFades';
 import { generateCurve } from '../fades';
+import { DEFAULT_FADE_TYPE } from '../fadeTypes';
 
 type Call =
   | { kind: 'set'; value: number; time: number }
@@ -58,7 +59,7 @@ describe('scheduleClipFades', () => {
       startTime: 10,
       clipDuration: 4,
       gain: 0.8,
-      fadeIn: { duration: 1 },
+      fadeIn: { duration: 1, type: 'linear' },
       fadeOut: { duration: 0.5, type: 'linear' },
     });
     expect(calls).toEqual([
@@ -137,7 +138,7 @@ describe('scheduleClipFades', () => {
         clipDuration: 4,
         gain: 0.8,
         elapsed: 0.25,
-        fadeIn: { duration: 1 },
+        fadeIn: { duration: 1, type: 'linear' },
       });
       expect(calls[0].kind).toBe('set');
       expect((calls[0] as { value: number }).value).toBeCloseTo(0.2, 9);
@@ -189,8 +190,8 @@ describe('scheduleClipFades', () => {
         clipDuration: 4,
         gain: 0.8,
         elapsed: 2,
-        fadeIn: { duration: 1 },
-        fadeOut: { duration: 0.5 },
+        fadeIn: { duration: 1, type: 'linear' },
+        fadeOut: { duration: 0.5, type: 'linear' },
       });
       expect(calls).toEqual([
         { kind: 'set', value: 0.8, time: 5 },
@@ -206,7 +207,7 @@ describe('scheduleClipFades', () => {
         clipDuration: 4,
         gain: 0.8,
         elapsed: 3.75,
-        fadeOut: { duration: 0.5 },
+        fadeOut: { duration: 0.5, type: 'linear' },
       });
       expect(calls).toHaveLength(2);
       expect(calls[0].kind).toBe('set');
@@ -292,7 +293,7 @@ describe('scheduleClipFades', () => {
       clipDuration: 4,
       gain: 1,
       elapsed: -0.5,
-      fadeIn: { duration: 1 },
+      fadeIn: { duration: 1, type: 'linear' },
     });
     expect(calls).toEqual([
       { kind: 'set', value: 0, time: 5 },
@@ -321,8 +322,8 @@ describe('scheduleClipFades', () => {
       startTime: 1,
       clipDuration: 4,
       gain: 0.5,
-      fadeIn: { duration: Infinity },
-      fadeOut: { duration: 1 },
+      fadeIn: { duration: Infinity, type: 'linear' },
+      fadeOut: { duration: 1, type: 'linear' },
     });
     expect(calls).toEqual([
       { kind: 'set', value: 0.5, time: 1 },
@@ -340,14 +341,17 @@ describe('scheduleClipFades', () => {
         clipDuration,
         gain: 0.5,
         fadeIn: { duration: 1, type: 'sCurve' },
-        fadeOut: { duration: 1 },
+        fadeOut: { duration: 1, type: 'linear' },
       });
       expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 1 }]);
     }
   );
 
   it('times that are not finite numbers never reach the param', () => {
-    const fades = { fadeIn: { duration: 1, type: 'sCurve' as const }, fadeOut: { duration: 1 } };
+    const fades = {
+      fadeIn: { duration: 1, type: 'sCurve' as const },
+      fadeOut: { duration: 1, type: 'linear' },
+    };
     for (const bad of [NaN, Infinity]) {
       if (Number.isNaN(bad)) {
         const a = recordingParam();
@@ -395,8 +399,8 @@ describe('scheduleClipFades', () => {
       clipDuration: 2,
       gain: 1,
       elapsed: 0.25,
-      fadeIn: { duration: 1 },
-      fadeOut: { duration: 1 },
+      fadeIn: { duration: 1, type: 'linear' },
+      fadeOut: { duration: 1, type: 'linear' },
     });
     expect(calls).toEqual([
       { kind: 'set', value: 0.25, time: 5 },
@@ -426,8 +430,8 @@ describe('scheduleClipFades', () => {
       startTime: 0,
       clipDuration: 2.5,
       gain: 1,
-      fadeIn: { duration: -1 },
-      fadeOut: { duration: 3 },
+      fadeIn: { duration: -1, type: 'linear' },
+      fadeOut: { duration: 3, type: 'linear' },
     });
     // The 3s fade-out is longer than the 2.5s clip and is shortened to it.
     expect(calls).toEqual([
@@ -446,7 +450,7 @@ describe('scheduleClipFades', () => {
         clipDuration: 2,
         gain: 1,
         fadeIn: { duration: 1, type: 'sCurve' },
-        fadeOut: { duration: 1 },
+        fadeOut: { duration: 1, type: 'linear' },
       });
       const [curve] = curves(calls);
       expect(curve.time).toBe(5.002);
@@ -569,7 +573,7 @@ describe('a clip with no end (`clipDuration: Infinity`, a stream)', () => {
       startTime: 2,
       clipDuration: Infinity,
       gain: 1,
-      fadeIn: { duration: 0.5 },
+      fadeIn: { duration: 0.5, type: 'linear' },
       fadeOut: { duration: 1, type: 'sCurve' },
     });
     expect(calls).toEqual([
@@ -585,7 +589,7 @@ describe('a clip with no end (`clipDuration: Infinity`, a stream)', () => {
       clipDuration: Infinity,
       gain: 1,
       elapsed: 0.25,
-      fadeIn: { duration: 0.5 },
+      fadeIn: { duration: 0.5, type: 'linear' },
     });
     expect(a.calls).toEqual([
       { kind: 'set', value: 0.5, time: 2 },
@@ -598,8 +602,8 @@ describe('a clip with no end (`clipDuration: Infinity`, a stream)', () => {
       clipDuration: Infinity,
       gain: 1,
       elapsed: 30,
-      fadeIn: { duration: 0.5 },
-      fadeOut: { duration: 1 },
+      fadeIn: { duration: 0.5, type: 'linear' },
+      fadeOut: { duration: 1, type: 'linear' },
     });
     expect(b.calls).toEqual([{ kind: 'set', value: 1, time: 2 }]);
   });
@@ -610,14 +614,17 @@ describe('a clip with no end (`clipDuration: Infinity`, a stream)', () => {
       startTime: 1,
       clipDuration: -Infinity,
       gain: 0.5,
-      fadeIn: { duration: 1 },
+      fadeIn: { duration: 1, type: 'linear' },
     });
     expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 1 }]);
   });
 });
 
 describe('a clip that plays at a rate (`rate`, media seconds per second of the clock)', () => {
-  const fades = { fadeIn: { duration: 2 }, fadeOut: { duration: 2 } } as const;
+  const fades = {
+    fadeIn: { duration: 2, type: 'linear' },
+    fadeOut: { duration: 2, type: 'linear' },
+  } as const;
 
   it('rate 1 and no rate schedule the same envelope', () => {
     const a = recordingParam();
@@ -659,7 +666,7 @@ describe('a clip that plays at a rate (`rate`, media seconds per second of the c
       gain: 1,
       elapsed: 4,
       rate: 2,
-      fadeOut: { duration: 2 },
+      fadeOut: { duration: 2, type: 'linear' },
     });
     expect(calls).toEqual([
       { kind: 'set', value: 1, time: 100 },
@@ -708,7 +715,7 @@ describe('a clip that plays at a rate (`rate`, media seconds per second of the c
       clipDuration: 10,
       gain: 1,
       rate: 2,
-      fadeIn: { duration: '2' as unknown as number },
+      fadeIn: { duration: '2' as unknown as number, type: 'linear' },
     });
     expect(calls).toEqual([{ kind: 'set', value: 1, time: 100 }]);
   });
@@ -721,16 +728,24 @@ describe('a clip that plays at a rate (`rate`, media seconds per second of the c
       gain: 1,
       elapsed: 1,
       rate: 5e-324,
-      fadeIn: { duration: 2 },
+      fadeIn: { duration: 2, type: 'linear' },
     });
     expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 100 }]);
   });
 
   it.each([
-    ['the clip length', { clipDuration: 10, fadeIn: { duration: 1e-300 } }, 0],
-    ['elapsed', { clipDuration: 1e-300, elapsed: 10, fadeOut: { duration: 1e-301 } }, 0],
-    ['the fade-in', { clipDuration: 1e-300, fadeIn: { duration: 10 } }, 0],
-    ['the fade-out', { clipDuration: 1e-300, elapsed: 5e-301, fadeOut: { duration: 10 } }, 0.5],
+    ['the clip length', { clipDuration: 10, fadeIn: { duration: 1e-300, type: 'linear' } }, 0],
+    [
+      'elapsed',
+      { clipDuration: 1e-300, elapsed: 10, fadeOut: { duration: 1e-301, type: 'linear' } },
+      0,
+    ],
+    ['the fade-in', { clipDuration: 1e-300, fadeIn: { duration: 10, type: 'linear' } }, 0],
+    [
+      'the fade-out',
+      { clipDuration: 1e-300, elapsed: 5e-301, fadeOut: { duration: 10, type: 'linear' } },
+      0.5,
+    ],
   ])('only %s overflowing the clock is enough to hold', (_name, fields, held) => {
     const { param, calls } = recordingParam();
     scheduleClipFades(param, { startTime: 100, gain: 1, rate: 1e-320, ...fields });
@@ -855,4 +870,42 @@ describe('scheduleLiveClipFades', () => {
       warn.mockRestore();
     }
   );
+});
+
+describe('a fade with no type plays the default curve, DEFAULT_FADE_TYPE (logarithmic)', () => {
+  const schedules = [
+    ['from the start', { startTime: 1, clipDuration: 4, gain: 0.8 }],
+    ['from part-way into the fade-in', { startTime: 1, clipDuration: 4, gain: 0.8, elapsed: 0.25 }],
+    ['from part-way into the fade-out', { startTime: 1, clipDuration: 4, gain: 0.8, elapsed: 3.5 }],
+    ['with fades longer than the clip, scaled', { startTime: 1, clipDuration: 1.2, gain: 0.8 }],
+  ] as const;
+
+  it.each(schedules)('%s: the same events as the default type written out', (_name, base) => {
+    const untyped = recordingParam();
+    scheduleClipFades(untyped.param, {
+      ...base,
+      fadeIn: { duration: 1 },
+      fadeOut: { duration: 1, type: null as never },
+    });
+    const typed = recordingParam();
+    scheduleClipFades(typed.param, {
+      ...base,
+      fadeIn: { duration: 1, type: DEFAULT_FADE_TYPE },
+      fadeOut: { duration: 1, type: DEFAULT_FADE_TYPE },
+    });
+    expect(untyped.calls).toEqual(typed.calls);
+    expect(curves(untyped.calls).length).toBeGreaterThan(0);
+  });
+
+  it('is logarithmic: a value curve, not a linear ramp', () => {
+    expect(DEFAULT_FADE_TYPE).toBe('logarithmic');
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, { startTime: 0, clipDuration: 4, gain: 1, fadeIn: { duration: 1 } });
+    const [curve] = curves(calls);
+    expect(curve.values[0]).toBe(0);
+    expect(Array.from(curve.values.slice(0, 50))).toEqual(
+      Array.from(generateCurve('logarithmic', 10000, true).slice(0, 50))
+    );
+    expect(calls.some((c) => c.kind === 'linear')).toBe(false);
+  });
 });

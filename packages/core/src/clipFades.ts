@@ -12,6 +12,7 @@
  */
 
 import { EXPONENTIAL_FLOOR, scheduleFadePart } from './fades';
+import { DEFAULT_FADE_TYPE } from './fadeTypes';
 import type { Fade, FadeType } from './types';
 import { isPositiveFinite } from './positiveFinite';
 
@@ -194,7 +195,7 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
   // Seconds from this start until the fade-out begins; negative when the
   // start is inside it (the fade-in is over by then: the two do not overlap).
   const untilFadeOut = clipDuration - fadeOutDuration - elapsed;
-  const fadeOutType = schedule.fadeOut?.type ?? 'linear';
+  const fadeOutType = schedule.fadeOut?.type ?? DEFAULT_FADE_TYPE;
   if (fadeOutDuration > 0 && untilFadeOut < 0) {
     // The rest of the fade-out is all there is to schedule.
     const past = -untilFadeOut;
@@ -211,7 +212,7 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
   // sums for one time can differ by a rounding step.
   let fadeInEnd = startTime;
   if (fadeInDuration > 0 && elapsed < fadeInDuration) {
-    const type = schedule.fadeIn?.type ?? 'linear';
+    const type = schedule.fadeIn?.type ?? DEFAULT_FADE_TYPE;
     fadeInEnd = scheduleFade(param, true, type, startTime, fadeInDuration, elapsed, gain);
   } else {
     param.setValueAtTime(gain, startTime);

@@ -8,6 +8,7 @@ import {
   logarithmicCurve,
   generateCurve,
 } from '../fades';
+import { DEFAULT_FADE_TYPE } from '../fadeTypes';
 
 describe('linearCurve', () => {
   it('produces correct length', () => {
@@ -236,10 +237,10 @@ describe('generateCurve', () => {
     expect(generated).toEqual(direct);
   });
 
-  it('defaults to linear for unknown type', () => {
+  it('gives the default curve (DEFAULT_FADE_TYPE) for an unknown type', () => {
     const generated = generateCurve('unknown' as never, 100, true);
-    const direct = linearCurve(100, true);
-    expect(generated).toEqual(direct);
+    expect(generated).toEqual(generateCurve(DEFAULT_FADE_TYPE, 100, true));
+    expect(generated).toEqual(logarithmicCurve(100, true));
   });
 
   it('passes fadeIn parameter correctly', () => {
@@ -270,9 +271,21 @@ describe('applyFadeIn / applyFadeOut', () => {
     expect(fadeIn.linearRampToValueAtTime.mock.calls).toEqual([[0.75, 2.5]]);
 
     const fadeOut = mockParam();
-    applyFadeOut(asParam(fadeOut), 2, 0.5);
+    applyFadeOut(asParam(fadeOut), 2, 0.5, 'linear');
     expect(fadeOut.setValueAtTime.mock.calls).toEqual([[1, 2]]);
     expect(fadeOut.linearRampToValueAtTime.mock.calls).toEqual([[0, 2.5]]);
+  });
+
+  it('with no type: the default curve, DEFAULT_FADE_TYPE', () => {
+    const untyped = mockParam();
+    applyFadeIn(asParam(untyped), 1, 2);
+    applyFadeOut(asParam(untyped), 4, 2);
+    const typed = mockParam();
+    applyFadeIn(asParam(typed), 1, 2, DEFAULT_FADE_TYPE);
+    applyFadeOut(asParam(typed), 4, 2, DEFAULT_FADE_TYPE);
+    expect(untyped.setValueCurveAtTime.mock.calls).toEqual(typed.setValueCurveAtTime.mock.calls);
+    expect(untyped.setValueCurveAtTime).toHaveBeenCalledTimes(2);
+    expect(untyped.linearRampToValueAtTime).not.toHaveBeenCalled();
   });
 
   it('exponential: both ends are held at the ramp floor or above', () => {

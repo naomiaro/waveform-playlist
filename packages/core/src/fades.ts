@@ -5,6 +5,7 @@
  * No Tone.js dependency — works with native Web Audio nodes.
  */
 
+import { DEFAULT_FADE_TYPE } from './fadeTypes';
 import type { FadeType } from './types';
 
 /**
@@ -81,7 +82,8 @@ export function generateCurve(type: FadeType, length: number, fadeIn: boolean): 
     case 'logarithmic':
       return logarithmicCurve(length, fadeIn);
     default:
-      return linearCurve(length, fadeIn);
+      // Not a fade type (a caller without types): the default curve.
+      return generateCurve(DEFAULT_FADE_TYPE, length, fadeIn);
   }
 }
 
@@ -149,7 +151,7 @@ export function scheduleFadePart(
  * @param param - The AudioParam to apply the fade to (usually gain)
  * @param startTime - When the fade starts (in seconds, AudioContext time)
  * @param duration - Duration of the fade in seconds
- * @param type - Type of fade curve
+ * @param type - Type of fade curve (default: `DEFAULT_FADE_TYPE`, logarithmic)
  * @param startValue - Starting value (default: 0)
  * @param endValue - Ending value (default: 1)
  */
@@ -157,7 +159,7 @@ export function applyFadeIn(
   param: AudioParam,
   startTime: number,
   duration: number,
-  type: FadeType = 'linear',
+  type: FadeType = DEFAULT_FADE_TYPE,
   startValue: number = 0,
   endValue: number = 1
 ): void {
@@ -171,7 +173,7 @@ export function applyFadeIn(
  * @param param - The AudioParam to apply the fade to (usually gain)
  * @param startTime - When the fade starts (in seconds, AudioContext time)
  * @param duration - Duration of the fade in seconds
- * @param type - Type of fade curve
+ * @param type - Type of fade curve (default: `DEFAULT_FADE_TYPE`, logarithmic)
  * @param startValue - Starting value (default: 1)
  * @param endValue - Ending value (default: 0)
  */
@@ -179,7 +181,7 @@ export function applyFadeOut(
   param: AudioParam,
   startTime: number,
   duration: number,
-  type: FadeType = 'linear',
+  type: FadeType = DEFAULT_FADE_TYPE,
   startValue: number = 1,
   endValue: number = 0
 ): void {
