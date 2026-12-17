@@ -27,7 +27,7 @@ waveform-playlist/
 │   ├── transport/         # @dawcore/transport — native Web Audio transport (clock, scheduler, clip player)
 │   ├── ui-components/     # Reusable React UI components (incl. SegmentedVUMeter)
 │   ├── webaudio-peaks/    # Waveform peak generation
-│   └── worklets/          # Shared AudioWorklet processors (metering, recording)
+│   └── worklets/          # Shared AudioWorklet processors (metering, recording) and the peaks worker
 │
 ├── examples/              # Standalone Vite example apps (decoupled from package builds)
 │   ├── dawcore-native/    # Web Components + NativePlayoutAdapter (basic, multiclip, effects, record, …)
@@ -132,6 +132,7 @@ waveform-playlist/
   - `utils/withTake.ts` — `withTake(track, take, tracks)` (`TrackWithTake`): a take added to the track it was recorded onto, the one implementation of both editors (React's `useIntegratedRecording`, dawcore's `addRecordedClip`): `carveTrackClipRange` with every clip id of the arrangement and the take's as `takenIds`, the take last, the dropped tails as `removedClips`
   - `utils/abort.ts` — `isAbortSignal` (a duck test) and `refuseSignalAsOptions`: the `TypeError` every call that takes its signal in an options object (the loaders, `<daw-editor>`'s `addTrack`, `addClip` and `loadFiles`) gives for a signal passed where its options go
   - `sourceLabel.ts` — `sourceLabel(src)`: what an error message calls a source (a URL without its query, fragment and credentials)
+  - `workers/` — `startSourceWorker` (a worker from script text; its `blob:` URL kept until the worker's first message, error or terminate) and `workerErrorText`: used by `@dawcore/transport`'s timer and by the peaks worker in `@waveform-playlist/worklets` (`src/peaks/`)
   - `probeRangeSupport.ts` — `probeRangeSupport(url, fetchImpl?, { stallTimeout })`: whether a server answers range requests, `'unknown'` when no response starts in time
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
@@ -449,7 +450,7 @@ interface AudioClip {
   │   ├── effectFactory.ts              # Effect instance creation
   │   └── index.ts
   ├── workers/                          # Web workers
-  │   └── peaksWorker.ts                # Inline Blob worker for peak generation
+  │   └── peaksWorker.ts                # The peaks worker of worklets, its result read into a WaveformData
   ├── waveformDataLoader.ts            # BBC waveform-data.js support
   ├── index.tsx                        # `.` entry: what works under both providers
   ├── web-audio.ts                     # `/web-audio` entry: WebAudioProvider and what works under it alone
@@ -651,15 +652,18 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 
 #### `@waveform-playlist/worklets`
 
-- **Type:** Internal dependency (auto-installed with recording)
-- **Purpose:** Shared AudioWorklet processors for metering and recording
+- **Type:** Internal dependency (auto-installed with `recording`, `browser` and `@dawcore/components`)
+- **Purpose:** Shared AudioWorklet processors for metering and recording, and the peaks worker both editors use
 - **Structure:**
   ```
   src/
   ├── worklet/
   │   ├── meter-processor.worklet.ts      # Sample-accurate peak/RMS metering
   │   └── recording-processor.worklet.ts  # Multi-channel audio capture
-  └── index.ts           # Exports processor URLs and message types
+  ├── peaks/
+  │   ├── waveformDataWorker.ts           # createWaveformDataWorker: the waveform-data binary off the main thread (started with core's startSourceWorker)
+  │   └── peakGenerationAttempts.ts       # MAX_PEAK_GENERATION_ATTEMPTS, peakGenerationFailureText
+  └── index.ts           # Exports processor URLs, message types and the peaks worker
   ```
 - **Key Architecture:**
   - Processors loaded via `rawContext.audioWorklet.addModule(url)` — never Tone.js `addAudioWorkletModule` (caches single URL)
@@ -757,7 +761,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `optional-modules.ts` — dynamic imports of the optional `@dawcore/wam` / `@dawcore/faust` peers with install-hint rethrow (the `@dawcore/midi` pattern)
   - Element API: `addEffect` / `addWamPlugin(url)` / `addFaustEffect(dspCode)` / `removeEffect` / `setEffectParams` / `setEffectBypassed` / `moveEffect` / `openEffectGui` / `closeEffectGui` on `<daw-editor>` (master chain) and `<daw-track>` (delegates to the editor); `daw-effect-*` events
 - **Offline Export (`interactions/export-audio.ts`):** `editor.exportAudio({sampleRate?, startTime?, duration?, channels?})` renders through all effect chains on an `OfflineAudioContext` — clips scheduled statically (no Transport), chains rebuilt from persisted state
-- **Dependencies:** Lit, `@dawcore/spectrogram`, `waveform-data`; peers: `@waveform-playlist/core`, `@waveform-playlist/engine` (required), `@dawcore/transport`, `@dawcore/midi`, `@dawcore/wam`, `@dawcore/faust`, `@waveform-playlist/worklets` (optional — adapter, MIDI loading, WAM plugins, Faust compilation, recording)
+- **Dependencies:** Lit, `@dawcore/spectrogram`, `@waveform-playlist/worklets` (the peaks worker and the recording processor), `waveform-data`; peers: `@waveform-playlist/core`, `@waveform-playlist/engine` (required), `@dawcore/transport`, `@dawcore/midi`, `@dawcore/wam`, `@dawcore/faust` (optional — adapter, MIDI loading, WAM plugins, Faust compilation)
 - **Location:** `packages/dawcore/`
 
 #### `@dawcore/transport`

@@ -91,6 +91,7 @@ function makeMockPeakPipeline() {
     getMaxCachedScale: vi.fn().mockReturnValue(0),
     getCachedScale: vi.fn().mockReturnValue(0),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
+    failedAttempts: vi.fn().mockReturnValue(0),
     terminate: vi.fn(),
   };
 }

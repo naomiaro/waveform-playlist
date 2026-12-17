@@ -1,7 +1,7 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import type { Bits } from '@waveform-playlist/core';
 import type { DawWaveformElement } from '../elements/daw-waveform';
-import { installCommand } from '../utils/install-command';
+import { addRecordingWorkletModule } from '@waveform-playlist/worklets';
 import {
   appendPeaks,
   concatenateAudioData,
@@ -277,19 +277,6 @@ export class RecordingController implements ReactiveController {
       // Load worklet module — guard tied to context identity so a
       // swapped AudioContext gets the module re-registered.
       if (!this._workletLoadedCtx || this._workletLoadedCtx !== rawCtx) {
-        let addRecordingWorkletModule: (addModule: (url: string) => Promise<void>) => Promise<void>;
-        try {
-          ({ addRecordingWorkletModule } = await import('@waveform-playlist/worklets'));
-        } catch (importErr) {
-          throw new Error(
-            'Recording requires @waveform-playlist/worklets. ' +
-              'Install it: ' +
-              installCommand('@waveform-playlist/worklets') +
-              ' (cause: ' +
-              String(importErr) +
-              ')'
-          );
-        }
         const addModule = this._host.addWorkletModule
           ? (url: string) => this._host.addWorkletModule!(url)
           : (url: string) => rawCtx.audioWorklet.addModule(url);

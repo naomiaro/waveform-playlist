@@ -27,11 +27,7 @@ npm install @dawcore/transport          # Native Web Audio (recommended)
 npm install @waveform-playlist/playout tone  # Tone.js (required for MIDI playback today)
 ```
 
-Optional (for recording):
-
-```bash
-npm install @waveform-playlist/worklets
-```
+Recording needs no other package: `@waveform-playlist/worklets` comes with `@dawcore/components`.
 
 ## Minimal setup
 

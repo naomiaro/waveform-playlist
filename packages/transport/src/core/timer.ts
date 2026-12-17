@@ -21,7 +21,13 @@
  *
  * requestAnimationFrame is never used — it belongs to UI position updates.
  */
-import { shownValue, isPositiveFinite } from '@waveform-playlist/core';
+import {
+  shownValue,
+  isPositiveFinite,
+  startSourceWorker,
+  workerErrorText,
+  type SourceWorker,
+} from '@waveform-playlist/core';
 
 /** Tick cadence. 25 ms gives 8× headroom under the scheduler's default
  *  200 ms lookahead; a Worker message every 25 ms is negligible load. */
@@ -65,12 +71,6 @@ export function _resetTimerWorkerVerdictForTests(): void {
   workerRefusedOnThisPage = false;
 }
 
-function describeWorkerError(event: unknown): string {
-  const e = event as Partial<ErrorEvent> & { type?: string };
-  const where = e.filename ? ' at ' + e.filename + ':' + (e.lineno ?? '?') : '';
-  return 'worker ' + (e.type ?? 'error') + ': ' + (e.message ?? String(event)) + where;
-}
-
 function hasWorkerPlatform(): boolean {
   return (
     typeof Worker !== 'undefined' &&
@@ -87,7 +87,7 @@ export class Timer {
   private _disposed = false;
   private _warnedDisposed = false;
   private _worker: Worker | null = null;
-  private _workerUrl: string | null = null;
+  private _started: SourceWorker | null = null;
   /** Set once the Worker path has been ruled out for this Timer. */
   private _useTimeoutFallback = false;
   private _timeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -176,13 +176,11 @@ export class Timer {
       this._worker.onmessage = null;
       this._worker.onerror = null;
       this._worker.onmessageerror = null;
-      this._worker.terminate();
       this._worker = null;
     }
-    if (this._workerUrl !== null) {
-      URL.revokeObjectURL(this._workerUrl);
-      this._workerUrl = null;
-    }
+    // Terminates the worker and revokes its URL, if its first tick has not.
+    this._started?.terminate();
+    this._started = null;
   }
 
   private _armWatchdog(): void {
@@ -232,16 +230,16 @@ export class Timer {
       return null;
     }
     try {
-      const url = URL.createObjectURL(new Blob([TIMER_WORKER_SCRIPT], { type: 'text/javascript' }));
-      const worker = new Worker(url);
+      const started = startSourceWorker(TIMER_WORKER_SCRIPT);
+      const { worker } = started;
       worker.onmessage = () => this._handleTick();
       // Some engines surface a CSP violation (or a later crash) here instead
       // of throwing from the constructor; a Worker that never ticks would
       // otherwise leave the transport silent with no fallback.
-      worker.onerror = (event) => this._fallBackFromWorker(describeWorkerError(event), false);
+      worker.onerror = (event) => this._fallBackFromWorker(workerErrorText(event), false);
       worker.onmessageerror = () => this._fallBackFromWorker('worker message error', false);
       this._worker = worker;
-      this._workerUrl = url;
+      this._started = started;
       return worker;
     } catch (err) {
       this._fallBackFromWorker(String(err), true);

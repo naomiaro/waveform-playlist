@@ -5,7 +5,8 @@ import type { Mock } from 'vitest';
 // on its save. The take goes on, and is saved; the page hears of the error
 // with one `daw-error` (`operation: 'adapter'`), not `daw-recording-error`.
 
-vi.mock('@waveform-playlist/worklets', () => ({
+vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@waveform-playlist/worklets')>()),
   addRecordingWorkletModule: vi.fn(async (addModule: (url: string) => Promise<void>) => {
     await addModule('blob:mock-recording-processor');
   }),

@@ -12,11 +12,17 @@
 
 ## Exports
 
-- `recordingProcessorUrl` — inline Blob URL for recording-processor worklet
-- `meterProcessorUrl` — inline Blob URL for meter-processor worklet
+- `recordingProcessorUrl` — URL of the built recording-processor worklet file (`new URL('./worklet/…', import.meta.url)`)
+- `meterProcessorUrl` — URL of the built meter-processor worklet file, the same way
 - `addRecordingWorkletModule(addModuleFn)` — register recording-processor via callback injection (preferred)
 - `addMeterWorkletModule(addModuleFn)` — register meter-processor via callback injection (preferred)
-- `MeterMessage` — `{ peak: number[]; rms: number[] }` interface for worklet→main thread messages
+- `MeterMessage` — a `Float32Array` of length 2×N: the N channels' peaks, then their RMS (worklet → main thread)
+- `createWaveformDataWorker()`, `WaveformDataWorker`, `WaveformDataRequest` (`src/peaks/waveformDataWorker.ts`) — the peaks worker of both editors (the BBC waveform-data generator, with the 16-bit trailing-bin fix), resolving the `.dat` binary. Started with core's `startSourceWorker` (core is a dependency of this package); it logs nothing but an answer to no request, and the caller warns once per failed request
+- `MAX_PEAK_GENERATION_ATTEMPTS`, `peakGenerationFailureText` (`src/peaks/peakGenerationAttempts.ts`) — both editors stop asking for a buffer's peaks after 3 failed requests, and warn with this text
+
+## The Peaks Worker Stays Out of the Worklet Loaders' Bundle
+
+**Rule:** the peaks worker lives in `src/peaks/`, re-exported from `index.ts`, and nothing the worklet loaders use imports it. With `sideEffects: false` a bundle that imports only `addRecordingWorkletModule` / `addMeterWorkletModule` / the URLs leaves its script out. `packages/browser/src/__tests__/workersTreeShake.test.ts` bundles this entry with esbuild and checks it, with core's entry and a control that does carry the script. It is in this package, not core, so that a bundle of core (the transport's) carries no worker script either.
 
 ## Cross-Context Worklet Loading (limiter-audio-worklet Pattern)
 

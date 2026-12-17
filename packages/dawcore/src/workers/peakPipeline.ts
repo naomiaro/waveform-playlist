@@ -19,6 +19,9 @@ export class PeakPipeline {
   private _worker: PeaksWorkerApi | null = null;
   private _cache = new WeakMap<AudioBuffer, WaveformData>();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
+  private _failures = new WeakMap<AudioBuffer, number>();
+  /** Workers this pipeline ended: what they were doing was cancelled, not failed. */
+  private _ended = new WeakSet<PeaksWorkerApi>();
   private _baseScale: number;
   private _bits: 8 | 16;
 
@@ -172,9 +175,21 @@ export class PeakPipeline {
     return max;
   }
 
+  /** Failed worker requests for this buffer so far (worklets'
+   *  `MAX_PEAK_GENERATION_ATTEMPTS` says when to stop asking). */
+  failedAttempts(audioBuffer: AudioBuffer): number {
+    return this._failures.get(audioBuffer) ?? 0;
+  }
+
+  /** Ends the worker. What it was making rejects with an `AbortError`, and a
+   *  later request for the same buffer goes to a new worker. */
   terminate() {
-    this._worker?.terminate();
+    if (this._worker) {
+      this._ended.add(this._worker);
+      this._worker.terminate();
+    }
     this._worker = null;
+    this._inflight = new WeakMap();
   }
 
   private async _getWaveformData(audioBuffer: AudioBuffer): Promise<WaveformData> {
@@ -197,7 +212,11 @@ export class PeakPipeline {
       channels.push(audioBuffer.getChannelData(c).slice().buffer as ArrayBuffer);
     }
 
-    const promise = this._worker
+    const worker = this._worker;
+    // The map of this request: terminate() replaces it, and a late answer of
+    // an ended worker must not drop a request made since.
+    const inflightMap = this._inflight;
+    const promise = worker
       .generate({
         channels,
         length: audioBuffer.length,
@@ -208,16 +227,25 @@ export class PeakPipeline {
       })
       .then((waveformData) => {
         this._cache.set(audioBuffer, waveformData);
-        this._inflight.delete(audioBuffer);
+        inflightMap.delete(audioBuffer);
         return waveformData;
       })
       .catch((err) => {
-        this._inflight.delete(audioBuffer);
-        console.warn('[dawcore] Peak generation via worker failed: ' + String(err));
+        // Not warned here: the caller warns once.
+        inflightMap.delete(audioBuffer);
+        if (this._ended.has(worker)) {
+          // terminate() (the editor left the page) is not a failure of the
+          // buffer, as React does not count its unmount's terminate.
+          throw new DOMException(
+            'Peak generation cancelled: the peaks worker was ended',
+            'AbortError'
+          );
+        }
+        this._failures.set(audioBuffer, this.failedAttempts(audioBuffer) + 1);
         throw err;
       });
 
-    this._inflight.set(audioBuffer, promise);
+    inflightMap.set(audioBuffer, promise);
     return promise;
   }
 }

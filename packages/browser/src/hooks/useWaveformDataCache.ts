@@ -15,13 +15,17 @@
  * - Creates the worker lazily on first clip needing generation
  * - Generates waveform data once per unique AudioBuffer; a job keeps running
  *   across `tracks` changes
- * - A failed job is tried again on the next `tracks` change, three attempts
- *   per buffer in all
+ * - A failed job is warned once and tried again on the next `tracks` change,
+ *   up to worklets' `MAX_PEAK_GENERATION_ATTEMPTS` per buffer
  * - Terminates the worker on unmount
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { ClipTrack } from '@waveform-playlist/core';
+import {
+  MAX_PEAK_GENERATION_ATTEMPTS,
+  peakGenerationFailureText,
+} from '@waveform-playlist/worklets';
 import type WaveformData from 'waveform-data';
 import { createPeaksWorker, type PeaksWorkerApi } from '../workers/peaksWorker';
 
@@ -31,14 +35,6 @@ export interface UseWaveformDataCacheReturn {
   /** Bumped each time a buffer's waveform data becomes available. */
   version: number;
 }
-
-/**
- * Attempts per buffer before giving up. A failed job is tried again on the
- * next `tracks` change (a crashed worker is replaced), but a buffer that can
- * never succeed (a CSP that blocks blob workers) must not be copied and sent
- * again on every change of the tracks.
- */
-const MAX_GENERATION_ATTEMPTS = 3;
 
 function buffersNeedingGeneration(
   tracks: readonly ClipTrack[],
@@ -52,7 +48,7 @@ function buffersNeedingGeneration(
       // Clips with their own waveformData never need the worker.
       if (!clip.audioBuffer || clip.waveformData) continue;
       if (generated.has(clip.audioBuffer) || inflight.has(clip.audioBuffer)) continue;
-      if ((failures.get(clip.audioBuffer) ?? 0) >= MAX_GENERATION_ATTEMPTS) continue;
+      if ((failures.get(clip.audioBuffer) ?? 0) >= MAX_PEAK_GENERATION_ATTEMPTS) continue;
       buffers.add(clip.audioBuffer);
     }
   }
@@ -118,10 +114,8 @@ export function useWaveformDataCache(
         }
       };
 
-      const id = `buffer-${Math.random().toString(36).slice(2, 11)}`;
       const job: Promise<void> = worker
         .generate({
-          id,
           channels,
           length: audioBuffer.length,
           sampleRate: audioBuffer.sampleRate,
@@ -142,13 +136,7 @@ export function useWaveformDataCache(
           if (mountSessionRef.current !== session) return;
           const attempts = (failuresByBuffer.get(audioBuffer) ?? 0) + 1;
           failuresByBuffer.set(audioBuffer, attempts);
-          console.warn(
-            '[waveform-playlist] Worker peak generation failed' +
-              (attempts >= MAX_GENERATION_ATTEMPTS
-                ? ' ' + attempts + ' times, giving up on this audio buffer: '
-                : ': ') +
-              String(err)
-          );
+          console.warn('[waveform-playlist] ' + peakGenerationFailureText(attempts, err));
         });
 
       inflightByBuffer.set(audioBuffer, job);
