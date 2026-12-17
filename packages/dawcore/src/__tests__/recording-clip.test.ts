@@ -548,3 +548,56 @@ describe('a take the arrangement refuses (#859 review)', () => {
     expect(host._raiseZoomFloor).not.toHaveBeenCalled();
   });
 });
+
+describe("a take whose peaks the editor's own disconnect cut off (#683)", () => {
+  function abortedHost(overrides: Partial<RecordingClipHost> = {}) {
+    return makeHost({
+      _arrangement: arrangementWith(),
+      _peakPipeline: {
+        generatePeaks: vi.fn(() => Promise.reject(new DOMException('cancelled', 'AbortError'))),
+        getCachedScale: vi.fn(() => 0),
+      } as unknown as RecordingClipHost['_peakPipeline'],
+      ...overrides,
+    });
+  }
+
+  it('is kept: it enters the arrangement with no peaks yet, and nothing is reported', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = abortedHost();
+
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0, 'Take 1');
+    await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
+
+    const take = trackOf(host).clips[0];
+    expect(take).toMatchObject({ name: 'Take 1' });
+    // The next sync makes its peaks: the buffer and part are kept, the peaks are not there.
+    expect(host._clipBuffers.get(take.id)).toBeDefined();
+    expect(host._clipOffsets.get(take.id)).toEqual({ offsetSamples: 0, durationSamples: 1024 });
+    expect(host._peaksData.has(take.id)).toBe(false);
+    const types = vi.mocked(host.dispatchEvent).mock.calls.map((c) => (c[0] as Event).type);
+    expect(types).toEqual(['daw-recording-clip-add']);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a real failure of its peaks still loses the take and reports it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = abortedHost({
+      _peakPipeline: {
+        generatePeaks: vi.fn(() => Promise.reject(new Error('worker error'))),
+        getCachedScale: vi.fn(() => 0),
+      } as unknown as RecordingClipHost['_peakPipeline'],
+    });
+
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
+    await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
+
+    expect(trackOf(host).clips).toEqual([]);
+    const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
+    expect(event.type).toBe('daw-error');
+    expect(event.detail.operation).toBe('recording-peaks');
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});

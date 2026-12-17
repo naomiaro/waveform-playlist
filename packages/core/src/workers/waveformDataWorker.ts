@@ -253,10 +253,18 @@ export function createWaveformDataWorker(): WaveformDataWorker {
     }
   };
 
-  worker.onerror = (e: ErrorEvent) => {
+  /** The worker failed, or sent an answer that cannot be read: it is ended,
+   *  and what runs rejects (an unreadable answer would leave it waiting). */
+  const fail = (reason: unknown): void => {
     terminated = true;
     started.terminate();
-    rejectAll(e.error instanceof Error ? e.error : new Error('Peaks ' + workerErrorText(e)));
+    rejectAll(reason);
+  };
+  worker.onerror = (e: ErrorEvent) => {
+    fail(e.error instanceof Error ? e.error : new Error('Peaks ' + workerErrorText(e)));
+  };
+  worker.onmessageerror = (e: MessageEvent) => {
+    fail(new Error('Peaks ' + workerErrorText(e)));
   };
 
   return {

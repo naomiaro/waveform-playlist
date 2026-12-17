@@ -61,6 +61,10 @@ export function startSourceWorker(source: string): SourceWorker {
 export function workerErrorText(event: unknown): string {
   const e = (event ?? {}) as Partial<ErrorEvent> & { type?: string };
   const where = e.filename ? ' at ' + e.filename + ':' + (e.lineno ?? '?') : '';
-  const message = e.message ? e.message : 'no message (its script may not have loaded)';
+  const message = e.message
+    ? e.message
+    : e.type === 'messageerror'
+      ? 'an answer that could not be read'
+      : 'no message (its script may not have loaded)';
   return 'worker ' + (e.type ?? 'error') + ': ' + message + where;
 }

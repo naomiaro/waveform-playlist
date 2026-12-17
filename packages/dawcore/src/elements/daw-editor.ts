@@ -146,7 +146,7 @@ import {
 } from '../interactions/midi-loader';
 import { addRecordedClip } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
-import { syncPeaksForChangedClips } from '../interactions/clip-peak-sync';
+import { cancelPeaksInProgress, syncPeaksForChangedClips } from '../interactions/clip-peak-sync';
 import {
   buildArrangementTrack,
   buildLoadingClip,
@@ -2742,8 +2742,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // before the children's deferred reconnect, and its descriptor reconcile
     // must still see which tracks have an element.
     this._peaksCache.clear();
-    // The worker goes; the pipeline makes a new one on its next use.
+    // The worker goes; the pipeline makes a new one on its next use, and the
+    // peaks it was making are made again at the next sync.
     this._peakPipeline.terminate();
+    cancelPeaksInProgress(this);
     this._spectrogramController?.dispose();
     this._spectrogramController = null;
     this._lastSpectrogramViewport = null;

@@ -388,9 +388,31 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
     expect(generatePeaks).toHaveBeenCalledTimes(MAX_PEAK_GENERATION_ATTEMPTS);
     const messages = warn.mock.calls.map((call) => String(call[0]));
     expect(messages).toEqual([
-      '[dawcore] Clip c: Worker peak generation failed: Error: worker error',
-      '[dawcore] Clip c: Worker peak generation failed: Error: worker error',
-      '[dawcore] Clip c: Worker peak generation failed 3 times, giving up on this audio buffer: Error: worker error',
+      '[dawcore] Worker peak generation failed: Error: worker error',
+      '[dawcore] Worker peak generation failed: Error: worker error',
+      '[dawcore] Worker peak generation failed 3 times, giving up on this audio buffer: Error: worker error',
+    ]);
+    warn.mockRestore();
+  });
+
+  it('clips that share a buffer share its request: one failure is warned once, as in React', async () => {
+    const buf = makeAudioBuffer();
+    const failure = new Error('worker error');
+    const generatePeaks = vi.fn(() => Promise.reject(failure));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = createMockHost({
+      _peakPipeline: { generatePeaks, failedAttempts: () => 1 } as unknown as Pipeline,
+    });
+    const tracks = [
+      makeTrack('t', [makeClip('a', 0, 24000, buf), makeClip('b', 24000, 24000, buf)]),
+    ];
+
+    syncPeaksForChangedClips(host, tracks);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(generatePeaks).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      '[dawcore] Worker peak generation failed: Error: worker error',
     ]);
     warn.mockRestore();
   });

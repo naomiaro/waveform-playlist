@@ -181,12 +181,15 @@ export class PeakPipeline {
     return this._failures.get(audioBuffer) ?? 0;
   }
 
+  /** Ends the worker. What it was making rejects with an `AbortError`, and a
+   *  later request for the same buffer goes to a new worker. */
   terminate() {
     if (this._worker) {
       this._ended.add(this._worker);
       this._worker.terminate();
     }
     this._worker = null;
+    this._inflight = new WeakMap();
   }
 
   private async _getWaveformData(audioBuffer: AudioBuffer): Promise<WaveformData> {
@@ -210,6 +213,9 @@ export class PeakPipeline {
     }
 
     const worker = this._worker;
+    // The map of this request: terminate() replaces it, and a late answer of
+    // an ended worker must not drop a request made since.
+    const inflightMap = this._inflight;
     const promise = worker
       .generate({
         channels,
@@ -221,12 +227,12 @@ export class PeakPipeline {
       })
       .then((waveformData) => {
         this._cache.set(audioBuffer, waveformData);
-        this._inflight.delete(audioBuffer);
+        inflightMap.delete(audioBuffer);
         return waveformData;
       })
       .catch((err) => {
-        // Not warned here: the caller warns once, naming the clip.
-        this._inflight.delete(audioBuffer);
+        // Not warned here: the caller warns once.
+        inflightMap.delete(audioBuffer);
         if (this._ended.has(worker)) {
           // terminate() (the editor left the page) is not a failure of the
           // buffer, as React does not count its unmount's terminate.
@@ -239,7 +245,7 @@ export class PeakPipeline {
         throw err;
       });
 
-    this._inflight.set(audioBuffer, promise);
+    inflightMap.set(audioBuffer, promise);
     return promise;
   }
 }

@@ -12,6 +12,7 @@ class FakeWorker extends EventTarget {
   static refuse = false;
   onmessage: ((e: { data: unknown }) => void) | null = null;
   onerror: ((e: Partial<ErrorEvent>) => void) | null = null;
+  onmessageerror: ((e: Partial<MessageEvent>) => void) | null = null;
   readonly posted: Array<{ id: string }> = [];
   terminated = false;
   constructor() {
@@ -82,6 +83,19 @@ describe('createWaveformDataWorker', () => {
     expect(FakeWorker.instances[0].terminated).toBe(true);
     expect(revoke).toHaveBeenCalledTimes(1);
     await expect(worker.generate(request)).rejects.toThrow('terminated');
+  });
+
+  it('an answer that cannot be read (messageerror) rejects what is running, as a failure does', async () => {
+    const worker = createWaveformDataWorker();
+    const result = worker.generate(request);
+    const fake = FakeWorker.instances[0];
+    fake.dispatchEvent(new Event('messageerror'));
+    fake.onmessageerror?.({ type: 'messageerror' });
+    await expect(result).rejects.toThrow(
+      'Peaks worker messageerror: an answer that could not be read'
+    );
+    expect(worker.isTerminated()).toBe(true);
+    expect(fake.terminated).toBe(true);
   });
 
   it('terminate() rejects what is running and frees the URL of a worker that never answered', async () => {

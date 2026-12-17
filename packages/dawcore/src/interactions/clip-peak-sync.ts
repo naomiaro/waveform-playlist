@@ -26,6 +26,9 @@ interface PeaksJob {
   readonly durationSamples: number;
 }
 
+/** Failures already warned: the clips of one buffer all receive its request's failure. */
+const warnedFailures = new WeakSet<object>();
+
 /** The generations in progress, by host and clip id. */
 const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
 
@@ -82,6 +85,16 @@ function runningOf(host: ClipPeakSyncHost): Map<string, PeaksJob> {
     running.set(host, jobs);
   }
   return jobs;
+}
+
+/**
+ * Forgets the generations in progress, when the editor ends its peaks worker
+ * (a disconnect): what they were making is cancelled, so the next sync, at a
+ * reconnect in the same task too, makes those peaks again. Cleared in place:
+ * a cancelled generation's result then finds itself no longer the latest.
+ */
+export function cancelPeaksInProgress(host: ClipPeakSyncHost): void {
+  running.get(host)?.clear();
 }
 
 /**
@@ -191,16 +204,20 @@ export function syncPeaksForChangedClips(
             host._clipPeaksReady?.(clip.id, audioBuffer);
           },
           (err: unknown) => {
-            // A failed request is warned once per clip; the next sync asks
-            // again, up to core's limit of attempts for the buffer.
+            // The next sync asks again, up to core's limit of attempts for
+            // the buffer.
             if (isCurrent()) forgetPart(host, clip.id);
             // Cancelled by the editor (its worker ended at a disconnect): the
             // next sync makes the peaks, and there is nothing to report.
             if (err instanceof Error && err.name === 'AbortError') return;
+            // Clips of one buffer share its request, and its failure: warned
+            // once, as React warns once per buffer.
+            if (typeof err === 'object' && err !== null) {
+              if (warnedFailures.has(err)) return;
+              warnedFailures.add(err);
+            }
             console.warn(
-              '[dawcore] Clip ' +
-                clip.id +
-                ': ' +
+              '[dawcore] ' +
                 peakGenerationFailureText(host._peakPipeline.failedAttempts(audioBuffer), err)
             );
           }

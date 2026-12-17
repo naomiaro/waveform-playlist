@@ -87,6 +87,12 @@ describe('workerErrorText', () => {
     );
   });
 
+  it('names an answer that could not be read', () => {
+    expect(workerErrorText({ type: 'messageerror' })).toBe(
+      'worker messageerror: an answer that could not be read'
+    );
+  });
+
   it('says so when the engine gives no message', () => {
     expect(workerErrorText({ type: 'error' })).toBe(
       'worker error: no message (its script may not have loaded)'
