@@ -170,6 +170,9 @@ interface FadeConfig {
 const FADE_TYPES: readonly FadeType[]; // 'linear', 'logarithmic', 'sCurve', 'exponential' (frozen)
 // The curve of a fade with no type: every player, the export and the drawing read it.
 const DEFAULT_FADE_TYPE: FadeType; // 'logarithmic'
+// The gain of a unit fade (0 to 1 in, 1 to 0 out) at a fraction of its length, as the players
+// schedule it; FadeOverlay draws with it.
+function fadeGainAt(type: FadeType, fraction: number, fadeIn: boolean): number;
 function isFadeType(value: unknown): value is FadeType;
 // What is wrong with a clip fade, or null (undefined/null is no fade): an object with a finite
 // duration >= 0 and a type of FADE_TYPES or none. The arrangement (so both editors) and MediaElementTrack use it.

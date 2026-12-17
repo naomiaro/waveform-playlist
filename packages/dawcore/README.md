@@ -237,7 +237,7 @@ adapter.transport.connectTrackEffects('track-id', reverbNode, reverbNode);
 
 ## Effects
 
-Per-track and master effect chains (the native adapter needs `@dawcore/transport` 0.0.16, the first with the pre-fader effects hook, or a later version its peer range admits). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
+Per-track and master effect chains (the native adapter needs the pre-fader effects hook, in `@dawcore/transport` from 0.0.16; the peer range asks for 0.0.18). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
 
 ```javascript
 const track = document.querySelector('daw-track');
@@ -792,7 +792,7 @@ grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
 
 **Replace with:** keep the fades the page should play; read a fade back from `clipEl.fadeIn` / `fadeInType` (or `editor.tracks`) rather than from the attribute.
 
-### A fade with no type plays logarithmic, as it is drawn
+### A fade with no type plays logarithmic, as the React editor draws it
 
 A fade whose type is not given (no `fade-in-type`, `null`, or a `Fade` with no `type` given through `editor.arrangement`) now plays and exports with a logarithmic curve, core's new `DEFAULT_FADE_TYPE`, which every player, the export and the React view's fade drawing read. In 0.0.40 a fade set through `editor.arrangement` with no type played and exported linear (the declared fades played nothing: the entry above). `clipEl.fadeInType` / `fadeOutType` and `editor.tracks` read `'logarithmic'` for such a fade (the first entry of this part).
 
@@ -840,6 +840,24 @@ grep -n '"@waveform-playlist/core"' package.json
 
 ```bash
 npm install @dawcore/components @waveform-playlist/core@^15.0.0
+```
+
+### Install `@dawcore/transport` 0.0.18, or `@waveform-playlist/playout` 15 for the Tone.js adapter
+
+`@dawcore/components` now needs `@dawcore/transport` 0.0.18 (its peer range is `>=0.0.18-next.5 <0.0.19-0`; it admitted 0.0.16 and 0.0.17). A transport pins the core it was built with, and the native adapter plays a clip's fades with that core: 0.0.17 and earlier pin core 14 and play a fade with no type linear, while the editor's `exportAudio()` (core 15) renders it logarithmic (the entry above). A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15 for the same reason: playout 14 pins core 14.
+
+**Find:**
+
+```bash
+grep -nE '"@dawcore/transport"|"@waveform-playlist/playout"' package.json
+```
+
+**Replace with:**
+
+```bash
+npm install @dawcore/transport@^0.0.18
+# or, on the Tone.js adapter
+npm install @waveform-playlist/playout@^15.0.0
 ```
 
 ### Install `@waveform-playlist/engine` 16
