@@ -5959,7 +5959,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         errors.push(err);
       }
     };
-    if (includePresses || this._clipPointer.isDragging) {
+    if (includePresses) {
+      // Every press, a seek or selection press included: its listeners are
+      // also on the window, which an editor outside the page still hears.
+      attempt(() => this._pointer.cancelPress());
+    } else if (this._clipPointer.isDragging) {
       attempt(() => this._pointer.cancelClipDrag());
     }
     if (this._trackReorderDrag.isActive) {

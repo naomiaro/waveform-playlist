@@ -107,6 +107,40 @@ export class PointerHandler {
   private _cancelArmedClipDrag: (() => void) | null = null;
 
   /**
+   * The press in progress (a clip gesture or a seek / selection press): its
+   * pointer, and how to cancel it. Null when none is.
+   */
+  private _gesture: { pointerId: number; pointerType: string; cancel: () => void } | null = null;
+
+  /**
+   * Cancel the press in progress, a clip gesture or a seek / selection press,
+   * as a `pointercancel` would (the editor's disconnect). Returns whether one
+   * was.
+   */
+  cancelPress(): boolean {
+    const gesture = this._gesture;
+    if (!gesture) return false;
+    gesture.cancel();
+    return true;
+  }
+
+  /**
+   * One press at a time, as React's editor (dnd-kit runs one drag). Only
+   * primary presses get here, and a pointer type has one primary pointer at a
+   * time: a press of the type of the press in progress means that press's
+   * pointer is gone (its end never reached the editor), so it is cancelled
+   * and the new one handled. A press of another type (a pen or a touch during
+   * a mouse press) is refused.
+   */
+  private _admitPress(e: PointerEvent): boolean {
+    const gesture = this._gesture;
+    if (!gesture) return true;
+    if (e.pointerType !== gesture.pointerType) return false;
+    gesture.cancel();
+    return true;
+  }
+
+  /**
    * Cancel an armed clip move or trim as a `pointercancel` would: the clip
    * handler reverts it and the timeline's listeners and pointer capture are
    * released. Returns whether a clip drag was armed.
@@ -121,10 +155,11 @@ export class PointerHandler {
   onPointerDown = (e: PointerEvent) => {
     // A refused editor (inside another <daw-editor>) seeks and selects nothing.
     if (!this._host._inPage) return;
-    // One clip gesture at a time, as React's editor (dnd-kit runs one drag):
-    // a press of another pointer while a clip press or drag is under way is
-    // ignored, and does not end or restart the first.
-    if (this._cancelArmedClipDrag) {
+    // Only a primary pointer's main button presses, as in React's editor
+    // (dnd-kit's sensor, and a click for the seek): a right press, a pen's
+    // barrel button or a second finger does nothing.
+    if (!e.isPrimary || e.button !== 0) return;
+    if (!this._admitPress(e)) {
       e.preventDefault();
       return;
     }
@@ -153,6 +188,7 @@ export class PointerHandler {
           const gesture = new AbortController();
           const detach = (pointerId: number) => {
             this._cancelArmedClipDrag = null;
+            this._gesture = null;
             gesture.abort();
             try {
               this._timeline?.releasePointerCapture(pointerId);
@@ -194,10 +230,16 @@ export class PointerHandler {
               detach(downPointerId);
             }
           };
+          this._gesture = {
+            pointerId: downPointerId,
+            pointerType: e.pointerType,
+            cancel: this._cancelArmedClipDrag,
+          };
           const { signal } = gesture;
           this._timeline.addEventListener('pointermove', onMove, { signal });
           this._timeline.addEventListener('pointerup', onUp, { signal });
           this._timeline.addEventListener('pointercancel', onCancel, { signal });
+          this._listenForLostEnd(this._timeline, downPointerId, onUp, onCancel, signal);
         }
         return;
       }
@@ -215,6 +257,13 @@ export class PointerHandler {
     this._dragStartPx = this._pxFromPointer(e);
     this._isDragging = false;
     this._activePointerId = e.pointerId;
+    const seekPointerId = e.pointerId;
+    this._gesture = {
+      pointerId: seekPointerId,
+      pointerType: e.pointerType,
+      cancel: () =>
+        this._onPointerCancel(new PointerEvent('pointercancel', { pointerId: seekPointerId })),
+    };
     this._preDragSelectionStart = this._host._selectionStartTime;
     this._preDragSelectionEnd = this._host._selectionEndTime;
 
@@ -223,18 +272,51 @@ export class PointerHandler {
     } catch (err) {
       console.warn('[dawcore] setPointerCapture failed: ' + String(err));
     }
-    // A press while one is in progress (a second touch) keeps one set of
-    // listeners, as adding the same listeners again did.
-    this._seekGesture?.abort();
     this._seekGesture = new AbortController();
     const { signal } = this._seekGesture;
     this._timeline.addEventListener('pointermove', this._onPointerMove, { signal });
     this._timeline.addEventListener('pointerup', this._onPointerUp, { signal });
     this._timeline.addEventListener('pointercancel', this._onPointerCancel, { signal });
+    this._listenForLostEnd(
+      this._timeline,
+      seekPointerId,
+      this._onPointerUp,
+      this._onPointerCancel,
+      signal
+    );
   };
 
+  /**
+   * The end of a press that does not reach the timeline still ends it, as
+   * dnd-kit hears a drag's end on the document: a `pointerup` or
+   * `pointercancel` of its pointer anywhere in the window (the timeline's own
+   * listener runs first and aborts these, so one end is handled once), and
+   * the timeline losing the pointer's capture, which cancels the press.
+   */
+  private _listenForLostEnd(
+    timeline: HTMLElement,
+    pointerId: number,
+    onUp: (e: PointerEvent) => void,
+    onCancel: (e: PointerEvent) => void,
+    signal: AbortSignal
+  ) {
+    const ofPointer = (handler: (e: PointerEvent) => void) => (e: Event) => {
+      if ((e as PointerEvent).pointerId === pointerId) handler(e as PointerEvent);
+    };
+    const view = timeline.ownerDocument.defaultView;
+    if (view) {
+      view.addEventListener('pointerup', ofPointer(onUp), { signal });
+      view.addEventListener('pointercancel', ofPointer(onCancel), { signal });
+    }
+    timeline.addEventListener(
+      'lostpointercapture',
+      ofPointer(() => onCancel(new PointerEvent('pointercancel', { pointerId }))),
+      { signal }
+    );
+  }
+
   private _onPointerMove = (e: PointerEvent) => {
-    if (!this._timeline) return;
+    if (!this._timeline || e.pointerId !== this._activePointerId) return;
 
     const currentPx = this._pxFromPointer(e);
 
@@ -267,6 +349,10 @@ export class PointerHandler {
    * missed on one of them. */
   private _detachTimeline(e: PointerEvent) {
     if (!this._timeline) return;
+    // Listeners first: releasing the capture fires lostpointercapture.
+    this._seekGesture?.abort();
+    this._seekGesture = null;
+    this._gesture = null;
     try {
       this._timeline.releasePointerCapture(e.pointerId);
     } catch (err) {
@@ -274,8 +360,6 @@ export class PointerHandler {
         '[dawcore] releasePointerCapture failed (may already be released): ' + String(err)
       );
     }
-    this._seekGesture?.abort();
-    this._seekGesture = null;
   }
 
   private _resetInteractionState() {
@@ -286,7 +370,7 @@ export class PointerHandler {
   }
 
   private _onPointerUp = (e: PointerEvent) => {
-    if (!this._timeline) return;
+    if (!this._timeline || e.pointerId !== this._activePointerId) return;
 
     this._detachTimeline(e);
 

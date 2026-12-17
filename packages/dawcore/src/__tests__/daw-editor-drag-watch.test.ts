@@ -43,7 +43,7 @@ afterEach(() => {
 
 const SR = 48000;
 const pe = (type: string, x: number, y = 0) =>
-  new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, bubbles: true });
+  new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, isPrimary: true, bubbles: true });
 
 async function mount(html: string, fake = makeFakeAdapter({ sampleRate: SR })): Promise<Editor> {
   const mounted = await mountEditor({

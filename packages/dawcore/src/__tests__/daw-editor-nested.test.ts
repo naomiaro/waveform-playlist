@@ -489,7 +489,14 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
   /** A press and release at x = 100 on the editor's timeline. */
   const clickTimeline = (editor: Editor) => {
     const timeline = editor.shadowRoot!.querySelector('.timeline')!;
-    const at = { clientX: 100, clientY: 10, pointerId: 1, bubbles: true, composed: true };
+    const at = {
+      clientX: 100,
+      clientY: 10,
+      pointerId: 1,
+      isPrimary: true,
+      bubbles: true,
+      composed: true,
+    };
     timeline.dispatchEvent(new PointerEvent('pointerdown', at));
     timeline.dispatchEvent(new PointerEvent('pointerup', at));
   };
