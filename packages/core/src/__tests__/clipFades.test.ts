@@ -350,7 +350,7 @@ describe('scheduleClipFades', () => {
   it('times that are not finite numbers never reach the param', () => {
     const fades = {
       fadeIn: { duration: 1, type: 'sCurve' as const },
-      fadeOut: { duration: 1, type: 'linear' },
+      fadeOut: { duration: 1, type: 'linear' as const },
     };
     for (const bad of [NaN, Infinity]) {
       if (Number.isNaN(bad)) {
@@ -734,16 +734,20 @@ describe('a clip that plays at a rate (`rate`, media seconds per second of the c
   });
 
   it.each([
-    ['the clip length', { clipDuration: 10, fadeIn: { duration: 1e-300, type: 'linear' } }, 0],
     [
-      'elapsed',
-      { clipDuration: 1e-300, elapsed: 10, fadeOut: { duration: 1e-301, type: 'linear' } },
+      'the clip length',
+      { clipDuration: 10, fadeIn: { duration: 1e-300, type: 'linear' as const } },
       0,
     ],
-    ['the fade-in', { clipDuration: 1e-300, fadeIn: { duration: 10, type: 'linear' } }, 0],
+    [
+      'elapsed',
+      { clipDuration: 1e-300, elapsed: 10, fadeOut: { duration: 1e-301, type: 'linear' as const } },
+      0,
+    ],
+    ['the fade-in', { clipDuration: 1e-300, fadeIn: { duration: 10, type: 'linear' as const } }, 0],
     [
       'the fade-out',
-      { clipDuration: 1e-300, elapsed: 5e-301, fadeOut: { duration: 10, type: 'linear' } },
+      { clipDuration: 1e-300, elapsed: 5e-301, fadeOut: { duration: 10, type: 'linear' as const } },
       0.5,
     ],
   ])('only %s overflowing the clock is enough to hold', (_name, fields, held) => {
