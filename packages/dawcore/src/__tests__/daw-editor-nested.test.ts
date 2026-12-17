@@ -517,34 +517,48 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     expect(sent).toHaveBeenCalled();
   });
 
-  it('a file dropped on a refused editor with file-drop is not taken and sends no event', async () => {
+  /** Sends a drag event carrying one file to the editor's timeline. */
+  const drag = (editor: Editor, type: string) => {
+    const timeline = editor.shadowRoot!.querySelector('.timeline')!;
+    const file = new File([new Uint8Array(4)], 'a.wav', { type: 'audio/wav' });
+    const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
+    const dataTransfer = { files: [file], dropEffect: 'copy' };
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    timeline.dispatchEvent(event);
+    return { prevented: event.defaultPrevented, dropEffect: dataTransfer.dropEffect };
+  };
+
+  it('a file dropped on a refused editor with file-drop is refused: nothing loads, no event', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { outer, other } = await workingMovedIn('', { 'file-drop': '' });
-    const errors = vi.fn();
-    other.addEventListener('daw-error', errors);
-    other.addEventListener('daw-files-load-error', errors);
     outer.appendChild(other);
     await settled(other);
-    const timeline = other.shadowRoot!.querySelector('.timeline')!;
-    const file = new File([new Uint8Array(4)], 'a.wav', { type: 'audio/wav' });
-    const drag = (type: string) => {
-      const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
-      Object.defineProperty(event, 'dataTransfer', {
-        value: { files: [file], dropEffect: 'none' },
-      });
-      timeline.dispatchEvent(event);
-      return event;
-    };
-    expect(drag('dragover').defaultPrevented).toBe(false);
-    expect(drag('drop').defaultPrevented).toBe(false);
+    const sent = vi.fn();
+    for (const name of ['daw-error', 'daw-files-load-error', 'daw-track-connected']) {
+      other.addEventListener(name, sent);
+    }
+    // Cancelled, so the browser does not open the file in the tab; refused.
+    expect(drag(other, 'dragover')).toEqual({ prevented: true, dropEffect: 'none' });
+    expect(drag(other, 'drop').prevented).toBe(true);
     await flush();
     await flush();
-    expect(errors).not.toHaveBeenCalled();
+    expect(sent).not.toHaveBeenCalled();
+    expect(names(other)).toEqual(['I']);
     expect((other as unknown as { _dragOver: boolean })._dragOver).toBe(false);
     // Moved out, the editor takes the drop.
     document.body.appendChild(other);
     await settled(other);
-    expect(drag('dragover').defaultPrevented).toBe(true);
+    expect(drag(other, 'dragover')).toEqual({ prevented: true, dropEffect: 'copy' });
+  });
+
+  it('a refused editor without file-drop leaves a drop alone, as it does in the page', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { outer, other } = await workingMovedIn('');
+    expect(drag(other, 'dragover')).toEqual({ prevented: false, dropEffect: 'copy' });
+    outer.appendChild(other);
+    await settled(other);
+    expect(drag(other, 'dragover')).toEqual({ prevented: false, dropEffect: 'copy' });
+    expect(drag(other, 'drop').prevented).toBe(false);
   });
 
   it('a refused editor starts no track reorder drag', async () => {

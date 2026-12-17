@@ -4985,9 +4985,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   // --- File Drop ---
   private _onDragOver = (e: DragEvent) => {
-    // A refused editor (inside another <daw-editor>) takes no file.
-    if (!this.fileDrop || !this._inPage) return;
+    if (!this.fileDrop) return;
     e.preventDefault();
+    // A refused editor (inside another <daw-editor>) refuses the file: the
+    // cancelled dragover keeps the browser from opening it in the tab.
+    if (!this._inPage) {
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+      return;
+    }
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
     this._dragOver = true;
   };
@@ -5001,8 +5006,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   };
   private _onDrop = async (e: DragEvent) => {
-    // A refused editor (inside another <daw-editor>) takes no file.
-    if (!this.fileDrop || !this._inPage) return;
+    if (!this.fileDrop) return;
+    // Also on a refused editor (inside another <daw-editor>), so the browser
+    // does not open the file; its loadFiles() refuses it with no event.
     e.preventDefault();
     this._dragOver = false;
     const files = e.dataTransfer?.files;
