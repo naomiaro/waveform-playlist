@@ -15,13 +15,14 @@ const Rail = styled.div`
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  color: ${(props) => props.theme.textColor};
-  opacity: 0.55;
-  transition: opacity 0.15s ease-in-out;
+  /* Quieter at rest through a solid colour, not an opacity (which would mix
+     with whatever is behind it): textColorMuted, as dawcore's grip. */
+  color: ${(props) => props.theme.textColorMuted};
+  transition: color 0.15s ease-in-out;
 
   &:hover,
   &:focus-within {
-    opacity: 1;
+    color: ${(props) => props.theme.textColor};
   }
 `;
 
@@ -94,7 +95,7 @@ export interface ReorderRailProps {
 
 /**
  * Channel-strip reorder rail: chevron-up / drag-grip / chevron-down stacked
- * vertically. Fades to 55% opacity at rest, full opacity on hover/focus.
+ * vertically. textColorMuted at rest, textColor on hover/focus.
  */
 export const ReorderRail: React.FC<ReorderRailProps> = ({
   onMoveUp,

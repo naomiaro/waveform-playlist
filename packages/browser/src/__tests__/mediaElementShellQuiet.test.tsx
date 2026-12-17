@@ -238,7 +238,7 @@ describe('the MediaElement waveform shell does not follow the cursor', () => {
     // wrapper > [background, overlay, channel container]
     const background = view.container.querySelector('[style*="scaleX"]')!
       .previousElementSibling as HTMLElement;
-    expect(background.style.background).toBe('rgb(0, 180, 216)'); // defaultTheme.selectedWaveFillColor
+    expect(background.style.background).toBe('rgb(0, 161, 193)'); // defaultTheme.selectedWaveFillColor
   });
 
   it('a collapsed selection renders no highlight at all', async () => {

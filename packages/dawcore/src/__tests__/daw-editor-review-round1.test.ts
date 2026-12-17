@@ -2,9 +2,11 @@
  * Findings of the first review round of #848 PR 3 (PR #919), each pinned:
  * the reviewers' probes, made into tests.
  */
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
+import type { ClipRegistration } from '@dawcore/spectrogram';
+import { resetOrchestratorRecord } from './helpers/stand-in-orchestrator';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -13,6 +15,25 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+
+// happy-dom has no Worker for the spectrogram's pool: a stand-in orchestrator
+// takes the registrations, so the editor's registration runs.
+const orchestrator = vi.hoisted(() => ({
+  held: new Map<string, ClipRegistration>(),
+  registered: [] as string[],
+  released: [] as string[],
+  unknown: [] as string[],
+}));
+vi.mock('@dawcore/spectrogram', async (importActual) =>
+  (await import('./helpers/stand-in-orchestrator')).withStandInOrchestrator(
+    await importActual<typeof import('@dawcore/spectrogram')>(),
+    orchestrator
+  )
+);
+
+beforeEach(() => {
+  resetOrchestratorRecord(orchestrator);
+});
 
 const states = new WeakMap<HTMLElement, Set<string>>();
 const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
@@ -193,6 +214,7 @@ describe('review round 1 of #848 PR 3', () => {
     const el = ed.querySelector('daw-track');
     ed.updateTrack(el.trackId, { renderMode: 'spectrogram' });
     expect(ed.tracks[0].renderMode).toBe('spectrogram');
+    expect(orchestrator.registered).toHaveLength(1); // the switch handed the clip's audio over
     el.volume = 0.5;
     await el.updateComplete;
     await tick();

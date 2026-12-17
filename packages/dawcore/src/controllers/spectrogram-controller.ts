@@ -40,6 +40,14 @@ export class SpectrogramController implements ReactiveController {
   private trackConfigs = new Map<string, SpectrogramConfig | null>();
   private trackColorMaps = new Map<string, ColorMapValue | null>();
   private unsubscribeRatio: (() => void) | null = null;
+  /**
+   * The clips whose audio this controller gave the orchestrator, so a release
+   * reaches it once: a clip can be released by the path that removed it
+   * (`removeClip`, a track's removal, the page removing the element, a
+   * `<daw-clip>` turned into MIDI) and by the arrangement change that follows,
+   * and the orchestrator warns about a clip it does not hold.
+   */
+  private clipsWithAudio = new Set<string>();
 
   constructor(host: SpectrogramControllerHost, workerFactory: () => Worker) {
     this.host = host;
@@ -92,9 +100,12 @@ export class SpectrogramController implements ReactiveController {
 
   registerClipAudio(reg: ClipRegistration): void {
     this.ensureOrchestrator().registerClip(reg);
+    this.clipsWithAudio.add(reg.clipId);
   }
 
+  /** Release a clip's audio; a clip this controller did not register is left alone. */
   unregisterClipAudio(clipId: string): void {
+    if (!this.clipsWithAudio.delete(clipId)) return;
     this.orchestrator?.unregisterClip(clipId);
   }
 
@@ -111,6 +122,7 @@ export class SpectrogramController implements ReactiveController {
   }
 
   dispose(): void {
+    this.clipsWithAudio.clear();
     if (this.orchestrator) {
       this.orchestrator.dispose();
       this.orchestrator = null;

@@ -115,7 +115,12 @@ function pressClipHeader(editor: TestEditor, clientX = 100): HTMLElement {
   header.dataset.trackId = 't1';
   header.dataset.interactive = '';
   timeline.appendChild(header);
-  const down = new PointerEvent('pointerdown', { clientX, pointerId: 1, bubbles: true });
+  const down = new PointerEvent('pointerdown', {
+    clientX,
+    pointerId: 1,
+    isPrimary: true,
+    bubbles: true,
+  });
   Object.defineProperty(down, 'composedPath', { value: () => [header] });
   vi.spyOn(console, 'warn').mockImplementation(() => {}); // fabricated pointer capture
   editor._pointer.onPointerDown(down);
@@ -271,5 +276,26 @@ describe('<daw-editor> during a drag (#848)', () => {
     expect(engine.moveClip).not.toHaveBeenCalled();
     document.body.appendChild(editor);
     expect(editor._dragInProgress).toBe(false);
+  });
+
+  it('a seek press cut short by disconnect does not seek on a later release outside (#818)', async () => {
+    const editor = await setupEditor();
+    const timeline = editor.shadowRoot!.querySelector('.timeline') as HTMLElement;
+    vi.spyOn(console, 'warn').mockImplementation(() => {}); // fabricated pointer capture
+    const seeks: Event[] = [];
+    editor.addEventListener('daw-seek', (e) => seeks.push(e));
+    timeline.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        clientX: 100,
+        pointerId: 1,
+        isPrimary: true,
+        bubbles: true,
+        composed: true,
+      })
+    );
+    editor.remove();
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 100, pointerId: 1 }));
+    document.body.appendChild(editor);
+    expect(seeks).toHaveLength(0);
   });
 });

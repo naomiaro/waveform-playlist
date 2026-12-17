@@ -141,17 +141,6 @@ export const KNOWN: readonly KnownViolation[] = [
   },
   {
     rule: 'color-contrast',
-    issue: 1253,
-    // The light theme's clipHeaderTextColor (#333) over a MIDI clip's
-    // pianoRollBackgroundColor (#1a1a2e; axe reads the blend). Not seen
-    // before #1112: the clip containers were `aria-disabled` buttons then,
-    // and axe does not check the contrast of text inside one.
-    what: 'midi-split, light scheme: MIDI clip header names #333333 on the piano roll #171729 (1.39:1)',
-    colors: [{ fg: '#333333', bg: '#171729' }],
-    pages: ['/examples/midi-split'],
-  },
-  {
-    rule: 'color-contrast',
     issue: 1121,
     what: 'effects page: reverb chip #ff4757 on #ff9999 (1.63:1)',
     colors: [{ fg: '#ff4757', bg: '#ff9999' }],

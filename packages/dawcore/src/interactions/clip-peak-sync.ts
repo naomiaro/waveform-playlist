@@ -3,7 +3,7 @@ import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
 } from '@waveform-playlist/worklets';
-import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
+import type { ClipTrack, PeakData } from '@waveform-playlist/core';
 import type { PeakPipeline } from '../workers/peakPipeline';
 
 /** Host interface for clip peak synchronization. */
@@ -102,9 +102,13 @@ export function cancelPeaksInProgress(host: ClipPeakSyncHost): void {
 }
 
 /**
- * Regenerate peaks for clips that are new or whose offset/duration changed.
- * Handles split (the left half keeps its id with a shorter duration, the
- * right half is a new id; #848) and trim (same ID, changed bounds). A clip
+ * Regenerate peaks for clips that are new, whose offset/duration changed, or
+ * whose buffer was replaced under the same id (#1003): such a clip draws no
+ * peaks until the new buffer's land, and none when they fail. Handles split (the
+ * left half keeps its id with a shorter duration, the right half is a new id;
+ * #848) and trim (same ID, changed bounds). A clip without audio (one whose
+ * buffer an `updateTrack` took away) has its buffer, part and peaks dropped:
+ * it draws no waveform. A clip
  * whose peaks are being made for the same part of the same buffer is not
  * sent again: two syncs before the first result (a swap or a connect, then
  * the engine's attach) make its peaks once.
@@ -126,22 +130,12 @@ export function syncPeaksForChangedClips(
 
       const cached = host._clipOffsets.get(clip.id);
       const hasPeaks = host._peaksData.has(clip.id) && cached !== undefined;
-      const audioBuffer =
-        clip.audioBuffer ??
-        host._clipBuffers.get(clip.id) ??
-        findAudioBufferForClip(host, clip, track);
-      // The part of the buffer the clip plays, in the buffer's own samples:
-      // peaks need regeneration for a new clip or a changed part.
-      const inSource = audioBuffer ? clipSourceSamples(clip, audioBuffer.sampleRate) : null;
-      if (
-        hasPeaks &&
-        (!inSource ||
-          (cached.offsetSamples === inSource.offsetSamples &&
-            cached.durationSamples === inSource.durationSamples))
-      ) {
-        continue;
-      }
-      if (!audioBuffer || !inSource) {
+      // The clip's own audio only (as in the React editor): a clip without
+      // audio draws no waveform, from another clip's buffer or from audio it
+      // had before (an updateTrack that took its buffer away, #1003).
+      const audioBuffer = clip.audioBuffer;
+      if (!audioBuffer) {
+        forgetClip(host, clip.id);
         console.warn(
           '[dawcore] syncPeaksForChangedClips: no AudioBuffer for clip ' +
             clip.id +
@@ -149,12 +143,35 @@ export function syncPeaksForChangedClips(
         );
         continue;
       }
+      // The part of the buffer the clip plays, in the buffer's own samples:
+      // peaks need regeneration for a new clip, a changed part, or a buffer
+      // replaced under the same clip id (#1003).
+      const inSource = clipSourceSamples(clip, audioBuffer.sampleRate);
+      if (
+        hasPeaks &&
+        host._clipBuffers.get(clip.id) === audioBuffer &&
+        cached.offsetSamples === inSource.offsetSamples &&
+        cached.durationSamples === inSource.durationSamples
+      ) {
+        continue;
+      }
 
       // The caches name the clip's buffer and part now, also when its peaks
       // are being made already (the clip came back by an undo after a
       // cleanup, or an undo returned to the part being made).
-      if (host._clipBuffers.get(clip.id) !== audioBuffer) {
+      const cachedBuffer = host._clipBuffers.get(clip.id);
+      if (cachedBuffer !== audioBuffer) {
         host._clipBuffers = new Map(host._clipBuffers).set(clip.id, audioBuffer);
+        // Peaks are only ever stored with the buffer they were made from, so
+        // peaks held now are another buffer's (one replaced under the same
+        // id): the clip draws nothing until its own peaks land, and nothing
+        // when they fail or are not asked for, as in the React editor, which
+        // looks peaks up by buffer (#1003).
+        if (host._peaksData.has(clip.id)) {
+          const peaks = new Map(host._peaksData);
+          peaks.delete(clip.id);
+          host._peaksData = peaks;
+        }
       }
       if (!samePart(host._clipOffsets.get(clip.id), inSource)) {
         host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
@@ -245,6 +262,23 @@ export function syncPeaksForChangedClips(
 }
 
 /**
+ * Drop what a clip's waveform was drawn from: its buffer, its part and its
+ * peaks. A generation still running for it no longer lands (its buffer is
+ * not the cached one).
+ */
+function forgetClip(host: ClipPeakSyncHost, clipId: string): void {
+  const buffers = new Map(host._clipBuffers);
+  buffers.delete(clipId);
+  host._clipBuffers = buffers;
+  const offsets = new Map(host._clipOffsets);
+  offsets.delete(clipId);
+  host._clipOffsets = offsets;
+  const peaks = new Map(host._peaksData);
+  peaks.delete(clipId);
+  host._peaksData = peaks;
+}
+
+/**
  * Remove entries from per-clip Maps for clip IDs that no longer exist in any track.
  * Prevents memory leaks from orphaned AudioBuffer references after split operations.
  */
@@ -283,18 +317,4 @@ function cleanupOrphanedClipData(host: ClipPeakSyncHost, currentClipIds: Set<str
   if (peaksChanged) {
     host._peaksData = new Map(host._peaksData);
   }
-}
-
-/** Find an AudioBuffer for a clip by checking siblings on the same track. */
-function findAudioBufferForClip(
-  host: ClipPeakSyncHost,
-  clip: AudioClip,
-  track: ClipTrack
-): AudioBuffer | null {
-  for (const sibling of track.clips) {
-    if (sibling.id === clip.id) continue;
-    const buf = host._clipBuffers.get(sibling.id);
-    if (buf) return buf;
-  }
-  return null;
 }

@@ -88,6 +88,53 @@ describe('SpectrogramController', () => {
   });
 });
 
+// #1003: a clip can be released by the path that removed it and by the
+// arrangement change that follows; the orchestrator hears of it once, and
+// never of a clip this controller did not register.
+describe('SpectrogramController releases clip audio once', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function clipReg(clipId: string) {
+    return {
+      clipId,
+      trackId: 't1',
+      channelData: [new Float32Array(4)],
+      sampleRate: 48000,
+      durationSamples: 4,
+      offsetSamples: 0,
+    };
+  }
+
+  it('a second release, and the release of a clip never registered, reach nothing', () => {
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''));
+    controller.registerClipAudio(clipReg('c1'));
+    controller.unregisterClipAudio('c1');
+    controller.unregisterClipAudio('c1');
+    controller.unregisterClipAudio('never');
+    expect(mockOrchestrator.unregisterClip.mock.calls).toEqual([['c1']]);
+  });
+
+  it('a clip registered again after its release is released again', () => {
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''));
+    controller.registerClipAudio(clipReg('c1'));
+    controller.unregisterClipAudio('c1');
+    controller.registerClipAudio(clipReg('c1'));
+    controller.unregisterClipAudio('c1');
+    expect(mockOrchestrator.unregisterClip.mock.calls).toEqual([['c1'], ['c1']]);
+  });
+
+  it('after dispose, a clip the disposed orchestrator held is not released on a new one', () => {
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''));
+    controller.registerClipAudio(clipReg('c1'));
+    controller.dispose();
+    controller.registerCanvas(makeCanvasReg()); // a new orchestrator
+    controller.unregisterClipAudio('c1');
+    expect(mockOrchestrator.unregisterClip).not.toHaveBeenCalled();
+  });
+});
+
 // #998: the orchestrator draws at the ratio the canvases are sized for, and
 // follows a change of it (browser zoom, another screen).
 describe('SpectrogramController and the device pixel ratio', () => {

@@ -183,7 +183,7 @@ This adds a MIDI track with one clip that holds the notes, and creates no elemen
 
 A clip is treated as MIDI iff `clip.midiNotes != null`. MIDI clips skip audio fetch + decode + peak generation. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); trim handles are inert on them.
 
-**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#2a7070`), `--daw-piano-roll-selected-note-color` (default `#3d9e9e`), and `--daw-piano-roll-background` (default `#1a1a2e`).
+**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#ffc47a`), `--daw-piano-roll-selected-note-color` (default `#ffe6c4`), and `--daw-piano-roll-background` (default `#1a1a2e`).
 
 See `examples/dawcore-tone/midi.html` for a runnable demo (C major scale, PolySynth playback). For SoundFont sample playback, pass `createToneAdapter({ soundFontCache })` and see `examples/dawcore-tone/soundfont.html`.
 
@@ -463,7 +463,7 @@ Style with CSS custom properties. No element declares them itself: each is only 
 
 ```css
 daw-editor {
-  --daw-wave-color: #c49a6c;
+  --daw-wave-color: #ffc47a;
   --daw-playhead-color: #d08070;
   --daw-background: #1a1a2e;
   --daw-track-background: #16213e;
@@ -489,22 +489,26 @@ daw-editor {
   --daw-controls-solo-color: #63c75f; /* a pressed Solo's fill and border */
   --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
   --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
-  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.36);
   --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
   --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
   --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
   --daw-clip-failed-color: #e06c75; /* the outline and tint of a clip whose audio failed */
+  /* a trim handle's line on the clip's edge: 2 px under the pointer, 4 px
+     dragged; 3:1 against the clip's default colours on its inner side (the
+     outer side borders the row, the grid or the next clip) */
+  --daw-clip-boundary-color: #aa611e;
   --daw-controls-width: 180px;
   --daw-min-height: 200px;
-  --daw-piano-roll-note-color: #2a7070;
-  --daw-piano-roll-selected-note-color: #3d9e9e;
+  --daw-piano-roll-note-color: #ffc47a;
+  --daw-piano-roll-selected-note-color: #ffe6c4;
   --daw-piano-roll-background: #1a1a2e;
 }
 ```
 
-In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`. `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
+In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`; a clip's trim handle under the pointer or dragged a `Highlight` line (`--daw-clip-boundary-color` is not read). `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
 
 ## Elements
 
@@ -550,7 +554,7 @@ Methods:
 
 ### `<daw-track>`
 
-Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`'mono'` or `'stereo'`: the pan law the track enters with; without it the track's first decoded audio decides, and the track keeps that law whatever clips follow; the live `panLaw` property reads it), `muted`, `soloed`, `kind` (`'audio' | 'midi'`, default `'audio'`: what the track holds; set it before the track is added), `render-mode` (`'waveform' | 'spectrogram'`, default `'waveform'`: how an audio track is drawn; a MIDI track is always a piano roll). JS property: `spectrogramConfig` (per-track spectrogram override). Also exposes the per-track effects API (see [Effects](#effects)). The attributes are the declaration and are never written by the editor; the properties `name`, `volume`, `pan`, `panLaw`, `muted` and `soloed` read the arrangement live (after an Undo they show the restored values), and setting one, or changing its attribute, is one undo step (`panLaw = 'auto'` on a track that has entered changes nothing: a decided law does not go back). `index` is the track's position in the arrangement. An element whose track left the arrangement (a removal made on the arrangement) or that waits while a handed-in arrangement is set is detached: `:state(detached)` in CSS, its properties read the declaration, and a change warns and does nothing. Moving a `<daw-track>` in the DOM reorders the track (one undo step); an Undo moves no element. Adding a `<daw-track>`, at load or later, is not an undo step, and removing one takes its track out for good, with no undo step. Fires `daw-track-update` `{ trackId, changed }` after a property changes. Loading does not clear the undo history. Its children stay light-DOM children; its shadow root draws only its `slot="controls"` content, which replaces the track's strip in the editor (see [Custom controls rows](#custom-controls-rows-slotcontrols)); any other content of a `<daw-track>` is not drawn.
+Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`'mono'` or `'stereo'`: the pan law the track enters with; without it the track's first decoded audio decides, and the track keeps that law whatever clips follow; the live `panLaw` property reads it), `muted`, `soloed`, `kind` (`'audio' | 'midi'`, default `'audio'`: what the track holds; set it before the track is added), `render-mode` (`'waveform' | 'spectrogram'`, default `'waveform'`: how an audio track is drawn; a MIDI track is always a piano roll; `'both'` reads back as set and is drawn as `'spectrogram'` until #491 (waveform and spectrogram together), with one warning when an audio track enters with it or is set to it). JS property: `spectrogramConfig` (per-track spectrogram override). Also exposes the per-track effects API (see [Effects](#effects)). The attributes are the declaration and are never written by the editor; the properties `name`, `volume`, `pan`, `panLaw`, `muted` and `soloed` read the arrangement live (after an Undo they show the restored values), and setting one, or changing its attribute, is one undo step (`panLaw = 'auto'` on a track that has entered changes nothing: a decided law does not go back). `index` is the track's position in the arrangement. An element whose track left the arrangement (a removal made on the arrangement) or that waits while a handed-in arrangement is set is detached: `:state(detached)` in CSS, its properties read the declaration, and a change warns and does nothing. Moving a `<daw-track>` in the DOM reorders the track (one undo step); an Undo moves no element. Adding a `<daw-track>`, at load or later, is not an undo step, and removing one takes its track out for good, with no undo step. Fires `daw-track-update` `{ trackId, changed }` after a property changes. Loading does not clear the undo history. Its children stay light-DOM children; its shadow root draws only its `slot="controls"` content, which replaces the track's strip in the editor (see [Custom controls rows](#custom-controls-rows-slotcontrols)); any other content of a `<daw-track>` is not drawn.
 
 ### `<daw-clip>`
 
@@ -726,7 +730,7 @@ The changes since 0.0.40.
 
 ### Install `@waveform-playlist/core` 14.1
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.2 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the last three.
+`@dawcore/components` now needs `@waveform-playlist/core` 14.1 (its peer range is `>=14.1.0-next.4 <15.0.0-0 || >=15.0.0-0 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's.
 
 **Find:**
 
@@ -876,7 +880,48 @@ grep -rnE --exclude-dir=node_modules -e "--daw-(wave-color|playhead-color|backgr
 const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color');
 
 // After
-const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim() || '#c49a6c';
+const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim() || '#ffc47a';
+```
+
+### The trim handles, the waveform, the piano-roll notes and the slider tracks have new default colours
+
+A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid line of the new `--daw-clip-boundary-color` (default `#aa611e`, a burnt orange) on the clip's edge, 2 px wide under the pointer and 4 px while dragged (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), and nothing beside it, the same as the React editor's handle. In forced colours it is a `Highlight` line. So that one line is 3:1 against everything a clip draws under it, the bars and notes are a brighter incandescent amber: `--daw-wave-color` is `#ffc47a` (was `#c49a6c`; the bars are 10.2:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` and `--daw-piano-roll-selected-note-color` are `#ffc47a` and `#ffe6c4` (were `#2a7070` and `#3d9e9e`; against the piano-roll background 10.9:1 and 14.1:1, were 3.0:1 and 5.3:1). `--daw-ruler-color` keeps `#c49a6c`. A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.3:1 against the controls background, was 1.4:1, and 3.5:1 against the thumb.
+
+**Find:** a page that relies on the default wave, note or slider-track colours, or styles `.clip-boundary` (it is in the editor's shadow root, which a page stylesheet does not reach):
+
+```bash
+grep -rnE "daw-wave-color|daw-piano-roll-(selected-)?note-color|daw-controls-slider-track|clip-boundary" src
+```
+
+**Replace with:** nothing, for a page that takes the new defaults. A page that keeps the old colours sets them on the editor or an ancestor, and its trim handle is then under 3:1 against one side of it: no single colour is 3:1 against both the old bars (`#c49a6c`) and the track background (`#16213e`), the closest being white at 2.57:1 against the bars, and the new default line is 1.84:1 against them. To keep a handle that can be seen, choose bars that leave room for a line 3:1 against them and against the track background, as the new defaults do.
+
+```css
+daw-editor {
+  --daw-wave-color: #c49a6c;
+  --daw-piano-roll-note-color: #2a7070;
+  --daw-piano-roll-selected-note-color: #3d9e9e;
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+}
+```
+
+### `trackEl.renderMode` reads back `'both'`
+
+`<daw-track render-mode="both">`, or `trackEl.renderMode = 'both'`, now reads back `'both'`, what the page set; in 0.0.40 the property read `'spectrogram'`. What is drawn is unchanged: an audio track draws the spectrogram until #491 (waveform and spectrogram together), and a MIDI track its piano roll. The warning moved from the set to the editor: one warning when an audio track enters with `'both'` or is set to it, and none on a MIDI track (it used to warn that it fell back to the spectrogram). What is drawn is `editor.tracks[i].renderMode`.
+
+**Find:** every use of `renderMode`. Check each read of a `<daw-track>` element's `renderMode`; reads of `editor.tracks[i].renderMode` need no change.
+
+```bash
+grep -rnw renderMode src
+```
+
+**Replace with:** read what is drawn from the editor, not from the element.
+
+```js
+// Before
+const drawsSpectrogram = trackEl.renderMode === 'spectrogram';
+// After
+const drawsSpectrogram =
+  editor.tracks.find((t) => t.trackId === trackEl.trackId)?.renderMode === 'spectrogram';
 ```
 
 ### `undo()`, `redo()`, `canUndo` and `canRedo` work without an engine

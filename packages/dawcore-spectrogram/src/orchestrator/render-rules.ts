@@ -1,0 +1,92 @@
+import { SpectrogramAbortError } from '../worker';
+
+/**
+ * What a render pass does when the computation or the draw of one clip (or
+ * one group of a clip's chunks) fails:
+ *
+ * - `'end-pass'`: the pass is no longer current (a newer pass replaced it, or
+ *   its owner was disposed). It stops, and its errors are dropped: the newer
+ *   pass draws.
+ * - `'next-clip'`: the worker dropped the computation because the clip's
+ *   audio was replaced or removed while it ran (`SpectrogramAbortError` at an
+ *   unchanged generation). Only this clip is skipped; the rest of the pass
+ *   draws. A clip whose audio was replaced is drawn by the pass its new audio
+ *   starts (`clipAudioChanges`).
+ * - `'report'`: any other error of a current pass.
+ *
+ * One rule for both editors: `SpectrogramOrchestrator` (`<daw-editor>`) and
+ * the React `SpectrogramProvider`.
+ */
+export type ClipErrorAction = 'end-pass' | 'next-clip' | 'report';
+
+export function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErrorAction {
+  if (!passIsCurrent) return 'end-pass';
+  return error instanceof SpectrogramAbortError ? 'next-clip' : 'report';
+}
+
+/** The clips whose audio is new since the last look, by clip id (`clipAudioChanges`). */
+export interface ClipAudioChanges {
+  /**
+   * Clips with audio that were not in the last look: their audio is
+   * registered. A clip an undo brings back is added again.
+   */
+  readonly added: readonly string[];
+  /**
+   * Clips seen before whose value is now different: a buffer replaced under
+   * the same clip id, audio that arrived for a clip that had none, or, where
+   * the value is a record of the clip's track and part (`<daw-editor>`), a
+   * move between spectrogram tracks, a trim, a slip, a split's left half, or
+   * a move onto a spectrogram track. Each is registered again and drawn again
+   * where it has canvases.
+   */
+  readonly replaced: readonly string[];
+  /**
+   * Clips seen before with a value that now have none: an `updateTrack` that
+   * takes a clip's buffer away or, where the value is a record of the clip's
+   * part (`<daw-editor>`), a move off a spectrogram track or a switch of its
+   * track to another render mode. Their audio is released.
+   */
+  readonly dropped: readonly string[];
+  /**
+   * Clips seen before with audio that are gone (an `updateTrack` or a
+   * `setTracks` without them, a removed track): their audio is released.
+   */
+  readonly removed: readonly string[];
+}
+
+/**
+ * Compares each clip's audio with what it was at the last look. Both maps hold
+ * every clip, by id, with its audio, or `null` for a clip without audio (so a
+ * clip whose audio arrives later counts as replaced, not added). Values are
+ * compared by identity: an `AudioBuffer`, a key that names one, or a record
+ * the caller keeps as one object for as long as it does not change.
+ *
+ * One rule for both editors, over what each one's spectrogram holds.
+ * `<daw-editor>` compares each clip's part (its buffer, its track and the
+ * range it plays, `null` on a track that draws no spectrogram), registers
+ * `added` and `replaced` and unregisters `dropped` and `removed` with its
+ * `SpectrogramOrchestrator` (whose `registerClip` draws a clip with canvases
+ * again). The React `SpectrogramProvider` compares each clip's buffer key,
+ * starts a pass for the tracks of `replaced` clips that have canvases, and
+ * registers audio by buffer (a range comes with each canvas).
+ */
+export function clipAudioChanges<A>(
+  previous: ReadonlyMap<string, A | null>,
+  current: ReadonlyMap<string, A | null>
+): ClipAudioChanges {
+  const added: string[] = [];
+  const replaced: string[] = [];
+  const dropped: string[] = [];
+  for (const [clipId, audio] of current) {
+    const before = previous.get(clipId) ?? null;
+    if (audio === null) {
+      if (before !== null) dropped.push(clipId);
+    } else if (!previous.has(clipId)) added.push(clipId);
+    else if (before !== audio) replaced.push(clipId);
+  }
+  const removed: string[] = [];
+  for (const [clipId, audio] of previous) {
+    if (audio !== null && !current.has(clipId)) removed.push(clipId);
+  }
+  return { added, replaced, dropped, removed };
+}

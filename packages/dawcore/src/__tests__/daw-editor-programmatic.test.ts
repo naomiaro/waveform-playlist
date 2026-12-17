@@ -499,7 +499,17 @@ describe('Phase 1 regression fixes', () => {
     editor._arrangement.addTrack({
       ...createTrack({ name: 'T', clips: [] }),
       id: 't1',
-      clips: [{ id: 'c1', start: 0, duration: 2, offset: 0, sourceDuration: 2, gain: 1 }],
+      clips: [
+        {
+          id: 'c1',
+          start: 0,
+          duration: 2,
+          offset: 0,
+          sourceDuration: 2,
+          gain: 1,
+          audioBuffer: fakeBuf,
+        },
+      ],
     });
     editor._peakPipeline.reextractPeaks = vi
       .fn()
@@ -534,7 +544,17 @@ describe('Phase 1 regression fixes', () => {
     editor._arrangement.addTrack({
       ...createTrack({ name: 'T', clips: [] }),
       id: 't1',
-      clips: [{ id: 'c1', start: 0, duration: 1, offset: 0, sourceDuration: 10, gain: 1 }],
+      clips: [
+        {
+          id: 'c1',
+          start: 0,
+          duration: 1,
+          offset: 0,
+          sourceDuration: 10,
+          gain: 1,
+          audioBuffer: fakeBuf,
+        },
+      ],
     });
     editor._peakPipeline.reextractPeaks = vi
       .fn()
@@ -596,7 +616,15 @@ describe('Phase 1 regression fixes', () => {
       ...createTrack({ name: 'T', clips: [] }),
       id: 't1',
       clips: [
-        { id: 'c1', start: 0, duration: 1, offset: 0, sourceDuration: 10, gain: 1 },
+        {
+          id: 'c1',
+          start: 0,
+          duration: 1,
+          offset: 0,
+          sourceDuration: 10,
+          gain: 1,
+          audioBuffer: fakeBuf,
+        },
         { id: 'c2', start: 2, duration: 1, offset: 0, sourceDuration: 10, gain: 1 },
       ],
     });
@@ -636,6 +664,7 @@ describe('Phase 1 regression fixes', () => {
             name: 'X',
           }),
           id: clipId,
+          audioBuffer: fakeBuf,
         },
       ],
     });

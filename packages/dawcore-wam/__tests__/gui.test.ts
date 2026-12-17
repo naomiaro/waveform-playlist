@@ -143,6 +143,12 @@ describe('createParameterPanel', () => {
     expect(panel.querySelector('.daw-param-value')).not.toBeNull();
     expect(slidersOf(panel)[0].style.accentColor).toContain('--daw-wave-color');
   });
+
+  it("falls back to <daw-editor>'s default wave colour for the slider accent", () => {
+    const panel = createParameterPanel([{ id: 'gain', min: 0, max: 2 }], () => {});
+    // dawcore's THEME_DEFAULTS['--daw-wave-color'] (internal to that package)
+    expect(slidersOf(panel)[0].style.accentColor).toBe('var(--daw-wave-color, #ffc47a)');
+  });
 });
 
 describe('createWamParameterPanel', () => {

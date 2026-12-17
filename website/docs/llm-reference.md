@@ -4367,6 +4367,24 @@ interface WaveformTheme {
 
 Each line is an element 1 CSS pixel wide (a 0-wide element with a 1 px left border) at its tick's pixel, as tall as the box; each stripe an element under the lines. Only the visible 1000 px chunks are rendered, and a chunk is rebuilt only when its ticks change (a scroll or a root font-size change rebuilds none). Stripes only in beats mode with a tempo, every other beat, where a beat is 12 px or more and under 512 px. In forced colours (a stylesheet rule; the box opts out of forcing): `FORCED_SYSTEM_COLORS.gridLine`, the major lines solid and the others dashed, no stripes. The box carries `data-waveform-grid`, is `aria-hidden` and `pointer-events: none`.
 
+### Track buttons and trim handles (theme keys)
+
+```typescript
+// WaveformTheme keys, from @waveform-playlist/ui-components; optional, set in defaultTheme and
+// darkTheme; a theme without one gets defaultTheme's value (#818)
+interface WaveformTheme {
+  // …
+  muteButtonColor?: string; // a pressed Mute's fill and border, kept under the pointer. Light '#dc3545', dark '#d08070'
+  soloButtonColor?: string; // a pressed Solo's. Light '#128293', dark '#63c75f'
+  pressedButtonTextColor?: string; // the word on those fills. Light '#ffffff', dark '#0a0a0f'
+  removeButtonHoverColor?: string; // the remove glyph under the pointer (textColorMuted at rest). Light '#dc3545', dark '#d08070'
+  clipBoundaryColor?: string; // a trim handle's line on the clip's edge, 2 px under the pointer, 4 px dragged (core's CLIP_BOUNDARY_*_WIDTH). Light '#000000', dark '#b44709'; a custom dark theme sets it
+  // …
+}
+```
+
+A trim handle is drawn over the clip header. The default line colours are at least 3:1 against what a clip draws under them in their theme (the waveform's two colours, selected or not, played or not, the clip header, the piano roll's background and notes); a spectrogram's colour map is not covered.
+
 ---
 
 ## Virtual Scrolling (@waveform-playlist/ui-components)
@@ -4498,6 +4516,23 @@ interface SpectrogramWorkerApi {
 
 class SpectrogramAbortError extends Error {} // instanceof check for aborted FFT computations
 
+// The two rules both editors' spectrograms follow (the orchestrator, <daw-editor>, SpectrogramProvider)
+type ClipErrorAction = 'end-pass' | 'next-clip' | 'report';
+// 'end-pass': the pass is no longer current; 'next-clip': a SpectrogramAbortError in the current
+// pass (the clip's audio was replaced or removed while it ran), skip that clip only; 'report': any other error
+function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErrorAction;
+interface ClipAudioChanges {
+  readonly added: readonly string[]; // clip ids with audio that were not in the last look (an undo brings one back)
+  readonly replaced: readonly string[]; // clip ids seen before whose audio is now different (or arrived)
+  readonly dropped: readonly string[]; // clip ids seen before with audio that now have none
+  readonly removed: readonly string[]; // clip ids seen before with audio that are gone
+}
+// Each map: every clip id, with its audio or a record standing for it (compared by identity), or null for none
+function clipAudioChanges<A>(
+  previous: ReadonlyMap<string, A | null>,
+  current: ReadonlyMap<string, A | null>
+): ClipAudioChanges;
+
 // Key exports — note the split:
 //   computation/worker/orchestrator → @dawcore/spectrogram (framework-agnostic, used by both layers)
 //   React Provider + UI components  → @waveform-playlist/spectrogram (no re-exports of @dawcore/spectrogram symbols)
@@ -4511,6 +4546,8 @@ export {
   createSpectrogramWorker,
   createSpectrogramWorkerPool,
   SpectrogramAbortError,
+  clipErrorAction,
+  clipAudioChanges,
 } from '@dawcore/spectrogram';
 export { SpectrogramOrchestrator } from '@dawcore/spectrogram/orchestrator';
 export {
@@ -4657,6 +4694,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly focusRing: 'Highlight'; // the outline of a focused annotation list row (#723) and <daw-annotation-list> cell, of a focused slider or select (React's BaseSlider and BaseSelect, dawcore's volume and pan sliders), and of a pressed toggle with a keyboard focus, 1 px outside it (#493)
   readonly pressedFill: 'Highlight'; // a pressed Mute / Solo's fill and border (the button opts out of forcing)
   readonly pressedText: 'HighlightText'; // its word
+  readonly clipBoundary: 'Highlight'; // a clip's trim handle under the pointer or dragged: its line (the handle opts out of forcing)
 };
 
 // Track control texts (trackControlText.ts): the English texts of a track's
@@ -4813,6 +4851,11 @@ const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions pro
 const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button (or a track slider) keeps; content in it takes this / 100 as its opacity
 const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
 const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute or Solo, pressed or not, draws the browser's focus ring this far outside the button
+// Clip trim handles (clipBoundaryLook.ts), the same in both editors: a solid line of the handle
+// colour (React's clipBoundaryColor, dawcore's --daw-clip-boundary-color) on the clip's edge,
+// with nothing beside it:
+const CLIP_BOUNDARY_LINE_WIDTH = 2; // px, under the pointer
+const CLIP_BOUNDARY_DRAG_LINE_WIDTH = 4; // px, while dragged
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

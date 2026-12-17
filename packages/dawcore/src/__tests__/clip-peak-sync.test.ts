@@ -56,7 +56,7 @@ function createMockHost(overrides: Partial<ClipPeakSyncHost> = {}): ClipPeakSync
       reextractPeaks: vi.fn().mockReturnValue(new Map()),
       failedAttempts: vi.fn(() => 0),
       terminate: vi.fn(),
-    } as any,
+    } as unknown as ClipPeakSyncHost['_peakPipeline'],
     ...overrides,
   };
 }
@@ -115,6 +115,7 @@ describe('syncPeaksForChangedClips', () => {
       const clip = makeClip('clip-1', 0, 48000, buf);
       const track = makeTrack('track-1', [clip]);
       const host = createMockHost({
+        _clipBuffers: new Map([['clip-1', buf]]),
         _peaksData: new Map([['clip-1', makePeakData()]]),
         _clipOffsets: new Map([['clip-1', { offsetSamples: 0, durationSamples: 44100 }]]),
       });
@@ -154,13 +155,13 @@ describe('syncPeaksForChangedClips', () => {
     });
   });
 
-  describe('sibling AudioBuffer lookup', () => {
-    it('finds AudioBuffer from sibling clip on same track', () => {
+  describe('a clip without audio beside a clip with audio', () => {
+    it("draws no waveform from the other clip's buffer", () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const buf = makeAudioBuffer();
-      // Sibling has the buffer in _clipBuffers, new clip does not
       const siblingClip = makeClip('sibling', 0, 48000);
-      const newClip = makeClip('new-clip', 48000, 48000); // no audioBuffer
-      const track = makeTrack('t1', [siblingClip, newClip]);
+      const bareClip = makeClip('bare', 48000, 48000); // no audioBuffer
+      const track = makeTrack('t1', [siblingClip, bareClip]);
       const host = createMockHost({
         _clipBuffers: new Map([['sibling', buf]]),
         _peaksData: new Map([['sibling', makePeakData()]]),
@@ -169,7 +170,9 @@ describe('syncPeaksForChangedClips', () => {
 
       syncPeaksForChangedClips(host, [track]);
 
-      expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 1024, false, 48000, 48000);
+      expect(host._peakPipeline.generatePeaks).not.toHaveBeenCalled();
+      expect(host._clipBuffers.has('bare')).toBe(false);
+      warnSpy.mockRestore();
     });
   });
 
@@ -503,5 +506,73 @@ describe('syncPeaksForChangedClips: peaks in progress (#1010)', () => {
     syncPeaksForChangedClips(host, trimmed);
     expect(generatePeaks).toHaveBeenCalledTimes(3);
     warn.mockRestore();
+  });
+});
+
+describe('syncPeaksForChangedClips: a buffer replaced under the same id draws only its own peaks (#1003)', () => {
+  type Pipeline = ClipPeakSyncHost['_peakPipeline'];
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** A host that drew clip `c` from buffer `a`. */
+  function drawnFrom(a: AudioBuffer, pipeline: Partial<Pipeline>) {
+    const host = createMockHost({ _peakPipeline: pipeline as Pipeline });
+    host._clipBuffers = new Map([['c', a]]);
+    host._clipOffsets = new Map([['c', { offsetSamples: 0, durationSamples: 48000 }]]);
+    host._peaksData = new Map([['c', makePeakData()]]);
+    return host;
+  }
+
+  it('is blank from the replacement, as in React, and stays blank when the new peaks fail', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = makeAudioBuffer();
+    const b = makeAudioBuffer();
+    const host = drawnFrom(a, {
+      generatePeaks: vi.fn().mockRejectedValue(new Error('worker gone')),
+      failedAttempts: () => 1,
+    });
+
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, b)])]);
+    expect(host._peaksData.has('c')).toBe(false);
+    await flush();
+
+    expect(host._peaksData.has('c')).toBe(false);
+    warn.mockRestore();
+  });
+
+  it("a new buffer that failed too often draws no peaks: the old buffer's are dropped", () => {
+    const a = makeAudioBuffer();
+    const b = makeAudioBuffer();
+    const generatePeaks = vi.fn().mockResolvedValue(makePeakData());
+    const host = drawnFrom(a, {
+      generatePeaks,
+      failedAttempts: (buffer: AudioBuffer) => (buffer === b ? MAX_PEAK_GENERATION_ATTEMPTS : 0),
+    });
+
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, b)])]);
+
+    expect(generatePeaks).not.toHaveBeenCalled();
+    expect(host._peaksData.has('c')).toBe(false);
+    expect(host._clipBuffers.get('c')).toBe(b);
+  });
+
+  it("the old buffer's result, landing after a replacement whose buffer failed too often, is dropped", async () => {
+    const a = makeAudioBuffer();
+    const b = makeAudioBuffer();
+    const releases: Array<(peaks: PeakData) => void> = [];
+    const generatePeaks = vi.fn(() => new Promise<PeakData>((resolve) => releases.push(resolve)));
+    const host = createMockHost({
+      _peakPipeline: {
+        generatePeaks,
+        failedAttempts: (buffer: AudioBuffer) => (buffer === b ? MAX_PEAK_GENERATION_ATTEMPTS : 0),
+      } as unknown as Pipeline,
+    });
+
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, a)])]);
+    syncPeaksForChangedClips(host, [makeTrack('t', [makeClip('c', 0, 48000, b)])]);
+    releases[0](makePeakData());
+    await flush();
+
+    expect(generatePeaks).toHaveBeenCalledTimes(1);
+    expect(host._peaksData.has('c')).toBe(false);
   });
 });

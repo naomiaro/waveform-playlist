@@ -145,13 +145,15 @@ track.spectrogramConfig = null; // falls back to editor defaults
 
 ### Runtime Mode Switching
 
-`renderMode` is a reflected attribute — flip it any time:
+Set the `renderMode` property or the `render-mode` attribute any time. The property is not reflected: a set from code writes no attribute, and the attribute stays the page's declaration.
 
 ```javascript
-track.renderMode = 'both';
+track.renderMode = 'spectrogram';
 // or
 track.setAttribute('render-mode', 'spectrogram');
 ```
+
+`'both'` reads back as set and is drawn as the spectrogram until #491, with one warning when an audio track enters with it or is set to it. A MIDI track is always drawn as its piano roll. Read what is drawn from `editor.tracks[i].renderMode`.
 
 ### `daw-spectrogram-ready` event
 

@@ -1,33 +1,31 @@
 import React from 'react';
 import styled from 'styled-components';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
+import { defaultTheme } from '../../wfpl-theme';
 
+/**
+ * The glyph is a solid muted colour at rest, not a faded one (an opacity
+ * would fade the focus ring with it), and the theme's
+ * `removeButtonHoverColor` under the pointer: as `<daw-editor>`'s
+ * `<daw-remove-track-button>` (#818).
+ */
 const StyledCloseButton = styled.button`
   position: absolute;
   left: 0;
   top: 0;
   border: none;
   background: transparent;
-  color: inherit;
+  color: ${(props) => props.theme.textColorMuted || defaultTheme.textColorMuted};
   cursor: pointer;
   font-size: 16px;
   padding: 2px 4px;
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.7;
-  transition:
-    opacity 0.15s,
-    color 0.15s;
+  transition: color 0.15s;
 
   &:hover {
-    opacity: 1;
-    color: #dc3545;
-  }
-
-  /* Full strength on focus, or the opacity would fade the focus ring. */
-  &:focus-visible {
-    opacity: 1;
+    color: ${(props) => props.theme.removeButtonHoverColor || defaultTheme.removeButtonHoverColor};
   }
 `;
 

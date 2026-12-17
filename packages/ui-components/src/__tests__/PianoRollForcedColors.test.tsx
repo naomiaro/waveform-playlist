@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import type { MidiNoteData } from '@waveform-playlist/core';
 import { PianoRollChannel } from '../components/PianoRollChannel';
+import { defaultTheme } from '../wfpl-theme';
 import { forcedColors, removeMatchMedia } from './helpers/forcedColors';
 
 interface Fill {
@@ -100,5 +101,26 @@ describe('PianoRollChannel in forced colours', () => {
       { fillStyle: 'CanvasText', globalAlpha: 1 },
       { fillStyle: 'CanvasText', globalAlpha: 1 },
     ]);
+  });
+});
+
+describe('PianoRollChannel without colour props', () => {
+  it("draws the notes and the background in defaultTheme's piano-roll colours", () => {
+    forcedColors(false);
+    const { noteColor: _n, selectedNoteColor: _s, ...bare } = props;
+    const { container } = render(<PianoRollChannel {...bare} />);
+    render(<PianoRollChannel {...bare} isSelected />);
+    expect(fills.map((f) => f.fillStyle)).toEqual([
+      defaultTheme.pianoRollNoteColor,
+      defaultTheme.pianoRollNoteColor,
+      defaultTheme.pianoRollSelectedNoteColor,
+      defaultTheme.pianoRollSelectedNoteColor,
+    ]);
+    const box = container.firstElementChild as HTMLElement;
+    const toRgb = (hex: string) =>
+      `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
+    expect(getComputedStyle(box).backgroundColor).toBe(
+      toRgb(defaultTheme.pianoRollBackgroundColor)
+    );
   });
 });

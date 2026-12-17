@@ -544,7 +544,7 @@ soloed           Boolean   false    Track is soloed
 record-armed     Boolean   false    Track is armed for recording — not implemented (#469)
 input-device     String    —        MediaDeviceInfo.deviceId for mic input — not implemented (#469)
 kind             String    audio    'audio' | 'midi'. What the track holds; every clip must be of this kind (#756)
-render-mode      String    waveform 'waveform' | 'spectrogram' | 'split'. Audio tracks only; a MIDI track is a piano roll. 'split' not implemented (#491): it warns and draws the waveform
+render-mode      String    waveform 'waveform' | 'spectrogram' | 'both'. Audio tracks only; a MIDI track is a piano roll. 'both' reads back as set and draws the spectrogram, with a warning, until #491; 'split' is not a render mode: it warns and draws the waveform
 ```
 
 **Properties (JS only):**
@@ -847,7 +847,8 @@ Replace styled-components theme with CSS custom properties:
 
 ```css
 daw-editor {
-  --daw-wave-color: #c49a6c;
+  --daw-wave-color: #ffc47a;
+  --daw-clip-boundary-color: #aa611e; /* a trim handle's line */
   --daw-playhead-color: #d08070;
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-background: #1a1a2e;
@@ -871,7 +872,7 @@ daw-editor {
   --daw-controls-solo-color: #63c75f; /* pressed Solo */
   --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
   --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
-  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.36);
   --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
   --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
   --daw-controls-width: 180px; /* Track-controls column width */
@@ -899,7 +900,7 @@ daw-annotation-list {
 
 The grid's and the piano roll's properties are under [Timeline Grid](#timeline-grid) and [Piano-Roll Theming](#piano-roll-theming). Where to set them: no element declares one on itself; every property in the block is read with a fallback, so it may be set on `<daw-editor>` or on any ancestor (`:root`, a wrapper, `<body>`), and a value on the editor wins over an ancestor's. Every fallback of a theme colour is the editor's own default, from one table (`THEME_DEFAULTS`), so an element outside an editor looks as it does inside one. `<daw-transport>` has no shadow root and sets none: its buttons read `--daw-controls-background` / `--daw-controls-text` from whatever they inherit. `<daw-annotation-list>` also reads `--daw-annotation-text-color`, `--daw-annotation-box-border`, `--daw-annotation-playing-background` and `--daw-annotation-active-background`; a list outside the editor does not inherit the editor's values.
 
-**Forced colours** (`forced-colors: active`): the canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>`) draw in `FORCED_SYSTEM_COLORS` from `@waveform-playlist/core` and redraw when forced colours turn on or off (`ForcedColorsController`); `<daw-playhead>`, `<daw-selection>` and `<daw-grid>`'s line elements take `forced-color-adjust: none` and a system colour from the same object (`Highlight`; the selection a see-through fill with solid edges; the grid's lines `GrayText`, the minor ones dashed). The properties of those parts (`--daw-wave-color`, `--daw-piano-roll-note-color`, `--daw-piano-roll-selected-note-color`, `--daw-ruler-color`, `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight`, `--daw-playhead-color`, `--daw-selection-color`) are not read there; the ruler's labels are elements, whose colours the browser forces. React's editor uses the same colours.
+**Forced colours** (`forced-colors: active`): the canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>`) draw in `FORCED_SYSTEM_COLORS` from `@waveform-playlist/core` and redraw when forced colours turn on or off (`ForcedColorsController`); `<daw-playhead>`, `<daw-selection>`, `<daw-grid>`'s line elements and the clips' trim handles take `forced-color-adjust: none` and a system colour from the same object (`Highlight`; the selection a see-through fill with solid edges; the grid's lines `GrayText`, the minor ones dashed; a trim handle a `Highlight` line). The properties of those parts (`--daw-wave-color`, `--daw-piano-roll-note-color`, `--daw-piano-roll-selected-note-color`, `--daw-ruler-color`, `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight`, `--daw-playhead-color`, `--daw-selection-color`, `--daw-clip-boundary-color`) are not read there; the ruler's labels are elements, whose colours the browser forces. React's editor uses the same colours.
 
 ### CSS Parts (External Styling)
 
@@ -1286,7 +1287,7 @@ Spectrogram is a **render mode on `<daw-track>`**, not a standalone element: an 
 <daw-track name="Piano" kind="midi"></daw-track>
 ```
 
-`waveform` and `spectrogram` are shipped, and so is the piano roll of MIDI tracks. `split` is tracked in #491 — today it warns and draws the waveform (`both` warns and draws the spectrogram).
+`waveform` and `spectrogram` are shipped, and so is the piano roll of MIDI tracks. `split` is tracked in #491 — today it warns and draws the waveform (`both` reads back as set and draws the spectrogram, with one warning when an audio track enters with it or is set to it).
 
 Switchable at runtime:
 
@@ -1427,8 +1428,8 @@ CSS custom properties, consistent with the overall theme system:
 
 ```css
 daw-editor {
-  --daw-piano-roll-note-color: #2a7070;
-  --daw-piano-roll-selected-note-color: #3d9e9e;
+  --daw-piano-roll-note-color: #ffc47a;
+  --daw-piano-roll-selected-note-color: #ffe6c4;
   --daw-piano-roll-background: #1a1a2e;
 }
 ```

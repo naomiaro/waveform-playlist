@@ -33,7 +33,7 @@
 .transport {
   --daw-background: #0a0a0f;
   --daw-track-background: #12121a;
-  --daw-wave-color: #c49a6c;
+  --daw-wave-color: #ffc47a;
   --daw-playhead-color: #d08070;
   --daw-ruler-background: #0a0a0f;
   --daw-ruler-color: #c49a6c;
@@ -99,7 +99,7 @@
 }
 
 .player {
-  --daw-wave-color: #c49a6c;
+  --daw-wave-color: #ffc47a;
   --daw-playhead-color: #d08070;
 }
 

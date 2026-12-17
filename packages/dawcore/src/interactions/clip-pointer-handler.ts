@@ -215,6 +215,9 @@ export class ClipPointerHandler {
 
       this._beginDrag(edge === 'left' ? 'trim-left' : 'trim-right', clipId, trackId, e);
       this._boundaryEl = boundary;
+      // The press captures the pointer on the timeline, so the handle loses
+      // :hover: .pressed keeps its line until the press ends.
+      boundary.classList.add('pressed');
       return true;
     }
 
@@ -563,7 +566,7 @@ export class ClipPointerHandler {
   private _reset(): void {
     // Remove .dragging class from boundary element
     if (this._boundaryEl) {
-      this._boundaryEl.classList.remove('dragging');
+      this._boundaryEl.classList.remove('dragging', 'pressed');
       this._boundaryEl = null;
     }
     this._mode = null;

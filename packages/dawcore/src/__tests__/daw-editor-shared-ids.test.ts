@@ -9,6 +9,8 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
+import type { ClipRegistration } from '@dawcore/spectrogram';
+import { resetOrchestratorRecord } from './helpers/stand-in-orchestrator';
 import {
   appendTrackElement,
   makeAudioFile,
@@ -19,6 +21,21 @@ import {
   tick,
 } from './helpers/editor-harness';
 
+// happy-dom has no Worker for the spectrogram's pool: a stand-in orchestrator
+// takes the registrations, so the editor's registration runs.
+const orchestrator = vi.hoisted(() => ({
+  held: new Map<string, ClipRegistration>(),
+  registered: [] as string[],
+  released: [] as string[],
+  unknown: [] as string[],
+}));
+vi.mock('@dawcore/spectrogram', async (importActual) =>
+  (await import('./helpers/stand-in-orchestrator')).withStandInOrchestrator(
+    await importActual<typeof import('@dawcore/spectrogram')>(),
+    orchestrator
+  )
+);
+
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
@@ -27,6 +44,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  resetOrchestratorRecord(orchestrator);
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('fetch should not be called')));
 });
@@ -337,12 +355,14 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       await tick(2);
       own.undo(); // the track is back, with no extras
       editor.updateTrack(id, { renderMode: 'spectrogram' }); // extras again, outside an entry
+      expect(orchestrator.registered).toHaveLength(1); // the switch handed the clip's audio over
       own.undo(); // the load: the track is out
       expect(ids(own)).not.toContain(id);
       editor.removeTrack(id);
       await tick(2);
       expect(warn.mock.calls.some((c) => /removeTrack/.test(String(c[0])))).toBe(false);
       expect(own.canRedo).toBe(false);
+      expect(orchestrator.unknown).toEqual([]); // no release of audio it does not hold
     });
 
     it('the record of where a track entered holds no arrangement strongly', async () => {

@@ -88,7 +88,7 @@ function container(editor: Editor, clipId: string): HTMLElement {
 }
 
 const pe = (type: string, clientX: number) =>
-  new PointerEvent(type, { clientX, pointerId: 1, bubbles: true });
+  new PointerEvent(type, { clientX, pointerId: 1, isPrimary: true, bubbles: true });
 
 function timeline(editor: Editor): HTMLElement {
   return editor.shadowRoot!.querySelector('.timeline') as HTMLElement;

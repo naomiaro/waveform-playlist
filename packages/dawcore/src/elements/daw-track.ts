@@ -227,8 +227,9 @@ export class DawTrackElement extends LitElement {
   }
   private _kind: TrackKind = 'audio';
 
-  // Custom getter/setter so we can warn-and-fallback on 'both' (dawcore
-  // doesn't yet support rendering waveform + spectrogram simultaneously).
+  // Custom getter/setter so any value from markup or code is stored as a
+  // render mode (`normalizeRenderMode`). 'both' is stored as set; the editor
+  // decides what is drawn from it and the track's kind.
   @property({ attribute: 'render-mode', noAccessor: true })
   get renderMode(): RenderMode {
     return this._renderMode;
@@ -236,15 +237,10 @@ export class DawTrackElement extends LitElement {
   set renderMode(value: RenderMode) {
     const old = this._renderMode;
     // From markup the value is any string, and null when the attribute is
-    // removed.
-    let next = normalizeRenderMode(value);
-    if (next === 'both') {
-      console.warn(
-        '[dawcore] <daw-track render-mode="both"> is not yet supported; falling back to \'spectrogram\''
-      );
-      next = 'spectrogram';
-    }
-    this._renderMode = next;
+    // removed. 'both' is kept as set: the editor draws it as a spectrogram
+    // (#491), and a MIDI track as its piano roll, and warns where it knows
+    // the kind.
+    this._renderMode = normalizeRenderMode(value);
     this.requestUpdate('renderMode', old);
   }
   private _renderMode: RenderMode = 'waveform';
