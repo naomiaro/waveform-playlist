@@ -180,6 +180,17 @@ The table has one row per line below. A line that does not apply says why.
   (`color-mix(in srgb, X 80%, transparent)`). A control faded at rest by an
   opacity (`CloseButton`, `TrackMenu`'s button) returns to 1 on
   `:focus-visible`; dimming it through its colour is better.
+- **A mark drawn over the waveform (a trim handle's line) is measured
+  against every colour a clip draws under it:** both waveform colours,
+  selected or not, the played part (`waveProgressColor` over the bars), the
+  clip header over its row and over a piano roll, the piano roll's
+  background and notes. One colour reaches 3:1 against a dark and a light
+  colour only when they are about 9:1 apart or more, and in luminance on
+  opposite sides of it; when they are not, the theme's colours are moved
+  apart (ui-components `themeContrast.test.tsx`, dawcore
+  `clip-boundary-colours.test.ts`). Data-driven shades cannot be covered: a
+  spectrogram's colour map, and piano-roll notes faded by velocity (an
+  opacity from 0.3), run through every value between their ends.
 - **A quieter text is a solid colour, never an `opacity`.** An opacity mixes
   with whatever colour the text inherits, so a control placed on a page takes
   the page's text colour and its ratio with it. A muted colour computed from
