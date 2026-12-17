@@ -140,7 +140,11 @@ export class AnnotationController implements ReactiveController {
       const removed = mutations.flatMap((m) => Array.from(m.removedNodes, removedTracks).flat());
       // A track no record names left too: taken out of a removed wrapper
       // before this callback, which reads the wrapper only now (#991).
-      const left = this._tracks.filter((track) => !this._host.contains(track));
+      // One moved into a nested editor belongs to that editor (#1226).
+      const left = this._tracks.filter((track) => {
+        const owner = track.closest('daw-editor');
+        return !this._host.contains(track) || (owner !== null && owner !== this._host);
+      });
       const dropped = this._tracks.filter(
         (track) => removed.includes(track) || left.includes(track)
       );

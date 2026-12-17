@@ -1,4 +1,5 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
+import type { ReactiveController } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -188,6 +189,7 @@ import { TimelineFocusController } from '../controllers/timeline-focus-controlle
 import { PlaybackAnimationController } from '../controllers/playback-animation-controller';
 import { installCommand } from '../utils/install-command';
 import { warnOnce } from '../utils/transport-capability';
+import { enclosingEditorOf } from '../utils/host-editor';
 import { assignEditorSlots, hasControlsContent } from '../interactions/controls-rows';
 import type { TrackControlHost, TrackControlState } from '../interactions/track-control-host';
 import {
@@ -1056,7 +1058,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /** @internal */
   _buildEngineIfReady(): void {
-    if (this._externalAdapter && this.isConnected && !this._engine) this._buildEngineReporting();
+    if (this._externalAdapter && this._inPage && !this._engine) this._buildEngineReporting();
   }
   // --- The first ready (#1203) ---
   /** The arrangements this editor has sent `daw-ready` for (#1203). */
@@ -1120,7 +1122,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
     }
     let unregistered = 0;
-    for (const el of this.querySelectorAll('daw-track')) {
+    for (const el of this._ownChildren('daw-track')) {
       const trackId = (el as Partial<DawTrackElement>).trackId;
       if (typeof trackId === 'string' && this._trackElements.get(trackId) !== el) unregistered++;
     }
@@ -1136,7 +1138,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _syncWaitingHold(): void {
     const arrangement = this._arrangement;
-    const waiting = this.isConnected && !arrangement.canPlay && this._entriesWaitingForEngine() > 0;
+    const waiting = this._inPage && !arrangement.canPlay && this._entriesWaitingForEngine() > 0;
     if (waiting && !this._waitingHold) {
       this._waitingHold = arrangement.holdFirstReady();
     } else if (!waiting) {
@@ -1287,7 +1289,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // (#848). A disconnect disposed the engine, let go of the adapter and
     // aborted the previews: asked again here (#1151), and not on an adapter set
     // over a built engine, which would fetch failed peaks files again.
-    if (value && this.isConnected && !this._engine) {
+    if (value && this._inPage && !this._engine) {
       this._buildEngineReporting();
       this._requestMissingPreviews();
     }
@@ -1524,6 +1526,45 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _minSamplesPerPixel = 0;
   private _trackElements = new Map<string, DawTrackElement>();
   private _childObserver: MutationObserver | null = null;
+  /**
+   * Connected inside another `<daw-editor>` (#1226): refused. It builds no
+   * engine, registers no child and observes nothing, as an editor out of the
+   * page; a connect outside any editor clears it.
+   */
+  private _refused = false;
+  /**
+   * @internal Connected and not refused: the editor loads, plays and
+   * observes its children, and its controls and shortcuts act.
+   */
+  get _inPage(): boolean {
+    return this.isConnected && !this._refused;
+  }
+  /**
+   * The controllers that act on the page (a gesture resumes the adapter's
+   * context; the annotation listeners and removal observer): taken off the
+   * element while it is refused, so its connect does not start them (#1226).
+   */
+  private _pageControllersOff = false;
+  private _pageControllers(): ReactiveController[] {
+    return [this._audioResume, this._annotations];
+  }
+  /**
+   * A data element this editor declares from: its nearest `<daw-editor>` is
+   * this one. One inside a nested editor belongs to that editor, which is
+   * refused (#1226).
+   */
+  private _ownsChild(el: Element): boolean {
+    return el.closest('daw-editor') === this;
+  }
+  /** Inside another `<daw-editor>` than this one (a nested editor's child, #1226). */
+  private _inNestedEditor(el: Element): boolean {
+    const owner = el.closest('daw-editor');
+    return owner !== null && owner !== this;
+  }
+  /** The elements matching `selector` that this editor declares from. */
+  private _ownChildren<T extends Element = Element>(selector: string): T[] {
+    return ([...this.querySelectorAll(selector)] as T[]).filter((el) => this._ownsChild(el));
+  }
   private _audioResume = new AudioResumeController(this);
   @property({ attribute: 'eager-resume' })
   eagerResume?: string;
@@ -2152,7 +2193,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   _trackControlState(trackId: string): TrackControlState | null {
     // The track of that id in the arrangement played (a handed-in one may
     // hold a page track's id: its strip draws it), or a waiting one.
-    if (!this._listsTrack(trackId)) return null;
+    // A refused editor's controls are unavailable (#1226).
+    if (this._refused || !this._listsTrack(trackId)) return null;
     const entered = this._arrangement.getTracks().find((t) => t.id === trackId);
     return {
       mix: this._mixOf(trackId),
@@ -2518,7 +2560,33 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   // --- Lifecycle ---
   connectedCallback() {
+    // An editor inside another one is refused (#1226): the other editor's
+    // child observer and events would take its children too. It draws its
+    // empty shell (maintainer) and acts as an editor out of the page until a
+    // connect outside any editor. Decided before Lit's connect, which starts
+    // the controllers.
+    this._refused = enclosingEditorOf(this) !== null;
+    if (this._refused && !this._pageControllersOff) {
+      for (const controller of this._pageControllers()) this.removeController(controller);
+      this._pageControllersOff = true;
+    }
     super.connectedCallback();
+    if (this._refused) {
+      console.warn(
+        '[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: ' +
+          'it loads and plays nothing there; place it outside the other editor.'
+      );
+      // Its rows go at the render asked for here: the disconnect of a move in
+      // asks for none. Its controls draw unavailable at the notice that
+      // disconnect sent them.
+      this.requestUpdate();
+      return;
+    }
+    if (this._pageControllersOff) {
+      // Added to a connected element, each one connects now.
+      for (const controller of this._pageControllers()) this.addController(controller);
+      this._pageControllersOff = false;
+    }
     if (this._connection.signal.aborted) this._connection = new AbortController();
     this._replayPresetArrangement();
     // Follow the arrangement played again (a disconnect let it go, #848),
@@ -2601,7 +2669,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       for (const [trackId, trackEl] of removedTracks) {
         // Added and removed in one batch is a move only if the element is
         // still in the editor: one moved and then removed has left (#991).
-        if (addedTrackIds.has(trackId) && trackEl.isConnected && this.contains(trackEl)) {
+        if (addedTrackIds.has(trackId) && this._ownsChild(trackEl)) {
           movedTrackIds.add(trackId); // move, not removal
           // A removeTrack() mark the page undid by putting it back: read and gone.
           this._editRemovals.delete(trackEl);
@@ -2611,9 +2679,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
       // A <daw-track> no record names: taken out of a removed wrapper before
       // this callback, which looks inside the wrapper only now (#991). After
-      // a batch every registered element is inside the editor.
+      // a batch every registered element is inside the editor, and in no
+      // nested editor (#1226).
       for (const [trackId, trackEl] of [...this._trackElements]) {
-        if (this.contains(trackEl)) continue;
+        if (this._ownsChild(trackEl)) continue;
         const clips = [...trackEl.querySelectorAll('daw-clip')] as DawClipElement[];
         this._removeLeftTrack(trackId, trackEl, clips, removedClips);
       }
@@ -2621,7 +2690,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         // A clip that moved with its track, or into another track of this
         // editor (its connected event moves it, #848), is still here. One
         // moved out of the editor goes.
-        if (clip.isConnected && this.contains(clip)) {
+        if (this._ownsChild(clip)) {
           // Put back or moved: a removeClip() mark on it is read and gone.
           this._takeClipEditRemoval(clip);
           continue;
@@ -2636,13 +2705,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // (#917; `_trackElements` is kept across a disconnect).
     for (const [trackId, el] of [...this._trackElements]) {
       // An editor.removeTrack() whose record a disconnect dropped is still the user's edit.
-      if (!this.contains(el)) this._onTrackRemoved(trackId, false, this._editRemovals.delete(el));
+      if (!this._ownsChild(el)) this._onTrackRemoved(trackId, false, this._editRemovals.delete(el));
     }
     // ... and a <daw-clip> the page removed meanwhile: its clip goes (#848).
     // Present anywhere in the editor: an element may sit in another track's
     // element than the one holding its clip (an Undo of a move, #848).
     const present = new Set(
-      [...this.querySelectorAll('daw-clip')].map((c) => (c as DawClipElement).clipId as string)
+      this._ownChildren('daw-clip').map((c) => (c as DawClipElement).clipId as string)
     );
     for (const [trackId] of this._trackElements) {
       for (const clipId of this._extras.get(trackId)?.peaksSrc.keys() ?? []) {
@@ -2696,6 +2765,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    // Out of the page it draws its tracks again, as a detached editor (#1226).
+    if (this._refused) {
+      this._refused = false;
+      this.requestUpdate();
+    }
     // A removed editor does not follow its arrangement: a handed-in one would
     // keep it alive and run its listeners (review of #919).
     this._unfollow();
@@ -2915,6 +2989,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   // --- Annotation Events ---
   private _onAnnotationTrackConnected = (e: CustomEvent<{ element: HTMLElement }>) => {
+    // A nested editor's own: that editor is refused, and warned (#1226).
+    if (this._inNestedEditor(e.detail.element)) return;
     // As for a <daw-track>: only the editor's light DOM declares (#978). One in
     // a shadow root, or slotted in, could not reach the editor afterwards, and
     // its removal would not be seen.
@@ -2928,6 +3004,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._annotations.handleTrackConnected(e.detail.element as DawAnnotationTrackElement);
   };
   private _onAnnotationSelect = (e: CustomEvent<{ annotation: { start: number } | null }>) => {
+    // A nested editor's track: not this editor's lane (#1226).
+    if (e.target instanceof Element && this._inNestedEditor(e.target)) return;
     const annotation = e.detail.annotation;
     if (!annotation) return;
     const scrollArea = this.shadowRoot?.querySelector('.scroll-area') as HTMLElement | null;
@@ -2944,6 +3022,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       console.warn('[dawcore] Invalid daw-track-connected event detail: ' + String(e.detail));
       return;
     }
+    // A nested editor's own: that editor is refused, and warned (#1226).
+    if (this._inNestedEditor(trackEl)) return;
     // A <daw-track> declares a track only in the editor's light DOM. One in a
     // shadow root inside it, or slotted into it, reaches the editor through
     // its composed event, but the child observer and contains() do not see
@@ -2966,13 +3046,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * has not loaded yet announces itself when it upgrades.
    */
   private _registerPresentChildren(): void {
-    for (const el of this.querySelectorAll('daw-track')) {
+    for (const el of this._ownChildren('daw-track')) {
       const trackId = (el as Partial<DawTrackElement>).trackId;
       if (typeof trackId === 'string') this._registerTrackElement(trackId, el as DawTrackElement);
     }
     const annotationTrack = customElements.get('daw-annotation-track');
     if (!annotationTrack) return;
-    for (const el of this.querySelectorAll('daw-annotation-track')) {
+    for (const el of this._ownChildren('daw-annotation-track')) {
       if (el instanceof annotationTrack)
         this._annotations.handleTrackConnected(el as DawAnnotationTrackElement);
     }
@@ -3167,7 +3247,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // the removal so handlers reading editor.tracks see it.
     // Only for a track that was registered, and never on a detached editor
     // (a bubbling/composed event from a detached editor can't reach ancestors).
-    if (existed && this.isConnected) {
+    if (existed && this._inPage) {
       this.dispatchEvent(
         new CustomEvent<DawTrackIdDetail>('daw-track-removed', {
           bubbles: true,
@@ -3265,6 +3345,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const detail = e.detail as { clipId: string; element: DawClipElement };
     const clipEl = detail.element;
     if (!(clipEl instanceof HTMLElement)) return;
+    // A nested editor's own (#1226); one moved there from this editor left
+    // it, which the child observer sees.
+    if (this._inNestedEditor(clipEl)) return;
     const trackEl = clipEl.closest('daw-track') as DawTrackElement | null;
     if (!trackEl) return;
     const trackId = trackEl.trackId;
@@ -4598,8 +4681,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   _ensureEngine(): Promise<EditorEngine> {
     if (this._engine) return Promise.resolve(this._engine);
     try {
-      if (!this.isConnected && this._externalAdapter) {
-        throw new Error('[dawcore] <daw-editor> is not connected: no engine is built for it.');
+      if (!this._inPage && this._externalAdapter) {
+        throw new Error(
+          this._refused
+            ? '[dawcore] <daw-editor> is inside another <daw-editor>: no engine is built for it.'
+            : '[dawcore] <daw-editor> is not connected: no engine is built for it.'
+        );
       }
       return Promise.resolve(this._buildEngine());
     } catch (err) {
@@ -4900,6 +4987,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _onDragOver = (e: DragEvent) => {
     if (!this.fileDrop) return;
     e.preventDefault();
+    // A refused editor (inside another <daw-editor>) refuses the file: the
+    // cancelled dragover keeps the browser from opening it in the tab.
+    if (!this._inPage) {
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+      return;
+    }
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
     this._dragOver = true;
   };
@@ -4914,6 +5007,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   };
   private _onDrop = async (e: DragEvent) => {
     if (!this.fileDrop) return;
+    // Also on a refused editor (inside another <daw-editor>), so the browser
+    // does not open the file; its loadFiles() refuses it with no event.
     e.preventDefault();
     this._dragOver = false;
     const files = e.dataTransfer?.files;
@@ -5141,10 +5236,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     if (trackEl) {
       // The user's edit: one undo step, also through the observer (#994).
-      if (this.isConnected) this._editRemovals.add(trackEl);
+      if (this._inPage) this._editRemovals.add(trackEl);
       trackEl.remove();
-      // Detached, the MutationObserver is off: remove the track here (#917).
-      if (!this.isConnected) this._onTrackRemoved(trackId, false, true);
+      // Detached or refused, the MutationObserver is off: remove the track here (#917).
+      if (!this._inPage) this._onTrackRemoved(trackId, false, true);
     } else if (
       !this._pending.has(trackId) &&
       !this._isEntered(trackId) &&
@@ -5196,7 +5291,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * controls column; the drag would start on zero rects).
    */
   _beginTrackReorder(trackId: string, e: PointerEvent, gripEl: HTMLElement): void {
-    if (!this.isConnected || !this.trackReordering) return;
+    if (!this._inPage || !this.trackReordering) return;
     this._trackReorderDrag.onGrab(trackId, e, gripEl);
   }
 
@@ -5570,12 +5665,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       : undefined;
     if (clipEl) {
       // The user's edit: one undo step, also through the observer (#994).
-      if (this.isConnected) this._editRemovedClipIds.add(clipId);
+      if (this._inPage) this._editRemovedClipIds.add(clipId);
       clipEl.remove();
       // Detached, the MutationObserver is off: remove the clip here, from
       // the track that holds it (after an Undo of a move, not the track
       // whose element holds its <daw-clip>).
-      if (!this.isConnected && this._isEntered(trackId)) {
+      if (!this._inPage && this._isEntered(trackId)) {
         this._removeClipFromTrack(this._clipHolderId(trackId, clipId), clipId);
         // No observer will release it: an Undo brings the clip back with no
         // element, which a later removeClip() removes as the user's edit.
@@ -5606,9 +5701,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** A clip a `<daw-clip>` declared, whose element is no longer in the editor. */
   private _pageRemovedClip(clipId: string): boolean {
     if (!this._elementClipIds.has(clipId)) return false;
-    return ![...this.querySelectorAll('daw-clip')].some(
-      (c) => (c as DawClipElement).clipId === clipId
-    );
+    return !this._ownChildren('daw-clip').some((c) => (c as DawClipElement).clipId === clipId);
   }
   /**
    * The track `removeClip()` takes a clip from: the track whose element holds
@@ -6270,6 +6363,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _getOrderedTracks(): Array<[string, ClipTrack, LoadingClip[]]> {
     const rows: Array<[string, ClipTrack, LoadingClip[]]> = [];
+    // A refused editor draws its empty shell (maintainer, #1226).
+    if (this._refused) return rows;
     for (const track of this._arrangement.getTracks()) {
       const loaded = loadedTrack(
         track,
