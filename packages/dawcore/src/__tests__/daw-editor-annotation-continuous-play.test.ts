@@ -215,6 +215,81 @@ describe('daw-editor: switching continuous-play on during a play of an annotatio
   });
 });
 
+describe('daw-editor: continuous-play switched on while a play is starting (#1271)', () => {
+  it('in the task of playActive(): the play starts with no end', async () => {
+    const { editor, track, adapter } = await setup();
+    track.activeAnnotationId = 'a';
+
+    track.playActive();
+    track.continuousPlay = true;
+    await tick(3);
+
+    expect(playCalls(adapter)).toEqual([[2, undefined]]);
+    (adapter.seek as (time: number) => void)(7);
+    await tick(3);
+    expect(editor.isPlaying).toBe(true);
+    // A plain play: Pause, continuous play off, Play keeps no end.
+    editor.pause();
+    track.continuousPlay = false;
+    await editor.play();
+    expect(lastPlay(adapter)).toEqual([7, undefined]);
+  });
+
+  it('in the task of a Play that carries on a paused play: no end, and Stop returns to its start', async () => {
+    const { editor, track, adapter } = await playingInAnnotation();
+    editor.pause();
+
+    const resumed = editor.play();
+    track.continuousPlay = true;
+    await resumed;
+
+    expect(lastPlay(adapter)).toEqual([4, undefined]);
+    (adapter.seek as (time: number) => void)(7);
+    editor.stop();
+    expect(editor.currentTime).toBe(2);
+  });
+
+  it('a bounded play(start, end) that is starting keeps its end', async () => {
+    const { editor, track, adapter } = await setup();
+
+    const started = editor.play(2, 6);
+    track.continuousPlay = true;
+    await started;
+
+    expect(playCalls(adapter)).toEqual([[2, 6]]);
+  });
+});
+
+describe('daw-editor: a new selection during a play of an annotation keeps where Stop returns', () => {
+  it.each([
+    ['after continuous-play went on', true],
+    ['after a Pause and a Play', false],
+  ])('%s', async (_name, switchOn) => {
+    const { editor, track, adapter } = await playingInAnnotation();
+    if (switchOn) track.continuousPlay = true;
+    else {
+      editor.pause();
+      await editor.play();
+    }
+    (adapter.seek as (time: number) => void)(5);
+
+    editor.setSelection(0, 1);
+    editor.stop();
+
+    expect(editor.currentTime).toBe(2);
+  });
+
+  it('a seek after the switch is where the next Stop returns', async () => {
+    const { editor, track } = await playingInAnnotation();
+    track.continuousPlay = true;
+
+    editor.seekTo(8);
+    editor.stop();
+
+    expect(editor.currentTime).toBe(8);
+  });
+});
+
 describe('daw-editor: when continuous-play changes must leave playback alone (#1271)', () => {
   it('started with continuous-play on, then switched off: leaves audio untouched and keeps no end', async () => {
     const { editor, track, adapter } = await setup(`<daw-annotation-track id="s" continuous-play>

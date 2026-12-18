@@ -28,8 +28,9 @@ export interface PointerHandlerHost {
   _inSeekTransition: boolean;
   _setSelectedTrackId(trackId: string | null): void;
   /** A cursor move or a new selection ends a play of an annotation: the
-   *  next Play is plain (#1082). */
-  _endAnnotationPlay(): void;
+   *  next Play is plain (#1082). After a selection (`keepStart`) Stop still
+   *  returns to where the play began. */
+  _endAnnotationPlay(keepStart?: boolean): void;
   _startPlayhead(): void;
   _stopPlayhead(): void;
   dispatchEvent(event: Event): boolean;
@@ -427,7 +428,7 @@ export class PointerHandler {
     if (h._engine) {
       h._engine.setSelection(h._selectionStartTime, h._selectionEndTime);
     }
-    h._endAnnotationPlay();
+    h._endAnnotationPlay(true);
     h.dispatchEvent(
       new CustomEvent('daw-selection', {
         bubbles: true,

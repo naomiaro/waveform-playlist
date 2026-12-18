@@ -263,6 +263,56 @@ describe('continuous play and audio rescheduling', () => {
     expect(log).toEqual([]);
   });
 
+  it('turning continuous play on while the first play waits for the audio context drops its end', async () => {
+    const { adapter, log, setNow } = await mount(false);
+    let resume = () => {};
+    adapter.init = () => new Promise<void>((resolve) => (resume = resolve));
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]); // 1 s -> 2 s
+    });
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    expect(log).toEqual(['stop']);
+
+    await act(async () => {
+      resume();
+    });
+    await wait(60);
+
+    expect(log).toEqual(['stop', 'play(1,)']);
+    setNow(2.5);
+    await wait(40);
+    expect(probe.isPlaying).toBe(true);
+    // It is a plain play from here: switched off again, a resume has no end.
+    await act(async () => {
+      probe.pause();
+      probe.setContinuousPlay(false);
+    });
+    await act(async () => {
+      await probe.play();
+    });
+    expect(log[log.length - 1]).toBe('play(2.5,)');
+  });
+
+  it('turning continuous play on while a play(start, duration) waits keeps its end', async () => {
+    const { adapter, log } = await mount(false);
+    let resume = () => {};
+    adapter.init = () => new Promise<void>((resolve) => (resume = resolve));
+    await act(async () => {
+      void probe.play(1, 1);
+    });
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await act(async () => {
+      resume();
+    });
+    await wait(60);
+
+    expect(log).toEqual(['stop', 'play(1,2)']);
+  });
+
   it('a reschedule that fails stops playback and nothing is left shown as playing', async () => {
     const { adapter, setNow } = await mount(false);
     await act(async () => {

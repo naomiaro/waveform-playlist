@@ -835,6 +835,21 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     [setIsPlaying, stopAnimationLoop, annotationPlaybackStopped]
   );
 
+  // The end a play starts with, read when the engine starts and not when the
+  // play was asked for: between the two, a play waits for the audio context or
+  // for an engine being built, and continuous play switched on meanwhile takes
+  // the end of a play of an annotation away, as it does during playback
+  // (#1271). Any other bounded play keeps its end.
+  const endAtStart = useCallback(
+    (endTime: number | undefined): number | undefined => {
+      if (!continuousPlayRef.current || playEndsWithAnnotationRef.current === null) return endTime;
+      playEndsWithAnnotationRef.current = null;
+      playbackEndTimeRef.current = null;
+      return undefined;
+    },
+    [continuousPlayRef, playEndsWithAnnotationRef]
+  );
+
   // Two jobs, during playback only:
   //  - restart the animation loop when playback starts and if its closure
   //    changes, so the running loop always has current values (its
@@ -942,7 +957,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
       pendingResumeRef.current = null;
       started = true;
-      engine.play(position, endTime);
+      engine.play(position, endAtStart(endTime));
       setIsPlaying(true);
       startAnimationLoop();
     };
@@ -963,6 +978,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       endRefusedPlay(err, request.position);
     });
   }, [
+    endAtStart,
     setIsPlaying,
     engineEpoch,
     startAnimationLoop,
@@ -1145,7 +1161,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       }
 
       try {
-        engine.play(actualStartTime, endTime);
+        engine.play(actualStartTime, endAtStart(endTime));
       } catch (err) {
         // The engine.stop() above is suppressed (the mirror would otherwise
         // clear the flag before the seek that follows it), so nothing else
@@ -1159,6 +1175,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       startAnimationLoop();
     },
     [
+      endAtStart,
       setIsPlaying,
       stopEngineForRestart,
       playEndsWithAnnotationRef,
