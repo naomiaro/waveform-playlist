@@ -78,6 +78,7 @@ function createMockHost(
     _inPage: true,
     _selectedTrackId: null as string | null,
     _setSelectedTrackId: vi.fn(),
+    _endAnnotationPlay: vi.fn(),
     _startPlayhead: vi.fn(),
     _stopPlayhead: vi.fn(),
     dispatchEvent: vi.fn((event: Event) => {
@@ -208,6 +209,18 @@ describe('PointerHandler', () => {
       expect(engine.stop).not.toHaveBeenCalled();
     });
 
+    it('a click while paused ends a paused play of an annotation (#1082)', () => {
+      const engine = createMockEngine();
+      host = createMockHost({ _engine: engine, _isPlaying: false });
+      handler = new PointerHandler(host);
+
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
+
+      expect(host._endAnnotationPlay).toHaveBeenCalledOnce();
+    });
+
     it('calls engine.stop then play when playing', () => {
       const engine = createMockEngine();
       host = createMockHost({ _engine: engine, _isPlaying: true });
@@ -282,6 +295,20 @@ describe('PointerHandler', () => {
       timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
 
       expect(engine.setSelection).toHaveBeenCalledOnce();
+    });
+
+    it('a new selection ends a play of an annotation (#1082)', () => {
+      const engine = createMockEngine();
+      host = createMockHost({ _engine: engine });
+      handler = new PointerHandler(host);
+
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
+      expect(host._endAnnotationPlay).not.toHaveBeenCalled();
+      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
+
+      expect(host._endAnnotationPlay).toHaveBeenCalledOnce();
     });
   });
 

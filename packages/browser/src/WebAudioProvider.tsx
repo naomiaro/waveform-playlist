@@ -9,7 +9,12 @@ import React, {
 } from 'react';
 import { ThemeProvider } from 'styled-components';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
-import { DEFAULT_ZOOM_LEVELS, type Fade, type MidiNoteData } from '@waveform-playlist/core';
+import {
+  DEFAULT_ZOOM_LEVELS,
+  resumesAnnotationPlay,
+  type Fade,
+  type MidiNoteData,
+} from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import type { CreateAdapter } from './playout/createAdapter';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
@@ -990,22 +995,27 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // while a play of an annotation is paused carries on with that play:
       // it still ends at the annotation's end (maintainer, #1080). A Stop, a
       // seek or a cursor move has cleared the flag, and a play from another
-      // position or with a length of its own is a plain play.
+      // position or with a length of its own is a plain play. The rule is
+      // core's `resumesAnnotationPlay`, `<daw-editor>`'s too (#1082). A play
+      // while a take records onto a track (`setRecordingActive`: a recording
+      // start or resume) is plain too (maintainer, #1082).
       const wasPaused = annotationPlayPausedRef.current;
       annotationPlayPausedRef.current = false;
       const pausedId =
-        wasPaused &&
-        playDuration === undefined &&
-        actualStartTime === currentTimeRef.current &&
-        !continuousPlayRef.current
+        wasPaused && arrangement.recordingTrackIds.size === 0
           ? playEndsWithAnnotationRef.current
           : null;
       const pausedAnnotation =
         pausedId !== null ? annotationLookup.byId(getAnnotations(), pausedId) : undefined;
       const resumesAnnotation =
         pausedAnnotation !== undefined &&
-        actualStartTime >= pausedAnnotation.start &&
-        actualStartTime < pausedAnnotation.end;
+        resumesAnnotationPlay({
+          pausedAnnotation,
+          start: actualStartTime,
+          cursor: currentTimeRef.current,
+          hasEnd: playDuration !== undefined,
+          continuousPlay: continuousPlayRef.current,
+        });
       playEndsWithAnnotationRef.current = resumesAnnotation ? pausedId : endsWithAnnotationId;
       const endTime = resumesAnnotation
         ? pausedAnnotation.end
@@ -1169,6 +1179,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       bumpEngineEpoch,
       refusePlayBeforeFirstReady,
       endRefusedPlay,
+      arrangement,
     ]
   );
 

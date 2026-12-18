@@ -44,6 +44,7 @@ export type { AnnotationProblem, AnnotationTimeField } from './annotations/listR
 export * from './annotations/bounds';
 export * from './annotations/formatTime';
 export * from './annotations/lookup';
+export * from './annotations/resume';
 export * from './panStage';
 export * from './panLaw';
 export * from './valueSource';

@@ -225,10 +225,13 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
   });
 
   it('Enter on a box selects its annotation and plays it', () => {
-    const play = vi.spyOn(editor, 'play').mockResolvedValue(undefined);
+    const play = vi.spyOn(editor, '_playAnnotation').mockResolvedValue(undefined);
     box(1).dispatchEvent(key('Enter'));
     expect(track.activeAnnotationId).toBe('b');
-    expect(play).toHaveBeenCalledWith(3, 5.5);
+    expect(play).toHaveBeenCalledWith(
+      track,
+      expect.objectContaining({ id: 'b', start: 3, end: 5.5 })
+    );
   });
 
   it('boundary keys on a box need editable', async () => {

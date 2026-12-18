@@ -27,6 +27,9 @@ export interface PointerHandlerHost {
   /** Suppresses the transient settle daw-timeupdate during stop+play seeks. */
   _inSeekTransition: boolean;
   _setSelectedTrackId(trackId: string | null): void;
+  /** A cursor move or a new selection ends a play of an annotation: the
+   *  next Play is plain (#1082). */
+  _endAnnotationPlay(): void;
   _startPlayhead(): void;
   _stopPlayhead(): void;
   dispatchEvent(event: Event): boolean;
@@ -424,6 +427,7 @@ export class PointerHandler {
     if (h._engine) {
       h._engine.setSelection(h._selectionStartTime, h._selectionEndTime);
     }
+    h._endAnnotationPlay();
     h.dispatchEvent(
       new CustomEvent('daw-selection', {
         bubbles: true,
@@ -481,6 +485,7 @@ export class PointerHandler {
       } else {
         h._engine.seek(time);
       }
+      h._endAnnotationPlay();
     }
 
     h._currentTime = time;
