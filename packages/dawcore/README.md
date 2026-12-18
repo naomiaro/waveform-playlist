@@ -839,7 +839,7 @@ editor.arrangement.updateTrack(trackId, (t) => ({
 
 ### Install `@waveform-playlist/core` 15
 
-`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.7 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`.
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.8 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `isSelectionPlay`.
 
 **Find:**
 
@@ -1081,7 +1081,7 @@ It concerns a page with a `<daw-annotation-track>` without `continuous-play`: En
 
 ### Switching `continuous-play` on during a play of an annotation drops its end
 
-Switching `continuous-play` on on a `<daw-annotation-track>` while `<daw-editor>` is playing an annotation from that track now drops the annotation's end and reschedules playback to continue past it, matching the React editor. It also ends the annotation play: pausing, switching `continuous-play` off and pressing Play afterwards runs as a plain play with no end, and Stop returns the cursor to where the play began. A play that is still starting when it is switched on (in the task of `playActive()`, or while the first play waits for the audio context) starts with no end. Switching `continuous-play` off during playback leaves audio and any running play untouched, and switching it on during any other play (plain, selection, or another track's annotation) changes nothing. Before, switching `continuous-play` on while an annotation played kept its end until playback stopped.
+Switching `continuous-play` on on a `<daw-annotation-track>` while `<daw-editor>` is playing an annotation from that track now drops the annotation's end and reschedules playback to continue past it, matching the React editor. It also ends the annotation play: pausing, switching `continuous-play` off and pressing Play afterwards runs as a plain play with no end, and Stop returns the cursor to where the play began. A play that is still starting when it is switched on (in the task of `playActive()`, or while the first play waits for the audio context) starts with no end. Switching `continuous-play` off during playback leaves audio and any running play untouched, and switching it on during any other play (plain, selection, or another track's annotation) changes nothing. An annotation whose range is the highlighted selection (it starts in the selection and ends at its end) is a play of the selection, and keeps its end. Before, an annotation that was playing kept its end while it played on.
 
 **Find:** a page that sets `continuous-play` on a `<daw-annotation-track>` during an active annotation play and relies on the running play still stopping at that annotation's end:
 
@@ -1090,6 +1090,33 @@ grep -rnE "continuousPlay|continuous-play" src
 ```
 
 **Replace with:** set `continuous-play` after playback stops (for example in a `daw-stop` listener) if you want the current annotation play to finish at its end before continuous play takes effect.
+
+### Where Stop returns the cursor: the start of the selection, or of the annotation
+
+Two cases now follow the React editor:
+
+- **A play of the highlighted selection** (`play(start, end)` or a play of an annotation that starts in the selection and ends at its end): a Stop, or its end, returns the cursor to the selection's start. Before, it returned to where that play started, also when that was part-way into the selection.
+- **A new selection** (`setSelection()` or a drag) during a play of an annotation that was paused and resumed: a later Stop returns to where the play of the annotation began. Before, it returned to the position of the resume.
+
+**Find:** a page that reads `currentTime` after `daw-stop`, or that plays part of the selection and relies on where the cursor rests:
+
+```bash
+grep -rnE "daw-stop|\.setSelection\(|\.play\([^)]+," src
+```
+
+**Replace with:** to rest the cursor elsewhere, call `editor.seekTo(time)` after the stop.
+
+### A Stop or a Pause cancels a play that is still starting
+
+`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: nothing starts, no `daw-play` is sent, and the promise of the cancelled `play()` resolves. Before, the play started after the Stop.
+
+**Find:** a page that calls `stop()` or `pause()` right after `play()` without waiting for it:
+
+```bash
+grep -rnE "\.(play|playActive|pause|stop)\(" src
+```
+
+**Replace with:** `await editor.play()` before a `pause()` that is meant to pause a play that has begun.
 
 ### A `<daw-editor>` inside another `<daw-editor>` is ignored
 

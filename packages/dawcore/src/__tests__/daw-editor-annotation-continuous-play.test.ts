@@ -93,6 +93,12 @@ describe('daw-editor: switching continuous-play on during a play of an annotatio
     expect(stopEvents).toHaveLength(0);
     expect(playEvents).toHaveLength(0);
 
+    // The playhead still moves.
+    const times: Event[] = [];
+    editor.addEventListener('daw-timeupdate', (e) => times.push(e));
+    await tick(3);
+    expect(times.length).toBeGreaterThan(0);
+
     // Advance past the annotation's old end (6 s) — playback stays running.
     (adapter.seek as (time: number) => void)(7);
     await tick(3);
@@ -225,14 +231,28 @@ describe('daw-editor: continuous-play switched on while a play is starting (#127
     await tick(3);
 
     expect(playCalls(adapter)).toEqual([[2, undefined]]);
-    (adapter.seek as (time: number) => void)(7);
-    await tick(3);
-    expect(editor.isPlaying).toBe(true);
-    // A plain play: Pause, continuous play off, Play keeps no end.
+    // A plain play: Pause inside the annotation, continuous play off, Play
+    // keeps no end.
+    (adapter.seek as (time: number) => void)(4);
     editor.pause();
     track.continuousPlay = false;
     await editor.play();
-    expect(lastPlay(adapter)).toEqual([7, undefined]);
+    expect(lastPlay(adapter)).toEqual([4, undefined]);
+    (adapter.seek as (time: number) => void)(7);
+    await tick(3);
+    expect(editor.isPlaying).toBe(true);
+  });
+
+  it('on a track that has left the editor: the play keeps its end, as during the play', async () => {
+    const { track, adapter } = await setup();
+    track.activeAnnotationId = 'a';
+
+    track.playActive();
+    track.remove();
+    track.continuousPlay = true;
+    await tick(3);
+
+    expect(playCalls(adapter)).toEqual([[2, 6]]);
   });
 
   it('in the task of a Play that carries on a paused play: no end, and Stop returns to its start', async () => {
@@ -279,6 +299,17 @@ describe('daw-editor: a new selection during a play of an annotation keeps where
     expect(editor.currentTime).toBe(2);
   });
 
+  it('a plain play after a Pause and a new selection forgets it', async () => {
+    const { editor } = await playingInAnnotation();
+    editor.pause();
+    editor.setSelection(0, 1);
+
+    await editor.play();
+    editor.stop();
+
+    expect(editor.currentTime).toBe(4);
+  });
+
   it('a seek after the switch is where the next Stop returns', async () => {
     const { editor, track } = await playingInAnnotation();
     track.continuousPlay = true;
@@ -287,6 +318,112 @@ describe('daw-editor: a new selection during a play of an annotation keeps where
     editor.stop();
 
     expect(editor.currentTime).toBe(8);
+  });
+});
+
+// The rule of both editors (core's `isSelectionPlay`): while the highlighted
+// selection is what plays, continuous play has no effect.
+describe('daw-editor: a play of the highlighted selection', () => {
+  it('an annotation whose range is the selection keeps its end, switched on during the play', async () => {
+    const { editor, track, adapter } = await setup();
+    editor.setSelection(2, 6);
+    track.activeAnnotationId = 'a';
+    track.playActive();
+    await tick(2);
+    (adapter.seek as (time: number) => void)(4);
+
+    track.continuousPlay = true;
+
+    expect(playCalls(adapter)).toEqual([[2, 6]]);
+  });
+
+  it('and switched on while the play is starting', async () => {
+    const { editor, track, adapter } = await setup();
+    editor.setSelection(2, 6);
+    track.activeAnnotationId = 'a';
+
+    track.playActive();
+    track.continuousPlay = true;
+    await tick(3);
+
+    expect(playCalls(adapter)).toEqual([[2, 6]]);
+  });
+
+  it('resumed after a Pause it is a play of the annotation again, and follows the toggle', async () => {
+    const { editor, track, adapter } = await setup();
+    editor.setSelection(2, 6);
+    track.activeAnnotationId = 'a';
+    track.playActive();
+    await tick(2);
+    (adapter.seek as (time: number) => void)(4);
+    editor.pause();
+    await editor.play();
+    expect(lastPlay(adapter)).toEqual([4, 6]);
+
+    track.continuousPlay = true;
+
+    expect(lastPlay(adapter)).toEqual([4, undefined]);
+  });
+
+  it('Stop returns to the start of the selection, for an annotation and for a range', async () => {
+    const { editor, track } = await setup();
+    editor.setSelection(1, 6);
+    track.activeAnnotationId = 'a';
+    track.playActive();
+    await tick(2);
+    editor.stop();
+    expect(editor.currentTime).toBe(1);
+
+    await editor.play(4, 6);
+    editor.stop();
+    expect(editor.currentTime).toBe(1);
+
+    // Not to its end: a play of its own.
+    await editor.play(4, 5);
+    editor.stop();
+    expect(editor.currentTime).toBe(4);
+  });
+});
+
+describe('daw-editor: a play that is still starting', () => {
+  it.each(['stop', 'pause'] as const)('%s() cancels it', async (method) => {
+    const { editor, track, adapter } = await setup();
+    const plays: Event[] = [];
+    editor.addEventListener('daw-play', (e) => plays.push(e));
+    track.activeAnnotationId = 'a';
+
+    track.playActive();
+    editor[method]();
+    await tick(3);
+
+    expect(playCalls(adapter)).toEqual([]);
+    expect(editor.isPlaying).toBe(false);
+    expect(plays).toHaveLength(0);
+  });
+
+  it('a newer play replaces it', async () => {
+    const { editor, adapter } = await setup();
+
+    const first = editor.play(1);
+    await editor.play(3);
+    await first;
+
+    expect(playCalls(adapter)).toEqual([[3, undefined]]);
+  });
+
+  it('refused after a Stop: a warning, and no daw-error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await setup();
+    const errors: Event[] = [];
+    editor.addEventListener('daw-error', (e) => errors.push(e));
+    adapter.init = vi.fn().mockRejectedValue(new Error('no audio'));
+
+    const started = editor.play(1);
+    editor.stop();
+    await started;
+
+    expect(errors).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('on a replaced request'));
   });
 });
 
@@ -416,5 +553,9 @@ describe('daw-editor: continuous-play reschedule failures (#1271)', () => {
     expect(stops).toHaveLength(1);
     expect(errors).toHaveLength(1);
     expect(errors[0].detail.operation).toBe('play');
+
+    // The cursor rests there for the engine too: the next Play starts there.
+    await editor.play();
+    expect(lastPlay(adapter)[0]).toBe(4);
   });
 });

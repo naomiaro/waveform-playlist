@@ -16,6 +16,7 @@ import type {
 } from './contexts/mediaElementContexts';
 import {
   fadeProblem,
+  isSelectionPlay,
   resumesAnnotationPlay,
   type WaveformDataObject,
 } from '@waveform-playlist/core';
@@ -872,15 +873,14 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         });
       playEndsWithAnnotationRef.current = resumesAnnotation ? pausedId : endsWithAnnotationId;
 
-      // Is this the highlighted selection being played? It may start inside
-      // the selection (resuming after a pause) but always runs to its end.
+      // Is this the highlighted selection being played? (core's rule)
       const { selectionStart, selectionEnd } = selectionRef.current;
-      isSelectionPlayRef.current =
-        endTime !== undefined &&
-        selectionEnd > selectionStart &&
-        actualStartTime >= selectionStart - 1e-6 &&
-        actualStartTime < selectionEnd &&
-        Math.abs(endTime - selectionEnd) < 1e-6;
+      isSelectionPlayRef.current = isSelectionPlay({
+        start: actualStartTime,
+        end: endTime,
+        selectionStart,
+        selectionEnd,
+      });
       // Where a Stop (or the play finishing) returns the cursor. For the
       // selection that is its start even when this play resumed part-way in.
       // A resumed play of an annotation is the same play: where it began stays.

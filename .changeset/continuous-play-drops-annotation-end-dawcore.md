@@ -4,4 +4,10 @@
 
 `<daw-editor>`: switching `continuous-play` on on the `<daw-annotation-track>` whose annotation is playing drops the annotation's end and reschedules playback without an end, matching the React editor (#1271). It also ends the annotation play, so a subsequent Pause, `continuous-play` off and Play resumes as a plain play rather than stopping at the old annotation's end; a Stop returns the cursor to where the play began. The same holds for a play that is still starting when it is switched on (`playActive()` and `continuousPlay = true` in one task, or a first play that waits for the audio context): it starts with no end. Switching `continuous-play` off during playback leaves playback untouched, and switching it on during any other play (plain, selection, or an annotation from another track) changes nothing.
 
-A Stop after `setSelection()` or a selection drag during a play of an annotation returns the cursor to where that play began, also when the play was paused and resumed, or `continuous-play` was switched on, part-way in. Before, it returned to the position of the resume.
+A Stop after `setSelection()` or a selection drag during a play of an annotation returns the cursor to where that play began. Before, after a Pause and a Play, it returned to the position of the resume.
+
+A play of the highlighted selection (one that starts in the selection and ends at its end, a play of an annotation included) ignores `continuous-play`, and a Stop, or its end, returns the cursor to the selection's start, as in the React editor.
+
+A `stop()`, a `pause()` or a newer `play()` cancels a play that is still starting. Before, `playActive(); editor.stop()` started playing after the Stop.
+
+The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.8 <16.0.0-0`, the first core with `isSelectionPlay`.

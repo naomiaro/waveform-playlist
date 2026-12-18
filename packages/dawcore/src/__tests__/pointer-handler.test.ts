@@ -308,7 +308,8 @@ describe('PointerHandler', () => {
       expect(host._endAnnotationPlay).not.toHaveBeenCalled();
       timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
 
-      expect(host._endAnnotationPlay).toHaveBeenCalledOnce();
+      // It keeps where the play began: a selection moves no cursor (#1271).
+      expect(host._endAnnotationPlay).toHaveBeenCalledExactlyOnceWith(true);
     });
   });
 

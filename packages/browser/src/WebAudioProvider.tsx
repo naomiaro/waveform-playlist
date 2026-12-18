@@ -11,6 +11,7 @@ import { ThemeProvider } from 'styled-components';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 import {
   DEFAULT_ZOOM_LEVELS,
+  isSelectionPlay,
   resumesAnnotationPlay,
   type Fade,
   type MidiNoteData,
@@ -827,6 +828,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       stopAnimationLoop();
       playbackEndTimeRef.current = null;
       isSelectionPlayRef.current = false;
+      // The cursor rests here, and a Stop pressed now leaves it here.
+      playStartPositionRef.current = position;
       setCurrentTime(position);
       annotationPlaybackStopped();
       console.warn('[waveform-playlist] Playback failed to start:', err);
@@ -839,10 +842,17 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // play was asked for: between the two, a play waits for the audio context or
   // for an engine being built, and continuous play switched on meanwhile takes
   // the end of a play of an annotation away, as it does during playback
-  // (#1271). Any other bounded play keeps its end.
+  // (#1271). Any other bounded play keeps its end, the selection's included:
+  // continuous play has no effect on it (see the reschedule below).
   const endAtStart = useCallback(
     (endTime: number | undefined): number | undefined => {
-      if (!continuousPlayRef.current || playEndsWithAnnotationRef.current === null) return endTime;
+      if (
+        !continuousPlayRef.current ||
+        playEndsWithAnnotationRef.current === null ||
+        isSelectionPlayRef.current
+      ) {
+        return endTime;
+      }
       playEndsWithAnnotationRef.current = null;
       playbackEndTimeRef.current = null;
       return undefined;
@@ -1039,18 +1049,17 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
           ? actualStartTime + playDuration
           : undefined;
 
-      // Is this the highlighted selection being played?
+      // Is this the highlighted selection being played? (core's rule,
+      // `<daw-editor>`'s too)
       const selectionStartNow = selectionStartRef.current;
-      const selectionEndNow = selectionEndRef.current;
-      // It may start inside the selection (resuming after a pause) but always
-      // runs to the selection's end.
       isSelectionPlayRef.current =
         !resumesAnnotation &&
-        endTime !== undefined &&
-        selectionEndNow > selectionStartNow &&
-        actualStartTime >= selectionStartNow - 1e-6 &&
-        actualStartTime < selectionEndNow &&
-        Math.abs(endTime - selectionEndNow) < 1e-6;
+        isSelectionPlay({
+          start: actualStartTime,
+          end: endTime,
+          selectionStart: selectionStartNow,
+          selectionEnd: selectionEndRef.current,
+        });
       // Where a Stop (or the play finishing) returns the cursor. For the
       // selection that is its start even when this play resumed part-way in:
       // otherwise the cursor would land back inside the selection and every
