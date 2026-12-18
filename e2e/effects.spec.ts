@@ -459,8 +459,8 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
           await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 
           const { channels, change } = changeOverATenthOfASecond(await exportMix(page));
-          expect(channels).toBe(2);
           expect(change).toBeGreaterThan(0.01);
+          expect(channels).toBe(2);
         });
       }
     });
