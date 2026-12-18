@@ -65,6 +65,7 @@ export * from './gridDrawn';
 export * from './peakBars';
 export * from './peaksScale';
 export * from './drawnChannels';
+export * from './exportChannels';
 export * from './drawnSizes';
 export * from './htmlNumbers';
 export * from './positiveFinite';

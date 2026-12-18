@@ -1255,7 +1255,7 @@ interface ExportOptions {
   sampleRate?: number; // Default: audioContext.sampleRate
   startTime?: number; // Default: 0
   duration?: number; // Default: editor.duration minus startTime
-  channels?: 1 | 2; // Default: 2 (stereo)
+  channels?: 1 | 2; // Default: 2 (stereo); any other value but null rejects
 }
 ```
 
