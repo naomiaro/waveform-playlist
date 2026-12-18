@@ -5,6 +5,8 @@ import type { AnnotationData } from '@waveform-playlist/core';
 export interface AnnotationPlayTrack {
   readonly continuousPlay: boolean;
   readonly annotationStore: { getAnnotations(): readonly AnnotationData[] };
+  /** Where the track is in the page now: a resume needs it in the editor. */
+  closest(selectors: string): Element | null;
 }
 
 /**

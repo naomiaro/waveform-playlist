@@ -10,7 +10,9 @@
  * (`start <= cursor < end`). A Stop, a seek, a cursor move or a new selection
  * while paused ends the paused play: the editor forgets the annotation, and
  * passes `undefined` here; so does a play while a take records (a recording
- * start or resume) and a new play of an annotation. Any other play is plain.
+ * start or resume; in the React editor, a take the app has marked with
+ * `setRecordingActive` or `useRecordingSession`) and a new play of an
+ * annotation. Any other play is plain.
  * Other bounded plays (a selection, a play with an end of its own) do not
  * keep their end across a pause.
  */

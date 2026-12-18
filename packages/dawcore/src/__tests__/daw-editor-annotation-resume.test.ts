@@ -337,6 +337,31 @@ describe('daw-editor: fixes from the review of #1269 (#1082)', () => {
     expect(lastPlay(s.adapter)).toEqual([4, 6]);
   });
 
+  it('a move inside the editor, Play before the track registers again: Play still carries the play on', async () => {
+    const s = await pausedInAnnotation();
+    const marker = document.createElement('span');
+    s.editor.appendChild(marker);
+    await tick(2);
+    marker.after(s.track);
+    // The observer's drop has run (microtasks); the connect timer has not.
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    const tracks = (s.editor as unknown as { _annotations: { tracks: readonly unknown[] } })
+      ._annotations.tracks;
+    expect(tracks.includes(s.track)).toBe(false);
+    await s.editor.play();
+    expect(lastPlay(s.adapter)).toEqual([4, 6]);
+  });
+
+  it('a move to another editor, Play in the first editor in the same task: a plain play', async () => {
+    const s = await pausedInAnnotation();
+    const other = await mountEditor({ adapter: makeFakeAdapter().adapter, html: '' });
+    other.appendChild(s.track);
+    await s.editor.play();
+    expect(lastPlay(s.adapter)).toEqual([4, undefined]);
+  });
+
   it('the track removed during the resumed play: Stop still returns the cursor to where the play of the annotation began', async () => {
     const s = await pausedInAnnotation();
     await s.editor.play();

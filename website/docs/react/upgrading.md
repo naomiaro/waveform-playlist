@@ -13,6 +13,20 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
 
+## A recording's playback no longer carries on a paused play of an annotation
+
+**Packages:** `@waveform-playlist/browser`.
+
+Under `WebAudioProvider`, a play while a take records onto a track (`setRecordingActive(true, trackId)`, which `useRecordingSession` calls) is a plain play from where it starts. In v18 a recording started or resumed while a play of an annotation was paused, with the cursor inside that annotation, carried that play on: the overdub's playback (`play(cursor)`) stopped at the annotation's end while the take kept recording. `<daw-editor>` does the same. A take the app has not marked with `setRecordingActive` or `useRecordingSession` is not seen: its playback still carries the paused play on.
+
+**Find:**
+
+```bash
+grep -rnE "useRecordingSession|setRecordingActive" src
+```
+
+**Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
+
 ## The clip methods take a clip id, and no track id
 
 **Packages:** `@waveform-playlist/engine`, `browser`.

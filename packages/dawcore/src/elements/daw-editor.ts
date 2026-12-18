@@ -1331,10 +1331,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * is running or paused, else null (#1082). Set by `_playAnnotation` and by
    * a play that carries it on after a Pause; cleared by any other play, the
    * engine's stop (a Stop, its end, a seek's restart), a seek, a cursor move,
-   * a new selection or a failed play (running or paused). A play while a take
-   * records is plain, so a recording start or resume never carries it on. A
-   * track that left the editor keeps the record (a Stop still returns to its
-   * start), but a resume needs the track registered here again.
+   * a new selection, a failed play or an engine dispose (running or paused).
+   * A play while a take records is plain, so a recording start or resume
+   * never carries it on. A track that left the editor keeps the record (a
+   * Stop still returns to its start), but a resume needs the track in this
+   * editor again.
    */
   private _annotationPlay: AnnotationPlay | null = null;
   /** `_annotationPlay` was running when `pause()` paused it: the next Play
@@ -1690,7 +1691,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._annotationDrag.cancelOn(track);
   }
   /** @internal Ends the play of an annotation, running or paused (#1082): a
-   *  Stop, a seek, a cursor move or a new selection. The next Play is plain,
+   *  Stop, a seek, a cursor move, a new selection, a failed play or an engine
+   *  dispose. The next Play is plain,
    *  and a running play keeps only the end the engine was given. */
   _endAnnotationPlay(): void {
     this._annotationPlay = null;
@@ -6014,15 +6016,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // (#1082; the rule is core's, the React providers' too). Any other play
     // is plain, and ends a paused play of an annotation: a play of an
     // annotation, a play while a take records (a recording start or resume:
-    // the maintainer's ruling), and one whose track is no longer this
-    // editor's.
+    // the maintainer's ruling), and one whose track is no longer in this
+    // editor. That is read from the page as it is now, not from the
+    // annotation controller's list: a move drops the track from the list at
+    // once (a microtask) and registers it again only on its connect timer,
+    // and a move to another editor is seen by this one's observer only after
+    // the task.
     const held = this._annotationPlay;
     const paused =
       mayResume &&
       this._annotationPlayPaused &&
       held !== null &&
       this._arrangement.recordingTrackIds.size === 0 &&
-      (this._annotations.tracks as readonly AnnotationPlayTrack[]).includes(held.track)
+      held.track.closest('daw-editor') === this
         ? held
         : null;
     this._annotationPlayPaused = false;
