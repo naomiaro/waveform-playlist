@@ -103,6 +103,8 @@ export class DawPlayerElement extends LitElement {
    * re-render) must rebuild the engine + track or the player is dead. */
   private _engineDisposed = false;
   private _trackId: string | null = null;
+  /** The src the current engine was handed last; null before any (and for a fresh engine). */
+  private _loadedSrc: string | null = null;
   private _anim = new AnimationController(this);
   private _metadataLoaded = false;
   private _readyDispatched = false;
@@ -143,6 +145,7 @@ export class DawPlayerElement extends LitElement {
       this._engine.setMasterVolume(volume);
       this._engineDisposed = false;
       this._trackId = null;
+      this._loadedSrc = null;
       rebuilt = true;
     }
     this._engine.on('loadedmetadata', this._onLoadedMetadata);
@@ -206,10 +209,7 @@ export class DawPlayerElement extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
-    // A src that stays empty ('' to null: `src = ''`, then the attribute
-    // removed) changes nothing, and a player with no src yet loads nothing
-    // (#1124); an emptied src goes to the engine like any other.
-    if (changed.has('src') && (this.src || changed.get('src'))) this._loadSource();
+    if (changed.has('src')) this._loadSource();
     if (changed.has('peaksSrc')) this._loadPeaks();
     // Only `mono` changes the derived peaks; `wave-height` only affects display
     // height, which render() reads directly (recomputing peaks for it is wasteful
@@ -293,10 +293,18 @@ export class DawPlayerElement extends LitElement {
     // Out of the page the engine is disposed: the reconnect builds a new
     // one and loads the src it has then.
     if (this._engineDisposed) return;
-    // An emptied src ('' or the attribute removed, #1124) goes to the
-    // engine like any other: it ends the play, and the audio element fails
-    // to load it (MEDIA_ERR_SRC_NOT_SUPPORTED), reported as any failed src
-    // (`daw-error`). React's MediaElementProvider and `<audio src="">` do the same.
+    // A removed src attribute (null; `src = null` or `undefined` from script
+    // looks the same) changes nothing, as on `<audio>`: the audio plays on
+    // until a new src is set (maintainer, #1124).
+    if (this.src == null) return;
+    // An empty src with no audio loaded in this engine (none yet, one that
+    // is empty already, or a fresh engine after a reconnect) has nothing to
+    // end or to empty.
+    if (this.src === '' && !this._loadedSrc) return;
+    // An emptied src (`src = ''`, #1124) goes to the engine like any other:
+    // it ends the play, and the audio element fails to load it
+    // (MEDIA_ERR_SRC_NOT_SUPPORTED), reported as any failed src (`daw-error`).
+    // React's MediaElementProvider and `<audio src="">` do the same.
     // Re-arm the daw-ready gate so a new audio source fires a fresh event.
     // _peaksSettled is intentionally NOT touched here — for a src-only swap the
     // existing peaks remain valid; _loadPeaks resets it when peaks-src changes.
@@ -308,7 +316,8 @@ export class DawPlayerElement extends LitElement {
     // ended the play) send nothing.
     const wasActive = this._playedSinceStop;
     this._playedSinceStop = false;
-    const track = this._engine.setSource({ source: this.src ?? '' });
+    const track = this._engine.setSource({ source: this.src });
+    this._loadedSrc = this.src;
     this._trackId = track.id;
     // The new track was built at the engine's rate; its element may have
     // refused it (#1185): read the rate that plays.

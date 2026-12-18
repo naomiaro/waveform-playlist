@@ -254,7 +254,11 @@ describe('DawPlayerElement — playback wiring', () => {
   it.each([
     ['emptied while playing', false, (el: DawPlayerElement) => (el.src = '')],
     ['emptied while paused', true, (el: DawPlayerElement) => (el.src = '')],
-    ['attribute removed while playing', false, (el: DawPlayerElement) => el.removeAttribute('src')],
+    [
+      'attribute set empty while playing',
+      false,
+      (el: DawPlayerElement) => el.setAttribute('src', ''),
+    ],
   ])(
     'src %s: the audio is emptied, one daw-stop, neither playing nor paused, playhead at 0 (#1124)',
     async (_label, pause, empty) => {
@@ -321,6 +325,70 @@ describe('DawPlayerElement — playback wiring', () => {
     await el.updateComplete;
     expect(el.audioElement).toBeNull();
     expect(errors).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the attribute removed', false, (el: DawPlayerElement) => el.removeAttribute('src')],
+    [
+      'the attribute removed while paused',
+      true,
+      (el: DawPlayerElement) => el.removeAttribute('src'),
+    ],
+    [
+      'set to null from script',
+      false,
+      (el: DawPlayerElement) => ((el as { src: unknown }).src = null),
+    ],
+    [
+      'set to undefined from script',
+      false,
+      (el: DawPlayerElement) => ((el as { src: unknown }).src = undefined),
+    ],
+  ])(
+    'src %s changes nothing, as on <audio>: the audio plays on, no event, no load (#1124)',
+    async (_label, pause, remove) => {
+      const el = makePlayer();
+      el.setAttribute('src', 'episode.mp3');
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      if (pause) {
+        el.pause();
+        audio.dispatchEvent(new Event('pause'));
+      }
+      const load = vi.spyOn(audio, 'load');
+      const seen: string[] = [];
+      for (const name of ['daw-stop', 'daw-error', 'daw-pause'])
+        el.addEventListener(name, () => seen.push(name));
+      remove(el);
+      await el.updateComplete;
+      expect(load).not.toHaveBeenCalled();
+      expect(audio.src).toBe('episode.mp3');
+      expect(seen).toEqual([]);
+      expect(el.isPlaying).toBe(!pause);
+      expect(el.isPaused).toBe(pause);
+      // A new src after it loads as usual.
+      el.src = 'other.mp3';
+      await el.updateComplete;
+      expect(audio.src).toBe('other.mp3');
+      expect(seen).toEqual(['daw-stop']);
+    }
+  );
+
+  it('an empty src in the same task as a move of a playing player: daw-stop from the move, no daw-error (#1124)', async () => {
+    const el = loaded();
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    el.play();
+    audio.dispatchEvent(new Event('play'));
+    const seen: string[] = [];
+    for (const name of ['daw-stop', 'daw-error']) el.addEventListener(name, () => seen.push(name));
+    el.src = '';
+    document.body.appendChild(el); // a reparent: disconnect and connect
+    await el.updateComplete;
+    expect(seen).toEqual(['daw-stop']);
+    expect(el.audioElement).toBeNull();
   });
 
   it('a src that stays empty loads nothing again: one load of the empty source (#1124)', async () => {

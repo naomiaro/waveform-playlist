@@ -1,11 +1,12 @@
 /**
  * dawcore: `<daw-player>` on the dawcore-native Vite example's player page.
  *
- * An emptied `src` (#1124) ends the play as a new `src` does, and the audio
+ * An emptied `src` (`src = ''`, #1124) ends the play as a new `src` does, and the audio
  * element fails to load the empty source, reported as any failed `src`; a
  * play then is refused, reported as `daw-error` with `operation: 'play'`.
  * A stop sends `daw-stop` only: the element's `pause` event that follows it
- * sends no `daw-pause`.
+ * sends no `daw-pause`. Removing the `src` attribute changes nothing, as on
+ * `<audio>`.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -104,6 +105,29 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
         () => (document.getElementById('player-scrubber') as PlayerProbe).isPlaying
       )
     ).toBe(false);
+  });
+
+  test('removing the src attribute while playing changes nothing, as on <audio> (#1124)', async ({
+    page,
+  }) => {
+    await playScrubber(page);
+    await recordEvents(page);
+    const position = () =>
+      page.evaluate(
+        () => (document.getElementById('player-scrubber') as PlayerProbe).audioElement!.currentTime
+      );
+    await page.evaluate(() =>
+      (document.getElementById('player-scrubber') as PlayerProbe).removeAttribute('src')
+    );
+    const before = await position();
+    // The audio plays on.
+    await expect.poll(position).toBeGreaterThan(before + 0.2);
+    expect(
+      await page.evaluate(
+        () => (document.getElementById('player-scrubber') as PlayerProbe).isPlaying
+      )
+    ).toBe(true);
+    expect(await seenEvents(page)).toEqual([]);
   });
 
   test('stop() while playing sends daw-stop and no daw-pause (#1124)', async ({ page }) => {
