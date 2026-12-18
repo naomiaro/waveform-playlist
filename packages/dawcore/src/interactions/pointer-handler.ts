@@ -418,7 +418,6 @@ export class PointerHandler {
 
   private _resetInteractionState() {
     this._isDragging = false;
-    this._dragRange = null;
     this._preDragCursor = null;
     this._host._selectionPreview = null;
     this._timeline = null;
@@ -463,7 +462,6 @@ export class PointerHandler {
       const h = this._host;
       h._selectionStartTime = this._preDragSelectionStart;
       h._selectionEndTime = this._preDragSelectionEnd;
-      h._selectionPreview = null;
       this._showRange({ start: this._preDragSelectionStart, end: this._preDragSelectionEnd });
       // A play started during the drag has a cursor of its own.
       if (this._preDragCursor !== null && !h._isPlaying) this._restCursorAt(this._preDragCursor);
@@ -478,7 +476,6 @@ export class PointerHandler {
     const h = this._host;
     const range = this._dragRange;
     if (!range) return;
-    h._selectionPreview = null;
     h.setSelection(range.start, range.end);
   }
 

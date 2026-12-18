@@ -47,11 +47,11 @@ export interface StoredSelection {
  * is not finite, which is no place for the cursor. One rule for both editors.
  */
 export function storedSelection(start: number, end: number): StoredSelection | null {
-  // `Math.max(0, NaN)` is NaN, so the results are what is checked.
+  // The result is checked, not the arguments: a NaN in either makes it NaN,
+  // and so does a value that does not convert.
   const from = Math.max(0, Math.min(start, end));
-  const to = Math.max(0, start, end);
-  if (!Number.isFinite(from) || Number.isNaN(to)) return null;
-  return { start: from, end: to };
+  if (!Number.isFinite(from)) return null;
+  return { start: from, end: Math.max(0, start, end) };
 }
 
 /**

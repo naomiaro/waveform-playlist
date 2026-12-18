@@ -2767,7 +2767,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const end = newSelectionPlayEnd(selection, this._engine?.getState().isLoopEnabled ?? false);
     // Whatever play was running, paused or asked for, the one from here on is
     // not of an annotation, and a Stop returns to the selection's start.
-    this._annotationPlayPaused = false;
     const starting = this._startingPlay;
     if (starting?.request === this._playRequest) {
       // It starts by itself, from here; a play that runs until then goes on.
@@ -6392,7 +6391,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   /**
    * The running play starts again at `position`, as a plain one ending at
-   * `end`. A transport needs stop+play to reschedule its audio sources at a
+   * `end` (the engine's stop ends a play of an annotation, `_onEngineStop`). A transport needs stop+play to reschedule its audio sources at a
    * new position, but by DIRECT engine calls (synchronous), not the public
    * stop()/play(): those dispatch daw-stop/daw-play (spurious for a seek or a
    * new selection: consumers keyed on them misfire) and the async play() opens
@@ -6408,7 +6407,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   ): boolean {
     const engine = this._engine;
     if (!engine) return false;
-    this._endAnnotationPlay();
     try {
       this._withSeekSuppression(() => engine.stop());
       engine.play(position, end);

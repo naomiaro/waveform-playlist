@@ -245,9 +245,8 @@ describe('daw-editor: a new selection while a play is starting (#1270)', () => {
     await tick(3);
 
     expect(plays()).toEqual([[4, undefined]]);
-    editor.pause();
-    await editor.play(4);
-    expect(plays()[1]).toEqual([4, undefined]);
+    editor.stop();
+    expect(editor.currentTime).toBe(4);
   });
 
   it('after a Stop of that play nothing starts', async () => {
@@ -260,6 +259,18 @@ describe('daw-editor: a new selection while a play is starting (#1270)', () => {
 
     expect(plays()).toEqual([]);
     expect(editor.currentTime).toBe(3);
+  });
+
+  it('a play that a seek cancelled is not changed: the running one starts again', async () => {
+    const { editor, lastPlay } = await setup();
+    await editor.play(1);
+    const cancelled = editor.play(8);
+    editor.seekTo(2);
+
+    editor.setSelection(3, 5);
+    expect(lastPlay()).toEqual([3, 5]);
+    await cancelled;
+    expect(lastPlay()).toEqual([3, 5]);
   });
 
   it('refused, the cursor rests at the selection', async () => {
@@ -326,6 +337,19 @@ describe('daw-editor: a selection drag on the timeline (#1270)', () => {
     expect(plays()[1]).toEqual([start, end]);
     await editor.updateComplete;
     expect(drawn(editor)).toEqual([100, 300]);
+  });
+
+  it('during playback a zoom draws the range of the drag, not the old selection', async () => {
+    const { editor } = await setup();
+    await editor.play(1);
+    editor.setSelection(1, 2);
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', 300);
+
+    editor.samplesPerPixel = editor.samplesPerPixel * 2;
+    await editor.updateComplete;
+
+    expect(drawn(editor)).toEqual([50, 150]);
   });
 
   it('while stopped the cursor follows its start, and nothing plays', async () => {

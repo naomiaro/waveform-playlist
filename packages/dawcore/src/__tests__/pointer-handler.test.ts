@@ -395,6 +395,22 @@ describe('PointerHandler', () => {
       }
     });
 
+    it('a cancelled second drag puts back the cursor it found', () => {
+      host = createMockHost({ _currentTime: 9 });
+      handler = new PointerHandler(host);
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+      for (const [cursor, end] of [
+        [9, 'pointerup'],
+        [5, 'pointercancel'],
+      ] as const) {
+        host._currentTime = cursor;
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+        timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
+        timeline.dispatchEvent(pointerEvent(end, { clientX: 200 }));
+      }
+      expect(host._currentTime).toBe(5);
+    });
+
     it('a drag during playback that is cancelled leaves the selection and no preview', () => {
       host = createMockHost({ _isPlaying: true, _selectionStartTime: 1, _selectionEndTime: 2 });
       handler = new PointerHandler(host);

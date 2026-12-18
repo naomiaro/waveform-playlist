@@ -18,6 +18,7 @@ import {
   useTimeline,
   useAnnotationOptions,
   useIsPlaying,
+  useEngineRefs,
 } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip, AnnotationData } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
@@ -120,6 +121,8 @@ interface Probe {
   setSelection: (start: number, end: number) => void;
   setRecordingActive: (active: boolean, trackId?: string | null) => void;
   stop: () => void;
+  /** Where the provider counts the running audio from. */
+  audioStart: () => number;
 }
 let probe: Probe;
 
@@ -131,6 +134,7 @@ const ProbeChild: React.FC = () => {
   const { isReady, duration } = useTimeline();
   const { setCurrentTime, setRecordingActive } = useEditorControls();
   const { continuousPlay } = useAnnotationOptions();
+  const { audioStartPositionRef } = useEngineRefs();
   const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
   probe = {
     isReady,
@@ -149,6 +153,7 @@ const ProbeChild: React.FC = () => {
     setSelection,
     setRecordingActive,
     stop,
+    audioStart: () => audioStartPositionRef.current,
   };
   return null;
 };
@@ -452,6 +457,7 @@ describe('continuous play and audio rescheduling', () => {
       await wait(60);
 
       expect(log.filter((call) => call.startsWith('play'))).toEqual([played]);
+      expect(probe.audioStart()).toBe(start);
       setNow(4.5);
       await wait(40);
       expect(probe.isPlaying).toBe(true);
