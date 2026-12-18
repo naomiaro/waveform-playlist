@@ -5154,6 +5154,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
   private _disposeEngine() {
+    // A play still starting was for this engine.
+    this._playRequest += 1;
     const engine = this._engine;
     if (!engine) return;
     // An engine that was playing or paused is stopped first, as any other
@@ -6070,6 +6072,24 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._currentTime = currentPos;
     this._startPlayhead();
   }
+  /**
+   * Nothing plays, and a play was asked for: the cursor is at its start from
+   * now on, as in React, also while the play waits for the audio context. One
+   * cancelled there leaves the cursor there, and a newer play with no start
+   * of its own goes on from it. A paused play of an annotation is over, or is
+   * the one being carried on.
+   */
+  private _restAtPlayStart(start: number, stopReturn: number | null): void {
+    if (!Number.isFinite(start) || !(this._engine || this._externalAdapter)) return;
+    this._annotationPlay = null;
+    this._stopReturnPosition = stopReturn;
+    const position = Math.max(0, start);
+    // Also at the same place: it is where the engine's Stop returns now.
+    this._engine?.seek(position);
+    if (position === this._currentTime) return;
+    this._currentTime = position;
+    this._stopPlayhead();
+  }
   private async _startPlay(
     startTime: number | undefined,
     endTime: number | undefined,
@@ -6140,7 +6160,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       startPosition: playsSelection ? selectionStart : asked.startPosition,
     };
     const request = ++this._playRequest;
+    const stopReturn =
+      nextAnnotationPlay?.startPosition ?? (playsSelection ? selectionStart : null);
     try {
+      if (!this._isPlaying) this._restAtPlayStart(startTime ?? cursor, stopReturn);
       const engine = await this._ensureEngine();
       // Always init — resumes AudioContext if suspended (requires user gesture).
       await engine.init();
@@ -6167,8 +6190,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const end = endDropped ? undefined : playEnd;
       this._activePlayEndTime = end ?? null;
       this._annotationPlay = endDropped ? null : nextAnnotationPlay;
-      this._stopReturnPosition =
-        nextAnnotationPlay?.startPosition ?? (playsSelection ? selectionStart : null);
+      this._stopReturnPosition = stopReturn;
       this._startPlayhead();
       engine.play(startTime, end);
       this._paused = false;
@@ -6186,6 +6208,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._stopPlayhead();
       this._activePlayEndTime = null;
       this._endAnnotationPlay();
+      // The cursor rests where the play was to start, and a Stop leaves it
+      // there. A refused restart has stopped the engine, which went back to
+      // where the earlier play began.
+      if (!this._isPlaying) this._restAtPlayStart(startTime ?? cursor, null);
       console.warn('[dawcore] Playback failed: ' + String(err));
       this.dispatchEvent(
         new CustomEvent<DawErrorDetail>('daw-error', {

@@ -1108,9 +1108,9 @@ grep -rnE "daw-stop|\.setSelection\(|\.play\([^)]+," src
 
 ### A Stop or a Pause cancels a play that is still starting
 
-`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: nothing starts, no `daw-play` is sent, and the promise of the cancelled `play()` resolves. Before, the play started after the Stop.
+`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: the cancelled play starts nothing, sends no `daw-play`, and its promise resolves. Before, it started all the same, after the Stop. The cursor (`currentTime`) is at the play's start as soon as the play is asked for, not only once the audio starts: a Pause leaves it there, a Stop returns it to where a Stop during the play would, and a newer `play()` with no start of its own goes on from there. A play the engine refuses leaves it there too.
 
-**Find:** a page that calls `stop()` or `pause()` right after `play()` without waiting for it:
+**Find:** a page that calls `stop()`, `pause()` or a second `play()` right after `play()` without waiting for it:
 
 ```bash
 grep -rnE "\.(play|playActive|pause|stop)\(" src

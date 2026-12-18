@@ -399,6 +399,135 @@ describe('daw-editor: a play that is still starting', () => {
     expect(playCalls(adapter)).toEqual([]);
     expect(editor.isPlaying).toBe(false);
     expect(plays).toHaveLength(0);
+    // The cursor rests where it was to start, and the next Play goes on there.
+    expect(editor.currentTime).toBe(2);
+    await editor.play();
+    expect(playCalls(adapter)).toEqual([[2, undefined]]);
+  });
+
+  it('a Play with no start, pressed while it waits, goes on from its start', async () => {
+    const { editor, track, adapter } = await setup();
+    track.activeAnnotationId = 'a';
+
+    track.playActive();
+    await editor.play();
+    expect(playCalls(adapter)).toEqual([[2, undefined]]);
+  });
+
+  it('a resume cancelled by a Stop: the cursor returns to where the play began', async () => {
+    const { editor, adapter } = await playingInAnnotation();
+    editor.pause();
+    (adapter.play as ReturnType<typeof vi.fn>).mockClear();
+
+    void editor.play();
+    editor.stop();
+    await tick(3);
+
+    expect(playCalls(adapter)).toEqual([]);
+    expect(editor.currentTime).toBe(2);
+  });
+
+  it('a plain play from a paused place, cancelled by a Stop, stays there', async () => {
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    (adapter.seek as (time: number) => void)(3);
+    editor.pause();
+
+    void editor.play();
+    editor.stop();
+
+    expect(editor.currentTime).toBe(3);
+  });
+
+  it('a play from elsewhere ends a paused play of an annotation when it is asked for', async () => {
+    const { editor } = await playingInAnnotation();
+    editor.pause();
+
+    void editor.play(8);
+    editor.stop();
+
+    expect(editor.currentTime).toBe(8);
+  });
+
+  it('a play inside the selection, cancelled by a Stop, returns to the start of the selection', async () => {
+    const { editor } = await setup();
+    editor.setSelection(2, 6);
+
+    void editor.play(4, 6);
+    expect(editor.currentTime).toBe(4);
+    editor.stop();
+
+    expect(editor.currentTime).toBe(2);
+  });
+
+  it('the drawn cursor and `daw-timeupdate` move when the play is asked for', async () => {
+    const { editor } = await setup();
+    const times: number[] = [];
+    editor.addEventListener('daw-timeupdate', (event) =>
+      times.push((event as CustomEvent<{ time: number }>).detail.time)
+    );
+
+    void editor.play(3);
+
+    expect(times).toEqual([3]);
+  });
+
+  it('asked for during another play, it leaves that play where it is until it starts', async () => {
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    (adapter.seek as (time: number) => void)(3);
+
+    void editor.play(8);
+    expect(editor.currentTime).toBe(3);
+    editor.pause();
+
+    expect(editor.currentTime).toBe(3);
+  });
+
+  it('refused during another play: nothing plays, and the cursor rests at its start', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw new Error('no audio');
+    });
+
+    await editor.play(8);
+
+    expect(editor.isPlaying).toBe(false);
+    expect(editor.currentTime).toBe(8);
+    editor.stop();
+    expect(editor.currentTime).toBe(8);
+  });
+
+  it('the editor leaving the page cancels it', async () => {
+    const { editor, track, adapter } = await setup();
+    track.activeAnnotationId = 'a';
+
+    track.playActive();
+    editor.remove();
+    await tick(3);
+
+    expect(playCalls(adapter)).toEqual([]);
+  });
+
+  it('refused, a Stop leaves the cursor where it was to start (a resume too)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await playingInAnnotation();
+    editor.pause();
+    const refuse = () => {
+      throw new Error('no audio');
+    };
+    (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(refuse);
+    await editor.play();
+    editor.stop();
+    expect(editor.currentTime).toBe(4);
+
+    (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(refuse);
+    await editor.play(8);
+    expect(editor.currentTime).toBe(8);
+    editor.stop();
+    expect(editor.currentTime).toBe(8);
   });
 
   it('a newer play replaces it', async () => {
