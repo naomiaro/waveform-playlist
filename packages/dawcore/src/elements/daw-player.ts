@@ -286,7 +286,13 @@ export class DawPlayerElement extends LitElement {
   }
 
   private _loadSource(): void {
-    if (!this.src) return;
+    // No src and no audio loaded yet (a player whose src comes later):
+    // nothing to load or to end.
+    if (!this.src && this._trackId === null) return;
+    // An emptied src ('' or the attribute removed, #1124) goes to the
+    // engine like any other: it ends the play, and the audio element fails
+    // to load it (MEDIA_ERR_SRC_NOT_SUPPORTED), reported as any failed src
+    // (`daw-error`). React's MediaElementProvider and `<audio src="">` do the same.
     // Re-arm the daw-ready gate so a new audio source fires a fresh event.
     // _peaksSettled is intentionally NOT touched here — for a src-only swap the
     // existing peaks remain valid; _loadPeaks resets it when peaks-src changes.
@@ -298,7 +304,7 @@ export class DawPlayerElement extends LitElement {
     // ended the play) send nothing.
     const wasActive = this._playedSinceStop;
     this._playedSinceStop = false;
-    const track = this._engine.setSource({ source: this.src });
+    const track = this._engine.setSource({ source: this.src ?? '' });
     this._trackId = track.id;
     // The new track was built at the engine's rate; its element may have
     // refused it (#1185): read the rate that plays.
@@ -476,6 +482,9 @@ export class DawPlayerElement extends LitElement {
 
   private _onError = (err: MediaError | null): void => {
     console.warn('[dawcore] <daw-player> failed to load src: ' + (err?.message ?? 'unknown'));
+    // The failed load has no length: the ruler draws it again from the
+    // engine's duration (0), not the old audio's.
+    this.requestUpdate();
     this._dispatch('daw-error', { operation: 'load', error: err });
   };
 

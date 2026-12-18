@@ -251,6 +251,78 @@ describe('DawPlayerElement — playback wiring', () => {
     }
   );
 
+  it.each([
+    ['emptied while playing', false, (el: DawPlayerElement) => (el.src = '')],
+    ['emptied while paused', true, (el: DawPlayerElement) => (el.src = '')],
+    ['attribute removed while playing', false, (el: DawPlayerElement) => el.removeAttribute('src')],
+  ])(
+    'src %s: the audio is emptied, one daw-stop, neither playing nor paused, playhead at 0 (#1124)',
+    async (_label, pause, empty) => {
+      const el = makePlayer();
+      el.setAttribute('src', 'episode.mp3');
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      audio.currentTime = 30;
+      if (pause) {
+        el.pause();
+        audio.dispatchEvent(new Event('pause'));
+      }
+      const stops = vi.fn();
+      el.addEventListener('daw-stop', stops);
+      const playhead = el.shadowRoot!.querySelector('daw-playhead')!;
+      const setPosition = vi.spyOn(playhead, 'setPosition');
+      empty(el);
+      await el.updateComplete;
+      expect(audio.src).toBe('');
+      expect(audio.paused).toBe(true);
+      expect(stops).toHaveBeenCalledTimes(1);
+      expect(el.isPlaying).toBe(false);
+      expect(el.isPaused).toBe(false);
+      expect(setPosition).toHaveBeenLastCalledWith(0);
+    }
+  );
+
+  it('an emptied src that fails to load is reported as any failed src: daw-error, no daw-ready (#1124)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = loaded();
+    el.timescale = true;
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    audio.dispatchEvent(new Event('loadedmetadata'));
+    await el.updateComplete;
+    const ruler = el.shadowRoot!.querySelector('daw-ruler') as unknown as { duration: number };
+    expect(ruler.duration).toBe(120);
+    const errors = vi.fn();
+    const ready = vi.fn();
+    el.addEventListener('daw-error', errors);
+    el.addEventListener('daw-ready', ready);
+    el.src = '';
+    await el.updateComplete;
+    audio.duration = NaN; // a real element has no length without a source
+    expect(audio.src).toBe('');
+    audio.dispatchEvent(new Event('error'));
+    await el.updateComplete;
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(errors.mock.calls[0][0].detail.operation).toBe('load');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed to load src'));
+    expect(ready).not.toHaveBeenCalled();
+    expect(el.duration).toBe(0);
+    // The ruler reads the failed load's length, not the old audio's.
+    expect(ruler.duration).toBe(0);
+  });
+
+  it('a player that never had a src loads nothing (#1124)', async () => {
+    const errors = vi.fn();
+    const el = document.createElement('daw-player') as DawPlayerElement;
+    el.addEventListener('daw-error', errors);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(el.audioElement).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it('a new src while playing ends the frame loop: no daw-timeupdate after it (#726)', async () => {
     const frames: FrameRequestCallback[] = [];
     const raf = vi

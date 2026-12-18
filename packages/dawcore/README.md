@@ -665,6 +665,8 @@ Methods: `play()`, `pause()`, `stop()`, `seekTo(time)`, `setPlaybackRate(rate)`,
 
 Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ time }`), `daw-ended`, `daw-error` (`{ operation, error }`). A player given a new `src`, removed or moved while playing or paused sends `daw-stop` and is stopped after it.
 
+An emptied `src` (`player.src = ''`, or the attribute removed) after audio was loaded is a new `src` with no audio, as `<audio src="">` is: a play running or paused ends (one `daw-stop`, the playhead at 0), and the audio element fails to load it, reported as any `src` that fails to load: a warning `[dawcore] <daw-player> failed to load src: …` and `daw-error` with `{ operation: 'load', error }` (a `MediaError` of code 4); `daw-ready` does not fire, `duration` is 0 (the ruler reads 0 and a click on the waveform seeks nothing), and the waveform stays while `peaks-src` does. A `play()` then plays nothing: the audio element refuses it, with a console warning, and no event is sent. A player that never had a `src` loads nothing and reports nothing.
+
 ## Events
 
 ```javascript
@@ -1067,6 +1069,22 @@ grep -roE "<daw-editor([[:space:]>]|$)" --include='*.html' --include='*.ts' --in
 This lists each file that writes an opening `<daw-editor` tag more than once, with the count (a tag at the end of a line counts; `</daw-editor>` and other tag names do not); check whether one is inside another. It does not find an editor rendered into a shadow root by a component: the warning does.
 
 **Replace with:** place each `<daw-editor>` outside every other editor, side by side in a common parent.
+
+### An emptied `src` stops `<daw-player>` and is reported with `daw-error`
+
+Setting `<daw-player>`'s `src` to `''`, or removing the `src` attribute, after audio was loaded now ends what played: while playing or paused the player sends one `daw-stop`, `isPlaying` and `isPaused` become `false` and the playhead goes to 0, as for a new `src`. The empty source goes to the audio element, which fails to load it: the player warns `[dawcore] <daw-player> failed to load src: …` and sends `daw-error` with `{ operation: 'load', error }`, as for any `src` that fails to load; `daw-ready` does not fire and `duration` is 0. React's `MediaElementProvider` does the same for a track whose `source` is `''` (stops, warns, calls `onError`), and so does `<audio src="">`.
+
+Before: the old audio went on playing, and nothing was sent; the transport controls went on showing Pause.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.src *= *(''|\"\")|removeAttribute\(['\"]src['\"]\)" .
+```
+
+Check each match that is a `<daw-player>`.
+
+**Replace with:** a page that empties `src` to stop the player changes nothing. A page that empties it and wants the audio to play on keeps its `src` until `daw-ended`. A page that empties it after `stop()` gets the `daw-error` of the empty source: keep the `src`, or expect that `daw-error`.
 
 ### From 0.0.39 to 0.0.40
 
