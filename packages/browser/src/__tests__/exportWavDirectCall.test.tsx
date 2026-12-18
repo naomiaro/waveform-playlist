@@ -63,7 +63,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 import { renderHook, act } from '@testing-library/react';
 import { gainToDb } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import { useExportWav } from '../hooks/useExportWav';
+import { useExportWav, type ExportOptions } from '../hooks/useExportWav';
 
 function track(id: string, fields: Partial<ClipTrack>): ClipTrack {
   const clip = {
@@ -149,22 +149,19 @@ describe('the pan law a track is exported with (#684)', () => {
     });
   }
 
-  it("the state's law wins over the clips: mono clips under 'stereo' write two channels", async () => {
+  it("the state's law wins over the clips: mono clips under 'stereo'", async () => {
     await exportWith([audioTrackOf('A', 1)], [state('stereo')]);
     expect(built.panLaws).toEqual(['stereo']);
-    expect(built.channels).toEqual([2]);
   });
 
-  it("a stereo clip under 'mono' is panned with the mono law and still writes two channels", async () => {
+  it("a stereo clip under 'mono' is panned with the mono law", async () => {
     await exportWith([audioTrackOf('A', 2)], [state('mono')]);
     expect(built.panLaws).toEqual(['mono']);
-    expect(built.channels).toEqual([2]);
   });
 
   it("the state's law wins over the track's own field", async () => {
     await exportWith([audioTrackOf('A', 1, { panLaw: 'stereo' })], [state('mono')]);
     expect(built.panLaws).toEqual(['mono']);
-    expect(built.channels).toEqual([1]);
   });
 
   it("a state that is 'auto' or has no law uses the track's own, else the law of its clips", async () => {
@@ -178,16 +175,9 @@ describe('the pan law a track is exported with (#684)', () => {
   it('a track without a state is rendered with its own law', async () => {
     await exportWith([audioTrackOf('A', 1, { panLaw: 'stereo' })], []);
     expect(built.panLaws).toEqual(['stereo']);
-    expect(built.channels).toEqual([2]);
   });
 
-  it('mono clips with no law anywhere write one channel, as before', async () => {
-    await exportWith([audioTrackOf('A', 1)], [state('auto')]);
-    expect(built.panLaws).toEqual(['mono']);
-    expect(built.channels).toEqual([1]);
-  });
-
-  it('a muted, soloed track is left out and does not decide the channel count (#817)', async () => {
+  it('a muted, soloed track is left out (#817)', async () => {
     await exportWith(
       [audioTrackOf('A', 1), audioTrackOf('B', 2)],
       [
@@ -195,16 +185,67 @@ describe('the pan law a track is exported with (#684)', () => {
         { ...state('stereo'), soloed: true, muted: true },
       ]
     );
-    // A alone is built: one pan stage, one channel.
+    // A alone is built: one pan stage.
     expect(built.panLaws).toEqual(['mono']);
-    expect(built.channels).toEqual([1]);
+  });
+});
+
+describe('the channels of the file (#942)', () => {
+  const states = [{ muted: false, soloed: false, volume: 1, pan: 0 }];
+  const tracksOf = (numberOfChannels: number) => {
+    const base = track('A', {});
+    const audioBuffer = { numberOfChannels, sampleRate: 48000, length: 48000, duration: 1 };
+    return [{ ...base, clips: [{ ...base.clips[0], audioBuffer: audioBuffer as AudioBuffer }] }];
+  };
+  async function exportWith(tracks: ClipTrack[], options: ExportOptions) {
+    const { result } = renderHook(() => useExportWav());
+    await act(async () => {
+      await result.current.exportWav(tracks, states, { autoDownload: false, ...options });
+    });
+  }
+
+  it('two when none are asked for, with mono clips only: the mix and one track', async () => {
+    await exportWith(tracksOf(1), {});
+    await exportWith(tracksOf(1), { trackId: 'A' });
+    await exportWith(tracksOf(1), { channels: null as never });
+    expect(built.channels).toEqual([2, 2, 2]);
   });
 
-  it('a muted track does not decide the channel count', async () => {
-    await exportWith(
-      [audioTrackOf('A', 1), audioTrackOf('B', 2)],
-      [state('mono'), { ...state('stereo'), muted: true }]
-    );
-    expect(built.channels).toEqual([1]);
+  it('as asked for, whatever the clips are', async () => {
+    await exportWith(tracksOf(1), { channels: 1 });
+    await exportWith(tracksOf(2), { channels: 1 });
+    await exportWith(tracksOf(2), { channels: 1, trackId: 'A' });
+    await exportWith(tracksOf(1), { channels: 2 });
+    expect(built.channels).toEqual([1, 1, 1, 2]);
+  });
+
+  it('any other value is refused before anything is rendered', async () => {
+    const { result } = renderHook(() => useExportWav());
+    for (const channels of [0, 3, '1']) {
+      const message =
+        '[waveform-playlist] export: channels must be 1 or 2, got ' +
+        (channels === '1' ? 'the string "1"' : channels);
+      await act(async () => {
+        await expect(
+          result.current.exportWav(tracksOf(1), states, { channels: channels as never })
+        ).rejects.toThrow(new TypeError(message));
+      });
+      expect(result.current.error).toBe(message);
+      expect(result.current.isExporting).toBe(false);
+    }
+    expect(built.channels).toEqual([]);
+  });
+
+  it('are checked first: before the tracks and the track id, as in <daw-editor>', async () => {
+    const { result } = renderHook(() => useExportWav());
+    const channels = 3 as never;
+    await act(async () => {
+      await expect(result.current.exportWav([], [], { channels })).rejects.toThrow(
+        /channels must be 1 or 2, got 3/
+      );
+      await expect(
+        result.current.exportWav(tracksOf(1), states, { channels, trackId: 'missing' })
+      ).rejects.toThrow(/channels must be 1 or 2, got 3/);
+    });
   });
 });
