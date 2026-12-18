@@ -152,27 +152,29 @@ describe('loadFiles(): a track that leaves while its audio loads (#997)', () => 
     expect(settled.result?.loaded).toHaveLength(1);
   });
 
-  it('the caller’s abort takes an undone track of the call out of the Redo too', async () => {
+  it('the caller’s abort takes a removed track of the call out of the history too', async () => {
     const caller = new AbortController();
     const { fake, editor } = await dropHeld();
     editor.undo();
     await tick();
-    // A second call: one.wav undone, two.wav (a call of its own step) still loading.
-    fake.holdDecode('one.wav');
     fake.holdDecode('two.wav');
-    const call = editor.loadFiles([makeAudioFile('one.wav'), makeAudioFile('two.wav')], {
+    fake.holdDecode('three.wav');
+    const call = editor.loadFiles([makeAudioFile('two.wav'), makeAudioFile('three.wav')], {
       signal: caller.signal,
     });
     call.catch(() => {});
     await tick(3);
-    editor.arrangement.removeTrack(editor.arrangement.getTracks()[0].id);
+    expect(names(editor)).toEqual(['two', 'three']);
+    editor.removeTrack(editor.arrangement.getTracks()[0].id);
     await tick();
     caller.abort();
     await expect(call).rejects.toSatisfy((e) => (e as Error).name === 'AbortError');
-    while (editor.canUndo) editor.undo();
-    expect(names(editor)).toEqual([]);
-    while (editor.canRedo) editor.redo();
-    expect(names(editor)).toEqual([]);
+    const seen = [names(editor)];
+    while (editor.canUndo) {
+      editor.undo();
+      seen.push(names(editor));
+    }
+    expect(seen.flat()).toEqual([]);
   });
 
   it('a swap in the task the track enters in keeps the file as loaded', async () => {
@@ -205,5 +207,18 @@ describe('addClip(): the addTrack() of its track aborted before the track entere
     caller.abort();
     await expect(track).rejects.toSatisfy((e) => (e as Error).name === 'AbortError');
     await outcome;
+  });
+
+  it('an abort once the track has entered leaves its clip loading', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const editor: any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    const caller = new AbortController();
+    const track = editor.addTrack({ name: 'T' }, { signal: caller.signal });
+    const id = editor.tracks[0].trackId;
+    const clip = editor.addClip(id, { src: '/a.wav' });
+    // In the delivery of the entry, before addTrack() has settled.
+    editor.arrangement.subscribe(() => caller.abort());
+    await expect(track).resolves.toBe(id);
+    await expect(clip).resolves.toBe(editor.arrangement.getTracks()[0].clips[0].id);
   });
 });

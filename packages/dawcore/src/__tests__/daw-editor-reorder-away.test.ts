@@ -211,6 +211,32 @@ describe('<daw-editor>: a <daw-track> moved while the editor is out of the page 
     expect(editor.canUndo).toBe(false);
   });
 
+  it('a track moved and then taken out by editor.removeTrack(), before a disconnect, is one undoable edit', async () => {
+    const { editor, els } = await mount();
+    editor.insertBefore(els.C, els.A);
+    editor.removeTrack(els.C.trackId);
+    editor.remove();
+    await tick(2);
+    document.body.append(editor);
+    await tick(2);
+    expect(order(editor)).toBe('AB');
+    editor.undo();
+    expect(order(editor)).toBe('ABC');
+    expect(editor.canUndo).toBe(false);
+  });
+
+  it('the element of a track an Undo brought back is put back without a reorder, as in the page', async () => {
+    const { editor, els } = await mount();
+    editor.remove();
+    editor.removeTrack(els.C.trackId);
+    editor.undo();
+    expect(order(editor)).toBe('ABC');
+    editor.insertBefore(els.C, els.A);
+    await tick();
+    expect(order(editor)).toBe('ABC');
+    expect(editor.canRedo).toBe(true);
+  });
+
   it('joins a transaction the app has open', async () => {
     const { editor, els } = await mount();
     editor.remove();
