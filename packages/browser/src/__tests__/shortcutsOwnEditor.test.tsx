@@ -307,15 +307,40 @@ describe("the app's shortcuts of one editor (#1170)", () => {
     expect(probes.a.selected).toBe('a2');
   });
 
-  it("the editor's name in core's registry is the provider's `currentTimeRef`, for code of the app's own", async () => {
+  it.each<[string, React.FC<{ additionalShortcuts?: KeyboardShortcut[] }>]>([
+    ['<KeyboardShortcuts>', KeyboardShortcuts],
+    ['usePlaybackShortcuts', HookKeys],
+  ])('%s that unmounted goes first no more', async (_name, Keys) => {
+    let setShown!: (shown: boolean) => void;
+    const Toggled = () => {
+      const [shown, set] = React.useState(true);
+      setShown = set;
+      return shown ? <Keys additionalShortcuts={[{ key: 'x', action: () => {} }]} /> : null;
+    };
     await mount(
-      <Editor kind="MediaElementProvider" id="a">
-        <KeyboardShortcuts additionalShortcuts={[{ key: 'x', action: () => {} }]} />
+      <Editor kind="WebAudioProvider" id="a">
+        <Toggled />
       </Editor>,
       ['a']
     );
     const x = new KeyboardEvent('keydown', { key: 'x' });
     expect(takenBeforeAnnotationKeys(probes.a.refs.currentTimeRef, x)).toBe(true);
-    expect(takenBeforeAnnotationKeys({}, x)).toBe(false);
+    act(() => setShown(false));
+    expect(takenBeforeAnnotationKeys(probes.a.refs.currentTimeRef, x)).toBe(false);
   });
+
+  it.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
+    "the editor's name in core's registry is the `currentTimeRef` of %s, for code of the app's own",
+    async (kind) => {
+      await mount(
+        <Editor kind={kind} id="a">
+          <KeyboardShortcuts additionalShortcuts={[{ key: 'x', action: () => {} }]} />
+        </Editor>,
+        ['a']
+      );
+      const x = new KeyboardEvent('keydown', { key: 'x' });
+      expect(takenBeforeAnnotationKeys(probes.a.refs.currentTimeRef, x)).toBe(true);
+      expect(takenBeforeAnnotationKeys({}, x)).toBe(false);
+    }
+  );
 });

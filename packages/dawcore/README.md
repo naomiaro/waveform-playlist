@@ -1302,7 +1302,21 @@ The shortcuts still listen on the whole page. The React editor does the same.
 grep -rnE "<daw-keyboard-shortcuts|customShortcuts" src
 ```
 
-**Replace with:** put the `<daw-keyboard-shortcuts>` inside the `<daw-editor>` whose annotations its shortcuts should go before. For a shortcut that should go before the annotation keys of several editors, give each editor an element with it.
+**Replace with:** put the `<daw-keyboard-shortcuts>` inside the `<daw-editor>` whose annotations its shortcuts should go before. A shortcut that should go before the annotation keys of several editors stays in one element (every element listens on the whole page, so the same shortcut in two elements runs twice), and the page reserves its key in each other editor with core's `registerShortcutsFirst`:
+
+```js
+import { matchesKeyBinding, registerShortcutsFirst } from '@waveform-playlist/core';
+
+const shortcut = { key: 'ArrowRight', action: nextScene };
+editorA.querySelector('daw-keyboard-shortcuts').customShortcuts = [shortcut];
+// Editor B's annotations leave the key alone, and the shortcut in A runs once.
+// The returned function ends it.
+const release = registerShortcutsFirst(editorB, (event) => matchesKeyBinding(event, shortcut));
+```
+
+### Escape in a list row's text field has its default prevented
+
+Escape in the text field of a `<daw-annotation-list>` row cancels the edit, and its `keydown` event now has its default prevented (`event.defaultPrevented`), as Enter's there and as in the React list. Before, only its propagation was stopped. Nothing to change, unless a capturing listener of the page reads `defaultPrevented` after the key.
 
 ### From 0.0.39 to 0.0.40
 

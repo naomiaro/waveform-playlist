@@ -49,6 +49,23 @@ describe('shortcutsFirst', () => {
     expect(takenBeforeAnnotationKeys(editor, press('Home'))).toBe(true);
   });
 
+  it('does not touch the page-wide set of core 14, stored under its own key', () => {
+    const page = globalThis as unknown as Record<symbol, unknown>;
+    const v1 = Symbol.for('@waveform-playlist/core/shortcuts-first/v1');
+    const ofCore14 = new Set([() => true]);
+    page[v1] = ofCore14;
+    try {
+      const editor = {};
+      registerShortcutsFirst(editor, (e) => e.key === 'Enter');
+      expect(takenBeforeAnnotationKeys(editor, press('Enter'))).toBe(true);
+      expect(takenBeforeAnnotationKeys(editor, press('Home'))).toBe(false);
+      expect(page[v1]).toBe(ofCore14);
+      expect(ofCore14.size).toBe(1);
+    } finally {
+      delete page[v1];
+    }
+  });
+
   it('is shared by a second copy of the module', async () => {
     const editor = {};
     registerShortcutsFirst(editor, () => true);

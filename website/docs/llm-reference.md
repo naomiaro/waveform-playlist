@@ -2139,8 +2139,8 @@ function useAnnotationKeyboardControls(options: {
   /** Whether the boundary keys ([ ] { }) move the selected annotation's edges. Default false. */
   editable?: boolean;
   /** Key combinations the app's own shortcuts use: an annotation key leaves a matching key
-   *  press alone. The shortcuts of a mounted <KeyboardShortcuts> (its additionalShortcuts,
-   *  and Stop while playing) go first without being listed here. */
+   *  press alone. The shortcuts of a <KeyboardShortcuts> mounted under the same provider (its
+   *  additionalShortcuts, and Stop while playing) go first without being listed here. */
   reservedBindings?: readonly KeyBinding[];
   /** Another key per annotation action; a remapped action loses its default keys. */
   shortcuts?: AnnotationShortcutMap | null;

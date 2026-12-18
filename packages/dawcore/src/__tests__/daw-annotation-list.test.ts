@@ -415,7 +415,9 @@ describe('<daw-annotation-list>', () => {
     const span = list.shadowRoot!.querySelector('.annotation-row-text') as HTMLElement;
     span.dispatchEvent(new FocusEvent('focus'));
     span.textContent = 'draft text';
-    span.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    span.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true); // the field used the key, as in React
     expect(span.textContent).toBe('First line');
     expect(track.querySelector('#a')!.textContent).toBe('First line');
     // A subsequent blur (e.g. focus moving elsewhere) must not commit 'draft text'.

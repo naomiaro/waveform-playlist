@@ -31,7 +31,7 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 
 **Packages:** `@waveform-playlist/core`, `browser`, `annotations`.
 
-The app's own shortcuts (`additionalShortcuts`) and Stop while playing go before the keys of a focused annotation box or list row. In v18 that held for every annotation on the page; now it holds for the annotations under the same provider as the `<KeyboardShortcuts>` or `usePlaybackShortcuts()`. On a page with one provider nothing changes. With several:
+The app's own shortcuts (`additionalShortcuts`) and Stop while playing go before the keys of a focused annotation box or list row. In v18 that held for every annotation on the page; now it holds for the annotations under the same provider as the `<KeyboardShortcuts>` or `usePlaybackShortcuts()`. With one provider, nothing changes for `<AnnotationList>` and the boxes drawn under it. With several:
 
 - one editor plays and focus is on a selected annotation of another: Escape deselects the annotation and the first editor goes on playing; the next Escape stops it. In v18 the first Escape stopped the playing editor and the annotation stayed selected;
 - a shortcut of one editor on a key that a focused annotation of another uses (an arrow, Enter) does not run; in v18 it ran in place of the annotation key.
@@ -40,12 +40,16 @@ The shortcuts still listen on the whole window for every other key press.
 
 Core's two functions take the editor as a new first argument, so a call written for v18 must change. The editor is the provider's `usePlaybackRefs().currentTimeRef`, or a `<daw-editor>` element. With `null` nothing is registered, and nothing goes first. TypeScript reports each old call; in plain JavaScript an old call throws nothing and has no effect: the check is never asked, and `takenBeforeAnnotationKeys(event)` is `false`.
 
-`<AnnotationText>` used on its own no longer asks core by itself whether a shortcut takes F2: give it `takesKeyFirst`. `<AnnotationList>` does. A component of your own given as `AnnotationText` to `AnnotationIntegrationContext` gets the same prop.
+Also with one provider, three uses change:
+
+- a widget of your own built with `useAnnotationKeyboardControls` outside any provider asks no shortcuts: list their combinations in its `reservedBindings`;
+- `<AnnotationText>` used on its own no longer asks core by itself whether a shortcut takes F2: give it `takesKeyFirst`, as `<AnnotationList>` does;
+- a component of your own given as `AnnotationText` to `AnnotationIntegrationContext` gets `takesKeyFirst` as a prop: one that picks the props it hands to `<AnnotationText>` passes this one on too.
 
 **Find:**
 
 ```bash
-grep -rnwE "registerShortcutsFirst|takenBeforeAnnotationKeys|AnnotationText" src
+grep -rnwE "registerShortcutsFirst|takenBeforeAnnotationKeys|AnnotationText|useAnnotationKeyboardControls" src
 ```
 
 **Replace with:**

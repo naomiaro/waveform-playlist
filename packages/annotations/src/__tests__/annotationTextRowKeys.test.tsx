@@ -65,6 +65,27 @@ describe('AnnotationText row keys', () => {
     expect(document.activeElement).toBe(cell);
   });
 
+  it('asks the `takesKeyFirst` of the last render', () => {
+    const store = createAnnotationStore(list());
+    const gridProps = { role: 'grid' as const, 'aria-label': 'Annotations', onKeyDown: vi.fn() };
+    const annotations = store.getAnnotations();
+    const text = (taken: boolean) => (
+      <AnnotationText
+        annotations={annotations}
+        editable
+        store={store}
+        gridProps={gridProps}
+        takesKeyFirst={() => taken}
+      />
+    );
+    const { container, rerender } = render(text(false));
+    rerender(text(true));
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    act(() => cell.focus());
+    expect(fireEvent.keyDown(cell, { key: 'F2' })).toBe(true); // not prevented
+    expect(document.activeElement).toBe(cell);
+  });
+
   it('Escape in a text field puts its stored text back and gives focus to the row', () => {
     const store = createAnnotationStore(list());
     const listener = vi.fn();
@@ -73,9 +94,11 @@ describe('AnnotationText row keys', () => {
     const field = getByText('first');
     act(() => field.focus());
     field.textContent = 'EDITED';
+    let notPrevented = true;
     act(() => {
-      fireEvent.keyDown(field, { key: 'Escape' });
+      notPrevented = fireEvent.keyDown(field, { key: 'Escape' });
     });
+    expect(notPrevented).toBe(false); // the field used the key, as in dawcore
     expect(document.activeElement).toBe(cells()[0]);
     expect(field.textContent).toBe('first');
     expect(store.getAnnotations()[0].lines).toEqual(['first']);

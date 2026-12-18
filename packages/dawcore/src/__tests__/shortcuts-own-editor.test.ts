@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '../index'; // registers all elements
+import { matchesKeyBinding, registerShortcutsFirst } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawAnnotationListElement } from '../elements/daw-annotation-list';
 import type { DawKeyboardShortcutsElement } from '../elements/daw-keyboard-shortcuts';
@@ -162,6 +163,22 @@ describe("the shortcuts that go before a widget's keys are its own editor's (#11
     cells(list)[0].dispatchEvent(key('ArrowUp'));
     expect(ofB).not.toHaveBeenCalled();
     expect(b.track.activeAnnotationId).not.toBeNull();
+  });
+
+  it("a shortcut of A whose key the page reserves in B runs once from either editor's lane", () => {
+    const shortcut = { key: 'ArrowRight', action: vi.fn() };
+    a.shortcuts.customShortcuts = [shortcut];
+    const release = registerShortcutsFirst(b.editor, (e) => matchesKeyBinding(e, shortcut));
+    for (const each of [a, b]) {
+      shortcut.action.mockClear();
+      boxes(each)[0].dispatchEvent(key('ArrowRight'));
+      expect(shortcut.action).toHaveBeenCalledTimes(1);
+      expect(each.track.activeAnnotationId).toBeNull();
+    }
+    release();
+    shortcut.action.mockClear();
+    boxes(b)[0].dispatchEvent(key('ArrowRight'));
+    expect(shortcut.action).not.toHaveBeenCalled();
   });
 
   it('shortcuts outside any editor go before no widget, and run on every other press', () => {
