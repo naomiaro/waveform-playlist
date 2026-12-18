@@ -1065,9 +1065,11 @@ grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\b(canUndo|canRedo)\b *([,:}]|$)|\{[^
 
 ### `loadFiles()` settles when an Undo takes a track out while it loads (#997)
 
-`editor.loadFiles()` (and a file drop) never settled when a dropped file's track left the arrangement before its audio had loaded: an Undo, the app's `abortTransaction()`, `editor.removeTrack()`. Now the file is listed in `failed` at once, and `daw-files-load-error` fires for it. The undo history keeps the track: a Redo (an Undo, for a removal) brings it back, its audio loads and `daw-track-ready` fires, after the call has settled. Such a track whose audio then fails to load stays in the editor, drawn failed, like a `<daw-track>`'s (`editor.retryTrack()` loads it again).
+`editor.loadFiles()` (and a file drop) did not settle while a file's track was out of the arrangement before its audio had loaded: an Undo, the app's `abortTransaction()`, `editor.removeTrack()`. Now the file is listed in `failed`, and `daw-files-load-error` fires for it when its track leaves. After an Undo a Redo brings the track back, after a removal an Undo does: its audio loads and `daw-track-ready` fires. After an `abortTransaction()` it is gone. A file whose track a Redo brought back was listed in `loaded` before; it is now in `failed`, also when the Undo and the Redo are in one task. A track that came back and whose audio then fails to load stays in the editor, drawn failed, like a `<daw-track>`'s (`editor.retryTrack()` loads it again).
 
-`editor.addClip()` on a track still waiting to enter never settled either when the `signal` of that track's `addTrack()` was aborted; it now rejects.
+With several files, `daw-files-load-error` now fires for each failed file as soon as its own result is known, no longer after the files before it. `loaded` and `failed` are in the order the files were given.
+
+`editor.addClip()` on a track still waiting to enter never settled when that track did not enter after all: the `signal` of its `addTrack()` was aborted, the editor was removed from the document or moved in it, the engine could not be built, or the arrangement refused the track. It now rejects, with the same reason as the `addTrack()`.
 
 **Find:** a page that tells the user about every entry of `failed`, or about every `daw-files-load-error`:
 
@@ -1079,7 +1081,9 @@ grep -rnE --exclude-dir=node_modules "loadFiles\(|daw-files-load-error" .
 
 ### A `<daw-track>` moved while the editor is out of the page is reordered (#992)
 
-A `<daw-track>` the page moved to another place among its siblings while the `<daw-editor>` was out of the document, or in the same task just before the editor was moved or removed, kept its old place in the arrangement. It is now a reorder as in the page: one undo step, made while the editor is out of the document.
+A `<daw-track>` the page moved to another place among its siblings while the `<daw-editor>` was out of the document, or in the same task just before the editor was moved or removed, kept its old place in the arrangement. It is now a reorder as in the page, one undo step: made while the editor is out of the document, or, for a move in the same task just before the editor is moved, when it is connected again.
+
+While an arrangement of the app is set (`editor.arrangement`), a page move of a `<daw-track>`, in the page or out of it, reorders the editor's own arrangement and never the app's. Before, a move reordered the app's arrangement when it held a track with the same id, and did nothing otherwise.
 
 **Find:** a page that moves `<daw-track>` elements and the editor, and corrects the order afterwards with `editor.reorderTrack()`:
 
