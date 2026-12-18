@@ -17,7 +17,7 @@ import {
   resolveRecordingOffsetSamples,
   withTake,
 } from '@waveform-playlist/core';
-import { takeRefusal, type Arrangement } from '@waveform-playlist/engine';
+import { callPastAdapter, takeRefusal, type Arrangement } from '@waveform-playlist/engine';
 import {
   resumeGlobalAudioContext,
   getGlobalAudioContext,
@@ -416,7 +416,11 @@ export function useIntegratedRecording(
       // the change, as removed clips (#1067).
       try {
         const { track, removedClips } = withTake(target, newClip, arrangement.getTracks());
-        arrangement.updateTrack(trackId, track, { removedClips });
+        // A take the playout adapter threw on is saved: the provider reports the
+        // adapter's error (`onAdapterError`), as `<daw-editor>` does.
+        callPastAdapter(arrangement, () =>
+          arrangement.updateTrack(trackId, track, { removedClips })
+        );
       } catch (err) {
         // The arrangement refused the track (its kind changed during the take,
         // or its clips would overlap: #859).

@@ -234,6 +234,46 @@ const theme = {
 };
 ```
 
+## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
+
+**Packages:** `@waveform-playlist/browser` (new prop `onAdapterError` of `WebAudioProvider`), `engine` (new event `adaptererror`), `recording`, `spectrogram`.
+
+The arrangement makes a change before the playout adapter hears of it, so an adapter that throws leaves the change made. `WebAudioProvider` now calls `onAdapterError?: (error: Error) => void`, once for each such change, and logs the error; it does so also for audio that arrives after its clip was added, which was only logged.
+
+The library's own edits no longer throw the adapter's error:
+
+- a dropped clip move or trim, and the undo, redo and split shortcuts: the error was uncaught;
+- the mixer setters, `undo()`, `redo()` and `setRecordingActive()` of `useEditorControls()`, the track controls, and the spectrogram settings: they return as for a change that worked;
+- `splitClipAt()` and `splitClipAtPlayhead()` of `useClipSplitting()` return `true`. A split the arrangement refuses, which they threw, is a console warning and `false`;
+- a recorded take is saved and `useIntegratedRecording()`'s `error` stays `null`. It said that the take could not be saved, while the take was on its track.
+
+An `arrangement` method your app calls itself still throws the error, after `onAdapterError`. A change the arrangement refuses still throws, with no `onAdapterError`, from the mixer setters too.
+
+**Find:** a `try` around one of those hook functions, or a `window` error handler, that was there for the adapter's error:
+
+```bash
+grep -rnwE "splitClipAt|splitClipAtPlayhead|setTrackVolume|setTrackMute|setTrackSolo|setTrackPan|setTrackPanLaw|setRecordingActive|undo|redo" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { undo } = useEditorControls();
+try {
+  undo();
+} catch (error) {
+  showProblem('The sound may be out of step with the tracks');
+}
+
+// After
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  onAdapterError={() => showProblem('The sound may be out of step with the tracks')}
+>
+```
+
 ## From v17 to v18
 
 The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.

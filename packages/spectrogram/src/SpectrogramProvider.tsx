@@ -52,6 +52,7 @@ import {
   type SpectrogramIntegration,
 } from '@waveform-playlist/browser/web-audio';
 import { usePlaybackControls, useAudioSettings, useZoom } from '@waveform-playlist/browser';
+import { callPastAdapter } from '@waveform-playlist/engine';
 import { useArrangement, useTimeline } from '@waveform-playlist/browser/web-audio';
 import { useDevicePixelRatio } from '@waveform-playlist/ui-components';
 
@@ -676,12 +677,17 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // (#814). Returning the track as it is changes nothing and pushes no step:
   // the mode it is already drawn with (an unset one is 'waveform'), and any
   // mode for a MIDI track, which is drawn as a piano roll (review of #930).
+  // A change of the view reaches the playout adapter only after an earlier
+  // failure (every track is sent again): an error then is the provider's to
+  // report (`onAdapterError`), and the choice stands.
   const setTrackRenderMode = useCallback(
     (trackId: string, mode: RenderMode) => {
-      arrangement.updateTrack(trackId, (track: ArrangementTrack) =>
-        trackKind(track) === 'midi' || resolveRenderMode(track.renderMode) === mode
-          ? track
-          : { ...track, renderMode: mode }
+      callPastAdapter(arrangement, () =>
+        arrangement.updateTrack(trackId, (track: ArrangementTrack) =>
+          trackKind(track) === 'midi' || resolveRenderMode(track.renderMode) === mode
+            ? track
+            : { ...track, renderMode: mode }
+        )
       );
     },
     [arrangement]
@@ -690,11 +696,13 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const setTrackSpectrogramConfig = useCallback(
     (trackId: string, config: SpectrogramConfig, colorMap?: ColorMapValue) => {
       // The render mode is left as it is (review of #926).
-      arrangement.updateTrack(trackId, (track: ArrangementTrack) => ({
-        ...track,
-        spectrogramConfig: config,
-        spectrogramColorMap: colorMap ?? track.spectrogramColorMap,
-      }));
+      callPastAdapter(arrangement, () =>
+        arrangement.updateTrack(trackId, (track: ArrangementTrack) => ({
+          ...track,
+          spectrogramConfig: config,
+          spectrogramColorMap: colorMap ?? track.spectrogramColorMap,
+        }))
+      );
     },
     [arrangement]
   );

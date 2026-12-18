@@ -572,7 +572,7 @@ This happens in the current tracks and in every undo and redo state, so an undo 
 
 A clip added later that names a source that is already loaded is a loaded clip when the call that added it returns. A clip that comes in carrying `src` and `audioBuffer` for a source other loading clips are waiting for loads those clips inside the same call: one notification and one `statechange`, and the adapter is also sent each other track that gained a clip.
 
-If the adapter throws while an engine applies audio that arrived, there is no caller to fail. The engine logs `[waveform-playlist] The playout adapter failed while loaded audio was applied:` with the error, still emits the `statechange`, and sends the adapter every track at the next track change. For every other change an adapter that throws fails the call that made the change, and no `statechange` is emitted for it. The change stands: the arrangement throws the error after it has made the change. To tell that from a refusal, which changes nothing, run the call through `callPastAdapter(arrangement, call)`: it returns `{ error }` (an `AdapterFailure`) when the call threw after a change, `null` when nothing threw, and rethrows a throw that moved neither `tracksVersion` nor `mixerVersion`. `<daw-editor>` reports such an error with `daw-error` (`operation: 'adapter'`), and draws the change: like the React provider, it draws the tracks from the arrangement, not from `statechange`.
+The engine emits `adaptererror`, with the error, for each change its adapter threw on. If the adapter throws while an engine applies audio that arrived, there is no caller to fail: the engine still emits the `statechange`, sends the adapter every track at the next track change, and, when nothing listens to `adaptererror`, logs `[waveform-playlist] The playout adapter failed while loaded audio was applied:` with the error. For every other change an adapter that throws fails the call that made the change, and no `statechange` is emitted for it. The change stands: the arrangement throws the error after it has made the change. A change made from inside a listener has no call of its own to fail (the outer call throws the first error only), and `adaptererror` is told of it too. To tell that from a refusal, which changes nothing, run the call through `callPastAdapter(arrangement, call)`: it returns `{ error }` (an `AdapterFailure`) when the call threw after a change, `null` when nothing threw, and rethrows a throw that moved neither `tracksVersion` nor `mixerVersion`. `<daw-editor>` reports such an error with `daw-error` (`operation: 'adapter'`), as the React provider does with `onAdapterError`, and draws the change: like the React provider, it draws the tracks from the arrangement, not from `statechange`.
 
 #### `arrangement.sources` and `retry()`
 
@@ -1405,6 +1405,7 @@ interface EngineEvents {
   play: () => void;
   pause: () => void;
   stop: () => void;
+  adaptererror: (error: unknown) => void; // the adapter threw on a change of the arrangement; the change stands
 }
 ```
 

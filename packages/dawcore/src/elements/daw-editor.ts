@@ -158,6 +158,7 @@ import {
   type MidiLoadOptions,
   type MidiLoadResult,
 } from '../interactions/midi-loader';
+import { AdapterErrorInbox } from '../interactions/adapter-error-inbox';
 import { addRecordedClip } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
 import { cancelPeaksInProgress, syncPeaksForChangedClips } from '../interactions/clip-peak-sync';
@@ -4617,13 +4618,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * @internal A playout adapter that threw after the arrangement made a change
    * (a track entering, a `<daw-clip>` the page moved into another track, a
    * split, a drag or a trim, an `updateTrack`, an `addClip`, an Undo or a
-   * Redo): the change stands, and the page hears of it with `daw-error`
+   * Redo, or audio that arrived later): the change stands, and the page hears of it with `daw-error`
    * (`operation: 'adapter'`). The adapter may not hold that track; to start
    * again, the page removes the editor from the document (which disposes the
    * engine and its adapter), inserts it again and sets a fresh
    * `editor.adapter`: the new engine is sent every track.
    */
   _reportAdapterError(error: unknown, during: string): void {
+    this._adapterErrors.claim(error);
     console.error('[dawcore] The playout adapter failed while ' + during + ':', error);
     this.dispatchEvent(
       new CustomEvent<DawErrorDetail>('daw-error', {
@@ -4633,6 +4635,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       })
     );
   }
+  /**
+   * What the engine's `adaptererror` told and no edit of the editor's own
+   * reports: loaded audio the adapter threw on (#1237), a call the page makes
+   * on the arrangement itself, a change made from inside a listener.
+   */
+  private _adapterErrors = new AdapterErrorInbox((error) =>
+    this._reportAdapterError(error, 'a change of the arrangement was applied')
+  );
   /**
    * A change that stands past a playout adapter that threw: the error is
    * reported (`daw-error`) and the call returns normally, as
@@ -5044,6 +5054,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._currentTime = engine.getCurrentTime();
     });
     engine.on('stop', () => this._onEngineStop(engine));
+    engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
     // A new engine (a swap, a fresh adapter) plays the selection the editor shows.
     if (this._selectionStartTime !== 0 || this._selectionEndTime !== 0) {

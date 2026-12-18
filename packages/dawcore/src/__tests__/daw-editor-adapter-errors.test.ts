@@ -516,7 +516,9 @@ describe('<daw-editor>: clip changes while the adapter throws (#1224)', () => {
     const after = editor._arrangement.getTracks()[0].clips.map((c) => c.id);
     expect(after).toHaveLength(1);
     expect(after[0]).not.toBe(before[0]);
+    // The adapter threw twice: on the change, and on the new clip's audio (#1237).
     expect(events.filter(([type]) => type === 'daw-error')).toEqual([
+      ['daw-error', { operation: 'adapter', error: down }],
       ['daw-error', { operation: 'adapter', error: down }],
     ]);
   });
@@ -723,5 +725,91 @@ describe('<daw-editor>: a track entry the page changes from inside (#1224)', () 
       ['daw-error', { operation: 'adapter', error: down }],
     ]);
     expect(trackErrors).toEqual([]);
+  });
+});
+
+// What no method of the editor reports: the engine's `adaptererror`.
+describe('<daw-editor>: an adapter error with no edit of the editor to report it', () => {
+  /** Each failure throws an error of its own, as a real adapter does. */
+  function adapterDownWithNewErrors(fake: FakeAdapter): Error[] {
+    const errors: Error[] = [];
+    const fail = () => {
+      errors.push(new Error('down ' + String(errors.length + 1)));
+      throw errors[errors.length - 1];
+    };
+    for (const method of ['setTracks', 'addTrack', 'updateTrack', 'setTrackVolume']) {
+      (fake.adapter[method] as Mock).mockImplementation(fail);
+    }
+    return errors;
+  }
+  const details = (errors: Error[]) =>
+    errors.map((error) => ['daw-error', { operation: 'adapter', error }]);
+
+  it('audio that arrives after its clip was added (#1237): one daw-error, the clip is loaded', async () => {
+    const { editor, fake, trackId } = await setup();
+    const held = fake.holdDecode('/c.wav');
+    stubFetch({ '/c.wav': 'ok' });
+    const added = editor.addClip(trackId, { src: '/c.wav', start: 4, duration: 1 });
+    await tick();
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+    const logged = vi.mocked(console.error);
+    logged.mockClear();
+
+    held.resolve();
+    const clipId = await added;
+    await tick();
+
+    expect(isLoadingClip(clipOf(editor, clipId))).toBe(false);
+    expect(errors).toHaveLength(1);
+    expect(events).toEqual(details(errors));
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
+
+  it('a call of the page on the arrangement: it throws, and one daw-error', async () => {
+    const { editor, fake, a } = await setup();
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+
+    expect(() => editor._arrangement.moveClip(a, 0.25)).toThrow('down 1');
+    await tick();
+
+    expect(events).toEqual(details(errors));
+    expect(errors).toHaveLength(1);
+  });
+
+  it('a <daw-clip> the page moves between tracks: the adapter throws on each half, two daw-error', async () => {
+    const { editor, fake } = await setup(
+      '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>' +
+        '<daw-track name="B"><daw-clip src="/b.wav" start="3" duration="1"></daw-clip></daw-track>'
+    );
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+    const [, b] = Array.from(editor.querySelectorAll('daw-track'));
+
+    b.appendChild(editor.querySelector('daw-clip')!);
+    await tick(4);
+
+    expect(editor._arrangement.getTracks().map((t) => t.clips.length)).toEqual([0, 2]);
+    expect(errors).toHaveLength(2);
+    expect(events).toEqual(details(errors));
+  });
+
+  it('a change made from inside a listener (#1255): each failure is reported once', async () => {
+    const { editor, fake, trackId, a } = await setup();
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+    let nested = false;
+    editor._arrangement.subscribe(() => {
+      if (nested) return;
+      nested = true;
+      editor.updateTrack(trackId, { volume: 0.5 });
+    });
+
+    editor.updateClip(a, { gain: 0.5 });
+    await tick();
+
+    expect(errors).toHaveLength(2);
+    expect(events).toEqual(details(errors));
   });
 });

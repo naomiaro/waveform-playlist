@@ -49,7 +49,8 @@ export function trackHoldingClip(
  * refused it (a clip of the other kind, or one that would overlap a clip of
  * the track it moves to: #859) and changes nothing then. A playout adapter
  * that throws after the move was made does not stop it: its first error goes
- * to `onAdapterError` once the move is done.
+ * to `onAdapterError` once the move is done (the editor reports any other from
+ * the engine's `adaptererror`).
  */
 export function moveClipToTrack(
   arrangement: Arrangement,
