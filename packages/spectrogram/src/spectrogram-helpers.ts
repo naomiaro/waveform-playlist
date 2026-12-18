@@ -158,6 +158,10 @@ export interface ChunkSampleRangeParams {
   offsetSamples: number;
   durationSamples: number;
   samplesPerPixel: number;
+  /** Rate of the clip's audio buffer, when it differs from the context rate. */
+  bufferSampleRate?: number;
+  /** Rate samplesPerPixel is expressed in (the provider's rate). */
+  contextSampleRate?: number;
 }
 
 /**
@@ -172,6 +176,8 @@ export function computeChunkSampleRange({
   offsetSamples,
   durationSamples,
   samplesPerPixel,
+  bufferSampleRate,
+  contextSampleRate,
 }: ChunkSampleRangeParams): { paddedStart: number; paddedEnd: number } {
   return computePaddedFftRange({
     chunks: indices.map((i) => ({
@@ -182,6 +188,8 @@ export function computeChunkSampleRange({
     offsetSamples,
     durationSamples,
     samplesPerPixel,
+    bufferSampleRate,
+    contextSampleRate,
   });
 }
 

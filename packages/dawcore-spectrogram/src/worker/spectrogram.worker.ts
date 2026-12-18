@@ -176,6 +176,7 @@ interface RenderChunksRequest {
   canvasHeight: number;
   devicePixelRatio: number;
   samplesPerPixel: number;
+  contextSampleRate?: number; // rate samplesPerPixel is expressed in (AudioContext rate)
   colorLUT: Uint8Array;
   frequencyScale: string;
   minFrequency: number;
@@ -363,6 +364,8 @@ interface RenderJob {
   canvasHeight: number;
   devicePixelRatio: number;
   samplesPerPixel: number;
+  /** Rate samplesPerPixel is expressed in (the AudioContext rate); scaled into the FFT data's rate when set. */
+  contextSampleRate?: number;
   colorLUT: Uint8Array;
   scaleFn: (f: number, minF: number, maxF: number) => number;
   minFrequency: number;
@@ -391,8 +394,14 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     globalPixelOffsets,
     fftStartSample,
     clipOffsetSamples,
+    contextSampleRate,
   } = job;
   const { frequencyBinCount, frameCount, hopSize, sampleRate } = specData;
+  // samplesPerPixel is in context-rate samples; pixel columns map to file
+  // samples at the FFT data's rate, so scale when the two rates differ.
+  const effectiveSamplesPerPixel = contextSampleRate
+    ? samplesPerPixel * (sampleRate / contextSampleRate)
+    : samplesPerPixel;
   const gainDb = job.gainDb ?? specData.gainDb;
   const rawRangeDb = job.rangeDb ?? specData.rangeDb;
   const rangeDb = rawRangeDb === 0 ? 1 : rawRangeDb;
@@ -471,7 +480,7 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
       const globalX = globalPixelOffset + x;
       const frame = pixelColumnToFrame({
         pixelX: globalX,
-        samplesPerPixel,
+        samplesPerPixel: effectiveSamplesPerPixel,
         clipOffsetSamples,
         fftStartSample,
         hopSize,
@@ -779,6 +788,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
         canvasHeight,
         devicePixelRatio,
         samplesPerPixel,
+        contextSampleRate,
         colorLUT,
         frequencyScale,
         minFrequency,
@@ -817,6 +827,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
         canvasHeight,
         devicePixelRatio,
         samplesPerPixel,
+        contextSampleRate,
         colorLUT,
         scaleFn,
         minFrequency,

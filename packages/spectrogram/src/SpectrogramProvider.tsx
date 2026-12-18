@@ -106,6 +106,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const spectrogramGenerationRef = useRef(0);
   const prevCanvasVersionRef = useRef(0);
   const prevDevicePixelRatioRef = useRef(devicePixelRatio);
+  const prevViewSampleRateRef = useRef(viewSampleRate);
   // The audio key of each clip at the last run: a clip whose buffer is
   // replaced under the same id is drawn again.
   const prevClipAudioRef = useRef<ReadonlyMap<string, string | null>>(new Map());
@@ -194,6 +195,11 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     // transferred bitmaps from the ratio it is sent, so every one is drawn again.
     const ratioChanged = devicePixelRatio !== prevDevicePixelRatioRef.current;
     prevDevicePixelRatioRef.current = devicePixelRatio;
+    // A late-arriving real AudioContext rate (useEngineLifetime supplies it
+    // after first render) rescales every pixel-derived position, so registered
+    // canvases are drawn again.
+    const sampleRateChanged = viewSampleRate !== prevViewSampleRateRef.current;
+    prevViewSampleRateRef.current = viewSampleRate;
     // Clips with canvases whose audio is new (a buffer replaced under the same
     // clip id, or audio that arrived after the canvases): drawn again, as the
     // orchestrator's registerClip does (#1003). A clip not seen before is
@@ -208,7 +214,13 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
     // Nothing new to draw: the pass in flight, if any, goes on. A render that
     // changes nothing here (a mixer move gives new tracks) must not restart it.
-    if (!configChanged && !canvasVersionChanged && !ratioChanged && audioChanged.size === 0) {
+    if (
+      !configChanged &&
+      !canvasVersionChanged &&
+      !ratioChanged &&
+      !sampleRateChanged &&
+      audioChanged.size === 0
+    ) {
       return;
     }
     const unfinished = unfinishedRef.current;
@@ -251,7 +263,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       const trackConfigChanged =
         configChanged && currentKeys.get(track.id) !== prevKeys.get(track.id);
       const hasRegisteredCanvases =
-        (canvasVersionChanged || ratioChanged) &&
+        (canvasVersionChanged || ratioChanged || sampleRateChanged) &&
         track.clips.some((clip) => spectrogramCanvasRegistryRef.current.hasClip(clip.id));
       const leftUnfinished = track.clips.some((clip) => unfinished.has(clip.id));
       const newAudio = track.clips.some((clip) => audioChanged.has(clip.id));
@@ -366,6 +378,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           canvasHeight,
           devicePixelRatio,
           samplesPerPixel,
+          contextSampleRate: viewSampleRate,
           colorLUT,
           frequencyScale: item.config.frequencyScale ?? 'mel',
           minFrequency: item.config.minFrequency ?? 0,
@@ -405,6 +418,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         offsetSamples: item.offsetSamples,
         durationSamples: item.durationSamples,
         samplesPerPixel,
+        bufferSampleRate: item.sampleRate,
+        contextSampleRate: viewSampleRate,
       });
 
       const { cacheKey } = await api.computeFFT(

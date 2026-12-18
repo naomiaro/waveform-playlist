@@ -3073,6 +3073,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     vs: number;
     ve: number;
     spp: number;
+    sr: number;
   } | null = null;
 
   protected updated(_changed: Map<string, unknown>): void {
@@ -3098,10 +3099,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const vs = this._viewport.visibleStart;
       const ve = this._viewport.visibleEnd;
       const spp = this._renderSpp;
+      const sr = this.sampleRate;
       if (this._viewport.attached) {
         const prev = this._lastSpectrogramViewport;
-        if (prev && prev.vs === vs && prev.ve === ve && prev.spp === spp) return;
-        this._lastSpectrogramViewport = { vs, ve, spp };
+        if (prev && prev.vs === vs && prev.ve === ve && prev.spp === spp && prev.sr === sr) return;
+        this._lastSpectrogramViewport = { vs, ve, spp, sr };
         const span = ve - vs;
         const bufferPad = span * 0.25;
         this._spectrogramController.setViewport({
@@ -3110,6 +3112,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           bufferStartPx: Math.max(0, vs - bufferPad),
           bufferEndPx: ve + bufferPad,
           samplesPerPixel: spp,
+          sampleRate: sr,
         });
       }
     }

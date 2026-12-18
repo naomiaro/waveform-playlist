@@ -86,4 +86,78 @@ describe('computePaddedFftRange', () => {
       })
     ).toEqual({ paddedStart: 500, paddedEnd: 1000 });
   });
+
+  it('scales pixel-derived samples when the buffer rate differs from the context rate', () => {
+    // effective samplesPerPixel in buffer space = 480 * 44100/48000 = 441
+    // startPx = 1000, endPx = 2000
+    // startSample = floor(1000 * 441) = 441000; endSample = ceil(2000 * 441) = 882000
+    // paddedStart = max(0, 441000 - 1024) = 439976; paddedEnd = min(10000000, 882000 + 1024) = 883024
+    // and note: today's unconverted math returns { paddedStart: 478976, paddedEnd: 961024 } instead
+    expect(
+      computePaddedFftRange({
+        chunks: [{ chunkIndex: 1, widthPx: 1000 }],
+        fftSize: 1024,
+        offsetSamples: 0,
+        durationSamples: 10_000_000,
+        samplesPerPixel: 480,
+        bufferSampleRate: 44100,
+        contextSampleRate: 48000,
+      })
+    ).toEqual({ paddedStart: 439976, paddedEnd: 883024 });
+  });
+
+  it('does not scale when the buffer and context rates are equal', () => {
+    // effective samplesPerPixel = 480 * 48000/48000 = 480, so the range is the
+    // unconverted one:
+    // startPx = 1000, endPx = 2000
+    // startSample = floor(1000 * 480) = 480000; endSample = ceil(2000 * 480) = 960000
+    // paddedStart = max(0, 480000 - 1024) = 478976; paddedEnd = min(10000000, 960000 + 1024) = 961024
+    expect(
+      computePaddedFftRange({
+        chunks: [{ chunkIndex: 1, widthPx: 1000 }],
+        fftSize: 1024,
+        offsetSamples: 0,
+        durationSamples: 10_000_000,
+        samplesPerPixel: 480,
+        bufferSampleRate: 48000,
+        contextSampleRate: 48000,
+      })
+    ).toEqual({ paddedStart: 478976, paddedEnd: 961024 });
+  });
+
+  it('does not scale when only the buffer rate is given', () => {
+    // contextSampleRate missing → effective samplesPerPixel = 480, the
+    // unconverted range:
+    // startPx = 1000, endPx = 2000
+    // startSample = floor(1000 * 480) = 480000; endSample = ceil(2000 * 480) = 960000
+    // paddedStart = max(0, 480000 - 1024) = 478976; paddedEnd = min(10000000, 960000 + 1024) = 961024
+    expect(
+      computePaddedFftRange({
+        chunks: [{ chunkIndex: 1, widthPx: 1000 }],
+        fftSize: 1024,
+        offsetSamples: 0,
+        durationSamples: 10_000_000,
+        samplesPerPixel: 480,
+        bufferSampleRate: 44100,
+      })
+    ).toEqual({ paddedStart: 478976, paddedEnd: 961024 });
+  });
+
+  it('does not scale when only the context rate is given', () => {
+    // bufferSampleRate missing → effective samplesPerPixel = 480, the
+    // unconverted range:
+    // startPx = 1000, endPx = 2000
+    // startSample = floor(1000 * 480) = 480000; endSample = ceil(2000 * 480) = 960000
+    // paddedStart = max(0, 480000 - 1024) = 478976; paddedEnd = min(10000000, 960000 + 1024) = 961024
+    expect(
+      computePaddedFftRange({
+        chunks: [{ chunkIndex: 1, widthPx: 1000 }],
+        fftSize: 1024,
+        offsetSamples: 0,
+        durationSamples: 10_000_000,
+        samplesPerPixel: 480,
+        contextSampleRate: 48000,
+      })
+    ).toEqual({ paddedStart: 478976, paddedEnd: 961024 });
+  });
 });
