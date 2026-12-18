@@ -21,7 +21,7 @@ import { TrackControlElement } from './track-control-element';
 import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
 import { themeVar } from '../styles/theme';
-import { UNAVAILABLE_OPACITY } from '../styles/track-button-look';
+import { INSET_RING_OFFSET, TARGET_SIZE, UNAVAILABLE_OPACITY } from '../styles/track-button-look';
 
 type Formatter = (value: number) => string;
 
@@ -56,7 +56,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
       display: flex;
       align-items: center;
       gap: 4px;
-      min-height: 16px;
+      min-height: ${TARGET_SIZE};
       font-size: 9px;
       letter-spacing: 0.5px;
     }
@@ -86,12 +86,16 @@ export abstract class TrackSliderElement extends TrackControlElement {
     input[type='range'] {
       flex: 1;
       min-width: 0;
-      height: 20px;
+      height: ${TARGET_SIZE};
       margin: 0;
       -webkit-appearance: none;
       appearance: none;
       background: transparent;
       cursor: pointer;
+    }
+    /* Inside: two sliders touch, and the strip clips at its edge. */
+    input[type='range']:focus-visible {
+      outline-offset: ${INSET_RING_OFFSET};
     }
     /* The track and the thumb are dimmed, not the input: an opacity on it
        would fade the focus ring of an unavailable slider (it keeps focus). */

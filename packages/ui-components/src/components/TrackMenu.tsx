@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
+import { MIN_TARGET_SIZE } from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
 import { DotsIcon } from './TrackControls/DotsIcon';
 
@@ -22,6 +23,9 @@ const MenuButton = styled.button`
   background: none;
   border: none;
   cursor: pointer;
+  box-sizing: border-box;
+  min-width: ${MIN_TARGET_SIZE}px;
+  min-height: ${MIN_TARGET_SIZE}px;
   padding: 2px 4px;
   display: flex;
   align-items: center;

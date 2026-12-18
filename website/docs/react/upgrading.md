@@ -234,6 +234,30 @@ const theme = {
 };
 ```
 
+## The track controls are 24 px targets, and their rows have no margin
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`.
+
+Each control of a track is a pointer target of at least 24 × 24 CSS px (WCAG 2.5.8; core's `MIN_TARGET_SIZE`):
+
+| Control                                                  | Before                    | Now                 |
+| -------------------------------------------------------- | ------------------------- | ------------------- |
+| `Button` (`<TrackMuteButton />`, `<TrackSoloButton />`)  | 22 px high                | 24 px high or more  |
+| `CloseButton` (`<TrackRemoveButton>`)                    | 20 × 16 px                | 24 × 24 px          |
+| `TrackMenu`'s button (`<TrackMenuButton />`)             | 24 × 20 px                | 24 × 24 px          |
+| `ReorderRail` (`<TrackReorderGrip />`)                   | 16 × 52 px, three buttons | 24 × 72 px, 24 each |
+| `Slider` (`<TrackVolumeSlider />`, `<TrackPanSlider />`) | an input 5 px high        | an input 24 px high |
+
+The slider draws the same 5 px line and 14 px thumb; the line is the input's track pseudo-element, and the input itself is transparent. `ButtonGroup` and `SliderWrapper` have no bottom margin (they had 0.3rem and 0.2rem) and take no height from the page's `line-height`. The default panel fits a 100 px track as before, with its two sliders 24 px apart. Beside a `<TrackReorderGrip />` it keeps 24 px free on both sides (it was 18), so its sliders are 9 px shorter in a 200 px column. The browser's focus ring of the sliders, the remove button and the reorder buttons is drawn inside the control.
+
+**Find:** a panel of your own built from these parts, CSS for them, and screenshots or tests that read their sizes:
+
+```bash
+grep -rnwE "ButtonGroup|SliderWrapper|Slider|ReorderRail|CloseButton|TrackReorderGrip|TrackRemoveButton" src
+```
+
+**Replace with:** nothing for the built-in panel. In a panel of your own, add the space you want between the rows (`<ButtonGroup style={{ marginBottom: '0.3rem' }}>`), check that the rows fit the track's height, and give `ReorderRail` 24 × 72 px. A `background` you set on the slider's input colours its whole 24 px box: theme the line with `sliderTrackColor`.
+
 ## From v17 to v18
 
 The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.

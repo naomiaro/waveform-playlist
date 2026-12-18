@@ -392,8 +392,8 @@ describe('DawTrackControlsElement', () => {
         ? ctor.styles.map((s: Any) => s.cssText ?? String(s)).join('\n')
         : (ctor.styles.cssText ?? String(ctor.styles));
       expect(cssText).toMatch(/:host\s*\{[^}]*container-type:\s*size/);
-      expect(cssText).toContain('@container (max-height: 76px)');
-      expect(cssText).toContain('@container (max-height: 60px)');
+      expect(cssText).toContain('@container (height < 96px)');
+      expect(cssText).toContain('@container (height < 72px)');
     });
 
     it('lays the two sliders out on one subgrid and drops the capitals', () => {

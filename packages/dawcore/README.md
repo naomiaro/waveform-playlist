@@ -839,7 +839,7 @@ editor.arrangement.updateTrack(trackId, (t) => ({
 
 ### Install `@waveform-playlist/core` 15
 
-`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.9 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`.
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.10 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and the track controls take their sizes from `MIN_TARGET_SIZE` and the place of their focus rings from `INSET_FOCUS_RING_OFFSET`, which core has from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 the track controls cannot import `MIN_TARGET_SIZE`.
 
 **Find:**
 
@@ -912,6 +912,28 @@ grep -rnE "daw-(track|clip|recording)-error|daw-error|load(Files|Midi)\s*\(|\.(a
 ```
 
 **Replace with:** listen for `daw-error` with `operation: 'adapter'`; an editor method or a property set no longer throws the adapter's error. `daw-track-error` and `daw-clip-error` are sent for audio that failed or a change that was refused, as before.
+
+### The track controls are 24 px targets, and a row under 97 px hides the pan slider
+
+Each control of a track is now a pointer target of at least 24 × 24 CSS px (WCAG 2.5.8; core's `MIN_TARGET_SIZE`), in the strip and wherever a page puts the element:
+
+| Element                                   | Before           | Now                          |
+| ----------------------------------------- | ---------------- | ---------------------------- |
+| `<daw-mute-button>`, `<daw-solo-button>`  | 18 px high       | 24 px high                   |
+| `<daw-move-track-button>`                 | 28 × 18 px       | 28 × 24 px                   |
+| `<daw-remove-track-button>`               | 12 × 14 px       | 24 × 24 px                   |
+| `<daw-track-grip>`                        | 12 × 12 px       | 24 × 24 px                   |
+| `<daw-volume-slider>`, `<daw-pan-slider>` | range 20 px high | element and range 24 px high |
+
+The drawn glyphs, the slider's line and its thumb keep their size. `<daw-track-controls>` draws four rows of 24 px (name, buttons, volume, pan) with no padding above or below them, so it hides a slider that does not fit sooner: the pan slider in an editor row under 97 px (it was 89 px or less), the volume slider in one under 73 px (it was 73 px or less). A row is `wave-height` times the track's channels, plus `clip-header-height` with `clip-headers`. The keyboard focus ring of the sliders, the grip and the remove button is drawn inside the control, where the edge of the row does not cut it.
+
+**Find:** an editor whose rows are 73 px or 90 to 96 px high, a custom controls row with a fixed height, and CSS that sizes the controls:
+
+```bash
+grep -rnE "wave-height|waveHeight|part\((track-controls-)?[a-z-]*control\)|slot=\"controls\"" --include='*.html' --include='*.css' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+```
+
+**Replace with:** `wave-height="97"` or more (one channel, no clip headers) to keep the pan slider; a custom row needs 24 px for each line of controls.
 
 ### An unavailable control is dimmed through its colours, and the annotation boxes show the browser's focus ring
 

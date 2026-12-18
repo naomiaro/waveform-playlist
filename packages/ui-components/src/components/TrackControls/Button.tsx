@@ -2,6 +2,7 @@ import styled from 'styled-components';
 import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  MIN_TARGET_SIZE,
   TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
 } from '@waveform-playlist/core';
@@ -47,6 +48,9 @@ export const Button = styled.button.attrs({
   text-align: center;
   vertical-align: middle;
   user-select: none;
+  box-sizing: border-box;
+  min-width: ${MIN_TARGET_SIZE}px;
+  min-height: ${MIN_TARGET_SIZE}px;
   padding: 0.25rem 0.4rem;
   font-size: ${(props) => props.theme.fontSizeSmall};
   line-height: 1;

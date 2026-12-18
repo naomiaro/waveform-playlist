@@ -54,67 +54,6 @@ export interface KnownViolation {
 }
 
 export const KNOWN: readonly KnownViolation[] = [
-  // React: target sizes (#1111)
-  {
-    rule: 'target-size',
-    issue: 1111,
-    what: 'track Volume slider, 5 px high (39.6 to 124.5 px wide by page)',
-    selectors: ['input[type="range"][aria-label^="Volume, "]'],
-    pages: [
-      '/examples/annotations',
-      '/examples/beats-and-bars',
-      '/examples/custom-drag-setup',
-      '/examples/effects',
-      '/examples/midi',
-      '/examples/midi-split',
-      '/examples/mir-spectrogram',
-      '/examples/mobile-multi-clip',
-      '/examples/multi-clip',
-      '/examples/stem-tracks',
-      '/examples/stereo',
-      '/examples/wam-effects',
-      '/examples/waveform-data',
-    ],
-  },
-  {
-    rule: 'target-size',
-    issue: 1111,
-    what: 'track Pan slider, 5 px high (45.5 to 124.5 px wide by page)',
-    selectors: ['input[type="range"][aria-label^="Pan, "]'],
-    pages: [
-      '/examples/annotations',
-      '/examples/beats-and-bars',
-      '/examples/custom-drag-setup',
-      '/examples/midi',
-      '/examples/midi-split',
-      '/examples/mir-spectrogram',
-      '/examples/mobile-multi-clip',
-      '/examples/multi-clip',
-      '/examples/stem-tracks',
-      '/examples/stereo',
-      '/examples/wam-effects',
-      '/examples/waveform-data',
-    ],
-  },
-  {
-    rule: 'target-size',
-    issue: 1111,
-    what: 'Remove track button, 20×16 px',
-    selectors: ['button[title^="Remove track "]'],
-    pages: ['/examples/effects'],
-  },
-  {
-    rule: 'target-size',
-    issue: 1111,
-    what: 'track reorder rail: grip 16×20 px, Move track up/down 16×14 px',
-    selectors: [
-      'button[aria-label^="Drag to reorder track "]',
-      'button[aria-label^="Move track up "]',
-      'button[aria-label^="Move track down "]',
-    ],
-    pages: ['/examples/stem-tracks'],
-  },
-
   // React example pages and the docs site (#1121)
   {
     rule: 'color-contrast',
@@ -283,35 +222,6 @@ export const KNOWN: readonly KnownViolation[] = [
       '/examples/wam-effects',
       '/examples/wc-player',
     ],
-  },
-
-  // dawcore: track controls (#1111)
-  {
-    rule: 'target-size',
-    issue: 1111,
-    what: 'Volume and Pan inputs, 96.9×20 px (80.9×20 in the custom row of controls-slot.html)',
-    selectors: ['input[type="range"][part="control"]'],
-    pages: [
-      '/examples/wc-basic',
-      '/examples/wc-multiclip',
-      'analyser.html',
-      'annotations.html',
-      'basic.html',
-      'beats-grid.html',
-      'controls-slot.html',
-      'effects.html',
-      'mixer.html',
-      'multiclip.html',
-      'sonnet.html',
-      'spectrogram.html',
-    ],
-  },
-  {
-    rule: 'target-size',
-    issue: 1111,
-    what: 'Mute and Move track buttons, 18 px high',
-    selectors: ['button[part="control"]'],
-    pages: ['controls-slot.html', 'multiclip.html'],
   },
 
   // dawcore example pages (#1121)

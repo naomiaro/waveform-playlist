@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, unsafeCSS } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { trackControlHostOf } from '../interactions/track-control-host';
 import './daw-track-name';
@@ -9,7 +9,12 @@ import './daw-mute-button';
 import './daw-solo-button';
 import './daw-volume-slider';
 import './daw-pan-slider';
+import { MIN_TARGET_SIZE } from '@waveform-playlist/core';
 import { themeVar } from '../styles/theme';
+import { TARGET_SIZE } from '../styles/track-button-look';
+
+/** The strip's content height at which `rows` rows of targets fit. */
+const rowsFit = (rows: number) => unsafeCSS(`${rows * MIN_TARGET_SIZE}px`);
 
 /** Each element's parts, forwarded with the control's name before them (`name` as it is). */
 const MUTE_PARTS = 'control: mute-control';
@@ -77,7 +82,9 @@ export class DawTrackControlsElement extends LitElement {
       align-content: start;
       column-gap: 4px;
       box-sizing: border-box;
-      padding: 6px 8px;
+      /* No block padding: each row below is one pointer target high, and four
+         of them need 96px. */
+      padding: 0 8px;
       background: ${themeVar('--daw-controls-background')};
       color: ${themeVar('--daw-controls-text')};
       border-bottom: 1px solid ${themeVar('--daw-track-border')};
@@ -95,7 +102,7 @@ export class DawTrackControlsElement extends LitElement {
       align-items: center;
       justify-content: space-between;
       gap: 4px;
-      margin-bottom: 3px;
+      height: ${TARGET_SIZE};
       min-width: 0;
     }
     /* The name takes the header's free width; its element clips it with an
@@ -108,7 +115,14 @@ export class DawTrackControlsElement extends LitElement {
     .buttons {
       display: flex;
       gap: 3px;
-      margin-bottom: 3px;
+    }
+    /* The glyphs line up with the rows below; their targets reach into the
+       strip's inline padding. */
+    daw-track-grip {
+      margin-inline-start: -6px;
+    }
+    daw-remove-track-button {
+      margin-inline-end: -6px;
     }
     /* Both slider rows share the strip's label column. */
     daw-volume-slider,
@@ -117,22 +131,22 @@ export class DawTrackControlsElement extends LitElement {
       grid-template-columns: subgrid;
       grid-column: 1 / -1;
       align-items: center;
-      height: 16px;
+      height: ${TARGET_SIZE};
     }
     /* Compact modes: drop sliders when the row is too short for the full
-       stack. Thresholds are CONTENT-BOX heights — the host is border-box
-       with 12px vertical padding; in the editor it fills its row's content
+       stack of four (96px), each one pointer target high. Thresholds are
+       CONTENT-BOX heights; in the editor the strip fills its row's content
        box (the row has the 1px border, the strip none), so a row of height H
-       enters compact mode at H <= 89px (Pan hidden) and H <= 73px (Volume also
+       enters compact mode at H < 97px (Pan hidden) and H < 73px (Volume also
        hidden). NOTE: container-type: size requires an explicit height on
        the host — the editor always provides one; standalone consumers must
        too (see the firstUpdated guard). */
-    @container (max-height: 76px) {
+    @container (height < ${rowsFit(4)}) {
       .pan-row {
         display: none;
       }
     }
-    @container (max-height: 60px) {
+    @container (height < ${rowsFit(3)}) {
       .vol-row {
         display: none;
       }

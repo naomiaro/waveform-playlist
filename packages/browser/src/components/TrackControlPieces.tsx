@@ -376,7 +376,7 @@ export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, 
 
 const GRIP_ANCHOR_STYLE = {
   position: 'absolute',
-  right: 3,
+  right: 0,
   top: '50%',
   transform: 'translateY(-50%)',
 } as const;

@@ -35,3 +35,20 @@ export const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40;
  * does not reach 3:1 against; outside, it borders the strip.
  */
 export const TOGGLE_FOCUS_RING_OFFSET = 2;
+
+/**
+ * The smallest side, in CSS pixels, of a track control's pointer target in
+ * both editors (WCAG 2.5.8, Target Size (Minimum)): Mute, Solo, remove, the
+ * track menu, the grip and the move buttons are at least this wide and high,
+ * and the Volume and Pan sliders this high. Each control's own box has the size, so the targets
+ * of two controls next to each other do not overlap.
+ */
+export const MIN_TARGET_SIZE = 24;
+
+/**
+ * Where, in CSS pixels, the browser's focus ring of a track control with no
+ * fill of its own is drawn (the sliders, remove, the grip, and React's
+ * move buttons): inside the control's box. Those boxes meet the edges of a
+ * track's panel, which clips what is drawn outside it.
+ */
+export const INSET_FOCUS_RING_OFFSET = -2;

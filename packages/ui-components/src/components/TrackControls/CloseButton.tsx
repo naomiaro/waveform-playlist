@@ -1,6 +1,7 @@
 import React from 'react';
 import styled from 'styled-components';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
+import { INSET_FOCUS_RING_OFFSET, MIN_TARGET_SIZE } from '@waveform-playlist/core';
 import { defaultTheme } from '../../wfpl-theme';
 
 /**
@@ -18,11 +19,19 @@ const StyledCloseButton = styled.button`
   color: ${(props) => props.theme.textColorMuted || defaultTheme.textColorMuted};
   cursor: pointer;
   font-size: 16px;
+  box-sizing: border-box;
+  min-width: ${MIN_TARGET_SIZE}px;
+  min-height: ${MIN_TARGET_SIZE}px;
   padding: 2px 4px;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: color 0.15s;
+
+  /* Inside: the button sits in the panel's corner, which clips. */
+  &:focus-visible {
+    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
+  }
 
   &:hover {
     color: ${(props) => props.theme.removeButtonHoverColor || defaultTheme.removeButtonHoverColor};

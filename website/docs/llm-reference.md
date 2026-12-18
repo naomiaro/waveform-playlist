@@ -4152,7 +4152,8 @@ and TrackReorderGrip draw them with the track's name):
          ReorderRail props { onMoveUp, onMoveDown, upDisabled?, downDisabled?, gripRef?,
            onGripClick?, style?, moveUpLabel?, moveDownLabel?, gripLabel? }: the grip (named and
            titled gripLabel, default 'Drag to reorder track') between move-up and move-down
-           buttons ('Move track up', 'Move track down'); a disabled one is aria-disabled
+           buttons ('Move track up', 'Move track down'); a disabled one is aria-disabled;
+           24 px wide and 72 px high (three 24 × 24 px targets)
 ```
 
 ### Custom playhead
@@ -4973,6 +4974,8 @@ const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions pro
 const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button (or a track slider) keeps; content in it takes this / 100 as its opacity
 const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
 const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute or Solo, pressed or not, draws the browser's focus ring this far outside the button
+const MIN_TARGET_SIZE = 24; // px: the smallest side of a track control's pointer target (WCAG 2.5.8)
+const INSET_FOCUS_RING_OFFSET = -2; // px: a track control at the panel's edge (a slider, remove, the grip, React's move buttons) draws the browser's focus ring inside its box
 // Clip trim handles (clipBoundaryLook.ts), the same in both editors: a solid line of the handle
 // colour (React's clipBoundaryColor, dawcore's --daw-clip-boundary-color) on the clip's edge,
 // with nothing beside it:

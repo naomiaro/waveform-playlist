@@ -1,5 +1,6 @@
 import React, { type ReactNode } from 'react';
 import styled from 'styled-components';
+import { MIN_TARGET_SIZE } from '@waveform-playlist/core';
 import { ButtonGroup, Controls, Header } from '@waveform-playlist/ui-components';
 import {
   TrackMenuButton,
@@ -13,12 +14,12 @@ import {
 /**
  * The frame of the default panel. It makes room on both sides when a
  * `<TrackReorderGrip />` is rendered beside it (the grip sits at the right
- * edge of the slot, over the panel).
+ * edge of the slot, over the panel, and is one target wide).
  */
 const Frame = styled(Controls)`
   *:has(> [data-track-reorder-grip]) > & {
-    padding-left: 18px;
-    padding-right: 18px;
+    padding-left: ${MIN_TARGET_SIZE}px;
+    padding-right: ${MIN_TARGET_SIZE}px;
   }
 `;
 

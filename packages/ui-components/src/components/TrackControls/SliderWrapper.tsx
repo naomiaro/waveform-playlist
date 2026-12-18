@@ -6,8 +6,10 @@ export const SliderWrapper = styled.label`
   justify-content: space-between;
   align-items: center;
   padding: 0 1rem;
-  margin-bottom: 0.2rem;
   font-size: 14px;
+  /* The row is as high as its slider, not as the page's line-height. */
+  line-height: 1;
+  flex-shrink: 0;
   /* The speaker icons and the L / R words take the theme's text colour, not
      the page's. */
   color: ${(props) => props.theme.textColor};

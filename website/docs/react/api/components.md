@@ -766,9 +766,13 @@ Each control is named with its track, after the word it shows: `Mute, Vocals`, `
 
 The pieces work while a track's audio is still loading: the values are the arrangement's mix, and a change made then is kept. While a take is recorded onto a track (`useTrack().isRecording`), its mute button is unavailable (`aria-disabled="true"`) and shown pressed: the take plays the track muted, while its own mute is left as it is. Every change the pieces make is an undo step: a click on mute or solo is one, and a drag of `<TrackVolumeSlider />` or `<TrackPanSlider />`, or a held arrow key on it, is one.
 
+The controls are pointer targets of at least 24 × 24 CSS px (WCAG 2.5.8): the buttons of that size or larger, and the sliders 24 px high with a thinner line drawn in them.
+
 ### DefaultTrackControls
 
 The default panel: the name, the track menu, mute, solo, volume and pan. It is what `<WaveformTrackControls />` draws when it has no children. It has no remove button and no reorder grip: render `<TrackRemoveButton>` or `<TrackReorderGrip />` beside it.
+
+It is 100 px high with both sliders: a track that is lower (`waveHeight` times its channels, plus 22 px with clip headers) cuts the panel at its bottom edge.
 
 | Prop       | Type        | Description                                  |
 | ---------- | ----------- | -------------------------------------------- |

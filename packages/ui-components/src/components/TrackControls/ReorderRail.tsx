@@ -1,20 +1,24 @@
 import React from 'react';
 import styled from 'styled-components';
-import { UNAVAILABLE_TRACK_BUTTON_SHARE } from '@waveform-playlist/core';
+import {
+  INSET_FOCUS_RING_OFFSET,
+  MIN_TARGET_SIZE,
+  UNAVAILABLE_TRACK_BUTTON_SHARE,
+} from '@waveform-playlist/core';
 import { MoveUpIcon } from './MoveUpIcon';
 import { GripIcon } from './GripIcon';
 import { MoveDownIcon } from './MoveDownIcon';
 import { stopUnavailableClicks } from '../../utils/stopUnavailableClicks';
 
 /**
- * Vertical flex column. Position-agnostic — the consumer places it via the
+ * Vertical flex column of three touching targets, each 24 × 24 px (core's
+ * `MIN_TARGET_SIZE`). Position-agnostic — the consumer places it via the
  * `style` prop (e.g. absolute positioning within a track control panel).
  */
 const Rail = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
   /* Quieter at rest through a solid colour, not an opacity (which would mix
      with whatever is behind it): textColorMuted, as dawcore's grip. */
   color: ${(props) => props.theme.textColorMuted};
@@ -30,16 +34,23 @@ const RailButton = styled.button.attrs({ type: 'button' })`
   border: none;
   background: transparent;
   color: inherit;
+  box-sizing: border-box;
+  width: ${MIN_TARGET_SIZE}px;
+  height: ${MIN_TARGET_SIZE}px;
   padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: ${(props) => props.theme.borderRadius};
+
+  /* Inside: the rail sits at the panel's edge, which clips, and the three
+     buttons touch. */
+  &:focus-visible {
+    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
+  }
 `;
 
 const ChevronButton = styled(RailButton)`
-  width: 16px;
-  height: 14px;
   cursor: pointer;
 
   &:hover:not(:disabled):not([aria-disabled='true']) {
@@ -60,8 +71,6 @@ const ChevronButton = styled(RailButton)`
 `;
 
 const GripButton = styled(RailButton)`
-  width: 16px;
-  height: 20px;
   cursor: grab;
   touch-action: none;
 

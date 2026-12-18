@@ -2,6 +2,8 @@ import styled from 'styled-components';
 import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  INSET_FOCUS_RING_OFFSET,
+  MIN_TARGET_SIZE,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
 } from '@waveform-playlist/core';
 import { BaseSlider } from '../../styled/index';
@@ -14,11 +16,20 @@ import { BaseSlider } from '../../styled/index';
  * - The thumb (theme's sliderThumbColor) is ringed with inputBackground, so
  *   it stands apart from the track whatever their colours; the track is 3:1
  *   against the controls and the ring (#818)
+ * - The input is 24 px high (core's `MIN_TARGET_SIZE`), the pointer target,
+ *   and transparent: the 5 px line is drawn by the track pseudo-elements
  */
 export const Slider = styled(BaseSlider)`
   width: 75%;
-  height: 5px;
-  background: ${(props) => props.theme.sliderTrackColor};
+  min-width: ${MIN_TARGET_SIZE}px;
+  height: ${MIN_TARGET_SIZE}px;
+  margin: 0 2px;
+  background: transparent;
+
+  /* Inside: two sliders touch, and the panel clips at its edge. */
+  &:focus-visible {
+    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
+  }
 
   &::-webkit-slider-thumb {
     box-sizing: border-box;
@@ -69,6 +80,8 @@ export const Slider = styled(BaseSlider)`
   /* Forced colours (#1149): BaseSlider's opt-out, redone for this slider's
      track and thumb, which would otherwise be the page colour. */
   @media ${FORCED_COLORS_QUERY} {
+    background: transparent;
+
     &::-webkit-slider-runnable-track,
     &:focus::-webkit-slider-runnable-track {
       background: ${FORCED_SYSTEM_COLORS.sliderTrack};
