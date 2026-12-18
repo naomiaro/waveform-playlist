@@ -8,7 +8,12 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
-import { createAnnotationStore, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
+import {
+  createAnnotationStore,
+  matchesKeyBinding,
+  registerShortcutsFirst,
+  takenBeforeAnnotationKeys,
+} from '@waveform-playlist/core';
 import type { AnnotationStore, ClipTrack, KeyboardShortcut } from '@waveform-playlist/core';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { TestProvider, recordingAdapter } from './helpers/arrangementProvider';
@@ -280,6 +285,39 @@ describe("the app's shortcuts of one editor (#1170)", () => {
     expect(takesKeyFirst.a[0]!(f2)).toBe(true);
     expect(takesKeyFirst.b[0]!(f2)).toBe(false);
     expect(new Set(takesKeyFirst.a).size).toBe(1);
+  });
+
+  // The advice of the upgrade guide for one shortcut and several providers.
+  it('a shortcut of A whose key B reserves runs once from a widget of either', async () => {
+    const shortcut = { key: 'ArrowDown', action: vi.fn() };
+    const ReserveShortcut = () => {
+      const { currentTimeRef } = usePlaybackRefs();
+      React.useEffect(
+        () => registerShortcutsFirst(currentTimeRef, (event) => matchesKeyBinding(event, shortcut)),
+        [currentTimeRef]
+      );
+      return null;
+    };
+    await mount(
+      <>
+        <Editor kind="WebAudioProvider" id="a">
+          <KeyboardShortcuts additionalShortcuts={[shortcut]} />
+        </Editor>
+        <Editor kind="MediaElementProvider" id="b">
+          <ReserveShortcut />
+        </Editor>
+      </>,
+      ['a', 'b']
+    );
+    select('a', 'a1');
+    select('b', 'b1');
+    for (const widget of ['list-a', 'hook-a', 'list-b', 'hook-b']) {
+      shortcut.action.mockClear();
+      press(widget, 'ArrowDown');
+      expect(shortcut.action).toHaveBeenCalledTimes(1);
+    }
+    expect(probes.a.selected).toBe('a1');
+    expect(probes.b.selected).toBe('b1');
   });
 
   it("a provider inside another: each one's shortcuts are its own", async () => {

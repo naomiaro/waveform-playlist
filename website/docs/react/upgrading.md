@@ -36,7 +36,28 @@ The app's own shortcuts (`additionalShortcuts`) and Stop while playing go before
 - one editor plays and focus is on a selected annotation of another: Escape deselects the annotation and the first editor goes on playing; the next Escape stops it. In v18 the first Escape stopped the playing editor and the annotation stayed selected;
 - a shortcut of one editor on a key that a focused annotation of another uses (an arrow, Enter) does not run; in v18 it ran in place of the annotation key.
 
-The shortcuts still listen on the whole window for every other key press.
+The shortcuts still listen on the whole window for every other key press. A shortcut that should go before the annotation keys of several providers therefore stays in one `<KeyboardShortcuts>` (under two providers it runs twice), and each other provider reserves its key:
+
+```tsx
+import { useEffect } from 'react';
+import { matchesKeyBinding, registerShortcutsFirst } from '@waveform-playlist/core';
+import { KeyboardShortcuts, usePlaybackRefs } from '@waveform-playlist/browser';
+
+const shortcut = { key: 'ArrowDown', action: nextScene };
+
+// Under the first provider
+<KeyboardShortcuts additionalShortcuts={[shortcut]} />;
+
+// Under each other provider: its annotations leave the key alone
+function ReserveShortcut() {
+  const { currentTimeRef } = usePlaybackRefs();
+  useEffect(
+    () => registerShortcutsFirst(currentTimeRef, (event) => matchesKeyBinding(event, shortcut)),
+    [currentTimeRef]
+  );
+  return null;
+}
+```
 
 Core's two functions take the editor as a new first argument, so a call written for v18 must change. The editor is the provider's `usePlaybackRefs().currentTimeRef`, or a `<daw-editor>` element. With `null` nothing is registered, and nothing goes first. TypeScript reports each old call; in plain JavaScript an old call throws nothing and has no effect: the check is never asked, and `takenBeforeAnnotationKeys(event)` is `false`.
 

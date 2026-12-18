@@ -246,10 +246,12 @@ export interface AnnotationTextProps {
   /** The annotation whose row is the list's Tab stop. Default: the first. */
   tabStopId?: string | null;
   /**
-   * Asked before F2 enters a row: `true` leaves the key to a shortcut of the
-   * page. `<AnnotationList>` gives the check of its own provider (the app's
-   * shortcuts, #1170); a list of your own can give core's
-   * `takenBeforeAnnotationKeys`. Without it F2 always enters the row.
+   * Asked before F2 enters a row: `true` leaves the key to a shortcut that
+   * goes first. `<AnnotationList>` gives the check of its own provider (the
+   * app's shortcuts, #1170); a list of your own can give
+   * `(event) => takenBeforeAnnotationKeys(editor, event)`, with core's function
+   * and the provider's `currentTimeRef` as `editor`. Without it F2 always
+   * enters the row.
    */
   takesKeyFirst?: TakesKeyFirst;
 }

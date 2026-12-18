@@ -1470,7 +1470,7 @@ undo             Boolean   false    Cmd/Ctrl+Z=undo, Cmd/Ctrl+Shift+Z=redo
 **Properties (JS only):**
 
 ```typescript
-shortcuts.customShortcuts: KeyboardShortcut[]          // The page's own shortcuts, matched before the presets and the annotation keys
+shortcuts.customShortcuts: KeyboardShortcut[]          // The page's own shortcuts, matched before the presets and the annotation keys of the editor around the element
 shortcuts.shortcuts: KeyboardShortcut[]                // Read-only. All active shortcuts (custom, then built-in)
 shortcuts.playbackShortcuts: PlaybackShortcutMap | null   // Remap playback keys (null = defaults)
 shortcuts.splittingShortcuts: SplittingShortcutMap | null  // Remap splitting keys (null = defaults)
@@ -1556,7 +1556,7 @@ shortcuts.playbackShortcuts = null;
 - First match wins
 - An action that throws is caught and reported with `daw-error` (`{ operation: 'keyboard-shortcut', key, error }`)
 
-**Priority rule:** `<daw-keyboard-shortcuts>`' custom shortcuts, and its Stop while the editor plays, come before the annotation keys. Otherwise, with focus in an annotation lane or list, a key that is an annotation action there is taken by the widget and does not reach `<daw-keyboard-shortcuts>`; any other key does. So `Escape` in a widget stops a playing editor, then (stopped) clears the selection, then (nothing selected) is Stop's; `Escape` anywhere else is Stop only.
+**Priority rule:** `<daw-keyboard-shortcuts>`' custom shortcuts, and its Stop while the editor plays, come before the annotation keys of the `<daw-editor>` it is in (#1170). Otherwise, with focus in an annotation lane or list, a key that is an annotation action there is taken by the widget and does not reach `<daw-keyboard-shortcuts>`; any other key does. So `Escape` in a widget stops its own editor while that one plays, then (stopped) clears the selection, then (nothing selected) is Stop's; `Escape` anywhere else is Stop only.
 
 ### Annotation Keyboard Controls
 

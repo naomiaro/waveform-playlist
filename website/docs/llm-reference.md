@@ -1583,7 +1583,7 @@ interface AnnotationTextProps {
   };
   /** The annotation whose row is the list's Tab stop. Default: the first. */
   tabStopId?: string | null;
-  /** Asked before F2 enters a row: true leaves the key to a shortcut of the page. */
+  /** Asked before F2 enters a row: true leaves the key to a shortcut that goes first. */
   takesKeyFirst?: TakesKeyFirst;
 }
 // Removed (#867): onAnnotationUpdate. The id field refuses an empty id and an id another
