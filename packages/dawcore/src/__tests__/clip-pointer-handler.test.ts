@@ -1293,7 +1293,12 @@ describe('the fade drawings during a trim preview', () => {
       fadeOut: { duration: 0.5 },
     };
     engine.getState.mockReturnValue({ tracks: [{ id: 'track-1', clips: [clip] }] });
-    engine.getClipBounds.mockReturnValue({ offset: 0, duration: 3, start: 0, sourceDuration: 4 });
+    vi.mocked(engine.getClipBounds).mockReturnValue({
+      offset: 0,
+      duration: 3,
+      start: 0,
+      sourceDuration: 4,
+    });
     const shadow = document.createElement('div').attachShadow({ mode: 'open' });
     const host = createMockHost(engine, {
       shadowRoot: shadow,
