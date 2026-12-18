@@ -376,6 +376,66 @@ describe('DawPlayerElement — playback wiring', () => {
     }
   );
 
+  it.each([
+    ['playing', false],
+    ['paused', true],
+  ])(
+    'a removed src, then a move while %s: the player keeps its audio and plays it, as <audio> does (#1124)',
+    async (_label, pause) => {
+      const el = makePlayer();
+      el.setAttribute('src', 'episode.mp3'); // an attribute, for removeAttribute to remove
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      if (pause) {
+        el.pause();
+        audio.dispatchEvent(new Event('pause'));
+      }
+      el.removeAttribute('src');
+      await el.updateComplete;
+      const seen: string[] = [];
+      for (const name of ['daw-stop', 'daw-error'])
+        el.addEventListener(name, () => seen.push(name));
+      document.body.appendChild(el); // a reparent: disconnect and connect
+      await el.updateComplete;
+      expect(seen).toEqual(['daw-stop']);
+      const moved = el.audioElement as unknown as MockAudio | null;
+      expect(moved?.src).toBe('episode.mp3');
+      el.play();
+      moved!.dispatchEvent(new Event('play'));
+      expect(el.isPlaying).toBe(true);
+      expect(moved!.paused).toBe(false);
+    }
+  );
+
+  it('a removed src, then out of the page and back later: the audio is loaded again (#1124)', async () => {
+    const el = makePlayer();
+    el.setAttribute('src', 'episode.mp3'); // an attribute, for removeAttribute to remove
+    await el.updateComplete;
+    el.removeAttribute('src');
+    await el.updateComplete;
+    el.remove();
+    await new Promise((r) => setTimeout(r, 0));
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect((el.audioElement as unknown as MockAudio | null)?.src).toBe('episode.mp3');
+  });
+
+  it('an emptied src, then a move: it stays empty, with no daw-error (#1124)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = loaded();
+    await el.updateComplete;
+    el.src = '';
+    await el.updateComplete;
+    const errors = vi.fn();
+    el.addEventListener('daw-error', errors);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(el.audioElement).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it('an empty src in the same task as a move of a playing player: daw-stop from the move, no daw-error (#1124)', async () => {
     const el = loaded();
     await el.updateComplete;

@@ -135,6 +135,10 @@ export class DawPlayerElement extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     let rebuilt = false;
+    // What the new engine loads: the src, or after a removed src attribute
+    // the audio the old engine had, as an `<audio>` keeps its source across
+    // a move (#1124). An emptied src ('') stays empty.
+    const reload = this.src ?? this._loadedSrc;
     if (this._engineDisposed) {
       // A removed player must not keep audio alive, so disconnect disposes
       // the engine — but reparenting (appendChild of a connected element)
@@ -163,12 +167,14 @@ export class DawPlayerElement extends LitElement {
     // Peaks that had not arrived when it was disconnected (the fetch was
     // aborted, #848): fetch them again.
     if (rebuilt && this.peaksSrc && !this._peaksSettled) void this._loadPeaks();
-    if (rebuilt && this.src) {
+    if (rebuilt) {
+      // _loadSource's guards decide: no src ever, or an emptied one, loads
+      // nothing (the fresh engine holds no audio to empty).
       // The fresh engine is at 0, and _loadSource puts the playhead there.
       // NOTE: _loadSource re-arms daw-ready, so consumers see a second
       // daw-ready after a reparent (it IS a new load cycle; position/metadata
       // reset).
-      this._loadSource();
+      this._loadSource(reload);
     }
   }
 
@@ -289,18 +295,19 @@ export class DawPlayerElement extends LitElement {
     return Math.max(1, Math.ceil((d * this._sampleRate) / width));
   }
 
-  private _loadSource(): void {
+  /** Hands `source` (the src by default) to the engine, unless a guard says there is nothing to do. */
+  private _loadSource(source: string | null | undefined = this.src): void {
     // Out of the page the engine is disposed: the reconnect builds a new
     // one and loads the src it has then.
     if (this._engineDisposed) return;
     // A removed src attribute (null; `src = null` or `undefined` from script
     // looks the same) changes nothing, as on `<audio>`: the audio plays on
     // until a new src is set (maintainer, #1124).
-    if (this.src == null) return;
+    if (source == null) return;
     // An empty src with no audio loaded in this engine (none yet, one that
     // is empty already, or a fresh engine after a reconnect) has nothing to
     // end or to empty.
-    if (this.src === '' && !this._loadedSrc) return;
+    if (source === '' && !this._loadedSrc) return;
     // An emptied src (`src = ''`, #1124) goes to the engine like any other:
     // it ends the play, and the audio element fails to load it
     // (MEDIA_ERR_SRC_NOT_SUPPORTED), reported as any failed src (`daw-error`).
@@ -316,8 +323,8 @@ export class DawPlayerElement extends LitElement {
     // ended the play) send nothing.
     const wasActive = this._playedSinceStop;
     this._playedSinceStop = false;
-    const track = this._engine.setSource({ source: this.src });
-    this._loadedSrc = this.src;
+    const track = this._engine.setSource({ source });
+    this._loadedSrc = source;
     this._trackId = track.id;
     // The new track was built at the engine's rate; its element may have
     // refused it (#1185): read the rate that plays.

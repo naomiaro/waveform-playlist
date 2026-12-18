@@ -107,7 +107,7 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
     ).toBe(false);
   });
 
-  test('removing the src attribute while playing changes nothing, as on <audio> (#1124)', async ({
+  test('removing the src attribute while playing changes nothing, as on <audio>, also after a move (#1124)', async ({
     page,
   }) => {
     await playScrubber(page);
@@ -128,6 +128,18 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
       )
     ).toBe(true);
     expect(await seenEvents(page)).toEqual([]);
+
+    // A move after it keeps the audio, as an <audio> keeps its source: the
+    // move stops the play, the audio is loaded again (daw-ready, as after
+    // any move), and Play plays it.
+    await page.evaluate(() => {
+      const player = document.getElementById('player-scrubber') as PlayerProbe;
+      player.parentNode!.insertBefore(player, player.nextSibling);
+    });
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-stop', 'daw-ready']);
+    await page.locator('#play-scrubber').click();
+    await expect.poll(position).toBeGreaterThan(0.2);
+    expect(await seenEvents(page)).toEqual(['daw-stop', 'daw-ready', 'daw-play']);
   });
 
   test('stop() while playing sends daw-stop and no daw-pause (#1124)', async ({ page }) => {
