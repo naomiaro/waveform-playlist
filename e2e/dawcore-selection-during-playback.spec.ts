@@ -160,8 +160,19 @@ test.describe(
       await text.click();
 
       await expect(text).toBeFocused();
-      await expect(page.locator('daw-annotation-list .annotation-row.active')).toHaveCount(0);
-      expect((await editorState(page)).isPlaying).toBe(false);
+      // Read from the track: a row's class follows at a later render.
+      const active = await page.evaluate(
+        () =>
+          (
+            document.querySelector('daw-annotation-track') as HTMLElement & {
+              activeAnnotationId: string | null;
+            }
+          ).activeAnnotationId
+      );
+      expect(active).toBeNull();
+      const { isPlaying, currentTime } = await editorState(page);
+      expect(isPlaying).toBe(false);
+      expect(currentTime).toBe(0);
     });
   }
 );
