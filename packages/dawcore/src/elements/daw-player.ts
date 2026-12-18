@@ -103,6 +103,8 @@ export class DawPlayerElement extends LitElement {
    * re-render) must rebuild the engine + track or the player is dead. */
   private _engineDisposed = false;
   private _trackId: string | null = null;
+  /** The source handed to the engine last failed to load (`error`); a new source clears it, a move keeps it. */
+  private _sourceFailed = false;
   /** The src the current engine was handed last; null before any (and for a fresh engine). */
   private _loadedSrc: string | null = null;
   private _anim = new AnimationController(this);
@@ -138,7 +140,9 @@ export class DawPlayerElement extends LitElement {
     // What the new engine loads: the src, or after a removed src attribute
     // the audio the old engine had, as an `<audio>` keeps its source across
     // a move (#1124). An emptied src ('') stays empty.
-    const reload = this.src ?? this._loadedSrc;
+    // A source that failed to load is not loaded again, as an `<audio>`
+    // sends no new load or error after a move (maintainer, #1124).
+    const reload = this._sourceFailed ? null : (this.src ?? this._loadedSrc);
     if (this._engineDisposed) {
       // A removed player must not keep audio alive, so disconnect disposes
       // the engine — but reparenting (appendChild of a connected element)
@@ -325,6 +329,7 @@ export class DawPlayerElement extends LitElement {
     this._playedSinceStop = false;
     const track = this._engine.setSource({ source });
     this._loadedSrc = source;
+    this._sourceFailed = false;
     this._trackId = track.id;
     // The new track was built at the engine's rate; its element may have
     // refused it (#1185): read the rate that plays.
@@ -340,6 +345,15 @@ export class DawPlayerElement extends LitElement {
 
   // --- Transport methods ---
   play(): void {
+    if (this._sourceFailed && this._trackId === null) {
+      // A move after a failed load built an engine with no source: refused
+      // as the audio element refuses a play of a failed source
+      // (NotSupportedError), and reported as any refused play.
+      const error = new DOMException('The source failed to load.', 'NotSupportedError');
+      console.warn('[dawcore] <daw-player> play() failed: ' + String(error));
+      this._dispatch('daw-error', { operation: 'play', error });
+      return;
+    }
     // resume() keeps the current position (pause→play, paused seek→play);
     // play() with no offset would reset to 0. After stop() the element's
     // currentTime is already 0, so play-after-stop still starts at the top.
@@ -518,6 +532,7 @@ export class DawPlayerElement extends LitElement {
   };
 
   private _onError = (err: MediaError | null): void => {
+    this._sourceFailed = true;
     console.warn('[dawcore] <daw-player> failed to load src: ' + (err?.message ?? 'unknown'));
     // The failed load has no length: the ruler draws it again from the
     // engine's duration (0), not the old audio's.

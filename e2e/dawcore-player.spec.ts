@@ -142,6 +142,37 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
     expect(await seenEvents(page)).toEqual(['daw-stop', 'daw-ready', 'daw-play']);
   });
 
+  test('a src that failed to load is not loaded or reported again after a move, as on <audio> (#1124)', async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}/player.html`);
+    // Its first src has loaded, so its daw-ready is not in the log.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const player = document.getElementById('player-scrubber') as PlayerProbe;
+          if (player.duration > 0) resolve();
+          else player.addEventListener('daw-ready', () => resolve(), { once: true });
+        })
+    );
+    await recordEvents(page);
+    // Not audio (the dev server answers an unknown path with its HTML page).
+    await page.evaluate(() => {
+      (document.getElementById('player-scrubber') as PlayerProbe).src =
+        '/media/audio/no-such-file-1124.mp3';
+    });
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-error:load']);
+    await page.evaluate(() => {
+      const player = document.getElementById('player-scrubber') as PlayerProbe;
+      player.parentNode!.insertBefore(player, player.nextSibling);
+    });
+    await page.waitForTimeout(500);
+    expect(await seenEvents(page)).toEqual(['daw-error:load']);
+    // A play then is refused, as the audio element refuses a failed source.
+    await page.evaluate(() => (document.getElementById('player-scrubber') as PlayerProbe).play());
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-error:load', 'daw-error:play']);
+  });
+
   test('stop() while playing sends daw-stop and no daw-pause (#1124)', async ({ page }) => {
     await playScrubber(page);
     await recordEvents(page);

@@ -422,6 +422,96 @@ describe('DawPlayerElement — playback wiring', () => {
     expect((el.audioElement as unknown as MockAudio | null)?.src).toBe('episode.mp3');
   });
 
+  it('a removed src, then two moves: the audio is still kept and plays (#1124)', async () => {
+    const el = makePlayer();
+    el.setAttribute('src', 'episode.mp3');
+    await el.updateComplete;
+    el.removeAttribute('src');
+    await el.updateComplete;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const moved = el.audioElement as unknown as MockAudio | null;
+    expect(moved?.src).toBe('episode.mp3');
+    el.play();
+    moved!.dispatchEvent(new Event('play'));
+    expect(el.isPlaying).toBe(true);
+  });
+
+  describe('after a failed load, a move does not load or report again, as on <audio> (#1124)', () => {
+    async function failed(removeAttribute: boolean) {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = makePlayer();
+      el.setAttribute('src', 'missing.mp3');
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      audio.dispatchEvent(new Event('error')); // the 404
+      if (removeAttribute) {
+        el.removeAttribute('src');
+        await el.updateComplete;
+      }
+      const seen: Array<[string, unknown]> = [];
+      for (const name of ['daw-error', 'daw-ready'])
+        el.addEventListener(name, (e) => seen.push([name, (e as CustomEvent).detail]));
+      const built: string[] = [];
+      const Mock = globalThis.Audio;
+      globalThis.Audio = function (source?: string) {
+        built.push(source ?? '');
+        return new Mock(source);
+      } as unknown as typeof Audio;
+      try {
+        document.body.appendChild(el); // a reparent
+        await el.updateComplete;
+      } finally {
+        globalThis.Audio = Mock;
+      }
+      return { el, seen, built };
+    }
+
+    it.each([
+      ['the attribute still set', false],
+      ['the attribute removed', true],
+    ])('%s: no load and no daw-error', async (_label, remove) => {
+      const { el, seen, built } = await failed(remove);
+      expect(built).toEqual([]);
+      expect(seen).toEqual([]);
+      expect(el.audioElement).toBeNull();
+    });
+
+    it('a play then is refused as on <audio>: daw-error play with a NotSupportedError, nothing plays', async () => {
+      const { el, seen } = await failed(false);
+      el.play();
+      expect(seen).toHaveLength(1);
+      const [name, detail] = seen[0] as [string, { operation: string; error: DOMException }];
+      expect(name).toBe('daw-error');
+      expect(detail.operation).toBe('play');
+      expect(detail.error.name).toBe('NotSupportedError');
+      expect(el.isPlaying).toBe(false);
+    });
+
+    it.each([
+      ['a new src', 'other.mp3'],
+      ['the same src set again', 'missing.mp3'],
+    ])('%s after it loads as usual', async (_label, next) => {
+      const { el } = await failed(false);
+      el.removeAttribute('src');
+      await el.updateComplete;
+      el.setAttribute('src', next);
+      await el.updateComplete;
+      expect((el.audioElement as unknown as MockAudio | null)?.src).toBe(next);
+      // A play of it plays: the failure was the old source's.
+      const audio = el.audioElement as unknown as MockAudio;
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      expect(el.isPlaying).toBe(true);
+      // The failure was the old source's: a move loads the new one again.
+      document.body.appendChild(el);
+      await el.updateComplete;
+      expect((el.audioElement as unknown as MockAudio | null)?.src).toBe(next);
+    });
+  });
+
   it('an emptied src, then a move: it stays empty, with no daw-error (#1124)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = loaded();

@@ -8,3 +8,4 @@
 - A play the browser refuses (no source, autoplay blocked) sends `daw-error` with `{ operation: 'play', error }`, after ending a paused play it was to resume (`daw-stop`), as React's `onPlayRefused`. Before, only a console warning said so.
 - `stop()` sends `daw-stop` only: the audio element's `pause` event that arrives after it no longer sends `daw-pause`. (A new or emptied `src` sent none before either: the element's `load()` drops that event.)
 - A `src` set while the player is out of the page no longer builds a track on the disposed engine; the reconnect loads the `src` the player has then.
+- A `src` that failed to load is not loaded or reported again when the player is moved, as on `<audio>`: no second `daw-error` with `operation: 'load'`. A `play()` after the move sends `daw-error` with `{ operation: 'play', error }` (a `NotSupportedError`). A new `src`, or the same one set again, loads as usual.
