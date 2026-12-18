@@ -901,7 +901,7 @@ grep -rnE "<daw-editor|getByRole\(['\"]region|keyboard\.press\(['\"](Shift\+)?Ta
 
 ### A new `start` of a loaded clip moves its place in the music too
 
-`editor.updateClip(id, { start })` and a `start` set on a live `<daw-clip>` (the property or the attribute) now write the clip's `startTick` with its start, as `editor.arrangement.moveClip()` does. Before, a loaded clip kept its old tick: with `scale-mode="beats"` it was drawn at its old place, and the next `bpm` change put it back there.
+`editor.updateClip(id, { start })` and a `start` set on a live `<daw-clip>` (the property or the attribute) now write the clip's `startTick` with its start, as `editor.arrangement.moveClip()` does. Before, a loaded clip kept its old tick: `NativePlayoutAdapter` played it at its old place, `scale-mode="beats"` drew it there, and the next `bpm` change put its `start` back there.
 
 **Find:** code that moved a clip another way because of it (a `moveClip()` after the set, a set repeated after a tempo change):
 

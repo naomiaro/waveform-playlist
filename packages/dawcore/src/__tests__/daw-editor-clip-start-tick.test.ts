@@ -1,11 +1,12 @@
 // A clip's `startTick` decides its place when there is one. A start the page
 // sets on a live clip writes the tick too, as `arrangement.moveClip()` does:
-// the old tick put the clip back at the next tempo change, and the beats view
-// drew it at its old place.
-import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+// with the old tick the native transport played the clip at its old place, the
+// beats view drew it there, and the next tempo change put its start back.
+import { describe, it, expect, vi, beforeAll, afterEach, type Mock } from 'vitest';
 import type { AudioClip } from '@waveform-playlist/core';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
+import { ClipPlayer, SampleTimeline, TempoMap, type Tick } from '@dawcore/transport';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -76,7 +77,7 @@ async function setup(kind: 'audio' | 'midi', adapterFields: Record<string, unkno
     )!;
     return parseFloat(box.style.left);
   };
-  return { editor, clip, drawnLeft };
+  return { editor, clip, drawnLeft, adapter: fake.adapter };
 }
 
 const placeOf = ({ start, startTick }: AudioClip) => ({ start, startTick });
@@ -121,7 +122,7 @@ describe.each(['audio', 'midi'] as const)(
 
     it('a start equal to the one held keeps the start and the tick as they are', async () => {
       const { editor, clip } = await setup(kind);
-      // A tick between two whole ones: the tick of its start would be rounded or computed anew.
+      // A tick that is not the one of its start: computed anew from 0.5 s it would be 960.
       const track = editor._arrangement.getTracks()[0];
       editor._arrangement.updateTrack(track.id, (t) => ({
         ...t,
@@ -155,4 +156,22 @@ it('<daw-clip start> set on a live clip moves the tick too', async () => {
   await tick();
 
   expect(placeOf(clip())).toEqual({ start: 0.5, startTick: 0.5 * TICKS_PER_SECOND });
+});
+
+it("the native transport's clip player starts the clip at its new place", async () => {
+  const { editor, clip, adapter } = await setup('audio');
+  const tempoMap = new TempoMap(960, 120);
+  const timeline = new SampleTimeline(48000);
+  timeline.setTempoMap(tempoMap);
+  const player = new ClipPlayer(adapter.audioContext, timeline, tempoMap, (t) => t);
+
+  editor.updateClip(clip().id, { start: 0.5 });
+
+  // The track as the adapter got it with the edit.
+  const [, track] = (adapter.updateTrack as Mock).mock.lastCall!;
+  player.setTracks([track], new Map());
+  const startsIn = (from: number, to: number) =>
+    player.generate(from as Tick, to as Tick).map(({ clipId, tick }) => ({ clipId, tick }));
+  expect(startsIn(0, 960)).toEqual([]);
+  expect(startsIn(960, 1920)).toEqual([{ clipId: clip().id, tick: 960 }]);
 });
