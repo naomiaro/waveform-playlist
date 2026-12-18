@@ -1239,7 +1239,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1489,6 +1489,19 @@ function storedSelection(start: number, end: number): StoredSelection | null;
  *  starts again at the selection's start): a range at its end, open-ended while looping;
  *  a collapsed selection has no end (undefined). */
 function newSelectionPlayEnd(selection: StoredSelection, isLooping: boolean): number | undefined;
+
+// What the Play button and Space play, in both editors: a highlighted range to its
+// end (from the cursor when that is inside it) with looping off, else from the cursor.
+interface SelectionOrCursorRequest {
+  readonly selectionStart: number;
+  readonly selectionEnd: number; // not above selectionStart: no range is highlighted
+  readonly cursor: number;
+  readonly isLooping: boolean;
+}
+function selectionOrCursorPlay(request: SelectionOrCursorRequest): {
+  readonly start: number;
+  readonly end: number | undefined; // undefined: no end
+};
 
 /** One store per component instance; the same store on every render. `init`
  *  is read once, on the first render (a throw goes to the nearest error

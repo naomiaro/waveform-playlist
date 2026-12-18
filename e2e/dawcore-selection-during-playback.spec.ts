@@ -133,6 +133,47 @@ test.describe(
 );
 
 test.describe(
+  'dawcore: Play with a range highlighted',
+  { tag: ['@webcomponents', '@annotations'] },
+  () => {
+    for (const control of ['the Play button', 'Space'] as const) {
+      test(`${control} plays the range to its end and returns to its start`, async ({ page }) => {
+        await openAnnotationsPage(page);
+        await page.evaluate(() => {
+          const editor = document.getElementById('editor') as EditorProbe & {
+            setSelection(start: number, end: number): void;
+            seekTo(time: number): void;
+          };
+          editor.setSelection(5, 6);
+          editor.seekTo(1);
+          const ended = window as unknown as { stops: number };
+          ended.stops = 0;
+          editor.addEventListener('daw-stop', () => (ended.stops += 1));
+        });
+
+        if (control === 'Space') await page.keyboard.press('Space');
+        else await page.getByRole('button', { name: 'Play', exact: true }).click();
+
+        await expect(async () => {
+          const { isPlaying, currentTime } = await editorState(page);
+          expect(isPlaying).toBe(true);
+          expect(currentTime).toBeGreaterThan(5);
+        }).toPass({ timeout: 10000 });
+        // The range ends by itself.
+        await expect
+          .poll(() => page.evaluate(() => (window as unknown as { stops: number }).stops), {
+            timeout: 10000,
+          })
+          .toBe(1);
+        const after = await editorState(page);
+        expect(after.isPlaying).toBe(false);
+        expect(after.currentTime).toBe(5);
+      });
+    }
+  }
+);
+
+test.describe(
   'dawcore: a click on an annotation',
   { tag: ['@webcomponents', '@annotations'] },
   () => {

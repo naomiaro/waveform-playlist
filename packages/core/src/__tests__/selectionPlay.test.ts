@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { isSelectionPlay, newSelectionPlayEnd, storedSelection } from '../selectionPlay';
+import {
+  isSelectionPlay,
+  newSelectionPlayEnd,
+  storedSelection,
+  selectionOrCursorPlay,
+} from '../selectionPlay';
 
 const selection = { selectionStart: 2, selectionEnd: 6 };
 
@@ -50,5 +55,24 @@ describe('newSelectionPlayEnd', () => {
     ['a collapsed one', 2, 2, false, undefined],
   ])('%s', (_name, start, end, isLooping, expected) => {
     expect(newSelectionPlayEnd({ start, end }, isLooping)).toBe(expected);
+  });
+});
+
+describe('selectionOrCursorPlay', () => {
+  it.each([
+    ['before the range', 1, false, { start: 2, end: 6 }],
+    ['at its start', 2, false, { start: 2, end: 6 }],
+    ['inside it', 4, false, { start: 4, end: 6 }],
+    ['at its end', 6, false, { start: 2, end: 6 }],
+    ['after it', 9, false, { start: 2, end: 6 }],
+    ['before it, looping', 1, true, { start: 1, end: undefined }],
+    ['inside it, looping', 4, true, { start: 4, end: undefined }],
+  ])('the cursor %s', (_name, cursor, isLooping, expected) => {
+    expect(selectionOrCursorPlay({ ...selection, cursor, isLooping })).toEqual(expected);
+  });
+
+  it('with no range highlighted it plays from the cursor', () => {
+    const none = { selectionStart: 2, selectionEnd: 2, isLooping: false };
+    expect(selectionOrCursorPlay({ ...none, cursor: 5 })).toEqual({ start: 5, end: undefined });
   });
 });

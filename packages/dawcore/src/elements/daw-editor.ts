@@ -51,6 +51,7 @@ import {
   clipPixelWidth,
   isSelectionPlay,
   newSelectionPlayEnd,
+  selectionOrCursorPlay,
   storedSelection,
   clipEndUnits,
   clipSourceSamples,
@@ -6046,7 +6047,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Start playback, optionally seeking to `startTime` first. When `endTime`
    * is provided, playback stops at that time (selection playback;
    * `playActive()` plays an annotation through the editor's own path, which a
-   * Pause and a Play carry on).
+   * Pause and a Play carry on). With no arguments it plays from the cursor
+   * with no end, also while a selection is highlighted: `togglePlayPause()`
+   * is what plays the selection.
    * Before the first ready (`canPlay` false) it does nothing and queues
    * nothing (#1203); wait for `daw-ready`.
    */
@@ -6363,14 +6366,28 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._paused = false;
     this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
   }
-  /** Toggle between play and pause. */
+  /**
+   * Toggle between play and pause: what Space and `<daw-play-pause-button>`
+   * do. While nothing plays, a highlighted selection plays to its end (from
+   * the cursor when that is inside it) unless looping is on; otherwise it
+   * plays from the cursor, as `play()`. As the React editor's Play button.
+   * During a take it pauses or resumes the take.
+   */
   togglePlayPause() {
     if (this.isRecording) {
       this.togglePauseRecording();
     } else if (this._isPlaying) {
       this.pause();
     } else {
-      this.play();
+      const { start, end } = selectionOrCursorPlay({
+        selectionStart: this._selectionStartTime,
+        selectionEnd: this._selectionEndTime,
+        cursor: this.currentTime,
+        isLooping: this._engine?.getState().isLoopEnabled ?? false,
+      });
+      // With no end it is `play()` itself, which starts at the cursor.
+      if (end === undefined) void this.play();
+      else void this.play(start, end);
     }
   }
   /** Run `fn` with the stop-settle daw-timeupdate suppressed. Every

@@ -596,7 +596,7 @@ Container for transport buttons. Resolves the target `<daw-editor>` via `for` at
 
 ### `<daw-play-pause-button>`
 
-One button for Play and Pause. Must be inside a `<daw-transport>`. Its label names what a press does: the `play` slot ("Play") while stopped or paused, the `pause` slot ("Pause") while playing, with no `aria-pressed`. During a recording a press pauses or resumes the take (`togglePauseRecording`), and a paused take shows "Play". While a press would not play (the target's `canPlay` is `false`: a `<daw-editor>` before its first ready) it is unavailable: `aria-disabled="true"` on the inner button and `:state(unavailable)` on the host, focus kept, a press ignored and its click stopped; it becomes available at the target's `daw-ready`, and reads `canPlay` again at its `daw-arrangement-change`. A target without `canPlay` (`<daw-player>`, a target of your own), and no target, count as able to play. During a take it stays available (a press pauses or resumes the take). It reads `canPlay` again before each render (a hover, a focus) and at a press, for a target of your own that changes it with no event. It starts from the target's `isPlaying`, `isPaused`, `isRecording`, `isRecordingPaused` and `canPlay`, then follows its events.
+One button for Play and Pause. Must be inside a `<daw-transport>`. Its label names what a press does: the `play` slot ("Play") while stopped or paused, the `pause` slot ("Pause") while playing, with no `aria-pressed`. Play is the Space shortcut's: a press calls the target's `togglePlayPause()`, and an editor plays its highlighted selection to the end (from the cursor when that is inside it) unless looping is on, else from the cursor; a target without that method gets `play()`. During a recording a press pauses or resumes the take (`togglePauseRecording`), and a paused take shows "Play". While a press would not play (the target's `canPlay` is `false`: a `<daw-editor>` before its first ready) it is unavailable: `aria-disabled="true"` on the inner button and `:state(unavailable)` on the host, focus kept, a press ignored and its click stopped; it becomes available at the target's `daw-ready`, and reads `canPlay` again at its `daw-arrangement-change`. A target without `canPlay` (`<daw-player>`, a target of your own), and no target, count as able to play. During a take it stays available (a press pauses or resumes the take). It reads `canPlay` again before each render (a hover, a focus) and at a press, for a target of your own that changes it with no event. It starts from the target's `isPlaying`, `isPaused`, `isRecording`, `isRecordingPaused` and `canPlay`, then follows its events.
 
 ```html
 <daw-play-pause-button>
@@ -625,11 +625,11 @@ Render-less element that adds keyboard shortcuts to the editor. Must be inside a
 
 **Attributes:**
 
-| Attribute   | Type    | Default | Description                                                                                                |
-| ----------- | ------- | ------- | ---------------------------------------------------------------------------------------------------------- |
-| `playback`  | boolean | `false` | Enable default playback shortcuts (Space = play/pause, Escape = stop, 0 = rewind to start)                 |
-| `splitting` | boolean | `false` | Enable split shortcut (S = split at playhead)                                                              |
-| `undo`      | boolean | `false` | Enable undo/redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z); they do nothing while a clip or track drag is in progress |
+| Attribute   | Type    | Default | Description                                                                                                                                      |
+| ----------- | ------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `playback`  | boolean | `false` | Enable default playback shortcuts (Space = play/pause, of the highlighted selection or else from the cursor; Escape = stop; 0 = rewind to start) |
+| `splitting` | boolean | `false` | Enable split shortcut (S = split at playhead)                                                                                                    |
+| `undo`      | boolean | `false` | Enable undo/redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z); they do nothing while a clip or track drag is in progress                                       |
 
 **JS Properties (for custom key bindings):**
 

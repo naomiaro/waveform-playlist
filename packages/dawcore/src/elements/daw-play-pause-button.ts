@@ -6,7 +6,9 @@ import { TransportStateController } from '../controllers/transport-state-control
 /**
  * One button for Play and Pause (#726). Its label names what a press does:
  * the `play` slot ("Play") while stopped or paused, the `pause` slot
- * ("Pause") while playing; no `aria-pressed`. During a recording it pauses
+ * ("Pause") while playing; no `aria-pressed`. Play is the Space shortcut's
+ * play (`togglePlayPause()`): the highlighted selection, else from the cursor;
+ * a target without that method gets `play()`. During a recording it pauses
  * and resumes the take (`togglePauseRecording`), and a paused take shows
  * "Play". While a press would not play (the target's `canPlay` is false: a
  * `<daw-editor>` before its first ready, #1203) it is unavailable: the inner
@@ -84,6 +86,9 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
       target.togglePauseRecording();
     } else if (playing) {
       target.pause();
+    } else if (typeof target.togglePlayPause === 'function') {
+      // As Space: an editor plays its highlighted selection, else from the cursor.
+      target.togglePlayPause();
     } else {
       target.play();
     }

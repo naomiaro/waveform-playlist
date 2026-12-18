@@ -68,3 +68,30 @@ export function newSelectionPlayEnd(
 ): number | undefined {
   return selection.end > selection.start && !isLooping ? selection.end : undefined;
 }
+
+/** The highlighted selection and the cursor, in seconds, when Play is pressed. */
+export interface SelectionOrCursorRequest {
+  readonly selectionStart: number;
+  /** Not above `selectionStart`: no range is highlighted. */
+  readonly selectionEnd: number;
+  readonly cursor: number;
+  /** Looping is on. */
+  readonly isLooping: boolean;
+}
+
+/**
+ * What the Play button and Space play. A highlighted range, with looping off,
+ * plays to its end: from the cursor when that is inside the range (playback
+ * was paused there), else from its start. Otherwise the play starts at the
+ * cursor and has no end (`undefined`); with looping on, the loop holds the
+ * bounds. One rule for both editors.
+ */
+export function selectionOrCursorPlay(request: SelectionOrCursorRequest): {
+  readonly start: number;
+  readonly end: number | undefined;
+} {
+  const { selectionStart, selectionEnd, cursor, isLooping } = request;
+  if (!(selectionEnd > selectionStart) || isLooping) return { start: cursor, end: undefined };
+  const inside = cursor > selectionStart && cursor < selectionEnd;
+  return { start: inside ? cursor : selectionStart, end: selectionEnd };
+}
