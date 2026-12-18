@@ -48,6 +48,7 @@ function createMockHost(overrides: Partial<SplitHost> = {}): SplitHost & { event
     reportAdapterError: vi.fn(),
     stop: vi.fn(),
     play: vi.fn(),
+    endRefusedPlayback: vi.fn(),
     dispatchEvent: vi.fn((event: Event) => {
       events.push(event as CustomEvent);
       return true;
@@ -415,6 +416,7 @@ describe('splitAtPlayhead', () => {
       reportAdapterError: vi.fn(),
       stop: vi.fn(),
       play: vi.fn(),
+      endRefusedPlayback: vi.fn(),
       dispatchEvent: vi.fn((event: Event) => {
         events.push(event);
         return true;

@@ -486,7 +486,25 @@ describe('continuous play and audio rescheduling', () => {
       probe.setContinuousPlay(true);
     });
     await wait(60);
-    expect(log).toEqual(['stop', 'play(1.5,2)']);
+    expect(log).toEqual([]);
+  });
+
+  it('a plain play is left alone', async () => {
+    const { log, setNow } = await mount(false);
+    await act(async () => {
+      await probe.play(1);
+    });
+    await wait(60);
+    setNow(1.5);
+    await wait(40);
+    log.length = 0;
+
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await wait(60);
+    expect(log).toEqual([]);
+    expect(probe.isPlaying).toBe(true);
   });
 
   it('a bounded play over an annotation that is not its end keeps its own end', async () => {
@@ -506,7 +524,7 @@ describe('continuous play and audio rescheduling', () => {
       probe.setContinuousPlay(true);
     });
     await wait(60);
-    expect(log).toEqual(['stop', 'play(1.4,1.7)']);
+    expect(log).toEqual([]);
 
     setNow(1.8);
     await waitFor(() => expect(probe.isPlaying).toBe(false));
@@ -528,7 +546,7 @@ describe('continuous play and audio rescheduling', () => {
       probe.setContinuousPlay(true);
     });
     await wait(60);
-    expect(log).toEqual(['stop', 'play(5,6)']);
+    expect(log).toEqual([]);
 
     setNow(6.5);
     await waitFor(() => expect(probe.isPlaying).toBe(false));

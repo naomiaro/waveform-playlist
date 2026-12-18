@@ -864,8 +864,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   //  - restart the animation loop when playback starts and if its closure
   //    changes, so the running loop always has current values (its
   //    dependencies are stable today);
-  //  - when continuous play is switched ON, reschedule the audio without an end,
-  //    so it runs past the annotation it was bounded to.
+  //  - when continuous play is switched ON during a play of an annotation,
+  //    reschedule the audio without an end, so it runs past the annotation. Any
+  //    other play is left alone, as in `<daw-editor>`.
   // The reschedule is tied to that false -> true transition, not to the current
   // value: this effect also runs when playback starts and when the loop is
   // rebuilt, and with continuous play already on those used to stop and restart
@@ -876,14 +877,23 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // and switching the toggle reschedules nothing.
   const prevContinuousPlayRef = useRef(continuousPlay);
   useEffect(() => {
-    const continuousPlayTurnedOn =
-      continuousPlay && !prevContinuousPlayRef.current && !isSelectionPlayRef.current;
+    const dropsAnnotationEnd =
+      continuousPlay &&
+      !prevContinuousPlayRef.current &&
+      !isSelectionPlayRef.current &&
+      playEndsWithAnnotationRef.current !== null;
     prevContinuousPlayRef.current = continuousPlay;
 
     const reschedulePlayback = async () => {
       if (isPlaying && animationFrameRef.current && engineRef.current) {
-        if (continuousPlayTurnedOn) {
+        if (dropsAnnotationEnd) {
           const currentPos = currentTimeRef.current;
+          // The ref says whether this is a play of an annotation: the
+          // annotation may have been moved or removed since, and its end is
+          // dropped all the same (and the loop's own end check with it, for
+          // the rest of this play).
+          playEndsWithAnnotationRef.current = null;
+          playbackEndTimeRef.current = null;
 
           // Stop current playout (which may have duration limit + pause callback).
           // Suppressed: this immediately restarts playback below — see
@@ -895,18 +905,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
           playbackStartTimeRef.current = timeNow;
           audioStartPositionRef.current = currentPos;
 
-          // What continuous play removes is the end of a play OF an
-          // annotation (and the loop's own end check with it, for the rest
-          // of this play). The ref says whether this is one: the annotation
-          // may have been moved or removed since, and its end is dropped all
-          // the same. Any other bounded play, such as a programmatic
-          // play(start, duration), keeps its end.
-          const boundedEnd = playbackEndTimeRef.current;
-          const endsWithAnnotation = playEndsWithAnnotationRef.current !== null;
-          playEndsWithAnnotationRef.current = null;
-          const endTime = endsWithAnnotation ? null : boundedEnd;
-          playbackEndTimeRef.current = endTime;
-          engineRef.current.play(currentPos, endTime ?? undefined);
+          engineRef.current.play(currentPos);
           startAnimationLoop();
         } else {
           // Nothing about the audio changed: only refresh the loop.

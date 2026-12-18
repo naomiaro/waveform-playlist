@@ -513,6 +513,7 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
       },
       reportAdapterError: vi.fn(),
       stop: vi.fn(),
+      endRefusedPlayback: vi.fn(),
       play: vi.fn(),
     });
 
@@ -546,6 +547,7 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
       dispatchEvent: () => true,
       reportAdapterError: vi.fn(),
       stop: () => calls.push('stop'),
+      endRefusedPlayback: vi.fn(),
       play: (time?: number) =>
         calls.push(`play ${time} with ${engine.getState().tracks[0].clips.length} clips`),
     });

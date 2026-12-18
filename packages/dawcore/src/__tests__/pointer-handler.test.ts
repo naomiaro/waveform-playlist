@@ -82,6 +82,7 @@ function createMockHost(
     _startPlayhead: vi.fn(),
     _stopPlayhead: vi.fn(),
     _endRefusedPlayback: vi.fn(),
+    _cancelStartingPlay: vi.fn(),
     dispatchEvent: vi.fn((event: Event) => {
       events.push(event);
       return true;

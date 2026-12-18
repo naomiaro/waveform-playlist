@@ -614,6 +614,62 @@ describe('daw-editor: a play that is still starting', () => {
     expect(frames).not.toHaveBeenCalled();
   });
 
+  it('refused during another play: a daw-stop listener acts on the settled editor', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw new Error('no audio');
+    });
+    const events: string[] = [];
+    editor.addEventListener('daw-stop', () => {
+      events.push('daw-stop');
+      expect(editor.isPlaying).toBe(false);
+      editor.seekTo(7);
+    });
+    editor.addEventListener('daw-error', () => events.push('daw-error'));
+
+    await editor.play(8);
+
+    expect(events).toEqual(['daw-stop', 'daw-error']);
+    expect(editor.currentTime).toBe(7);
+  });
+
+  it.each([
+    ['seekTo()', (editor: Setup['editor']) => editor.seekTo(4)],
+    ['a click on the timeline', clickTimeline],
+  ] as const)('during a play, %s cancels a newer play that is starting', async (_name, seek) => {
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    const starting = editor.play(8);
+    seek(editor);
+    await starting;
+    expect(editor.isPlaying).toBe(true);
+    expect(playCalls(adapter).some(([start]) => start === 8)).toBe(false);
+  });
+
+  it('splitAtPlayhead() whose stop is refused: the split is made, playback ends there', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await setup();
+    await addSplittableClip(editor);
+    await editor.play(4);
+    const plays = playCalls(adapter).length;
+    (adapter.stop as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw new Error('no stop');
+    });
+    const events: string[] = [];
+    for (const type of ['daw-clip-split', 'daw-stop', 'daw-error']) {
+      editor.addEventListener(type, () => events.push(type));
+    }
+
+    expect(editor.splitAtPlayhead()).toBe(true);
+
+    expect(events).toEqual(['daw-clip-split', 'daw-stop', 'daw-error']);
+    expect(editor.isPlaying).toBe(false);
+    expect(editor.currentTime).toBe(4);
+    expect(playCalls(adapter)).toHaveLength(plays);
+  });
+
   it('refused from a standstill: no daw-stop, only daw-error', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, adapter } = await setup();

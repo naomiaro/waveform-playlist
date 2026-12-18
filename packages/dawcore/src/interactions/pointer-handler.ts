@@ -33,6 +33,8 @@ export interface PointerHandlerHost {
   _endAnnotationPlay(keepStart?: boolean): void;
   _startPlayhead(): void;
   _stopPlayhead(): void;
+  /** A play asked for and still starting does not start: the click is the newer request. */
+  _cancelStartingPlay(): void;
   /** The engine refused the seek's restart: playback ends at `position`, `daw-error` is sent. */
   _endRefusedPlayback(
     operation: 'seek',
@@ -477,6 +479,7 @@ export class PointerHandler {
     if (h._engine) {
       h._engine.setSelection(0, 0);
       if (wasPlaying) {
+        h._cancelStartingPlay();
         // Tone.js needs stop + play to reschedule audio sources.
         // Suppress the transient settle dispatch — engine.stop() rewinds to
         // the play-start position and the editor's engine-'stop' handler would
