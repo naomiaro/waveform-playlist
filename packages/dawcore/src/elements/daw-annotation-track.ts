@@ -35,6 +35,9 @@ interface AnnotationHostEditor extends HTMLElement {
   /** A play of the annotation; with continuous play off it ends at the
    *  annotation's end, and a Pause and a Play from the cursor carry it on. */
   _playAnnotation(track: DawAnnotationTrackElement, annotation: AnnotationData): Promise<void>;
+  /** Switching continuous play on while playing an annotation from `track`
+   *  drops its end and ends that annotation play (#1271). */
+  _onAnnotationContinuousPlay(track: DawAnnotationTrackElement): void;
   seekTo(time: number): void;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
@@ -57,7 +60,26 @@ interface AnnotationHostEditor extends HTMLElement {
 export class DawAnnotationTrackElement extends LitElement {
   @property({ type: Boolean, reflect: true }) editable = false;
   @property({ type: Boolean, reflect: true, attribute: 'link-endpoints' }) linkEndpoints = false;
-  @property({ type: Boolean, reflect: true, attribute: 'continuous-play' }) continuousPlay = false;
+  private _continuousPlay = false;
+
+  @property({ type: Boolean, reflect: true, noAccessor: true, attribute: 'continuous-play' })
+  get continuousPlay(): boolean {
+    return this._continuousPlay;
+  }
+
+  set continuousPlay(value: boolean) {
+    const next = Boolean(value);
+    const prev = this._continuousPlay;
+    if (next === prev) return;
+    this._continuousPlay = next;
+    this.requestUpdate('continuousPlay', prev);
+    // Notify synchronously on false -> true so the editor drops the running
+    // annotation play's end at once (#1271), before a pause() in the same
+    // task can arm a resume. Switching it off leaves playback untouched.
+    if (next) {
+      this._hostEditor('_onAnnotationContinuousPlay')?._onAnnotationContinuousPlay(this);
+    }
+  }
   /** Lane box label mode: 'text' (default) | 'id' (the annotation's id,
    * or its 1-based position when the id is a generated one) | 'none' (pure region bars). The list
    * always shows full text — this only affects the timeline lane. */

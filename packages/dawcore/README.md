@@ -1075,6 +1075,18 @@ It concerns a page with a `<daw-annotation-track>` without `continuous-play`: En
 
 **Replace with:** to play past annotations, set `continuous-play` on the `<daw-annotation-track>`. To resume past one paused play only, end the play of the annotation first: `editor.seekTo(editor.currentTime)` (a seek to where the cursor is ends it too), then `editor.play()`.
 
+### Switching `continuous-play` on during a play of an annotation drops its end
+
+Switching `continuous-play` on on a `<daw-annotation-track>` while `<daw-editor>` is playing an annotation from that track now drops the annotation's end and reschedules playback to continue past it, matching the React editor. It also ends the annotation play: pausing, switching `continuous-play` off and pressing Play afterwards runs as a plain play with no end, and Stop returns the cursor to where the play began. Switching `continuous-play` off during playback leaves audio and any running play untouched, and switching it on during any other play (plain, selection, or another track's annotation) changes nothing. Before, switching `continuous-play` on while an annotation played kept its end until playback stopped.
+
+**Find:** a page that sets `continuous-play` on a `<daw-annotation-track>` during an active annotation play and relies on the running play still stopping at that annotation's end:
+
+```bash
+grep -rnE "continuousPlay|continuous-play" src
+```
+
+**Replace with:** set `continuous-play` after playback stops (for example in a `daw-stop` listener) if you want the current annotation play to finish at its end before continuous play takes effect.
+
 ### A `<daw-editor>` inside another `<daw-editor>` is ignored
 
 A `<daw-editor>` placed inside another one (a descendant of it, or in a shadow root inside it, such as the render output of a component placed in the editor) is ignored, with a warning: `[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: it loads and plays nothing there; place it outside the other editor.` It draws its empty shell: no track rows and no annotation lanes. It keeps its arrangement, which `editor.tracks` lists, as an editor out of the page does. It builds no engine, also when an `adapter` is set, and its `ready()` rejects. Its `<daw-track>` and `<daw-annotation-track>` children enter neither editor. The controls linked to its tracks are unlinked (`:state(unlinked)`, drawn unavailable), the presets of a `<daw-keyboard-shortcuts>` inside it do nothing (its `customShortcuts` still run), `eager-resume` listens for no gesture, `loadFiles()` fails at once (`<daw-editor> is inside another <daw-editor>`), a click on its shell does nothing (no seek, no event), a file dragged onto it with `file-drop` set is refused: it cancels the drag with `dropEffect` `none`, so the browser does not take the file, and nothing loads and no event is sent, and `removeTrack()` and `removeClip()` act at once, with no `daw-track-removed`. Moved out of the other editor, it works again. An editor that had built an engine (an `adapter` set while it was in the page) let go of that adapter when it left its place, as at any removal from the page: set a new `adapter` after moving it out.
