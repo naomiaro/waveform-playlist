@@ -622,7 +622,8 @@ describe('DawPlayerElement — playback wiring', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
-  it('an empty src in the same task as a move of a playing player: daw-stop from the move, no daw-error (#1124)', async () => {
+  it('an empty src set in the same task as a move of a playing player: daw-stop from the move, then the empty src loads and fails (#1124)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = loaded();
     await el.updateComplete;
     const audio = el.audioElement! as unknown as MockAudio;
@@ -633,8 +634,105 @@ describe('DawPlayerElement — playback wiring', () => {
     el.src = '';
     document.body.appendChild(el); // a reparent: disconnect and connect
     await el.updateComplete;
-    expect(seen).toEqual(['daw-stop']);
-    expect(el.audioElement).toBeNull();
+    const fresh = el.audioElement as unknown as MockAudio;
+    expect(fresh).not.toBe(audio);
+    fresh.dispatchEvent(new Event('error'));
+    expect(seen).toEqual(['daw-stop', 'daw-error']);
+  });
+
+  describe('a first src of "" is reported as <audio src=""> is (#1124)', () => {
+    function withMarkup(html: string): DawPlayerElement {
+      const host = document.createElement('div');
+      host.innerHTML = html;
+      document.body.appendChild(host);
+      return host.querySelector('daw-player') as DawPlayerElement;
+    }
+
+    it.each([
+      ['src="" in the markup', () => withMarkup('<daw-player src=""></daw-player>')],
+      [
+        "src = '' on a player that never loaded",
+        () => {
+          const el = makePlayer();
+          el.src = '';
+          return el;
+        },
+      ],
+    ])('%s: loaded once, one daw-error load', async (_label, make) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const built: string[] = [];
+      const Mock = globalThis.Audio;
+      globalThis.Audio = function (source?: string) {
+        built.push(source ?? '');
+        return new Mock(source);
+      } as unknown as typeof Audio;
+      let el: DawPlayerElement;
+      try {
+        el = make();
+        await el.updateComplete;
+      } finally {
+        globalThis.Audio = Mock;
+      }
+      const errors: unknown[] = [];
+      el.addEventListener('daw-error', (e) => errors.push((e as CustomEvent).detail.operation));
+      expect(built).toEqual(['']);
+      (el.audioElement as unknown as MockAudio).dispatchEvent(new Event('error'));
+      expect(errors).toEqual(['load']);
+    });
+
+    it('src="" then a move: no load and no second daw-error', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = withMarkup('<daw-player src=""></daw-player>');
+      await el.updateComplete;
+      (el.audioElement as unknown as MockAudio).dispatchEvent(new Event('error'));
+      const errors = vi.fn();
+      el.addEventListener('daw-error', errors);
+      document.body.appendChild(el); // a move
+      await el.updateComplete;
+      expect(el.audioElement).toBeNull();
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('src="" then a move before its error arrives: no load, no daw-error', async () => {
+      const el = withMarkup('<daw-player src=""></daw-player>');
+      await el.updateComplete;
+      const errors = vi.fn();
+      el.addEventListener('daw-error', errors);
+      document.body.appendChild(el); // a move
+      await el.updateComplete;
+      expect(el.audioElement).toBeNull();
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('src="" then play(): the audio element refuses it (NotSupportedError), reported as daw-error play', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = withMarkup('<daw-player src=""></daw-player>');
+      await el.updateComplete;
+      const audio = el.audioElement as unknown as MockAudio;
+      audio.dispatchEvent(new Event('error'));
+      const refusal = new DOMException(
+        'The element has no supported sources.',
+        'NotSupportedError'
+      );
+      audio.play = () => Promise.reject(refusal);
+      const seen: unknown[] = [];
+      for (const name of ['daw-error', 'daw-play', 'daw-stop'])
+        el.addEventListener(name, (e) => seen.push([name, (e as CustomEvent).detail]));
+      el.play();
+      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      expect(seen).toEqual([['daw-error', { operation: 'play', error: refusal }]]);
+    });
+
+    it('a player given no src at all loads nothing and reports nothing, also after a move', async () => {
+      const errors = vi.fn();
+      const el = withMarkup('<daw-player></daw-player>');
+      el.addEventListener('daw-error', errors);
+      await el.updateComplete;
+      document.body.appendChild(el);
+      await el.updateComplete;
+      expect(el.audioElement).toBeNull();
+      expect(errors).not.toHaveBeenCalled();
+    });
   });
 
   it('an empty src set again loads again and fails again, as on <audio>; a removal between them changes nothing (#1124)', async () => {

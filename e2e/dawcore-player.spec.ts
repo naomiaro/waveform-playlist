@@ -202,6 +202,44 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
     expect(await seenEvents(page)).toEqual(['daw-stop', 'daw-ready']);
   });
 
+  test('a player whose first src is empty reports it, as <audio src=""> does; a move does not again (#1124)', async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}/player.html`);
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as Seen).seen = seen;
+      const host = document.createElement('div');
+      host.innerHTML = '<daw-player id="player-empty" src=""></daw-player>';
+      const player = host.firstElementChild!;
+      for (const name of ['daw-play', 'daw-stop', 'daw-error', 'daw-ready']) {
+        player.addEventListener(name, (e) => {
+          const detail = (e as CustomEvent<{ operation?: string; error?: unknown } | undefined>)
+            .detail;
+          // A MediaError has no name: its constructor's name stands in.
+          const error = detail?.error as { name?: string } | undefined;
+          const kind = error ? (error.name ?? error.constructor.name) : '';
+          seen.push(detail?.operation ? `${name}:${detail.operation}:${kind}` : name);
+        });
+      }
+      document.body.appendChild(host);
+    });
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-error:load:MediaError']);
+    await page.evaluate(() => (document.getElementById('player-empty') as PlayerProbe).play());
+    await expect
+      .poll(() => seenEvents(page))
+      .toEqual(['daw-error:load:MediaError', 'daw-error:play:NotSupportedError']);
+    await page.evaluate(() => {
+      const player = document.getElementById('player-empty')!;
+      player.parentNode!.appendChild(player); // a move
+    });
+    await page.waitForTimeout(500);
+    expect(await seenEvents(page)).toEqual([
+      'daw-error:load:MediaError',
+      'daw-error:play:NotSupportedError',
+    ]);
+  });
+
   test('stop() while playing sends daw-stop and no daw-pause (#1124)', async ({ page }) => {
     await playScrubber(page);
     await recordEvents(page);

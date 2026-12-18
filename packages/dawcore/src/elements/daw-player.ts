@@ -42,11 +42,25 @@ const PLAYBACK_RATE: DrawnNumberSpec = {
  */
 @customElement('daw-player')
 export class DawPlayerElement extends LitElement {
-  // Every set of `src` is a change, the same value too: setting an
-  // `<audio>`'s src always starts a new load (maintainer, #1124). A removal
-  // (`null` / `undefined`) reaches updated() too and changes nothing there.
-  // `src` does not reflect, so this cannot loop through the attribute.
-  @property({ type: String, hasChanged: () => true }) src = '';
+  // Every set of `src` is a change, the same value too, `''` included:
+  // setting an `<audio>`'s src always starts a new load (maintainer, #1124).
+  // The default is not a set (the field below does not run the setter), so
+  // a player given no src loads nothing. A removal (`null` / `undefined`)
+  // reaches updated() too and changes nothing there. `src` does not
+  // reflect, so this cannot loop through the attribute.
+  @property({ type: String, noAccessor: true, hasChanged: () => true })
+  get src(): string {
+    return this._src;
+  }
+  set src(given: string) {
+    const old = this._src;
+    this._src = given;
+    this._srcSet = true;
+    this.requestUpdate('src', old);
+  }
+  private _src = '';
+  /** `src` was set since the last update. Lit's first `changed` lists `src` without a set. */
+  private _srcSet = false;
   @property({ type: String, attribute: 'peaks-src' }) peaksSrc = '';
   // The numbers follow the native rule (#980): the text is read by HTML's
   // rules (integer for wave-height, float for the rest), and an invalid value
@@ -143,10 +157,11 @@ export class DawPlayerElement extends LitElement {
     let rebuilt = false;
     // What the new engine loads: the src, or after a removed src attribute
     // the audio the old engine had, as an `<audio>` keeps its source across
-    // a move (#1124). An emptied src ('') stays empty.
-    // A source that failed to load is not loaded again, as an `<audio>`
-    // sends no new load or error after a move (maintainer, #1124).
-    const reload = this._sourceFailed ? null : (this.src ?? this._loadedSrc);
+    // a move (#1124). A source that failed to load, and an empty one (which
+    // always fails), is not loaded again, as an `<audio>` sends no new load
+    // or error after a move (maintainer, #1124).
+    const source = this.src ?? this._loadedSrc;
+    const reload = this._sourceFailed || source === '' ? null : source;
     if (this._engineDisposed) {
       // A removed player must not keep audio alive, so disconnect disposes
       // the engine — but reparenting (appendChild of a connected element)
@@ -223,7 +238,8 @@ export class DawPlayerElement extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
-    if (changed.has('src')) {
+    if (this._srcSet) {
+      this._srcSet = false;
       // A src set (the same value too, and also while out of the page) is a
       // new source, as on `<audio>`, where setting src starts a new load: an
       // earlier failure no longer holds. A removal (null or undefined) keeps
@@ -319,10 +335,6 @@ export class DawPlayerElement extends LitElement {
     // looks the same) changes nothing, as on `<audio>`: the audio plays on
     // until a new src is set (maintainer, #1124).
     if (source == null) return;
-    // An empty src with no source ever handed to this engine (none yet, or
-    // a fresh engine after a reconnect) has nothing to end or to empty. An
-    // empty src set again after an emptied one loads again, as on `<audio>`.
-    if (source === '' && this._loadedSrc === null) return;
     // An emptied src (`src = ''`, #1124) goes to the engine like any other:
     // it ends the play, and the audio element fails to load it
     // (MEDIA_ERR_SRC_NOT_SUPPORTED), reported as any failed src (`daw-error`).
