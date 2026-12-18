@@ -1,3 +1,4 @@
+import { bufferSamplesPerPixel } from './bufferSamplesPerPixel';
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 
 /**
@@ -38,12 +39,11 @@ export function computePaddedFftRange({
   bufferSampleRate,
   contextSampleRate,
 }: PaddedFftRangeParams): { paddedStart: number; paddedEnd: number } {
-  // samplesPerPixel is in context-rate samples; pixel-derived positions must be
-  // scaled into buffer-rate samples when the two rates differ.
-  const effectiveSamplesPerPixel =
-    bufferSampleRate && contextSampleRate
-      ? samplesPerPixel * (bufferSampleRate / contextSampleRate)
-      : samplesPerPixel;
+  const effectiveSamplesPerPixel = bufferSamplesPerPixel(
+    samplesPerPixel,
+    bufferSampleRate,
+    contextSampleRate
+  );
   // Clip-relative pixels: chunk k starts at clip pixel k * MAX_CANVAS_WIDTH by the
   // chunked-canvas layout contract. `endPx` uses each chunk's own right edge so a
   // narrower last chunk (the only chunk that can be < MAX_CANVAS_WIDTH) is honored.

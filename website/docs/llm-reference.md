@@ -4851,6 +4851,17 @@ interface ScrollAreaBox {
  *  focusable, so an area that stops overflowing while focused keeps focus). */
 function timelineTabIndex(area: ScrollAreaBox): 0 | -1;
 
+// Peaks and the view's rate (peaksScale.ts). A view's samplesPerPixel counts
+// samples at the view's rate (the AudioContext's); peaks count samples at the
+// rate of the audio they were made from.
+
+/** The scale (samples per peak) to cut peaks at so that they fill the clip's box:
+ *  a whole number, at least 1. samplesPerPixel itself when the rates are equal or
+ *  one is not a positive number. */
+function peaksScaleAtZoom(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
+/** The finest whole samplesPerPixel of the view that peaks of this scale can be drawn at. */
+function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRate: number): number;
+
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
 // Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,
 // one pair per pixel.

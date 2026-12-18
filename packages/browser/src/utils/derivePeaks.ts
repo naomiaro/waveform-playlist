@@ -27,7 +27,7 @@
  * and passes it to the next call.
  */
 
-import { clipSourceSamples, clipTimelineSamples } from '@waveform-playlist/core';
+import { clipSourceSamples, clipTimelineSamples, peaksScaleAtZoom } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import { extractPeaksFromWaveformDataFull } from '../waveformDataLoader';
@@ -103,13 +103,9 @@ export function extractClipPeaks(
 ): PeakData {
   const dataRate = waveformData.sample_rate;
   const { offsetSamples, durationSamples } = clipSourceSamples(clip, dataRate);
-  const scaled =
-    dataRate !== view.sampleRate && dataRate > 0 && view.sampleRate > 0
-      ? Math.max(1, Math.round((view.samplesPerPixel * dataRate) / view.sampleRate))
-      : view.samplesPerPixel;
   return extractPeaksFromWaveformDataFull(
     waveformData,
-    scaled,
+    peaksScaleAtZoom(view.samplesPerPixel, view.sampleRate, dataRate),
     view.mono,
     offsetSamples,
     durationSamples

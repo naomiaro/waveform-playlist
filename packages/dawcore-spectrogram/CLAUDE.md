@@ -75,6 +75,8 @@ Two pixel spaces coexist — mixing them shifts the displayed audio by the clip'
 
 The worker maps pixel → audio as `fileSample = clipOffsetSamples + pixel * samplesPerPixel` (`pixelColumnToFrame` in `computation/renderGeometry.ts`); `clipOffsetSamples` is captured on the FFT cache entry (and in the cache key) from the `compute-fft` message, so trimmed clips (`offsetSamples > 0`) display the right region. The React `SpectrogramProvider` passes clip-relative offsets + `offsetSamples`, so it shares this contract.
 
+**`samplesPerPixel` counts samples at the CONTEXT's rate, a buffer can be at another** (an `AudioBuffer` the app decoded elsewhere; decoded files are at the context's). Every conversion from pixels to a clip's samples goes through `bufferSamplesPerPixel` (`computation/bufferSamplesPerPixel.ts`): the FFT range and the worker's mapping. A mapping fixed in one place alone draws the right frames from the wrong range. `ViewportState.sampleRate` is the context's rate; a change of it alone redraws. The helper imports nothing, so the worker file gains no runtime import of core.
+
 ## tsup ESM-Only Entries Emit `.d.mts`, Not `.d.ts`
 
 The third tsup block (orchestrator subpath) is `format: ['esm']`. tsup emits `dist/orchestrator/index.d.mts` for the types, NOT `.d.ts`. The `package.json` `exports./orchestrator.types` field must match that exact path. Easy to ship wrong — `.d.ts` looks more idiomatic but resolves to nothing for ESM-only entries, breaking TypeScript subpath imports.

@@ -62,6 +62,7 @@ export * from './forcedColors';
 export * from './gridStripes';
 export * from './gridDrawn';
 export * from './peakBars';
+export * from './peaksScale';
 export * from './drawnSizes';
 export * from './htmlNumbers';
 export * from './positiveFinite';

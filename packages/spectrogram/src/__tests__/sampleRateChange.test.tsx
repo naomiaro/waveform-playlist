@@ -16,7 +16,11 @@ const fake = vi.hoisted(() => ({
     registerSpectrogramCanvas: (reg: SpectrogramCanvasRegistration) => void;
     unregisterSpectrogramCanvas: (canvasId: string) => void;
   },
-  computeFFT: [] as Array<{ offsetSamples: number; durationSamples: number }>,
+  computeFFT: [] as Array<{
+    offsetSamples: number;
+    durationSamples: number;
+    sampleRange?: { start: number; end: number };
+  }>,
   renderChunks: [] as Array<{
     canvasIds: string[];
     devicePixelRatio: number;
@@ -48,10 +52,15 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
           fake.registerCanvas.push(canvasId);
         },
         unregisterCanvas() {},
-        async computeFFT(params: { offsetSamples: number; durationSamples: number }) {
+        async computeFFT(params: {
+          offsetSamples: number;
+          durationSamples: number;
+          sampleRange?: { start: number; end: number };
+        }) {
           fake.computeFFT.push({
             offsetSamples: params.offsetSamples,
             durationSamples: params.durationSamples,
+            sampleRange: params.sampleRange,
           });
           return { cacheKey: `key-${fake.computeFFT.length}` };
         },
@@ -182,6 +191,7 @@ afterEach(() => {
   cleanup();
   resetCalls();
   fake.ratio = 1.25;
+  fake.zoom = { samplesPerPixel: 100 };
   fake.view = { mono: false, sampleRate: 48000 };
   vi.unstubAllGlobals();
 });
@@ -196,6 +206,25 @@ describe('SpectrogramProvider and the view sample rate (#1263)', () => {
 
     expect(fake.renderChunks).toEqual([
       { canvasIds: ['c1-ch0-chunk0'], devicePixelRatio: 1.25, contextSampleRate: 44100 },
+    ]);
+  });
+
+  it("computes the part of the buffer the canvas shows, in the buffer's samples", async () => {
+    // 1000 px at 480 samples of a 48 kHz view are 441000 samples at 44.1 kHz.
+    fake.zoom = { samplesPerPixel: 480 };
+    const rate = 44100;
+    const audioBuffer = {
+      numberOfChannels: 1,
+      sampleRate: rate,
+      getChannelData: () => new Float32Array(1),
+    } as unknown as AudioBuffer;
+    await mount(makeTrack({ audioBuffer, offset: 0, duration: 60, sourceDuration: 60 }));
+    resetCalls();
+
+    await register(registration({ canvasId: 'c1-ch0-chunk1', chunkIndex: 1, widthPx: 1000 }));
+
+    expect(fake.computeFFT.map((call) => call.sampleRange)).toEqual([
+      { start: 441000 - 2048, end: 882000 + 2048 },
     ]);
   });
 

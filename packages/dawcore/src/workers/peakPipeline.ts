@@ -11,6 +11,7 @@
  */
 
 import type WaveformData from 'waveform-data';
+import { finestZoomOfPeaks, peaksScaleAtZoom } from '@waveform-playlist/core';
 import type { PeakData } from '@waveform-playlist/core';
 import { createPeaksWorker, type PeaksWorkerApi } from './peaksWorker';
 import { extractPeaks } from './waveformDataUtils';
@@ -24,10 +25,41 @@ export class PeakPipeline {
   private _ended = new WeakSet<PeaksWorkerApi>();
   private _baseScale: number;
   private _bits: 8 | 16;
+  private _viewRate: () => number | undefined;
 
-  constructor(baseScale = 128, bits: 8 | 16 = 16) {
+  /**
+   * `viewRate` gives the rate the `samplesPerPixel` of the calls below counts
+   * samples at (the editor's), read at each call. Peaks of a buffer at another
+   * rate are cut at the scale that fills the clip's box (core's
+   * `peaksScaleAtZoom`, the React editor's rule too). Without it, the zoom is
+   * taken to be in the buffer's own samples.
+   */
+  constructor(
+    baseScale = 128,
+    bits: 8 | 16 = 16,
+    viewRate: () => number | undefined = () => undefined
+  ) {
     this._baseScale = baseScale;
     this._bits = bits;
+    this._viewRate = viewRate;
+  }
+
+  /** The scale to cut this data at for a zoom of the view. */
+  private _scaleAtZoom(waveformData: WaveformData, samplesPerPixel: number): number {
+    return peaksScaleAtZoom(
+      samplesPerPixel,
+      this._viewRate() ?? waveformData.sample_rate,
+      waveformData.sample_rate
+    );
+  }
+
+  /** The finest zoom of the view this data can be drawn at. */
+  private _finestZoom(waveformData: WaveformData): number {
+    return finestZoomOfPeaks(
+      waveformData.scale,
+      this._viewRate() ?? waveformData.sample_rate,
+      waveformData.sample_rate
+    );
   }
 
   /**
@@ -51,7 +83,10 @@ export class PeakPipeline {
     durationSamples?: number
   ): Promise<PeakData> {
     const waveformData = await this._getWaveformData(audioBuffer);
-    const effectiveScale = this._clampScale(waveformData, samplesPerPixel);
+    const effectiveScale = this._clampScale(
+      waveformData,
+      this._scaleAtZoom(waveformData, samplesPerPixel)
+    );
     try {
       return extractPeaks(waveformData, effectiveScale, isMono, offsetSamples, durationSamples);
     } catch (err) {
@@ -78,8 +113,9 @@ export class PeakPipeline {
     for (const [clipId, audioBuffer] of clipBuffers) {
       const cached = this._cache.get(audioBuffer);
       if (cached) {
-        const effectiveScale = this._clampScale(cached, samplesPerPixel, false);
-        if (effectiveScale !== samplesPerPixel) {
+        const requestedScale = this._scaleAtZoom(cached, samplesPerPixel);
+        const effectiveScale = this._clampScale(cached, requestedScale, false);
+        if (effectiveScale !== requestedScale) {
           clampedCount++;
           clampedScale = effectiveScale;
         }
@@ -155,22 +191,22 @@ export class PeakPipeline {
     };
   }
 
-  /** Scale of the cached WaveformData for this buffer — 0 when not cached.
-   *  Worker generation caches at baseScale; injected .dat data at its own
-   *  scale. This is the finest zoom the buffer's peaks can render at. */
+  /** The finest zoom of the view the buffer's peaks can render at — 0 when not
+   *  cached: the scale of its cached WaveformData (baseScale for worker
+   *  generation, its own for injected .dat data), in samples at the view's rate. */
   getCachedScale(audioBuffer: AudioBuffer): number {
-    return this._cache.get(audioBuffer)?.scale ?? 0;
+    const cached = this._cache.get(audioBuffer);
+    return cached ? this._finestZoom(cached) : 0;
   }
 
   /**
-   * Return the coarsest (largest) scale among cached WaveformData entries
-   * that correspond to the given clip buffers. Returns 0 if none are cached.
+   * Return the coarsest (largest) `getCachedScale` of the given clip buffers.
+   * Returns 0 if none are cached.
    */
   getMaxCachedScale(clipBuffers: ReadonlyMap<string, AudioBuffer>): number {
     let max = 0;
     for (const audioBuffer of clipBuffers.values()) {
-      const cached = this._cache.get(audioBuffer);
-      if (cached && cached.scale > max) max = cached.scale;
+      max = Math.max(max, this.getCachedScale(audioBuffer));
     }
     return max;
   }

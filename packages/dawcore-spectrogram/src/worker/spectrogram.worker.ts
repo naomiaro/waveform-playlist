@@ -17,6 +17,7 @@ import type {
 import { fftMagnitudeDb } from '../computation/fft';
 import { getWindowFunction } from '../computation/windowFunctions';
 import { getFrequencyScale, type FrequencyScaleName } from '../computation/frequencyScales';
+import { bufferSamplesPerPixel } from '../computation/bufferSamplesPerPixel';
 import { pixelColumnToFrame, pixelRowToBin } from '../computation/renderGeometry';
 
 // --- Canvas registry ---
@@ -399,9 +400,11 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
   const { frequencyBinCount, frameCount, hopSize, sampleRate } = specData;
   // samplesPerPixel is in context-rate samples; pixel columns map to file
   // samples at the FFT data's rate, so scale when the two rates differ.
-  const effectiveSamplesPerPixel = contextSampleRate
-    ? samplesPerPixel * (sampleRate / contextSampleRate)
-    : samplesPerPixel;
+  const effectiveSamplesPerPixel = bufferSamplesPerPixel(
+    samplesPerPixel,
+    sampleRate,
+    contextSampleRate
+  );
   const gainDb = job.gainDb ?? specData.gainDb;
   const rawRangeDb = job.rangeDb ?? specData.rangeDb;
   const rangeDb = rawRangeDb === 0 ? 1 : rawRangeDb;

@@ -43,6 +43,8 @@ import {
 } from '../types';
 import {
   createMixerGesture,
+  finestZoomOfPeaks,
+  peaksScaleAtZoom,
   clipPixelWidth,
   clipEndUnits,
   clipSourceSamples,
@@ -1610,7 +1612,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _spectrogramParts: ReadonlyMap<string, SpectrogramPart | null> = new Map();
   _clipOffsets = new Map<string, { offsetSamples: number; durationSamples: number }>();
-  _peakPipeline = new PeakPipeline();
+  _peakPipeline = new PeakPipeline(undefined, undefined, () => this.sampleRate);
+  /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
+  private _peaksRate: number | null = null;
   /** Coarsest scale from pre-computed peaks — zoom cannot go finer than this. 0 = no limit. */
   private _minSamplesPerPixel = 0;
   private _trackElements = new Map<string, DawTrackElement>();
@@ -3036,7 +3040,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // `mono` changes the derived peak data too (per-channel vs merged) —
     // without it here, toggling mono keeps the stale channel layout until
     // the next zoom change, then snaps mid-session.
+    const rate = this.sampleRate;
+    const rateChanged = this._peaksRate !== null && this._peaksRate !== rate;
+    this._peaksRate = rate;
+    // The floor is in samples at the editor's rate too.
+    if (rateChanged && this._clipBuffers.size > 0) this._recomputeZoomFloor();
     const peaksInputChanged =
+      rateChanged ||
       changedProperties.has('samplesPerPixel') ||
       changedProperties.has('ticksPerPixel') ||
       changedProperties.has('bpm') ||
@@ -4563,14 +4573,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const seconds = clip.duration ?? Math.max(0, waveformData.duration - offset);
     const peakData = extractPeaks(
       waveformData,
-      Math.max(this._renderSpp, waveformData.scale),
+      Math.max(peaksScaleAtZoom(this._renderSpp, this.sampleRate, rate), waveformData.scale),
       this.mono,
       Math.round(offset * rate),
       Math.round(seconds * rate)
     );
     this._previewPeaks = new Map(this._previewPeaks).set(clipId, peakData);
     this._previewWaveforms.set(clipId, waveformData);
-    this._raiseZoomFloor(waveformData.scale);
+    this._raiseZoomFloor(finestZoomOfPeaks(waveformData.scale, this.sampleRate, rate));
     this._recomputeDuration();
   }
   /** The peak sync made a clip's peaks: its zoom floor holds, its preview goes. */
@@ -7072,12 +7082,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                 (_chPeaks, chIdx) =>
                                   html`<daw-spectrogram
                                     style="position:absolute;left:0;top:${hdrH +
-                                    chIdx * chH}px;height:${chH}px;width:${peakData?.length ??
-                                    width}px;"
+                                    chIdx * chH}px;height:${chH}px;width:${width}px;"
                                     .clipId=${clip.id}
                                     .trackId=${t.trackId}
                                     .channelIndex=${chIdx}
-                                    .length=${peakData?.length ?? width}
+                                    .length=${width}
                                     .waveHeight=${chH}
                                     .samplesPerPixel=${this._renderSpp}
                                     .sampleRate=${this.effectiveSampleRate}
