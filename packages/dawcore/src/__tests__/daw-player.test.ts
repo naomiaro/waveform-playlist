@@ -608,6 +608,61 @@ describe('DawPlayerElement — playback wiring', () => {
     });
   });
 
+  it.each([
+    ['a failed', true],
+    ['a good', false],
+  ])(
+    '%s src, out of the page, a new src, then removed, back: the new src loads (one daw-error in all)',
+    async (_label, oldFails) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = makePlayer();
+      el.setAttribute('src', 'old.mp3');
+      await el.updateComplete;
+      const errors = vi.fn();
+      el.addEventListener('daw-error', errors);
+      if (oldFails) (el.audioElement as unknown as MockAudio).dispatchEvent(new Event('error'));
+      el.remove();
+      el.setAttribute('src', 'new.mp3');
+      await el.updateComplete;
+      el.removeAttribute('src');
+      await el.updateComplete;
+      document.body.appendChild(el);
+      await el.updateComplete;
+      const audio = el.audioElement as unknown as MockAudio;
+      expect(audio.src).toBe('new.mp3');
+      const ready = vi.fn();
+      el.addEventListener('daw-ready', ready);
+      audio.dispatchEvent(new Event('loadedmetadata'));
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(errors).toHaveBeenCalledTimes(oldFails ? 1 : 0);
+    }
+  );
+
+  it.each([
+    ['a failed', true],
+    ['a good', false],
+  ])(
+    '%s src, out of the page, a new src and its removal in one task, back: only the removal is seen; the old source is kept, a failed one not loaded again',
+    async (_label, oldFails) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = makePlayer();
+      el.setAttribute('src', 'old.mp3');
+      await el.updateComplete;
+      const errors = vi.fn();
+      el.addEventListener('daw-error', errors);
+      if (oldFails) (el.audioElement as unknown as MockAudio).dispatchEvent(new Event('error'));
+      el.remove();
+      el.setAttribute('src', 'new.mp3');
+      el.removeAttribute('src'); // one update: src null
+      await el.updateComplete;
+      document.body.appendChild(el);
+      await el.updateComplete;
+      const audio = el.audioElement as unknown as MockAudio | null;
+      expect(audio?.src ?? null).toBe(oldFails ? null : 'old.mp3');
+      expect(errors).toHaveBeenCalledTimes(oldFails ? 1 : 0);
+    }
+  );
+
   it('an emptied src that was reported, then a move: no load, no second daw-error (#1124)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = loaded();
