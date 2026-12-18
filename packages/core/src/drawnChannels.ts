@@ -15,6 +15,7 @@ export interface DrawnChannels {
  * its own peaks'; one when neither is known. A drawing that follows only what
  * it is made from changes the height of the track where the source changes (a
  * mono peaks file of stereo audio, and the audio's own peaks at a finer zoom).
+ * A file and audio with different counts above one are not evened out.
  */
 export function drawnChannelCount(channels: DrawnChannels): number {
   const { mono, audioChannels, peaksChannels } = channels;

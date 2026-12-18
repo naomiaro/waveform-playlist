@@ -194,9 +194,11 @@ describe('SpectrogramProvider and the channels of a clip', () => {
   } as unknown as AudioBuffer;
 
   it.each([
-    ['a mono peaks file', 1, true],
-    ['a stereo peaks file', 2, false],
-  ])('stereo audio with %s', async (_name, channels, mono) => {
+    ['a mono peaks file', 1, false, true],
+    ['a stereo peaks file', 2, false, false],
+    ['a stereo peaks file in a mono view', 2, true, true],
+  ])('stereo audio with %s', async (_name, channels, viewMono, mono) => {
+    fake.view = { mono: viewMono, sampleRate: 48000 };
     const waveformData = { channels } as AudioClip['waveformData'];
     await mount(makeTrack({ audioBuffer: stereo, waveformData }));
     resetCalls();

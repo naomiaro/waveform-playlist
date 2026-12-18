@@ -218,10 +218,11 @@ describe('useArrangementView', () => {
     const arrangement = createArrangement({
       tracks: [track('A', [loading('L', { waveformData: stereo })])],
     });
-    const channels = (samplesPerPixel: number) =>
-      view(arrangement, { ...OPTIONS, samplesPerPixel }).result.current.peaksDataArray[0][0].peaks
-        .data.length;
+    const channels = (samplesPerPixel: number, mono = false) =>
+      view(arrangement, { ...OPTIONS, samplesPerPixel, mono }).result.current.peaksDataArray[0][0]
+        .peaks.data.length;
     expect([channels(512), channels(256)]).toEqual([2, 2]);
+    expect([channels(512, true), channels(256, true)]).toEqual([1, 1]);
   });
 
   it('`duration` ignores a placeholder that ends later, `placeholdersEnd` of its rows reports it', () => {
