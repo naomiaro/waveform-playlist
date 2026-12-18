@@ -240,6 +240,29 @@ describe('derivePeaks', () => {
     expect(above.result[0][0].peaks.data).toEqual(ownOnly.result[0][0].peaks.data);
   });
 
+  it('a mono file of stereo audio has one channel at every zoom, also while the worker runs', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const own = makeWaveformData(400, 44100);
+    const stereo = WaveformData.create({
+      version: 2,
+      channels: 2,
+      sample_rate: SAMPLE_RATE,
+      samples_per_pixel: SCALE,
+      bits: 16,
+      length: 400,
+      data: new Array(1600).fill(1),
+    });
+    const clips = [makeClip('a', { audioBuffer: makeBuffer(2), waveformData: own })];
+    const channels = (samplesPerPixel: number, generated?: WaveformData) =>
+      derivePeaks(
+        [makeTrack('t1', clips)],
+        { ...OPTIONS, samplesPerPixel, getGeneratedWaveformData: () => generated },
+        EMPTY_PEAKS_CACHE
+      ).result[0][0].peaks.data.length;
+
+    expect([channels(1024), channels(256), channels(256, stereo)]).toEqual([1, 1, 1]);
+  });
+
   it('converts offsets when the waveformData sample rate differs from the view', () => {
     const own = makeWaveformData(400, 44100);
     const clip = makeClip('a', { waveformData: own, duration: 1 });

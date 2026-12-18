@@ -256,7 +256,7 @@ The `-z` option sets samples per pixel (zoom level). Lower values = more detail 
 :::caution Sample Rate Matching
 Pre-computed peaks embed the source audio's sample rate (e.g., 48000 Hz). The browser's `AudioContext` decodes audio at its **hardware** sample rate — typically 48000 Hz on most systems, but 44100 Hz on some devices.
 
-**If the rates don't match**, the two editors differ. `WebAudioProvider` keeps the pre-computed peaks: it reads each clip's part of them at the peaks' own rate and scales the zoom by the ratio of the rates, so they fill the clip's box, and at a zoom finer than the file holds it draws peaks made from the decoded audio, once that has loaded (a clip whose peaks' rate differs from its audio's gets a console warning from `createClipFromSeconds` once its audio is there, given or loaded). `<daw-editor>` does not use peaks whose rate differs from its `AudioContext`'s: it warns, ignores the file and draws the waveform from the decoded audio, which waits for the audio to load.
+**If the rates don't match**, the two editors differ. `WebAudioProvider` keeps the pre-computed peaks: it reads each clip's part of them at the peaks' own rate and scales the zoom by the ratio of the rates, so they fill the clip's box. A 44.1 kHz file at 256 samples per pixel does not reach zoom 256 in a 48 kHz context; what is drawn there is under [Using Pre-computed Waveforms](#using-pre-computed-waveforms). (A clip whose peaks' rate differs from its audio's gets a console warning from `createClipFromSeconds` once its audio is there, given or loaded.) `<daw-editor>` does not use peaks whose rate differs from its `AudioContext`'s: it warns, ignores the file and draws the waveform from the decoded audio, which waits for the audio to load.
 
 **Recommendations:**
 
@@ -342,7 +342,7 @@ At most two peaks files are fetched at once on the page; a call beyond that wait
 
 When `waveformData` is provided:
 
-1. The library uses BBC peaks instead of computing from audio
+1. The library uses BBC peaks instead of computing from audio, at every zoom level the file reaches. At a finer one `WebAudioProvider` draws peaks made from the decoded audio, once that has loaded; until then the waveform is empty there
 2. Zoom is supported via `resample()` at different samples-per-pixel
 3. Clip trimming (offset/duration) is handled via `slice()`
 4. The slice is cut at the peaks' own sample rate, and scaled to the view when that rate differs from the provider's

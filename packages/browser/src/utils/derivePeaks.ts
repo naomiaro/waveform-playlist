@@ -229,6 +229,9 @@ export function clipPeaksFor(
   const sourceRate = clip.audioBuffer?.sampleRate ?? waveformData?.sample_rate ?? viewRate;
   const inSource = clipSourceSamples(clip, sourceRate);
   const onTimeline = clipTimelineSamples(clip, viewRate);
+  // A mono peaks file of stereo audio is drawn mono at every zoom, also where
+  // the worker's peaks take over, so the row keeps its height.
+  const mono = options.mono || waveformData?.channels === 1;
   const inputs: PeakInputs = {
     waveformData,
     generated: clip.audioBuffer ? options.getGeneratedWaveformData(clip.audioBuffer) : undefined,
@@ -242,8 +245,8 @@ export function clipPeaksFor(
     offset: clip.offset,
     duration: clip.duration,
     samplesPerPixel: options.samplesPerPixel,
-    mono: options.mono,
-    fallbackChannels: options.mono ? 1 : (clip.audioBuffer?.numberOfChannels ?? 1),
+    mono,
+    fallbackChannels: mono ? 1 : (clip.audioBuffer?.numberOfChannels ?? 1),
     isMidi: Boolean(clip.midiNotes),
   };
 
