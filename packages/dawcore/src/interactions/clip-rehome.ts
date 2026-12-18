@@ -17,18 +17,17 @@ import { clipKindError } from './track-entry';
 /**
  * One `updateTrack` past a playout adapter that throws (engine's
  * `callPastAdapter`). A throw that changed nothing is the arrangement refusing
- * the update: it is rethrown. A throw after the change was made is a
- * listener's: the update stands and the error goes to `onAdapterError`, so a
- * move or a take-over can finish and no clip is left on neither track.
+ * the update: it is rethrown. A throw after the change was made is an
+ * adapter's: the update stands (the editor hears of its own adapter from the
+ * engine's `adaptererror`), so a move or a take-over can finish and no clip is
+ * left on neither track.
  */
 export function updateTrackPastAdapter(
   arrangement: Arrangement,
   trackId: string,
-  next: Parameters<Arrangement['updateTrack']>[1],
-  onAdapterError: (error: unknown) => void
+  next: Parameters<Arrangement['updateTrack']>[1]
 ): void {
-  const failure = callPastAdapter(arrangement, () => arrangement.updateTrack(trackId, next));
-  if (failure) onAdapterError(failure.error);
+  callPastAdapter(arrangement, () => arrangement.updateTrack(trackId, next));
 }
 
 /** The track of an arrangement that holds a clip, other than `exceptTrackId`. */
@@ -48,18 +47,14 @@ export function trackHoldingClip(
  * part of the app's when one is open: review of #995). Returns the error that
  * refused it (a clip of the other kind, or one that would overlap a clip of
  * the track it moves to: #859) and changes nothing then. A playout adapter
- * that throws after the move was made does not stop it: its first error goes
- * to `onAdapterError` once the move is done (the editor reports any other from
- * the engine's `adaptererror`).
+ * that throws does not stop the move (`updateTrackPastAdapter`).
  */
 export function moveClipToTrack(
   arrangement: Arrangement,
   fromTrackId: string,
   toTrackId: string,
   clipId: string,
-  toKind: TrackKind,
-  onAdapterError: (error: unknown) => void = (error) =>
-    console.error('[dawcore] The playout adapter failed while a clip moved:', error)
+  toKind: TrackKind
 ): Error | null {
   const tracks = arrangement.getTracks();
   const clip = tracks.find((t) => t.id === fromTrackId)?.clips.find((c) => c.id === clipId);
@@ -83,11 +78,10 @@ export function moveClipToTrack(
   // Joined, not replaced, when the app has a transaction open.
   const own = arrangement.inTransaction !== true;
   if (own) arrangement.beginTransaction();
-  const adapterErrors: unknown[] = [];
   // The move goes on past an adapter's throw, so the clip always ends up on
   // one of the two tracks (review of #995).
   const update = (trackId: string, next: Parameters<Arrangement['updateTrack']>[1]) =>
-    updateTrackPastAdapter(arrangement, trackId, next, (error) => adapterErrors.push(error));
+    updateTrackPastAdapter(arrangement, trackId, next);
   try {
     // The remove first: the arrangement refuses a clip id that another track
     // holds (#1034), so the clip is never on two tracks, not for a moment.
@@ -95,15 +89,10 @@ export function moveClipToTrack(
     update(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
   } catch (err) {
     // The put-back goes past a throwing adapter too (#1224): the refusal is
-    // still what is returned, and the adapter's error is passed on.
-    if (own) {
-      const failure = callPastAdapter(arrangement, () => arrangement.abortTransaction());
-      if (failure) adapterErrors.push(failure.error);
-    }
-    if (adapterErrors.length > 0) onAdapterError(adapterErrors[0]);
+    // still what is returned.
+    if (own) callPastAdapter(arrangement, () => arrangement.abortTransaction());
     return err instanceof Error ? err : new Error(String(err));
   }
   if (own) arrangement.commitTransaction();
-  if (adapterErrors.length > 0) onAdapterError(adapterErrors[0]);
   return null;
 }

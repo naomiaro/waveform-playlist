@@ -1,34 +1,68 @@
+/** One error the playout adapter threw, and what the editor was doing then. */
+interface WaitingError {
+  readonly error: unknown;
+  readonly during: string;
+}
+
+/** An edit of the editor's own that runs now, and the errors heard since it began. */
+interface RunningEdit {
+  readonly during: string;
+  heard: readonly unknown[];
+}
+
 /**
- * The playout adapter's errors the engine told the editor of (`adaptererror`),
- * until each is reported. An editor method reports the error of its own edit
- * itself, in its own order with the edit's events, and takes it out of here
- * (`claim`); what is left at the end of the task has nobody else to report it:
- * audio that arrived by itself (#1237), an `editor.arrangement` call of the
- * page's, a change made from inside a listener (#1255). So each error is
- * reported once.
+ * The errors of the editor's own playout adapter (the engine's `adaptererror`),
+ * one for each change it threw on, until each is reported. The only source of
+ * the editor's `daw-error` with `operation: 'adapter'`: what an arrangement
+ * call throws can be the adapter of another editor on the same arrangement.
+ *
+ * An edit of the editor's own runs in `during` and calls `flush` where its
+ * report belongs among its events: every waiting error goes out, in the order
+ * the adapter threw them. Errors no edit flushes go out in a microtask: audio
+ * that arrived by itself (#1237), a call the page makes on
+ * `editor.arrangement`, a change such a call's listener makes (#1255).
  */
 export class AdapterErrorInbox {
-  private _waiting: readonly unknown[] = [];
-  private _report: (error: unknown) => void;
+  private _waiting: readonly WaitingError[] = [];
+  private _running: readonly RunningEdit[] = [];
+  private _report: (error: unknown, during: string) => void;
 
-  constructor(report: (error: unknown) => void) {
+  constructor(report: (error: unknown, during: string) => void) {
     this._report = report;
   }
 
   /** The engine's `adaptererror`. */
   heard(error: unknown): void {
-    if (this._waiting.length === 0) queueMicrotask(() => this._flush());
-    this._waiting = [...this._waiting, error];
+    for (const edit of this._running) edit.heard = [...edit.heard, error];
+    const edit = this._running[this._running.length - 1];
+    const during = edit?.during ?? 'a change of the arrangement was applied';
+    this._waiting = [...this._waiting, { error, during }];
+    queueMicrotask(() => this.flush());
   }
 
-  /** The caller reports this error itself (every entry of it: an adapter can throw one object twice). */
-  claim(error: unknown): void {
-    this._waiting = this._waiting.filter((waiting) => !Object.is(waiting, error));
+  /** Run one edit; returns the errors the editor's adapter threw meanwhile. */
+  during(during: string, edit: () => void): readonly unknown[] {
+    const running: RunningEdit = { during, heard: [] };
+    const outer = this._running;
+    this._running = [...outer, running];
+    try {
+      edit();
+    } finally {
+      this._running = outer;
+    }
+    return running.heard;
   }
 
-  private _flush(): void {
-    const left = this._waiting;
-    this._waiting = [];
-    for (const error of left) this._report(error);
+  /**
+   * Report every waiting error. Inside an edit that still runs (a listener of
+   * it made another one) they wait for that edit's own flush. One at a time:
+   * a `daw-error` listener that edits reports the rest first, then its own.
+   */
+  flush(): void {
+    if (this._running.length > 0) return;
+    for (let next = this._waiting[0]; next; next = this._waiting[0]) {
+      this._waiting = this._waiting.slice(1);
+      this._report(next.error, next.during);
+    }
   }
 }

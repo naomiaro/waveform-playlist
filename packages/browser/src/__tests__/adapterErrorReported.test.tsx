@@ -23,7 +23,7 @@ vi.mock('@dnd-kit/react', async (importOriginal) => {
 });
 vi.mock('../hooks/useDragSensors', () => ({ useDragSensors: () => [] }));
 
-import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import React, { use } from 'react';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
@@ -35,10 +35,16 @@ import {
   useEditorControls,
   useTimeline,
 } from '../contexts/providerContexts';
+import { WebAudioProvider } from '../WebAudioProvider';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
-import { renderWithArrangement, type RecordingAdapter } from './helpers/arrangementProvider';
+import {
+  adapterFactory,
+  renderWithArrangement,
+  testArrangement,
+  type RecordingAdapter,
+} from './helpers/arrangementProvider';
 import { clip, fakeBuffer, fakeLoads, track } from './helpers/engineHarness';
 
 interface Seen {
@@ -323,5 +329,68 @@ describe('onAdapterError: the callback', () => {
     act(() => seen.editor.setTrackVolume('A', 0.5));
     expect(onAdapterError).not.toHaveBeenCalled();
     expect(next.mock.calls).toEqual([[down]]);
+  });
+});
+
+describe('onAdapterError: two providers on one arrangement', () => {
+  // Like two `<daw-editor>`s: the error of an adapter is its own editor's.
+  async function mountTwo() {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const arrangement = testArrangement([track('A', [clip('a1', 0, 1)])]);
+    const sides = [0, 1].map(() => {
+      const side = { edit: null, ready: false } as unknown as {
+        edit: ReturnType<typeof useEditorControls>;
+        ready: boolean;
+      };
+      const Side: React.FC = () => {
+        Object.assign(side, { edit: useEditorControls(), ready: useTimeline().isReady });
+        return null;
+      };
+      return { side, Side, factory: adapterFactory(), reported: vi.fn() };
+    });
+    render(
+      <>
+        {sides.map(({ Side, factory, reported }, at) => (
+          <WebAudioProvider
+            key={at}
+            arrangement={arrangement}
+            createAdapter={factory.createAdapter}
+            sampleRate={48000}
+            onAdapterError={reported}
+          >
+            <Side />
+          </WebAudioProvider>
+        ))}
+      </>
+    );
+    await waitFor(() => expect(sides.every(({ side }) => side.ready)).toBe(true));
+    return { arrangement, sides };
+  }
+
+  it("an edit of the first, the second's adapter throws: only the second is told", async () => {
+    const { arrangement, sides } = await mountTwo();
+    const [first, second] = sides;
+    const down = adapterDown(second.factory.latest());
+
+    act(() => first.side.edit.setTrackVolume('A', 0.5));
+
+    expect(arrangement.getMixer().get('A')?.volume).toBe(0.5);
+    expect(first.reported).not.toHaveBeenCalled();
+    expect(second.reported.mock.calls).toEqual([[down]]);
+  });
+
+  it('both adapters throw: each is told its own', async () => {
+    const { sides } = await mountTwo();
+    const errors = sides.map(({ factory }, at) =>
+      adapterDown(factory.latest(), new Error('down ' + String(at)))
+    );
+
+    act(() => sides[0].side.edit.setTrackVolume('A', 0.5));
+
+    expect(sides.map(({ reported }) => reported.mock.calls)).toEqual([
+      [[errors[0]]],
+      [[errors[1]]],
+    ]);
   });
 });

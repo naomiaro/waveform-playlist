@@ -109,6 +109,22 @@ describe("EditorEngine 'adaptererror'", () => {
     engine.dispose();
   });
 
+  it('with no listener: an edit logs nothing (its caller gets the error), arriving audio is logged', async () => {
+    const { arrangement, engine, heard, goDown, arrive } = setup();
+    engine.off('adaptererror', heard);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await flush();
+    goDown();
+
+    expect(() => arrangement.moveClip('a1', 1)).toThrow('down 1');
+    expect(logged).not.toHaveBeenCalled();
+
+    arrive();
+    await flush();
+    expect(logged.mock.calls.map(([, error]) => (error as Error).message)).toEqual(['down 2']);
+    engine.dispose();
+  });
+
   it('a change made from inside a listener is told on its own (#1255)', () => {
     const { arrangement, engine, heard, goDown } = setup();
     goDown();

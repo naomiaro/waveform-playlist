@@ -88,26 +88,40 @@ async function setup(html = TWO_CLIPS): Promise<{
   return { editor, fake, pipeline, trackId, a };
 }
 
+const ADAPTER_CALLS = [
+  'setTracks',
+  'addTrack',
+  'removeTrack',
+  'updateTrack',
+  'setTrackVolume',
+  'setTrackPan',
+  'setTrackMute',
+  'setTrackSolo',
+];
+
 /** The adapter throws on every track call from now on. */
 function adapterDown(fake: FakeAdapter): Error {
   const down = new Error('adapter down');
   const fail = () => {
     throw down;
   };
-  for (const method of [
-    'setTracks',
-    'addTrack',
-    'removeTrack',
-    'updateTrack',
-    'setTrackVolume',
-    'setTrackPan',
-    'setTrackMute',
-    'setTrackSolo',
-  ]) {
-    (fake.adapter[method] as Mock).mockImplementation(fail);
-  }
+  for (const method of ADAPTER_CALLS) (fake.adapter[method] as Mock).mockImplementation(fail);
   return down;
 }
+
+/** Each failure throws an error of its own, as a real adapter does. */
+function adapterDownWithNewErrors(fake: FakeAdapter, name = 'down'): Error[] {
+  const errors: Error[] = [];
+  const fail = () => {
+    errors.push(new Error(name + ' ' + String(errors.length + 1)));
+    throw errors[errors.length - 1];
+  };
+  for (const method of ADAPTER_CALLS) (fake.adapter[method] as Mock).mockImplementation(fail);
+  return errors;
+}
+
+const details = (errors: Error[]) =>
+  errors.map((error) => ['daw-error', { operation: 'adapter', error }]);
 
 function record(editor: HTMLElement): Array<[string, unknown]> {
   const events: Array<[string, unknown]> = [];
@@ -207,15 +221,18 @@ describe('<daw-editor>: updateTrack() while the adapter throws (#1224)', () => {
   it('a mix change stands and is reported with daw-error; every field given is applied', async () => {
     const { editor, fake, trackId } = await setup();
     const events = record(editor);
-    const down = adapterDown(fake);
+    const errors = adapterDownWithNewErrors(fake);
 
     expect(() => editor.updateTrack(trackId, { volume: 0.5, pan: -0.5 })).not.toThrow();
 
     const mix = editor._arrangement.getMixer().get(trackId);
     expect(mix?.volume).toBe(0.5);
     expect(mix?.pan).toBe(-0.5);
-    // One report for the call.
-    expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
+    // One report for each change the adapter threw on, in order, before the call returned.
+    expect(errors).toHaveLength(2);
+    expect(events).toEqual(details(errors));
+    await tick();
+    expect(events).toHaveLength(2);
   });
 
   it('a <daw-track> mix property set is reported the same way', async () => {
@@ -695,7 +712,7 @@ describe('<daw-editor>: a track entry the page changes from inside (#1224)', () 
     expect(events.filter(([type]) => type === 'daw-error')).toEqual([]);
   });
 
-  it('a track a subscriber removes as it is added, adapter down: addTrack() rejects with the adapter error, one daw-error', async () => {
+  it('a track a subscriber removes as it is added, adapter down: addTrack() rejects with the adapter error, one daw-error for each change', async () => {
     const { editor, fake } = await setup();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const events = record(editor);
@@ -721,30 +738,14 @@ describe('<daw-editor>: a track entry the page changes from inside (#1224)', () 
     await expect(addTrack.call(editor, { name: 'S' })).rejects.toBe(down);
     await tick(3);
 
-    expect(events.filter(([type]) => type === 'daw-error')).toEqual([
-      ['daw-error', { operation: 'adapter', error: down }],
-    ]);
+    // The adapter threw on the add and on the removal.
+    expect(events.filter(([type]) => type === 'daw-error')).toEqual(details([down, down]));
     expect(trackErrors).toEqual([]);
   });
 });
 
 // What no method of the editor reports: the engine's `adaptererror`.
 describe('<daw-editor>: an adapter error with no edit of the editor to report it', () => {
-  /** Each failure throws an error of its own, as a real adapter does. */
-  function adapterDownWithNewErrors(fake: FakeAdapter): Error[] {
-    const errors: Error[] = [];
-    const fail = () => {
-      errors.push(new Error('down ' + String(errors.length + 1)));
-      throw errors[errors.length - 1];
-    };
-    for (const method of ['setTracks', 'addTrack', 'updateTrack', 'setTrackVolume']) {
-      (fake.adapter[method] as Mock).mockImplementation(fail);
-    }
-    return errors;
-  }
-  const details = (errors: Error[]) =>
-    errors.map((error) => ['daw-error', { operation: 'adapter', error }]);
-
   it('audio that arrives after its clip was added (#1237): one daw-error, the clip is loaded', async () => {
     const { editor, fake, trackId } = await setup();
     const held = fake.holdDecode('/c.wav');
@@ -824,5 +825,206 @@ describe('<daw-editor>: an adapter error with no edit of the editor to report it
 
     expect(errors).toHaveLength(2);
     expect(events).toEqual(details(errors));
+  });
+
+  it('one error object thrown on a call of the page and on an edit of the editor: two daw-error', async () => {
+    const { editor, fake, a } = await setup();
+    const down = adapterDown(fake);
+    const events = record(editor);
+
+    expect(() => editor._arrangement.moveClip(a, 0.25)).toThrow(down);
+    editor.updateClip(a, { gain: 0.5 });
+    await tick();
+
+    expect(events).toEqual(details([down, down]));
+  });
+
+  it('a call of the page, then an edit of the editor: reported in the order the adapter threw', async () => {
+    const { editor, fake, a } = await setup();
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+    const logged = vi.mocked(console.error);
+    logged.mockClear();
+
+    expect(() => editor._arrangement.moveClip(a, 0.25)).toThrow('down 1');
+    editor.updateClip(a, { gain: 0.5 });
+
+    expect(errors).toHaveLength(2);
+    // Both before updateClip() returned.
+    expect(events).toEqual(details(errors));
+    expect(logged.mock.calls.map(([text]) => String(text))).toEqual([
+      expect.stringContaining('a change of the arrangement was applied'),
+      expect.stringContaining('clip "' + a + '" changed'),
+    ]);
+  });
+
+  it('a daw-error listener that edits: the waiting errors go first', async () => {
+    const { editor, fake, trackId, a } = await setup();
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+    let edited = false;
+    editor.addEventListener('daw-error', () => {
+      if (edited) return;
+      edited = true;
+      editor.updateClip(a, { gain: 0.5 });
+    });
+
+    editor.updateTrack(trackId, { volume: 0.5, pan: -0.5 });
+
+    expect(errors).toHaveLength(3);
+    expect(events).toEqual(details(errors));
+  });
+
+  it('an edit made from a listener during addTrack(): its report waits for daw-track-ready', async () => {
+    const { editor, fake, a } = await setup();
+    const types: string[] = [];
+    for (const type of ['daw-track-ready', 'daw-error']) {
+      editor.addEventListener(type, () => types.push(type));
+    }
+    const errors = adapterDownWithNewErrors(fake);
+    let nested = false;
+    editor.addEventListener('daw-clip-ready', () => {
+      if (nested) return;
+      nested = true;
+      editor.updateClip(a, { gain: 0.5 });
+    });
+    const { addTrack } = editor as unknown as {
+      addTrack(config: Record<string, unknown>): Promise<string>;
+    };
+
+    const added = addTrack.call(editor, {
+      name: 'Z',
+      clips: [{ src: '/a.wav', start: 0, duration: 1 }],
+    });
+
+    const reason = await added.catch((error: unknown) => error);
+    expect(errors).toHaveLength(2);
+    expect(reason).toBe(errors[0]);
+    expect(nested).toBe(true);
+    expect(types).toEqual(['daw-track-ready', 'daw-error', 'daw-error']);
+  });
+});
+
+describe('<daw-editor>: a tempo change while the adapter throws (#1237)', () => {
+  it('the tempo stands: one daw-error, no warning', async () => {
+    const { editor, fake, a } = await setup();
+    editor._arrangement.moveClip(a, 0.5);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+    const tempo = editor as unknown as { bpm: number; _engine: { getState(): { bpm: number } } };
+
+    tempo.bpm = 60;
+
+    expect(tempo.bpm).toBe(60);
+    expect(tempo._engine.getState().bpm).toBe(60);
+    expect(clipOf(editor, a).start).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(events).toEqual(details(errors));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a tempo the engine refuses: the old one stays, with a warning and no daw-error', async () => {
+    const { editor, fake } = await setup();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const events = record(editor);
+    (fake.adapter.setTempo as Mock).mockImplementation(() => {
+      throw new Error('refused');
+    });
+    const tempo = editor as unknown as { bpm: number };
+
+    tempo.bpm = 60;
+
+    expect(tempo.bpm).toBe(120);
+    expect(events).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('bpm 60 ignored'));
+  });
+});
+
+describe('<daw-editor>: two editors on one arrangement, each reports its own adapter', () => {
+  async function two() {
+    const first = await setup();
+    const second = await setup('<daw-track name="X"></daw-track>');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    (second.editor as unknown as { arrangement: Arrangement }).arrangement =
+      first.editor._arrangement;
+    await tick(3);
+    return { first, second };
+  }
+  const edits: Array<[string, (editor: Editor, a: string) => void]> = [
+    ['an edit of the first editor', (editor, a) => editor.updateClip(a, { gain: 0.5 })],
+    [
+      'a call of the page',
+      (editor, a) => void attempt(() => editor._arrangement.moveClip(a, 0.25)),
+    ],
+  ];
+  const attempt = (call: () => void) => {
+    try {
+      call();
+    } catch {
+      // the page's call rethrows
+    }
+  };
+
+  it.each(edits)("%s, the second's adapter throws: only the second reports", async (_, edit) => {
+    const { first, second } = await two();
+    const errors = adapterDownWithNewErrors(second.fake);
+    const [own, other] = [record(first.editor), record(second.editor)];
+
+    edit(first.editor, first.a);
+    await tick();
+
+    expect(errors).toHaveLength(1);
+    expect(own).toEqual([]);
+    expect(other).toEqual(details(errors));
+  });
+
+  it.each(edits)('%s, both adapters throw: each reports its own', async (_, edit) => {
+    const { first, second } = await two();
+    const ownErrors = adapterDownWithNewErrors(first.fake, 'first');
+    const otherErrors = adapterDownWithNewErrors(second.fake, 'second');
+    const [own, other] = [record(first.editor), record(second.editor)];
+
+    edit(first.editor, first.a);
+    await tick();
+
+    expect(own).toEqual(details(ownErrors));
+    expect(other).toEqual(details(otherErrors));
+    expect([ownErrors.length, otherErrors.length]).toEqual([1, 1]);
+  });
+
+  it("addClip() and addTrack() do not reject for the other editor's adapter", async () => {
+    const { first, second } = await two();
+    adapterDownWithNewErrors(second.fake);
+    const own = record(first.editor);
+    const { addTrack } = first.editor as unknown as {
+      addTrack(config: Record<string, unknown>): Promise<string>;
+    };
+
+    await expect(
+      first.editor.addClip(first.trackId, { src: '/a.wav', start: 4, duration: 1 })
+    ).resolves.toEqual(expect.any(String));
+    await expect(addTrack.call(first.editor, { name: 'Z' })).resolves.toEqual(expect.any(String));
+
+    expect(own).toEqual([]);
+  });
+
+  it("a track taken out of an arrangement only the other editor plays: that adapter's throw stays there", async () => {
+    const first = await setup();
+    const second = await setup();
+    const errors = adapterDownWithNewErrors(second.fake);
+    const [own, other] = [record(first.editor), record(second.editor)];
+    const { _discardTrack } = first.editor as unknown as {
+      _discardTrack(trackId: string, from: Arrangement): void;
+    };
+
+    expect(() =>
+      _discardTrack.call(first.editor, second.trackId, second.editor._arrangement)
+    ).not.toThrow();
+    await tick();
+
+    expect(second.editor._arrangement.getTracks()).toHaveLength(0);
+    expect(own).toEqual([]);
+    expect(other).toEqual(details(errors));
   });
 });
