@@ -9,7 +9,8 @@
  * arrangement's `MixerChangeOptions` on (#843: each call is an undo step, a
  * gesture id makes many calls one). Every function keeps its identity for
  * the life of the provider (the arrangement does not change within a mount).
- * Each call goes through engine's `callPastAdapter`: a change the playout
+ * Each call but `reorderTrack` (it reaches no adapter) goes through engine's
+ * `callPastAdapter`: a change the playout
  * adapter threw on stands and the call returns (the provider reports the error
  * from the engine's `adaptererror`); a refusal is thrown.
  * Also the value of `RecordingTrackContext`: which track a take is recording
@@ -172,9 +173,7 @@ export function useArrangementEditing(
     [arrangement]
   );
   const reorderTrack = useCallback(
-    (trackId: string, toIndex: number) => {
-      callPastAdapter(arrangement, () => arrangement.reorderTrack(trackId, toIndex));
-    },
+    (trackId: string, toIndex: number) => arrangement.reorderTrack(trackId, toIndex),
     [arrangement]
   );
   // Undo and redo do nothing while a clip or track drag is in progress (#848).

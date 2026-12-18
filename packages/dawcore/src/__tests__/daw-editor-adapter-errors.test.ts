@@ -766,6 +766,19 @@ describe('<daw-editor>: an adapter error with no edit of the editor to report it
     expect(logged).toHaveBeenCalledTimes(1);
   });
 
+  it('two calls of the page in one task: one daw-error each', async () => {
+    const { editor, fake, trackId, a } = await setup();
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+
+    expect(() => editor._arrangement.moveClip(a, 0.25)).toThrow('down 1');
+    expect(() => editor._arrangement.setTrackVolume(trackId, 0.5)).toThrow('down 2');
+    await tick();
+
+    expect(errors).toHaveLength(2);
+    expect(events).toEqual(details(errors));
+  });
+
   it('a call of the page on the arrangement: it throws, and one daw-error', async () => {
     const { editor, fake, a } = await setup();
     const errors = adapterDownWithNewErrors(fake);
