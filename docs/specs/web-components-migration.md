@@ -420,7 +420,7 @@ editor.isRecordingPaused: boolean                  // (getter) capture is paused
 editor.armTrack(trackId: string, deviceId?: string): Promise<void>  // Arm a track — not implemented (#470)
 editor.disarmTrack(trackId: string): void           // Disarm a track — not implemented (#470)
 editor.seekTo(time: number): void
-editor.setSelection(start: number, end: number): void
+editor.setSelection(start: number, end: number): void   // The cursor, and a running play, go to its start; ignored unless both are finite numbers
 // Track mixing changes go through updateTrack() — there are no per-property
 // setTrackVolume/Pan/Mute/Solo methods:
 //   editor.updateTrack(trackId, { volume: 0.8, muted: true })
@@ -495,7 +495,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-timeupdate'; // Playback time changed (RAF): detail: {time} — seconds, latency-compensated while playing
 'daw-seek'; // The playhead was placed (seekTo(), a click on the timeline): detail: {time}
 'daw-time-format-change'; // editor.timeFormat changed: detail: {format}
-'daw-selection'; // Selection changed: detail: {start, end}
+'daw-selection'; // Selection changed (setSelection(), the release of a selection drag): detail: {start, end}; a running play has started again over it
 'daw-track-select'; // Track selected: detail: {trackId}
 'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'adapter' (the playout adapter threw on a change the arrangement made: a track entered, a `<daw-clip>` the page moved into another track moved there, a split, a clip move or trim the user dropped, `updateTrack()` or a `<daw-track>` property set that reaches the adapter (the mix; a rename only when the adapter threw on the last track change sent to it), `addClip()`, `updateClip()` or a `<daw-clip>` set, a `<daw-track src>` change, a track's or a clip's removal, `undo()` or `redo()`, a recording's take or its mute; the change stands, a method returns normally and only the loads, `addTrack()`, `addClip()` and `loadMidi()`, reject; not reported: audio that arrives after a load, #1237), 'keyboard-shortcut' or 'annotation-shortcut' (from a <daw-annotation-track>); the last two also carry key
 'daw-tracks-change'; // Tracks mutated: detail: {tracks} — not implemented (#468); today editor.arrangement.subscribe(listener) runs after every change (an edit, undo, redo)

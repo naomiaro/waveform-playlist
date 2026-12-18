@@ -1156,13 +1156,13 @@ grep -rnE "continuousPlay|continuous-play" src
 `setSelection()` and the release of a selection drag on the timeline now do what they do in the React editor:
 
 - The cursor (`currentTime`) moves to the selection's start. Before, it stayed where it was.
-- **During playback** the play starts again there: a range plays to its end (with no end while the engine loops), and two equal times go on with no end. Whatever end the running play had (a `play(start, end)`, an annotation's) is gone, and a Stop, or the end of the range, returns the cursor to the selection's start. The page gets `daw-selection` and no `daw-stop`, `daw-play` or `daw-seek`. Before, playback went on untouched.
+- **During playback** the play starts again there: a range plays to its end (with no end while the engine loops), and two equal times go on with no end. Whatever end the running play had (a `play(start, end)`, an annotation's) is gone, and a Stop, or the end of the range, returns the cursor to the selection's start. The page gets `daw-selection` and no `daw-stop`, `daw-play` or `daw-seek`, unless the adapter refuses to play there (`daw-stop` and `daw-error` with `operation: 'play'` come first). Before, playback went on untouched.
 - **A play that is still starting** (the audio context) starts over the new selection.
 - **While nothing plays**, nothing starts, and a paused editor stays paused (`isPaused`): the next Play starts at the selection's start.
 
-During playback a drag only draws its range: `editor.selection` is the old selection until the release. While nothing plays it is the range drawn so far, as before, and the cursor and `daw-timeupdate` follow its start. A drag that is cancelled puts both back.
+During playback a drag only draws its range: `editor.selection` is the old selection until the release. While nothing plays it is the range drawn so far, as before, and the cursor and `daw-timeupdate` follow its start. A drag that is cancelled (`pointercancel`) changes nothing: both go back, and a paused play goes on as before it. A drag whose range is shorter than 0.1 s is a click where it was pressed, as in the React editor: during playback its range is not drawn, and the release seeks there, with `daw-seek` and no `daw-selection`. Before, every drag past 3 px set a selection.
 
-`setSelection()` also holds its times at 0 or later, and ignores a time that is not a number, with a warning. Before, it stored them.
+`setSelection()` also holds its times at 0 or later, and a call is ignored with a warning unless both times are finite numbers. Before, it stored them.
 
 **Find:** a page that sets the selection and relies on the cursor or the playback staying as they are:
 
@@ -1182,6 +1182,23 @@ editor.setSelection(2, 6);
 editor.seekTo(cursor);
 ```
 
+This holds for `editor.setSelection(0, 0)`, which clears the selection, too: the cursor goes to 0, and a running play starts again there. To take the highlight away and stay where you are:
+
+```js
+// Before
+editor.setSelection(0, 0);
+
+// After, while nothing plays: clear, then put the cursor back
+const cursor = editor.currentTime;
+editor.setSelection(0, 0);
+editor.seekTo(cursor);
+
+// After, while playing: a selection of no length, where the playhead is
+editor.setSelection(editor.currentTime, editor.currentTime);
+```
+
+After the last one `editor.selection` is an object with two equal times, not `null`.
+
 ### The Play button and Space play the highlighted selection
 
 With a range highlighted and looping off, `<daw-play-pause-button>`, Space (`<daw-keyboard-shortcuts playback>`) and `editor.togglePlayPause()` now play that range and stop at its end, as in the React editor. They start at the cursor when it is inside the range (after a Pause there, for example), else at the range's start; a Stop, or the end, returns the cursor to the range's start. This comes before carrying on a paused play of an annotation. Before, they played from the cursor with no end.
@@ -1200,7 +1217,7 @@ grep -rnE "\.setSelection\(|togglePlayPause|daw-play-pause-button|daw-keyboard-s
 
 ### A click on an annotation plays it
 
-A click on an annotation's box, or on its row in `<daw-annotation-list>`, selects and plays it, as Enter does and as in the React editor: to the annotation's end, or past it with the track's `continuous-play`. It sends `daw-play`. Before, it selected the annotation and sought to its start (`daw-seek`), and playback started only if it was running already. A press on an edge handle of an `editable` track does not play. Before the editor can play (`canPlay`), a click or Enter on an annotation does nothing, the selection included.
+A click on an annotation's box, or on its row in `<daw-annotation-list>`, selects and plays it, as Enter does and as in the React editor: to the annotation's end, or past it with the track's `continuous-play`. It sends `daw-play`. Before, it selected the annotation and sought to its start (`daw-seek`), and playback started only if it was running already. The browser decides what a click is: a press and a release of the main button on the same box. A right or middle press, a second finger, and a release outside the box play nothing, and neither does Ctrl+click on a Mac, which opens the context menu. A press on an edge handle of an `editable` track does not play. Before the editor can play (`canPlay`), a click or Enter on an annotation does nothing, the selection included.
 
 In the list of an `editable` track, a click in a row's text only places the caret: it neither selects nor plays. Before, the first one selected the row and sought.
 
@@ -1210,7 +1227,7 @@ In the list of an `editable` track, a click in a row's text only places the care
 grep -rnE "daw-annotation-track|daw-annotation-list|daw-seek" src
 ```
 
-**Replace with:** listen for `daw-annotation-select` to learn which annotation was clicked. To select one without playing it, set `track.activeAnnotationId = id`, and call `editor.seekTo(time)` to move the cursor.
+**Replace with:** `daw-annotation-select` (on the track) says which annotation became the selected one. It fires on a change only, for the keys and `activeAnnotationId` too. A click on the annotation already selected sends `daw-play` alone: read `track.activeAnnotationId` there. To select one without playing it, set `track.activeAnnotationId = id`, and call `editor.seekTo(time)` to move the cursor. A test that sends `pointerdown` and `pointerup` to a box also sends `click` (`box.click()`); a real browser and Playwright's `click()` do.
 
 ### Where Stop returns the cursor: the start of the selection
 
@@ -1226,11 +1243,13 @@ grep -rnE "daw-stop|\.play\([^)]+," src
 
 ### A Stop or a Pause cancels a play that is still starting
 
-`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: the cancelled play starts nothing, sends no `daw-play`, and its promise resolves. During another play, a `seekTo()` or a click on the timeline cancels it too. Before, it started all the same, after the Stop. While nothing is playing, the cursor (`currentTime`) is at the play's start as soon as the play is asked for, not only once the audio starts: a Pause leaves it there, a Stop returns it to where a Stop during the play would, and a newer `play()` with no start of its own goes on from there. A play that is refused leaves it there too, also one asked for during another play, which ends. `play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing; before, it reached the adapter.
+`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: the cancelled play starts nothing, sends no `daw-play`, and its promise resolves. During another play, a `seekTo()`, a click on the timeline or a new selection cancels it too, and the running play starts again there. While nothing else plays, those three move the play that is starting: it starts at the new place (with no end after a seek or a click). Before, it started all the same, after the Stop and at the old place. While nothing is playing, the cursor (`currentTime`) is at the play's start as soon as the play is asked for, not only once the audio starts: a Pause leaves it there, a Stop returns it to where a Stop during the play would, and a newer `play()` with no start of its own goes on from there. A play that is refused leaves it there too, also one asked for during another play, which ends. `play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing; before, it reached the adapter.
+
+`play()` with no arguments while the editor plays goes on from the playhead, with no end, as in the React editor. Before, it started again where the running play had begun.
 
 The playing annotation's `aria-current` (and its row's) moves only while the editor plays: a Pause keeps it, a Stop or a refused play removes it. Before, a seek while nothing played set it too.
 
-When the adapter refuses to play again after a seek or after `splitAtPlayhead()`, playback ends like any refused play: `daw-stop`, then `daw-error` (`operation: 'seek'` or `'play'`), with the cursor where the play was to go on. A paused play whose resume is refused sends `daw-stop` too, and `isPaused` is then `false`. Before, a refused click on the timeline sent neither, a refused `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()` threw. The split itself is made, also when the adapter refuses to stop for it (before, it was not).
+When the adapter refuses to play again after a seek, a new selection or `splitAtPlayhead()`, playback ends like any refused play: `daw-stop`, then `daw-error` (`operation: 'seek'` after a seek, else `'play'`), with the cursor where the play was to go on; a new selection then sends its `daw-selection`. A paused play whose resume is refused sends `daw-stop` too, and `isPaused` is then `false`. Before, a refused click on the timeline sent neither, a refused `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()` threw. The split itself is made, also when the adapter refuses to stop for it (before, it was not).
 
 **Find:** a page that calls `stop()`, `pause()` or a second `play()` right after `play()` without waiting for it:
 

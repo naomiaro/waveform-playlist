@@ -1,12 +1,8 @@
 import { useMediaElementTrack } from '../contexts/mediaElementContexts';
-import React, { useCallback, useMemo, type ReactNode } from 'react';
+import React, { useMemo, type ReactNode } from 'react';
 import { CLIP_HEADER_HEIGHT } from '@waveform-playlist/ui-components';
 import type { RenderMode } from '@waveform-playlist/core';
-import {
-  MEDIA_ELEMENT_TRACK_ID,
-  usePlaybackControls,
-  useAnnotationEdgeEnd,
-} from '../contexts/providerContexts';
+import { MEDIA_ELEMENT_TRACK_ID, useAnnotationEdgeEnd } from '../contexts/providerContexts';
 import { computeTrackLayout } from '../utils/trackOrderPreview';
 import type { TrackClipPeaks } from '../WebAudioProvider';
 import type { SpectrogramTrackHelpers } from './TrackRows';
@@ -52,7 +48,6 @@ export const MediaElementWaveformRoot: React.FC<MediaElementWaveformRootProps> =
   className,
   children,
 }) => {
-  const { setSelection } = usePlaybackControls();
   const { duration, peaksDataArray } = useMediaElementTrack();
   const annotationEdgeEnd = useAnnotationEdgeEnd();
   // This timeline is as long as its audio: it neither fills its container

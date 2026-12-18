@@ -27,6 +27,23 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 
 **Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
 
+## A seek moves a play that is still waiting; a selection needs two finite times; Ctrl+click on a Mac plays no annotation
+
+**Packages:** `@waveform-playlist/browser`, `annotations`. `<daw-editor>` does the same in each case.
+
+- **`seekTo` and `setSelection` while a play waits** (the first play, for the audio context; any play, for an engine being rebuilt), under `WebAudioProvider`: the play starts at the new place. After a `seekTo` it has no end; a new range is played to its end. Before, the cursor moved and the audio started at the old place (`setSelection` already moved a play that waited for an engine).
+- **`setSelection(start, end)`**, under both providers, is ignored with a warning unless both times are finite numbers. Before, a `NaN` was ignored with no warning, `WebAudioProvider` stored an infinite time, and `MediaElementProvider` held one at an end of the audio.
+- **A click on the waveform while stopped** whose release is a few pixels from the press (under 0.1 s) is a click where it was pressed: the cursor goes there and no range stays selected. Before, the cursor went to the left one of the two places, and a range under 0.1 s could stay highlighted.
+- **Ctrl+click on an annotation box or on a row of the annotation list** on a Mac opens the context menu and plays nothing. Before, it also selected and played the annotation in Safari and Firefox.
+
+**Find:**
+
+```bash
+grep -rnE "setSelection\([^)]*Infinity|seekTo\(" src
+```
+
+**Replace with:** the end of the audio for an infinite end: `setSelection(3, duration)`. A `seekTo` that followed a `play()` and was meant for the cursor alone goes before the `play()`.
+
 ## The clip methods take a clip id, and no track id
 
 **Packages:** `@waveform-playlist/engine`, `browser`.
