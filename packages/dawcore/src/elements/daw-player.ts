@@ -42,7 +42,30 @@ const PLAYBACK_RATE: DrawnNumberSpec = {
  */
 @customElement('daw-player')
 export class DawPlayerElement extends LitElement {
-  @property({ type: String }) src = '';
+  // Every set of `src` is a change, the same value too, `''` included:
+  // setting an `<audio>`'s src always starts a new load (maintainer, #1124).
+  // The default is not a set (the field below does not run the setter), so
+  // a player given no src loads nothing. A removal (`null` / `undefined`)
+  // reaches updated() too and changes nothing there. `src` does not
+  // reflect, so this cannot loop through the attribute.
+  @property({ type: String, noAccessor: true, hasChanged: () => true })
+  get src(): string {
+    return this._src;
+  }
+  set src(given: string) {
+    const old = this._src;
+    this._src = given;
+    this._srcGiven = true;
+    this.requestUpdate('src', old);
+  }
+  private _src = '';
+  /**
+   * The page has set `src` (the attribute or the property), ever. Lit's first
+   * `changed` lists `src` without any set, so it alone cannot tell the
+   * default `''` (a player given no src: nothing loads, also after a move)
+   * from `<daw-player src="">` (loaded and reported, as `<audio src="">`).
+   */
+  private _srcGiven = false;
   @property({ type: String, attribute: 'peaks-src' }) peaksSrc = '';
   // The numbers follow the native rule (#980): the text is read by HTML's
   // rules (integer for wave-height, float for the rest), and an invalid value
@@ -103,6 +126,15 @@ export class DawPlayerElement extends LitElement {
    * re-render) must rebuild the engine + track or the player is dead. */
   private _engineDisposed = false;
   private _trackId: string | null = null;
+  /** The source handed to the engine last failed to load (`error`); a src set (in or out of the page) clears it, a removal and a move keep it. */
+  private _sourceFailed = false;
+  /**
+   * The source the player has, as `<audio>`'s `currentSrc`: the last src set
+   * that was not a removal, handed to the engine at once, or by the reconnect
+   * when it was set out of the page. A removed src attribute keeps it, and a
+   * move loads it again. null before any.
+   */
+  private _currentSrc: string | null = null;
   private _anim = new AnimationController(this);
   private _metadataLoaded = false;
   private _readyDispatched = false;
@@ -133,6 +165,15 @@ export class DawPlayerElement extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     let rebuilt = false;
+    // What the new engine loads: the src, or after a removed src attribute
+    // the source the player has (_currentSrc, also one set while out of the
+    // page), as an `<audio>` keeps its source across a move (#1124). A source that failed to load is not loaded again, as
+    // an `<audio>` sends no new load or error after a move (maintainer,
+    // #1124); one whose error has not arrived (it went to the disposed
+    // engine), an empty src included, is loaded once more and reported then,
+    // as `<audio>` still fires it. A player never given a src loads nothing.
+    const source = this.src ?? this._currentSrc;
+    const reload = this._sourceFailed || !this._srcGiven ? null : source;
     if (this._engineDisposed) {
       // A removed player must not keep audio alive, so disconnect disposes
       // the engine — but reparenting (appendChild of a connected element)
@@ -150,6 +191,7 @@ export class DawPlayerElement extends LitElement {
     this._engine.on('pause', this._onPause);
     this._engine.on('ended', this._onEnded);
     this._engine.on('error', this._onError);
+    this._engine.on('playrejected', this._onPlayRejected);
     this._resizeObserver = new ResizeObserver(() => this._renderWaveform());
     // Observe after first render so .waveform-area exists.
     requestAnimationFrame(() => {
@@ -159,12 +201,14 @@ export class DawPlayerElement extends LitElement {
     // Peaks that had not arrived when it was disconnected (the fetch was
     // aborted, #848): fetch them again.
     if (rebuilt && this.peaksSrc && !this._peaksSettled) void this._loadPeaks();
-    if (rebuilt && this.src) {
+    if (rebuilt) {
+      // _loadSource's guards decide: no src ever, or an emptied one, loads
+      // nothing (the fresh engine holds no audio to empty).
       // The fresh engine is at 0, and _loadSource puts the playhead there.
       // NOTE: _loadSource re-arms daw-ready, so consumers see a second
       // daw-ready after a reparent (it IS a new load cycle; position/metadata
       // reset).
-      this._loadSource();
+      this._loadSource(reload);
     }
   }
 
@@ -205,7 +249,14 @@ export class DawPlayerElement extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
-    if (changed.has('src')) this._loadSource();
+    if (changed.has('src') && this._srcGiven) {
+      // A src set (the same value too, and also while out of the page) is a
+      // new source, as on `<audio>`, where setting src starts a new load: an
+      // earlier failure no longer holds. A removal (null or undefined) keeps
+      // it (#1124).
+      if (this.src != null) this._sourceFailed = false;
+      this._loadSource();
+    }
     if (changed.has('peaksSrc')) this._loadPeaks();
     // Only `mono` changes the derived peaks; `wave-height` only affects display
     // height, which render() reads directly (recomputing peaks for it is wasteful
@@ -285,8 +336,23 @@ export class DawPlayerElement extends LitElement {
     return Math.max(1, Math.ceil((d * this._sampleRate) / width));
   }
 
-  private _loadSource(): void {
-    if (!this.src) return;
+  /** Hands `source` (the src by default) to the engine, unless a guard says there is nothing to do. */
+  private _loadSource(source: string | null | undefined = this.src): void {
+    // A removed src attribute (null; `src = null` or `undefined` from script
+    // looks the same) changes nothing, as on `<audio>`: the audio plays on
+    // until a new src is set (maintainer, #1124).
+    if (source == null) return;
+    // Out of the page the engine is disposed: the src is the player's now,
+    // and the reconnect builds a new engine and loads it, also after a later
+    // removal, as an `<audio>` keeps its current source (#1124).
+    if (this._engineDisposed) {
+      this._currentSrc = source;
+      return;
+    }
+    // An emptied src (`src = ''`, #1124) goes to the engine like any other:
+    // it ends the play, and the audio element fails to load it
+    // (MEDIA_ERR_SRC_NOT_SUPPORTED), reported as any failed src (`daw-error`).
+    // React's MediaElementProvider and `<audio src="">` do the same.
     // Re-arm the daw-ready gate so a new audio source fires a fresh event.
     // _peaksSettled is intentionally NOT touched here — for a src-only swap the
     // existing peaks remain valid; _loadPeaks resets it when peaks-src changes.
@@ -298,7 +364,8 @@ export class DawPlayerElement extends LitElement {
     // ended the play) send nothing.
     const wasActive = this._playedSinceStop;
     this._playedSinceStop = false;
-    const track = this._engine.setSource({ source: this.src });
+    const track = this._engine.setSource({ source });
+    this._currentSrc = source;
     this._trackId = track.id;
     // The new track was built at the engine's rate; its element may have
     // refused it (#1185): read the rate that plays.
@@ -314,6 +381,15 @@ export class DawPlayerElement extends LitElement {
 
   // --- Transport methods ---
   play(): void {
+    if (this._sourceFailed && this._trackId === null) {
+      // A move after a failed load built an engine with no source: refused
+      // as the audio element refuses a play of a failed source
+      // (NotSupportedError), and reported as any refused play.
+      const error = new DOMException('The source failed to load.', 'NotSupportedError');
+      console.warn('[dawcore] <daw-player> play() failed: ' + String(error));
+      this._dispatch('daw-error', { operation: 'play', error });
+      return;
+    }
     // resume() keeps the current position (pause→play, paused seek→play);
     // play() with no offset would reset to 0. After stop() the element's
     // currentTime is already 0, so play-after-stop still starts at the top.
@@ -418,6 +494,7 @@ export class DawPlayerElement extends LitElement {
     this._engine.off('pause', this._onPause);
     this._engine.off('ended', this._onEnded);
     this._engine.off('error', this._onError);
+    this._engine.off('playrejected', this._onPlayRejected);
     // A player that was playing or paused stops with its engine, as any
     // other stop: `daw-stop`, as `<daw-editor>` sends when it is removed or
     // moved (#726). Its own listeners and the transport controls, which
@@ -464,7 +541,23 @@ export class DawPlayerElement extends LitElement {
   private _onPause = (): void => {
     this._anim.stop();
     this._updatePlayhead();
-    this._dispatch('daw-pause');
+    // The element's `pause` event of a stop (or of a new src) arrives after
+    // it, as a task: the stop has sent `daw-stop`, and nothing is paused.
+    if (this._playedSinceStop) this._dispatch('daw-pause');
+  };
+
+  /**
+   * The browser refused a play (no source, autoplay blocked): no audio
+   * plays. A paused play it was to resume ends, as React's provider rests
+   * the cursor where it is, and the refusal is reported as `daw-error` with
+   * `operation: 'play'`, as React reports it to `onPlayRefused`.
+   */
+  private _onPlayRejected = (error: unknown): void => {
+    const wasActive = this._playedSinceStop;
+    this._playedSinceStop = false;
+    this._anim.stop();
+    if (wasActive) this._dispatch('daw-stop');
+    this._dispatch('daw-error', { operation: 'play', error });
   };
 
   private _onEnded = (): void => {
@@ -475,7 +568,11 @@ export class DawPlayerElement extends LitElement {
   };
 
   private _onError = (err: MediaError | null): void => {
+    this._sourceFailed = true;
     console.warn('[dawcore] <daw-player> failed to load src: ' + (err?.message ?? 'unknown'));
+    // The failed load has no length: the ruler draws it again from the
+    // engine's duration (0), not the old audio's.
+    this.requestUpdate();
     this._dispatch('daw-error', { operation: 'load', error: err });
   };
 

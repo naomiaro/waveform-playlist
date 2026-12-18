@@ -38,6 +38,7 @@
     "clip-methods-by-id-dawcore",
     "clip-methods-by-id-engine",
     "clip-methods-by-id-recording",
+    "daw-player-empty-src",
     "dawcore-audio-replaced-same-id",
     "dawcore-clip-fades",
     "dawcore-focus-ring",
