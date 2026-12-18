@@ -104,10 +104,10 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
         sampleRate={sampleRateProp ?? contextSampleRate}
         clipOffsetSeconds={clipOffsetSeconds ?? 0}
         noteColor={theme?.pianoRollNoteColor}
-        selectedNoteColor={theme?.pianoRollSelectedNoteColor}
         isSelected={isSelected}
         transparentBackground={transparentBackground}
         backgroundColor={theme?.pianoRollBackgroundColor}
+        selectedBackgroundColor={theme?.pianoRollSelectedBackgroundColor}
       />
     );
   }

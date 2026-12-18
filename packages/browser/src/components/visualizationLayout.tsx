@@ -1,5 +1,13 @@
 import styled from 'styled-components';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SELECTED_TRACK_BAR_WIDTH,
+  FORCED_SYSTEM_COLORS,
+  SELECTED_TRACK_BAR_WIDTH,
+  SELECTED_TRACK_LINE_WIDTH,
+} from '@waveform-playlist/core';
 import type { RecordingProgressSource } from '@waveform-playlist/core';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import type { ClipPeaks } from '../WebAudioProvider';
 
 /** Live recording state for the real-time waveform preview. */
@@ -112,6 +120,43 @@ export const ControlSlot = styled.div.attrs<ControlSlotProps>((props) => ({
   ${(props) =>
     props.$isDragSource &&
     `background: ${props.theme.selectedTrackControlsBackground}; box-shadow: ${DRAG_SOURCE_SHADOW};`}
+`;
+
+interface SelectedTrackMarkProps {
+  /** The controls have the bar; the timeline row has the lines alone. */
+  readonly $place: 'controls' | 'row';
+}
+
+/**
+ * The mark of the selected track (#1116), drawn over its controls slot and
+ * over its timeline row: core's lines along the top and the bottom, and core's
+ * bar at the start of the controls, as `<daw-editor>`'s `.selected-mark`. An
+ * element over the content, not a border of it: it moves nothing, and an
+ * app's panel with a background of its own does not hide it. Above the clips
+ * (z-index 10), below the selection (60) and the playhead (100).
+ */
+export const SelectedTrackMark = styled.div.attrs({
+  'aria-hidden': true,
+  'data-selected-track-mark': '',
+})<SelectedTrackMarkProps>`
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 0 solid
+    ${(props) =>
+      props.theme.selectedTrackIndicatorColor || defaultTheme.selectedTrackIndicatorColor};
+  border-top-width: ${SELECTED_TRACK_LINE_WIDTH}px;
+  border-bottom-width: ${SELECTED_TRACK_LINE_WIDTH}px;
+  ${(props) => props.$place === 'controls' && `border-left-width: ${SELECTED_TRACK_BAR_WIDTH}px;`}
+
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    border-color: ${FORCED_SYSTEM_COLORS.selectedTrack};
+    ${(props) =>
+      props.$place === 'controls' && `border-left-width: ${FORCED_SELECTED_TRACK_BAR_WIDTH}px;`}
+  }
 `;
 
 /**

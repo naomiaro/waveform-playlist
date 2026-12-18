@@ -13,7 +13,7 @@ import { render, act, waitFor, cleanup, screen, fireEvent, within } from '@testi
 import React from 'react';
 import WaveformData from 'waveform-data';
 import type { ArrangementTrack, ClipTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
-import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import { resetPartWarnings } from '../components/partWarnings';
 import {
   SpectrogramIntegrationContext,
@@ -737,6 +737,18 @@ describe('a click in a panel', () => {
     expect(slotOf('b').getAttribute('data-track-controls')).toBe('b');
   });
 
+  it('a press selects once: the focus selects, the click after it finds the track selected', async () => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    const mute = within(slotOf('b')).getByRole('button', { name: /^Mute, / });
+    await act(async () => mute.focus());
+    expect(probe.selectedTrackId).toBe('b');
+    fireEvent.click(mute);
+    expect(probe.selectedTrackId).toBe('b');
+    expect(select.mock.calls).toEqual([['b']]);
+  });
+
   it('on the remove button calls onRemove with the track id and does not select', async () => {
     const onRemove = vi.fn();
     mount({
@@ -754,6 +766,50 @@ describe('a click in a panel', () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onRemove).toHaveBeenCalledWith('b');
     expect(probe.selectedTrackId).toBeNull();
+  });
+});
+
+const WITH_PANEL = (
+  <WaveformTrackControls>
+    <Spy />
+    <DefaultTrackControls />
+    <TrackReorderGrip />
+    <TrackRemoveButton onRemove={() => {}} />
+  </WaveformTrackControls>
+);
+
+// #1116: as in <daw-editor>, so a keyboard user's split and record target is
+// the track whose controls they are in.
+describe('focus in a panel', () => {
+  it.each([
+    ['the Mute button', /^Mute, /, 'button'],
+    ['the volume slider', /^Volume, /, 'slider'],
+    ['the remove button', /^Remove track /, 'button'],
+    ['the reorder grip', /^Drag to reorder track /, 'button'],
+    ['an unavailable move button', /^Move track down /, 'button'],
+  ] as const)('on %s selects the track', async (_what, name, role) => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    expect(probe.selectedTrackId).toBeNull();
+    await act(async () => within(slotOf('b')).getByRole(role, { name }).focus());
+    expect(probe.selectedTrackId).toBe('b');
+  });
+
+  it('moving between the controls of one track selects once', async () => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    await act(async () =>
+      within(slotOf('a'))
+        .getByRole('button', { name: /^Mute, / })
+        .focus()
+    );
+    await act(async () =>
+      within(slotOf('a'))
+        .getByRole('button', { name: /^Solo, / })
+        .focus()
+    );
+    expect(select.mock.calls).toEqual([['a']]);
   });
 });
 
@@ -784,7 +840,7 @@ describe('<TrackReorderGrip />', () => {
     }
   });
 
-  it('a press on an unavailable move button does nothing and does not select the track (#726)', async () => {
+  it('a click on an unavailable move button does nothing and does not select the track (#726)', async () => {
     mount({ tracks: [A, B, C], controls: WITH_GRIP });
     await ready();
     const parentClicks = vi.fn();

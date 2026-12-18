@@ -73,5 +73,6 @@ export * from './shownValue';
 export * from './trackControlText';
 export * from './trackButtonLook';
 export * from './clipBoundaryLook';
+export * from './selectedTrackLook';
 export * from './timelineArea';
 export * from './workers';

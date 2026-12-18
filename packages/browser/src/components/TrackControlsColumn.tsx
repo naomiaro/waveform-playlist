@@ -16,7 +16,7 @@ import {
   WaveformPartPlaceContext,
 } from './waveformLayoutContext';
 import { DefaultTrackControls } from './DefaultTrackControls';
-import { ControlSlot, TracksLayout } from './visualizationLayout';
+import { ControlSlot, SelectedTrackMark, TracksLayout } from './visualizationLayout';
 import { useStableTemplate } from '../utils/stableTemplate';
 import {
   TrackContext,
@@ -77,7 +77,8 @@ interface TrackControlsSlotProps {
 
 /**
  * One track's slot in the controls column: the height-synced box, the track's
- * context around the template, and the click that selects the track.
+ * context around the template, and the click or focus that selects the track.
+ * It is a group named after the track, `aria-current` while it is selected.
  *
  * Memoized, and every prop is a primitive or the template: the column renders
  * on each mixer change (it reads the mixer state), and only the slot whose
@@ -207,21 +208,32 @@ function TrackControlsSlotImpl({
     []
   );
 
+  // A press focuses the button it lands on and then clicks: the click finds
+  // the track selected, so one press selects once.
+  const selectIfNot = () => {
+    if (!isSelected) actions.select();
+  };
+
   return (
     <ControlSlot
       ref={elementRef}
+      role="group"
+      aria-label={value.name}
+      aria-current={isSelected ? 'true' : undefined}
       $height={height}
       $top={top}
       $animate={animate}
       $isSelected={isSelected}
       $isDragSource={isDragSource}
-      onClick={actions.select}
+      onClick={selectIfNot}
+      onFocus={selectIfNot}
     >
       <div data-track-controls={trackId} style={SLOT_BODY_STYLE}>
         <TrackSlotWiringContext value={wiring}>
           <TrackContext value={value}>{template}</TrackContext>
         </TrackSlotWiringContext>
       </div>
+      {isSelected && <SelectedTrackMark $place="controls" />}
     </ControlSlot>
   );
 }

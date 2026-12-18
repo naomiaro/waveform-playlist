@@ -410,6 +410,27 @@ describe('<WaveformGrid />', () => {
     expect(clipBackground('t2')).toBe(selectedClip);
   });
 
+  // #1191: the row beside a selected MIDI clip looks like the clip.
+  it("a selected MIDI row takes the selected piano roll's background, and so does its clip over the grid", async () => {
+    const selected = computed(defaultTheme.pianoRollSelectedBackgroundColor!);
+    const unselected = computed(defaultTheme.pianoRollBackgroundColor);
+    const view = (withGrid: boolean) => () => (
+      <WaveformRoot>
+        <WaveformTracks>{withGrid ? <WaveformGrid /> : null}</WaveformTracks>
+      </WaveformRoot>
+    );
+    await mountMultitrack(view(false));
+    expect(rowBackground('m1')).toBe(unselected);
+    await act(async () => controls!.setSelectedTrackId('m1'));
+    expect(rowBackground('m1')).toBe(selected);
+    cleanup();
+
+    await mountMultitrack(view(true));
+    await act(async () => controls!.setSelectedTrackId('m1'));
+    expect(rowBackground('m1')).toBe(computed(defaultTheme.gridSelectedTrackBackground!));
+    expect(clipBackground('m1')).toBe(selected);
+  });
+
   it("the live take's clip box is solid over the grid, and unset without it", async () => {
     // One snapshot object: a new one per call would re-render without end.
     const snapshot = { duration: 2, peaks: [new Int16Array(2000).fill(100)] };

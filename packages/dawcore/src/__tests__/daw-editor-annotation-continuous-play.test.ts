@@ -714,8 +714,10 @@ describe('daw-editor: a play that is still starting', () => {
       const marked = async () => {
         await made.editor.updateComplete;
         await list.updateComplete;
+        // Not a selected track's controls row, which has aria-current too.
+        const current = '[aria-current="true"]:not(.controls-row)';
         return [made.editor, list].map(
-          (element) => element.shadowRoot!.querySelectorAll('[aria-current="true"]').length
+          (element) => element.shadowRoot!.querySelectorAll(current).length
         );
       };
       return { ...made, list, marked };

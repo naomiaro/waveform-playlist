@@ -121,6 +121,8 @@ function key(theme: WaveformTheme, name: keyof WaveformTheme): string {
 // glyph come from theme keys; each built-in theme's pairs are checked here.
 describe.each(THEMES)('the %s theme: track buttons and trim handles', (_name, theme) => {
   const controlBackgrounds = [theme.surfaceColor, theme.selectedTrackControlsBackground];
+  /** A MIDI clip's background, on an unselected and on the selected track. */
+  const rolls = [theme.pianoRollBackgroundColor, key(theme, 'pianoRollSelectedBackgroundColor')];
 
   it('a pressed Mute or Solo: its word 4.5:1 on the fill, the fill 3:1 against the track controls', () => {
     const text = key(theme, 'pressedButtonTextColor');
@@ -155,12 +157,11 @@ describe.each(THEMES)('the %s theme: track buttons and trim handles', (_name, th
       ...fills.map((fill) => over(theme.waveProgressColor, fill)),
       // The clip header, over the track's row or a MIDI clip's piano roll.
       ...rows.map((row) => over(theme.clipHeaderBackgroundColor, row)),
-      over(theme.clipHeaderBackgroundColor, theme.pianoRollBackgroundColor),
+      ...rolls.map((roll) => over(theme.clipHeaderBackgroundColor, roll)),
       theme.selectedClipHeaderBackgroundColor,
       // A MIDI clip: the background and the notes at full velocity.
-      theme.pianoRollBackgroundColor,
+      ...rolls,
       theme.pianoRollNoteColor,
-      theme.pianoRollSelectedNoteColor,
     ];
     for (const next of under) {
       expect(contrast(line, next), `${line} on ${next}`).toBeGreaterThanOrEqual(3);
@@ -180,9 +181,8 @@ describe.each(THEMES)('the %s theme: track buttons and trim handles', (_name, th
       theme.selectedWaveOutlineColor as string,
       ...fills,
       ...fills.map((fill) => over(theme.waveProgressColor, fill)),
-      theme.pianoRollBackgroundColor,
+      ...rolls,
       theme.pianoRollNoteColor,
-      theme.pianoRollSelectedNoteColor,
     ];
     for (const next of under) {
       expect(contrast(line, next), `${line} on ${next}`).toBeGreaterThanOrEqual(3);
@@ -211,17 +211,39 @@ describe.each(THEMES)('the %s theme: track buttons and trim handles', (_name, th
       contrast(theme.clipHeaderTextColor, theme.selectedClipHeaderBackgroundColor)
     ).toBeGreaterThanOrEqual(4.5);
     // A MIDI clip's header is over the piano roll (#1253).
-    expect(
-      contrast(
-        theme.clipHeaderTextColor,
-        over(theme.clipHeaderBackgroundColor, theme.pianoRollBackgroundColor)
-      )
-    ).toBeGreaterThanOrEqual(4.5);
+    for (const roll of rolls) {
+      expect(
+        contrast(theme.clipHeaderTextColor, over(theme.clipHeaderBackgroundColor, roll)),
+        roll
+      ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
-  it('piano roll notes at full velocity are 3:1 against the piano roll background', () => {
-    for (const note of [theme.pianoRollNoteColor, theme.pianoRollSelectedNoteColor]) {
-      expect(contrast(note, theme.pianoRollBackgroundColor), note).toBeGreaterThanOrEqual(3);
+  it('piano roll notes at full velocity are 3:1 against the piano roll, selected or not', () => {
+    for (const roll of rolls) {
+      expect(contrast(theme.pianoRollNoteColor, roll), roll).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  // #1116: the tint of a selected track is under 3:1 against an unselected
+  // one, so the mark shows the selection. Its inner side borders the selected
+  // track; its outer side, the track above or below, is not held to 3:1.
+  it('the mark of the selected track is 3:1 against everything the track draws beside it', () => {
+    const mark = key(theme, 'selectedTrackIndicatorColor');
+    const beside = [
+      theme.selectedTrackControlsBackground,
+      theme.selectedTrackBackground,
+      theme.selectedWaveOutlineColor as string,
+      key(theme, 'pianoRollSelectedBackgroundColor'),
+      theme.selectedClipHeaderBackgroundColor,
+      over(theme.clipHeaderBackgroundColor, theme.selectedTrackBackground),
+      over(theme.clipHeaderBackgroundColor, key(theme, 'pianoRollSelectedBackgroundColor')),
+      // With the grid the row is see-through: the page's background and a stripe.
+      theme.backgroundColor,
+      over(theme.gridHighlightColor ?? 'rgba(0, 0, 0, 0)', theme.backgroundColor),
+    ];
+    for (const next of beside) {
+      expect(contrast(mark, next), `${mark} beside ${next}`).toBeGreaterThanOrEqual(3);
     }
   });
 });

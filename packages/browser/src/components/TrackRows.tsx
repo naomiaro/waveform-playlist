@@ -55,6 +55,7 @@ import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { usePreviewedClipPeaks } from '../hooks/useTrimPreviewView';
 import { ChannelWithProgress } from './ChannelWithProgress';
 import {
+  SelectedTrackMark,
   TrackRowPositioner,
   TracksLayout,
   getTrackChannelCount,
@@ -307,6 +308,8 @@ interface TrackRowProps extends RowDisplayOptions {
   animate: boolean;
   width: number;
   isSelected: boolean;
+  /** Draws the mark of the selected track. Not in a view with one track that is always selected. */
+  isMarked: boolean;
   isDragSource: boolean;
   /** Audio or MIDI: a MIDI track is drawn as a piano roll. */
   kind: TrackKind;
@@ -338,6 +341,7 @@ const TrackRow = React.memo(function TrackRow({
   animate,
   width,
   isSelected,
+  isMarked,
   isDragSource,
   kind,
   renderMode,
@@ -357,6 +361,12 @@ const TrackRow = React.memo(function TrackRow({
     kind === 'midi'
       ? theme.pianoRollBackgroundColor || defaultTheme.pianoRollBackgroundColor
       : waveformColorToCss(theme.waveOutlineColor);
+  // A MIDI track's row takes the selected piano roll's background, so the row
+  // beside a clip looks like the clip.
+  const selectedRowColor =
+    kind === 'midi'
+      ? theme.pianoRollSelectedBackgroundColor || defaultTheme.pianoRollSelectedBackgroundColor
+      : undefined;
   // Over the grid a row has no background of its own, and the selected one a
   // tint the lines show through. Its clips stay solid: each clip box takes
   // what the row would show without the grid (`Track`'s own choice for a
@@ -364,10 +374,10 @@ const TrackRow = React.memo(function TrackRow({
   const backgroundColor = gridDrawn ? 'transparent' : rowColor;
   const selectedBackgroundColor = gridDrawn
     ? (theme.gridSelectedTrackBackground ?? defaultTheme.gridSelectedTrackBackground)
-    : undefined;
+    : selectedRowColor;
   const clipBackgroundColor = gridDrawn
     ? isSelected
-      ? theme.selectedTrackBackground || rowColor
+      ? selectedRowColor || theme.selectedTrackBackground || rowColor
       : rowColor
     : undefined;
 
@@ -434,6 +444,7 @@ const TrackRow = React.memo(function TrackRow({
           />
         )}
       </TrackComponent>
+      {isMarked && <SelectedTrackMark $place="row" />}
     </TrackRowPositioner>
   );
 });
@@ -699,6 +710,7 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
               animate={rows.animateTrackLayout}
               width={width}
               isSelected={track.id === selectedTrackId}
+              isMarked={track.id === selectedTrackId && !underMediaElement}
               isDragSource={track.id === dragSourceTrackId}
               kind={track.kind}
               renderMode={renderModeById.get(track.id) ?? 'waveform'}

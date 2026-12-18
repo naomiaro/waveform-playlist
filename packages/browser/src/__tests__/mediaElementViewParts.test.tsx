@@ -265,6 +265,9 @@ describe('the MediaElement view is a root over the frame of the multitrack view'
     expect(row.getAttribute('data-track-kind')).toBe('audio');
     expect(row.getAttribute('data-selected')).toBe('true');
     expect(row.hasAttribute('data-track-drag-source')).toBe(false);
+    // Always the selected one, so it is not marked: a mark tells tracks apart (#1116).
+    expect(document.querySelector('[data-selected-track-mark]')).toBeNull();
+    expect(document.querySelector('[aria-current]')).toBeNull();
     // As tall as one channel: no clip header is drawn.
     expect((row.parentElement as HTMLElement).style.height).toBe('80px');
     // The clip keeps the id it had.

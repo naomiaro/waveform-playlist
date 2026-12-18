@@ -131,10 +131,10 @@ describe('PianoRollChannel', () => {
     visibleChunks = [0, 1];
     const { rerender } = render(<PianoRollChannel {...pianoProps} />);
 
-    rerender(<PianoRollChannel {...pianoProps} isSelected />);
+    rerender(<PianoRollChannel {...pianoProps} noteColor="#123456" />);
     expect(clears()).toEqual({ 0: 2, 1: 2 });
 
-    rerender(<PianoRollChannel {...pianoProps} isSelected samplesPerPixel={500} />);
+    rerender(<PianoRollChannel {...pianoProps} noteColor="#123456" samplesPerPixel={500} />);
     expect(clears()).toEqual({ 0: 3, 1: 3 });
   });
 

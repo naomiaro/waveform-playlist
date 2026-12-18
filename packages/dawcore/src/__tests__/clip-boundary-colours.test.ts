@@ -134,7 +134,10 @@ describe('the default trim handle line', () => {
     ['the clip header', over([0, 0, 0], 0.4, track)],
     ['the piano roll background', channels(THEME_DEFAULTS['--daw-piano-roll-background'])],
     ['a note', channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'])],
-    ['a selected note', channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color'])],
+    [
+      'the piano roll background on a selected track',
+      channels(THEME_DEFAULTS['--daw-piano-roll-selected-background']),
+    ],
   ];
   it.each(under)('is 3:1 against %s', (_name, colour) => {
     expect(contrast(line, colour)).toBeGreaterThanOrEqual(3);
@@ -142,14 +145,46 @@ describe('the default trim handle line', () => {
 
   it('leaves the bars and the notes 3:1 against their backgrounds', () => {
     expect(contrast(channels(THEME_DEFAULTS['--daw-wave-color']), track)).toBeGreaterThanOrEqual(3);
-    for (const note of [
-      CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'],
-      CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color'],
+    const note = channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color']);
+    for (const roll of [
+      THEME_DEFAULTS['--daw-piano-roll-background'],
+      THEME_DEFAULTS['--daw-piano-roll-selected-background'],
     ]) {
-      expect(
-        contrast(channels(note), channels(THEME_DEFAULTS['--daw-piano-roll-background']))
-      ).toBeGreaterThanOrEqual(3);
+      expect(contrast(note, channels(roll)), roll).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+// #1116: the tint of a selected track is under 3:1 against an unselected one,
+// so the mark shows the selection. Its inner side borders the selected track;
+// its outer side, the track above or below, is not held to 3:1.
+describe('the default mark of the selected track', () => {
+  const mark = channels(
+    THEME_DEFAULTS['--daw-selected-track-indicator-color'].match(/#[0-9a-f]{6}/)![0]
+  );
+  const track = channels(THEME_DEFAULTS['--daw-track-background']);
+  const editor = channels(THEME_DEFAULTS['--daw-background']);
+  const green = [99, 199, 95];
+  const beside: Array<[string, number[]]> = [
+    ['the controls', channels(THEME_DEFAULTS['--daw-controls-background'])],
+    ['the selected row', over(green, 0.08, editor)],
+    // With the grid the row's tint is over a stripe (`--daw-grid-highlight`).
+    ['the selected row on a grid stripe', over(green, 0.08, over([255, 255, 255], 0.02, editor))],
+    ['a clip', track],
+    ['a clip over the grid', over(green, 0.06, track)],
+    ['the waveform bars', channels(THEME_DEFAULTS['--daw-wave-color'])],
+    ['the clip header', over([0, 0, 0], 0.4, track)],
+    ['a MIDI clip', channels(THEME_DEFAULTS['--daw-piano-roll-selected-background'])],
+    ['a note', channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'])],
+  ];
+  it.each(beside)('is 3:1 against %s', (_name, colour) => {
+    expect(contrast(mark, colour)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('follows the trim handle colour of the page', () => {
+    expect(THEME_DEFAULTS['--daw-selected-track-indicator-color']).toMatch(
+      /^var\(--daw-clip-boundary-color, #[0-9a-f]{6}\)$/
+    );
   });
 });
 
@@ -235,7 +270,10 @@ describe('the default fade curve line', () => {
     ['a selected clip over the grid', over(green, 0.06, track)],
     ['the piano roll background', channels(THEME_DEFAULTS['--daw-piano-roll-background'])],
     ['a note', channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'])],
-    ['a selected note', channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color'])],
+    [
+      'the piano roll background on a selected track',
+      channels(THEME_DEFAULTS['--daw-piano-roll-selected-background']),
+    ],
   ];
   it.each(below)('is 3:1 against %s', (_name, colour) => {
     expect(contrast(line, colour)).toBeGreaterThanOrEqual(3);

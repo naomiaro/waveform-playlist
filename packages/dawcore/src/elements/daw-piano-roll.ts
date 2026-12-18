@@ -42,7 +42,6 @@ const LAYOUT_PROPS = new Set([
   'sampleRate',
   'clipOffsetSeconds',
   'midiNotes',
-  'selected',
 ]);
 
 @customElement('daw-piano-roll')
@@ -92,6 +91,9 @@ export class DawPianoRollElement extends LitElement {
     .container {
       position: relative;
       background: ${themeVar('--daw-piano-roll-background')};
+    }
+    :host([selected]) .container {
+      background: ${themeVar('--daw-piano-roll-selected-background')};
     }
     canvas {
       position: absolute;
@@ -148,13 +150,10 @@ export class DawPianoRollElement extends LitElement {
     // in a system colour, which resolves to the forced palette (#1140).
     if (this._forcedColors.active) return FORCED_SYSTEM_COLORS.pianoRollNote;
     const cs = getComputedStyle(this);
-    const note =
+    return (
       cs.getPropertyValue('--daw-piano-roll-note-color').trim() ||
-      CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'];
-    const selectedColor =
-      cs.getPropertyValue('--daw-piano-roll-selected-note-color').trim() ||
-      CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color'];
-    return this.selected ? selectedColor : note;
+      CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color']
+    );
   }
 
   private _draw() {
