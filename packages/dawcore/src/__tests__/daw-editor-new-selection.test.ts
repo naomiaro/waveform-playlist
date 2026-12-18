@@ -518,6 +518,34 @@ describe('daw-editor: a selection drag that is cancelled', () => {
     expect(editor.currentTime).toBe(1);
   });
 
+  it('dragged to the left in several moves, the cursor goes back to where it was', async () => {
+    const { editor } = await setup();
+    editor.seekTo(9);
+    send(editor, 'pointerdown', 300);
+    send(editor, 'pointermove', 200);
+    send(editor, 'pointermove', 100);
+    expect(editor.currentTime).toBeLessThan(editor.selection!.end);
+    send(editor, 'pointercancel', 100);
+    expect(editor.currentTime).toBe(9);
+  });
+
+  it('a play that was waiting and starts during the drag is not moved by the cancel', async () => {
+    const { editor, at } = await setup();
+    const started = editor.play(8);
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', 300);
+    await started;
+    expect(editor.isPlaying).toBe(true);
+    at(8.5);
+    const before = editor.currentTime;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const stopPlayhead = vi.spyOn(editor as any, '_stopPlayhead');
+    send(editor, 'pointercancel', 300);
+    expect(editor.currentTime).toBe(before);
+    // The playhead goes on moving.
+    expect(stopPlayhead).not.toHaveBeenCalled();
+  });
+
   it('a Stop during the drag stays at the cursor it has drawn, and the cancel leaves it', async () => {
     const { editor, at } = await setup();
     await editor.play(1);
