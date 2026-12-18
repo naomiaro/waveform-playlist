@@ -350,6 +350,7 @@ rounded-bars         Boolean   false    Pill-shaped bar caps (radius bar-width/2
 gain-scaled-waveforms Boolean  false    Draw each clip's waveform scaled by its gain (clamped to channel height; draw-time only, no peak regeneration)
 clip-headers         Boolean   false    Show clip name headers
 clip-header-height   Number    20       Height of the clip headers in px
+fades                Boolean   false    Draw each clip's fades: a see-through fill above the curve and a 1 px line along it (React's <WaveformFades />; not reflected)
 interactive-clips    Boolean   false    Enable clip move / trim by pointer (a split is splitAtPlayhead(), not gated by this)
 timeline-label       String    Timeline The spoken name of the scroll area, a role="region" that is a Tab stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex; #1122)
 track-reordering     Boolean   false    Enable the grips and move buttons (the strip's, and every <daw-track-grip> / <daw-move-track-button> linked to this editor)
@@ -851,6 +852,8 @@ Replace styled-components theme with CSS custom properties:
 daw-editor {
   --daw-wave-color: #ffc47a;
   --daw-clip-boundary-color: #aa611e; /* a trim handle's line */
+  --daw-fade-overlay-color: rgba(200, 100, 80, 0.5); /* a clip's fade fill (fades) */
+  --daw-fade-curve-color: #aa611e; /* the line along the fade curve; default --daw-clip-boundary-color */
   --daw-playhead-color: #d08070;
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-background: #1a1a2e;
@@ -902,7 +905,7 @@ daw-annotation-list {
 
 The grid's and the piano roll's properties are under [Timeline Grid](#timeline-grid) and [Piano-Roll Theming](#piano-roll-theming). Where to set them: no element declares one on itself; every property in the block is read with a fallback, so it may be set on `<daw-editor>` or on any ancestor (`:root`, a wrapper, `<body>`), and a value on the editor wins over an ancestor's. Every fallback of a theme colour is the editor's own default, from one table (`THEME_DEFAULTS`), so an element outside an editor looks as it does inside one. `<daw-transport>` has no shadow root and sets none: its buttons read `--daw-controls-background` / `--daw-controls-text` from whatever they inherit. `<daw-annotation-list>` also reads `--daw-annotation-text-color`, `--daw-annotation-box-border`, `--daw-annotation-playing-background` and `--daw-annotation-active-background`; a list outside the editor does not inherit the editor's values.
 
-**Forced colours** (`forced-colors: active`): the canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>`) draw in `FORCED_SYSTEM_COLORS` from `@waveform-playlist/core` and redraw when forced colours turn on or off (`ForcedColorsController`); `<daw-playhead>`, `<daw-selection>`, `<daw-grid>`'s line elements and the clips' trim handles take `forced-color-adjust: none` and a system colour from the same object (`Highlight`; the selection a see-through fill with solid edges; the grid's lines `GrayText`, the minor ones dashed; a trim handle a `Highlight` line). The properties of those parts (`--daw-wave-color`, `--daw-piano-roll-note-color`, `--daw-piano-roll-selected-note-color`, `--daw-ruler-color`, `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight`, `--daw-playhead-color`, `--daw-selection-color`, `--daw-clip-boundary-color`) are not read there; the ruler's labels are elements, whose colours the browser forces. React's editor uses the same colours.
+**Forced colours** (`forced-colors: active`): the canvases (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-ruler>`) draw in `FORCED_SYSTEM_COLORS` from `@waveform-playlist/core` and redraw when forced colours turn on or off (`ForcedColorsController`); `<daw-playhead>`, `<daw-selection>`, `<daw-grid>`'s line elements and the clips' trim handles take `forced-color-adjust: none` and a system colour from the same object (`Highlight`; the selection a see-through fill with solid edges; the grid's lines `GrayText`, the minor ones dashed; a trim handle a `Highlight` line; a clip's fades a see-through `GrayText` fill and a `GrayText` line). The properties of those parts (`--daw-wave-color`, `--daw-piano-roll-note-color`, `--daw-piano-roll-selected-note-color`, `--daw-ruler-color`, `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`, `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight`, `--daw-playhead-color`, `--daw-selection-color`, `--daw-clip-boundary-color`, `--daw-fade-overlay-color`, `--daw-fade-curve-color`) are not read there; the ruler's labels are elements, whose colours the browser forces. React's editor uses the same colours.
 
 ### CSS Parts (External Styling)
 

@@ -107,6 +107,8 @@ function MyEditor() {
 
 The fades are applied to the audio whatever the view draws. To draw each clip's fade-in and fade-out curve over its waveform, render `<WaveformFades />` inside `<WaveformTracks>`. The ready-made `<WaveformEditor />` does (together with clip headers); `<Waveform />` does not.
 
+Each fade is drawn as a see-through fill above the curve (the theme's `fadeOverlayColor`) and a 1 px line along it (`fadeCurveColor`, else the trim handle's `clipBoundaryColor`; see [Theming](/docs/react/guides/theming)), at the curve the players play. Fades that together run longer than the clip are played, and drawn, shortened in proportion, so they meet and do not overlap. `<daw-editor fades>` draws the same.
+
 ```tsx
 import {
   WaveformTimescale,
