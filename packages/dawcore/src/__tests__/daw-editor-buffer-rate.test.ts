@@ -116,5 +116,8 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
 
     expect(boxWidth(editor)).toBe('1875px');
     expect(Math.abs(editor._peaksData.get(clip.id).length - 1875)).toBeLessThanOrEqual(2);
+    // The floor too: scale 128 at 44.1 kHz, in 96 kHz samples.
+    editor.samplesPerPixel = 1;
+    expect(editor.samplesPerPixel).toBe(279);
   });
 });
