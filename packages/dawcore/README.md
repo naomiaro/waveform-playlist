@@ -1063,6 +1063,32 @@ grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\b(canUndo|canRedo)\b *([,:}]|$)|\{[^
 
 **Replace with:** nothing to change for a page that reads `canUndo` / `canRedo` when it draws its buttons: they are now enabled whenever the arrangement has a step, also before the adapter is set. A page that read `editor.arrangement.canUndo` to work around the difference can read `editor.canUndo`.
 
+### `loadFiles()` settles when an Undo takes a track out while it loads (#997)
+
+`editor.loadFiles()` (and a file drop) never settled when a dropped file's track left the arrangement before its audio had loaded: an Undo, the app's `abortTransaction()`, `editor.removeTrack()`. Now the file is listed in `failed` at once, and `daw-files-load-error` fires for it. The undo history keeps the track: a Redo (an Undo, for a removal) brings it back, its audio loads and `daw-track-ready` fires, after the call has settled. Such a track whose audio then fails to load stays in the editor, drawn failed, like a `<daw-track>`'s (`editor.retryTrack()` loads it again).
+
+`editor.addClip()` on a track still waiting to enter never settled either when the `signal` of that track's `addTrack()` was aborted; it now rejects.
+
+**Find:** a page that tells the user about every entry of `failed`, or about every `daw-files-load-error`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "loadFiles\(|daw-files-load-error" .
+```
+
+**Replace with:** nothing to change when an undone drop may be reported as a file that did not load. A list of tracks built from `loaded` misses one that a Redo brings back: read `editor.tracks`.
+
+### A `<daw-track>` moved while the editor is out of the page is reordered (#992)
+
+A `<daw-track>` the page moved to another place among its siblings while the `<daw-editor>` was out of the document, or in the same task just before the editor was moved or removed, kept its old place in the arrangement. It is now a reorder as in the page: one undo step, made while the editor is out of the document.
+
+**Find:** a page that moves `<daw-track>` elements and the editor, and corrects the order afterwards with `editor.reorderTrack()`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "reorderTrack\(" .
+```
+
+**Replace with:** remove the correction.
+
 ### Audio at another sample rate than the context fills its clip's box (#1263)
 
 A clip whose `AudioBuffer` is at another sample rate than the adapter's `AudioContext` (a buffer the page decoded itself and put in an arrangement; a file the editor loads is decoded at the context's rate) plays at the right times, but its waveform and spectrogram were drawn too short or too long for the clip's box: at 44.1 kHz in a 48 kHz context, about 8% short, so a sound 20 s into the clip was drawn under 18.4 s of the ruler. Now both are drawn at the buffer's own rate, under the time they play at, as in the React editor. (Peaks are cut at a whole number of samples, so on a long clip at a fine zoom the waveform can still be up to 0.4% off.) When a new adapter brings a context at another rate, the waveforms are cut again for it.

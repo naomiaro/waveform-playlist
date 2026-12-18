@@ -3,7 +3,11 @@
  * track with one loading clip whose source is the `File` itself (a File
  * cannot be an attribute, so a dropped track has no `<daw-track>` element).
  * The arrangement reads and decodes it. A file that cannot be loaded is
- * removed again without an undo step: it was never a declaration.
+ * removed again without an undo step: it was never a declaration. One whose
+ * track leaves the arrangement while it loads (an Undo, an
+ * `abortTransaction()`, a removal) is reported failed and left to the
+ * arrangement's history (#997): the file did not fail, and a Redo brings it
+ * back and loads it.
  *
  * The files of one call (one drop) are one undo step together (#994): they
  * are queued at once, enter together and load side by side.
@@ -30,8 +34,12 @@ export interface FileLoaderHost {
    * whose audio failed. Once per track.
    */
   _takeEntryAdapterError(trackId: string): { error: unknown } | undefined;
-  /** Resolves when the track has loaded or the editor was disconnected; rejects when its audio failed. */
-  _whenTrackLoaded(trackId: string): Promise<void>;
+  /**
+   * `'loaded'` when the track has loaded, or the editor was disconnected or
+   * `from` swapped out; `'removed'` when the track left `from` first; rejects
+   * when its audio failed.
+   */
+  _whenTrackLoaded(trackId: string, from: Arrangement): Promise<'loaded' | 'removed'>;
   /** Take a track out for good: no undo step, and no undo brings it back. */
   _discardTrack(trackId: string, from?: Arrangement): void;
   /** The arrangement played (the tracks enter it). */
@@ -65,6 +73,9 @@ export async function loadFiles(
   const target = host.arrangement;
   const loaded: string[] = [];
   const failed: Array<{ file: File; error: unknown }> = [];
+  // Every track of the call still held, a removed one by the undo history:
+  // what the caller's abort takes out for good.
+  const added: string[] = [];
 
   const dispatchLoadError = (file: File, error: unknown) => {
     failed.push({ file, error });
@@ -84,7 +95,11 @@ export async function loadFiles(
   // that they enter together as one undo step (#994); none with
   // `undoable: false` (the page's own content).
   const group = options.undoable === false ? undefined : {};
-  const queued: Array<{ file: File; adding: Promise<string>; loading: Promise<void> }> = [];
+  const queued: Array<{
+    file: File;
+    adding: Promise<string>;
+    loading: Promise<'loaded' | 'removed'>;
+  }> = [];
   for (const file of fileArray) {
     // An editor inside another editor (#1226) takes no file, whatever its
     // type, and says nothing: its tracks would wait for an engine it never
@@ -113,7 +128,7 @@ export async function loadFiles(
     const loading = adding.then((id) => {
       const adapterFailure = host._takeEntryAdapterError(id);
       if (adapterFailure) throw adapterFailure.error;
-      return host._whenTrackLoaded(id);
+      return host._whenTrackLoaded(id, target);
     });
     loading.catch(() => {}); // read below, in order
     queued.push({ file, adding, loading });
@@ -131,12 +146,19 @@ export async function loadFiles(
           );
         throw err;
       });
-      await untilAborted(loading, signal);
-      loaded.push(trackId);
+      const outcome = await untilAborted(loading, signal);
+      added.push(trackId);
+      if (outcome === 'loaded') loaded.push(trackId);
+      else {
+        dispatchLoadError(
+          file,
+          new Error('track "' + trackId + '" was removed before its audio loaded')
+        );
+      }
     } catch (err) {
       if (signal?.aborted) {
         // The caller's abort: everything this call added goes, and it rejects.
-        for (const id of [...loaded, ...(trackId !== null ? [trackId] : [])])
+        for (const id of [...added, ...(trackId !== null ? [trackId] : [])])
           host._discardTrack(id, target);
         // The files after this one were queued with it: each goes once it has entered.
         for (const later of queued.slice(at + 1)) {
