@@ -1,5 +1,8 @@
-import React, { use, useMemo } from 'react';
-import { DEFAULT_ANNOTATION_WIDGET_LABEL } from '@waveform-playlist/core';
+import React, { use, useCallback, useMemo } from 'react';
+import {
+  DEFAULT_ANNOTATION_WIDGET_LABEL,
+  takenBeforeAnnotationKeys,
+} from '@waveform-playlist/core';
 import type { AnnotationAction, RenderAnnotationItemProps } from '@waveform-playlist/core';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
 import {
@@ -8,6 +11,7 @@ import {
   useAnnotations,
   usePlaybackControls,
   useAnnotationEdgeEnd,
+  useShortcutsEditor,
 } from '../contexts/providerContexts';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
@@ -113,6 +117,12 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
     () => ({ role: 'grid' as const, 'aria-label': ariaLabel, onKeyDown, onFocus }),
     [ariaLabel, onKeyDown, onFocus]
   );
+  // The list's row keys (F2) ask what the hook asks for the others.
+  const editor = useShortcutsEditor();
+  const takesKeyFirst = useCallback(
+    (event: KeyboardEvent) => takenBeforeAnnotationKeys(editor, event),
+    [editor]
+  );
 
   if (annotations.length === 0) return null;
 
@@ -153,6 +163,7 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
       renderAnnotationItem={children}
       gridProps={gridProps}
       tabStopId={tabStopId}
+      takesKeyFirst={takesKeyFirst}
     />
   );
 };

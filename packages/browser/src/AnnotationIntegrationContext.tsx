@@ -7,6 +7,7 @@ import type {
   AnnotationStore,
   AnnotationActionOptions,
   RenderAnnotationItemProps,
+  TakesKeyFirst,
 } from '@waveform-playlist/core';
 
 /**
@@ -47,6 +48,12 @@ export interface AnnotationTextIntegrationProps {
   };
   /** The annotation whose row is the list's Tab stop (`tabIndex` 0; the others -1). */
   tabStopId?: string | null;
+  /**
+   * Whether a shortcut of this provider goes before the list's own keys (an
+   * app's shortcut, Stop while playing): ask it before acting on a key that
+   * `gridProps.onKeyDown` does not handle (F2). Keeps its identity.
+   */
+  takesKeyFirst?: TakesKeyFirst;
 }
 
 /**

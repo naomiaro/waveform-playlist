@@ -499,7 +499,9 @@ export class DawAnnotationListElement extends LitElement {
     const track = this.track;
     if (!track) return;
     if (annotationRowKey(e, false) === 'enter') {
-      if (!track.editable || takenBeforeAnnotationKeys(e)) return;
+      if (!track.editable) return;
+      // The list's editor is its track's, wherever the list is on the page.
+      if (takenBeforeAnnotationKeys(track.closest('daw-editor'), e)) return;
       e.preventDefault();
       e.stopPropagation();
       this._enterRow(a.id);

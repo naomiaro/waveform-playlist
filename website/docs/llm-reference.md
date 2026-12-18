@@ -1583,6 +1583,8 @@ interface AnnotationTextProps {
   };
   /** The annotation whose row is the list's Tab stop. Default: the first. */
   tabStopId?: string | null;
+  /** Asked before F2 enters a row: true leaves the key to a shortcut of the page. */
+  takesKeyFirst?: TakesKeyFirst;
 }
 // Removed (#867): onAnnotationUpdate. The id field refuses an empty id and an id another
 // annotation has (nothing written; the stored id is shown again).
@@ -1607,7 +1609,7 @@ interface AnnotationTextProps {
 //   AnnotationBoxesWrapperIntegrationProps: widgetProps?: { role: 'listbox';
 //     'aria-orientation': 'horizontal'; 'aria-label': string; onKeyDown; onFocus }, spread onto
 //     the element that holds the boxes.
-//   AnnotationTextIntegrationProps: gridProps and tabStopId, as AnnotationTextProps above.
+//   AnnotationTextIntegrationProps: gridProps, tabStopId and takesKeyFirst, as AnnotationTextProps above.
 // AnnotationBox (annotations package) takes the same tabIndex (default -1) and
 // accessibleName; its edge handles are out of the Tab order and the accessibility tree
 // (tabIndex -1, role="none", aria-hidden). AnnotationBoxesWrapper takes widgetProps. <AnnotationProvider> provides
@@ -3499,11 +3501,13 @@ function annotationFocusAfterChange(
 ): AnnotationFocusTarget | null;
 // Who takes a key press before the annotation keys: a mounted <KeyboardShortcuts> (its
 // additionalShortcuts, and with playback Stop while playing), usePlaybackShortcuts while
-// enabled, and <daw-keyboard-shortcuts> register a check.
+// enabled, and <daw-keyboard-shortcuts> register a check for their own editor, and an annotation
+// widget asks the checks of its own editor only. `editor` is the <daw-editor> element, or in React
+// the provider's usePlaybackRefs().currentTimeRef; null: nothing is registered, nothing goes first.
 // The registry is on globalThis under a versioned key, so two copies of core share it.
 type TakesKeyFirst = (event: KeyboardEvent) => boolean;
-function registerShortcutsFirst(takes: TakesKeyFirst): () => void; // returns the unregister function
-function takenBeforeAnnotationKeys(event: KeyboardEvent): boolean;
+function registerShortcutsFirst(editor: object | null, takes: TakesKeyFirst): () => void; // returns the unregister function
+function takenBeforeAnnotationKeys(editor: object | null, event: KeyboardEvent): boolean;
 
 interface UsePlaybackShortcutsOptions {
   enabled?: boolean; // Default: true
@@ -4298,10 +4302,11 @@ interface KeyboardShortcutsProps {
   playback?: boolean; // Default: false — Space (play/pause), Escape (stop), 0 (rewind)
   clipSplitting?: boolean; // Default: false — 's' key splits clip at playhead; WebAudioProvider only (nothing under MediaElementProvider)
   undo?: boolean; // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo); WebAudioProvider only (nothing under MediaElementProvider)
-  additionalShortcuts?: KeyboardShortcut[]; // Matched BEFORE every built-in key (playback, split, undo), and before the keys of a focused annotation lane or list: one on the same combination runs in its place
+  additionalShortcuts?: KeyboardShortcut[]; // Matched BEFORE every built-in key (playback, split, undo), and before the keys of a focused annotation lane or list of the same provider: one on the same combination runs in its place
   // One list, one action per key press, first match: additionalShortcuts, playback, splitting, undo.
   // While mounted it registers in core's registerShortcutsFirst: its additionalShortcuts and, with
-  // `playback`, Stop while playing go before the annotation keys of a focused lane or list. Escape:
+  // `playback`, Stop while playing go before the annotation keys of a focused lane or list of this
+  // provider (not of another one on the page). Escape:
   // playing, it stops and the selected annotation stays selected; then, stopped, with focus in the lane
   // or the list and an annotation selected, it deselects; elsewhere it is Stop's. The same as <daw-editor>.
   playbackShortcuts?: PlaybackShortcutMap | null; // Another key per action; a remapped action loses its default key

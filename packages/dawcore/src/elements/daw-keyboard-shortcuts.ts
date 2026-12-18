@@ -76,7 +76,8 @@ export class DawKeyboardShortcutsElement extends LitElement {
 
   /**
    * The page's own shortcuts. Matched before the presets and before the
-   * annotation keys, so one on a built-in's key combination runs in its place.
+   * annotation keys of the editor around this element, so one on a built-in's
+   * key combination runs in its place.
    */
   private _customShortcuts: KeyboardShortcut[] = [];
   get customShortcuts(): KeyboardShortcut[] {
@@ -138,22 +139,29 @@ export class DawKeyboardShortcutsElement extends LitElement {
       else
         console.warn(
           '[dawcore] <daw-keyboard-shortcuts> must be placed inside a <daw-editor>. ' +
-            'Preset shortcuts (playback, splitting, undo) will be inactive; only customShortcuts will fire.'
+            'Preset shortcuts (playback, splitting, undo) will be inactive; only customShortcuts will ' +
+            'fire, and a key that a focused annotation uses does not reach them.'
         );
     }
     document.addEventListener('keydown', this._onKeyDown, { signal });
     // The annotation widgets (the editor's lane, <daw-annotation-list>) handle
-    // their keys before this document listener sees them, and ask core's
-    // page-wide set first whether this element takes the key.
+    // their keys before this document listener sees them, and first ask the
+    // checks of their own editor whether one takes the key (#1170). Outside an
+    // editor this element has none and goes before no widget's keys. The
+    // editor may be not defined yet: the element stays the same. A move to
+    // another editor reconnects this element, which registers it there.
     signal.addEventListener(
       'abort',
-      registerShortcutsFirst((event) => this._takesBeforeAnnotationKeys(event))
+      registerShortcutsFirst(this.closest('daw-editor'), (event) =>
+        this._takesBeforeAnnotationKeys(event)
+      )
     );
   }
 
   /**
-   * The key presses that do not go to an annotation key: the page's own
-   * shortcuts, and Stop while the editor is playing (maintainer). The first
+   * The key presses that do not go to an annotation key of this element's
+   * editor: the page's own shortcuts, and Stop while the editor is playing
+   * (maintainer). The first
    * Escape of a playing editor stops it, as in React's <KeyboardShortcuts>;
    * the next one, stopped, deselects when focus is in an annotation widget.
    */

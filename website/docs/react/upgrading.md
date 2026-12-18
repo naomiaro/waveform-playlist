@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic). `spectrogram` has no breaking change of its own: it gets a major because it peers on `browser`. Upgrade all `@waveform-playlist/*` packages together.
 
 ## A recording's playback no longer carries on a paused play of an annotation
 
@@ -26,6 +26,49 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 ```
 
 **Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
+
+## The shortcuts of an editor go before the annotation keys of that editor only
+
+**Packages:** `@waveform-playlist/core`, `browser`, `annotations`.
+
+The app's own shortcuts (`additionalShortcuts`) and Stop while playing go before the keys of a focused annotation box or list row. In v18 that held for every annotation on the page; now it holds for the annotations under the same provider as the `<KeyboardShortcuts>` or `usePlaybackShortcuts()`. On a page with one provider nothing changes. With several:
+
+- one editor plays and focus is on a selected annotation of another: Escape deselects the annotation and the first editor goes on playing; the next Escape stops it. In v18 the first Escape stopped the playing editor and the annotation stayed selected;
+- a shortcut of one editor on a key that a focused annotation of another uses (an arrow, Enter) does not run; in v18 it ran in place of the annotation key.
+
+The shortcuts still listen on the whole window for every other key press.
+
+Core's two functions take the editor as a new first argument, so a call written for v18 must change. The editor is the provider's `usePlaybackRefs().currentTimeRef`, or a `<daw-editor>` element. With `null` nothing is registered, and nothing goes first. TypeScript reports each old call; in plain JavaScript an old call throws nothing and has no effect: the check is never asked, and `takenBeforeAnnotationKeys(event)` is `false`.
+
+`<AnnotationText>` used on its own no longer asks core by itself whether a shortcut takes F2: give it `takesKeyFirst`. `<AnnotationList>` does. A component of your own given as `AnnotationText` to `AnnotationIntegrationContext` gets the same prop.
+
+**Find:**
+
+```bash
+grep -rnwE "registerShortcutsFirst|takenBeforeAnnotationKeys|AnnotationText" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+useEffect(() => registerShortcutsFirst((event) => event.key === 'F2'), []);
+const taken = takenBeforeAnnotationKeys(event);
+<AnnotationText annotations={annotations} store={store} />;
+
+// After
+const { currentTimeRef } = usePlaybackRefs();
+useEffect(
+  () => registerShortcutsFirst(currentTimeRef, (event) => event.key === 'F2'),
+  [currentTimeRef]
+);
+const taken = takenBeforeAnnotationKeys(currentTimeRef, event);
+<AnnotationText
+  annotations={annotations}
+  store={store}
+  takesKeyFirst={(event) => takenBeforeAnnotationKeys(currentTimeRef, event)}
+/>;
+```
 
 ## The clip methods take a clip id, and no track id
 

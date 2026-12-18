@@ -17,7 +17,11 @@ import type {
 import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
-import { useIsPlaying, useEditorControlsOptional } from '../contexts/providerContexts';
+import {
+  useIsPlaying,
+  useEditorControlsOptional,
+  useShortcutsEditor,
+} from '../contexts/providerContexts';
 
 export interface KeyboardShortcutsProps {
   /** Enable default playback shortcuts (Space, Escape, 0). Defaults to false. */
@@ -36,7 +40,7 @@ export interface KeyboardShortcutsProps {
   /**
    * The app's own shortcuts. They are matched before the built-in ones, so one
    * on a built-in's key combination runs in its place, the annotation keys of
-   * a focused lane or list included.
+   * a focused lane or list of the same provider included.
    */
   additionalShortcuts?: KeyboardShortcut[];
   /**
@@ -150,10 +154,11 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   ];
   useKeyboardShortcuts({ shortcuts });
 
-  // A focused annotation lane or list asks before it acts on a key: the
-  // app's shortcuts go first, and so does Stop while playing (maintainer):
-  // the first Escape of a playing editor stops it and keeps the selection,
-  // the next one, stopped, deselects. As in <daw-editor>.
+  // A focused annotation lane or list of this provider (not of another one,
+  // #1170) asks before it acts on a key: the app's shortcuts go first, and so
+  // does Stop while playing (maintainer). The first Escape of a playing editor
+  // stops it and keeps the selection, the next one, stopped, deselects. As in
+  // <daw-editor>.
   const takesFirstRef = useRef<(event: KeyboardEvent) => boolean>(() => false);
   useLayoutEffect(() => {
     takesFirstRef.current = (event) =>
@@ -162,7 +167,11 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
         isPlaying &&
         playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
   });
-  useLayoutEffect(() => registerShortcutsFirst((event) => takesFirstRef.current(event)), []);
+  const editor = useShortcutsEditor();
+  useLayoutEffect(
+    () => registerShortcutsFirst(editor, (event) => takesFirstRef.current(event)),
+    [editor]
+  );
 
   if (!editorControls) return null;
   return (
