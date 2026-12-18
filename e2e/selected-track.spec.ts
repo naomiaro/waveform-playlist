@@ -1,0 +1,111 @@
+import { test, expect, type Locator } from '@playwright/test';
+
+const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
+
+/**
+ * The selected track (#1116): a mark over its controls and its timeline row,
+ * and `aria-current` on the group its controls are. Focus in a track's
+ * controls selects it, in both editors.
+ */
+
+/** Whether the element under a point of `handle`'s top edge, where the mark is drawn, is the handle. */
+async function handleIsHitUnderTheMark(handle: Locator): Promise<boolean> {
+  await handle.scrollIntoViewIfNeeded();
+  return handle.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const root = el.getRootNode() as Document | ShadowRoot;
+    return [box.top + 1, box.bottom - 2].every(
+      (y) => root.elementFromPoint(box.left + box.width / 2, y) === el
+    );
+  });
+}
+
+test.describe('The selected track in React', { tag: ['@react', '@accessibility'] }, () => {
+  test.beforeEach(async ({ page, baseURL }) => {
+    await page.goto(`${baseURL}/examples/multi-clip`);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+  });
+
+  test('moves with the focus from one track to the next', async ({ page }) => {
+    const kick = page.getByRole('group', { name: 'Kick', exact: true });
+    const hiHat = page.getByRole('group', { name: 'HiHat', exact: true });
+    const marks = page.locator('[data-selected-track-mark]');
+    await expect(kick).not.toHaveAttribute('aria-current');
+
+    await kick.getByRole('slider', { name: 'Pan, Kick' }).focus();
+    await expect(kick).toHaveAttribute('aria-current', 'true');
+    await expect(marks).toHaveCount(2);
+
+    // The next Tab stop is the next track's Mute.
+    await page.keyboard.press('Tab');
+    await expect(hiHat.getByRole('button', { name: 'Mute, HiHat' })).toBeFocused();
+    await expect(hiHat).toHaveAttribute('aria-current', 'true');
+    await expect(kick).not.toHaveAttribute('aria-current');
+    await expect(hiHat.locator('[data-selected-track-mark]')).toBeVisible();
+    await expect(
+      page.locator('[data-track-row][data-selected="true"] [data-selected-track-mark]')
+    ).toBeVisible();
+    await expect(marks).toHaveCount(2);
+  });
+
+  test('a trim handle of the selected track is still hit at the mark', async ({ page }) => {
+    await page.getByRole('button', { name: 'Mute, Kick' }).focus();
+    const row = page.locator('[data-track-row][data-selected="true"]');
+    await expect(row.locator('[data-selected-track-mark]')).toBeVisible();
+    const handle = row.locator('[data-boundary-edge="right"]').first();
+    await expect(async () => {
+      expect(await handleIsHitUnderTheMark(handle)).toBe(true);
+    }).toPass({ timeout: 5000 });
+  });
+});
+
+test.describe(
+  'The selected track in <daw-editor>',
+  { tag: ['@webcomponents', '@accessibility'] },
+  () => {
+    test.beforeEach(async ({ page }) => {
+      await page.goto(`${DAWCORE_BASE}/multiclip.html`);
+      await page.waitForFunction(
+        () => (document.querySelector('daw-editor') as unknown as { canPlay: boolean })?.canPlay
+      );
+    });
+
+    test('focus and a press in its controls mark the track, with one event', async ({ page }) => {
+      const groups = page.locator('daw-editor .controls-row');
+      await expect(groups.first()).toHaveAttribute('role', 'group');
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        (window as unknown as { seen: string[] }).seen = seen;
+        document
+          .querySelector('daw-editor')!
+          .addEventListener('daw-track-select', (e) =>
+            seen.push((e as CustomEvent<{ trackId: string }>).detail.trackId)
+          );
+      });
+      const ids = await groups.evaluateAll((rows) =>
+        rows.map((row) => (row as HTMLElement).dataset.trackId)
+      );
+
+      await groups.nth(0).getByRole('button', { name: /^Mute/ }).focus();
+      await expect(groups.nth(0)).toHaveAttribute('aria-current', 'true');
+      await groups.nth(1).getByRole('button', { name: /^Mute/ }).click();
+      await expect(groups.nth(1)).toHaveAttribute('aria-current', 'true');
+      await expect(groups.nth(0)).not.toHaveAttribute('aria-current');
+      await expect(page.locator('daw-editor .selected-mark')).toHaveCount(2);
+      expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([
+        ids[0],
+        ids[1],
+      ]);
+    });
+
+    test('a trim handle of the selected track is still hit at the mark', async ({ page }) => {
+      await page.locator('daw-editor').getByRole('button', { name: /^Mute/ }).first().focus();
+      const row = page.locator('daw-editor .track-row.selected');
+      await expect(row.locator('.selected-mark')).toBeVisible();
+      const handle = row.locator('.clip-boundary[data-boundary-edge="right"]').first();
+      await expect(async () => {
+        expect(await handleIsHitUnderTheMark(handle)).toBe(true);
+      }).toPass({ timeout: 5000 });
+    });
+  }
+);

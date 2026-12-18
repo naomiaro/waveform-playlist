@@ -500,12 +500,12 @@ daw-editor {
   /* a trim handle's line on the clip's edge: 2 px under the pointer, 4 px
      dragged; 3:1 against the clip's default colours on its inner side (the
      outer side borders the row, the grid or the next clip) */
-  --daw-clip-boundary-color: #aa611e;
+  --daw-clip-boundary-color: #ad6020;
   /* a clip's fades, with fades: a see-through fill above the curve and a 1 px
      line along it (default: --daw-clip-boundary-color, 3:1 against what the
      clip draws below the curve) */
   --daw-fade-overlay-color: rgba(200, 100, 80, 0.5);
-  --daw-fade-curve-color: #aa611e;
+  --daw-fade-curve-color: #ad6020;
   --daw-controls-width: 180px;
   --daw-min-height: 200px;
   --daw-piano-roll-note-color: #ffc47a;
@@ -1012,7 +1012,7 @@ const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim(
 
 ### The trim handles, the waveform, the piano-roll notes and the slider tracks have new default colours
 
-A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid line of the new `--daw-clip-boundary-color` (default `#aa611e`, a burnt orange) on the clip's edge, 2 px wide under the pointer and 4 px while dragged (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), and nothing beside it, the same as the React editor's handle. In forced colours it is a `Highlight` line. So that one line is 3:1 against everything a clip draws under it, the bars and notes are a brighter incandescent amber: `--daw-wave-color` is `#ffc47a` (was `#c49a6c`; the bars are 10.2:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` and `--daw-piano-roll-selected-note-color` are `#ffc47a` and `#ffe6c4` (were `#2a7070` and `#3d9e9e`; against the piano-roll background 10.9:1 and 14.1:1, were 3.0:1 and 5.3:1). `--daw-ruler-color` keeps `#c49a6c`. A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.3:1 against the controls background, was 1.4:1, and 3.5:1 against the thumb.
+A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid line of the new `--daw-clip-boundary-color` (default `#ad6020`, a burnt orange) on the clip's edge, 2 px wide under the pointer and 4 px while dragged (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), and nothing beside it, the same as the React editor's handle. In forced colours it is a `Highlight` line. So that one line is 3:1 against everything a clip draws under it, the bars and notes are a brighter incandescent amber: `--daw-wave-color` is `#ffc47a` (was `#c49a6c`; the bars are 10.2:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` and `--daw-piano-roll-selected-note-color` are `#ffc47a` and `#ffe6c4` (were `#2a7070` and `#3d9e9e`; against the piano-roll background 10.9:1 and 14.1:1, were 3.0:1 and 5.3:1). `--daw-ruler-color` keeps `#c49a6c`. A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.3:1 against the controls background, was 1.4:1, and 3.5:1 against the thumb.
 
 **Find:** a page that relies on the default wave, note or slider-track colours, or styles `.clip-boundary` (it is in the editor's shadow root, which a page stylesheet does not reach):
 

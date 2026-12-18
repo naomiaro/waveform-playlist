@@ -852,9 +852,9 @@ Replace styled-components theme with CSS custom properties:
 ```css
 daw-editor {
   --daw-wave-color: #ffc47a;
-  --daw-clip-boundary-color: #aa611e; /* a trim handle's line */
+  --daw-clip-boundary-color: #ad6020; /* a trim handle's line */
   --daw-fade-overlay-color: rgba(200, 100, 80, 0.5); /* a clip's fade fill (fades) */
-  --daw-fade-curve-color: #aa611e; /* the line along the fade curve; default --daw-clip-boundary-color */
+  --daw-fade-curve-color: #ad6020; /* the line along the fade curve; default --daw-clip-boundary-color */
   --daw-playhead-color: #d08070;
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-background: #1a1a2e;

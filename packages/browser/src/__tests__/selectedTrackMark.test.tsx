@@ -19,7 +19,14 @@ import { darkTheme, defaultTheme, type WaveformTheme } from '@waveform-playlist/
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TestProvider } from './helpers/arrangementProvider';
 import { WaveformTracks, WaveformViewOptions } from '../index';
-import { WaveformRoot, WaveformTrackControls, useEditorControls, useTimeline } from '../web-audio';
+import {
+  DefaultTrackControls,
+  TrackRemoveButton,
+  WaveformRoot,
+  WaveformTrackControls,
+  useEditorControls,
+  useTimeline,
+} from '../web-audio';
 
 const track = (id: string, name: string) =>
   ({
@@ -77,7 +84,10 @@ async function mount(theme?: Partial<WaveformTheme>) {
       <Probe />
       <WaveformViewOptions untitledTrack="Sans titre">
         <WaveformRoot>
-          <WaveformTrackControls />
+          <WaveformTrackControls>
+            <DefaultTrackControls />
+            <TrackRemoveButton onRemove={() => {}} />
+          </WaveformTrackControls>
           <WaveformTracks />
         </WaveformRoot>
       </WaveformViewOptions>
@@ -146,6 +156,16 @@ describe('the mark of the selected track', () => {
     }
     expect(controls.borderLeftWidth).toBe(`${SELECTED_TRACK_BAR_WIDTH}px`);
     expect(timeline.borderLeftWidth).toBe('0px');
+  });
+
+  it("is under the remove button, at the same corner: the button's focus ring is not covered", async () => {
+    await mount();
+    await act(async () => select('a'));
+    const button = screen.getByRole('button', { name: 'Remove track Vocals' });
+    const zIndex = (el: Element) => Number(getComputedStyle(el).zIndex);
+    const mark = zIndex(marksIn(group('Vocals'))[0]);
+    expect(mark).toBeGreaterThan(0);
+    expect(zIndex(button.parentElement!)).toBeGreaterThan(mark);
   });
 
   it.each([

@@ -65,7 +65,7 @@ export const THEME_DEFAULTS = Object.freeze({
    * clip header and the piano roll (#818). The outer side borders the row,
    * the grid or the next clip, and is not held to 3:1.
    */
-  '--daw-clip-boundary-color': '#ab611e',
+  '--daw-clip-boundary-color': '#ad6020',
   /** The see-through fill over a clip's faded part, above the fade curve (`fades`). */
   '--daw-fade-overlay-color': 'rgba(200, 100, 80, 0.5)',
   /**
@@ -73,7 +73,7 @@ export const THEME_DEFAULTS = Object.freeze({
    * handle's colour, which is 3:1 against what a clip draws below the
    * curve. The fill alone is under 3:1 against what it covers (#1267).
    */
-  '--daw-fade-curve-color': 'var(--daw-clip-boundary-color, #ab611e)',
+  '--daw-fade-curve-color': 'var(--daw-clip-boundary-color, #ad6020)',
   /** A MIDI clip's background. */
   '--daw-piano-roll-background': '#1a1a2e',
   /** A MIDI clip's background on the selected track; its notes keep their colour. */
@@ -86,7 +86,7 @@ export const THEME_DEFAULTS = Object.freeze({
    * colour, 3:1 against what the track draws beside it (a stripe of the grid
    * included, which the mark crosses).
    */
-  '--daw-selected-track-indicator-color': 'var(--daw-clip-boundary-color, #ab611e)',
+  '--daw-selected-track-indicator-color': 'var(--daw-clip-boundary-color, #ad6020)',
 });
 
 /**

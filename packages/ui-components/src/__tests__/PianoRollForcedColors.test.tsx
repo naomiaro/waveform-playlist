@@ -5,7 +5,9 @@ import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import type { MidiNoteData } from '@waveform-playlist/core';
+import { ThemeProvider } from 'styled-components';
 import { PianoRollChannel } from '../components/PianoRollChannel';
+import { SmartChannel } from '../components/SmartChannel';
 import { defaultTheme } from '../wfpl-theme';
 import { forcedColors, removeMatchMedia } from './helpers/forcedColors';
 
@@ -141,6 +143,33 @@ describe('a selected PianoRollChannel', () => {
     expect(background(container)).toBe('rgb(4, 5, 6)');
     expect(clears).toBe(1);
     expect(fills.map((f) => f.fillStyle)).toEqual(['#2a7070', '#2a7070']);
+  });
+
+  it("is drawn by SmartChannel in the theme's colours", () => {
+    forcedColors(false);
+    const theme = {
+      ...defaultTheme,
+      pianoRollNoteColor: '#010203',
+      pianoRollBackgroundColor: 'rgb(1, 2, 3)',
+      pianoRollSelectedBackgroundColor: 'rgb(4, 5, 6)',
+    };
+    const channel = (isSelected: boolean) => (
+      <ThemeProvider theme={theme}>
+        <SmartChannel
+          index={0}
+          data={new Int16Array()}
+          bits={16}
+          length={100}
+          midiNotes={NOTES}
+          isSelected={isSelected}
+        />
+      </ThemeProvider>
+    );
+    const { container, rerender } = render(channel(false));
+    expect(background(container)).toBe('rgb(1, 2, 3)');
+    rerender(channel(true));
+    expect(background(container)).toBe('rgb(4, 5, 6)');
+    expect(new Set(fills.map((f) => f.fillStyle))).toEqual(new Set(['#010203']));
   });
 
   it('stays see-through with transparentBackground', () => {

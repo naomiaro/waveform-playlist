@@ -128,12 +128,17 @@ interface SelectedTrackMarkProps {
 }
 
 /**
+ * Above the clips (10), below the selection (60) and the playhead (100). A
+ * control at the slot's edge goes above it, or the mark covers its focus ring.
+ */
+export const SELECTED_TRACK_MARK_Z_INDEX = 20;
+
+/**
  * The mark of the selected track (#1116), drawn over its controls slot and
  * over its timeline row: core's lines along the top and the bottom, and core's
  * bar at the start of the controls, as `<daw-editor>`'s `.selected-mark`. An
  * element over the content, not a border of it: it moves nothing, and an
- * app's panel with a background of its own does not hide it. Above the clips
- * (z-index 10), below the selection (60) and the playhead (100).
+ * app's panel with a background of its own does not hide it.
  */
 export const SelectedTrackMark = styled.div.attrs({
   'aria-hidden': true,
@@ -141,7 +146,7 @@ export const SelectedTrackMark = styled.div.attrs({
 })<SelectedTrackMarkProps>`
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: ${SELECTED_TRACK_MARK_Z_INDEX};
   box-sizing: border-box;
   pointer-events: none;
   border: 0 solid

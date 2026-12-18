@@ -419,10 +419,16 @@ describe('<WaveformGrid />', () => {
         <WaveformTracks>{withGrid ? <WaveformGrid /> : null}</WaveformTracks>
       </WaveformRoot>
     );
+    /** The clip's own background layer, under its notes. */
+    const rollBackground = () => {
+      const notes = document.querySelector('[data-track-id="m1"] [data-piano-roll]')!;
+      const layer = notes.parentElement!.previousElementSibling as HTMLElement;
+      return layer.style.background;
+    };
     await mountMultitrack(view(false));
-    expect(rowBackground('m1')).toBe(unselected);
+    expect([rowBackground('m1'), rollBackground()]).toEqual([unselected, unselected]);
     await act(async () => controls!.setSelectedTrackId('m1'));
-    expect(rowBackground('m1')).toBe(selected);
+    expect([rowBackground('m1'), rollBackground()]).toEqual([selected, selected]);
     cleanup();
 
     await mountMultitrack(view(true));
