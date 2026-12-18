@@ -146,13 +146,15 @@ function exportRequest(
   tracks: readonly ClipTrack[],
   { trackId, channels }: ExportOptions
 ): { chosenIndex: number; outputChannels: ExportChannels } {
+  // First, as in `<daw-editor>`'s `exportAudio()`: the same refusal in both.
+  const outputChannels = exportChannelCount(channels);
   if (tracks.length === 0) throw new Error('No tracks to export');
   const chosenIndex =
     trackId === undefined ? -1 : tracks.findIndex((track) => track.id === trackId);
   if (trackId !== undefined && chosenIndex === -1) {
     throw new Error(`No track with id "${trackId}" to export`);
   }
-  return { chosenIndex, outputChannels: exportChannelCount(channels) };
+  return { chosenIndex, outputChannels };
 }
 
 /**

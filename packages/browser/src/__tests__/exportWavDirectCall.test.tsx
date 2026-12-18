@@ -235,4 +235,17 @@ describe('the channels of the file (#942)', () => {
     }
     expect(built.channels).toEqual([]);
   });
+
+  it('are checked first: before the tracks and the track id, as in <daw-editor>', async () => {
+    const { result } = renderHook(() => useExportWav());
+    const channels = 3 as never;
+    await act(async () => {
+      await expect(result.current.exportWav([], [], { channels })).rejects.toThrow(
+        /channels must be 1 or 2, got 3/
+      );
+      await expect(
+        result.current.exportWav(tracksOf(1), states, { channels, trackId: 'missing' })
+      ).rejects.toThrow(/channels must be 1 or 2, got 3/);
+    });
+  });
 });

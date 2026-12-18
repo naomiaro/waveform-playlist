@@ -2347,7 +2347,7 @@ interface ExportOptions {
 
 - **The mix** (no `trackId`): every audible track. A muted track is left out, soloed or not; when a track is soloed, only soloed tracks are audible.
 - **One track** (`trackId`): that track as it sounds on its own, with its volume, pan and track effects, through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix (to the end of the last clip on any track, plus 0.1 s), so stems exported one by one line up (when each is exported after loading has finished: `tracks` hold loaded clips only). Any value that is not the id of one of `tracks` (`null` included; only a left-out or `undefined` `trackId` means the mix) rejects with `No track with id "<id>" to export`.
-- **Channels**: two by default, for the mix and for one track, also when every track is mono: effects and pan can differ between the sides. `channels: 1` writes the mix of both sides, (left + right) / 2; a tremolo is then a fixed gain, since its two sides move in opposite directions. Any other value rejects with a `TypeError`.
+- **Channels**: two by default, for the mix and for one track, also when every track is mono: effects and pan can differ between the sides. `channels: 1` writes the mix of both sides, (left + right) / 2; the built-in Tremolo on a mono track is then a fixed gain, since it moves the two sides in opposite directions. Any other value rejects with a `TypeError`.
 - **Fades** are always rendered. **Effects** are rendered when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
 
 ### Effects Function

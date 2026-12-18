@@ -1081,7 +1081,7 @@ grep -rnE "OfflineAudioContext|createBuffer\(|new AudioBuffer\(" src
 
 ### `exportAudio()` refuses a `channels` that is not 1 or 2 (#942)
 
-`editor.exportAudio({ channels })` rejects with a `TypeError` for anything but `1` and `2`, as the React export does. Before, `3` rendered a buffer with a third, silent channel, the string `'1'` was read as 1, and `0` was refused by the browser with a `NotSupportedError`. Left out, `undefined` or `null`, it is two channels, as before.
+`editor.exportAudio({ channels })` rejects with a `TypeError` for anything but `1` and `2`, as the React export does. Before, `3` rendered a buffer with a third, silent channel, the strings `'1'` and `'2'` (the `value` of a `<select>`, say) were read as 1 and 2, and `0` was refused by the browser with a `NotSupportedError`. Left out, `undefined` or `null`, it is two channels, as before.
 
 **Find:**
 

@@ -196,6 +196,13 @@ describe('exportAudioImpl', () => {
     expect(offlineInstances).toHaveLength(0);
   });
 
+  it('checks channels first: before the rate and an empty session, as in React (#942)', async () => {
+    const empty = makeHost({ tracks: [], duration: 0 });
+    await expect(exportAudioImpl(empty, { channels: 3 as never, sampleRate: 0 })).rejects.toThrow(
+      /channels must be 1 or 2, got 3/
+    );
+  });
+
   it('defaults to host duration, stereo, and the host sample rate', async () => {
     await exportAudioImpl(makeHost());
     expect(offlineInstances[0].options).toEqual({
