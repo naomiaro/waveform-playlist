@@ -6083,7 +6083,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   ): void {
     const announceStop = stoppedQuietly || this._isPlaying || this._paused;
     try {
-      if (this._isPlaying) this._withSeekSuppression(() => this._engine?.stop());
+      // Also after a restart's quiet stop: one that threw left the adapter
+      // playing, with the engine already reading as stopped.
+      if (stoppedQuietly || this._isPlaying) {
+        this._withSeekSuppression(() => this._engine?.stop());
+      }
     } catch (stopErr) {
       console.warn('[dawcore] The engine could not be stopped: ' + String(stopErr));
     }

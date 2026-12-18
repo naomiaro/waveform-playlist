@@ -357,6 +357,27 @@ describe('continuous play and audio rescheduling', () => {
     expect(log).toEqual(['stop', 'play(1,2)']);
   });
 
+  it('an annotation whose range is the selection keeps its end, switched on while it plays', async () => {
+    const { log, setNow } = await mount(false);
+    await act(async () => {
+      probe.setSelection(1, 2);
+    });
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]);
+    });
+    await wait(60);
+    setNow(1.5);
+    await wait(40);
+    expect(probe.isPlaying).toBe(true);
+    log.length = 0;
+
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await wait(60);
+    expect(log).toEqual([]);
+  });
+
   it('switched on while a play of an annotation waits for a new engine: no end', async () => {
     const { next, rebuild, release } = await mountRebuildable();
     await rebuild();

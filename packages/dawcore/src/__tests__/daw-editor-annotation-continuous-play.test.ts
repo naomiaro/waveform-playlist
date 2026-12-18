@@ -665,6 +665,8 @@ describe('daw-editor: a play that is still starting', () => {
     expect(editor.splitAtPlayhead()).toBe(true);
 
     expect(events).toEqual(['daw-clip-split', 'daw-stop', 'daw-error']);
+    // Stopped again: the first stop threw, and the adapter was still playing.
+    expect(adapter.stop).toHaveBeenCalledTimes(2);
     expect(editor.isPlaying).toBe(false);
     expect(editor.currentTime).toBe(4);
     expect(playCalls(adapter)).toHaveLength(plays);
