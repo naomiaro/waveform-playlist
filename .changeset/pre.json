@@ -48,6 +48,7 @@
     "dawcore-spectrogram-mixed-rate-range",
     "dawcore-spectrogram-render-rules",
     "editor-follows-arrangement-dawcore",
+    "export-two-channels",
     "fade-curve-no-room",
     "fade-default-logarithmic",
     "fade-drawing-core",

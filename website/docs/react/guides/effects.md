@@ -770,7 +770,7 @@ setTrackPanLaw(trackId, 'stereo');
 
 One case depends on order: a new track whose first clips are a mono file and a stereo file that are both still loading takes the law of whichever finishes first. Give such a track a `panLaw` when you make it.
 
-The WAV export pans each track with the same law, and writes a stereo file when any audible track has the stereo law or a stereo clip.
+The WAV export pans each track with the same law, and writes a stereo file unless you ask for one channel (`channels: 1`). In one channel the two sides are mixed together, so the built-in Tremolo on a centred mono track, which moves the sides in opposite directions, is a fixed gain.
 
 You can still use `Panner`, `AutoPanner` or a `StereoPannerNode` as an **effect** inside a track's chain. An `AutoPanner` you construct yourself does not move until you call its `start()` (the same holds for Tone's `AutoFilter`, `Chorus` and `Tremolo`); the built-in effects of that name are started for you.
 
