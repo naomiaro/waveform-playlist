@@ -490,6 +490,86 @@ describe('DawPlayerElement — playback wiring', () => {
       expect(el.isPlaying).toBe(false);
     });
 
+    it('a play then sends exactly one event and plays nothing', async () => {
+      const { el } = await failed(false);
+      const warn = vi.mocked(console.warn);
+      warn.mockClear();
+      const events: string[] = [];
+      for (const name of ['daw-error', 'daw-play', 'daw-stop', 'daw-pause', 'daw-ready'])
+        el.addEventListener(name, () => events.push(name));
+      el.play();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(events).toEqual(['daw-error']);
+      expect(el.isPlaying).toBe(false);
+      expect(el.audioElement).toBeNull();
+      // Only the player's own warning: the engine is not asked to play.
+      expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+        expect.stringContaining('[dawcore] <daw-player> play() failed'),
+      ]);
+    });
+
+    it('a play before the move is refused by the audio element itself: daw-error carries its error', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = makePlayer();
+      el.setAttribute('src', 'missing.mp3');
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      audio.dispatchEvent(new Event('error'));
+      const refusal = new DOMException('no supported sources', 'NotSupportedError');
+      audio.play = () => Promise.reject(refusal);
+      const errors: unknown[] = [];
+      el.addEventListener('daw-error', (e) => errors.push((e as CustomEvent).detail));
+      el.play();
+      await vi.waitFor(() => expect(errors).toHaveLength(1));
+      expect(errors).toEqual([{ operation: 'play', error: refusal }]);
+    });
+
+    async function failedThenOut(): Promise<DawPlayerElement> {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = makePlayer();
+      el.setAttribute('src', 'missing.mp3');
+      await el.updateComplete;
+      (el.audioElement as unknown as MockAudio).dispatchEvent(new Event('error'));
+      el.remove();
+      return el;
+    }
+
+    it('a failed src, out of the page, a new src set there, back: the new src loads and plays', async () => {
+      const el = await failedThenOut();
+      el.src = 'good.mp3';
+      await el.updateComplete;
+      document.body.appendChild(el);
+      await el.updateComplete;
+      const audio = el.audioElement as unknown as MockAudio | null;
+      expect(audio?.src).toBe('good.mp3');
+      const errors = vi.fn();
+      el.addEventListener('daw-error', errors);
+      el.play();
+      audio!.dispatchEvent(new Event('play'));
+      expect(el.isPlaying).toBe(true);
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('a failed src, out of the page, the same src removed and set again there, back: loaded again, as <audio> starts a new load', async () => {
+      const el = await failedThenOut();
+      el.removeAttribute('src');
+      await el.updateComplete;
+      el.setAttribute('src', 'missing.mp3');
+      await el.updateComplete;
+      document.body.appendChild(el);
+      await el.updateComplete;
+      expect((el.audioElement as unknown as MockAudio | null)?.src).toBe('missing.mp3');
+    });
+
+    it('a failed src, out of the page, the attribute removed there, back: nothing loads', async () => {
+      const el = await failedThenOut();
+      el.removeAttribute('src');
+      await el.updateComplete;
+      document.body.appendChild(el);
+      await el.updateComplete;
+      expect(el.audioElement).toBeNull();
+    });
+
     it.each([
       ['a new src', 'other.mp3'],
       ['the same src set again', 'missing.mp3'],

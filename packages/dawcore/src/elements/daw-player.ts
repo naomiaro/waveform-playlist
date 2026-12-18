@@ -103,7 +103,7 @@ export class DawPlayerElement extends LitElement {
    * re-render) must rebuild the engine + track or the player is dead. */
   private _engineDisposed = false;
   private _trackId: string | null = null;
-  /** The source handed to the engine last failed to load (`error`); a new source clears it, a move keeps it. */
+  /** The source handed to the engine last failed to load (`error`); a src set (in or out of the page) clears it, a removal and a move keep it. */
   private _sourceFailed = false;
   /** The src the current engine was handed last; null before any (and for a fresh engine). */
   private _loadedSrc: string | null = null;
@@ -219,7 +219,14 @@ export class DawPlayerElement extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
-    if (changed.has('src')) this._loadSource();
+    if (changed.has('src')) {
+      // A src set (also the same one again after a removal, and also while
+      // out of the page) is a new source, as on `<audio>`, where setting src
+      // starts a new load: an earlier failure no longer holds. A removal
+      // (null) keeps it (#1124).
+      if (this.src != null) this._sourceFailed = false;
+      this._loadSource();
+    }
     if (changed.has('peaksSrc')) this._loadPeaks();
     // Only `mono` changes the derived peaks; `wave-height` only affects display
     // height, which render() reads directly (recomputing peaks for it is wasteful
@@ -329,7 +336,6 @@ export class DawPlayerElement extends LitElement {
     this._playedSinceStop = false;
     const track = this._engine.setSource({ source });
     this._loadedSrc = source;
-    this._sourceFailed = false;
     this._trackId = track.id;
     // The new track was built at the engine's rate; its element may have
     // refused it (#1185): read the rate that plays.
