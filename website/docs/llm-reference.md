@@ -1239,7 +1239,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1434,9 +1434,8 @@ function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T
  * Whether a play carries on with a paused play of an annotation (#1080,
  * #1082). One rule for both editors.
  *
- * A play OF an annotation (Enter on a box or a list row, `playActive()`, and
- * in the React editor a click on a box; with continuous play off) ends at the
- * annotation's end. After a Pause, the next play keeps that end when it is
+ * A play OF an annotation (a click or Enter on a box or a list row,
+ * `playActive()`; with continuous play off) ends at the annotation's end. After a Pause, the next play keeps that end when it is
  * the same play going on: open-ended, from the cursor, with continuous play
  * still off, and the cursor still inside the annotation as it is now
  * (`start <= cursor < end`). A Stop, a seek, a cursor move or a new selection
@@ -1477,6 +1476,19 @@ interface SelectionPlayRequest {
   readonly selectionEnd: number;
 }
 function isSelectionPlay(request: SelectionPlayRequest): boolean;
+
+/** A selection as the editors keep it, in seconds: start <= end, both 0 or later. */
+interface StoredSelection {
+  readonly start: number;
+  readonly end: number;
+}
+/** The selection two requested times give: in order, held at 0 or later. null (nothing
+ *  changes) for a NaN time or a start that is not finite. */
+function storedSelection(start: number, end: number): StoredSelection | null;
+/** Where a play that is running, or waiting to start, ends once the selection is set (it
+ *  starts again at the selection's start): a range at its end, open-ended while looping;
+ *  a collapsed selection has no end (undefined). */
+function newSelectionPlayEnd(selection: StoredSelection, isLooping: boolean): number | undefined;
 
 /** One store per component instance; the same store on every render. `init`
  *  is read once, on the first render (a throw goes to the nearest error

@@ -38,7 +38,8 @@ interface AnnotationHostEditor extends HTMLElement {
   /** Switching continuous play on while playing an annotation from `track`
    *  drops its end and ends that annotation play (#1271). */
   _onAnnotationContinuousPlay(track: DawAnnotationTrackElement): void;
-  seekTo(time: number): void;
+  /** Before the first ready a play does nothing: true then. */
+  _refusePlayBeforeReady(): boolean;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
   ppqn: number;
@@ -266,6 +267,17 @@ export class DawAnnotationTrackElement extends LitElement {
     void editor._playAnnotation(this, active);
   }
 
+  /**
+   * @internal A click on an annotation (its box, its list row) or Enter on it:
+   * select it and play it, as the React editor's `playAnnotation` (#1272).
+   * Before the editor's first ready it does nothing, the selection included.
+   */
+  _selectAndPlay(id: string): void {
+    if (this._hostEditor('_refusePlayBeforeReady')?._refusePlayBeforeReady()) return;
+    this.activeAnnotationId = id;
+    this.playActive();
+  }
+
   // --- Boundary editing (spec API) ---
 
   moveStartBoundary(deltaMs: number): void {
@@ -428,9 +440,7 @@ export class DawAnnotationTrackElement extends LitElement {
         this.moveEndBoundary(10);
         break;
       case 'playActive':
-        // Enter plays the focused annotation, selecting it first.
-        if (!selected) this.activeAnnotationId = list[index].id;
-        this.playActive();
+        this._selectAndPlay(list[index].id);
         break;
     }
   }

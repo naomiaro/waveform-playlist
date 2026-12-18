@@ -1224,7 +1224,7 @@ describe('seekTo semantics (audit wave 4)', () => {
     // already has these semantics.
     expect(events).toEqual(['daw-seek']);
     expect(editor._engine.stop).toHaveBeenCalled();
-    expect(editor._engine.play).toHaveBeenCalledWith(45);
+    expect(editor._engine.play).toHaveBeenCalledWith(45, undefined);
     expect(editor._currentTime).toBe(45);
     editor.remove();
   });

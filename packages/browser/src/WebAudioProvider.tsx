@@ -12,6 +12,7 @@ import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 import {
   DEFAULT_ZOOM_LEVELS,
   isSelectionPlay,
+  newSelectionPlayEnd,
   resumesAnnotationPlay,
   type Fade,
   type MidiNoteData,
@@ -275,6 +276,14 @@ function toVisualTime(rawTime: number): number {
   return Number.isFinite(rawTime) ? Math.max(0, rawTime) : 0;
 }
 
+/** A play that waits for the audio context to resume. */
+interface StartingPlay {
+  /** The `playRequestIdRef` it was given: a later one makes this play obsolete. */
+  readonly requestId: number;
+  position: number;
+  endTime: number | undefined;
+}
+
 /** What a new engine is given and how the provider follows it; set after the hooks that own it. */
 interface EngineFollowers {
   seed: (engine: EditorEngine) => void;
@@ -409,6 +418,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // waiting on engine.init() compares it afterwards: if it moved, the user has
   // since asked for something else and the older play must not start.
   const playRequestIdRef = useRef(0);
+  // The play waiting on engine.init(), which setSelection can still move. It
+  // counts only while its `requestId` is the current one.
+  const startingPlayRef = useRef<StartingPlay | null>(null);
 
   const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
     useAnimationFrameLoop();
@@ -1122,6 +1134,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // The animation loop handles stopping at annotation boundaries
       // This avoids callback timing issues when switching between annotations
 
+      // What is started below. setSelection changes it IN PLACE while the play
+      // waits for the audio context, as it does a play queued for an engine.
+      const starting: StartingPlay = { requestId, position: actualStartTime, endTime };
+
       // Ensure AudioContext is resumed (requires user gesture, no-op after first call).
       // Guarded by ref so subsequent plays skip the await entirely.
       if (!audioInitializedRef.current) {
@@ -1130,11 +1146,14 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         // the replacement (a disposed engine may refuse for that reason
         // alone), and only then is it this play's refusal.
         let initError: { cause: unknown } | null = null;
+        startingPlayRef.current = starting;
         try {
           await engine.init();
         } catch (err) {
           initError = { cause: err };
         }
+        // A newer request that is starting has its own object there.
+        if (startingPlayRef.current === starting) startingPlayRef.current = null;
         if (playRequestIdRef.current !== requestId) {
           // stop(), pause() or a newer play() happened while init() was
           // pending. This request is obsolete — starting it now would play
@@ -1153,30 +1172,32 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
           // there is one: after a failed build nothing is coming, and a
           // stranded request would fire on some later, unrelated rebuild.
           if (engineRef.current) {
-            pendingResumeRef.current = { position: actualStartTime, endTime };
+            pendingResumeRef.current = { position: starting.position, endTime: starting.endTime };
             // Already assigned, so its epoch run has passed — ask for another.
             bumpEngineEpoch();
           } else if (engineBuildInFlightRef.current) {
-            pendingResumeRef.current = { position: actualStartTime, endTime };
+            pendingResumeRef.current = { position: starting.position, endTime: starting.endTime };
           }
           return;
         }
         if (initError) {
-          endRefusedPlay(initError.cause, actualStartTime);
+          endRefusedPlay(initError.cause, starting.position);
           return;
         }
         audioInitializedRef.current = true;
+        // Where it starts now: setSelection may have moved it meanwhile.
+        audioStartPositionRef.current = starting.position;
       }
 
       try {
-        engine.play(actualStartTime, endAtStart(endTime));
+        engine.play(starting.position, endAtStart(starting.endTime));
       } catch (err) {
         // The engine.stop() above is suppressed (the mirror would otherwise
         // clear the flag before the seek that follows it), so nothing else
         // turns isPlaying off on this path: a restart that throws — a seek
         // or an annotation click while playing — would leave the transport
         // showing playback that is not running (#827).
-        endRefusedPlay(err, actualStartTime);
+        endRefusedPlay(err, starting.position);
         return;
       }
       setIsPlaying(true);
@@ -1324,7 +1345,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // refused pair (a NaN time) changes nothing, playback included.
       const stored = setSelectionEngine(requestedStart, requestedEnd);
       if (stored === null) return;
-      const { start, end } = stored;
+      const { start } = stored;
       setCurrentTimeRefs(start);
       setCurrentTime(start);
 
@@ -1332,8 +1353,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // highlighted range is played start to end, as the Play button would
       // (looping on: open-ended, the transport's loop handles the bounds). A
       // plain cursor move carries on open-ended from the new position.
-      const playsRange = end > start && !isLoopEnabledRef.current;
-      const endTime = playsRange ? end : undefined;
+      // (core's rule, `<daw-editor>`'s too).
+      const endTime = newSelectionPlayEnd(stored, isLoopEnabledRef.current);
+      const playsRange = endTime !== undefined;
 
       // Whatever bounded play was running or queued (a selection, an
       // annotation) is over, so nothing of it may outlive it. Its end stopped
@@ -1358,6 +1380,15 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         // would start it twice.
         queued.position = start;
         queued.endTime = endTime;
+        replaceBoundedPlay();
+        return;
+      }
+
+      // So does a play that is waiting for the audio context (the first one).
+      const starting = startingPlayRef.current;
+      if (starting && starting.requestId === playRequestIdRef.current) {
+        starting.position = start;
+        starting.endTime = endTime;
         replaceBoundedPlay();
         return;
       }

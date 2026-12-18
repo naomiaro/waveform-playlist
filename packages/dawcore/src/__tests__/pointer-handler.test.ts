@@ -73,6 +73,8 @@ function createMockHost(
     _currentTime: 0,
     _selectionStartTime: 0,
     _selectionEndTime: 0,
+    _selectionPreview: null,
+    setSelection: vi.fn(),
     _dragOver: false,
     _inSeekTransition: false,
     _inPage: true,
@@ -104,6 +106,13 @@ function createMockHost(
   // Wire _setSelectedTrackId to update the _selectedTrackId field for test assertions
   host._setSelectedTrackId = vi.fn((id: string | null) => {
     host._selectedTrackId = id;
+  });
+  // What the editor's own method does that these tests read.
+  host.setSelection = vi.fn((start: number, end: number) => {
+    host._selectionStartTime = start;
+    host._selectionEndTime = end;
+    host._engine?.setSelection(start, end);
+    host.dispatchEvent(new CustomEvent('daw-selection', { detail: { start, end } }));
   });
   return host;
 }
@@ -299,19 +308,104 @@ describe('PointerHandler', () => {
       expect(engine.setSelection).toHaveBeenCalledOnce();
     });
 
-    it('a new selection ends a play of an annotation (#1082)', () => {
+    const timeAt = (px: number) => (px * 1024) / 48000;
+
+    it('while nothing plays, the selection and the cursor follow the drag (#1270)', () => {
       const engine = createMockEngine();
-      host = createMockHost({ _engine: engine });
+      host = createMockHost({ _engine: engine, _currentTime: 9 });
       handler = new PointerHandler(host);
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 100 }));
+
+      expect(host._selectionStartTime).toBeCloseTo(timeAt(100), 9);
+      expect(host._selectionEndTime).toBeCloseTo(timeAt(200), 9);
+      expect(host._selectionPreview).toBeNull();
+      expect(host._currentTime).toBeCloseTo(timeAt(100), 9);
+      expect(engine.seek).toHaveBeenLastCalledWith(host._currentTime);
+      expect(host._stopPlayhead).toHaveBeenCalledTimes(1);
+      // A Play pressed now does not carry on a paused annotation.
+      expect(host._endAnnotationPlay).toHaveBeenCalledTimes(1);
+      expect(host.setSelection).not.toHaveBeenCalled();
+    });
+
+    it('while playing, the drag only shows its range; the release sets it once (#1270)', () => {
+      const engine = createMockEngine();
+      host = createMockHost({
+        _engine: engine,
+        _isPlaying: true,
+        _currentTime: 9,
+        _selectionStartTime: 1,
+        _selectionEndTime: 2,
+      });
+      handler = new PointerHandler(host);
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
 
       handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
-      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 150 }));
       timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
+
+      expect([host._selectionStartTime, host._selectionEndTime]).toEqual([1, 2]);
+      expect(host._selectionPreview!.start).toBeCloseTo(timeAt(100), 9);
+      expect(host._selectionPreview!.end).toBeCloseTo(timeAt(200), 9);
+      expect(host._currentTime).toBe(9);
       expect(host._endAnnotationPlay).not.toHaveBeenCalled();
+      expect(engine.seek).not.toHaveBeenCalled();
+
       timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
 
-      // It keeps where the play began: a selection moves no cursor (#1271).
-      expect(host._endAnnotationPlay).toHaveBeenCalledExactlyOnceWith(true);
+      expect(host.setSelection).toHaveBeenCalledTimes(1);
+      expect(host._selectionStartTime).toBeCloseTo(timeAt(100), 9);
+      expect(host._selectionEndTime).toBeCloseTo(timeAt(200), 9);
+      expect(host._selectionPreview).toBeNull();
+    });
+
+    it('playback that stops under the drag: the next move is the selection (#1270)', () => {
+      host = createMockHost({ _isPlaying: true, _currentTime: 9 });
+      handler = new PointerHandler(host);
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 150 }));
+
+      (host as { _isPlaying: boolean })._isPlaying = false;
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
+
+      expect(host._selectionPreview).toBeNull();
+      expect(host._selectionEndTime).toBeCloseTo(timeAt(200), 9);
+      expect(host._currentTime).toBeCloseTo(timeAt(100), 9);
+    });
+
+    it('a cancelled drag puts the cursor back, and leaves one that is playing', () => {
+      for (const playing of [false, true]) {
+        const engine = createMockEngine();
+        host = createMockHost({ _engine: engine, _currentTime: 9 });
+        handler = new PointerHandler(host);
+        const timeline = host.shadowRoot!.querySelector('.timeline')!;
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+        timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
+        const dragged = host._currentTime;
+        (host as { _isPlaying: boolean })._isPlaying = playing;
+
+        timeline.dispatchEvent(pointerEvent('pointercancel', { clientX: 200 }));
+
+        expect(host._currentTime).toBe(playing ? dragged : 9);
+        expect(engine.seek).toHaveBeenLastCalledWith(playing ? dragged : 9);
+        expect(host.setSelection).not.toHaveBeenCalled();
+      }
+    });
+
+    it('a drag during playback that is cancelled leaves the selection and no preview', () => {
+      host = createMockHost({ _isPlaying: true, _selectionStartTime: 1, _selectionEndTime: 2 });
+      handler = new PointerHandler(host);
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
+      timeline.dispatchEvent(pointerEvent('pointercancel', { clientX: 200 }));
+
+      expect([host._selectionStartTime, host._selectionEndTime]).toEqual([1, 2]);
+      expect(host._selectionPreview).toBeNull();
+      expect(host.setSelection).not.toHaveBeenCalled();
     });
   });
 

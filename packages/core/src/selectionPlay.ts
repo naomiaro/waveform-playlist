@@ -33,3 +33,38 @@ export function isSelectionPlay(request: SelectionPlayRequest): boolean {
     Math.abs(end - selectionEnd) < SAME_TIME_SECONDS
   );
 }
+
+/** A selection as the editors keep it, in seconds: `start <= end`, both 0 or later. */
+export interface StoredSelection {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * The selection two requested times give: in order, each held at 0 or later.
+ * `null` for a pair that is none, which changes nothing: a time that is NaN
+ * (or, from plain JavaScript, does not convert to a number), or a start that
+ * is not finite, which is no place for the cursor. One rule for both editors.
+ */
+export function storedSelection(start: number, end: number): StoredSelection | null {
+  // `Math.max(0, NaN)` is NaN, so the results are what is checked.
+  const from = Math.max(0, Math.min(start, end));
+  const to = Math.max(0, start, end);
+  if (!Number.isFinite(from) || Number.isNaN(to)) return null;
+  return { start: from, end: to };
+}
+
+/**
+ * Where a play that is running, or waiting to start, ends once the selection
+ * has been set to `selection`; it starts again at the selection's start. A
+ * range is played to its end, open-ended while looping is on (the loop holds
+ * the bounds). A collapsed selection is a cursor move, and the play goes on
+ * open-ended (`undefined`). Whatever end the play had is gone in each case.
+ * One rule for both editors.
+ */
+export function newSelectionPlayEnd(
+  selection: StoredSelection,
+  isLooping: boolean
+): number | undefined {
+  return selection.end > selection.start && !isLooping ? selection.end : undefined;
+}

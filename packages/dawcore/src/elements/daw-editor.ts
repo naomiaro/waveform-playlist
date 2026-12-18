@@ -17,6 +17,7 @@ import type {
   SnapTo,
   MeterEntry,
   SpectrogramConfig,
+  StoredSelection,
   ColorMapValue,
 } from '@waveform-playlist/core';
 import type {
@@ -34,7 +35,11 @@ import type {
   ClipConfig,
 } from '../types';
 import { resumedAnnotationEnd } from '../annotations/annotation-play';
-import type { AnnotationPlay, AnnotationPlayTrack } from '../annotations/annotation-play';
+import type {
+  AnnotationPlay,
+  AnnotationPlayTrack,
+  StartingPlay,
+} from '../annotations/annotation-play';
 import {
   drawnRenderMode,
   isDomClip,
@@ -45,6 +50,8 @@ import {
   createMixerGesture,
   clipPixelWidth,
   isSelectionPlay,
+  newSelectionPlayEnd,
+  storedSelection,
   clipEndUnits,
   clipSourceSamples,
   clipTimeSeconds,
@@ -1324,6 +1331,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   // Not @state — updated directly to avoid 60fps Lit re-renders
   _selectionStartTime = 0;
   _selectionEndTime = 0;
+  /** @internal The range a selection drag draws while playback runs: shown in
+   *  place of the selection, which it becomes at the release (#1270). */
+  _selectionPreview: StoredSelection | null = null;
   _currentTime = 0;
   // Bounded-playback watermark for the current play(start, end) call
   // (selection/annotation playback). Adapters with the engine's
@@ -1351,12 +1361,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Where Stop, or the end, returns the cursor when the engine's own play
    *  start can be another position, else null: the selection's start for a play
    *  of the selection, and where a play of an annotation began once it is not
-   *  one any more (`continuous-play` switched on, #1271, or a new selection).
+   *  one any more (`continuous-play` switched on, #1271).
    *  As React's `playStartPositionRef`. */
   private _stopReturnPosition: number | null = null;
   /** Counts the plays asked for and what cancels one that is still starting:
    *  a Stop, a Pause, a newer play (React's `playRequestIdRef`). */
   private _playRequest = 0;
+  /** The last play asked for, while it waits for the engine or the audio
+   *  context. A new selection changes it in place (#1270); it counts only
+   *  while its `request` is the current one. */
+  private _startingPlay: StartingPlay | null = null;
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
     if (value && value.audioContext.state === 'closed') {
@@ -1712,14 +1726,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** @internal Ends the play of an annotation, running or paused (#1082): a
    *  Stop, a seek, a cursor move, a new selection, switching continuous play
    *  on (#1271), a failed play or an engine dispose. The next Play is plain,
-   *  and a running play keeps only the end the engine was given.
-   *  `keepStart` (a new selection, which moves neither the cursor nor the
-   *  playback): Stop still returns to where the play began. */
-  _endAnnotationPlay(keepStart = false): void {
-    const start = this._stopTarget();
+   *  and a running play keeps only the end the engine was given. */
+  _endAnnotationPlay(): void {
     this._annotationPlay = null;
     this._annotationPlayPaused = false;
-    this._stopReturnPosition = keepStart ? start : null;
+    this._stopReturnPosition = null;
   }
   /** Where Stop returns when it is not the engine's own play start: where the
    *  play of an annotation, or of the selection, began. */
@@ -2717,23 +2728,59 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._selectionStartTime === 0 && this._selectionEndTime === 0) return null;
     return { start: this._selectionStartTime, end: this._selectionEndTime };
   }
+  /**
+   * Set the selection, in seconds. The two times are put in order and held at
+   * 0 or later; a NaN is refused with a warning. The cursor moves to the
+   * selection's start, and a play that is running, or still starting, starts
+   * again there: a range plays to its end (open-ended while looping), and two
+   * equal times go on with no end. Any end the play had is gone. While nothing
+   * plays, nothing starts. A selection drag on the timeline does the same at
+   * its release. As the React editor's `setSelection` (#1270).
+   */
   setSelection(start: number, end: number) {
-    this._selectionStartTime = Math.min(start, end);
-    this._selectionEndTime = Math.max(start, end);
-    if (this._engine) {
-      this._engine.setSelection(this._selectionStartTime, this._selectionEndTime);
+    const stored = storedSelection(start, end);
+    if (stored === null) {
+      console.warn(
+        '[dawcore] setSelection: ignoring a start or an end that is not a time: ' +
+          shownValue(start) +
+          ', ' +
+          shownValue(end)
+      );
+      return;
     }
-    // A new selection ends a play of an annotation, as the React providers'
-    // setSelection does (#1082).
-    this._endAnnotationPlay(true);
+    this._selectionStartTime = stored.start;
+    this._selectionEndTime = stored.end;
+    this._engine?.setSelection(stored.start, stored.end);
+    this._playFollowsSelection(stored);
     this.requestUpdate();
     this.dispatchEvent(
       new CustomEvent<DawSelectionDetail>('daw-selection', {
         bubbles: true,
         composed: true,
-        detail: { start: this._selectionStartTime, end: this._selectionEndTime },
+        detail: { start: stored.start, end: stored.end },
       })
     );
+  }
+  /** What the cursor and playback do at a new selection (`setSelection`). */
+  private _playFollowsSelection(selection: StoredSelection): void {
+    const { start } = selection;
+    const end = newSelectionPlayEnd(selection, this._engine?.getState().isLoopEnabled ?? false);
+    // Whatever play was running, paused or asked for, the one from here on is
+    // not of an annotation, and a Stop returns to the selection's start.
+    this._annotationPlayPaused = false;
+    const starting = this._startingPlay;
+    if (starting?.request === this._playRequest) {
+      // It starts by itself, from here; a play that runs until then goes on.
+      starting.from = start;
+      starting.end = end;
+      starting.annotationPlay = null;
+      starting.stopReturn = null;
+      if (!this._isPlaying) this._moveRestingCursor(start, null);
+    } else if (this._isPlaying) {
+      this._restartAt(start, end, 'play');
+    } else {
+      this._moveRestingCursor(start, null);
+    }
   }
   // --- Lifecycle ---
   connectedCallback() {
@@ -6122,6 +6169,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _restAtPlayStart(start: number, stopReturn: number | null): void {
     if (!this._engine && !this._externalAdapter) return;
+    this._moveRestingCursor(start, stopReturn);
+  }
+  /** Nothing plays: the cursor rests at `start`, and a paused play of an
+   *  annotation is over. */
+  private _moveRestingCursor(start: number, stopReturn: number | null): void {
     this._annotationPlay = null;
     this._stopReturnPosition = stopReturn;
     const position = Math.max(0, start);
@@ -6136,6 +6188,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   _cancelStartingPlay(): void {
     this._playRequest += 1;
   }
+  /** @internal Whether a play asked for now is before the first ready, and so
+   *  does nothing; says so once, in development. */
+  _refusePlayBeforeReady(): boolean {
+    if ((!this._externalAdapter && !this._engine) || this.canPlay) return false;
+    if (!this._warnedPlayBeforeReady) {
+      try {
+        if (process.env.NODE_ENV !== 'production') {
+          this._warnedPlayBeforeReady = true;
+          console.warn(
+            '[dawcore] play() was called before the editor was ready and did nothing: ' +
+              'playback starts once the editor is ready. Wait for `canPlay` or the ' +
+              '`daw-ready` event before calling play().'
+          );
+        }
+      } catch {
+        // No `process` (no bundler): a production page.
+      }
+    }
+    return true;
+  }
   private async _startPlay(
     startTime: number | undefined,
     endTime: number | undefined,
@@ -6145,23 +6217,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Before the first ready a play does nothing and queues nothing, as in
     // the React provider (#1203; `canPlay`). With neither an adapter nor an
     // engine it goes on to the no-adapter error below.
-    if ((this._externalAdapter || this._engine) && !this.canPlay) {
-      if (!this._warnedPlayBeforeReady) {
-        try {
-          if (process.env.NODE_ENV !== 'production') {
-            this._warnedPlayBeforeReady = true;
-            console.warn(
-              '[dawcore] play() was called before the editor was ready and did nothing: ' +
-                'playback starts once the editor is ready. Wait for `canPlay` or the ' +
-                '`daw-ready` event before calling play().'
-            );
-          }
-        } catch {
-          // No `process` (no bundler): a production page.
-        }
-      }
-      return;
-    }
+    if (this._refusePlayBeforeReady()) return;
     const cursor = this.currentTime;
     const start = startTime ?? cursor;
     // A start that is not a finite time, or an end that is NaN, plays nothing
@@ -6218,12 +6274,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       startPosition: playsSelection ? selectionStart : asked.startPosition,
     };
     const request = ++this._playRequest;
+    // What is started once the engine and the audio context are there. A new
+    // selection meanwhile changes it in place (`_playFollowsSelection`).
+    const starting: StartingPlay = {
+      request,
+      from: startTime,
+      end: playEnd,
+      annotationPlay: nextAnnotationPlay,
+      stopReturn: nextAnnotationPlay?.startPosition ?? (playsSelection ? selectionStart : null),
+    };
+    this._startingPlay = starting;
     // This play stops one that is running: if it is refused, that stop is announced.
     let stopsAnother = false;
-    const stopReturn =
-      nextAnnotationPlay?.startPosition ?? (playsSelection ? selectionStart : null);
     try {
-      if (!this._isPlaying) this._restAtPlayStart(start, stopReturn);
+      if (!this._isPlaying) this._restAtPlayStart(start, starting.stopReturn);
       const engine = await this._ensureEngine();
       // Always init — resumes AudioContext if suspended (requires user gesture).
       await engine.init();
@@ -6242,20 +6306,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // above): its annotation's end is dropped, as during the play (#1271),
       // where a track that has left the editor, or a play of the selection,
       // keeps it.
+      const played = starting.annotationPlay;
       const endDropped =
-        nextAnnotationPlay !== null &&
-        !nextAnnotationPlay.playsSelection &&
-        nextAnnotationPlay.track.continuousPlay &&
-        nextAnnotationPlay.track.closest('daw-editor') === this;
-      const end = endDropped ? undefined : playEnd;
+        played !== null &&
+        !played.playsSelection &&
+        played.track.continuousPlay &&
+        played.track.closest('daw-editor') === this;
+      const end = endDropped ? undefined : starting.end;
+      this._startingPlay = null;
       this._activePlayEndTime = end ?? null;
-      this._annotationPlay = endDropped ? null : nextAnnotationPlay;
-      this._stopReturnPosition = stopReturn;
+      this._annotationPlay = endDropped ? null : played;
+      this._stopReturnPosition = starting.stopReturn;
       this._startPlayhead();
       stopsAnother = this._isPlaying;
       // Suppressed: a refused play stops the running one inside this call, and
       // its `daw-stop` is due once the editor has settled, from the catch below.
-      this._withSeekSuppression(() => engine.play(startTime ?? undefined, end));
+      this._withSeekSuppression(() => engine.play(starting.from ?? undefined, end));
       this._paused = false;
       this.dispatchEvent(new CustomEvent('daw-play', { bubbles: true, composed: true }));
     } catch (err) {
@@ -6264,7 +6330,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         console.warn('[dawcore] Playback failed to start on a replaced request: ' + String(err));
         return;
       }
-      this._endRefusedPlayback('play', start, err, stopsAnother);
+      this._startingPlay = null;
+      this._endRefusedPlayback('play', starting.from ?? start, err, stopsAnother);
     }
   }
   pause() {
@@ -6323,6 +6390,39 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
 
+  /**
+   * The running play starts again at `position`, as a plain one ending at
+   * `end`. A transport needs stop+play to reschedule its audio sources at a
+   * new position, but by DIRECT engine calls (synchronous), not the public
+   * stop()/play(): those dispatch daw-stop/daw-play (spurious for a seek or a
+   * new selection: consumers keyed on them misfire) and the async play() opens
+   * a window where a user's pause is overridden by the deferred play. The
+   * engine is already initialized while playing. The pointer handler's seek
+   * does the same. Returns false when the engine refused (the playback is
+   * ended and `daw-error` sent).
+   */
+  private _restartAt(
+    position: number,
+    end: number | undefined,
+    operation: 'play' | 'seek'
+  ): boolean {
+    const engine = this._engine;
+    if (!engine) return false;
+    this._endAnnotationPlay();
+    try {
+      this._withSeekSuppression(() => engine.stop());
+      engine.play(position, end);
+    } catch (err) {
+      this._endRefusedPlayback(operation, position, err, true);
+      return false;
+    }
+    // The old play's end goes: the rAF loop would stop this one there.
+    this._activePlayEndTime = end ?? null;
+    this._currentTime = position;
+    this._startPlayhead();
+    return true;
+  }
+
   seekTo(time: number) {
     if (!this._engine) {
       console.warn('[dawcore] seekTo: engine not ready, call ignored');
@@ -6338,27 +6438,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._endAnnotationPlay();
     if (this._isPlaying) {
       this._cancelStartingPlay();
-      // Transport needs stop+play to reschedule audio sources at the new
-      // position — but via DIRECT engine calls (synchronous), not the public
-      // stop()/play(): those dispatch daw-stop/daw-play (spurious for a
-      // seek — consumers keyed on them misfire on every programmatic seek)
-      // and the async play() opens a window where a user pause is overridden
-      // by the deferred play. The engine is already initialized while
-      // playing. Mirrors the pointer-handler seek path.
-      try {
-        this._withSeekSuppression(() => this._engine!.stop());
-        this._engine.play(target);
-      } catch (err) {
-        this._endRefusedPlayback('seek', target, err, true);
-        return;
-      }
-      // Seeking past a bounded (selection/annotation) play reschedules via
-      // the engine directly (no endTime) — clear the stale watermark so
-      // the rAF loop doesn't stop the resumed playback prematurely at the
-      // old bound. Mirrors Transport.seek()'s own _endTime clearing.
-      this._activePlayEndTime = null;
-      this._currentTime = target;
-      this._startPlayhead();
+      if (!this._restartAt(target, undefined, 'seek')) return;
     } else {
       this._engine.seek(target);
       this._currentTime = target;
@@ -6973,16 +7053,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const spp = this._renderSpp;
     // In beats mode, derive selection pixels from tick space (same as clip positions)
     // to avoid 1-2px quantization error from the sample round-trip.
+    // A drag during playback shows its range before it is the selection.
+    const selection = this._selectionPreview ?? {
+      start: this._selectionStartTime,
+      end: this._selectionEndTime,
+    };
     let selStartPx: number;
     let selEndPx: number;
     if (this.scaleMode === 'beats') {
-      const startTick = this._secondsToTicks(this._selectionStartTime);
-      const endTick = this._secondsToTicks(this._selectionEndTime);
+      const startTick = this._secondsToTicks(selection.start);
+      const endTick = this._secondsToTicks(selection.end);
       selStartPx = startTick / this.ticksPerPixel;
       selEndPx = endTick / this.ticksPerPixel;
     } else {
-      selStartPx = (this._selectionStartTime * sr) / spp;
-      selEndPx = (this._selectionEndTime * sr) / spp;
+      selStartPx = (selection.start * sr) / spp;
+      selEndPx = (selection.end * sr) / spp;
     }
 
     // Precompute track info once for both controls column and timeline

@@ -29,7 +29,6 @@ function boxLabelText(mode: string, a: AnnotationData, index: number): string {
 export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLElement {
   readonly isPlaying: boolean;
   effectiveSampleRate: number;
-  seekTo(time: number): void;
   /** Tick→seconds conversion (fixed BPM or variable-tempo callbacks) —
    * the editor owns tempo; the controller derives annotation seconds caches. */
   _ticksToSeconds(ticks: number): number;

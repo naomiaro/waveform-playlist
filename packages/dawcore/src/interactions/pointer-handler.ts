@@ -1,5 +1,5 @@
 import { pixelsToSeconds } from '@waveform-playlist/core';
-import type { SnapTo, MeterEntry } from '@waveform-playlist/core';
+import type { SnapTo, MeterEntry, StoredSelection } from '@waveform-playlist/core';
 import { snapSecondsAt } from './snap-position';
 import { DRAG_THRESHOLD } from './constants';
 
@@ -23,14 +23,17 @@ export interface PointerHandlerHost {
   _currentTime: number;
   _selectionStartTime: number;
   _selectionEndTime: number;
+  /** The range drawn by a drag during playback, not the selection yet (#1270). */
+  _selectionPreview: StoredSelection | null;
+  /** The editor's own method: stores the selection, moves the cursor and what
+   *  plays to it, and sends `daw-selection`. */
+  setSelection(start: number, end: number): void;
   _dragOver: boolean;
   /** Suppresses the transient settle daw-timeupdate during stop+play seeks. */
   _inSeekTransition: boolean;
   _setSelectedTrackId(trackId: string | null): void;
-  /** A cursor move or a new selection ends a play of an annotation: the
-   *  next Play is plain (#1082). After a selection (`keepStart`) Stop still
-   *  returns to where the play began. */
-  _endAnnotationPlay(keepStart?: boolean): void;
+  /** A cursor move ends a play of an annotation: the next Play is plain (#1082). */
+  _endAnnotationPlay(): void;
   _startPlayhead(): void;
   _stopPlayhead(): void;
   /** A play asked for and still starting does not start: the click is the newer request. */
@@ -73,11 +76,15 @@ export class PointerHandler {
   /** Pointer that started the current interaction — a pointercancel from any
    * OTHER pointer (palm rejection on touch) must not kill the active drag. */
   private _activePointerId: number | null = null;
+  /** The range the drag has drawn. */
+  private _dragRange: StoredSelection | null = null;
   // Selection values at pointerdown — restored on cancel so an interrupted
   // drag doesn't destroy a previously committed selection (which the engine
   // still holds; zeroing only the host would desync the two).
   private _preDragSelectionStart = 0;
   private _preDragSelectionEnd = 0;
+  /** The cursor before the first move of a stopped drag took it along, or null. */
+  private _preDragCursor: number | null = null;
 
   constructor(host: PointerHandlerHost) {
     this._host = host;
@@ -340,22 +347,56 @@ export class PointerHandler {
     }
 
     if (this._isDragging) {
-      const h = this._host;
-      const startTime = this._dragStartTime;
       const endTime = this._pxToTime(currentPx);
-      // Mutate host fields directly (not @state) and update <daw-selection>
-      // imperatively to avoid triggering Lit re-renders at 60fps during drag
-      h._selectionStartTime = Math.min(startTime, endTime);
-      h._selectionEndTime = Math.max(startTime, endTime);
-      const sel = h.shadowRoot?.querySelector('daw-selection') as
-        | { startPx: number; endPx: number }
-        | undefined;
-      if (sel) {
-        sel.startPx = this._timeToPx(h._selectionStartTime);
-        sel.endPx = this._timeToPx(h._selectionEndTime);
-      }
+      this._drawRange({
+        start: Math.min(this._dragStartTime, endTime),
+        end: Math.max(this._dragStartTime, endTime),
+      });
     }
   };
+
+  /**
+   * The range of the drag so far. While nothing plays it is the selection
+   * already, and the cursor follows its start. During playback it is only
+   * shown: a new selection restarts the play, so the release sets it, once
+   * (the React editor's rule, #1270). Host fields are written directly (not
+   * @state) and <daw-selection> imperatively: no Lit render per move.
+   */
+  private _drawRange(range: StoredSelection) {
+    const h = this._host;
+    this._dragRange = range;
+    this._showRange(range);
+    if (h._isPlaying) {
+      h._selectionPreview = range;
+      return;
+    }
+    h._selectionPreview = null;
+    h._selectionStartTime = range.start;
+    h._selectionEndTime = range.end;
+    if (this._preDragCursor === null) {
+      this._preDragCursor = h._currentTime;
+      // As at any new selection: a Play pressed during the drag is plain.
+      h._endAnnotationPlay();
+    }
+    this._restCursorAt(range.start);
+  }
+
+  private _restCursorAt(time: number) {
+    const h = this._host;
+    if (h._currentTime === time) return;
+    h._currentTime = time;
+    h._engine?.seek(time);
+    h._stopPlayhead();
+  }
+
+  private _showRange(range: StoredSelection) {
+    const sel = this._host.shadowRoot?.querySelector('daw-selection') as
+      | { startPx: number; endPx: number }
+      | undefined;
+    if (!sel) return;
+    sel.startPx = this._timeToPx(range.start);
+    sel.endPx = this._timeToPx(range.end);
+  }
 
   /** Detach the drag listeners and release capture — shared by the up and
    * cancel terminals so a new listener added to onPointerDown can't be
@@ -377,6 +418,9 @@ export class PointerHandler {
 
   private _resetInteractionState() {
     this._isDragging = false;
+    this._dragRange = null;
+    this._preDragCursor = null;
+    this._host._selectionPreview = null;
     this._timeline = null;
     this._timelineRect = null;
     this._activePointerId = null;
@@ -389,7 +433,7 @@ export class PointerHandler {
 
     try {
       if (this._isDragging) {
-        this._finalizeSelection();
+        this._commitRange();
       } else {
         this._handleSeekClick(e);
       }
@@ -419,33 +463,23 @@ export class PointerHandler {
       const h = this._host;
       h._selectionStartTime = this._preDragSelectionStart;
       h._selectionEndTime = this._preDragSelectionEnd;
-      const sel = h.shadowRoot?.querySelector('daw-selection') as
-        | { startPx: number; endPx: number }
-        | undefined;
-      if (sel) {
-        sel.startPx = this._timeToPx(this._preDragSelectionStart);
-        sel.endPx = this._timeToPx(this._preDragSelectionEnd);
-      }
+      h._selectionPreview = null;
+      this._showRange({ start: this._preDragSelectionStart, end: this._preDragSelectionEnd });
+      // A play started during the drag has a cursor of its own.
+      if (this._preDragCursor !== null && !h._isPlaying) this._restCursorAt(this._preDragCursor);
       h.requestUpdate();
     }
 
     this._resetInteractionState();
   };
 
-  private _finalizeSelection() {
+  /** The release: the range is the selection, as `editor.setSelection` sets it. */
+  private _commitRange() {
     const h = this._host;
-    if (h._engine) {
-      h._engine.setSelection(h._selectionStartTime, h._selectionEndTime);
-    }
-    h._endAnnotationPlay(true);
-    h.dispatchEvent(
-      new CustomEvent('daw-selection', {
-        bubbles: true,
-        composed: true,
-        detail: { start: h._selectionStartTime, end: h._selectionEndTime },
-      })
-    );
-    h.requestUpdate();
+    const range = this._dragRange;
+    if (!range) return;
+    h._selectionPreview = null;
+    h.setSelection(range.start, range.end);
   }
 
   private _handleSeekClick(e: PointerEvent) {

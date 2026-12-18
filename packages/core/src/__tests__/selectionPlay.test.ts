@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isSelectionPlay } from '../selectionPlay';
+import { isSelectionPlay, newSelectionPlayEnd, storedSelection } from '../selectionPlay';
 
 const selection = { selectionStart: 2, selectionEnd: 6 };
 
@@ -20,5 +20,35 @@ describe('isSelectionPlay', () => {
   it('is false with no range highlighted', () => {
     expect(isSelectionPlay({ start: 2, end: 2, selectionStart: 2, selectionEnd: 2 })).toBe(false);
     expect(isSelectionPlay({ start: 0, end: 0, selectionStart: 0, selectionEnd: 0 })).toBe(false);
+  });
+});
+
+describe('storedSelection', () => {
+  it.each([
+    ['in order', 1, 3, { start: 1, end: 3 }],
+    ['the wrong way round', 3, 1, { start: 1, end: 3 }],
+    ['a start before 0', -2, 3, { start: 0, end: 3 }],
+    ['both before 0', -2, -1, { start: 0, end: 0 }],
+    ['an end without limit', 2, Infinity, { start: 2, end: Infinity }],
+    ['a NaN start', NaN, 3, null],
+    ['a NaN end', 3, NaN, null],
+    ['a start without limit', Infinity, Infinity, null],
+  ])('%s', (_name, start, end, expected) => {
+    expect(storedSelection(start, end)).toEqual(expected);
+  });
+
+  it('refuses a value from plain JavaScript that is no number', () => {
+    expect(storedSelection(undefined as unknown as number, 2)).toBeNull();
+    expect(storedSelection(1, 'abc' as unknown as number)).toBeNull();
+  });
+});
+
+describe('newSelectionPlayEnd', () => {
+  it.each([
+    ['a range', 1, 3, false, 3],
+    ['a range while looping', 1, 3, true, undefined],
+    ['a collapsed one', 2, 2, false, undefined],
+  ])('%s', (_name, start, end, isLooping, expected) => {
+    expect(newSelectionPlayEnd({ start, end }, isLooping)).toBe(expected);
   });
 });

@@ -183,7 +183,7 @@ describe('daw-editor: what ends a paused play of an annotation (#1082)', () => {
     const { editor, adapter } = await pausedInAnnotation();
     editor.setSelection(3, 5);
     await editor.play();
-    expect(lastPlay(adapter)).toEqual([4, undefined]);
+    expect(lastPlay(adapter)).toEqual([3, undefined]);
   });
 
   it('a play from another position is plain, also inside the annotation', async () => {

@@ -1,0 +1,167 @@
+/**
+ * <daw-editor> (#1270, #1272): a new selection moves the cursor and what
+ * plays, a selection drag during playback takes effect at its release, and a
+ * click on an annotation plays it, as in the React editor. Unit tests cover
+ * the rules with a fake adapter; this runs them with real pointers on the
+ * native transport.
+ *
+ * Runs against the dawcore-native Vite example (`annotations.html`; started
+ * by `playwright.config.ts`, port 5273 by default).
+ */
+import { test, expect, type Page } from '@playwright/test';
+
+const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
+
+interface EditorProbe extends HTMLElement {
+  _arrangement: { sources: { getSnapshot(): { isLoading: boolean } } };
+  canPlay: boolean;
+  currentTime: number;
+  isPlaying: boolean;
+  selection: { start: number; end: number } | null;
+  play(startTime?: number): Promise<void>;
+  stop(): void;
+}
+
+async function openAnnotationsPage(page: Page): Promise<void> {
+  await page.goto(`${BASE}/annotations.html`);
+  await page.waitForFunction(
+    () => {
+      const editor = document.getElementById('editor') as EditorProbe | null;
+      return (
+        editor?.shadowRoot?.querySelectorAll('.annotation-box').length === 4 &&
+        !editor._arrangement.sources.getSnapshot().isLoading &&
+        editor.canPlay === true
+      );
+    },
+    undefined,
+    { timeout: 30000 }
+  );
+}
+
+function editorState(page: Page) {
+  return page.evaluate(() => {
+    const editor = document.getElementById('editor') as EditorProbe;
+    return {
+      isPlaying: editor.isPlaying,
+      currentTime: editor.currentTime,
+      selection: editor.selection,
+    };
+  });
+}
+
+/** Plays from `time` and waits until the playhead has moved on. */
+async function playFrom(page: Page, time: number): Promise<void> {
+  await page.evaluate((t) => (document.getElementById('editor') as EditorProbe).play(t), time);
+  await expect(async () => {
+    expect((await editorState(page)).currentTime).toBeGreaterThan(time + 0.2);
+  }).toPass({ timeout: 10000 });
+}
+
+async function firstRowBox(page: Page) {
+  const row = page.locator('#editor .track-row').first();
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  if (!box) throw new Error('the track row has no box');
+  return box;
+}
+
+test.describe(
+  'dawcore: a new selection during playback',
+  { tag: ['@webcomponents', '@annotations'] },
+  () => {
+    test('a drag only draws its range until the release, which plays it to its end', async ({
+      page,
+    }) => {
+      await openAnnotationsPage(page);
+      await playFrom(page, 8);
+      const box = await firstRowBox(page);
+      const y = box.y + box.height / 2;
+
+      await page.mouse.move(box.x + 60, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 150, y, { steps: 4 });
+
+      const during = await editorState(page);
+      expect(during.isPlaying).toBe(true);
+      expect(during.currentTime).toBeGreaterThan(8);
+      expect(during.selection).toBeNull();
+      const drawn = await page.evaluate(() => {
+        const selection = document
+          .getElementById('editor')!
+          .shadowRoot!.querySelector('daw-selection') as unknown as {
+          startPx: number;
+          endPx: number;
+        };
+        return selection.endPx - selection.startPx;
+      });
+      expect(drawn).toBeCloseTo(90, 0);
+
+      await page.mouse.up();
+
+      const after = await editorState(page);
+      const { start, end } = after.selection!;
+      expect(end).toBeLessThan(8);
+      expect(after.isPlaying).toBe(true);
+      expect(after.currentTime).toBeGreaterThanOrEqual(start);
+      expect(after.currentTime).toBeLessThan(end);
+      // The range ends by itself, and the cursor returns to its start.
+      await expect(async () => {
+        const state = await editorState(page);
+        expect(state.isPlaying).toBe(false);
+        expect(state.currentTime).toBeCloseTo(start, 6);
+      }).toPass({ timeout: 10000 });
+    });
+
+    test('while stopped, a drag takes the cursor to its start and plays nothing', async ({
+      page,
+    }) => {
+      await openAnnotationsPage(page);
+      const box = await firstRowBox(page);
+      const y = box.y + box.height / 2;
+
+      await page.mouse.move(box.x + 150, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 60, y, { steps: 4 });
+      await page.mouse.up();
+
+      const { isPlaying, currentTime, selection } = await editorState(page);
+      expect(isPlaying).toBe(false);
+      expect(selection!.start).toBeGreaterThan(0);
+      expect(currentTime).toBe(selection!.start);
+    });
+  }
+);
+
+test.describe(
+  'dawcore: a click on an annotation',
+  { tag: ['@webcomponents', '@annotations'] },
+  () => {
+    for (const surface of ['box', 'list row'] as const) {
+      test(`on its ${surface} plays it`, async ({ page }) => {
+        await openAnnotationsPage(page);
+        if (surface === 'box') await page.locator('#editor .annotation-box').nth(1).click();
+        else await page.locator('daw-annotation-list .annotation-row-times').nth(1).click();
+
+        // The second annotation of the page: 4 to 12 s.
+        await expect(async () => {
+          const state = await editorState(page);
+          expect(state.isPlaying).toBe(true);
+          expect(state.currentTime).toBeGreaterThan(4.2);
+        }).toPass({ timeout: 10000 });
+        await page.evaluate(() => (document.getElementById('editor') as EditorProbe).stop());
+        expect((await editorState(page)).currentTime).toBe(4);
+      });
+    }
+
+    test('in a text that can be edited it only places the caret', async ({ page }) => {
+      await openAnnotationsPage(page);
+      const text = page.locator('daw-annotation-list .annotation-row-text').nth(1);
+      await expect(text).toHaveAttribute('contenteditable', /.+/);
+      await text.click();
+
+      await expect(text).toBeFocused();
+      await expect(page.locator('daw-annotation-list .annotation-row.active')).toHaveCount(0);
+      expect((await editorState(page)).isPlaying).toBe(false);
+    });
+  }
+);

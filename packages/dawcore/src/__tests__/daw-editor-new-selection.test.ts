@@ -1,0 +1,396 @@
+// What a new selection (#1270) and a click on an annotation (#1272) do in
+// <daw-editor>, at the adapter: the React editor's behaviour.
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import type { DawEditorElement } from '../elements/daw-editor';
+import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
+
+beforeAll(async () => {
+  await import('../index');
+});
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+const PLAYBACK_EVENTS = ['daw-play', 'daw-pause', 'daw-stop', 'daw-seek', 'daw-error'];
+
+async function setup() {
+  const { adapter } = makeFakeAdapter();
+  const editor = await mountEditor({
+    adapter,
+    html: `<daw-annotation-track id="s">
+      <daw-annotation id="a" start="2" end="6">A</daw-annotation>
+      <daw-annotation id="b" start="8" end="10">B</daw-annotation>
+    </daw-annotation-track>`,
+  });
+  editor.addTrack({ name: 'T', midi: { notes: [] } });
+  await editor.ready();
+  const track = editor.querySelector('daw-annotation-track#s') as DawAnnotationTrackElement;
+  const plays = () =>
+    (adapter.play as ReturnType<typeof vi.fn>).mock.calls as [number, number | undefined][];
+  const selections: { start: number; end: number }[] = [];
+  editor.addEventListener('daw-selection', (e) => selections.push((e as CustomEvent).detail));
+  const events: string[] = [];
+  const recordEvents = () =>
+    PLAYBACK_EVENTS.forEach((type) => editor.addEventListener(type, () => events.push(type)));
+  return {
+    editor,
+    track,
+    adapter,
+    plays,
+    lastPlay: () => plays()[plays().length - 1],
+    /** The playhead has reached `time`. */
+    at: (time: number) => (adapter.seek as (t: number) => void)(time),
+    selections,
+    events,
+    recordEvents,
+  };
+}
+
+const engineOf = (editor: DawEditorElement) =>
+  (
+    editor as unknown as {
+      _engine: { setLoopRegion(a: number, b: number): void; setLoopEnabled(on: boolean): void };
+    }
+  )._engine;
+
+describe('daw-editor: a new selection while nothing plays (#1270)', () => {
+  it.each([
+    ['a range', 5, 3, { start: 3, end: 5 }],
+    ['a collapsed one', 4, 4, { start: 4, end: 4 }],
+    ['times before 0', -2, 3, { start: 0, end: 3 }],
+  ])('%s moves the cursor to its start and plays nothing', async (_name, a, b, stored) => {
+    const { editor, plays, selections, events, recordEvents } = await setup();
+    editor.seekTo(9);
+    recordEvents();
+
+    editor.setSelection(a, b);
+
+    expect(editor.currentTime).toBe(stored.start);
+    expect(selections).toEqual([stored]);
+    expect(plays()).toEqual([]);
+    expect(events).toEqual([]);
+    await editor.play();
+    expect(plays()).toEqual([[stored.start, undefined]]);
+  });
+
+  it('a paused play is at the selection: still paused, Stop stays there, Play is plain', async () => {
+    const { editor, track, at, lastPlay } = await setup();
+    track.activeAnnotationId = 'a';
+    track.playActive();
+    await tick(2);
+    at(4);
+    editor.pause();
+
+    editor.setSelection(3, 5);
+
+    expect(editor.isPaused).toBe(true);
+    expect(editor.currentTime).toBe(3);
+    await editor.play();
+    expect(lastPlay()).toEqual([3, undefined]);
+    editor.pause();
+    editor.setSelection(1, 5);
+    editor.stop();
+    expect(editor.currentTime).toBe(1);
+  });
+
+  it('a time that is none is refused and changes nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, selections } = await setup();
+    editor.setSelection(1, 3);
+    warn.mockClear();
+
+    editor.setSelection(NaN, 8);
+    editor.setSelection(8, 'x' as unknown as number);
+
+    expect(editor.selection).toEqual({ start: 1, end: 3 });
+    expect(editor.currentTime).toBe(1);
+    expect(selections).toHaveLength(1);
+    expect(warn.mock.calls.map(([text]) => text)).toEqual([
+      '[dawcore] setSelection: ignoring a start or an end that is not a time: NaN, 8',
+      '[dawcore] setSelection: ignoring a start or an end that is not a time: 8, the string "x"',
+    ]);
+  });
+
+  it('set before there is an adapter, it is where the first play starts', async () => {
+    const { adapter } = makeFakeAdapter();
+    const editor = document.createElement('daw-editor') as DawEditorElement;
+    document.body.appendChild(editor);
+    editor.setSelection(3, 5);
+    expect(editor.currentTime).toBe(3);
+
+    editor.adapter = adapter as never;
+    editor.addTrack({ name: 'T', midi: { notes: [] } });
+    await editor.ready();
+    await editor.play();
+
+    expect((adapter.play as ReturnType<typeof vi.fn>).mock.calls).toEqual([[3, undefined]]);
+  });
+});
+
+describe('daw-editor: a new selection during playback (#1270)', () => {
+  it.each([
+    ['a plain play', (s: Awaited<ReturnType<typeof setup>>) => s.editor.play(1)],
+    ['a bounded play', (s: Awaited<ReturnType<typeof setup>>) => s.editor.play(1, 9)],
+    [
+      'a play of an annotation',
+      async (s: Awaited<ReturnType<typeof setup>>) => {
+        s.track.activeAnnotationId = 'a';
+        s.track.playActive();
+        await tick(2);
+      },
+    ],
+  ])('%s starts again over the range, with no playback event', async (_name, start) => {
+    const s = await setup();
+    await start(s);
+    s.at(4);
+    s.recordEvents();
+
+    s.editor.setSelection(7, 3);
+
+    expect(s.lastPlay()).toEqual([3, 7]);
+    expect(s.editor.isPlaying).toBe(true);
+    expect(s.selections).toEqual([{ start: 3, end: 7 }]);
+    expect(s.events).toEqual([]);
+
+    // It ends at the selection's end, and the cursor returns to its start.
+    s.at(7);
+    await tick(3);
+    expect(s.editor.isPlaying).toBe(false);
+    expect(s.editor.currentTime).toBe(3);
+  });
+
+  it('a collapsed selection goes on from it, past the end the play had', async () => {
+    const { editor, lastPlay, at } = await setup();
+    await editor.play(1, 6);
+    at(4);
+
+    editor.setSelection(5, 5);
+
+    expect(lastPlay()).toEqual([5, undefined]);
+    at(8);
+    await tick(3);
+    expect(editor.isPlaying).toBe(true);
+    editor.stop();
+    expect(editor.currentTime).toBe(5);
+  });
+
+  it('while looping the range has no end: the loop holds the bounds', async () => {
+    const { editor, lastPlay } = await setup();
+    engineOf(editor).setLoopRegion(2, 9);
+    engineOf(editor).setLoopEnabled(true);
+    await editor.play(1);
+
+    editor.setSelection(3, 5);
+
+    expect(lastPlay()).toEqual([3, undefined]);
+  });
+
+  it('the play after it is not of an annotation: a Pause and a Play are plain', async () => {
+    const { editor, track, lastPlay, at } = await setup();
+    track.activeAnnotationId = 'a';
+    track.playActive();
+    await tick(2);
+
+    editor.setSelection(3, 5);
+    track.continuousPlay = true;
+    expect(lastPlay()).toEqual([3, 5]);
+    at(4);
+    editor.pause();
+    await editor.play();
+
+    expect(lastPlay()).toEqual([4, undefined]);
+  });
+
+  it('refused by the engine: playback ends at its start, with daw-stop and daw-error', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter, events, recordEvents } = await setup();
+    await editor.play(1);
+    recordEvents();
+    (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw new Error('no audio');
+    });
+
+    editor.setSelection(3, 5);
+
+    expect(events).toEqual(['daw-stop', 'daw-error']);
+    expect(editor.isPlaying).toBe(false);
+    expect(editor.currentTime).toBe(3);
+    expect(editor.selection).toEqual({ start: 3, end: 5 });
+  });
+});
+
+describe('daw-editor: a new selection while a play is starting (#1270)', () => {
+  it('the play starts over the range, and Stop returns to its start', async () => {
+    const { editor, plays } = await setup();
+    const started = editor.play(8);
+
+    editor.setSelection(3, 5);
+    expect(editor.currentTime).toBe(3);
+    await started;
+
+    expect(plays()).toEqual([[3, 5]]);
+    editor.stop();
+    expect(editor.currentTime).toBe(3);
+  });
+
+  it('a collapsed one drops the end of a play of an annotation', async () => {
+    const { editor, track, plays } = await setup();
+    track.activeAnnotationId = 'a';
+    track.playActive();
+
+    editor.setSelection(4, 4);
+    await tick(3);
+
+    expect(plays()).toEqual([[4, undefined]]);
+    editor.pause();
+    await editor.play(4);
+    expect(plays()[1]).toEqual([4, undefined]);
+  });
+
+  it('after a Stop of that play nothing starts', async () => {
+    const { editor, plays } = await setup();
+    const started = editor.play(8);
+    editor.stop();
+
+    editor.setSelection(3, 5);
+    await started;
+
+    expect(plays()).toEqual([]);
+    expect(editor.currentTime).toBe(3);
+  });
+
+  it('refused, the cursor rests at the selection', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await setup();
+    (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw new Error('no audio');
+    });
+    const started = editor.play(8);
+    editor.setSelection(3, 5);
+    await started;
+    expect(editor.currentTime).toBe(3);
+  });
+
+  it('asked for during another play, that one goes on until the new one starts', async () => {
+    const { editor, plays, at } = await setup();
+    await editor.play(1);
+    at(2);
+    const started = editor.play(8);
+
+    editor.setSelection(3, 5);
+    expect(editor.currentTime).toBe(2);
+    await started;
+
+    expect(plays()).toEqual([
+      [1, undefined],
+      [3, 5],
+    ]);
+  });
+});
+
+describe('daw-editor: a selection drag on the timeline (#1270)', () => {
+  const press = { bubbles: true, composed: true, isPrimary: true, pointerId: 1 };
+  const send = (editor: DawEditorElement, type: string, clientX: number) =>
+    editor
+      .shadowRoot!.querySelector('.timeline')!
+      .dispatchEvent(new PointerEvent(type, { ...press, clientX }));
+  const drawn = (editor: DawEditorElement) => {
+    const el = editor.shadowRoot!.querySelector('daw-selection') as unknown as {
+      startPx: number;
+      endPx: number;
+    };
+    return [Math.round(el.startPx), Math.round(el.endPx)];
+  };
+
+  it('during playback it draws its range, also through a render; the release plays it', async () => {
+    const { editor, plays, selections } = await setup();
+    await editor.play(1);
+
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', 300);
+    editor.requestUpdate();
+    await editor.updateComplete;
+
+    expect(drawn(editor)).toEqual([100, 300]);
+    expect(editor.selection).toBeNull();
+    expect(selections).toEqual([]);
+    expect(plays()).toHaveLength(1);
+
+    send(editor, 'pointerup', 300);
+
+    const { start, end } = editor.selection!;
+    expect(selections).toEqual([{ start, end }]);
+    expect(plays()[1]).toEqual([start, end]);
+    await editor.updateComplete;
+    expect(drawn(editor)).toEqual([100, 300]);
+  });
+
+  it('while stopped the cursor follows its start, and nothing plays', async () => {
+    const { editor, plays } = await setup();
+    editor.seekTo(9);
+
+    send(editor, 'pointerdown', 300);
+    send(editor, 'pointermove', 100);
+    expect(editor.currentTime).toBe(editor.selection!.start);
+    send(editor, 'pointerup', 100);
+
+    expect(editor.currentTime).toBe(editor.selection!.start);
+    expect(plays()).toEqual([]);
+  });
+});
+
+describe('daw-editor: a click on an annotation box (#1272)', () => {
+  const clickBox = (editor: DawEditorElement, id: string) => {
+    const box = editor.shadowRoot!.querySelector(
+      `.annotation-box[data-annotation-id="${id}"]`
+    ) as HTMLElement;
+    const init = { bubbles: true, composed: true, isPrimary: true, pointerId: 1, clientX: 5 };
+    box.dispatchEvent(new PointerEvent('pointerdown', init));
+    box.dispatchEvent(new PointerEvent('pointerup', init));
+  };
+
+  it('selects and plays it to its end, and keeps the highlighted selection', async () => {
+    const { editor, track, plays, events, recordEvents } = await setup();
+    editor.setSelection(1, 3);
+    recordEvents();
+
+    clickBox(editor, 'a');
+    await tick(2);
+
+    expect(track.activeAnnotationId).toBe('a');
+    expect(plays()).toEqual([[2, 6]]);
+    expect(editor.selection).toEqual({ start: 1, end: 3 });
+    expect(events).toEqual(['daw-play']);
+  });
+
+  it('with continuous play it goes on past the end', async () => {
+    const { editor, track, plays } = await setup();
+    track.continuousPlay = true;
+    clickBox(editor, 'a');
+    await tick(2);
+    expect(plays()).toEqual([[2, undefined]]);
+  });
+
+  it('during playback it plays the one clicked', async () => {
+    const { editor, lastPlay } = await setup();
+    await editor.play(1);
+    clickBox(editor, 'b');
+    await tick(2);
+    expect(lastPlay()).toEqual([8, 10]);
+  });
+
+  it('before the first ready it does nothing, the selection included', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, track, plays } = await setup();
+    vi.spyOn(editor, 'canPlay', 'get').mockReturnValue(false);
+
+    clickBox(editor, 'a');
+    await tick(2);
+
+    expect(track.activeAnnotationId).toBeNull();
+    expect(plays()).toEqual([]);
+  });
+});

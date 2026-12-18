@@ -17,6 +17,7 @@ import type {
 import {
   fadeProblem,
   isSelectionPlay,
+  newSelectionPlayEnd,
   resumesAnnotationPlay,
   type WaveformDataObject,
 } from '@waveform-playlist/core';
@@ -1016,8 +1017,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       currentTimeRef.current = start;
       setCurrentTime(start);
 
-      const playsRange = end > start;
-      const endTime = playsRange ? end : undefined;
+      const endTime = newSelectionPlayEnd({ start, end }, false); // no loop here
+      const playsRange = endTime !== undefined;
       // Whatever bounded play was running or queued is over: its end, its
       // start and the annotation it ended with must not outlive it. The
       // selected annotation is not part of a play and stays.
