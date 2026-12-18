@@ -144,6 +144,179 @@ describe('spectrogram worker — render mapping honors clip offsetSamples (#554)
   });
 });
 
+describe('spectrogram worker — render mapping scales samplesPerPixel by context rate (#1263)', () => {
+  it('converts samplesPerPixel once: silent half black, loud half bright', async () => {
+    const sampleRate = 8000;
+    const fileLength = 8000;
+    const offsetSamples = 0;
+    const durationSamples = 8000;
+
+    // First half silence (zeros), second half full-scale deterministic noise.
+    // For i >= 4000: Math.sin(i * 1.234) * Math.sin(i * 0.517) > 0 ? 0.9 : -0.9
+    const channel = new Float32Array(fileLength);
+    for (let i = 4000; i < fileLength; i++) {
+      channel[i] = Math.sin(i * 1.234) * Math.sin(i * 0.517) > 0 ? 0.9 : -0.9;
+    }
+
+    handler({
+      data: {
+        type: 'compute-fft',
+        id: 'fft-transition',
+        generation: 0,
+        clipId: 'transition-clip',
+        channelDataArrays: [channel],
+        config: { fftSize: 256, zeroPaddingFactor: 1 },
+        sampleRate,
+        offsetSamples,
+        durationSamples,
+        mono: false,
+        sampleRange: { start: 0, end: 8000 },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    const fftResponse = posted.find((m) => m.id === 'fft-transition');
+    expect(fftResponse?.type).toBe('cache-key');
+    const cacheKey = fftResponse!.cacheKey!;
+
+    const captured: { img: CapturedImage | null } = { img: null };
+    handler({
+      data: {
+        type: 'register-canvas',
+        canvasId: 'transition-clip-ch0-chunk0',
+        canvas: makeMockCanvas(captured),
+      },
+    });
+
+    handler({
+      data: {
+        type: 'render-chunks',
+        id: 'render-transition',
+        generation: 0,
+        cacheKey,
+        canvasIds: ['transition-clip-ch0-chunk0'],
+        canvasWidths: [20],
+        globalPixelOffsets: [0],
+        canvasHeight: 8,
+        devicePixelRatio: 1,
+        samplesPerPixel: 800, // 800 context(16000 Hz) samples/px → 400 buffer(8000 Hz) samples/px
+        contextSampleRate: 16000,
+        colorLUT: grayscaleIdentityLUT(),
+        frequencyScale: 'mel',
+        minFrequency: 0,
+        maxFrequency: 0, // 0 → sampleRate / 2
+        gainDb: 20,
+        rangeDb: 80,
+        channelIndex: 0,
+      },
+    });
+
+    const renderResponse = posted.find((m) => m.id === 'render-transition');
+    expect(renderResponse?.type).toBe('done');
+    expect(captured.img).not.toBeNull();
+
+    const { data, width, height } = captured.img!;
+    // effective spp = 800 * 8000/16000 = 400 buffer samples/px, so column x
+    // shows file sample 400x: columns 0-9 land in the silent first half
+    // (samples 0-3999), columns 10-19 in the loud second half. With no
+    // conversion (800/px) column 7 would already show loud sample 5600 and
+    // columns >= 10 would run past the clip end and stay black; with the
+    // conversion applied twice (200/px) columns 10-19 would still show
+    // samples 2000-3800 and stay black. Only the single correct conversion
+    // produces black-then-loud at column 10.
+    for (let x = 0; x < width; x++) {
+      let maxRed = 0;
+      for (let y = 0; y < height; y++) {
+        maxRed = Math.max(maxRed, data[(y * width + x) * 4]);
+      }
+      if (x < 10) {
+        expect(maxRed, 'column ' + x + ' should be black (silent half)').toBe(0);
+      } else {
+        expect(maxRed, 'column ' + x + ' should show the loud half').toBeGreaterThan(100);
+      }
+    }
+  });
+
+  it('stays black past the clip end when contextSampleRate is absent', async () => {
+    const sampleRate = 8000;
+    const fileLength = 8000;
+    const offsetSamples = 4000;
+    const durationSamples = 4000;
+
+    // Deterministic full-scale "noise" in the second half only.
+    const channel = new Float32Array(fileLength);
+    for (let i = offsetSamples; i < fileLength; i++) {
+      channel[i] = Math.sin(i * 1.234) * Math.sin(i * 0.517) > 0 ? 0.9 : -0.9;
+    }
+
+    handler({
+      data: {
+        type: 'compute-fft',
+        id: 'fft-mixed-control',
+        generation: 0,
+        clipId: 'mixed-rate-control-clip',
+        channelDataArrays: [channel],
+        config: { fftSize: 256, zeroPaddingFactor: 1 },
+        sampleRate,
+        offsetSamples,
+        durationSamples,
+        mono: false,
+        sampleRange: { start: offsetSamples, end: offsetSamples + durationSamples },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    const fftResponse = posted.find((m) => m.id === 'fft-mixed-control');
+    expect(fftResponse?.type).toBe('cache-key');
+    const cacheKey = fftResponse!.cacheKey!;
+
+    const captured: { img: CapturedImage | null } = { img: null };
+    handler({
+      data: {
+        type: 'register-canvas',
+        canvasId: 'mixed-rate-control-clip-ch0-chunk0',
+        canvas: makeMockCanvas(captured),
+      },
+    });
+
+    handler({
+      data: {
+        type: 'render-chunks',
+        id: 'render-mixed-control',
+        generation: 0,
+        cacheKey,
+        canvasIds: ['mixed-rate-control-clip-ch0-chunk0'],
+        canvasWidths: [10],
+        globalPixelOffsets: [0],
+        canvasHeight: 8,
+        devicePixelRatio: 1,
+        samplesPerPixel: 800, // unconverted: no contextSampleRate → 800 buffer samples/px
+        colorLUT: grayscaleIdentityLUT(),
+        frequencyScale: 'mel',
+        minFrequency: 0,
+        maxFrequency: 0,
+        gainDb: 20,
+        rangeDb: 80,
+        channelIndex: 0,
+      },
+    });
+
+    const renderResponse = posted.find((m) => m.id === 'render-mixed-control');
+    expect(renderResponse?.type).toBe('done');
+    expect(captured.img).not.toBeNull();
+
+    const { data, width, height } = captured.img!;
+    // Unconverted 800 spp: 10 px span 8000 samples, twice the 4000-sample loud
+    // clip. Columns past the clip map to frames >= frameCount and the worker
+    // skips them, so the last column stays black.
+    let lastMaxRed = 0;
+    for (let y = 0; y < height; y++) {
+      lastMaxRed = Math.max(lastMaxRed, data[(y * width + (width - 1)) * 4]);
+    }
+    expect(lastMaxRed, 'last column should be black (past end of FFT data)').toBe(0);
+  });
+});
+
 describe('spectrogram worker — linear frequency scale (#557)', () => {
   it('paints the full canvas including the top row (no transparent stripe)', async () => {
     const sampleRate = 8000;

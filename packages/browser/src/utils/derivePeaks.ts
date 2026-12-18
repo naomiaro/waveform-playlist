@@ -27,7 +27,12 @@
  * and passes it to the next call.
  */
 
-import { clipSourceSamples, clipTimelineSamples } from '@waveform-playlist/core';
+import {
+  clipSourceSamples,
+  clipTimelineSamples,
+  drawnChannelCount,
+  peaksScaleAtZoom,
+} from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import { extractPeaksFromWaveformDataFull } from '../waveformDataLoader';
@@ -103,13 +108,9 @@ export function extractClipPeaks(
 ): PeakData {
   const dataRate = waveformData.sample_rate;
   const { offsetSamples, durationSamples } = clipSourceSamples(clip, dataRate);
-  const scaled =
-    dataRate !== view.sampleRate && dataRate > 0 && view.sampleRate > 0
-      ? Math.max(1, Math.round((view.samplesPerPixel * dataRate) / view.sampleRate))
-      : view.samplesPerPixel;
   return extractPeaksFromWaveformDataFull(
     waveformData,
-    scaled,
+    peaksScaleAtZoom(view.samplesPerPixel, view.sampleRate, dataRate),
     view.mono,
     offsetSamples,
     durationSamples
@@ -176,7 +177,17 @@ function sameInputs(a: PeakInputs, b: PeakInputs, usesGenerated: boolean): boole
 function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boolean } {
   const { waveformData, generated, samplesPerPixel, mono } = inputs;
   const view = { samplesPerPixel, sampleRate: inputs.viewRate, mono };
-  const own = waveformData ? extractFromOwnWaveformData(inputs, waveformData, view) : undefined;
+  // Peaks of its own that are too coarse for this zoom give way to the
+  // worker's, once there (`useWaveformDataCache` asks for them).
+  const workerIsFiner =
+    generated !== undefined &&
+    waveformData !== undefined &&
+    waveformData.scale >
+      peaksScaleAtZoom(samplesPerPixel, inputs.viewRate, waveformData.sample_rate);
+  const own =
+    waveformData && !workerIsFiner
+      ? extractFromOwnWaveformData(inputs, waveformData, view)
+      : undefined;
   if (own) return { peaks: own, usesGenerated: false };
 
   const fromWorker = generated ? extractFromGenerated(inputs, generated, view) : undefined;
@@ -223,6 +234,11 @@ export function clipPeaksFor(
   const sourceRate = clip.audioBuffer?.sampleRate ?? waveformData?.sample_rate ?? viewRate;
   const inSource = clipSourceSamples(clip, sourceRate);
   const onTimeline = clipTimelineSamples(clip, viewRate);
+  const channels = drawnChannelCount({
+    mono: options.mono,
+    audioChannels: clip.audioBuffer?.numberOfChannels,
+    peaksChannels: waveformData?.channels,
+  });
   const inputs: PeakInputs = {
     waveformData,
     generated: clip.audioBuffer ? options.getGeneratedWaveformData(clip.audioBuffer) : undefined,
@@ -236,8 +252,8 @@ export function clipPeaksFor(
     offset: clip.offset,
     duration: clip.duration,
     samplesPerPixel: options.samplesPerPixel,
-    mono: options.mono,
-    fallbackChannels: options.mono ? 1 : (clip.audioBuffer?.numberOfChannels ?? 1),
+    mono: channels === 1,
+    fallbackChannels: channels,
     isMidi: Boolean(clip.midiNotes),
   };
 

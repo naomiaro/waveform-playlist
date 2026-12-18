@@ -7,10 +7,11 @@
 import './jsdom-polyfills'; // must be first
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
+const generate = vi.hoisted(() => vi.fn(() => new Promise(() => {})));
 vi.mock('../workers/peaksWorker', () => ({
   // A worker whose jobs never finish: nothing here is drawn from generated peaks.
   createPeaksWorker: vi.fn(() => ({
-    generate: () => new Promise(() => {}),
+    generate,
     isTerminated: () => false,
     terminate: () => {},
   })),
@@ -80,13 +81,13 @@ function waveformData(seconds: number): WaveformDataObject {
   }) as unknown as WaveformDataObject;
 }
 
-function fakeBuffer(seconds: number): AudioBuffer {
+function fakeBuffer(seconds: number, rate = RATE): AudioBuffer {
   return {
-    sampleRate: RATE,
-    length: seconds * RATE,
+    sampleRate: rate,
+    length: seconds * rate,
     duration: seconds,
     numberOfChannels: 1,
-    getChannelData: () => new Float32Array(seconds * RATE),
+    getChannelData: () => new Float32Array(seconds * rate),
   } as unknown as AudioBuffer;
 }
 
@@ -182,6 +183,46 @@ describe('useArrangementView', () => {
     expect(row[2]).toBe(before.peaksDataArray[0][2]);
     expect(after.tracks[0].clips.map((c) => c.id)).toEqual(['a1', 'L', 'a3']);
     expect(after.peaksCacheRef.current.clips.get('L')?.clipPeaks).toBe(row[1]);
+  });
+
+  it('asks the worker for peaks fine enough for a buffer at another rate than the view (#1263)', () => {
+    generate.mockClear();
+    const arrangement = createArrangement({
+      tracks: [track('A', [{ ...clip('a1', 0, 1), audioBuffer: fakeBuffer(8, 44100) }])],
+    });
+    view(arrangement);
+    // 256 samples at 48 kHz are 235.2 at 44.1 kHz.
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 235 }));
+  });
+
+  it('asks at the buffer’s own rate until the rate of the context is known', () => {
+    generate.mockClear();
+    const arrangement = createArrangement({
+      tracks: [track('A', [{ ...clip('a1', 0, 1), audioBuffer: fakeBuffer(8, 44100) }])],
+    });
+    view(arrangement, { ...OPTIONS, placeholderSampleRate: null });
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 256 }));
+  });
+
+  it('a loading clip keeps the channels of its peaks file at a zoom the file does not reach', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const stereo = WaveformData.create({
+      version: 2,
+      channels: 2,
+      sample_rate: RATE,
+      samples_per_pixel: 512,
+      bits: 16,
+      length: 100,
+      data: new Array(400).fill(1),
+    }) as unknown as WaveformDataObject;
+    const arrangement = createArrangement({
+      tracks: [track('A', [loading('L', { waveformData: stereo })])],
+    });
+    const channels = (samplesPerPixel: number, mono = false) =>
+      view(arrangement, { ...OPTIONS, samplesPerPixel, mono }).result.current.peaksDataArray[0][0]
+        .peaks.data.length;
+    expect([channels(512), channels(256)]).toEqual([2, 2]);
+    expect([channels(512, true), channels(256, true)]).toEqual([1, 1]);
   });
 
   it('`duration` ignores a placeholder that ends later, `placeholdersEnd` of its rows reports it', () => {

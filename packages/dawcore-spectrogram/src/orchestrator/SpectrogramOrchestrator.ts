@@ -52,6 +52,12 @@ export interface CanvasRegistration {
 
 export interface ViewportState extends ViewportBounds {
   readonly samplesPerPixel: number;
+  /**
+   * The rate `samplesPerPixel` is expressed in (the editor's adapter
+   * AudioContext rate). Optional: when absent, pixel-derived sample positions
+   * are taken to already be in each clip's buffer rate.
+   */
+  readonly sampleRate?: number;
 }
 
 interface ClipEntry {
@@ -216,6 +222,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       !Number.isFinite(state.bufferStartPx) ||
       !Number.isFinite(state.bufferEndPx) ||
       !isPositiveFinite(state.samplesPerPixel) ||
+      (state.sampleRate !== undefined && !isPositiveFinite(state.sampleRate)) ||
       state.visibleStartPx > state.visibleEndPx ||
       state.bufferStartPx > state.bufferEndPx
     ) {
@@ -469,6 +476,8 @@ export class SpectrogramOrchestrator extends EventTarget {
       offsetSamples: clip.offsetSamples,
       durationSamples: clip.durationSamples,
       samplesPerPixel: viewport.samplesPerPixel,
+      bufferSampleRate: clip.sampleRate,
+      contextSampleRate: viewport.sampleRate,
     });
 
     const { cacheKey } = await this.pool.computeFFT(
@@ -496,6 +505,7 @@ export class SpectrogramOrchestrator extends EventTarget {
         canvasHeight: first.heightPx,
         devicePixelRatio: this.devicePixelRatio,
         samplesPerPixel: viewport.samplesPerPixel,
+        contextSampleRate: viewport.sampleRate,
         colorLUT,
         frequencyScale: String(this.config.frequencyScale ?? SPECTROGRAM_DEFAULTS.frequencyScale),
         minFrequency: this.config.minFrequency ?? SPECTROGRAM_DEFAULTS.minFrequency,
@@ -550,7 +560,8 @@ function viewportsEqual(a: ViewportState, b: ViewportState): boolean {
     a.visibleEndPx === b.visibleEndPx &&
     a.bufferStartPx === b.bufferStartPx &&
     a.bufferEndPx === b.bufferEndPx &&
-    a.samplesPerPixel === b.samplesPerPixel
+    a.samplesPerPixel === b.samplesPerPixel &&
+    a.sampleRate === b.sampleRate
   );
 }
 
@@ -562,6 +573,7 @@ const _VIEWPORT_STATE_FIELDS_COVERED_BY_EQUAL = {
   bufferStartPx: true,
   bufferEndPx: true,
   samplesPerPixel: true,
+  sampleRate: true,
 } satisfies Record<keyof ViewportState, true>;
 // Mark as used so noUnusedLocals doesn't complain
 void _VIEWPORT_STATE_FIELDS_COVERED_BY_EQUAL;

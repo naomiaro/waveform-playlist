@@ -11,7 +11,11 @@ import { derivePeaks, EMPTY_PEAKS_CACHE } from '../utils/derivePeaks';
 const SAMPLE_RATE = 48000;
 const SCALE = 256;
 
-function makeWaveformData(bins: number, sampleRate = SAMPLE_RATE): WaveformData {
+function makeWaveformData(
+  bins: number,
+  sampleRate = SAMPLE_RATE,
+  samplesPerPeak = SCALE
+): WaveformData {
   const data: number[] = [];
   for (let i = 0; i < bins; i++) {
     data.push(-(i % 100), i % 100);
@@ -20,7 +24,7 @@ function makeWaveformData(bins: number, sampleRate = SAMPLE_RATE): WaveformData 
     version: 2,
     channels: 1,
     sample_rate: sampleRate,
-    samples_per_pixel: SCALE,
+    samples_per_pixel: samplesPerPeak,
     bits: 16,
     length: bins,
     data,
@@ -146,10 +150,10 @@ describe('derivePeaks', () => {
     expect(second.result[0][0].peaks).toBe(first.result[0][0].peaks);
   });
 
-  it('recomputes every clip when zoom or mono changes', () => {
+  it('recomputes a stereo clip when zoom or mono changes', () => {
     const generated = makeWaveformData(400);
     const getGeneratedWaveformData = () => generated;
-    const tracks = [makeTrack('t1', [makeClip('a', { audioBuffer: makeBuffer() })])];
+    const tracks = [makeTrack('t1', [makeClip('a', { audioBuffer: makeBuffer(2) })])];
     const first = derivePeaks(tracks, { ...OPTIONS, getGeneratedWaveformData }, EMPTY_PEAKS_CACHE);
 
     const zoomed = derivePeaks(
@@ -206,6 +210,57 @@ describe('derivePeaks', () => {
       first
     );
     expect(second.result).toBe(first.result);
+  });
+
+  it('draws the worker’s peaks at a zoom the clip’s own are too coarse for, and its own above it', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const own = makeWaveformData(400, 44100); // at 256, where the view needs 235
+    const tracks = [
+      makeTrack('t1', [makeClip('a', { audioBuffer: makeBuffer(), waveformData: own })]),
+    ];
+    const at = (samplesPerPixel: number, generated?: WaveformData) => ({
+      ...OPTIONS,
+      samplesPerPixel,
+      getGeneratedWaveformData: () => generated,
+    });
+    // Another scale than its own, so its peaks differ from the file's.
+    const generated = makeWaveformData(800, SAMPLE_RATE, 128);
+
+    const waiting = derivePeaks(tracks, at(256), EMPTY_PEAKS_CACHE);
+    expect(waiting.result[0][0].peaks.length).toBe(0);
+    const warned = vi.mocked(console.warn).mock.calls.length;
+
+    const arrived = derivePeaks(tracks, at(256, generated), waiting);
+    expect(arrived.result[0][0].peaks.length).toBe(40);
+    expect(console.warn).toHaveBeenCalledTimes(warned);
+
+    const above = derivePeaks(tracks, at(1024, generated), arrived);
+    const ownOnly = derivePeaks(tracks, at(1024), EMPTY_PEAKS_CACHE);
+    expect(above.result[0][0].peaks.length).toBeGreaterThan(0);
+    expect(above.result[0][0].peaks.data).toEqual(ownOnly.result[0][0].peaks.data);
+  });
+
+  it('a mono file of stereo audio has one channel at every zoom, also while the worker runs', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const own = makeWaveformData(400, 44100);
+    const stereo = WaveformData.create({
+      version: 2,
+      channels: 2,
+      sample_rate: SAMPLE_RATE,
+      samples_per_pixel: SCALE,
+      bits: 16,
+      length: 400,
+      data: new Array(1600).fill(1),
+    });
+    const clips = [makeClip('a', { audioBuffer: makeBuffer(2), waveformData: own })];
+    const channels = (samplesPerPixel: number, generated?: WaveformData) =>
+      derivePeaks(
+        [makeTrack('t1', clips)],
+        { ...OPTIONS, samplesPerPixel, getGeneratedWaveformData: () => generated },
+        EMPTY_PEAKS_CACHE
+      ).result[0][0].peaks.data.length;
+
+    expect([channels(1024), channels(256), channels(256, stereo)]).toEqual([1, 1, 1]);
   });
 
   it('converts offsets when the waveformData sample rate differs from the view', () => {
