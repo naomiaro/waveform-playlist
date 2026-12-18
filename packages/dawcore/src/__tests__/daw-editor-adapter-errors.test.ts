@@ -818,10 +818,15 @@ describe('<daw-editor>: an adapter error with no edit of the editor to report it
     );
     const b = editor.querySelectorAll('daw-track')[1];
 
+    const logged = vi.mocked(console.error);
+    logged.mockClear();
     b.append(...editor.querySelectorAll('daw-clip'));
     await tick(4);
 
     expect(held).toEqual([1, 1, 2, 2]);
+    for (const [text] of logged.mock.calls) {
+      expect(text).toContain('while a <daw-clip> moved to another track');
+    }
   });
 
   it('addClip(): reported before the call returns', async () => {
@@ -834,6 +839,39 @@ describe('<daw-editor>: an adapter error with no edit of the editor to report it
     expect(errors).toHaveLength(1);
     expect(events).toEqual(details(errors));
     await expect(added).rejects.toBe(errors[0]);
+  });
+
+  it('addClip() the adapter throws on twice: the call rejects with the first error', async () => {
+    const { editor, fake, trackId } = await setup();
+    const errors = adapterDownWithNewErrors(fake);
+    let nested = false;
+    editor._arrangement.subscribe(() => {
+      if (nested) return;
+      nested = true;
+      editor.updateTrack(trackId, { volume: 0.5 });
+    });
+
+    const reason = await editor
+      .addClip(trackId, { src: '/a.wav', start: 4, duration: 1 })
+      .catch((error: unknown) => error);
+
+    expect(errors).toHaveLength(2);
+    expect(reason).toBe(errors[0]);
+  });
+
+  it('an adapter failure after a refused edit is still reported', async () => {
+    const { editor, fake, trackId } = await setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(editor.addClip(trackId, { src: '/a.wav', start: 0, duration: 1 })).rejects.toThrow(
+      /overlap/
+    );
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+
+    editor.updateTrack(trackId, { volume: 0.5 });
+
+    expect(errors).toHaveLength(1);
+    expect(events).toEqual(details(errors));
   });
 
   it('two tracks that enter in one task: the error of each follows its own daw-track-ready', async () => {

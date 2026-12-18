@@ -249,8 +249,8 @@ export interface WebAudioProviderProps {
    *  change the adapter threw on, in order, before the call that made it
    *  returns. The library's own controls, drags, shortcuts and hooks then
    *  return normally; an `arrangement` method the app calls itself also throws
-   *  the error. A change made from inside a listener of the arrangement is
-   *  applied after its call returned: that call does not throw, and the
+   *  the error. A change made from inside a listener of the arrangement
+   *  reaches the adapter after its call returned: that call does not throw, and the
    *  report comes before the outer call returns. A change the arrangement
    *  refuses (it throws and changes nothing) is not reported here. The provider already logs the error. Read when called: a
    *  new function identity builds nothing. */

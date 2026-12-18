@@ -4,7 +4,7 @@ interface WaitingError {
   readonly during: string;
 }
 
-/** An edit of the editor's own that runs now, and the errors heard since it began. */
+/** The edit of the editor's own that runs now (the innermost), and the errors heard for it. */
 interface RunningEdit {
   readonly during: string;
   heard: readonly unknown[];
@@ -24,7 +24,7 @@ interface RunningEdit {
  */
 export class AdapterErrorInbox {
   private _waiting: readonly WaitingError[] = [];
-  private _running: readonly RunningEdit[] = [];
+  private _running: RunningEdit | null = null;
   private _report: (error: unknown, during: string) => void;
 
   constructor(report: (error: unknown, during: string) => void) {
@@ -33,18 +33,17 @@ export class AdapterErrorInbox {
 
   /** The engine's `adaptererror`. */
   heard(error: unknown): void {
-    for (const edit of this._running) edit.heard = [...edit.heard, error];
-    const edit = this._running[this._running.length - 1];
-    const during = edit?.during ?? 'a change of the arrangement was applied';
+    if (this._running) this._running.heard = [...this._running.heard, error];
+    const during = this._running?.during ?? 'a change of the arrangement was applied';
     this._waiting = [...this._waiting, { error, during }];
     queueMicrotask(() => this.flush());
   }
 
-  /** Run one edit; returns the errors the editor's adapter threw meanwhile. */
+  /** Run one edit; returns the errors the editor's adapter threw on it (not on an edit run inside it). */
   during(during: string, edit: () => void): readonly unknown[] {
     const running: RunningEdit = { during, heard: [] };
     const outer = this._running;
-    this._running = [...outer, running];
+    this._running = running;
     try {
       edit();
     } finally {
@@ -59,7 +58,7 @@ export class AdapterErrorInbox {
    * a `daw-error` listener that edits reports the rest first, then its own.
    */
   flush(): void {
-    if (this._running.length > 0) return;
+    if (this._running) return;
     for (let next = this._waiting[0]; next; next = this._waiting[0]) {
       this._waiting = this._waiting.slice(1);
       this._report(next.error, next.during);

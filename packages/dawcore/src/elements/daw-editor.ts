@@ -736,7 +736,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // consumer provided tick callbacks, in which case the external tempo map
     // is authoritative and bpm is display/grid-only (#407). A tempo the engine
     // refuses changed nothing there, and the editor's tempo goes back; one the
-    // playout adapter threw on while it was sent the moved clips stands.
+    // playout adapter threw on while it was sent the tracks again stands.
     if (engine && !this._hasTickCallbacks) {
       try {
         this._hearAdapter(this._arrangement, 'the tempo changed', () => engine.setTempo(value));
@@ -3956,6 +3956,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Times are compared on the clip-time grid: a time the element declares
     // and the time the arrangement holds are the same when they share a unit.
     const sameTime = (a: number, b: number) => clipTimeUnits(a) === clipTimeUnits(b);
+    // `startTick` decides the place when there is one: a clip given a new start
+    // leaves its old tick, and the arrangement gives it the tick of the new
+    // start, as `moveClip()` does. A start that is the same keeps both.
+    const place = sameTime(clipEl.start, oldClip.start)
+      ? { start: oldClip.start, startTick: oldClip.startTick }
+      : { start: clipEl.start, startTick: undefined };
 
     // MIDI clips: rebuild the clip when notes/channel/program change. Detect
     // MIDI by either current or previous state being MIDI. oldClip.midiNotes
@@ -4014,7 +4020,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         {
           ...oldClip,
           audioBuffer: undefined,
-          start: clipEl.start,
+          ...place,
           offset: clipEl.offset,
           duration,
           sourceDuration,
@@ -4040,7 +4046,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const updatedClip = withFades(
       {
         ...oldClip,
-        start: clipEl.start,
+        ...place,
         duration: newDuration,
         offset: clipEl.offset,
         gain: clipEl.gain,

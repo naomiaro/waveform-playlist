@@ -1,7 +1,7 @@
 ---
 '@waveform-playlist/browser': major
 '@waveform-playlist/recording': major
-'@waveform-playlist/spectrogram': patch
+'@waveform-playlist/spectrogram': major
 ---
 
 New prop `onAdapterError?: (error: Error) => void` on `WebAudioProvider` (#1225, #1237), called once for each change the playout adapter threw on: an edit, the mix, an undo or redo, a recorded take and its mute, and audio that arrives after its clip was added. The change stands; the sound may be out of step with it. `onError` keeps its meaning. `<daw-editor>` reports the same failures with `daw-error` (`operation: 'adapter'`).
