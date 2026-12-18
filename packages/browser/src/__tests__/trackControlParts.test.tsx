@@ -749,7 +749,49 @@ describe('a click in a panel', () => {
     expect(select.mock.calls).toEqual([['b']]);
   });
 
-  it('on the remove button calls onRemove with the track id and does not select', async () => {
+  // WebKit gives a pressed button no focus, so the click alone has to select,
+  // also from a button that stops it on its way up.
+  it.each([
+    ['the remove button', /^Remove track /],
+    ['the reorder grip', /^Drag to reorder track /],
+    ['a move button', /^Move track up /],
+    ['an unavailable move button', /^Move track down /],
+  ])('with no focus before it, on %s selects the track, once', async (_what, name) => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    await act(async () => {
+      fireEvent.click(within(slotOf('b')).getByRole('button', { name }));
+    });
+    expect(probe.selectedTrackId).toBe('b');
+    expect(select.mock.calls).toEqual([['b']]);
+  });
+
+  it("selects from an app's control that stops its click, too", async () => {
+    mount({
+      tracks: [A, B],
+      controls: (
+        <WaveformTrackControls>
+          <Spy />
+          <button onClick={(e) => e.stopPropagation()}>Notes</button>
+        </WaveformTrackControls>
+      ),
+    });
+    await ready();
+    fireEvent.click(within(slotOf('b')).getByRole('button', { name: 'Notes' }));
+    expect(probe.selectedTrackId).toBe('b');
+  });
+
+  it('a press given up before the release selects nothing', async () => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const mute = within(slotOf('b')).getByRole('button', { name: /^Mute, / });
+    fireEvent.pointerDown(mute);
+    fireEvent.mouseDown(mute);
+    expect(probe.selectedTrackId).toBeNull();
+  });
+
+  it('on the remove button selects the track, then calls onRemove with its id', async () => {
     const onRemove = vi.fn();
     mount({
       tracks: [A, B],
@@ -765,7 +807,7 @@ describe('a click in a panel', () => {
     fireEvent.click(within(slotOf('b')).getByTitle(/^Remove track /));
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onRemove).toHaveBeenCalledWith('b');
-    expect(probe.selectedTrackId).toBeNull();
+    expect(probe.selectedTrackId).toBe('b');
   });
 });
 
@@ -840,7 +882,7 @@ describe('<TrackReorderGrip />', () => {
     }
   });
 
-  it('a click on an unavailable move button does nothing and does not select the track (#726)', async () => {
+  it('a click on an unavailable move button moves nothing and stops at the button (#726)', async () => {
     mount({ tracks: [A, B, C], controls: WITH_GRIP });
     await ready();
     const parentClicks = vi.fn();
@@ -850,12 +892,11 @@ describe('<TrackReorderGrip />', () => {
       fireEvent.click(within(slotOf('c')).getByRole('button', { name: /^Move track down / }));
     });
     expect(probe.trackIds).toEqual(['a', 'b', 'c']);
-    expect(probe.selectedTrackId).toBeNull();
     // The click stops at the button, as a disabled button's does.
     expect(parentClicks).not.toHaveBeenCalled();
   });
 
-  it('the move buttons reorder and do not select', async () => {
+  it('the move buttons reorder, and select the track they move', async () => {
     mount({
       tracks: [A, B, C],
       controls: WITH_GRIP,
@@ -865,12 +906,12 @@ describe('<TrackReorderGrip />', () => {
       fireEvent.click(within(slotOf('a')).getByRole('button', { name: /^Move track down / }));
     });
     expect(probe.trackIds).toEqual(['b', 'a', 'c']);
+    expect(probe.selectedTrackId).toBe('a');
     await act(async () => {
       fireEvent.click(within(slotOf('c')).getByRole('button', { name: /^Move track up / }));
     });
     expect(probe.trackIds).toEqual(['b', 'c', 'a']);
-    fireEvent.click(within(slotOf('a')).getByRole('button', { name: /^Drag to reorder track / }));
-    expect(probe.selectedTrackId).toBeNull();
+    expect(probe.selectedTrackId).toBe('c');
   });
 
   function mountWithManager(tracks: ArrangementTrack[]) {

@@ -75,7 +75,8 @@ export interface WaveformTheme {
    * The mark of the selected track: a bar at the start of its controls and a
    * line above and below the whole track. Default: `defaultTheme`'s dark blue.
    * Keep it 3:1 against `selectedTrackControlsBackground`,
-   * `selectedTrackBackground`, `selectedWaveOutlineColor` and
+   * `selectedTrackBackground`, `selectedWaveOutlineColor`,
+   * `selectedClipHeaderBackgroundColor` and
    * `pianoRollSelectedBackgroundColor`: it is drawn over them.
    * `transparent` turns the mark off, except in forced colours.
    */
@@ -278,7 +279,7 @@ export const defaultTheme: WaveformTheme = {
   fadeOverlayColor: 'rgba(0, 0, 0, 0.4)', // Semi-transparent overlay for fade regions
 
   // Trim handle line: 21:1 on the outline; 3.14:1 or more on everything else
-  // a clip draws (the played fill 3.76, the selected note 3.14, the fill
+  // a clip draws (the played fill 3.76, a note 3.14, the fill
   // 4.47, the headers 14.29 or more)
   clipBoundaryColor: '#000000',
 

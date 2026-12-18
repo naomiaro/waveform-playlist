@@ -52,8 +52,8 @@ interface SelectingEditor {
  * `reorderable` `<daw-track-grip>` and two `<daw-move-track-button>`s. The
  * elements read the track's name, position and the reorder flag from the
  * editor and act through it; their words come from the editor's
- * `trackControlStrings`. The strip keeps no copy of any of it. A pointerdown
- * or a focus anywhere in the strip selects its track
+ * `trackControlStrings`. The strip keeps no copy of any of it. A click or a
+ * focus anywhere in the strip selects its track
  * (`editor.selectedTrackId`).
  */
 @customElement('daw-track-controls')
@@ -141,13 +141,13 @@ export class DawTrackControlsElement extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.addEventListener('pointerdown', this._select);
+    this.addEventListener('click', this._select, { capture: true });
     this.addEventListener('focusin', this._select);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.removeEventListener('pointerdown', this._select);
+    this.removeEventListener('click', this._select, { capture: true });
     this.removeEventListener('focusin', this._select);
   }
 
@@ -166,7 +166,13 @@ export class DawTrackControlsElement extends LitElement {
     });
   }
 
-  /** The strip selects its track (the editor fires daw-track-select; nothing when it is selected). */
+  /**
+   * The strip selects its track (the editor fires daw-track-select; nothing
+   * when it is selected) on a click and on focus, not on `pointerdown`: a
+   * press can be given up before the release (WCAG 2.5.2). WebKit gives a
+   * pressed button no focus, so the click has to select there, and it is
+   * caught on its way down (capture): an unavailable button stops its click.
+   */
   private _select = () => {
     const host = trackControlHostOf(this.editor);
     if (!this.trackId || !host || host === 'undefined-yet') return;

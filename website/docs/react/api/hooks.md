@@ -1225,8 +1225,8 @@ function TrackStrip() {
       <strong>{name}</strong>
       {/* Named with the track, after the word. Pressed during a take, and
           unavailable: a click would set the track's own mute from it.
-          stopUnavailableClicks stops the click of an aria-disabled button
-          before React sees it (it would also select the track). */}
+          stopUnavailableClicks stops the click of an aria-disabled button,
+          so onClick is not called. */}
       <button
         ref={stopUnavailableClicks}
         aria-pressed={muted}
@@ -1291,7 +1291,6 @@ function MyGrip() {
     <button
       ref={handleRef}
       aria-label={`Drag to reorder track ${name}`}
-      onClick={(e) => e.stopPropagation()}
       style={{ cursor: isDragSource ? 'grabbing' : 'grab' }}
     >
       ⠿

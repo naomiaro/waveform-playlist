@@ -209,7 +209,10 @@ function TrackControlsSlotImpl({
   );
 
   // A press focuses the button it lands on and then clicks: the click finds
-  // the track selected, so one press selects once.
+  // the track selected, so one press selects once. WebKit gives a pressed
+  // button no focus, so the click has to select there, and it is caught on its
+  // way down (capture): Remove, the grip, the move buttons, the menu button and
+  // an unavailable button stop their click on its way up.
   const selectIfNot = () => {
     if (!isSelected) actions.select();
   };
@@ -225,7 +228,7 @@ function TrackControlsSlotImpl({
       $animate={animate}
       $isSelected={isSelected}
       $isDragSource={isDragSource}
-      onClick={selectIfNot}
+      onClickCapture={selectIfNot}
       onFocus={selectIfNot}
     >
       <div data-track-controls={trackId} style={SLOT_BODY_STYLE}>

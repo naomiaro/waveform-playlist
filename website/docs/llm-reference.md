@@ -3796,10 +3796,9 @@ function useTrackReorderHandle(): TrackReorderHandle;
 //   moves the slot around it. No reorder remounts a slot, so state inside a panel survives.
 // - The slot is a role="group" named with the track's shown name; the selected track's has
 //   aria-current="true", and a mark over the slot and the row ([data-selected-track-mark]).
-// - A click anywhere in a slot selects the track, and so does focus on a control in it. A
-//   click on TrackRemoveButton, the button of TrackMenuButton and the grip and buttons of
-//   TrackReorderGrip does not select by itself (focus on them does); a render-mode choice in
-//   the open track menu does.
+// - A click anywhere in a slot selects the track, and so does focus on a control in it: every
+//   control, unavailable ones, TrackRemoveButton and your own included. stopPropagation() in a
+//   control's click handler does not prevent it. A choice in the open track menu selects too.
 // - Children that are false, 0 or '' draw empty panels; only null and undefined mean
 //   "the default panel". One reorder handle per panel.
 // - TrackRemoveButton places itself at the slot's top left, TrackReorderGrip at its right
@@ -4098,7 +4097,8 @@ const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContex
 // spectrogram is drawn in; it shows until the spectrogram has been drawn and where a chunk is not mounted.
 // Track (ui-components) takes selectedBackgroundColor?: string, the background of a selected row instead of
 // theme.selectedTrackBackground; Clip takes backgroundColor?: string, a fill for the whole clip box. Browser sets
-// both while <WaveformGrid /> is drawn (gridSelectedTrackBackground; the row's colour without the grid).
+// both while <WaveformGrid /> is drawn (gridSelectedTrackBackground; the row's colour without the grid), and
+// selectedBackgroundColor also without the grid, on a MIDI row (pianoRollSelectedBackgroundColor).
 // Theme key placeholderClipOpacity (optional, 0.5 without it or with a value that is not a number from 0 to 1): the opacity of the body (the channels) of a Clip with isPlaceholder; the header keeps full opacity.
 interface ClipPlaceholderBodyProps {
   isSelected?: boolean; // the selected bar colour (selectedWaveFillColor). Default false

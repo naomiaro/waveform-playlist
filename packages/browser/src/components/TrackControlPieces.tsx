@@ -360,8 +360,8 @@ const REMOVE_ANCHOR_STYLE = {
 
 /**
  * A close button at the top left corner of the track's slot. A click calls
- * `onRemove` with the track's id and does not select the track; focus on the
- * button does, as on every control of the panel.
+ * `onRemove` with the track's id. It selects the track first, as a click on
+ * every control of the panel does, so the selection ends with the track.
  */
 export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, label }) => {
   const { id, name } = useTrack();
@@ -403,8 +403,8 @@ export interface TrackReorderGripProps {
  * track's slot. Each label function that throws or returns no string, or an
  * empty or blank one, gives its default. The buttons work with no other setup; dragging needs a
  * `ClipInteractionProvider` above the view. The default panel makes room for
- * it. A click on the grip or a button does not select the track; focus on one
- * does, as on every control of the panel.
+ * it. A click on the grip or a button selects the track, as on every control of
+ * the panel, and so does a drag.
  */
 export const TrackReorderGrip: React.FC<TrackReorderGripProps> = ({
   moveUpLabel,

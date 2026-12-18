@@ -287,7 +287,7 @@ A MIDI clip on the selected track was drawn with notes of another colour (`piano
 **Find:**
 
 ```bash
-grep -rnwE "pianoRollSelectedNoteColor|selectedNoteColor|pianoRollNoteColor" src
+grep -rnwE "pianoRollSelectedNoteColor|selectedNoteColor|pianoRollNoteColor|pianoRollBackgroundColor" src
 ```
 
 **Replace with:** remove `pianoRollSelectedNoteColor`, and give the selected background. Without it a theme gets `defaultTheme`'s light blue, so a custom dark theme sets it. Keep the notes at least 3:1 against both backgrounds.
@@ -319,7 +319,7 @@ The selected track was shown by a tint only, which is under 3:1 against an unsel
 **Find:** a custom theme; CSS of your own that marks the selected row; tests that look for `aria-current` or for a group by its role.
 
 ```bash
-grep -rnE "data-selected|aria-current|selectedTrackBackground|role: ?.group|ByRole\(.group" src
+grep -rnE "data-selected|aria-current|selectedTrack(Controls)?Background|role[:=] ?.?group|ByRole\(.group" src
 ```
 
 **Replace with:** in a custom dark theme, set the mark (without it the mark is `defaultTheme`'s dark blue). For a mark of your own, set it to `transparent`. A selector such as `[aria-current="true"]` for the playing annotation now also finds the selected track: scope it to the annotation's box or row.
@@ -331,15 +331,16 @@ const theme = {
 };
 ```
 
-## Focus in a track's controls selects the track
+## Focus, or a click on any control, selects the track
 
 **Packages:** `@waveform-playlist/browser`.
 
-A track became the selected one by a click in its slot of the controls column. It now also does when focus enters a control there (`Tab`, an arrow key, `element.focus()`), as in `<daw-editor>`, so a keyboard user can select a track. What follows from it:
+A track became the selected one by a click in its slot of the controls column, except on a control that stops its click. It now also does when focus enters a control there (`Tab`, `Shift+Tab`, `element.focus()`), so a keyboard user can select a track, and a click on any control selects. `<daw-editor>` does the same. What follows from it:
 
 - Tabbing through the controls moves the selection from track to track, and with it what your app and the shortcuts do with the selected track: the track a split (`S`) cuts, and the track your recorder takes from `useSelectedTrackId()`.
-- In a browser that focuses a button on a press (Chromium does), a press on the remove button, the menu button, the grip, a move button or an unavailable Mute selects the track too. In v18 these did not. A press on the remove button selects the track and then removes it, so nothing is selected afterwards.
-- A press selects once: the click after it finds the track selected.
+- A press on the remove button, the menu button, the grip, a move button or an unavailable Mute selects the track. In v18 these did not. A press on the remove button selects the track and then removes it, so nothing is selected afterwards.
+- `event.stopPropagation()` in the click handler of a control of your own no longer keeps the click from selecting the track. There is no other way to opt a control out.
+- A press selects once: when it gives the control focus (Chromium), or at its release in a browser that does not focus a pressed button (Safari).
 
 **Find:** what your app does when the selected track changes, and controls of your own in a track's panel that stop their click to keep the selection.
 
@@ -347,19 +348,14 @@ A track became the selected one by a click in its slot of the controls column. I
 grep -rnE "useSelectedTrackId|setSelectedTrackId|stopPropagation" src
 ```
 
-**Replace with:** nothing, to take the new behaviour. A control of your own in a panel that must not select stops its focus event as well:
+**Replace with:** remove a `stopPropagation()` that was there for the selection only. A control that must leave the selection alone goes outside the track's panel (with `useMixer()` and the id setters of `useEditorControls()`, for a mixer).
 
 ```tsx
 // Before
 <button onClick={(e) => { e.stopPropagation(); openNotes(); }}>Notes</button>
 
-// After
-<button
-  onFocus={(e) => e.stopPropagation()}
-  onClick={(e) => { e.stopPropagation(); openNotes(); }}
->
-  Notes
-</button>
+// After: the click selects the track and opens its notes
+<button onClick={openNotes}>Notes</button>
 ```
 
 ## From v17 to v18

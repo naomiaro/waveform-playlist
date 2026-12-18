@@ -29,8 +29,14 @@ test.describe('Track controls', { tag: '@react' }, () => {
     await expect(main.getByRole('button', { name: /^Mute, / })).toHaveCount(4);
     const before = await panels(page);
 
-    await main.getByRole('slider', { name: /^Volume, / }).nth(1).fill('0.3');
-    await main.getByRole('button', { name: /^Mute, / }).nth(2).click();
+    await main
+      .getByRole('slider', { name: /^Volume, / })
+      .nth(1)
+      .fill('0.3');
+    await main
+      .getByRole('button', { name: /^Mute, / })
+      .nth(2)
+      .click();
     await expect(async () => {
       const now = await panels(page);
       expect(now[1].volume).toBe('0.3');
@@ -68,8 +74,7 @@ test.describe('Track controls', { tag: '@react' }, () => {
     expect(after.map((panel) => panel.id)).toEqual(
       before.filter((_, index) => index !== 2).map((panel) => panel.id)
     );
-    // Nothing is selected. (The removed track's row is gone either way: that
-    // a click on the button does not select is the unit test's to show.)
+    // The press selected the track, and the selection went with it.
     await expect(page.locator('[data-track-row][data-selected="true"]')).toHaveCount(0);
   });
 

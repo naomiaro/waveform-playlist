@@ -230,6 +230,7 @@ describe.each(THEMES)('the %s theme: track buttons and trim handles', (_name, th
   // track; its outer side, the track above or below, is not held to 3:1.
   it('the mark of the selected track is 3:1 against everything the track draws beside it', () => {
     const mark = key(theme, 'selectedTrackIndicatorColor');
+    const tracksArea = theme.tracksBackgroundColor ?? (theme.waveOutlineColor as string);
     const beside = [
       theme.selectedTrackControlsBackground,
       theme.selectedTrackBackground,
@@ -238,9 +239,13 @@ describe.each(THEMES)('the %s theme: track buttons and trim handles', (_name, th
       theme.selectedClipHeaderBackgroundColor,
       over(theme.clipHeaderBackgroundColor, theme.selectedTrackBackground),
       over(theme.clipHeaderBackgroundColor, key(theme, 'pianoRollSelectedBackgroundColor')),
-      // With the grid the row is see-through: the page's background and a stripe.
-      theme.backgroundColor,
-      over(theme.gridHighlightColor ?? 'rgba(0, 0, 0, 0)', theme.backgroundColor),
+      // With the grid the row is see-through: the tracks area, a stripe of the
+      // grid on it or not, and the selected row's tint on top.
+      over(key(theme, 'gridSelectedTrackBackground'), tracksArea),
+      over(
+        key(theme, 'gridSelectedTrackBackground'),
+        over(theme.gridHighlightColor ?? 'rgba(0, 0, 0, 0)', tracksArea)
+      ),
     ];
     for (const next of beside) {
       expect(contrast(mark, next), `${mark} beside ${next}`).toBeGreaterThanOrEqual(3);

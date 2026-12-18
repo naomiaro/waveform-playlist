@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
@@ -18,6 +18,23 @@ async function handleIsHitUnderTheMark(handle: Locator): Promise<boolean> {
       (y) => root.elementFromPoint(box.left + box.width / 2, y) === el
     );
   });
+}
+
+/** A pressed control takes no focus, as a button in Safari: only the click can select. */
+async function withoutFocusOnPress(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    document.addEventListener('mousedown', (e) => e.preventDefault(), { capture: true })
+  );
+}
+
+/** Presses `control` and releases the pointer at the top of the page. */
+async function pressAndGiveUp(page: Page, control: Locator): Promise<void> {
+  await control.scrollIntoViewIfNeeded();
+  const box = (await control.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(2, 2, { steps: 4 });
+  await page.mouse.up();
 }
 
 test.describe('The selected track in React', { tag: ['@react', '@accessibility'] }, () => {
@@ -46,6 +63,23 @@ test.describe('The selected track in React', { tag: ['@react', '@accessibility']
       page.locator('[data-track-row][data-selected="true"] [data-selected-track-mark]')
     ).toBeVisible();
     await expect(marks).toHaveCount(2);
+  });
+
+  test('a press selects at its release where a pressed button takes no focus', async ({ page }) => {
+    await withoutFocusOnPress(page);
+    const kick = page.getByRole('group', { name: 'Kick', exact: true });
+    const hiHat = page.getByRole('group', { name: 'HiHat', exact: true });
+    await pressAndGiveUp(page, hiHat.getByRole('button', { name: /^Mute/ }));
+    await expect(hiHat).not.toHaveAttribute('aria-current');
+
+    await hiHat.getByRole('button', { name: /^Mute/ }).click();
+    await expect(hiHat).toHaveAttribute('aria-current', 'true');
+    // An unavailable button stops its click; the press selects all the same.
+    const mute = kick.getByRole('button', { name: /^Mute/ });
+    await mute.evaluate((el) => el.setAttribute('aria-disabled', 'true'));
+    await mute.click({ force: true });
+    await expect(mute).toHaveAttribute('aria-pressed', 'false');
+    await expect(kick).toHaveAttribute('aria-current', 'true');
   });
 
   test('a trim handle of the selected track is still hit at the mark', async ({ page }) => {
@@ -115,6 +149,40 @@ test.describe(
         ids[0],
         ids[1],
       ]);
+    });
+
+    test('a press selects at its release where a pressed button takes no focus', async ({
+      page,
+    }) => {
+      await withoutFocusOnPress(page);
+      const groups = page.locator('daw-editor .controls-row');
+      await pressAndGiveUp(page, groups.nth(1).getByRole('button', { name: /^Mute/ }));
+      await expect(groups.nth(1)).not.toHaveAttribute('aria-current');
+
+      await groups.nth(1).getByRole('button', { name: /^Mute/ }).click();
+      await expect(groups.nth(1)).toHaveAttribute('aria-current', 'true');
+      // Unavailable on the first track; it stops its click, and the press selects all the same.
+      const up = groups.nth(0).getByRole('button', { name: /^Move track up/ });
+      await expect(up).toHaveAttribute('aria-disabled', 'true');
+      await up.click({ force: true });
+      await expect(groups.nth(0)).toHaveAttribute('aria-current', 'true');
+    });
+
+    test('a reorder drag selects its track, also when Escape cancels it', async ({ page }) => {
+      const rows = page.locator('daw-editor .controls-row');
+      const order = () => rows.evaluateAll((all) => all.map((row) => row.ariaLabel));
+      const before = await order();
+      const grip = (await rows.nth(1).locator('daw-track-grip').boundingBox())!;
+      const x = grip.x + grip.width / 2;
+      const y = grip.y + grip.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 60, { steps: 6 });
+      await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
+      expect(await order()).toEqual(before);
     });
 
     test('a trim handle of the selected track is still hit at the mark', async ({ page }) => {

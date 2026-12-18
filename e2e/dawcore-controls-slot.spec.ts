@@ -267,28 +267,27 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
     expect(hitInLead).toBe(false);
   });
 
-  test('a pointerdown on a page button in a custom row selects its track', async ({ page }) => {
+  test('a press on a page button in a custom row selects its track at its release', async ({
+    page,
+  }) => {
     const pad = await trackIdOf(page, '#pad');
     const bass = await trackIdOf(page, '#bass');
     await page.evaluate((id) => {
       (document.querySelector('#editor') as unknown as Editor).selectedTrackId = id;
-      // No focus on press: the selection comes from pointerdown alone, not focusin.
+      // No focus on press, as in Safari: the selection comes from the click alone, not focusin.
       document
         .querySelector('#pad .strip-plus > button')!
         .addEventListener('mousedown', (e) => e.preventDefault());
     }, bass);
     const more = await boxOf(page.locator('#pad .strip-plus > button'));
     await page.mouse.move(more.x + more.width / 2, more.y + more.height / 2);
+    const selected = () =>
+      page.evaluate(() => (document.querySelector('#editor') as unknown as Editor).selectedTrackId);
     await page.mouse.down();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => (document.querySelector('#editor') as unknown as Editor).selectedTrackId
-        )
-      )
-      .toBe(pad);
-    expect(await page.evaluate(() => document.activeElement?.localName)).not.toBe('button');
+    expect(await selected()).toBe(bass);
     await page.mouse.up();
+    await expect.poll(selected).toBe(pad);
+    expect(await page.evaluate(() => document.activeElement?.localName)).not.toBe('button');
   });
 
   test(

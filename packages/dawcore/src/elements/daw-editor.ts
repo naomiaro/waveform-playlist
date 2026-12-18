@@ -6997,8 +6997,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       aria-current=${selected ? 'true' : nothing}
       data-track-id=${t.trackId}
       style="height: ${t.trackHeight}px;"
-      @pointerdown=${this._onRowSelect}
+      @click=${this._rowClick}
       @focusin=${this._onRowSelect}
+      @pointermove=${this._onRowDrag}
     >
       ${custom
         ? html`<slot data-track-id=${t.trackId}></slot>`
@@ -7012,12 +7013,29 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     </div>`;
   }
   /**
-   * A row selects its track. The strip also selects by itself (for when it is
-   * used alone); the setter changes nothing for the id already selected.
+   * A row selects its track, on a click and on focus. The strip also selects by
+   * itself (for when it is used alone); the setter changes nothing for the id
+   * already selected.
    */
   private _onRowSelect = (e: Event): void => {
     const trackId = (e.currentTarget as HTMLElement).dataset.trackId;
     if (trackId) this.selectedTrackId = trackId;
+  };
+  /**
+   * The click is caught on its way down: an unavailable button, or a button of
+   * the page's in a custom row, may stop it on its way up, and in WebKit a
+   * pressed button takes no focus that would have selected.
+   */
+  private _rowClick = { handleEvent: this._onRowSelect, capture: true };
+  /**
+   * A reorder drag selects its track when it starts to move, as in React, also
+   * when it is then cancelled (no click follows on the grip). The grip holds
+   * the pointer, so its moves come through the row only for a grip in the row:
+   * one elsewhere on the page selects nothing.
+   */
+  private _onRowDrag = (e: Event): void => {
+    const { trackId } = (e.currentTarget as HTMLElement).dataset;
+    if (trackId && this._trackReorderDrag.draggedTrack?.trackId === trackId) this._onRowSelect(e);
   };
 
   // --- Render ---

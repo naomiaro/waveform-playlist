@@ -605,7 +605,7 @@ Container that resolves target editor. Children: `<daw-play-pause-button>`, `<da
 
 ### `<daw-track-controls>`
 
-The strip of one track in the editor, made of the eight track elements below linked to the track: `<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. The editor makes one per track whose row is not custom (see [Custom controls rows](#custom-controls-rows-slotcontrols) for when a row is custom). Its words come from `editor.trackControlStrings`. A pointerdown or a focus anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`, `track-controls-name`, `track-controls-remove-control`). It dispatches no events: its elements call the editor (`removeTrack`, `reorderTrack`, `updateTrack`), and an app follows the arrangement with `editor.arrangement.subscribe`. The `daw-track-control` event is gone: change the mix with `editor.updateTrack`, and follow it with `editor.arrangement.subscribe` (see [Upgrading](#upgrading) for the events and properties the strip no longer has).
+The strip of one track in the editor, made of the eight track elements below linked to the track: `<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. The editor makes one per track whose row is not custom (see [Custom controls rows](#custom-controls-rows-slotcontrols) for when a row is custom). Its words come from `editor.trackControlStrings`. A click or a focus anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`, `track-controls-name`, `track-controls-remove-control`). It dispatches no events: its elements call the editor (`removeTrack`, `reorderTrack`, `updateTrack`), and an app follows the arrangement with `editor.arrangement.subscribe`. The `daw-track-control` event is gone: change the mix with `editor.updateTrack`, and follow it with `editor.arrangement.subscribe` (see [Upgrading](#upgrading) for the events and properties the strip no longer has).
 
 ### Track control elements
 
@@ -653,7 +653,7 @@ Content marked `slot="controls"` inside a `<daw-track>` replaces that track's st
 </daw-editor>
 ```
 
-The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is not drawn (the editor assigns its `<daw-track>` to a hidden slot), and while a handed-in arrangement holds the track's id the row is the strip and the content is not drawn either. The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A pointerdown or a focus in the row selects the track, and the reorder drag moves the row. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
+The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is not drawn (the editor assigns its `<daw-track>` to a hidden slot), and while a handed-in arrangement holds the track's id the row is the strip and the content is not drawn either. The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A click or a focus in the row selects the track, and the reorder drag moves the row. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
 
 ### `<daw-keyboard-shortcuts>`
 
@@ -1043,12 +1043,14 @@ The selected track was shown by a faint green tint only, which disappears in for
 
 For a screen reader each track's row in the controls column, a custom `slot="controls"` row included, is a `role="group"` named with the track's shown name, and the selected track's has `aria-current="true"`.
 
+In forced colours the mark is `Highlight` with a 6 px bar, and the strip has 12 px of padding at its start, so a focus ring does not run into the bar; leave as much in a custom row.
+
 A MIDI clip on the selected track keeps its note colour, and its background changes to the new `--daw-piano-roll-selected-background` (default `#202832`). `--daw-piano-roll-selected-note-color` is removed: it is not read any more.
 
 **Find:**
 
 ```bash
-grep -rnE "daw-piano-roll-(selected-)?(note-color|background)|controls-row|aria-current" src
+grep -rnE "daw-piano-roll-(selected-)?(note-color|background)|daw-(wave-color|background|track-background|controls-background|clip-boundary-color)|controls-row|aria-current" src
 ```
 
 **Replace with:** remove `--daw-piano-roll-selected-note-color`. A page with a piano-roll background of its own sets the selected one beside it, and keeps the notes 3:1 against both. A page with track colours of its own picks a mark 3:1 against them; `transparent` draws none, except in forced colours. A test that looks for `[aria-current]` in the editor's shadow root now also finds the selected track's controls.
@@ -1064,8 +1066,27 @@ daw-editor {
 daw-editor {
   --daw-piano-roll-background: #101820;
   --daw-piano-roll-selected-background: #1c2a36;
-  --daw-selected-track-indicator-color: #c46a20;
 }
+```
+
+### A press in a track's controls selects at its release
+
+A press in a strip or a custom controls row selected its track on `pointerdown`. It now selects on a click, and still on focus, as the React editor does, so `daw-track-select` comes later, and a press that is given up (released elsewhere) selects nothing unless it gave the control focus. A browser that focuses a pressed button (Chromium does) selects when it does, before the release; one that does not (Safari) selects at the release. A reorder drag by the grip selects its track when it starts to move. There is still one event per press. A press in the timeline is unchanged.
+
+**Find:** code and tests that expect the selection after a `pointerdown` in the controls.
+
+```bash
+grep -rnE "daw-track-select|selectedTrackId|pointerdown" src
+```
+
+**Replace with:** a click in a test; in a page, `daw-track-select` as before.
+
+```js
+// Before
+row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+
+// After
+row.click();
 ```
 
 ### `trackEl.renderMode` reads back `'both'`
@@ -2659,7 +2680,7 @@ editor.selectedTrackId = trackId;
 | Sliders                       | no name                                                                                   | `Volume, <track name>`, `Pan, <track name>`; the value spoken in words (`Left 30`)                                              |
 | Remove, move and grip buttons | `×` (tooltip `Remove track`), `Move track up`, `Move track down`, `Drag to reorder track` | `Remove track <track name>`, `Move track up <track name>`, `Move track down <track name>`, `Drag to reorder track <track name>` |
 
-The label column is wider and the sliders narrower. A pointerdown or a focus anywhere in a strip selects its track (`daw-track-select`), also on its remove, grip and move buttons and with Tab; in 0.0.38 only a change of the mix selected it. A click on a slider's word or readout focuses the slider.
+The label column is wider and the sliders narrower. A click or a focus anywhere in a strip selects its track (`daw-track-select`), also on its remove, grip and move buttons and with Tab; in 0.0.38 only a change of the mix selected it. A click on a slider's word or readout focuses the slider.
 
 **Find:** tests and scripts that find the strip's controls by their old names or words:
 
