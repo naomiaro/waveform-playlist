@@ -579,6 +579,9 @@ export function FlexibleApiExample() {
 
     // Track controls - Subtle blue tint for selected tracks
     selectedTrackControlsBackground: 'rgba(52, 152, 219, 0.2)',
+    // The mark of the selected track: white on the dark page, where the theme's
+    // orange is under 3:1 against the blue row
+    ...(isDark ? { selectedTrackIndicatorColor: '#ffffff' } : {}),
 
     // Clip headers - Dark blue-gray with grungy monospace font
     clipHeaderBackgroundColor: 'rgba(44, 62, 80, 0.85)',

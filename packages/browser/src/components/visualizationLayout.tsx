@@ -57,6 +57,13 @@ export const TracksLayout = styled.div.attrs<{ $height: number }>((props) => ({
 `;
 
 /**
+ * The stacking of the selected track's mark: above the clips (10), below the
+ * selection (60) and the playhead (100). What can have focus at the edge of a
+ * slot or a row goes above it, or the mark covers its focus ring.
+ */
+export const SELECTED_TRACK_MARK_Z_INDEX = 20;
+
+/**
  * Positions one waveform track row from the shared layout map. Positioned
  * via `top`, NOT `translateY` — a transform (even translateY(0)) creates a
  * stacking context on every row, which flattens the clips' z-index: 105
@@ -65,6 +72,9 @@ export const TracksLayout = styled.div.attrs<{ $height: number }>((props) => ({
  * stacking context, so clip z-indexes keep competing globally as before.
  * Transition only while a track drag is active (+trailing window) so
  * unrelated layout changes stay instant.
+ *
+ * A clip is a stacking context, so a ring in it cannot rise over the row's
+ * mark by itself: the clip whose header shows a focus is raised.
  */
 export const TrackRowPositioner = styled.div.attrs<PositionedRowProps>((props) => ({
   style: { top: `${props.$top}px` },
@@ -75,6 +85,10 @@ export const TrackRowPositioner = styled.div.attrs<PositionedRowProps>((props) =
   ${(props) => props.$animate && 'transition: top 150ms ease;'}
   @media (prefers-reduced-motion: reduce) {
     transition: none;
+  }
+
+  [data-clip-container]:has(:focus-visible) {
+    z-index: ${SELECTED_TRACK_MARK_Z_INDEX + 1};
   }
 `;
 
@@ -126,12 +140,6 @@ interface SelectedTrackMarkProps {
   /** The controls have the bar; the timeline row has the lines alone. */
   readonly $place: 'controls' | 'row';
 }
-
-/**
- * Above the clips (10), below the selection (60) and the playhead (100). A
- * control at the slot's edge goes above it, or the mark covers its focus ring.
- */
-export const SELECTED_TRACK_MARK_Z_INDEX = 20;
 
 /**
  * The mark of the selected track (#1116), drawn over its controls slot and

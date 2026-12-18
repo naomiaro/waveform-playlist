@@ -3791,9 +3791,12 @@ function useTrackReorderHandle(): TrackReorderHandle;
 //   row, overflow hidden. A custom panel fills it with height: 100%. The element inside
 //   the slot that holds the panel has data-track-controls="<track id>"; a reorder drag
 //   moves the slot around it. No reorder remounts a slot, so state inside a panel survives.
-// - A click anywhere in a slot selects the track. TrackRemoveButton, the button of
-//   TrackMenuButton and the grip and buttons of TrackReorderGrip do not select; a
-//   render-mode choice in the open track menu does.
+// - The slot is a role="group" named with the track's shown name; the selected track's has
+//   aria-current="true", and a mark over the slot and the row ([data-selected-track-mark]).
+// - A click anywhere in a slot selects the track, and so does focus on a control in it. A
+//   click on TrackRemoveButton, the button of TrackMenuButton and the grip and buttons of
+//   TrackReorderGrip does not select by itself (focus on them does); a render-mode choice in
+//   the open track menu does.
 // - Children that are false, 0 or '' draw empty panels; only null and undefined mean
 //   "the default panel". One reorder handle per panel.
 // - TrackRemoveButton places itself at the slot's top left, TrackReorderGrip at its right
@@ -4464,6 +4467,23 @@ interface WaveformTheme {
 
 Each line is an element 1 CSS pixel wide (a 0-wide element with a 1 px left border) at its tick's pixel, as tall as the box; each stripe an element under the lines. Only the visible 1000 px chunks are rendered, and a chunk is rebuilt only when its ticks change (a scroll or a root font-size change rebuilds none). Stripes only in beats mode with a tempo, every other beat, where a beat is 12 px or more and under 512 px. In forced colours (a stylesheet rule; the box opts out of forcing): `FORCED_SYSTEM_COLORS.gridLine`, the major lines solid and the others dashed, no stripes. The box carries `data-waveform-grid`, is `aria-hidden` and `pointer-events: none`.
 
+### The selected track and MIDI clips (theme keys)
+
+```typescript
+// WaveformTheme keys; the optional ones are set in defaultTheme and darkTheme, and a theme
+// without one gets defaultTheme's (light) value: a custom dark theme sets both
+interface WaveformTheme {
+  // …
+  selectedTrackIndicatorColor?: string; // the mark: a bar on the track's controls, a line above and below the track; 'transparent' for none (not in forced colours). Light '#00357a', dark '#c4530f'
+  pianoRollNoteColor: string; // the notes, selected or not. Light '#276565', dark '#ffb15e'
+  pianoRollBackgroundColor: string; // a MIDI clip and its row. Light '#f4f4f8', dark '#0d0d14'
+  pianoRollSelectedBackgroundColor?: string; // the same on the selected track. Light '#c2dcff', dark '#2b1a08'
+  // …
+}
+```
+
+`PianoRollChannel` takes `noteColor`, `backgroundColor` and `selectedBackgroundColor` (with `isSelected`).
+
 ### Track buttons and trim handles (theme keys)
 
 ```typescript
@@ -4483,7 +4503,7 @@ interface WaveformTheme {
 }
 ```
 
-A trim handle is drawn over the clip header. The default line colours are at least 3:1 against what a clip draws under them in their theme (the waveform's two colours, selected or not, played or not, the clip header, the piano roll's background and notes); a spectrogram's colour map is not covered.
+A trim handle is drawn over the clip header. The default line colours are at least 3:1 against what a clip draws under them in their theme (the waveform's two colours, selected or not, played or not, the clip header, the piano roll's backgrounds and notes); a spectrogram's colour map is not covered.
 
 ---
 
@@ -4795,6 +4815,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly pressedFill: 'Highlight'; // a pressed Mute / Solo's fill and border (the button opts out of forcing)
   readonly pressedText: 'HighlightText'; // its word
   readonly clipBoundary: 'Highlight'; // a clip's trim handle under the pointer or dragged: its line (the handle opts out of forcing)
+  readonly selectedTrack: 'Highlight'; // the mark of the selected track: its bar (FORCED_SELECTED_TRACK_BAR_WIDTH) and its lines
 };
 /** The fill-opacity of a fade's FORCED_SYSTEM_COLORS.fade fill in forced colours, in both editors. */
 const FORCED_FADE_FILL_OPACITY = 0.3;
@@ -4978,6 +4999,11 @@ const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute or Solo, pressed or not, draws t
 // with nothing beside it:
 const CLIP_BOUNDARY_LINE_WIDTH = 2; // px, under the pointer
 const CLIP_BOUNDARY_DRAG_LINE_WIDTH = 4; // px, while dragged
+// The mark of the selected track (selectedTrackLook.ts), the same in both editors, in React's
+// selectedTrackIndicatorColor and dawcore's --daw-selected-track-indicator-color:
+const SELECTED_TRACK_BAR_WIDTH = 4; // px, the bar at the start of the track's controls
+const FORCED_SELECTED_TRACK_BAR_WIDTH = 6; // px, the bar in forced colours
+const SELECTED_TRACK_LINE_WIDTH = 2; // px, the lines along the top and the bottom of the track
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

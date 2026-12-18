@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording` and `ui-components` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `ui-components` removes `pianoRollSelectedNoteColor`). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
 
 ## A recording's playback no longer carries on a paused play of an annotation
 
@@ -232,6 +232,90 @@ const theme = {
   fadeOverlayColor: 'rgba(255, 136, 0, 0.4)',
   fadeCurveColor: '#ffcc00',
 };
+```
+
+## A selected MIDI clip changes its background, not its notes: `pianoRollSelectedNoteColor` is removed
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`.
+
+A MIDI clip on the selected track was drawn with notes of another colour (`pianoRollSelectedNoteColor`) on the same background. Its notes now keep `pianoRollNoteColor`, and its background changes to the new optional `pianoRollSelectedBackgroundColor`, as a selected waveform's does; the row beside the clip takes it too. The theme key `pianoRollSelectedNoteColor` and the prop `selectedNoteColor` of `PianoRollChannel` are removed; `PianoRollChannel` takes `selectedBackgroundColor`. In `defaultTheme` the notes are darker, `#276565` (v18: `#2a7070` on a dark `#1a1a2e`; the light theme's piano roll is now light, `#f4f4f8`).
+
+**Find:**
+
+```bash
+grep -rnwE "pianoRollSelectedNoteColor|selectedNoteColor|pianoRollNoteColor" src
+```
+
+**Replace with:** remove `pianoRollSelectedNoteColor`, and give the selected background. Without it a theme gets `defaultTheme`'s light blue, so a custom dark theme sets it. Keep the notes at least 3:1 against both backgrounds.
+
+```ts
+// Before
+const theme = {
+  ...myDarkColours,
+  pianoRollNoteColor: '#c49a6c',
+  pianoRollSelectedNoteColor: '#e8c090',
+  pianoRollBackgroundColor: '#0d0d14',
+};
+
+// After
+const theme = {
+  ...myDarkColours,
+  pianoRollNoteColor: '#c49a6c',
+  pianoRollBackgroundColor: '#0d0d14',
+  pianoRollSelectedBackgroundColor: '#2b1a08',
+};
+```
+
+## The selected track has a mark, and its controls are a named group
+
+**Packages:** `@waveform-playlist/browser`, `ui-components` (the theme key), `core` (the widths).
+
+The selected track was shown by a tint only, which is under 3:1 against an unselected track and disappears in forced colours. It now also has a bar at the start of its controls and a line above and below the whole track, in the theme's new optional `selectedTrackIndicatorColor`, drawn over the content (nothing moves, and it takes no pointer events). `MediaElementWaveform` draws none. Each track's slot in the controls column is a `role="group"` named after the track, and the selected one has `aria-current="true"`. `<daw-editor>` does the same.
+
+**Find:** a custom theme; CSS of your own that marks the selected row; tests that look for `aria-current` or for a group by its role.
+
+```bash
+grep -rnE "data-selected|aria-current|selectedTrackBackground|role: ?.group|ByRole\(.group" src
+```
+
+**Replace with:** in a custom dark theme, set the mark (without it the mark is `defaultTheme`'s dark blue). For a mark of your own, set it to `transparent`. A selector such as `[aria-current="true"]` for the playing annotation now also finds the selected track: scope it to the annotation's box or row.
+
+```ts
+const theme = {
+  ...myDarkColours,
+  selectedTrackIndicatorColor: '#c4530f', // 3:1 against your selected track's colours
+};
+```
+
+## Focus in a track's controls selects the track
+
+**Packages:** `@waveform-playlist/browser`.
+
+A track became the selected one by a click in its slot of the controls column. It now also does when focus enters a control there (`Tab`, an arrow key, `element.focus()`), as in `<daw-editor>`, so a keyboard user can select a track. What follows from it:
+
+- Tabbing through the controls moves the selection from track to track, and with it what your app and the shortcuts do with the selected track: the track a split (`S`) cuts, and the track your recorder takes from `useSelectedTrackId()`.
+- In a browser that focuses a button on a press (Chromium does), a press on the remove button, the menu button, the grip, a move button or an unavailable Mute selects the track too. In v18 these did not. A press on the remove button selects the track and then removes it, so nothing is selected afterwards.
+- A press selects once: the click after it finds the track selected.
+
+**Find:** what your app does when the selected track changes, and controls of your own in a track's panel that stop their click to keep the selection.
+
+```bash
+grep -rnE "useSelectedTrackId|setSelectedTrackId|stopPropagation" src
+```
+
+**Replace with:** nothing, to take the new behaviour. A control of your own in a panel that must not select stops its focus event as well:
+
+```tsx
+// Before
+<button onClick={(e) => { e.stopPropagation(); openNotes(); }}>Notes</button>
+
+// After
+<button
+  onFocus={(e) => e.stopPropagation()}
+  onClick={(e) => { e.stopPropagation(); openNotes(); }}
+>
+  Notes
+</button>
 ```
 
 ## From v17 to v18

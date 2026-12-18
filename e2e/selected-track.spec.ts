@@ -57,6 +57,25 @@ test.describe('The selected track in React', { tag: ['@react', '@accessibility']
       expect(await handleIsHitUnderTheMark(handle)).toBe(true);
     }).toPass({ timeout: 5000 });
   });
+
+  // The mark takes no pointer events, so a hit test cannot see it over a ring.
+  test('is under a clip whose header shows a focus, so it does not cover the ring', async ({
+    page,
+  }) => {
+    const zIndex = (locator: Locator) =>
+      locator.evaluate((el) => Number(getComputedStyle(el).zIndex));
+    await page.getByRole('slider', { name: 'Pan, Kick' }).focus();
+    const row = page.locator('[data-track-row][data-selected="true"]');
+    const mark = row.locator('[data-selected-track-mark]');
+    await expect(mark).toBeVisible();
+    const clip = row.locator('[data-clip-container]').first();
+    expect(await zIndex(clip)).toBeLessThan(await zIndex(mark));
+
+    await clip.locator('[data-clip-id][role="button"], button[data-clip-id]').first().focus();
+    await expect(async () => {
+      expect(await zIndex(clip)).toBeGreaterThan(await zIndex(mark));
+    }).toPass({ timeout: 5000 });
+  });
 });
 
 test.describe(

@@ -203,7 +203,7 @@ The strip exists when a root has a `WaveformTimescale` or a `WaveformLoopRegion`
 </WaveformTrackControls>
 ```
 
-Each track has a slot in the column: as wide as the column and as tall as the track's row, with `overflow: hidden`. A click anywhere in a slot selects the track. Inside the slot, the element that holds the panel has `data-track-controls="<track id>"`.
+Each track has a slot in the column: as wide as the column and as tall as the track's row, with `overflow: hidden`. A click anywhere in a slot selects the track, and so does focus on a control in it. The slot is a `role="group"` named after the track, with `aria-current="true"` on the selected one, which also has [a mark](/docs/react/guides/theming#the-selected-track). Inside the slot, the element that holds the panel has `data-track-controls="<track id>"`.
 
 The part compares its children with the ones of the previous render (element types, keys and props; `children` recursively, `style` one level deep) and keeps the previous ones while they are equal. Children written inline therefore do not render the panels when the composing component renders, as long as their props keep their identity. A function or an object written inline as a prop (other than `style`) makes every panel render each time.
 
@@ -817,11 +817,11 @@ The track's pan, -1 (left) to 1 (right) in steps of 0.01, between "L" and "R" (h
 
 ### TrackMenuButton
 
-The track's menu: how the track is drawn (waveform, spectrogram, both) and its spectrogram settings. No props. It draws nothing without a `SpectrogramProvider` above the view, and nothing for a MIDI track. A click on the button does not select the track.
+The track's menu: how the track is drawn (waveform, spectrogram, both) and its spectrogram settings. No props. It draws nothing without a `SpectrogramProvider` above the view, and nothing for a MIDI track. A click on the button does not select the track; focus on it does.
 
 ### TrackRemoveButton
 
-A close button at the top left corner of the track's slot (it positions itself; put it anywhere among the children). A click calls `onRemove` and does not select the track.
+A close button at the top left corner of the track's slot (it positions itself; put it anywhere among the children). A click calls `onRemove` and does not select the track; focus on the button does.
 
 | Prop       | Type                            | Description                                                                      |
 | ---------- | ------------------------------- | -------------------------------------------------------------------------------- |
@@ -832,7 +832,7 @@ Pass a function that keeps its identity (`useCallback`, or a hook's stable funct
 
 ### TrackReorderGrip
 
-A drag grip with a move-up and a move-down button, at the right edge of the track's slot (it positions itself), each named with the track: `Move track up Vocals`, `Drag to reorder track Vocals` (the grip's tooltip too), `Move track down Vocals`. The props `moveUpLabel`, `moveDownLabel` and `dragLabel`, each `(trackName: string) => string`, replace them. The default panel makes room for it on both sides when the grip is rendered beside the panel, as a sibling (CSS `:has()`). The buttons work with no other setup; dragging needs a `ClipInteractionProvider` above the view. The up button is unavailable (`aria-disabled="true"`) for the first track, the down button for the last. Neither the grip nor the buttons select the track. The element around them has the attribute `data-track-reorder-grip`.
+A drag grip with a move-up and a move-down button, at the right edge of the track's slot (it positions itself), each named with the track: `Move track up Vocals`, `Drag to reorder track Vocals` (the grip's tooltip too), `Move track down Vocals`. The props `moveUpLabel`, `moveDownLabel` and `dragLabel`, each `(trackName: string) => string`, replace them. The default panel makes room for it on both sides when the grip is rendered beside the panel, as a sibling (CSS `:has()`). The buttons work with no other setup; dragging needs a `ClipInteractionProvider` above the view. The up button is unavailable (`aria-disabled="true"`) for the first track, the down button for the last. A click on the grip or a button does not select the track; focus on one does. The element around them has the attribute `data-track-reorder-grip`.
 
 A reorder is committed with `useEditorControls().reorderTrack(trackId, toIndex)`: an undo step of the arrangement, which the view and the engine follow.
 

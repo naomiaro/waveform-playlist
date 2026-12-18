@@ -881,6 +881,8 @@ daw-editor {
   --daw-controls-slider-track: rgba(255, 255, 255, 0.36);
   --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
   --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
+  --daw-selected-track-background: rgba(99, 199, 95, 0.08); /* the selected track's row */
+  --daw-selected-track-indicator-color: #ad6020; /* its mark: a bar and two lines; default --daw-clip-boundary-color */
   --daw-controls-width: 180px; /* Track-controls column width */
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
@@ -1435,8 +1437,8 @@ CSS custom properties, consistent with the overall theme system:
 ```css
 daw-editor {
   --daw-piano-roll-note-color: #ffc47a;
-  --daw-piano-roll-selected-note-color: #ffe6c4;
   --daw-piano-roll-background: #1a1a2e;
+  --daw-piano-roll-selected-background: #202832; /* on the selected track; the notes keep their colour */
 }
 ```
 
@@ -1978,12 +1980,10 @@ editor.addEventListener('daw-files-load-error', (e) => {
 - `aria-label="Audio editor"` (default, overridable)
 - `aria-roledescription="audio editor"`
 
-**`<daw-track>`:**
+**A track** (its `.controls-row` in the editor's shadow root; `<daw-track>` is a data element and draws nothing):
 
-- `role="group"`
-- `aria-label` derived from `name` attribute (e.g., "Vocals")
-- `aria-roledescription="audio track"`
-- Selection state: not `aria-selected`, which WAI-ARIA does not allow on `role="group"`; how the selected track is shown and exposed is open in #1116
+- `role="group"`, named with the track's shown name ("Vocals", `Untitled` for an empty one), with no role description
+- Selection state: `aria-current="true"` on the selected track's group (not `aria-selected`, which WAI-ARIA does not allow on `role="group"`)
 
 **`<daw-clip>`:**
 

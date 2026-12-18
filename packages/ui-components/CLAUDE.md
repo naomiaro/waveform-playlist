@@ -64,9 +64,9 @@ The theme stays on the providers: it is not an option of one view, the controls 
 
 ## Track Selection Styling
 
-**Theme Properties:** `selectedWaveOutlineColor`, `selectedTrackControlsBackground`, `selectedClipHeaderBackgroundColor`
+**Theme Properties:** `selectedTrackIndicatorColor` (the mark), `selectedWaveOutlineColor`, `selectedTrackBackground`, `selectedTrackControlsBackground`, `selectedClipHeaderBackgroundColor`, `pianoRollSelectedBackgroundColor`
 
-**Pattern:** `isSelected` prop flows: Waveform → Track → Clip → ClipHeader and SmartChannel. Selection shown via background colors, no borders. `Track`'s optional `selectedBackgroundColor` replaces `theme.selectedTrackBackground` for a selected row (browser passes `gridSelectedTrackBackground` while the grid is drawn); `Clip`'s optional `backgroundColor` fills the whole clip box (browser sets it while the grid is drawn, so clips stay solid over the lines).
+**Pattern:** `isSelected` prop flows: Waveform → Track → Clip → ClipHeader and SmartChannel. These parts show the selection by their background colours, which are under 3:1 against the unselected ones; what makes it visible is the mark browser draws over the track (`SelectedTrackMark`, from core's `selectedTrackLook.ts`), so a background is never the only sign of a state. `Track`'s optional `selectedBackgroundColor` replaces `theme.selectedTrackBackground` for a selected row (browser passes `gridSelectedTrackBackground` while the grid is drawn); `Clip`'s optional `backgroundColor` fills the whole clip box (browser sets it while the grid is drawn, so clips stay solid over the lines).
 
 ## SpectrogramChannel Hook Stability
 
@@ -156,7 +156,9 @@ The browser forces the colours of elements in forced colours, never what a canva
 
 **Note rendering:** Velocity maps to opacity (0.3–1.0), pitch range auto-fits to actual data (not full 0-127), minimum 2px note width/height.
 
-**Theme colors:** `pianoRollNoteColor`, `pianoRollSelectedNoteColor`, `pianoRollBackgroundColor` in `WaveformTheme`.
+**Theme colors:** `pianoRollNoteColor`, `pianoRollBackgroundColor`, `pianoRollSelectedBackgroundColor` in `WaveformTheme`. The notes keep one colour; a selected clip changes its background, so a selection redraws no canvas.
+
+**The trim handle's line limits these colours.** `clipBoundaryColor` is 3:1 against both backgrounds and the notes (`themeContrast.test.tsx`), so a dark theme's selected background can only be a little lighter than the unselected one (dark `#2b1a08`), and the light theme's notes cannot go much darker than `#276565` (3.1:1 against the black line; `#1f5858` is 2.6:1). To set selected and unselected further apart, change the line's colour first.
 
 **Location:** `src/components/PianoRollChannel.tsx`
 
