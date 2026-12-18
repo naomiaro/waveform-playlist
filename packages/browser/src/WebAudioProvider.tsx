@@ -996,10 +996,15 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // it still ends at the annotation's end (maintainer, #1080). A Stop, a
       // seek or a cursor move has cleared the flag, and a play from another
       // position or with a length of its own is a plain play. The rule is
-      // core's `resumesAnnotationPlay`, `<daw-editor>`'s too (#1082).
+      // core's `resumesAnnotationPlay`, `<daw-editor>`'s too (#1082). A play
+      // while a take records onto a track (`setRecordingActive`: a recording
+      // start or resume) is plain too (maintainer, #1082).
       const wasPaused = annotationPlayPausedRef.current;
       annotationPlayPausedRef.current = false;
-      const pausedId = wasPaused ? playEndsWithAnnotationRef.current : null;
+      const pausedId =
+        wasPaused && arrangement.recordingTrackIds.size === 0
+          ? playEndsWithAnnotationRef.current
+          : null;
       const pausedAnnotation =
         pausedId !== null ? annotationLookup.byId(getAnnotations(), pausedId) : undefined;
       const resumesAnnotation =
@@ -1174,6 +1179,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       bumpEngineEpoch,
       refusePlayBeforeFirstReady,
       endRefusedPlay,
+      arrangement,
     ]
   );
 

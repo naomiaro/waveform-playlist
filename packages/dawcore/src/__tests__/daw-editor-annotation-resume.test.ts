@@ -24,7 +24,12 @@ interface Setup {
   ended: () => void;
 }
 
-async function setup(): Promise<Setup> {
+const DEFAULT_HTML = `<daw-annotation-track id="s">
+      <daw-annotation id="a" start="2" end="6">A</daw-annotation>
+      <daw-annotation id="b" start="8" end="10">B</daw-annotation>
+    </daw-annotation-track>`;
+
+async function setup(html = DEFAULT_HTML): Promise<Setup> {
   const fake = makeFakeAdapter();
   let onEnded: (() => void) | null = null;
   fake.adapter.onPlaybackEnded = vi.fn((cb: () => void) => {
@@ -32,14 +37,11 @@ async function setup(): Promise<Setup> {
   });
   const editor = await mountEditor({
     adapter: fake.adapter,
-    html: `<daw-annotation-track>
-      <daw-annotation id="a" start="2" end="6">A</daw-annotation>
-      <daw-annotation id="b" start="8" end="10">B</daw-annotation>
-    </daw-annotation-track>`,
+    html,
   });
   editor.addTrack({ name: 'T', midi: { notes: [] } });
   await editor.ready();
-  const track = editor.querySelector('daw-annotation-track') as DawAnnotationTrackElement;
+  const track = editor.querySelector('daw-annotation-track#s') as DawAnnotationTrackElement;
   return {
     editor,
     track,
@@ -301,5 +303,113 @@ describe('daw-editor: plays that are not of an annotation (#1082)', () => {
     (adapter.seek as (time: number) => void)(9);
     editor.stop();
     expect(editor.currentTime).toBe(8);
+  });
+});
+
+describe('daw-editor: fixes from the review of #1269 (#1082)', () => {
+  it('playActive on another track, with continuous play, while a play of an annotation is paused: a plain play from its start', async () => {
+    const s = await setup(
+      DEFAULT_HTML +
+        `<daw-annotation-track id="c" continuous-play>
+          <daw-annotation id="c1" start="4" end="9">C</daw-annotation>
+        </daw-annotation-track>`
+    );
+    s.track.activeAnnotationId = 'a';
+    s.track.playActive();
+    await tick(2);
+    (s.adapter.seek as (time: number) => void)(4);
+    s.editor.pause();
+    const other = s.editor.querySelector('daw-annotation-track#c') as DawAnnotationTrackElement;
+    other.activeAnnotationId = 'c1';
+    other.playActive();
+    await tick(2);
+    expect(lastPlay(s.adapter)).toEqual([4, undefined]);
+  });
+
+  it('a move of the annotation track inside the editor while paused: Play still carries the play on', async () => {
+    const s = await pausedInAnnotation();
+    const marker = document.createElement('span');
+    s.editor.appendChild(marker);
+    await tick(2);
+    marker.after(s.track);
+    await tick(3);
+    await s.editor.play();
+    expect(lastPlay(s.adapter)).toEqual([4, 6]);
+  });
+
+  it('the track removed during the resumed play: Stop still returns the cursor to where the play of the annotation began', async () => {
+    const s = await pausedInAnnotation();
+    await s.editor.play();
+    s.track.remove();
+    await tick(2);
+    s.editor.stop();
+    expect(s.editor.currentTime).toBe(2);
+  });
+
+  it('the last audio track removed while paused (the cursor goes to 0): the next play is plain', async () => {
+    const s = await setup(`<daw-annotation-track id="s">
+      <daw-annotation id="z" start="0" end="6">Z</daw-annotation>
+    </daw-annotation-track>`);
+    s.track.activeAnnotationId = 'z';
+    s.track.playActive();
+    await tick(2);
+    (s.adapter.seek as (time: number) => void)(4);
+    s.editor.pause();
+    s.editor.removeTrack(s.editor.arrangement.getTracks()[0].id);
+    await tick(2);
+    expect(s.editor.currentTime).toBe(0);
+    await s.editor.play();
+    expect(lastPlay(s.adapter)).toEqual([0, undefined]);
+  });
+
+  it('a take that starts and plays its overdub from the cursor: a plain play (maintainer, #1082)', async () => {
+    const s = await pausedInAnnotation();
+    // What the recording controller does before the overdub's play: the
+    // take's track plays muted, through the engine (#843).
+    s.editor.engine!.setTrackRecording(s.editor.arrangement.getTracks()[0].id, true);
+    await s.editor.play(s.editor.currentTime);
+    expect(lastPlay(s.adapter)).toEqual([4, undefined]);
+  });
+
+  it("the recording's resume toggle plays its overdub plainly (maintainer, #1082)", async () => {
+    const s = await pausedInAnnotation();
+    s.editor.engine!.setTrackRecording(s.editor.arrangement.getTracks()[0].id, true);
+    const internals = s.editor as unknown as {
+      _recordingController: {
+        resumeRecording(): void;
+        readonly isRecording: boolean;
+        readonly isPaused: boolean;
+      };
+      _wasPlayingDuringRecording: boolean;
+    };
+    const controller = internals._recordingController;
+    controller.resumeRecording = vi.fn();
+    Object.defineProperty(controller, 'isRecording', { get: () => true });
+    Object.defineProperty(controller, 'isPaused', { get: () => true });
+    internals._wasPlayingDuringRecording = true;
+    s.editor.togglePauseRecording();
+    await tick(2);
+    expect(lastPlay(s.adapter)).toEqual([4, undefined]);
+  });
+
+  it('an engine disposed while paused whose stop throws: the next engine plays plainly', async () => {
+    const s = await pausedInAnnotation();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    (s.adapter.stop as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      throw new Error('stop refused');
+    });
+    s.editor.remove();
+    await tick(2);
+    const next = makeFakeAdapter();
+    (s.editor as unknown as { adapter: unknown }).adapter = next.adapter;
+    document.body.appendChild(s.editor);
+    await tick(3);
+    // The new engine starts at the editor's cursor (#1120).
+    const cursor = s.editor.currentTime;
+    expect(cursor).toBeGreaterThanOrEqual(2);
+    expect(cursor).toBeLessThan(6);
+    await s.editor.play();
+    expect(lastPlay(next.adapter)).toEqual([cursor, undefined]);
   });
 });

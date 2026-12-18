@@ -2,15 +2,17 @@
  * Whether a play carries on with a paused play of an annotation (#1080,
  * #1082). One rule for both editors.
  *
- * A play OF an annotation (a click on it, Enter, `playActive()`, with
- * continuous play off) ends at the annotation's end. After a Pause, the next
- * play keeps that end when it is the same play going on: open-ended, from the
- * cursor, with continuous play still off, and the cursor still inside the
- * annotation as it is now (`start <= cursor < end`). A Stop, a seek or a
- * cursor move while paused ends the paused play: the editor forgets the
- * annotation, and passes `undefined` here. Any other play is plain. Other
- * bounded plays (a selection, a play with an end of its own) do not keep
- * their end across a pause.
+ * A play OF an annotation (Enter on a box or a list row, `playActive()`, and
+ * in the React editor a click on a box; with continuous play off) ends at the
+ * annotation's end. After a Pause, the next play keeps that end when it is
+ * the same play going on: open-ended, from the cursor, with continuous play
+ * still off, and the cursor still inside the annotation as it is now
+ * (`start <= cursor < end`). A Stop, a seek, a cursor move or a new selection
+ * while paused ends the paused play: the editor forgets the annotation, and
+ * passes `undefined` here; so does a play while a take records (a recording
+ * start or resume) and a new play of an annotation. Any other play is plain.
+ * Other bounded plays (a selection, a play with an end of its own) do not
+ * keep their end across a pause.
  */
 export interface AnnotationPlayResume {
   /**

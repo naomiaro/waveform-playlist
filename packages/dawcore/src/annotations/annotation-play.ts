@@ -10,12 +10,10 @@ export interface AnnotationPlayTrack {
 /**
  * A play OF an annotation (`playActive()` with continuous play off), running
  * or paused (#1082). `startPosition` is where it began: a Stop, or its end,
- * returns the cursor there, also after a resume part-way in. `track` is null
- * once the track has left the editor: its annotation is gone, and a resume is
- * a plain play.
+ * returns the cursor there, also after a resume part-way in.
  */
 export interface AnnotationPlay {
-  readonly track: AnnotationPlayTrack | null;
+  readonly track: AnnotationPlayTrack;
   readonly id: string;
   readonly startPosition: number;
 }
@@ -23,14 +21,15 @@ export interface AnnotationPlay {
 /**
  * The end a new play keeps when it carries on with the paused play of an
  * annotation (core's `resumesAnnotationPlay`, the rule of both editors), else
- * null. `paused` is the play of an annotation that was paused, or null.
+ * null. `paused` is the play of an annotation that was paused and may be
+ * carried on (its track still in the editor, no take recording), or null.
  */
 export function resumedAnnotationEnd(
   paused: AnnotationPlay | null,
   request: { start: number; cursor: number; hasEnd: boolean }
 ): number | null {
-  const track = paused?.track ?? null;
-  if (paused === null || track === null) return null;
+  if (paused === null) return null;
+  const track = paused.track;
   const pausedAnnotation = track.annotationStore.getAnnotations().find((a) => a.id === paused.id);
   if (pausedAnnotation === undefined) return null;
   const resumes = resumesAnnotationPlay({

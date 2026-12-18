@@ -402,8 +402,9 @@ editor.engine: EditorEngine | null // Direct engine access; null until the edito
 
 ```typescript
 editor.play(startTime?, endTime?): Promise<void>    // Starts overdub if record is armed (arming not implemented, #470). endTime disables
-                                                     // looping and stops playback at that time (selection/
-                                                     // annotation playback — used by annotationTrack.playActive())
+                                                     // looping and stops playback at that time (selection
+                                                     // playback; playActive() plays an annotation through the
+                                                     // editor's own path, which a Pause and a Play carry on)
 editor.pause(): void                               // Pauses playback Transport (does NOT pause active recording — use togglePauseRecording for that)
 editor.stop(): void                                // Stops playback
 editor.togglePlayPause(): void                     // Play or pause; during a take, togglePauseRecording() (what the Space shortcut calls)
