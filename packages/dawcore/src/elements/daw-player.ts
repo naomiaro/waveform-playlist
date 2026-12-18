@@ -55,12 +55,17 @@ export class DawPlayerElement extends LitElement {
   set src(given: string) {
     const old = this._src;
     this._src = given;
-    this._srcSet = true;
+    this._srcGiven = true;
     this.requestUpdate('src', old);
   }
   private _src = '';
-  /** `src` was set since the last update. Lit's first `changed` lists `src` without a set. */
-  private _srcSet = false;
+  /**
+   * The page has set `src` (the attribute or the property), ever. Lit's first
+   * `changed` lists `src` without any set, so it alone cannot tell the
+   * default `''` (a player given no src: nothing loads, also after a move)
+   * from `<daw-player src="">` (loaded and reported, as `<audio src="">`).
+   */
+  private _srcGiven = false;
   @property({ type: String, attribute: 'peaks-src' }) peaksSrc = '';
   // The numbers follow the native rule (#980): the text is read by HTML's
   // rules (integer for wave-height, float for the rest), and an invalid value
@@ -123,7 +128,7 @@ export class DawPlayerElement extends LitElement {
   private _trackId: string | null = null;
   /** The source handed to the engine last failed to load (`error`); a src set (in or out of the page) clears it, a removal and a move keep it. */
   private _sourceFailed = false;
-  /** The src the current engine was handed last; null before any (and for a fresh engine). */
+  /** The src last handed to an engine (kept across a move, for a removed src attribute); null before any. */
   private _loadedSrc: string | null = null;
   private _anim = new AnimationController(this);
   private _metadataLoaded = false;
@@ -157,11 +162,13 @@ export class DawPlayerElement extends LitElement {
     let rebuilt = false;
     // What the new engine loads: the src, or after a removed src attribute
     // the audio the old engine had, as an `<audio>` keeps its source across
-    // a move (#1124). A source that failed to load, and an empty one (which
-    // always fails), is not loaded again, as an `<audio>` sends no new load
-    // or error after a move (maintainer, #1124).
+    // a move (#1124). A source that failed to load is not loaded again, as
+    // an `<audio>` sends no new load or error after a move (maintainer,
+    // #1124); one whose error has not arrived (it went to the disposed
+    // engine), an empty src included, is loaded once more and reported then,
+    // as `<audio>` still fires it. A player never given a src loads nothing.
     const source = this.src ?? this._loadedSrc;
-    const reload = this._sourceFailed || source === '' ? null : source;
+    const reload = this._sourceFailed || !this._srcGiven ? null : source;
     if (this._engineDisposed) {
       // A removed player must not keep audio alive, so disconnect disposes
       // the engine — but reparenting (appendChild of a connected element)
@@ -172,7 +179,6 @@ export class DawPlayerElement extends LitElement {
       this._engine.setMasterVolume(volume);
       this._engineDisposed = false;
       this._trackId = null;
-      this._loadedSrc = null;
       rebuilt = true;
     }
     this._engine.on('loadedmetadata', this._onLoadedMetadata);
@@ -238,8 +244,7 @@ export class DawPlayerElement extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
-    if (this._srcSet) {
-      this._srcSet = false;
+    if (changed.has('src') && this._srcGiven) {
       // A src set (the same value too, and also while out of the page) is a
       // new source, as on `<audio>`, where setting src starts a new load: an
       // earlier failure no longer holds. A removal (null or undefined) keeps

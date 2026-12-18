@@ -608,18 +608,44 @@ describe('DawPlayerElement — playback wiring', () => {
     });
   });
 
-  it('an emptied src, then a move: it stays empty, with no daw-error (#1124)', async () => {
+  it('an emptied src that was reported, then a move: no load, no second daw-error (#1124)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = loaded();
     await el.updateComplete;
     el.src = '';
     await el.updateComplete;
+    (el.audioElement as unknown as MockAudio).dispatchEvent(new Event('error'));
     const errors = vi.fn();
     el.addEventListener('daw-error', errors);
     document.body.appendChild(el);
     await el.updateComplete;
     expect(el.audioElement).toBeNull();
     expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('an emptied src moved before its error arrives: loaded once on the new engine, reported once; play() then sends daw-error play (#1124)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = loaded();
+    await el.updateComplete;
+    const before = el.audioElement as unknown as MockAudio;
+    el.src = '';
+    await el.updateComplete;
+    const errors: string[] = [];
+    el.addEventListener('daw-error', (e) => errors.push((e as CustomEvent).detail.operation));
+    document.body.appendChild(el); // the error has not arrived
+    await el.updateComplete;
+    before.dispatchEvent(new Event('error')); // to the disposed engine: not heard
+    const after = el.audioElement as unknown as MockAudio;
+    expect(after).not.toBe(before);
+    expect(after.src).toBe('');
+    after.dispatchEvent(new Event('error'));
+    expect(errors).toEqual(['load']);
+    // A second move does not load it again.
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(el.audioElement).toBeNull();
+    el.play();
+    expect(errors).toEqual(['load', 'play']);
   });
 
   it('an empty src set in the same task as a move of a playing player: daw-stop from the move, then the empty src loads and fails (#1124)', async () => {
@@ -693,15 +719,25 @@ describe('DawPlayerElement — playback wiring', () => {
       expect(errors).not.toHaveBeenCalled();
     });
 
-    it('src="" then a move before its error arrives: no load, no daw-error', async () => {
+    it('src="" then a move before its error arrives: loaded on the new engine, reported once; play() sends daw-error play', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       const el = withMarkup('<daw-player src=""></daw-player>');
       await el.updateComplete;
-      const errors = vi.fn();
-      el.addEventListener('daw-error', errors);
+      const errors: string[] = [];
+      el.addEventListener('daw-error', (e) => errors.push((e as CustomEvent).detail.operation));
       document.body.appendChild(el); // a move
       await el.updateComplete;
-      expect(el.audioElement).toBeNull();
-      expect(errors).not.toHaveBeenCalled();
+      const after = el.audioElement as unknown as MockAudio;
+      expect(after.src).toBe('');
+      after.dispatchEvent(new Event('error'));
+      expect(errors).toEqual(['load']);
+      const refusal = new DOMException(
+        'The element has no supported sources.',
+        'NotSupportedError'
+      );
+      after.play = () => Promise.reject(refusal);
+      el.play();
+      await vi.waitFor(() => expect(errors).toEqual(['load', 'play']));
     });
 
     it('src="" then play(): the audio element refuses it (NotSupportedError), reported as daw-error play', async () => {
@@ -793,6 +829,23 @@ describe('DawPlayerElement — playback wiring', () => {
       }
     );
 
+    it('on an idle loaded player: the source loads again, daw-ready, no daw-stop', async () => {
+      const el = makePlayer();
+      el.setAttribute('src', 'episode.mp3');
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      audio.dispatchEvent(new Event('loadedmetadata'));
+      const load = vi.spyOn(audio, 'load');
+      const seen: string[] = [];
+      for (const name of ['daw-stop', 'daw-ready', 'daw-error'])
+        el.addEventListener(name, () => seen.push(name));
+      el.src = 'episode.mp3';
+      await el.updateComplete;
+      expect(load).toHaveBeenCalledTimes(1);
+      audio.dispatchEvent(new Event('loadedmetadata'));
+      expect(seen).toEqual(['daw-ready']);
+    });
+
     it('on a playing source: the play ends (daw-stop), the source loads again, daw-ready', async () => {
       const el = makePlayer();
       el.setAttribute('src', 'episode.mp3');
@@ -867,7 +920,7 @@ describe('DawPlayerElement — playback wiring', () => {
     ['emptied', ''],
     ['given a new src', 'other.mp3'],
   ])(
-    'a src %s while out of the page builds nothing on the disposed engine; the reconnect loads the src it has (#1124)',
+    'a src %s while out of the page builds nothing on the disposed engine; the reconnect loads the src it has, the empty one too (#1124)',
     async (_label, next) => {
       const errors = vi.fn();
       const el = makePlayer();
@@ -893,15 +946,19 @@ describe('DawPlayerElement — playback wiring', () => {
       }
       expect(load).not.toHaveBeenCalled();
       expect(built).toEqual([]);
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       document.body.appendChild(el);
       await el.updateComplete;
-      if (next) {
-        expect(el.audioElement).not.toBe(before);
-        expect((el.audioElement as unknown as MockAudio).src).toBe(next);
-      } else {
-        expect(el.audioElement).toBeNull();
-      }
+      const after = el.audioElement as unknown as MockAudio;
+      expect(after).not.toBe(before);
+      expect(after.src).toBe(next);
       expect(errors).not.toHaveBeenCalled();
+      // The empty src fails on the new engine, reported once, as an
+      // `<audio>` runs the load of a src set out of the document.
+      if (!next) {
+        after.dispatchEvent(new Event('error'));
+        expect(errors).toHaveBeenCalledTimes(1);
+      }
     }
   );
 
