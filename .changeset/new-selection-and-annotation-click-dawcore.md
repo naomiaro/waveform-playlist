@@ -17,4 +17,4 @@
 
 A click on an annotation's box or on its row in `<daw-annotation-list>` selects and plays it, as Enter does and as in the React editor (#1272). Before, it selected it and sought to its start. In a list whose texts can be edited, a click in a text only places the caret. Before the editor can play (`canPlay`), a click or Enter on an annotation does nothing, the selection included.
 
-The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.10 <16.0.0-0`, the first core with `storedSelection`, `newSelectionPlayEnd` and `selectionOrCursorPlay`.
+The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.11 <16.0.0-0`, the first core with `storedSelection`, `newSelectionPlayEnd` and `selectionOrCursorPlay`.
