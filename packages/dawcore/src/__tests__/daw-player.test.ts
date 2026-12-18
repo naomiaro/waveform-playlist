@@ -490,6 +490,22 @@ describe('DawPlayerElement — playback wiring', () => {
       expect(el.isPlaying).toBe(false);
     });
 
+    it('src = undefined keeps the failure: a move loads nothing, no daw-error', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = makePlayer();
+      el.setAttribute('src', 'missing.mp3');
+      await el.updateComplete;
+      (el.audioElement as unknown as MockAudio).dispatchEvent(new Event('error'));
+      el.src = undefined as unknown as string;
+      await el.updateComplete;
+      const errors = vi.fn();
+      el.addEventListener('daw-error', errors);
+      document.body.appendChild(el); // a reparent
+      await el.updateComplete;
+      expect(el.audioElement).toBeNull();
+      expect(errors).not.toHaveBeenCalled();
+    });
+
     it('a play then sends exactly one event and plays nothing', async () => {
       const { el } = await failed(false);
       const warn = vi.mocked(console.warn);
@@ -621,21 +637,132 @@ describe('DawPlayerElement — playback wiring', () => {
     expect(el.audioElement).toBeNull();
   });
 
-  it('a src that stays empty loads nothing again: one load of the empty source (#1124)', async () => {
+  it('an empty src set again loads again and fails again, as on <audio>; a removal between them changes nothing (#1124)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = makePlayer();
     el.setAttribute('src', 'episode.mp3');
     await el.updateComplete;
     const audio = el.audioElement! as unknown as MockAudio;
     const load = vi.spyOn(audio, 'load');
+    const errors: unknown[] = [];
+    el.addEventListener('daw-error', (e) => errors.push((e as CustomEvent).detail.operation));
     el.src = '';
     await el.updateComplete;
+    audio.dispatchEvent(new Event('error'));
     expect(load).toHaveBeenCalledTimes(1);
-    el.removeAttribute('src'); // '' to null
+    el.removeAttribute('src'); // '' to null: nothing
     await el.updateComplete;
+    expect(load).toHaveBeenCalledTimes(1);
     el.src = '';
     await el.updateComplete;
-    expect(load).toHaveBeenCalledTimes(1);
+    audio.dispatchEvent(new Event('error'));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(errors).toEqual(['load', 'load']);
+  });
+
+  describe('setting src to the value it has starts a new load, as on <audio> (#1124)', () => {
+    it.each([
+      ['the attribute', (el: DawPlayerElement) => el.setAttribute('src', 'missing.mp3')],
+      ['the property', (el: DawPlayerElement) => (el.src = 'missing.mp3')],
+    ])(
+      'after a failed load, through %s: loaded again, a fresh daw-error, then ready when it loads',
+      async (_label, setAgain) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const el = makePlayer();
+        el.setAttribute('src', 'missing.mp3');
+        await el.updateComplete;
+        const audio = el.audioElement! as unknown as MockAudio;
+        audio.dispatchEvent(new Event('error'));
+        const load = vi.spyOn(audio, 'load');
+        const seen: string[] = [];
+        for (const name of ['daw-error', 'daw-ready', 'daw-stop'])
+          el.addEventListener(name, () => seen.push(name));
+        setAgain(el);
+        await el.updateComplete;
+        expect(load).toHaveBeenCalledTimes(1);
+        audio.dispatchEvent(new Event('error'));
+        setAgain(el);
+        await el.updateComplete;
+        expect(load).toHaveBeenCalledTimes(2);
+        audio.dispatchEvent(new Event('loadedmetadata')); // the server is back
+        expect(seen).toEqual(['daw-error', 'daw-ready']);
+        const errors = vi.fn();
+        el.addEventListener('daw-error', errors);
+        el.play();
+        audio.dispatchEvent(new Event('play'));
+        expect(el.isPlaying).toBe(true);
+        expect(errors).not.toHaveBeenCalled();
+      }
+    );
+
+    it('on a playing source: the play ends (daw-stop), the source loads again, daw-ready', async () => {
+      const el = makePlayer();
+      el.setAttribute('src', 'episode.mp3');
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      audio.dispatchEvent(new Event('loadedmetadata'));
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      const load = vi.spyOn(audio, 'load');
+      const seen: string[] = [];
+      for (const name of ['daw-stop', 'daw-ready', 'daw-pause', 'daw-error'])
+        el.addEventListener(name, () => seen.push(name));
+      el.setAttribute('src', 'episode.mp3');
+      await el.updateComplete;
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(el.isPlaying).toBe(false);
+      audio.dispatchEvent(new Event('loadedmetadata'));
+      expect(seen).toEqual(['daw-stop', 'daw-ready']);
+    });
+
+    it.each([
+      ['null', null],
+      ['undefined', undefined],
+    ])('src set to %s twice changes nothing: no load, no event', async (_label, value) => {
+      const el = makePlayer();
+      el.setAttribute('src', 'episode.mp3');
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      const load = vi.spyOn(audio, 'load');
+      const seen: string[] = [];
+      for (const name of ['daw-stop', 'daw-ready', 'daw-pause', 'daw-error'])
+        el.addEventListener(name, () => seen.push(name));
+      for (let i = 0; i < 2; i++) {
+        el.src = value as unknown as string;
+        await el.updateComplete;
+      }
+      expect(load).not.toHaveBeenCalled();
+      expect(seen).toEqual([]);
+      expect(el.isPlaying).toBe(true);
+    });
+
+    it.each([
+      ['the attribute', (el: DawPlayerElement) => el.setAttribute('src', 'episode.mp3')],
+      ['the property', (el: DawPlayerElement) => (el.src = 'episode.mp3')],
+    ])('a src set through %s before the player enters the page loads once', async (_label, set) => {
+      const built: string[] = [];
+      const Mock = globalThis.Audio;
+      globalThis.Audio = function (source?: string) {
+        built.push(source ?? '');
+        return new Mock(source);
+      } as unknown as typeof Audio;
+      const load = vi.spyOn(MockAudio.prototype, 'load');
+      try {
+        const el = document.createElement('daw-player') as DawPlayerElement;
+        set(el);
+        document.body.appendChild(el);
+        await el.updateComplete;
+        await el.updateComplete;
+        expect((el.audioElement as unknown as MockAudio).src).toBe('episode.mp3');
+        // One element built for the source, and no load() of it again.
+        expect(built).toEqual(['episode.mp3']);
+        expect(load).not.toHaveBeenCalled();
+      } finally {
+        globalThis.Audio = Mock;
+      }
+    });
   });
 
   it.each([

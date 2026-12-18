@@ -6,7 +6,7 @@
  * play then is refused, reported as `daw-error` with `operation: 'play'`.
  * A stop sends `daw-stop` only: the element's `pause` event that follows it
  * sends no `daw-pause`. Removing the `src` attribute changes nothing, as on
- * `<audio>`.
+ * `<audio>`; setting `src`, to the same value too, starts a new load.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -171,6 +171,35 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
     // A play then is refused, as the audio element refuses a failed source.
     await page.evaluate(() => (document.getElementById('player-scrubber') as PlayerProbe).play());
     await expect.poll(() => seenEvents(page)).toEqual(['daw-error:load', 'daw-error:play']);
+    // Setting the same src again starts a new load, as on <audio>: it fails again.
+    await page.evaluate(() => {
+      const player = document.getElementById('player-scrubber') as PlayerProbe;
+      const url = player.src; // the failed one (set as the property; src does not reflect)
+      player.src = url;
+    });
+    await expect
+      .poll(() => seenEvents(page))
+      .toEqual(['daw-error:load', 'daw-error:play', 'daw-error:load']);
+  });
+
+  test('setting the same src on a playing player loads it again: daw-stop, then daw-ready (#1124)', async ({
+    page,
+  }) => {
+    await playScrubber(page);
+    await recordEvents(page);
+    await page.evaluate(() => {
+      const player = document.getElementById('player-scrubber') as PlayerProbe;
+      const url = player.src;
+      player.src = url;
+    });
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-stop', 'daw-ready']);
+    const state = await page.evaluate(() => {
+      const player = document.getElementById('player-scrubber') as PlayerProbe;
+      return { playing: player.isPlaying, time: player.audioElement!.currentTime };
+    });
+    expect(state).toEqual({ playing: false, time: 0 });
+    await page.waitForTimeout(300);
+    expect(await seenEvents(page)).toEqual(['daw-stop', 'daw-ready']);
   });
 
   test('stop() while playing sends daw-stop and no daw-pause (#1124)', async ({ page }) => {
