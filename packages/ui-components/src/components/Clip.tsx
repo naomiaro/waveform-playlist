@@ -5,7 +5,12 @@ import { Feedback } from '@dnd-kit/dom';
 import { ClipHeader } from './ClipHeader';
 import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
-import { DEFAULT_SAMPLE_RATE, clipPixelWidth, type Fade } from '@waveform-playlist/core';
+import {
+  DEFAULT_SAMPLE_RATE,
+  clipFadeLengths,
+  clipPixelWidth,
+  type Fade,
+} from '@waveform-playlist/core';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
 import { useProviderGatedDragRefs } from '../hooks/useProviderGatedDragRefs';
 import type { WaveformTheme } from '../wfpl-theme';
@@ -212,6 +217,10 @@ export const Clip: FunctionComponent<ClipProps> = ({
   // Calculate width using shared helper (must match ChannelWithProgress)
   const width = clipPixelWidth(startSample, durationSamples, samplesPerPixel);
 
+  const fadeLengths = clipFadeLengths(durationSamples / sampleRate, fadeIn, fadeOut);
+  const fadeInWidth = Math.floor((fadeLengths.fadeIn * sampleRate) / samplesPerPixel);
+  const fadeOutWidth = Math.floor((fadeLengths.fadeOut * sampleRate) / samplesPerPixel);
+
   // Use draggable only if header is shown and drag is enabled
   const headerDragDisabled = disableHeaderDrag || isPlaceholder;
   const enableDrag = showHeader && !headerDragDisabled;
@@ -301,22 +310,23 @@ export const Clip: FunctionComponent<ClipProps> = ({
       <ClipViewportOriginProvider originX={left}>
         <ChannelsWrapper $isPlaceholder={isPlaceholder}>
           {children}
-          {/* Fade overlays */}
-          {showFades && fadeIn && fadeIn.duration > 0 && (
+          {/* Fade overlays, at the lengths the players play them (core's
+              clipFadeLengths: fades longer than the clip together are shortened) */}
+          {showFades && fadeInWidth > 0 && (
             <FadeOverlay
               left={0}
-              width={Math.floor((fadeIn.duration * sampleRate) / samplesPerPixel)}
+              width={fadeInWidth}
               type="fadeIn"
-              curveType={fadeIn.type}
+              curveType={fadeIn?.type}
               gain={gain}
             />
           )}
-          {showFades && fadeOut && fadeOut.duration > 0 && (
+          {showFades && fadeOutWidth > 0 && (
             <FadeOverlay
-              left={width - Math.floor((fadeOut.duration * sampleRate) / samplesPerPixel)}
-              width={Math.floor((fadeOut.duration * sampleRate) / samplesPerPixel)}
+              left={width - fadeOutWidth}
+              width={fadeOutWidth}
               type="fadeOut"
-              curveType={fadeOut.type}
+              curveType={fadeOut?.type}
               gain={gain}
             />
           )}

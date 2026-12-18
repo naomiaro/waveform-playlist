@@ -1,4 +1,4 @@
-import { LitElement, html, css, unsafeCSS } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import type { ReactiveController } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
@@ -197,6 +197,7 @@ import {
 } from '../interactions/clip-fades';
 import { EffectsManager } from '../effects/effects-manager';
 import { exportAudioImpl } from '../interactions/export-audio';
+import { renderClipFades, type ClipFadeSource } from '../interactions/clip-fade-overlay';
 import type { ExportOptions } from '../interactions/export-audio';
 import type { EffectState, SerializedEffectEntry } from '../effects/types';
 import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
@@ -520,6 +521,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   @property({ type: Boolean, attribute: 'rounded-bars' }) roundedBars = false;
   @property({ type: Boolean, attribute: 'file-drop' }) fileDrop = false;
   @property({ type: Boolean, attribute: 'clip-headers' }) clipHeaders = false;
+  /** Draws each clip's fades: a see-through fill above the fade curve and a 1 px line along it (React's `<WaveformFades />`). Fades are heard either way. */
+  @property({ type: Boolean }) fades = false;
   /** Scale each clip's drawn waveform by its `gain` (clamped to the channel
    *  height), so levelled clips look the way they sound. Off by default:
    *  waveforms show source level. Draw-time only — no peak regeneration. */
@@ -6595,7 +6598,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             ></daw-waveform>`
         )}
       </div>
+      ${this._clipFades(
+        {
+          start: startSec,
+          duration: seconds,
+          fadeIn: clip.fadeIn,
+          fadeOut: clip.fadeOut,
+          gain: clip.gain,
+        },
+        hdrH,
+        row.trackHeight - hdrH
+      )}
     </div>`;
+  }
+
+  /** A clip's fade drawings below its header, `height` px tall, while `fades` is on. */
+  private _clipFades(clip: ClipFadeSource, top: number, height: number) {
+    return this.fades ? renderClipFades(this, clip, top, height) : nothing;
   }
 
   /**
@@ -6969,6 +6988,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     .segments=${clipSegments}
                                   ></daw-waveform>`
                               )}
+                        ${this._clipFades(
+                          {
+                            start:
+                              this.scaleMode === 'beats' && clip.startTick !== undefined
+                                ? this._ticksToSeconds(clip.startTick)
+                                : clip.start,
+                            duration: clip.duration,
+                            fadeIn: clip.fadeIn,
+                            fadeOut: clip.fadeOut,
+                            gain: clip.gain,
+                          },
+                          hdrH,
+                          chH * channels.length
+                        )}
                         ${this.interactiveClips
                           ? html` <div
                                 class="clip-boundary"

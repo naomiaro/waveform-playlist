@@ -7,8 +7,8 @@
  * forced palette. The playhead, the selection and the loop region are
  * elements, whose backgrounds the browser forces to the page colour: they opt
  * out of that (`forced-color-adjust: none`) and use these system colours
- * instead. React's fades are SVG, whose `fill` Chromium does not force: a
- * stylesheet rule gives them their colour.
+ * instead. Both editors' fades are SVG, whose `fill` Chromium does not
+ * force: a stylesheet rule gives them their colour.
  */
 
 /** The media query that matches while the page is shown in forced colours. */
@@ -24,9 +24,9 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  * - `rulerTick`: every tier of the ruler's ticks, time or beats.
  * - `gridLine`: the grid's lines, both modes, major solid and minor
  *   dashed; the beat stripes are not drawn.
- * - `fade`: React's fade overlays (`FadeOverlay`; dawcore draws no fades), a
- *   see-through fill of this colour over the faded part and a solid 1 px
- *   line along the fade curve.
+ * - `fade`: a clip's fade drawings (React's `FadeOverlay`, `<daw-editor
+ *   fades>`), a see-through fill of this colour over the faded part and a
+ *   solid 1 px line along the fade curve.
  * - `playhead`: the playhead line (and the marker of React's
  *   `PlayheadWithMarker`), an element whose background the browser would
  *   force to the page colour.

@@ -65,6 +65,14 @@ export const THEME_DEFAULTS = Object.freeze({
    * the grid or the next clip, and is not held to 3:1.
    */
   '--daw-clip-boundary-color': '#aa611e',
+  /** The see-through fill over a clip's faded part, above the fade curve (`fades`). */
+  '--daw-fade-overlay-color': 'rgba(200, 100, 80, 0.5)',
+  /**
+   * The 1 px line along a clip's fade curve (`fades`): by default the trim
+   * handle's colour, which is 3:1 against what a clip draws below the
+   * curve. The fill alone is under 3:1 against what it covers (#1267).
+   */
+  '--daw-fade-curve-color': 'var(--daw-clip-boundary-color, #aa611e)',
   /** A MIDI clip's background. */
   '--daw-piano-roll-background': '#1a1a2e',
 });
@@ -202,6 +210,38 @@ export const clipStyles = css`
       forced-color-adjust: none;
     }
     ${handleStates(unsafeCSS(FORCED_SYSTEM_COLORS.clipBoundary))}
+  }
+  /* A clip's fade drawings (fades, #1267): under the header (z 1) and the
+     trim handles (z 2), above the channels. */
+  .clip-fade {
+    position: absolute;
+    display: block;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .clip-fade .fade-area {
+    fill: ${themeVar('--daw-fade-overlay-color')};
+    stroke: none;
+  }
+  .clip-fade .fade-curve {
+    fill: none;
+    stroke: ${themeVar('--daw-fade-curve-color')};
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+  /* Forced colours do not force an SVG fill in Chromium: core's system
+     colour, a see-through fill and a solid line, as React's FadeOverlay. */
+  @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+    .clip-fade {
+      forced-color-adjust: none;
+    }
+    .clip-fade .fade-area {
+      fill: ${unsafeCSS(FORCED_SYSTEM_COLORS.fade)};
+      fill-opacity: 0.3;
+    }
+    .clip-fade .fade-curve {
+      stroke: ${unsafeCSS(FORCED_SYSTEM_COLORS.fade)};
+    }
   }
   .clip-header[data-interactive] {
     cursor: grab;

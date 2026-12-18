@@ -5,6 +5,7 @@ import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type { DraggedClip } from './drag-watch';
 import { DRAG_THRESHOLD } from './constants';
 import { snapSecondsAt } from './snap-position';
+import { previewClipFades, restoreClipFades } from './clip-fade-overlay';
 
 /** Snapshot of a clip's bounds for trim constraint computation, in seconds. */
 export interface ClipBounds {
@@ -115,6 +116,8 @@ export class ClipPointerHandler {
   private _originalStart = 0;
   // Move: the dragged clip and what it collides with on its track, sorted
   private _moveClip: AudioClip | null = null;
+  /** The trimmed clip's fades, for the fade drawings of the trim preview. */
+  private _trimFades: Pick<AudioClip, 'fadeIn' | 'fadeOut'> | null = null;
   private _moveSorted: readonly ClipSpan[] = [];
   // The pointer's distance from the drag's start at the last move, and the
   // function that stops following the arrangement (set while dragging).
@@ -262,6 +265,7 @@ export class ClipPointerHandler {
       this._originalOffset = bounds.offset;
       this._originalDuration = bounds.duration;
       if (this._mode === 'move' && !this._readMoveNeighbours()) return false;
+      if (this._mode !== 'move') this._trimFades = this._readTrimFades();
       this._stopFollowing = this._host.arrangement.subscribe(() => this._onArrangementChange());
     } else {
       console.warn('[dawcore] drag start: engine unavailable, the drag will not be applied');
@@ -297,10 +301,29 @@ export class ClipPointerHandler {
     return true;
   }
 
+  /** The trimmed clip's fades, read from the arrangement now; null when it is gone. */
+  private _readTrimFades(): Pick<AudioClip, 'fadeIn' | 'fadeOut'> | null {
+    const track = this._host.arrangement
+      .getTracks()
+      .find((t: ArrangementTrack) => t.id === this._trackId);
+    const clip = track?.clips.find(
+      (c): c is AudioClip => c.id === this._clipId && !isLoadingClip(c)
+    );
+    return clip ? { fadeIn: clip.fadeIn, fadeOut: clip.fadeOut } : null;
+  }
+
+  /** The fade drawings of the trimmed clip, at the bounds the drag draws (`fades`). */
+  private _previewFades(start: number, duration: number): void {
+    if (this._clipContainer && this._trimFades) {
+      previewClipFades(this._clipContainer, this._host, this._trimFades, start, duration);
+    }
+  }
+
   /** The tracks changed under the drag: draw it again from the last pointer position. */
   private _onArrangementChange(): void {
     if (!this._isDragging || this._committing) return;
     if (this._mode === 'move') this._readMoveNeighbours();
+    else this._trimFades = this._readTrimFades();
     this._applyDrag(this._lastDeltaPx);
   }
 
@@ -377,6 +400,7 @@ export class ClipPointerHandler {
             // (no shift needed — the container position handles global alignment).
             const newOffset = this._originalOffset + delta;
             const newDuration = this._originalDuration - delta;
+            this._previewFades(this._originalStart + delta, newDuration);
             if (this._updateWaveformPeaks(this._originalStart + delta, newOffset, newDuration)) {
               // Peaks updated — reset waveform positions to fill container
               const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -398,6 +422,7 @@ export class ClipPointerHandler {
             this._clipContainer.style.width = newWidth + 'px';
             // Re-extract peaks at new duration from cached WaveformData
             const newDuration = this._originalDuration + delta;
+            this._previewFades(this._originalStart, newDuration);
             this._updateWaveformPeaks(this._originalStart, this._originalOffset, newDuration);
           }
         }
@@ -552,6 +577,7 @@ export class ClipPointerHandler {
     if (this._clipContainer) {
       this._clipContainer.style.left = this._originalLeft + 'px';
       this._clipContainer.style.width = this._originalWidth + 'px';
+      restoreClipFades(this._clipContainer);
       // Restore waveform positions (shifted during left trim preview)
       const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
       for (const wf of waveforms) {
@@ -583,6 +609,7 @@ export class ClipPointerHandler {
     this._originalDuration = 0;
     this._originalStart = 0;
     this._moveClip = null;
+    this._trimFades = null;
     this._moveSorted = [];
     this._lastDeltaPx = 0;
     this._stopFollowing?.();
