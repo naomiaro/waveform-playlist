@@ -43,8 +43,6 @@ import {
 } from '../types';
 import {
   createMixerGesture,
-  finestZoomOfPeaks,
-  peaksScaleAtZoom,
   clipPixelWidth,
   clipEndUnits,
   clipSourceSamples,
@@ -945,7 +943,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Sample rate: the adapter's AudioContext rate. Without an adapter (after a
    * disconnect let it go), the rate of the audio the arrangement's clips hold,
-   * else core's `DEFAULT_SAMPLE_RATE`, 48000. Decoded audio is at the context's rate, so the two agree.
+   * else core's `DEFAULT_SAMPLE_RATE`, 48000. Audio the editor decodes is at the
+   * context's rate; a buffer the app decoded itself can be at another, and its
+   * clips are then drawn again when an adapter arrives (#1263).
    */
   get sampleRate(): number {
     return (
@@ -1615,7 +1615,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   _peakPipeline = new PeakPipeline(undefined, undefined, () => this.sampleRate);
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
   private _peaksRate: number | null = null;
-  /** Coarsest scale from pre-computed peaks — zoom cannot go finer than this. 0 = no limit. */
+  /** The finest zoom every clip's peaks can be drawn at, in samples at the
+   *  editor's rate: `samplesPerPixel` cannot go below it. 0 = no limit. */
   private _minSamplesPerPixel = 0;
   private _trackElements = new Map<string, DawTrackElement>();
   private _childObserver: MutationObserver | null = null;
@@ -3041,9 +3042,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // without it here, toggling mono keeps the stale channel layout until
     // the next zoom change, then snaps mid-session.
     const rate = this.sampleRate;
-    const rateChanged = this._peaksRate !== null && this._peaksRate !== rate;
+    const rateChanged = this._peaksRate !== rate;
     this._peaksRate = rate;
-    // The floor is in samples at the editor's rate too.
+    // The floor is in samples at the editor's rate too. With no loaded clip it
+    // is a preview's (peaks at the context's rate), and stays.
     if (rateChanged && this._clipBuffers.size > 0) this._recomputeZoomFloor();
     const peaksInputChanged =
       rateChanged ||
@@ -4573,14 +4575,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const seconds = clip.duration ?? Math.max(0, waveformData.duration - offset);
     const peakData = extractPeaks(
       waveformData,
-      Math.max(peaksScaleAtZoom(this._renderSpp, this.sampleRate, rate), waveformData.scale),
+      Math.max(this._renderSpp, waveformData.scale),
       this.mono,
       Math.round(offset * rate),
       Math.round(seconds * rate)
     );
     this._previewPeaks = new Map(this._previewPeaks).set(clipId, peakData);
     this._previewWaveforms.set(clipId, waveformData);
-    this._raiseZoomFloor(finestZoomOfPeaks(waveformData.scale, this.sampleRate, rate));
+    this._raiseZoomFloor(waveformData.scale);
     this._recomputeDuration();
   }
   /** The peak sync made a clip's peaks: its zoom floor holds, its preview goes. */

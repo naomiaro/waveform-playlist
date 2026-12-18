@@ -81,7 +81,7 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
       await editor.updateComplete;
       const width = parseInt(boxWidth(editor), 10);
       const { length } = editor._peaksData.get(clip.id);
-      // Peaks are cut at whole scales: under half a sample in 118 off.
+      // Peaks are cut at whole scales: at most half a sample in 128 off.
       expect(Math.abs(length - width) / width).toBeLessThan(0.005);
     }
     expect(editor.samplesPerPixel).toBe(140); // scale 128 at 44.1 kHz, in 48 kHz samples
@@ -98,11 +98,21 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
 
     const drawn = editor.shadowRoot.querySelector('daw-spectrogram');
     expect(drawn.length).toBe(BOX_PX);
+    expect(drawn.style.width).toBe(BOX_PX + 'px');
     const calls = vi.mocked(SpectrogramController.prototype.setViewport).mock.calls as [
       ViewportState,
     ][];
     expect(calls.length).toBeGreaterThan(0);
     expect(calls[calls.length - 1][0]).toMatchObject({ samplesPerPixel: 1024, sampleRate: 48000 });
+
+    // The rate alone changes: sent again, with the new one.
+    const sent = calls.length;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    editor.adapter = makeFakeAdapter({ sampleRate: 96000 }).adapter;
+    editor.requestUpdate();
+    await editor.updateComplete;
+    expect(calls.length).toBeGreaterThan(sent);
+    expect(calls[calls.length - 1][0]).toMatchObject({ samplesPerPixel: 1024, sampleRate: 96000 });
   });
 
   it('peaks kept for a new adapter at another rate are cut again for it', async () => {
@@ -119,5 +129,17 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     // The floor too: scale 128 at 44.1 kHz, in 96 kHz samples.
     editor.samplesPerPixel = 1;
     expect(editor.samplesPerPixel).toBe(279);
+  });
+
+  it('the zoom floor of a preview stays when only the rate changes', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const editor: any = await mountEditor({ adapter: null });
+    editor._raiseZoomFloor(256);
+
+    editor.adapter = makeFakeAdapter({ sampleRate: 96000 }).adapter;
+    await editor.updateComplete;
+    editor.samplesPerPixel = 1;
+
+    expect(editor.samplesPerPixel).toBe(256);
   });
 });

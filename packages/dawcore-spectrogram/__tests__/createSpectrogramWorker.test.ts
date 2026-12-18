@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createSpectrogramWorker, SpectrogramAbortError } from '../src/worker/createSpectrogramWorker';
+import {
+  createSpectrogramWorker,
+  SpectrogramAbortError,
+} from '../src/worker/createSpectrogramWorker';
 import type { SpectrogramWorkerApi } from '../src/worker/createSpectrogramWorker';
 
 /** Minimal mock Worker that captures postMessage calls and exposes onmessage. */
@@ -190,10 +193,15 @@ describe('createSpectrogramWorker', () => {
         gainDb: 20,
         rangeDb: 80,
         channelIndex: 0,
+        contextSampleRate: 48000,
       });
 
       const msg = mockWorker.messages[0] as { id: string; type: string };
-      expect(msg.type).toBe('render-chunks');
+      expect(msg).toMatchObject({
+        type: 'render-chunks',
+        samplesPerPixel: 1024,
+        contextSampleRate: 48000,
+      });
 
       respond(mockWorker.worker, { id: msg.id, type: 'done' });
 

@@ -213,7 +213,7 @@ export function useArrangementView(
     return next.tracks;
   }, [arrangementTracks]);
 
-  const { getWaveformData, version } = useWaveformDataCache(tracks, baseScale);
+  const { getWaveformData, version } = useWaveformDataCache(tracks, baseScale, sampleRate);
   const peaksOptions = useMemo<DerivePeaksOptions>(
     () => ({ samplesPerPixel, sampleRate, mono, getGeneratedWaveformData: getWaveformData }),
     [samplesPerPixel, sampleRate, mono, getWaveformData]

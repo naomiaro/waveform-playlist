@@ -2,4 +2,4 @@
 '@waveform-playlist/spectrogram': patch
 ---
 
-`computeChunkSampleRange` takes optional `bufferSampleRate` and `contextSampleRate` and forwards them to `computePaddedFftRange` (#1263). `SpectrogramProvider` passes each clip's buffer rate and the provider rate (`useAudioSettings().sampleRate`) when it computes a chunk range, and passes the provider rate with its render-chunks calls so the worker maps pixels to frames in the buffer's rate.
+`SpectrogramProvider`: the spectrogram of a clip whose buffer is at another sample rate than the context is drawn under the time it plays at (#1263). Before, a 44.1 kHz buffer in a 48 kHz context was read at positions about 9% too far on, so sounds were drawn earlier than they play. The spectrograms are also drawn again when the context's rate changes.

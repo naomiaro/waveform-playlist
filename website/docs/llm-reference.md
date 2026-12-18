@@ -4856,10 +4856,10 @@ function timelineTabIndex(area: ScrollAreaBox): 0 | -1;
 // rate of the audio they were made from.
 
 /** The scale (samples per peak) to cut peaks at so that they fill the clip's box:
- *  a whole number, at least 1. samplesPerPixel itself when the rates are equal or
+ *  a whole number, at least 1, so up to half a sample per pixel off. samplesPerPixel itself when the rates are equal or
  *  one is not a positive number. */
 function peaksScaleAtZoom(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
-/** The finest whole samplesPerPixel of the view that peaks of this scale can be drawn at. */
+/** A whole samplesPerPixel of the view that needs no finer peaks than these: a zoom floor. */
 function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRate: number): number;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { SpectrogramOrchestrator } from '../src/orchestrator/SpectrogramOrchestrator';
 import type { SpectrogramConfig } from '@waveform-playlist/core';
 import { makeOrchestratorWithMockPool, type MockPool } from './helpers/orchestratorTestUtils';
@@ -122,5 +122,14 @@ describe('SpectrogramOrchestrator — clip-relative sample ranges (#554)', () =>
       start: 477952,
       end: 962048,
     });
+
+    // A rate that is not a positive number is refused.
+    mockPool.computeFFT.mockClear();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    orch.setViewport({ ...viewport, sampleRate: 0 });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(mockPool.computeFFT).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('invalid state'));
+    warn.mockRestore();
   });
 });

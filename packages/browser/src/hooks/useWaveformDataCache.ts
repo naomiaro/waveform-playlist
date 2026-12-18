@@ -15,12 +15,16 @@
  * - Creates the worker lazily on first clip needing generation
  * - Generates waveform data once per unique AudioBuffer; a job keeps running
  *   across `tracks` changes
+ * - At the scale the finest zoom (`baseScale`, in samples at `viewRate`) needs
+ *   in the buffer's own samples; again when a later zoom or rate needs a finer
+ *   one, since `resample()` only goes coarser
  * - A failed job is warned once and tried again on the next `tracks` change,
  *   up to worklets' `MAX_PEAK_GENERATION_ATTEMPTS` per buffer
  * - Terminates the worker on unmount
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { peaksScaleAtZoom } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
@@ -39,6 +43,7 @@ export interface UseWaveformDataCacheReturn {
 function buffersNeedingGeneration(
   tracks: readonly ClipTrack[],
   generated: WeakMap<AudioBuffer, WaveformData>,
+  scaleFor: (audioBuffer: AudioBuffer) => number,
   inflight: WeakMap<AudioBuffer, Promise<void>>,
   failures: WeakMap<AudioBuffer, number>
 ): Set<AudioBuffer> {
@@ -47,7 +52,9 @@ function buffersNeedingGeneration(
     for (const clip of track.clips) {
       // Clips with their own waveformData never need the worker.
       if (!clip.audioBuffer || clip.waveformData) continue;
-      if (generated.has(clip.audioBuffer) || inflight.has(clip.audioBuffer)) continue;
+      if (inflight.has(clip.audioBuffer)) continue;
+      const made = generated.get(clip.audioBuffer);
+      if (made && !(made.scale > scaleFor(clip.audioBuffer))) continue;
       if ((failures.get(clip.audioBuffer) ?? 0) >= MAX_PEAK_GENERATION_ATTEMPTS) continue;
       buffers.add(clip.audioBuffer);
     }
@@ -57,7 +64,9 @@ function buffersNeedingGeneration(
 
 export function useWaveformDataCache(
   tracks: readonly ClipTrack[],
-  baseScale: number
+  baseScale: number,
+  /** The rate `baseScale` counts samples at (the AudioContext's). Without it: each buffer's own. */
+  viewRate?: number
 ): UseWaveformDataCacheReturn {
   const [version, setVersion] = useState(0);
 
@@ -89,9 +98,12 @@ export function useWaveformDataCache(
     const inflightByBuffer = inflightByBufferRef.current;
     const session = mountSessionRef.current;
     const failuresByBuffer = failuresByBufferRef.current;
+    const scaleFor = (audioBuffer: AudioBuffer) =>
+      peaksScaleAtZoom(baseScale, viewRate ?? audioBuffer.sampleRate, audioBuffer.sampleRate);
     const buffers = buffersNeedingGeneration(
       tracks,
       generatedByBuffer,
+      scaleFor,
       inflightByBuffer,
       failuresByBuffer
     );
@@ -119,7 +131,7 @@ export function useWaveformDataCache(
           channels,
           length: audioBuffer.length,
           sampleRate: audioBuffer.sampleRate,
-          scale: baseScale,
+          scale: scaleFor(audioBuffer),
           bits: 16,
           splitChannels: true,
         })
@@ -141,7 +153,9 @@ export function useWaveformDataCache(
 
       inflightByBuffer.set(audioBuffer, job);
     }
-  }, [tracks, baseScale, getWorker]);
+    // `version`: a job that finished may have been asked for at a coarser scale
+    // than the zoom levels or the rate need by now.
+  }, [tracks, baseScale, viewRate, version, getWorker]);
 
   // Terminate worker on unmount. Terminating rejects the jobs still running,
   // so forget them: a remount (StrictMode) starts them again on a new worker.

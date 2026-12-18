@@ -1065,7 +1065,7 @@ grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\b(canUndo|canRedo)\b *([,:}]|$)|\{[^
 
 ### Audio at another sample rate than the context fills its clip's box (#1263)
 
-A clip whose `AudioBuffer` is at another sample rate than the adapter's `AudioContext` (a buffer the page decoded itself and put in an arrangement; a file the editor loads is decoded at the context's rate) plays at the right times, but its waveform and spectrogram were drawn too short or too long for the clip's box: at 44.1 kHz in a 48 kHz context, about 8% short, so a sound 20 s into the clip was drawn under 18.4 s of the ruler. Now both are drawn at the buffer's own rate, under the time they play at, as in the React editor. When a new adapter brings a context at another rate, the waveforms are cut again for it.
+A clip whose `AudioBuffer` is at another sample rate than the adapter's `AudioContext` (a buffer the page decoded itself and put in an arrangement; a file the editor loads is decoded at the context's rate) plays at the right times, but its waveform and spectrogram were drawn too short or too long for the clip's box: at 44.1 kHz in a 48 kHz context, about 8% short, so a sound 20 s into the clip was drawn under 18.4 s of the ruler. Now both are drawn at the buffer's own rate, under the time they play at, as in the React editor. (Peaks are cut at a whole number of samples, so on a long clip at a fine zoom the waveform can still be up to 0.4% off.) When a new adapter brings a context at another rate, the waveforms are cut again for it.
 
 The finest zoom of such a clip is counted in samples of the context, as `samplesPerPixel` is: 140 instead of 128 for a 44.1 kHz buffer in a 48 kHz context.
 

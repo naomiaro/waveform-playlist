@@ -217,6 +217,12 @@ describe('PeakPipeline', () => {
       expect(warn).not.toHaveBeenCalled(); // 127.5 rounds to 128
       pipeline.reextractPeaks(clips, 250, false);
       expect(warn).toHaveBeenCalledTimes(1);
+      // Both numbers are zooms of the view, the one asked for and the finest.
+      expect(warn.mock.calls[0][0]).toContain('zoom 250 spp');
+      expect(warn.mock.calls[0][0]).toContain('(256 spp)');
+      await pipeline.generatePeaks(buf, 250, false);
+      expect(warn.mock.calls[1][0]).toContain('zoom 250 spp');
+      expect(warn.mock.calls[1][0]).toContain('(256 spp)');
       warn.mockRestore();
     });
   });

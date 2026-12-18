@@ -83,10 +83,7 @@ export class PeakPipeline {
     durationSamples?: number
   ): Promise<PeakData> {
     const waveformData = await this._getWaveformData(audioBuffer);
-    const effectiveScale = this._clampScale(
-      waveformData,
-      this._scaleAtZoom(waveformData, samplesPerPixel)
-    );
+    const effectiveScale = this._clampScale(waveformData, samplesPerPixel);
     try {
       return extractPeaks(waveformData, effectiveScale, isMono, offsetSamples, durationSamples);
     } catch (err) {
@@ -109,15 +106,14 @@ export class PeakPipeline {
   ): Map<string, PeakData> {
     const result = new Map<string, PeakData>();
     let clampedCount = 0;
-    let clampedScale = 0;
+    let finestZoom = 0;
     for (const [clipId, audioBuffer] of clipBuffers) {
       const cached = this._cache.get(audioBuffer);
       if (cached) {
-        const requestedScale = this._scaleAtZoom(cached, samplesPerPixel);
-        const effectiveScale = this._clampScale(cached, requestedScale, false);
-        if (effectiveScale !== requestedScale) {
+        const effectiveScale = this._clampScale(cached, samplesPerPixel, false);
+        if (effectiveScale !== this._scaleAtZoom(cached, samplesPerPixel)) {
           clampedCount++;
-          clampedScale = effectiveScale;
+          finestZoom = Math.max(finestZoom, this._finestZoom(cached));
         }
         try {
           const offsets = clipOffsets?.get(clipId);
@@ -141,7 +137,7 @@ export class PeakPipeline {
         '[dawcore] Requested zoom ' +
           samplesPerPixel +
           ' spp is finer than pre-computed peaks (' +
-          clampedScale +
+          finestZoom +
           ' spp) — ' +
           clampedCount +
           ' clip(s) using available resolution'
@@ -156,14 +152,15 @@ export class PeakPipeline {
    * finer than the cached data, use the cached scale. Set warn=true to log
    * (default); reextractPeaks passes false and logs a single summary instead.
    */
-  private _clampScale(waveformData: WaveformData, requestedScale: number, warn = true): number {
+  private _clampScale(waveformData: WaveformData, samplesPerPixel: number, warn = true): number {
+    const requestedScale = this._scaleAtZoom(waveformData, samplesPerPixel);
     if (requestedScale < waveformData.scale) {
       if (warn) {
         console.warn(
           '[dawcore] Requested zoom ' +
-            requestedScale +
+            samplesPerPixel +
             ' spp is finer than pre-computed peaks (' +
-            waveformData.scale +
+            this._finestZoom(waveformData) +
             ' spp) — using available resolution'
         );
       }
