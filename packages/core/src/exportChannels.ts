@@ -6,8 +6,8 @@ export type ExportChannels = 1 | 2;
 /**
  * The channels of an export when the caller asks for none: two, as live
  * playback has. In one channel an effect that makes a stereo signal is mixed
- * down, and the two sides of Tone's `Tremolo` on a mono source add up to a
- * steady level (#942).
+ * down, and the two sides of Tone's `Tremolo` on a centred mono track add up
+ * to a steady level (#942).
  */
 export const DEFAULT_EXPORT_CHANNELS: ExportChannels = 2;
 

@@ -212,7 +212,7 @@ applyFadeOut(gain.gain, start, 1, 'linear');
 
 **Packages:** `@waveform-playlist/browser`, `core`.
 
-`exportWav()` and `<ExportWavButton>` now write two channels unless you ask for one with the new `channels` option, for the mix and for one track (`trackId`). In v18 the file had one channel when every audible track was mono (the mono pan law and mono clips). One channel is the mix of both sides, (left + right) / 2, so the built-in Tremolo on a mono track came out as a fixed gain and a panned track lost its place. The file of an all-mono project is now twice as large. A centred mono track has the same level as before on each side, and a panned one has the level of live playback. An export that had two channels does not change.
+`exportWav()` and `<ExportWavButton>` now write two channels unless you ask for one with the new `channels` option, for the mix and for one track (`trackId`). In v18 the file had one channel when every audible track was mono (the mono pan law and mono clips). One channel is the mix of both sides, (left + right) / 2, so the built-in Tremolo on a centred mono track came out as a fixed gain and a panned track lost its place. The file of an all-mono project is now twice as large. A centred mono track has the same level as before on each side, and a panned one has the level of live playback. An export that had two channels does not change.
 
 A `channels` that is not `1` or `2` rejects the export with a `TypeError`.
 
