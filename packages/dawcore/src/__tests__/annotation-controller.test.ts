@@ -340,13 +340,13 @@ describe('AnnotationController: its host listeners (D8, #848)', () => {
     const probe = probeListeners(host);
     const controller = new AnnotationController(host as never);
     controller.hostConnected();
-    expect(probe.live()).toBe(4);
+    expect(probe.live()).toBe(3);
     controller.hostDisconnected();
     expect(probe.live()).toBe(0);
     host.dispatchEvent(new CustomEvent('daw-annotation-select'));
     expect(host.requestUpdate).not.toHaveBeenCalled();
     controller.hostConnected();
-    expect(probe.live()).toBe(4);
+    expect(probe.live()).toBe(3);
     host.dispatchEvent(new CustomEvent('daw-annotation-select'));
     expect(host.requestUpdate).toHaveBeenCalledTimes(1);
     controller.hostDisconnected();

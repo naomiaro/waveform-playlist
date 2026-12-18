@@ -81,6 +81,7 @@ function createMockHost(
     _endAnnotationPlay: vi.fn(),
     _startPlayhead: vi.fn(),
     _stopPlayhead: vi.fn(),
+    _endRefusedPlayback: vi.fn(),
     dispatchEvent: vi.fn((event: Event) => {
       events.push(event);
       return true;

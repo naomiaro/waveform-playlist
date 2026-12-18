@@ -61,6 +61,22 @@ const lastPlay = (adapter: Setup['adapter']) => {
   return calls[calls.length - 1];
 };
 
+/** A press and a release on the timeline, as the pointer handler gets them. */
+function clickTimeline(editor: Setup['editor']): void {
+  const timeline = editor.shadowRoot!.querySelector('.timeline')!;
+  const init = { bubbles: true, composed: true, isPrimary: true, pointerId: 1, clientX: 100 };
+  timeline.dispatchEvent(new PointerEvent('pointerdown', init));
+  timeline.dispatchEvent(new PointerEvent('pointerup', init));
+}
+
+/** Selects a track with a clip from 0 to 10, which a split at 4 cuts. */
+async function addSplittableClip(editor: Setup['editor']): Promise<void> {
+  editor.selectedTrackId = await editor.addTrack({
+    name: 'S',
+    midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 10, velocity: 1 }] },
+  });
+}
+
 /** Starts playing annotation `a` (2 to 6) via playActive and advances adapter clock to 4. */
 async function playingInAnnotation(html = DEFAULT_HTML): Promise<Setup> {
   const s = await setup(html);
@@ -553,6 +569,72 @@ describe('daw-editor: a play that is still starting', () => {
     expect(lastPlay(adapter)).toEqual([4, 6]);
   });
 
+  it('an adapter that refuses to stop and to seek as well: nothing plays for the editor', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    (adapter.init as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('no context'));
+    const stop = adapter.stop as ReturnType<typeof vi.fn>;
+    stop.mockImplementationOnce(() => {
+      throw new Error('no stop');
+    });
+    (adapter.seek as unknown) = () => {
+      throw new Error('no seek');
+    };
+    const stops = vi.fn();
+    editor.addEventListener('daw-stop', stops);
+
+    await editor.play(9);
+
+    expect(stop).toHaveBeenCalled();
+    expect(stops).toHaveBeenCalledTimes(1);
+    expect(editor.isPlaying).toBe(false);
+    expect(editor.currentTime).toBe(9);
+  });
+
+  it('a refused resume leaves the editor stopped, not paused', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await playingInAnnotation();
+    editor.pause();
+    expect(editor.isPaused).toBe(true);
+    (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw new Error('no audio');
+    });
+    const stops = vi.fn();
+    editor.addEventListener('daw-stop', stops);
+
+    await editor.play();
+
+    expect(editor.isPaused).toBe(false);
+    expect(stops).toHaveBeenCalledTimes(1);
+    // The frame loop has ended, also though the cursor did not move.
+    const frames = vi.fn();
+    editor.addEventListener('daw-timeupdate', frames);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(frames).not.toHaveBeenCalled();
+  });
+
+  it('refused from a standstill: no daw-stop, only daw-error', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await setup();
+    const events: string[] = [];
+    for (const type of ['daw-stop', 'daw-error']) {
+      editor.addEventListener(type, () => events.push(type));
+    }
+    (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw new Error('no audio');
+    });
+    await editor.play(3);
+    expect(events).toEqual(['daw-error']);
+  });
+
+  it('play(null) from plain JavaScript plays from the cursor', async () => {
+    const { editor, adapter } = await setup();
+    editor.seekTo(5);
+    await editor.play(null as unknown as undefined);
+    expect(playCalls(adapter)).toEqual([[5, undefined]]);
+  });
+
   it('with no adapter the cursor stays', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const editor = document.createElement('daw-editor') as Setup['editor'];
@@ -615,19 +697,40 @@ describe('daw-editor: a play that is still starting', () => {
       list.remove();
     });
 
-    it('an error of another kind leaves it', async () => {
-      const { editor, marked, list } = await withList(await playingInAnnotation());
-      mark(editor, 4);
-      editor.dispatchEvent(
-        new CustomEvent('daw-error', {
-          detail: { operation: 'file-drop', error: new Error('x') },
-          bubbles: true,
-          composed: true,
-        })
-      );
-      expect(await marked()).toEqual([1, 1]);
-      list.remove();
-    });
+    it.each([
+      ['seekTo()', 'seek', 9, (editor: Setup['editor']) => editor.seekTo(9)],
+      ['a click on the timeline', 'seek', null, clickTimeline],
+      ['splitAtPlayhead()', 'play', 4, (editor: Setup['editor']) => editor.splitAtPlayhead()],
+    ] as const)(
+      '%s whose restart is refused ends playback: no mark, daw-stop, daw-error',
+      async (_name, operation, cursor, restart) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const made = await withList(await playingInAnnotation());
+        const { editor, adapter, marked, list } = made;
+        if (operation === 'play') await addSplittableClip(editor);
+        mark(editor, 4);
+        expect(await marked()).toEqual([1, 1]);
+        const events: string[] = [];
+        editor.addEventListener('daw-stop', () => events.push('stop'));
+        editor.addEventListener('daw-error', (event) =>
+          events.push((event as CustomEvent<{ operation: string }>).detail.operation)
+        );
+        (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+          throw new Error('no audio');
+        });
+
+        restart(editor);
+
+        expect(events).toEqual(['stop', operation]);
+        expect(editor.isPlaying).toBe(false);
+        expect(await marked()).toEqual([0, 0]);
+        const rest = editor.currentTime;
+        if (cursor !== null) expect(rest).toBe(cursor);
+        editor.stop();
+        expect(editor.currentTime).toBe(rest);
+        list.remove();
+      }
+    );
   });
 
   it('the editor leaving the page cancels it', async () => {

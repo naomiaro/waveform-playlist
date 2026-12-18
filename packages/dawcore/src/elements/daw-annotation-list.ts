@@ -21,8 +21,7 @@ import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus
 import type { FocusBatch } from '../annotations/focus-after-removal';
 import { textToLines } from '../annotations/track-patch';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
-import type { DawAnnotationSelectDetail, DawErrorDetail, DawTimeUpdateDetail } from '../events';
-import { refusedPlayback } from '../annotations/refused-playback';
+import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 
 /** Structural view of the host editor — only what bars-mode formatting touches. */
@@ -188,7 +187,6 @@ export class DawAnnotationListElement extends LitElement {
     document.addEventListener('daw-annotation-select', this._onSelect as EventListener, { signal });
     document.addEventListener('daw-timeupdate', this._onTimeUpdate as EventListener, { signal });
     document.addEventListener('daw-stop', this._onStop as EventListener, { signal });
-    document.addEventListener('daw-error', this._onError as EventListener, { signal });
   }
 
   disconnectedCallback() {
@@ -384,10 +382,6 @@ export class DawAnnotationListElement extends LitElement {
       // happy-dom lacks scrollIntoView — guard.
       (row as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
     });
-  };
-
-  private _onError = (e: CustomEvent<DawErrorDetail>): void => {
-    if (refusedPlayback(e.detail)) this._onStop(e);
   };
 
   private _onStop = (e: Event): void => {

@@ -33,6 +33,13 @@ export interface PointerHandlerHost {
   _endAnnotationPlay(keepStart?: boolean): void;
   _startPlayhead(): void;
   _stopPlayhead(): void;
+  /** The engine refused the seek's restart: playback ends at `position`, `daw-error` is sent. */
+  _endRefusedPlayback(
+    operation: 'seek',
+    position: number,
+    err: unknown,
+    stoppedQuietly: boolean
+  ): void;
   dispatchEvent(event: Event): boolean;
   shadowRoot: ShadowRoot | null;
   requestUpdate(): void;
@@ -475,13 +482,19 @@ export class PointerHandler {
         // the play-start position and the editor's engine-'stop' handler would
         // leak a backward-jumping daw-timeupdate before frames resume at the
         // seek target.
-        h._inSeekTransition = true;
         try {
-          h._engine.stop();
-        } finally {
-          h._inSeekTransition = false;
+          h._inSeekTransition = true;
+          try {
+            h._engine.stop();
+          } finally {
+            h._inSeekTransition = false;
+          }
+          h._engine.play(time);
+        } catch (err) {
+          h._endRefusedPlayback('seek', time, err, true);
+          h.requestUpdate();
+          return;
         }
-        h._engine.play(time);
         h._startPlayhead();
       } else {
         h._engine.seek(time);

@@ -653,11 +653,11 @@ describe('<daw-annotation-list>: listeners of a connection (D8, #848)', () => {
     const el = document.createElement('daw-annotation-list');
     const onDocument = probeListeners(document);
     document.body.appendChild(el);
-    expect(onDocument.live()).toBe(4);
+    expect(onDocument.live()).toBe(3);
     el.remove();
     expect(onDocument.live()).toBe(0);
     document.body.appendChild(el);
-    expect(onDocument.live()).toBe(4);
+    expect(onDocument.live()).toBe(3);
     el.remove();
     expect(onDocument.live()).toBe(0);
   });
