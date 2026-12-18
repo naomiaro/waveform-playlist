@@ -14,13 +14,13 @@ describe('exportChannelCount (#942)', () => {
   });
 
   it.each([
-    [0, '0'],
-    [3, '3'],
-    [1.5, '1.5'],
-    [Number.NaN, 'NaN'],
-    ['1', 'the string "1"'],
-    [true, 'a value of type boolean'],
-  ])('refuses %j and names it', (given, shown) => {
+    ['0', 0],
+    ['3', 3],
+    ['1.5', 1.5],
+    ['NaN', Number.NaN],
+    ['the string "1"', '1'],
+    ['a value of type boolean', true],
+  ])('refuses and names %s', (shown, given) => {
     expect(() => exportChannelCount(given)).toThrow(
       new TypeError('[waveform-playlist] export: channels must be 1 or 2, got ' + shown)
     );
