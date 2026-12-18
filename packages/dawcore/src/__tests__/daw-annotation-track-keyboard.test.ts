@@ -237,8 +237,9 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
       editor = document.createElement('daw-editor');
       document.body.appendChild(editor);
       editor.appendChild(track);
+      // playActive's play of the annotation (#1082).
       play = vi.fn().mockResolvedValue(undefined);
-      (editor as unknown as { play: unknown }).play = play;
+      (editor as unknown as { _playAnnotation: unknown })._playAnnotation = play;
       await settle();
     });
 
@@ -247,13 +248,19 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
     it('selects an unselected annotation and plays it', () => {
       cell(1).dispatchEvent(key('Enter'));
       expect(track.activeAnnotationId).toBe('b');
-      expect(play).toHaveBeenCalledWith(2, 4);
+      expect(play).toHaveBeenCalledWith(
+        track,
+        expect.objectContaining({ id: 'b', start: 2, end: 4 })
+      );
     });
 
     it('plays the selected one', () => {
       track.activeAnnotationId = 'c';
       cell(2).dispatchEvent(key('Enter'));
-      expect(play).toHaveBeenCalledWith(4, 6);
+      expect(play).toHaveBeenCalledWith(
+        track,
+        expect.objectContaining({ id: 'c', start: 4, end: 6 })
+      );
     });
   });
 

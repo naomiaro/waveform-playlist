@@ -227,18 +227,21 @@ describe('<daw-annotation-track>', () => {
     warn.mockRestore();
   });
 
-  it('playActive with continuous-play off plays the annotation range on the host editor', () => {
+  it('playActive asks the host editor to play the selected annotation, as the track holds it', () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
     editor.appendChild(track);
+    // The editor reads the track's continuous play (#1082): with it off this
+    // is a play of the annotation, with it on a plain play from its start
+    // (daw-editor-annotation-resume.test.ts).
     const play = vi.fn();
-    (editor as unknown as { play: unknown }).play = play;
+    (editor as unknown as { _playAnnotation: unknown })._playAnnotation = play;
     track.activeAnnotationId = 'b';
     track.playActive();
-    expect(play).toHaveBeenCalledWith(2, 4);
-    track.continuousPlay = true;
-    track.playActive();
-    expect(play).toHaveBeenCalledWith(2, undefined);
+    expect(play).toHaveBeenCalledWith(
+      track,
+      expect.objectContaining({ id: 'b', start: 2, end: 4 })
+    );
     editor.remove();
   });
 

@@ -14,7 +14,11 @@ import type {
   MediaElementTrackContextValue,
   PlaybackRateContextValue,
 } from './contexts/mediaElementContexts';
-import { fadeProblem, type WaveformDataObject } from '@waveform-playlist/core';
+import {
+  fadeProblem,
+  resumesAnnotationPlay,
+  type WaveformDataObject,
+} from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { extractPeaksFromWaveformData } from './waveformDataLoader';
@@ -850,22 +854,22 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       // while a play of an annotation is paused carries on with that play:
       // it still ends at the annotation's end (maintainer, #1080). A Stop, a
       // seek or a cursor move has cleared the flag, and a play from another
-      // position or with a length of its own is a plain play.
+      // position or with a length of its own is a plain play. The rule is
+      // core's `resumesAnnotationPlay`, `<daw-editor>`'s too (#1082).
       const wasPaused = annotationPlayPausedRef.current;
       annotationPlayPausedRef.current = false;
-      const pausedId =
-        wasPaused &&
-        playDuration === undefined &&
-        actualStartTime === currentTimeRef.current &&
-        !continuousPlayRef.current
-          ? playEndsWithAnnotationRef.current
-          : null;
+      const pausedId = wasPaused ? playEndsWithAnnotationRef.current : null;
       const pausedAnnotation =
         pausedId !== null ? annotationLookup.byId(getAnnotations(), pausedId) : undefined;
       const resumesAnnotation =
         pausedAnnotation !== undefined &&
-        actualStartTime >= pausedAnnotation.start &&
-        actualStartTime < pausedAnnotation.end;
+        resumesAnnotationPlay({
+          pausedAnnotation,
+          start: actualStartTime,
+          cursor: currentTimeRef.current,
+          hasEnd: playDuration !== undefined,
+          continuousPlay: continuousPlayRef.current,
+        });
       playEndsWithAnnotationRef.current = resumesAnnotation ? pausedId : endsWithAnnotationId;
 
       // Is this the highlighted selection being played? It may start inside

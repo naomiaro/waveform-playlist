@@ -4,6 +4,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type {
+  AnnotationData,
   ArrangementTrack,
   AudioClip,
   ClipTrack,
@@ -32,6 +33,8 @@ import type {
   EditorCallOptions,
   ClipConfig,
 } from '../types';
+import { resumedAnnotationEnd } from '../annotations/annotation-play';
+import type { AnnotationPlay, AnnotationPlayTrack } from '../annotations/annotation-play';
 import {
   drawnRenderMode,
   isDomClip,
@@ -1323,6 +1326,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   // the fallback check in the _startPlayhead loop for adapters without the
   // hook.
   _activePlayEndTime: number | null = null;
+  /**
+   * The play of an annotation (`playActive()` with continuous play off) that
+   * is running or paused, else null (#1082). Set by `_playAnnotation` and by
+   * a play that carries it on after a Pause; cleared by any other play, the
+   * engine's stop (a Stop, its end, a seek's restart), a seek or a cursor
+   * move while paused.
+   */
+  private _annotationPlay: AnnotationPlay | null = null;
+  /** `_annotationPlay` was running when `pause()` paused it: the next Play
+   *  from the cursor may carry it on (core's `resumesAnnotationPlay`). */
+  private _annotationPlayPaused = false;
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
     if (value && value.audioContext.state === 'closed') {
@@ -1671,6 +1685,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  writes the removed track's annotations. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void {
     this._annotationDrag.cancelOn(track);
+    // Its annotations are gone from this editor: a Play after a Pause is
+    // plain. A running play keeps its end and its start, as when an
+    // annotation is removed while it plays.
+    const play = this._annotationPlay;
+    if (play !== null && play.track === track) this._annotationPlay = { ...play, track: null };
+  }
+  /** @internal Ends the play of an annotation, running or paused (#1082): a
+   *  Stop, a seek, a cursor move or a new selection. The next Play is plain,
+   *  and a running play keeps only the end the engine was given. */
+  _endAnnotationPlay(): void {
+    this._annotationPlay = null;
+    this._annotationPlayPaused = false;
   }
   private _trackReorderDrag = new TrackReorderHandler(this);
   /** @internal The clip handler the pointer handler delegates to (null without `interactive-clips`). */
@@ -2669,6 +2695,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._engine) {
       this._engine.setSelection(this._selectionStartTime, this._selectionEndTime);
     }
+    // A new selection ends a play of an annotation, as the React providers'
+    // setSelection does (#1082).
+    this._endAnnotationPlay();
     this.requestUpdate();
     this.dispatchEvent(
       new CustomEvent<DawSelectionDetail>('daw-selection', {
@@ -5085,6 +5114,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // _inConsumerStop) or intentionally suppress it (seek-adjacent stops,
     // guarded by _inSeekTransition) — this handler must not double-fire
     // for those.
+    // A play of an annotation ends here. A Stop, or its end, returns the
+    // cursor to where it began, also when it was resumed part-way in (the
+    // engine itself rewinds to where ITS last play began, the resume point;
+    // #1082). A seek's restart plays from its own time right after.
+    const annotationPlay = this._annotationPlay;
+    this._endAnnotationPlay();
+    if (annotationPlay !== null) engine.seek(annotationPlay.startPosition);
     this._currentTime = engine.getCurrentTime();
     this._stopPlayhead();
     this._activePlayEndTime = null;
@@ -5118,6 +5154,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
     }
     this._paused = false;
+    // The engine's stop ended a play of an annotation (the stop handler); a
+    // stop that threw did not.
+    this._endAnnotationPlay();
     // Let go of it whatever dispose() does: the engine attempts every step of
     // its teardown (the adapter's dispose included) and throws the first error
     // at the end, so one that threw is disposed all the same, and keeping it
@@ -5922,6 +5961,28 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * nothing (#1203); wait for `daw-ready`.
    */
   async play(startTime?: number, endTime?: number) {
+    return this._startPlay(startTime, endTime, null);
+  }
+  /**
+   * @internal `<daw-annotation-track>`'s `playActive()` (#1082). With the
+   * track's continuous play off this is a play OF the annotation: it ends at
+   * the annotation's end, and a Pause followed by a Play from the cursor
+   * carries it on to that end, as in the React editor (#1080). With it on, a
+   * plain play from the annotation's start.
+   */
+  _playAnnotation(track: AnnotationPlayTrack, annotation: AnnotationData): Promise<void> {
+    if (track.continuousPlay) return this._startPlay(annotation.start, undefined, null);
+    return this._startPlay(annotation.start, annotation.end, {
+      track,
+      id: annotation.id,
+      startPosition: annotation.start,
+    });
+  }
+  private async _startPlay(
+    startTime: number | undefined,
+    endTime: number | undefined,
+    annotationPlay: AnnotationPlay | null
+  ) {
     // Before the first ready a play does nothing and queues nothing, as in
     // the React provider (#1203; `canPlay`). With neither an adapter nor an
     // engine it goes on to the no-adapter error below.
@@ -5942,6 +6003,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
       return;
     }
+    // A play from the cursor with no end of its own, while a play of an
+    // annotation is paused, carries that play on to the annotation's end
+    // (#1082; the rule is core's, the React providers' too). Any other play
+    // is plain, and ends a paused play of an annotation.
+    const paused = this._annotationPlayPaused ? this._annotationPlay : null;
+    this._annotationPlayPaused = false;
+    const cursor = this.currentTime;
+    const resumedEnd = resumedAnnotationEnd(paused, {
+      start: startTime ?? cursor,
+      cursor,
+      hasEnd: endTime !== undefined,
+    });
+    const playEnd = resumedEnd ?? endTime;
+    const nextAnnotationPlay = resumedEnd !== null ? paused : annotationPlay;
     try {
       const engine = await this._ensureEngine();
       // Always init — resumes AudioContext if suspended (requires user gesture).
@@ -5954,9 +6029,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // the adapter's onPlaybackEnded hook → engine 'stop' → the daw-stop
       // dispatch in the engine stop handler. This loop's own time >= endTime
       // check is a belt-and-braces path for adapters without the hook.
-      this._activePlayEndTime = endTime ?? null;
+      this._activePlayEndTime = playEnd ?? null;
+      this._annotationPlay = nextAnnotationPlay;
       this._startPlayhead();
-      engine.play(startTime, endTime);
+      engine.play(startTime, playEnd);
       this._paused = false;
       this.dispatchEvent(new CustomEvent('daw-play', { bubbles: true, composed: true }));
     } catch (err) {
@@ -5966,6 +6042,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // dangling rAF loop unless we undo the pre-start here — mirrors stop().
       this._stopPlayhead();
       this._activePlayEndTime = null;
+      this._annotationPlay = null;
       console.warn('[dawcore] Playback failed: ' + String(err));
       this.dispatchEvent(
         new CustomEvent<DawErrorDetail>('daw-error', {
@@ -5978,7 +6055,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   pause() {
     if (!this._engine) return;
-    if (this._engine.getState().isPlaying) this._paused = true;
+    if (this._engine.getState().isPlaying) {
+      this._paused = true;
+      // A running play of an annotation is paused: Play from the cursor
+      // carries it on. A pause while paused changes nothing.
+      if (this._annotationPlay !== null) this._annotationPlayPaused = true;
+    }
     this._engine.pause();
     this._stopPlayhead();
     this.dispatchEvent(new CustomEvent('daw-pause', { bubbles: true, composed: true }));
@@ -6036,6 +6118,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return;
     }
     const target = Math.max(0, time);
+    // A seek ends a play of an annotation, running or paused (#1082).
+    this._endAnnotationPlay();
     if (this._isPlaying) {
       // Transport needs stop+play to reschedule audio sources at the new
       // position — but via DIRECT engine calls (synchronous), not the public

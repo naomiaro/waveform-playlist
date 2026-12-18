@@ -32,7 +32,9 @@ const DRAWN_PROPERTIES = ['height', 'name', 'boxLabel', 'editable'] as const;
 /** Structural view of the host editor — only what this element touches. */
 interface AnnotationHostEditor extends HTMLElement {
   requestUpdate(): void;
-  play(startTime?: number, endTime?: number): Promise<void>;
+  /** A play of the annotation; with continuous play off it ends at the
+   *  annotation's end, and a Pause and a Play from the cursor carry it on. */
+  _playAnnotation(track: DawAnnotationTrackElement, annotation: AnnotationData): Promise<void>;
   seekTo(time: number): void;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
@@ -230,7 +232,7 @@ export class DawAnnotationTrackElement extends LitElement {
   playActive(): void {
     const active = this._activeAnnotation();
     if (!active) return;
-    const editor = this._hostEditor('play');
+    const editor = this._hostEditor('_playAnnotation');
     if (!editor) {
       console.warn(
         '[dawcore] <daw-annotation-track> playActive: ' +
@@ -239,7 +241,7 @@ export class DawAnnotationTrackElement extends LitElement {
       );
       return;
     }
-    void editor.play(active.start, this.continuousPlay ? undefined : active.end);
+    void editor._playAnnotation(this, active);
   }
 
   // --- Boundary editing (spec API) ---
