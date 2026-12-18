@@ -39,6 +39,8 @@ export interface SpectrogramWorkerRenderChunksParams {
   canvasHeight: number;
   devicePixelRatio: number;
   samplesPerPixel: number;
+  /** Rate samplesPerPixel is expressed in (the AudioContext rate); the worker scales it into the cached FFT's buffer rate for the pixel→frame mapping. */
+  contextSampleRate?: number;
   colorLUT: Uint8Array;
   frequencyScale: string;
   minFrequency: number;
@@ -222,6 +224,9 @@ export function createSpectrogramWorker(worker: Worker): SpectrogramWorkerApi {
           canvasHeight: params.canvasHeight,
           devicePixelRatio: params.devicePixelRatio,
           samplesPerPixel: params.samplesPerPixel,
+          ...(params.contextSampleRate !== undefined
+            ? { contextSampleRate: params.contextSampleRate }
+            : {}),
           colorLUT: params.colorLUT,
           frequencyScale: params.frequencyScale,
           minFrequency: params.minFrequency,

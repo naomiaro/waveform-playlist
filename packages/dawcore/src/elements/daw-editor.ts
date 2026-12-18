@@ -944,7 +944,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Sample rate: the adapter's AudioContext rate. Without an adapter (after a
    * disconnect let it go), the rate of the audio the arrangement's clips hold,
-   * else core's `DEFAULT_SAMPLE_RATE`, 48000. Decoded audio is at the context's rate, so the two agree.
+   * else core's `DEFAULT_SAMPLE_RATE`, 48000. Audio the editor decodes is at the
+   * context's rate; a buffer the app decoded itself can be at another, and its
+   * clips are then drawn again when an adapter arrives (#1263).
    */
   get sampleRate(): number {
     return (
@@ -1621,8 +1623,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _spectrogramParts: ReadonlyMap<string, SpectrogramPart | null> = new Map();
   _clipOffsets = new Map<string, { offsetSamples: number; durationSamples: number }>();
-  _peakPipeline = new PeakPipeline();
-  /** Coarsest scale from pre-computed peaks — zoom cannot go finer than this. 0 = no limit. */
+  _peakPipeline = new PeakPipeline(undefined, undefined, () => this.sampleRate);
+  /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
+  private _peaksRate: number | null = null;
+  /** The finest zoom every clip's peaks can be drawn at, in samples at the
+   *  editor's rate: `samplesPerPixel` cannot go below it. 0 = no limit. */
   private _minSamplesPerPixel = 0;
   private _trackElements = new Map<string, DawTrackElement>();
   private _childObserver: MutationObserver | null = null;
@@ -3056,7 +3061,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // `mono` changes the derived peak data too (per-channel vs merged) —
     // without it here, toggling mono keeps the stale channel layout until
     // the next zoom change, then snaps mid-session.
+    const rate = this.sampleRate;
+    const rateChanged = this._peaksRate !== rate;
+    this._peaksRate = rate;
+    // The floor is in samples at the editor's rate too. With no loaded clip it
+    // is a preview's (peaks at the context's rate), and stays.
+    if (rateChanged && this._clipBuffers.size > 0) this._recomputeZoomFloor();
     const peaksInputChanged =
+      rateChanged ||
       changedProperties.has('samplesPerPixel') ||
       changedProperties.has('ticksPerPixel') ||
       changedProperties.has('bpm') ||
@@ -3093,6 +3105,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     vs: number;
     ve: number;
     spp: number;
+    sr: number;
   } | null = null;
 
   protected updated(_changed: Map<string, unknown>): void {
@@ -3118,10 +3131,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const vs = this._viewport.visibleStart;
       const ve = this._viewport.visibleEnd;
       const spp = this._renderSpp;
+      const sr = this.sampleRate;
       if (this._viewport.attached) {
         const prev = this._lastSpectrogramViewport;
-        if (prev && prev.vs === vs && prev.ve === ve && prev.spp === spp) return;
-        this._lastSpectrogramViewport = { vs, ve, spp };
+        if (prev && prev.vs === vs && prev.ve === ve && prev.spp === spp && prev.sr === sr) return;
+        this._lastSpectrogramViewport = { vs, ve, spp, sr };
         const span = ve - vs;
         const bufferPad = span * 0.25;
         this._spectrogramController.setViewport({
@@ -3130,6 +3144,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           bufferStartPx: Math.max(0, vs - bufferPad),
           bufferEndPx: ve + bufferPad,
           samplesPerPixel: spp,
+          sampleRate: sr,
         });
       }
     }
@@ -7234,12 +7249,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                 (_chPeaks, chIdx) =>
                                   html`<daw-spectrogram
                                     style="position:absolute;left:0;top:${hdrH +
-                                    chIdx * chH}px;height:${chH}px;width:${peakData?.length ??
-                                    width}px;"
+                                    chIdx * chH}px;height:${chH}px;width:${width}px;"
                                     .clipId=${clip.id}
                                     .trackId=${t.trackId}
                                     .channelIndex=${chIdx}
-                                    .length=${peakData?.length ?? width}
+                                    .length=${width}
                                     .waveHeight=${chH}
                                     .samplesPerPixel=${this._renderSpp}
                                     .sampleRate=${this.effectiveSampleRate}

@@ -129,6 +129,76 @@ describe('computeChunkSampleRange', () => {
     // rangeEnd clamps to 60000; paddedStart = 60000-1024 = 58976; paddedEnd clamps to 60000
     expect(range).toEqual({ paddedStart: 58_976, paddedEnd: 60_000 });
   });
+
+  it('scales pixel-derived samples when the buffer rate differs from the context rate', () => {
+    const info = channelInfo([1], 1000);
+    const range = computeChunkSampleRange({
+      channelInfo: info,
+      indices: [0],
+      fftSize: 1024,
+      offsetSamples: 0,
+      durationSamples: 10_000_000,
+      samplesPerPixel: 480,
+      bufferSampleRate: 44_100,
+      contextSampleRate: 48_000,
+    });
+    // effective spp in buffer space = 480 * 44100/48000 = 441
+    // startPx=1000 → startSample 441000 → paddedStart 441000 - 1024 = 439976
+    // endPx=2000 → endSample 882000 → paddedEnd 882000 + 1024 = 883024
+    expect(range).toEqual({ paddedStart: 439_976, paddedEnd: 883_024 });
+  });
+
+  it('does not scale when the buffer and context rates are equal', () => {
+    const info = channelInfo([1], 1000);
+    const range = computeChunkSampleRange({
+      channelInfo: info,
+      indices: [0],
+      fftSize: 1024,
+      offsetSamples: 0,
+      durationSamples: 10_000_000,
+      samplesPerPixel: 480,
+      bufferSampleRate: 48_000,
+      contextSampleRate: 48_000,
+    });
+    // effective spp = 480 * 48000/48000 = 480 → unconverted range
+    // startPx=1000 → startSample 480000 → paddedStart 480000 - 1024 = 478976
+    // endPx=2000 → endSample 960000 → paddedEnd 960000 + 1024 = 961024
+    expect(range).toEqual({ paddedStart: 478_976, paddedEnd: 961_024 });
+  });
+
+  it('does not scale when only the buffer rate is given', () => {
+    const info = channelInfo([1], 1000);
+    const range = computeChunkSampleRange({
+      channelInfo: info,
+      indices: [0],
+      fftSize: 1024,
+      offsetSamples: 0,
+      durationSamples: 10_000_000,
+      samplesPerPixel: 480,
+      bufferSampleRate: 44_100,
+    });
+    // contextSampleRate missing → effective spp = 480 → unconverted range
+    // startPx=1000 → startSample 480000 → paddedStart 480000 - 1024 = 478976
+    // endPx=2000 → endSample 960000 → paddedEnd 960000 + 1024 = 961024
+    expect(range).toEqual({ paddedStart: 478_976, paddedEnd: 961_024 });
+  });
+
+  it('does not scale when only the context rate is given', () => {
+    const info = channelInfo([1], 1000);
+    const range = computeChunkSampleRange({
+      channelInfo: info,
+      indices: [0],
+      fftSize: 1024,
+      offsetSamples: 0,
+      durationSamples: 10_000_000,
+      samplesPerPixel: 480,
+      contextSampleRate: 48_000,
+    });
+    // bufferSampleRate missing → effective spp = 480 → unconverted range
+    // startPx=1000 → startSample 480000 → paddedStart 480000 - 1024 = 478976
+    // endPx=2000 → endSample 960000 → paddedEnd 960000 + 1024 = 961024
+    expect(range).toEqual({ paddedStart: 478_976, paddedEnd: 961_024 });
+  });
 });
 
 describe('resolveRenderMode', () => {

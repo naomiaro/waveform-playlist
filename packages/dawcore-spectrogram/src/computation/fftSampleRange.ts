@@ -1,3 +1,4 @@
+import { bufferSamplesPerPixel } from './bufferSamplesPerPixel';
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 
 /**
@@ -23,6 +24,10 @@ export interface PaddedFftRangeParams {
   /** The clip's duration (samples). */
   durationSamples: number;
   samplesPerPixel: number;
+  /** Rate of the clip's audio buffer, when it differs from the context rate. */
+  bufferSampleRate?: number;
+  /** Rate samplesPerPixel is expressed in (the AudioContext rate). */
+  contextSampleRate?: number;
 }
 
 export function computePaddedFftRange({
@@ -31,17 +36,24 @@ export function computePaddedFftRange({
   offsetSamples,
   durationSamples,
   samplesPerPixel,
+  bufferSampleRate,
+  contextSampleRate,
 }: PaddedFftRangeParams): { paddedStart: number; paddedEnd: number } {
+  const effectiveSamplesPerPixel = bufferSamplesPerPixel(
+    samplesPerPixel,
+    bufferSampleRate,
+    contextSampleRate
+  );
   // Clip-relative pixels: chunk k starts at clip pixel k * MAX_CANVAS_WIDTH by the
   // chunked-canvas layout contract. `endPx` uses each chunk's own right edge so a
   // narrower last chunk (the only chunk that can be < MAX_CANVAS_WIDTH) is honored.
   const startPx = Math.min(...chunks.map((c) => c.chunkIndex * MAX_CANVAS_WIDTH));
   const endPx = Math.max(...chunks.map((c) => c.chunkIndex * MAX_CANVAS_WIDTH + c.widthPx));
 
-  const startSample = offsetSamples + Math.floor(startPx * samplesPerPixel);
+  const startSample = offsetSamples + Math.floor(startPx * effectiveSamplesPerPixel);
   const endSample = Math.min(
     offsetSamples + durationSamples,
-    offsetSamples + Math.ceil(endPx * samplesPerPixel)
+    offsetSamples + Math.ceil(endPx * effectiveSamplesPerPixel)
   );
 
   const paddedStart = Math.max(offsetSamples, startSample - fftSize);

@@ -16,4 +16,4 @@ The mark of the playing annotation (`aria-current`) moves only while the editor 
 
 A restart the adapter refuses (after a click on the timeline, `seekTo()` or `splitAtPlayhead()`) ends playback with `daw-stop` and `daw-error`, the cursor where the play was to go on; so does a refused resume of a paused play. Before, the click sent neither, `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()` threw. The split is made also when the adapter refuses to stop for it; before, it was not.
 
-The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.8 <16.0.0-0`, the first core with `isSelectionPlay`.
+The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.9 <16.0.0-0`, the first core with `isSelectionPlay`.

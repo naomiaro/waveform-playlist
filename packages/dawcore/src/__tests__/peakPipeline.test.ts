@@ -175,6 +175,79 @@ describe('PeakPipeline', () => {
     expect(result.size).toBe(0);
   });
 
+  describe('a buffer at another rate than the view (#1263)', () => {
+    /** The mock worker's data is 48000 Hz at scale 128; the view is at `rate`. */
+    async function cachedAt(rate: () => number) {
+      const pipeline = new PeakPipeline(128, 16, rate);
+      const buf = makeBuffer();
+      const data = makeWaveformData(128);
+      pipeline.cacheWaveformData(buf, data);
+      return { pipeline, buf, data };
+    }
+
+    it('cuts the peaks at the zoom in the samples of the buffer', async () => {
+      const { pipeline, buf, data } = await cachedAt(() => 96000);
+
+      await pipeline.generatePeaks(buf, 1024, false);
+      pipeline.reextractPeaks(new Map([['c', buf]]), 2048, false);
+
+      expect(data.resample.mock.calls).toEqual([[{ scale: 512 }], [{ scale: 1024 }]]);
+    });
+
+    it('reads the rate at each call', async () => {
+      let rate = 48000;
+      const { pipeline, buf, data } = await cachedAt(() => rate);
+      pipeline.reextractPeaks(new Map([['c', buf]]), 1024, false);
+      rate = 96000;
+      pipeline.reextractPeaks(new Map([['c', buf]]), 1024, false);
+
+      expect(data.resample.mock.calls).toEqual([[{ scale: 1024 }], [{ scale: 512 }]]);
+    });
+
+    it('one warning for several buffers names the finest zoom that all of them reach', () => {
+      const pipeline = new PeakPipeline(128, 16, () => 96000);
+      const [slow, fast] = [makeBuffer(), makeBuffer()];
+      pipeline.cacheWaveformData(slow, makeWaveformData(128)); // 48000 Hz: 256 spp
+      pipeline.cacheWaveformData(fast, { ...makeWaveformData(128), sample_rate: 96000 }); // 128 spp
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      pipeline.reextractPeaks(
+        new Map([
+          ['a', slow],
+          ['b', fast],
+        ]),
+        64,
+        false
+      );
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain('(256 spp)');
+      warn.mockRestore();
+    });
+
+    it('gives the finest zoom in samples of the view, and draws at it without a warning', async () => {
+      const { pipeline, buf } = await cachedAt(() => 96000);
+      const clips = new Map([['c', buf]]);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      expect(pipeline.getCachedScale(buf)).toBe(256);
+      expect(pipeline.getMaxCachedScale(clips)).toBe(256);
+      pipeline.reextractPeaks(clips, 256, false);
+      expect(warn).not.toHaveBeenCalled();
+      pipeline.reextractPeaks(clips, 255, false);
+      expect(warn).not.toHaveBeenCalled(); // 127.5 rounds to 128
+      pipeline.reextractPeaks(clips, 250, false);
+      expect(warn).toHaveBeenCalledTimes(1);
+      // Both numbers are zooms of the view, the one asked for and the finest.
+      expect(warn.mock.calls[0][0]).toContain('zoom 250 spp');
+      expect(warn.mock.calls[0][0]).toContain('(256 spp)');
+      await pipeline.generatePeaks(buf, 250, false);
+      expect(warn.mock.calls[1][0]).toContain('zoom 250 spp');
+      expect(warn.mock.calls[1][0]).toContain('(256 spp)');
+      warn.mockRestore();
+    });
+  });
+
   it('reextractPeaks clamps to cached scale when requested scale is finer', async () => {
     const pipeline = new PeakPipeline();
     const buf = makeBuffer();
