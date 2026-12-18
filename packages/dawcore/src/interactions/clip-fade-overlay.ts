@@ -12,10 +12,12 @@ import type { Fade } from '@waveform-playlist/core';
  * widths of a trim shorter than the fades (`previewClipFades`).
  *
  * Each draws a see-through fill above the fade curve and a 1 px line along
- * it: the path data is core's `fadeCurvePaths`, the lengths core's
- * `clipFadeLengths` (the lengths the players play: fades that together run
- * longer than the clip are shortened). Colours, and the forced colours rule,
- * are in the editor's stylesheet (`clipStyles`).
+ * it: the path data is core's `fadeCurvePaths`; the widths are core's
+ * `clipFadePixelWidths` in time mode (the widths React draws), else the
+ * ticks of each fade's ends at its `clipFadeLengths` length (the lengths the
+ * players play: fades that together run longer than the clip are
+ * shortened). Colours, and the forced colours rule, are in the editor's
+ * stylesheet (`clipStyles`).
  */
 
 /** The y extent of the path data; the `<svg>` stretches it to its height. */
