@@ -1285,16 +1285,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Clips an `addClip()` is waiting for, with their track and the way to
    * reject the call: a removal of the clip or of its track before the clip
-   * loads settles it here, without a public event (#917).
+   * loads settles it here, without a public event (#917), and so does the end
+   * of its track's entry (`_settleEntry`, #997).
    */
   private _awaitedClips = new Map<string, { trackId: string; reject: (error: unknown) => void }>();
   /** Reject the `addClip()` calls waiting for clips that match `which`. */
   private _rejectAwaitedClips(
     which: (clipId: string, trackId: string) => boolean,
-    message: string
+    reason: unknown
   ): void {
     for (const [clipId, awaited] of [...this._awaitedClips]) {
-      if (which(clipId, awaited.trackId)) awaited.reject(new Error(message));
+      if (which(clipId, awaited.trackId)) awaited.reject(reason);
     }
   }
   /** `.dat` peaks drawn for a clip still loading, by clip id (an editor-only render cache). */
@@ -1640,6 +1641,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  editor's rate: `samplesPerPixel` cannot go below it. 0 = no limit. */
   private _minSamplesPerPixel = 0;
   private _trackElements = new Map<string, DawTrackElement>();
+  /**
+   * Sees the `<daw-track>` and `<daw-clip>` children come, go and move. Made
+   * at the first connect and kept for the editor's life: a move made out of
+   * the page has no other trace (#992).
+   */
   private _childObserver: MutationObserver | null = null;
   /**
    * Connected inside another `<daw-editor>` (#1226): refused. It builds no
@@ -2843,7 +2849,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // one batch, and still inside the editor when the batch is handled, is a
     // MOVE (insertBefore fires remove+insert) — treated as a reorder, never a
     // teardown (#612). One moved and then removed or moved out is a removal (#991).
-    this._childObserver = new MutationObserver((mutations) => {
+    // Out of the page only a move is taken from the records (#992): the sweeps
+    // below do the rest at the next connect.
+    const missed = this._childObserver?.takeRecords() ?? [];
+    this._childObserver ??= new MutationObserver((mutations) => {
+      if (!this._inPage) {
+        this._placeTracksMovedAway(mutations);
+        return;
+      }
       // A child added or removed: the slot assignment is redone (#484), and
       // a <daw-track> on its way holds the first ready back (#1203).
       if (mutations.some((m) => m.target === this)) this.requestUpdate();
@@ -2921,10 +2934,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
     this._childObserver.observe(this, { childList: true, subtree: true });
     // A <daw-track> the page removed while the editor was detached (the
-    // observer was off): its track goes now, as the observer would have done
-    // (#917; `_trackElements` is kept across a disconnect).
+    // observer takes only moves then): its track goes now, as the observer
+    // would have done (#917; `_trackElements` is kept across a disconnect).
     for (const [trackId, el] of [...this._trackElements]) {
-      // An editor.removeTrack() whose record a disconnect dropped is still the user's edit.
+      // An editor.removeTrack() the observer had not handled at the disconnect
+      // is still the user's edit.
       if (!this._ownsChild(el)) this._onTrackRemoved(trackId, false, this._editRemovals.delete(el));
     }
     // ... and a <daw-clip> the page removed meanwhile: its clip goes (#848).
@@ -2945,7 +2959,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         const holder = history.getTracks().find((t) => t.clips.some((c) => c.id === clipId));
         if (holder) {
           // The page's removal: not an undo step (#994); an editor.removeClip()
-          // whose record a disconnect dropped is the user's edit.
+          // the observer had not handled at the disconnect is the user's edit.
           const asEdit = this._editRemovedClipIds.delete(clipId);
           this._removeClipFromTrack(holder.id, clipId, {
             arrangement: history,
@@ -2959,6 +2973,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         }
       }
     }
+    // ... and one it moved, in this task just before the editor left its place
+    // or since: a disconnect and a connect in one task come before the
+    // observer's callback (#992).
+    this._placeTracksMovedAway(missed);
     // The children already here, once those the page removed are gone (#981).
     this._registerPresentChildren();
     if (this._externalAdapter && !this._engine) this._buildEngineReporting();
@@ -3030,8 +3048,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Those tracks are gone: no delivery says so.
     this._clearSelectionIfUnlisted();
     this._notifyTrackControls();
-    this._childObserver?.disconnect();
-    this._childObserver = null;
     // `_trackElements` is kept (#917): the build on a fresh adapter can run
     // before the children's deferred reconnect, and its descriptor reconcile
     // must still see which tracks have an element.
@@ -3395,7 +3411,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (!playedKeepsIt) {
       this._rejectAwaitedClips(
         (_, awaitedTrackId) => awaitedTrackId === trackId,
-        'the track of the clip was removed before the clip loaded'
+        new Error('the track of the clip was removed before the clip loaded')
       );
     }
     if (!keepPageTrack) {
@@ -3612,7 +3628,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
       this._rejectAwaitedClips(
         (id) => id === clipEl.clipId,
-        'addClip: track "' + trackId + '" is detached'
+        new Error('addClip: track "' + trackId + '" is detached')
       );
       this._refreshLinkStates();
       return;
@@ -3626,7 +3642,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (!this._entryQueue.includes(trackId)) {
         this._rejectAwaitedClips(
           (id) => id === clipEl.clipId,
-          'addClip: track "' + trackId + '" is not in the editor (an Undo or a removal took it out)'
+          new Error(
+            'addClip: track "' +
+              trackId +
+              '" is not in the editor (an Undo or a removal took it out)'
+          )
         );
       }
       return;
@@ -3795,7 +3815,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Removed before its deferred connect, or from a track that has not
     // entered (it reads its clips when it enters) (in the task of its addClip()): the
     // connect will never reach the editor, so the addClip() is rejected (#917).
-    this._rejectAwaitedClips((id) => id === clipId, 'the clip was removed before it loaded');
+    this._rejectAwaitedClips(
+      (id) => id === clipId,
+      new Error('the clip was removed before it loaded')
+    );
     // No matching engine clip. May be benign (clip was removed before its load
     // completed), but it can also indicate a DOM/engine id mismatch — purge any
     // orphan cache entries and warn so the leak is visible.
@@ -4732,6 +4755,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Settle the wait for a track's entry: entered (`ENTERED`, with the adapter's
    * error when it threw during the entry), or refused or gone (the reason).
+   * Every entry that ends without entering ends here, so the `addClip()` calls
+   * waiting for a clip of the track reject here too, with that reason (#997).
    */
   private _settleEntry(
     trackId: string,
@@ -4740,7 +4765,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   ): void {
     // An entry that ends without entering (an abort, a removeTrack(), a failed
     // engine build, a swap) is no longer on its way: the hold follows (#1203).
-    if (outcome !== ENTERED) this._queueHoldSync();
+    if (outcome !== ENTERED) {
+      this._queueHoldSync();
+      // Not when the arrangement played keeps a track of that id (#966).
+      if (!this._isEntered(trackId)) {
+        this._rejectAwaitedClips((_, awaitedTrackId) => awaitedTrackId === trackId, outcome);
+      }
+    }
     const waiter = this._entryWaiters.get(trackId);
     if (!waiter) return;
     this._entryWaiters.delete(trackId);
@@ -4835,27 +4866,39 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** One AbortController per connection: aborted in disconnectedCallback (D8). */
   private _connection = new AbortController();
   /**
-   * Resolves once the track has loaded (`daw-track-ready`), or when the
-   * editor is disconnected meanwhile (the track is kept and loads after a
-   * reparent); rejects when its audio failed (`daw-track-error`).
+   * Resolves `'loaded'` once the track has loaded (`daw-track-ready`), or
+   * when the wait ends with the track kept: the editor is disconnected (it
+   * loads after a reparent), or `from`, the arrangement the track entered, is
+   * swapped out (the track stays there). Resolves `'removed'` when the track
+   * leaves `from` first (an Undo, an `abortTransaction()`, a removal: no load
+   * event is sent for a track that is not there, #997). Rejects when its
+   * audio failed (`daw-track-error`).
    */
-  _whenTrackLoaded(trackId: string): Promise<void> {
+  _whenTrackLoaded(trackId: string, from: Arrangement): Promise<'loaded' | 'removed'> {
+    // Swapped out between the track's entry and this call.
+    if (from !== this._arrangement) return Promise.resolve('loaded');
     const state = this._announcer.stateOf(trackId);
-    if (state === 'ready') return Promise.resolve();
+    if (state === 'ready') return Promise.resolve('loaded');
     if (state === 'failed') return Promise.reject(this._announcer.errorOf(trackId));
-    // Ends as loaded when the arrangement is swapped out or the editor is
-    // disconnected meanwhile (the track is kept and loads after a reparent).
     const ended = AbortSignal.any([this._playSignal, this._connection.signal]);
-    if (ended.aborted) return Promise.resolve();
-    return new Promise<void>((resolve, reject) => {
+    if (ended.aborted) return Promise.resolve('loaded');
+    const isGone = () => !from.getTracks().some((t) => t.id === trackId);
+    if (isGone()) return Promise.resolve('removed');
+    return new Promise((resolve, reject) => {
       const done = new AbortController();
       const signal = AbortSignal.any([ended, done.signal]);
+      const stopWatching = from.subscribe(() => {
+        if (!isGone()) return;
+        done.abort();
+        resolve('removed');
+      });
+      signal.addEventListener('abort', stopWatching, { once: true });
       this.addEventListener(
         'daw-track-ready',
         (e: Event) => {
           if ((e as CustomEvent<DawTrackIdDetail>).detail.trackId !== trackId) return;
           done.abort();
-          resolve();
+          resolve('loaded');
         },
         { signal }
       );
@@ -4869,7 +4912,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         },
         { signal }
       );
-      ended.addEventListener('abort', () => resolve(), { signal: done.signal });
+      ended.addEventListener('abort', () => resolve('loaded'), { signal: done.signal });
     });
   }
   /**
@@ -5459,7 +5502,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       () => settled.abort()
     );
   }
-  /** A track that has not entered leaves the queue and its wait rejects with `reason` (D4). */
+  /**
+   * A track that has not entered leaves the queue and its wait rejects with
+   * `reason` (D4). Nothing when it has entered already, or is gone.
+   */
   private _abortEntry(trackId: string, reason: unknown): void {
     if (!this._pending.has(trackId) || this._isEntered(trackId)) return;
     // Out of what is waiting; its id left in the queue enters nothing.
@@ -5511,7 +5557,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // The user's edit: one undo step, also through the observer (#994).
       if (this._inPage) this._editRemovals.add(trackEl);
       trackEl.remove();
-      // Detached or refused, the MutationObserver is off: remove the track here (#917).
+      // Detached or refused, the MutationObserver takes no removal: remove the track here (#917).
       if (!this._inPage) this._onTrackRemoved(trackId, false, true);
     } else if (
       !this._pending.has(trackId) &&
@@ -5932,7 +5978,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // The user's edit: one undo step, also through the observer (#994).
       if (this._inPage) this._editRemovedClipIds.add(clipId);
       clipEl.remove();
-      // Detached, the MutationObserver is off: remove the clip here, from
+      // Detached, the MutationObserver takes no removal: remove the clip here, from
       // the track that holds it (after an Undo of a move, not the track
       // whose element holds its <daw-clip>).
       if (!this._inPage && this._isEntered(trackId)) {
@@ -5963,7 +6009,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
               descriptor: { ...pending.descriptor, clips: without(pending.descriptor.clips) },
             }
       );
-      this._rejectAwaitedClips((id) => id === clipId, 'the clip was removed before it loaded');
+      this._rejectAwaitedClips(
+        (id) => id === clipId,
+        new Error('the clip was removed before it loaded')
+      );
     }
   }
   /** A clip a `<daw-clip>` declared, whose element is no longer in the editor. */
@@ -6827,12 +6876,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * it, in DOM order, as one undo step (#848 P13). Elements whose track is
    * not in the arrangement are left alone (a queued one enters at its DOM
    * position). The arrangement's own order changes (an Undo) move no element.
+   * The elements declare the editor's own arrangement: while the app's is
+   * played, a page move reorders the own one, as a page removal removes there
+   * (#966), also when the two hold the same track ids.
    */
   private _placeMovedTracks(movedIds: ReadonlySet<string>): void {
     const els = [...this.querySelectorAll('daw-track')] as DawTrackElement[];
-    const moved = els.filter((el) => movedIds.has(el.trackId) && this._isEntered(el.trackId));
+    const arrangement = this._ownArrangement;
+    const entered = new Set(arrangement.getTracks().map((t) => t.id));
+    const moved = els.filter((el) => movedIds.has(el.trackId) && entered.has(el.trackId));
     if (moved.length === 0) return;
-    const arrangement = this._arrangement;
     // Joined, not replaced, when the app has a transaction open (review of #995).
     const own = arrangement.inTransaction !== true;
     if (own) arrangement.beginTransaction();
@@ -6848,6 +6901,37 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } finally {
       if (own) arrangement.commitTransaction();
     }
+  }
+  /**
+   * The `<daw-track>` elements the page moved while the editor was out of the
+   * page, or in the task that took it out (#992): placed as a move in the
+   * page is. Only the page's own moves are in the records, so an order the
+   * arrangement got otherwise (an Undo, `reorderTrack()`) stays. A registered
+   * element that was added had left before, in this batch or an earlier one:
+   * out of the page, a removal waits for the next connect. A `<daw-clip>` put
+   * back is the page's again: a `removeClip()` mark on it is read and gone.
+   */
+  private _placeTracksMovedAway(mutations: readonly MutationRecord[]): void {
+    const movedIds = new Set<string>();
+    for (const { addedNodes } of mutations) {
+      for (const node of addedNodes) {
+        if (!(node instanceof HTMLElement)) continue;
+        for (const el of [node, ...node.querySelectorAll('daw-clip')]) {
+          if (el.tagName !== 'DAW-CLIP' || !this._ownsChild(el)) continue;
+          this._takeClipEditRemoval(el as DawClipElement);
+        }
+        for (const el of [node, ...node.querySelectorAll('daw-track')]) {
+          // By the element, not its id alone: a <daw-track-controls> has a trackId too.
+          const { trackId } = el as Partial<DawTrackElement>;
+          if (trackId === undefined || this._trackElements.get(trackId) !== el) continue;
+          if (!this._ownsChild(el)) continue;
+          movedIds.add(trackId);
+          // A removeTrack() mark the page undid by putting it back: read and gone.
+          this._editRemovals.delete(el);
+        }
+      }
+    }
+    if (movedIds.size > 0) this._placeMovedTracks(movedIds);
   }
 
   /**
