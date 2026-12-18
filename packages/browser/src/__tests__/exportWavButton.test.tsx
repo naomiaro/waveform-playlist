@@ -100,6 +100,7 @@ describe('ExportWavButton', () => {
       <ExportWavButton
         trackId="A"
         filename="stem"
+        channels={1}
         bitDepth={32}
         effectsFunction={effectsFunction}
         createOfflineTrackEffects={createOfflineTrackEffects}
@@ -113,6 +114,7 @@ describe('ExportWavButton', () => {
     expect(options).toEqual({
       filename: 'stem',
       trackId: 'A',
+      channels: 1,
       bitDepth: 32,
       effectsFunction,
       createOfflineTrackEffects,
