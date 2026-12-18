@@ -246,11 +246,13 @@ export interface WebAudioProviderProps {
    *  removed, the mix, an undo or redo, a recorded take and its mute), or
    *  audio that arrives after its clip was added. The change stands and the
    *  editor goes on, but the sound may be out of step with it. Called once for each
-   *  change the adapter threw on, before the call that made it returns. The
-   *  library's own controls, drags, shortcuts and hooks then return normally;
-   *  an `arrangement` method the app calls itself also throws the error. A
-   *  change the arrangement refuses (it throws and changes nothing) is not
-   *  reported here. The provider already logs the error. Read when called: a
+   *  change the adapter threw on, in order, before the call that made it
+   *  returns. The library's own controls, drags, shortcuts and hooks then
+   *  return normally; an `arrangement` method the app calls itself also throws
+   *  the error. A change made from inside a listener of the arrangement is
+   *  applied after its call returned: that call does not throw, and the
+   *  report comes before the outer call returns. A change the arrangement
+   *  refuses (it throws and changes nothing) is not reported here. The provider already logs the error. Read when called: a
    *  new function identity builds nothing. */
   onAdapterError?: (error: Error) => void;
   /** The sample rate to draw with until the first adapter exists; from then on

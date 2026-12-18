@@ -245,6 +245,7 @@ The library's own edits no longer throw the adapter's error:
 - a dropped clip move or trim, and the undo, redo and split shortcuts: the error was uncaught;
 - the mixer setters, `undo()`, `redo()` and `setRecordingActive()` of `useEditorControls()`, the track controls, and the spectrogram settings: they return as for a change that worked;
 - `splitClipAt()` and `splitClipAtPlayhead()` of `useClipSplitting()` return `true`. A split the arrangement refuses, which they threw, is a console warning and `false`;
+- the take's mute of `useRecordingSession()`: the error was thrown from the hook's effect, and without an error boundary React unmounted the whole tree. Now the tree stays;
 - a recorded take is saved and `useIntegratedRecording()`'s `error` stays `null`. It said that the take could not be saved, while the take was on its track.
 
 An `arrangement` method your app calls itself still throws the error, after `onAdapterError`. A change the arrangement refuses still throws, with no `onAdapterError`, from the mixer setters too.
@@ -252,7 +253,8 @@ An `arrangement` method your app calls itself still throws the error, after `onA
 **Find:** a `try` around one of those hook functions, or a `window` error handler, that was there for the adapter's error:
 
 ```bash
-grep -rnwE "splitClipAt|splitClipAtPlayhead|setTrackVolume|setTrackMute|setTrackSolo|setTrackPan|setTrackPanLaw|setRecordingActive|undo|redo" src
+grep -rnwE "splitClipAt|splitClipAtPlayhead|setTrackVolume|setTrackMute|setTrackSolo|setTrackPan|setTrackPanLaw|setTrackRenderMode|setTrackSpectrogramConfig|setRecordingActive|useRecordingSession|useIntegratedRecording|undo|redo" src
+grep -rnE "addEventListener\(['\"]error|onerror" src
 ```
 
 **Replace with:**

@@ -809,6 +809,50 @@ describe('<daw-editor>: an adapter error with no edit of the editor to report it
     expect(events).toEqual(details(errors));
   });
 
+  it('two <daw-clip> moved in one task: the errors of a move are reported before the next one', async () => {
+    const { editor, fake } = await setup(TWO_CLIPS + '<daw-track name="B"></daw-track>');
+    adapterDownWithNewErrors(fake);
+    const held: number[] = [];
+    editor.addEventListener('daw-error', () =>
+      held.push(editor._arrangement.getTracks()[1].clips.length)
+    );
+    const b = editor.querySelectorAll('daw-track')[1];
+
+    b.append(...editor.querySelectorAll('daw-clip'));
+    await tick(4);
+
+    expect(held).toEqual([1, 1, 2, 2]);
+  });
+
+  it('addClip(): reported before the call returns', async () => {
+    const { editor, fake, trackId } = await setup();
+    const errors = adapterDownWithNewErrors(fake);
+    const events = record(editor);
+
+    const added = editor.addClip(trackId, { src: '/a.wav', start: 4, duration: 1 });
+
+    expect(errors).toHaveLength(1);
+    expect(events).toEqual(details(errors));
+    await expect(added).rejects.toBe(errors[0]);
+  });
+
+  it('two tracks that enter in one task: the error of each follows its own daw-track-ready', async () => {
+    const { editor, fake } = await setup();
+    const types: string[] = [];
+    for (const type of ['daw-track-ready', 'daw-error']) {
+      editor.addEventListener(type, () => types.push(type));
+    }
+    adapterDownWithNewErrors(fake);
+    const { addTrack } = editor as unknown as {
+      addTrack(config: Record<string, unknown>): Promise<string>;
+    };
+    const config = { clips: [{ src: '/a.wav', start: 0, duration: 1 }] };
+
+    await Promise.allSettled([addTrack.call(editor, config), addTrack.call(editor, config)]);
+
+    expect(types).toEqual(['daw-track-ready', 'daw-error', 'daw-track-ready', 'daw-error']);
+  });
+
   it('a change made from inside a listener (#1255): each failure is reported once', async () => {
     const { editor, fake, trackId, a } = await setup();
     const errors = adapterDownWithNewErrors(fake);

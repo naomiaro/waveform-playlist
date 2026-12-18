@@ -3665,10 +3665,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return true;
     }
     let error = null as Error | null;
+    // No call of the page waits for this move: its adapter errors go out in a microtask.
     this._adapterErrors.during('a <daw-clip> moved to another track', () => {
       error = moveClipToTrack(arrangement, fromTrackId, trackId, clipId, toExtras.kind);
     });
-    this._adapterErrors.flush();
     if (error) {
       // Refused (a clip of the other kind, or one that would overlap: #859):
       // nothing changes, no undo step,
@@ -4620,9 +4620,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * The errors of this editor's playout adapter, one for each change of the
    * arrangement it threw on. The change stands, and the page hears of it with
-   * `daw-error` (`operation: 'adapter'`). The adapter may not hold that track; to start
-   * again, the page removes the editor from the document (which disposes the
-   * engine and its adapter), inserts it again and sets a fresh
+   * `daw-error` (`operation: 'adapter'`). The adapter may not hold that track;
+   * to start again, the page removes the editor from the document (which
+   * disposes the engine and its adapter), inserts it again and sets a fresh
    * `editor.adapter`: the new engine is sent every track.
    */
   private _adapterErrors = new AdapterErrorInbox((error, during) => {

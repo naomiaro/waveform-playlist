@@ -39,6 +39,7 @@ import { WebAudioProvider } from '../WebAudioProvider';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
+import { useRecordingSession } from '../hooks/useRecordingSession';
 import {
   adapterFactory,
   renderWithArrangement,
@@ -296,6 +297,37 @@ describe('onAdapterError: audio that arrives later (#1237)', () => {
     expect(isLoadingClip(late)).toBe(false);
     expect(onAdapterError.mock.calls).toEqual([[down]]);
     expect(logged).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("onAdapterError: the take's mute of useRecordingSession()", () => {
+  it('an adapter that throws on it: the tree stays, one report', async () => {
+    let record!: (on: boolean) => void;
+    const Session: React.FC = () => {
+      const [isRecording, setIsRecording] = React.useState(false);
+      record = setIsRecording;
+      useRecordingSession({ isRecording, trackId: 'A' });
+      return <p>still here</p>;
+    };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onAdapterError = vi.fn();
+    const view = renderWithArrangement([track('A', [clip('a1', 0, 1)])], {
+      onAdapterError,
+      children: (
+        <>
+          <Session />
+          <Probe />
+        </>
+      ),
+    });
+    await waitFor(() => expect(seen.ready).toBe(true));
+    const down = adapterDown(view.factory.latest());
+
+    act(() => record(true));
+
+    expect(document.body.textContent).toContain('still here');
+    expect([...seen.arrangement.recordingTrackIds]).toEqual(['A']);
+    expect(onAdapterError.mock.calls).toEqual([[down]]);
   });
 });
 

@@ -112,9 +112,10 @@ interface WebAudioProviderProps {
   /** Called when the playout adapter throws on a change of the arrangement (an edit, the mix,
    *  an undo or redo, a recorded take and its mute) or on audio that arrives after its clip was
    *  added. The change stands; the sound may be out of step with it. Once for each change the
-   *  adapter threw on, before the call that made it returns. The library's own controls, drags,
-   *  shortcuts and hooks then return normally; an `arrangement` method the app calls also throws
-   *  the error. Not for a refused change (it throws and changes nothing); never onError. Logged
+   *  adapter threw on, in order, before the call that made it returns. The library's own controls,
+   *  drags, shortcuts and hooks then return normally; an `arrangement` method the app calls also
+   *  throws the error. A change made from inside a listener of the arrangement: its call does not
+   *  throw, and the report comes before the outer call returns. Not for a refused change (it throws and changes nothing); never onError. Logged
    *  by the provider. A throw from it is logged. Read when called. */
   onAdapterError?: (error: Error) => void;
   /** The rate the view uses until the first adapter exists (default 48000):
