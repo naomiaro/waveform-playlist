@@ -1,13 +1,14 @@
 import { useState, useCallback, useRef } from 'react';
 import {
   gainToDb,
-  trackChannelCount,
+  exportChannelCount,
   trackPanLaw,
   createPanStage,
   scheduleClipFades,
   isDecidedPanLaw,
   type ClipTrack,
   type DecidedPanLaw,
+  type ExportChannels,
   type PanLaw,
 } from '@waveform-playlist/core';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
@@ -57,6 +58,13 @@ export interface ExportOptions extends WavEncoderOptions {
    * tracks (`null` included) rejects the export.
    */
   trackId?: string;
+  /**
+   * Channels of the file: 2, or 1 for the mix of both sides,
+   * (left + right) / 2. `undefined` and `null` are the default; any other
+   * value rejects the export.
+   * @default 2
+   */
+  channels?: ExportChannels;
   /** Whether to trigger automatic download */
   autoDownload?: boolean;
   /**
@@ -93,8 +101,9 @@ export interface UseExportWavReturn {
    * Export the playlist to WAV. `trackStates[i]` is the mix of `tracks[i]`; a
    * track with no entry is rendered with its own `muted`, `soloed`, `volume`
    * and `pan` (the values it was created with, not the arrangement's current
-   * mix). An export refused at once (no tracks, an unknown `trackId`) rejects
-   * and sets `error` without changing `isExporting` or `progress`.
+   * mix). An export refused at once (no tracks, an unknown `trackId`, a
+   * `channels` that is not 1 or 2) rejects and sets `error` without changing
+   * `isExporting` or `progress`.
    */
   exportWav: (
     tracks: readonly ClipTrack[],
@@ -130,6 +139,23 @@ function renderPanLaw(track: ClipTrack, state: TrackState): DecidedPanLaw {
 }
 
 /**
+ * What an export is asked to render: the position of the chosen track (-1 for
+ * the mix) and the file's channels. Throws for a request that is refused.
+ */
+function exportRequest(
+  tracks: readonly ClipTrack[],
+  { trackId, channels }: ExportOptions
+): { chosenIndex: number; outputChannels: ExportChannels } {
+  if (tracks.length === 0) throw new Error('No tracks to export');
+  const chosenIndex =
+    trackId === undefined ? -1 : tracks.findIndex((track) => track.id === trackId);
+  if (trackId !== undefined && chosenIndex === -1) {
+    throw new Error(`No track with id "${trackId}" to export`);
+  }
+  return { chosenIndex, outputChannels: exportChannelCount(channels) };
+}
+
+/**
  * Hook for exporting the waveform playlist to WAV format.
  * Uses a Tone offline render (native OfflineAudioContext in native-context mode),
  * mirroring the live playback graph.
@@ -152,7 +178,6 @@ export function useExportWav(): UseExportWavReturn {
     ): Promise<ExportResult> => {
       const {
         filename = 'export',
-        trackId,
         autoDownload = true,
         effectsFunction,
         createOfflineTrackEffects,
@@ -162,18 +187,14 @@ export function useExportWav(): UseExportWavReturn {
 
       // An export refused before it starts sets only `error`: it is not
       // counted, so the exports still running keep `isExporting` and `progress`.
-      const chosenIndex =
-        trackId === undefined ? -1 : tracks.findIndex((track) => track.id === trackId);
-      const refusal =
-        tracks.length === 0
-          ? 'No tracks to export'
-          : trackId !== undefined && chosenIndex === -1
-            ? `No track with id "${trackId}" to export`
-            : null;
-      if (refusal !== null) {
-        setError(refusal);
-        throw new Error(refusal);
+      let request: ReturnType<typeof exportRequest>;
+      try {
+        request = exportRequest(tracks, options);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+        throw err;
       }
+      const { chosenIndex, outputChannels } = request;
 
       startedRef.current += 1;
       const exportNumber = startedRef.current;
@@ -227,6 +248,7 @@ export function useExportWav(): UseExportWavReturn {
           hasSolo,
           duration,
           sampleRate,
+          outputChannels,
           effectsFunction,
           createOfflineTrackEffects,
           reportProgress
@@ -301,6 +323,7 @@ async function renderOffline(
   hasSolo: boolean,
   duration: number,
   sampleRate: number,
+  outputChannels: ExportChannels,
   effectsFunction: OfflineEffectsFunction | undefined,
   createOfflineTrackEffects:
     | ((trackId: string) => OfflineTrackEffectsFunction | undefined)
@@ -313,18 +336,12 @@ async function renderOffline(
 
   // The audible tracks: a muted track is silent, soloed or not (as in live
   // playback), and with a solo only soloed tracks are heard. Only these are
-  // built, and only these decide the channel count.
+  // built.
   const audibleTracks = tracksToRender.filter(({ state }) => {
     if (state.muted) return false;
     if (hasSolo && !state.soloed) return false;
     return true;
   });
-  // Two channels when any audible track has the stereo law or a stereo clip.
-  const outputChannels = audibleTracks.some(
-    ({ track, state }) => renderPanLaw(track, state) === 'stereo' || trackChannelCount(track) >= 2
-  )
-    ? 2
-    : 1;
 
   const cleanups: Array<() => void> = [];
   try {

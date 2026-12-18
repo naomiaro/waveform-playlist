@@ -1,4 +1,5 @@
 import React from 'react';
+import type { ExportChannels } from '@waveform-playlist/core';
 import { BaseControlButton, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { useTimeline, useMixer } from '../contexts/providerContexts';
 import {
@@ -20,11 +21,17 @@ export interface ExportWavButtonProps {
   filename?: string;
   /**
    * The id of the one track to export. Left out, the mix of the audible tracks
-   * is exported (two channels when any of them is stereo, else one). Given,
-   * that track alone, as it sounds on its own: its mute and the other tracks'
-   * solo are ignored, and the master chain (`effectsFunction`) applies too.
+   * is exported. Given, that track alone, as it sounds on its own: its mute
+   * and the other tracks' solo are ignored, and the master chain
+   * (`effectsFunction`) applies too.
    */
   trackId?: string;
+  /**
+   * Channels of the file: 2, or 1 for the mix of both sides,
+   * (left + right) / 2. Any other value fails the export (`onExportError`).
+   * @default 2
+   */
+  channels?: ExportChannels;
   /** Bit depth: 16 or 32 */
   bitDepth?: 16 | 32;
   /**
@@ -55,6 +62,7 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
   exportingLabel = 'Exporting WAV…',
   filename = 'export',
   trackId,
+  channels,
   bitDepth = 16,
   effectsFunction,
   createOfflineTrackEffects,
@@ -72,6 +80,7 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
       result = await exportWav(tracks, trackStates, {
         filename,
         trackId,
+        channels,
         bitDepth,
         effectsFunction,
         createOfflineTrackEffects,

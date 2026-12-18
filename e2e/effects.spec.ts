@@ -399,17 +399,20 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
         page.getByRole('button', { name: 'Export Track', exact: true }).click(),
       ]);
       const { channels, change } = changeOverATenthOfASecond(readFileSync(await download.path()));
-      expect(channels).toBe(1);
+      // Two channels of a mono file too (#942).
+      expect(channels).toBe(2);
       expect(change).toBeLessThan(0.001);
       expect(download.suggestedFilename()).toBe('track_steady.wav');
     });
 
     // Tone's Chorus, Tremolo, AutoPanner and AutoFilter have an LFO that runs
     // only after start(); never started, each is a fixed delay, gain, pan and
-    // filter (#820). A steady stereo sine, soloed, is exported through each
-    // on the master chain: the file has to change over time.
+    // filter (#820). A steady sine, soloed, is exported through each on the
+    // master chain: the file has to change over time. With a mono source too:
+    // the two sides of a tremolo add up to a steady level, so a file of one
+    // channel would not change at all (#942).
     test.describe('an LFO effect modulates in an exported WAV', () => {
-      test.beforeEach(async ({ page }) => {
+      async function soloSine(page: Page, buffer: Buffer) {
         // The page starts with a reverb on the master chain. Its tail is
         // noise that is still dying away in the measured second, so it goes.
         await expect(page.getByRole('heading', { name: 'Reverb', exact: true })).toBeVisible();
@@ -419,7 +422,7 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
         await page.locator('input[type="file"]').setInputFiles({
           name: 'steady.wav',
           mimeType: 'audio/wav',
-          buffer: stereoSineWav(3),
+          buffer,
         });
         const rows = page.locator('[data-track-row]');
         await expect(rows).toHaveCount(5, { timeout: 10000 });
@@ -429,18 +432,28 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
         const solo = page.getByRole('button', { name: /^Solo, / }).nth(4);
         await solo.click();
         await expect(solo).toHaveAttribute('aria-pressed', 'true');
-      });
+      }
 
       test('control: without an effect the exported sine does not change over time', async ({
         page,
       }) => {
+        await soloSine(page, stereoSineWav(3));
         const { channels, change } = changeOverATenthOfASecond(await exportMix(page));
         expect(channels).toBe(2);
         expect(change).toBeLessThan(0.001);
       });
 
-      for (const name of ['Chorus', 'Tremolo', 'Auto Panner', 'Auto Filter']) {
-        test(name, async ({ page }) => {
+      const cases = [
+        ...['Chorus', 'Tremolo', 'Auto Panner', 'Auto Filter'].map((name) => ({
+          name,
+          title: name,
+          wav: stereoSineWav,
+        })),
+        { name: 'Tremolo', title: 'Tremolo, with a mono source', wav: sineWav },
+      ];
+      for (const { name, title, wav } of cases) {
+        test(title, async ({ page }) => {
+          await soloSine(page, wav(3));
           await page.locator('select').nth(1).selectOption(name);
           await page.getByRole('button', { name: 'Add Effect', exact: true }).click();
           await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();

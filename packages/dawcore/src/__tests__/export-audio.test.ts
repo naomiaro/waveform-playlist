@@ -180,6 +180,22 @@ describe('exportAudioImpl', () => {
     expect(buffer).toBe(offlineInstances[0].renderedBuffer);
   });
 
+  it('takes channels as 1 or 2, null as not given, and refuses the rest (#942)', async () => {
+    await exportAudioImpl(makeHost(), { channels: null as never });
+    expect(offlineInstances[0].options.numberOfChannels).toBe(2);
+    offlineInstances.length = 0;
+    for (const [channels, shown] of [
+      [0, '0'],
+      [3, '3'],
+      ['1', 'the string "1"'],
+    ]) {
+      await expect(exportAudioImpl(makeHost(), { channels: channels as never })).rejects.toThrow(
+        new TypeError('[waveform-playlist] export: channels must be 1 or 2, got ' + shown)
+      );
+    }
+    expect(offlineInstances).toHaveLength(0);
+  });
+
   it('defaults to host duration, stereo, and the host sample rate', async () => {
     await exportAudioImpl(makeHost());
     expect(offlineInstances[0].options).toEqual({
