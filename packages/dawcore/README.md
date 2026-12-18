@@ -1081,6 +1081,38 @@ grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\b(canUndo|canRedo)\b *([,:}]|$)|\{[^
 
 **Replace with:** nothing to change for a page that reads `canUndo` / `canRedo` when it draws its buttons: they are now enabled whenever the arrangement has a step, also before the adapter is set. A page that read `editor.arrangement.canUndo` to work around the difference can read `editor.canUndo`.
 
+### `loadFiles()` settles when an Undo takes a track out while it loads (#997)
+
+`editor.loadFiles()` (and a file drop) did not settle while a file's track was out of the arrangement before its audio had loaded: an Undo, the app's `abortTransaction()`, `editor.removeTrack()`. Now the file is listed in `failed`, and `daw-files-load-error` fires for it when its track leaves. After an Undo a Redo brings the track back, after a removal an Undo does: its audio loads and `daw-track-ready` fires. After an `abortTransaction()` it is gone. A file whose track a Redo brought back was listed in `loaded` before; it is now in `failed`, also when the Undo and the Redo are in one task. A track that came back and whose audio then fails to load stays in the editor, drawn failed, like a `<daw-track>`'s (`editor.retryTrack()` loads it again).
+
+With several files, `daw-files-load-error` now fires for each failed file as soon as its own result is known, no longer after the files before it. `loaded` and `failed` are in the order the files were given. An abort of the call's `signal` from a listener of that event, the last file's included, rejects the call with the signal's `reason` and removes every track it added; from the last file's event it changed nothing before.
+
+`editor.addClip()` on a track still waiting to enter never settled when that track did not enter after all: the `signal` of its `addTrack()` was aborted, the editor was removed from the document or moved in it, the engine could not be built, or the arrangement refused the track. It now rejects, with the same reason as the `addTrack()`.
+
+**Find:** a page that tells the user about every entry of `failed`, or about every `daw-files-load-error`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "loadFiles\(|daw-files-load-error" .
+```
+
+**Replace with:** nothing to change when an undone drop may be reported as a file that did not load. A list of tracks built from `loaded` misses one that a Redo brings back: read `editor.tracks`.
+
+### A `<daw-track>` moved while the editor is out of the page is reordered (#992)
+
+A `<daw-track>` the page moved to another place among its siblings while the `<daw-editor>` was out of the document, or in the same task just before the editor was moved or removed, kept its old place in the arrangement. It is now a reorder as in the page, one undo step: made while the editor is out of the document, or, for a move in the same task just before the editor is moved, when it is connected again.
+
+While an arrangement of the app is set (`editor.arrangement`), a page move of a `<daw-track>`, in the page or out of it, reorders the editor's own arrangement and never the app's. Before, a move in the page reordered the app's arrangement when it held a track with the same id; any other move did nothing.
+
+A `<daw-clip>` that `editor.removeClip()` took out and the page put back, just before the editor is moved or while it is out of the document, is the page's again: removing it later is no undo step.
+
+**Find:** a page that moves `<daw-track>` elements, and one that corrects the order afterwards with `editor.reorderTrack()`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "insertBefore\(|moveBefore\(|reorderTrack\(" .
+```
+
+**Replace with:** with the editor's own arrangement, remove the correction. With an arrangement of yours set, a move of an element no longer reorders it: call `editor.reorderTrack(trackId, toIndex)`, which acts on the arrangement played.
+
 ### Audio at another sample rate than the context fills its clip's box (#1263)
 
 A clip whose `AudioBuffer` is at another sample rate than the adapter's `AudioContext` (a buffer the page decoded itself and put in an arrangement; a file the editor loads is decoded at the context's rate) plays at the right times, but its waveform and spectrogram were drawn too short or too long for the clip's box: at 44.1 kHz in a 48 kHz context, about 8% short, so a sound 20 s into the clip was drawn under 18.4 s of the ruler. Now both are drawn at the buffer's own rate, under the time they play at, as in the React editor. (Peaks are cut at a whole number of samples, so on a long clip at a fine zoom the waveform can still be up to 0.4% off.) When a new adapter brings a context at another rate, the waveforms are cut again for it.

@@ -9,4 +9,6 @@
 - `editor.bpm = x`: a tempo change that stands while the adapter throws on the tracks sent again for it is kept, with one `daw-error`. The editor went back to the old tempo, with a warning, while the engine and the clips were at the new one. A tempo the engine refuses still warns and changes nothing;
 - two editors on one arrangement: only the editor whose adapter threw sends `daw-error`, and `addTrack()`, `addClip()` and `loadMidi()` reject for the editor's own adapter only.
 
+`loadFiles(files, { signal })`: an abort from a listener of an event the editor sends as it takes a failed file out (`daw-error`, `daw-track-removed`) ends the call as any abort does. That file still got a `daw-files-load-error` before.
+
 Needs `@waveform-playlist/engine` 16.0.0-next.4 or later (the `adaptererror` event).

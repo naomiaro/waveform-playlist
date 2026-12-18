@@ -36,7 +36,6 @@ type Editor = HTMLElement & {
   _pointer: { onPointerDown(e: PointerEvent): void };
   _clipPointer: { onPointerCancel(e: PointerEvent): void };
   _arrangement: Arrangement;
-  _childObserver: MutationObserver | null;
   adapter: unknown;
   updateComplete: Promise<boolean>;
   updateTrack(trackId: string, partial: Record<string, unknown>): void;
@@ -404,7 +403,6 @@ describe('<daw-editor>: a revert that throws while the editor disconnects (#1224
     editor.remove();
     await tick();
 
-    expect(editor._childObserver).toBeNull();
     expect(pipeline.terminate).toHaveBeenCalled();
     expect(fake.adapter.dispose).toHaveBeenCalled();
     expect(editor.adapter).toBeNull();
