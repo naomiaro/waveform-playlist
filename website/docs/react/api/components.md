@@ -879,6 +879,7 @@ Export the playlist to a WAV file.
 | `exportingLabel`            | `string`                                                        | `'Exporting WAV…'` | Button label while an export is running                                                                                                                                               |
 | `filename`                  | `string`                                                        | `'export'`         | Downloaded file name (without extension). A single track's file is `<filename>_<track name>.wav`, with control characters and `/ \ : * ? " < > \|` in the track name replaced by `_`  |
 | `trackId`                   | `string`                                                        | -                  | The one track to export. Left out, the mix is exported                                                                                                                                |
+| `channels`                  | `1 \| 2`                                                        | `2`                | Channels of the file. `1` is the mix of both sides, (left + right) / 2                                                                                                                |
 | `bitDepth`                  | `16 \| 32`                                                      | `16`               | WAV bit depth (16-bit PCM or 32-bit float)                                                                                                                                            |
 | `effectsFunction`           | `OfflineEffectsFunction`                                        | -                  | Master effects chain for the offline render, e.g. `createOfflineEffectsFunction()` of `useDynamicEffects()`                                                                           |
 | `createOfflineTrackEffects` | `(trackId: string) => OfflineTrackEffectsFunction \| undefined` | -                  | Each track's effects chain for the offline render, e.g. `createOfflineTrackEffectsFunction` of `useTrackDynamicEffects()`                                                             |
@@ -892,7 +893,8 @@ Export the playlist to a WAV file.
 - Unavailable (`aria-disabled="true"`) while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded
 - Automatically triggers download when complete
 - Clip fades are always exported. Effects are exported when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
-- The mix is every audible track: a muted track is left out, soloed or not, and when a track is soloed only soloed tracks are heard. It has two channels when any audible track is stereo (a stereo clip or the stereo pan law), else one.
+- The mix is every audible track: a muted track is left out, soloed or not, and when a track is soloed only soloed tracks are heard.
+- The file has two channels, also when every track is mono, unless `channels` is `1`.
 - The button keeps its export state to itself. To show `isExporting` or `progress` elsewhere on the page, call [`useExportWav()`](./hooks.md#useexportwav) and draw your own button.
 
 **Example:**

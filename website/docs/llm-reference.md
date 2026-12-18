@@ -3333,6 +3333,9 @@ interface ExportOptions {
    *  ignored; the master chain applies when effectsFunction is given). Left out
    *  (undefined), the mix. Any other value that is not a track's id rejects. */
   trackId?: string;
+  /** Channels of the file, default 2; 1 is the mix of both sides, (left + right) / 2.
+   *  null is not given; any other value rejects the export with a TypeError. */
+  channels?: ExportChannels; // 1 | 2, from @waveform-playlist/core
   autoDownload?: boolean;
   /** Fades are always rendered; each chain is rendered when its function is given. */
   effectsFunction?: OfflineEffectsFunction;
@@ -4134,7 +4137,7 @@ WebAudioProvider only (from @waveform-playlist/browser/web-audio):
          LoopButton, SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
 WebAudioProvider only (from @waveform-playlist/browser/tone):
          ExportWavButton
-           props { label?, exportingLabel?, filename?, trackId?, bitDepth?, effectsFunction?,
+           props { label?, exportingLabel?, filename?, trackId?, channels?, bitDepth?, effectsFunction?,
            createOfflineTrackEffects?, className?, onExportComplete?, onExportError? }
            (trackId = one track alone, else the mix; fades always, each effects chain when
            its function is given; without onExportError a failure goes to console.error
@@ -4883,6 +4886,12 @@ interface DrawnChannels {
   readonly peaksChannels?: number;
 }
 function drawnChannelCount(channels: DrawnChannels): number;
+
+/** The channels both editors export with (exportWav, <daw-editor>.exportAudio()): given when it is
+ *  1 or 2, DEFAULT_EXPORT_CHANNELS for undefined or null; anything else throws a TypeError. */
+type ExportChannels = 1 | 2;
+const DEFAULT_EXPORT_CHANNELS: ExportChannels; // 2
+function exportChannelCount(given: unknown): ExportChannels;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
 // Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,
@@ -5647,7 +5656,6 @@ const PAN_LAW_RAMP_SECONDS: number; // 0.01
 // panMatrix, createPanStage and PanStage.setPanLaw throw a TypeError for a panLaw that is not 'mono' or 'stereo'
 panMatrix(pan: number, panLaw: DecidedPanLaw): PanMatrix;
 createPanStage(context: PanStageContext, pan: number, panLaw: DecidedPanLaw): PanStage;
-trackChannelCount(track: { clips: ReadonlyArray<{ audioBuffer?: { numberOfChannels: number } }> }): number;
 
 // Keyboard: the `KeyboardShortcut` type and `handleKeyboardEvent` are from
 // `@waveform-playlist/core` (not exported by `@waveform-playlist/browser`).

@@ -718,13 +718,14 @@ The AudioWorklet runs in a separate thread to ensure smooth recording without bl
 
 When exporting recordings, you can choose:
 
-| Option                                         | Description                                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| no `trackId`                                   | Export all audible tracks as a mixdown (two channels when any audible track is stereo, else one) |
-| `trackId: id`                                  | Export that track alone as a stem (its mute and the other tracks' solo are ignored)              |
-| `bitDepth: 16`                                 | Standard CD quality (16-bit PCM)                                                                 |
-| `bitDepth: 32`                                 | High resolution (32-bit float)                                                                   |
-| `effectsFunction`, `createOfflineTrackEffects` | Include the master and track effects; fades are always included                                  |
+| Option                                         | Description                                                                              |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| no `trackId`                                   | Export all audible tracks as a mixdown                                                   |
+| `trackId: id`                                  | Export that track alone as a stem (its mute and the other tracks' solo are ignored)      |
+| `channels: 1`                                  | One channel, the mix of both sides; left out, the file has two, also for mono recordings |
+| `bitDepth: 16`                                 | Standard CD quality (16-bit PCM)                                                         |
+| `bitDepth: 32`                                 | High resolution (32-bit float)                                                           |
+| `effectsFunction`, `createOfflineTrackEffects` | Include the master and track effects; fades are always included                          |
 
 ## Complete Example
 

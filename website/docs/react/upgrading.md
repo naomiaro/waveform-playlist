@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
 
 ## A recording's playback no longer carries on a paused play of an annotation
 
@@ -206,6 +206,50 @@ const clip = createClipFromSeconds({
   fadeIn: { duration: 0.5, type: 'linear' },
 });
 applyFadeOut(gain.gain, start, 1, 'linear');
+```
+
+## A WAV export has two channels, also when every track is mono
+
+**Packages:** `@waveform-playlist/browser`, `core`.
+
+`exportWav()` and `<ExportWavButton>` now write two channels unless you ask for one with the new `channels` option, for the mix and for one track (`trackId`). In v18 the file had one channel when every audible track was mono (the mono pan law and mono clips). One channel is the mix of both sides, (left + right) / 2, so the built-in Tremolo on a centred mono track came out as a fixed gain and a panned track lost its place. The file of an all-mono project is now twice as large. A centred mono track has the same level as before on each side, and a panned one has the level of live playback. An export that had two channels does not change.
+
+A `channels` that is not `1` or `2` rejects the export with a `TypeError`.
+
+**Find:** exports of mono tracks whose file is uploaded, measured or read by code that expects one channel:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton" src
+```
+
+**Replace with:** nothing, to take the stereo file; or `channels: 1` for a file of one channel. It mixes stereo tracks down too.
+
+```tsx
+// Before: one channel when every audible track is mono
+await exportWav(tracks, trackStates, { filename: 'voice' });
+<ExportWavButton filename="voice" />;
+
+// After: one channel, whatever the tracks are
+await exportWav(tracks, trackStates, { filename: 'voice', channels: 1 });
+<ExportWavButton filename="voice" channels={1} />;
+```
+
+`trackChannelCount` and its type `TrackChannelSource`, which only this export's old rule read, are removed from `@waveform-playlist/core`.
+
+**Find:**
+
+```bash
+grep -rnwE "trackChannelCount|TrackChannelSource" src
+```
+
+**Replace with:** the count from the clips' buffers.
+
+```ts
+// Before
+const channels = trackChannelCount(track);
+
+// After
+const channels = Math.max(1, ...track.clips.map((clip) => clip.audioBuffer?.numberOfChannels ?? 1));
 ```
 
 ## Fades are drawn with a line along the curve, and at the lengths they play

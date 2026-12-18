@@ -3,8 +3,9 @@ import {
   scheduleClipFades,
   trackPanLaw,
   isPositiveFinite,
+  exportChannelCount,
 } from '@waveform-playlist/core';
-import type { Fade, PanLaw } from '@waveform-playlist/core';
+import type { ExportChannels, Fade, PanLaw } from '@waveform-playlist/core';
 import {
   createEffectInstance,
   ensureEffectPrepared,
@@ -24,8 +25,12 @@ export interface ExportOptions {
   startTime?: number;
   /** Window length in seconds. Default: host duration minus startTime. */
   duration?: number;
-  /** Default: 2 (stereo). */
-  channels?: 1 | 2;
+  /**
+   * Channels of the buffer: 2, or 1 for the mix of both sides,
+   * (left + right) / 2. `undefined` and `null` are the default; any other
+   * value rejects the export. Default: 2 (stereo).
+   */
+  channels?: ExportChannels;
 }
 
 /** A clip's times are seconds: one place, whatever rate its buffer or the export is at. */
@@ -92,7 +97,7 @@ export async function exportAudioImpl(
   const sampleRate = options.sampleRate ?? host.effectiveSampleRate;
   const startTime = options.startTime ?? 0;
   const duration = options.duration ?? Math.max(0, host.duration - startTime);
-  const channels = options.channels ?? 2;
+  const channels = exportChannelCount(options.channels);
   if (!isPositiveFinite(sampleRate)) {
     throw new Error(PREFIX + 'exportAudio: invalid sampleRate ' + shownValue(sampleRate));
   }
