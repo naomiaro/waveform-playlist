@@ -1207,7 +1207,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1397,6 +1397,38 @@ interface AnnotationLookup<T extends TimedAnnotation> {
 }
 
 function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T>;
+
+/**
+ * Whether a play carries on with a paused play of an annotation (#1080,
+ * #1082). One rule for both editors.
+ *
+ * A play OF an annotation (a click on it, Enter, `playActive()`, with
+ * continuous play off) ends at the annotation's end. After a Pause, the next
+ * play keeps that end when it is the same play going on: open-ended, from the
+ * cursor, with continuous play still off, and the cursor still inside the
+ * annotation as it is now (`start <= cursor < end`). A Stop, a seek or a
+ * cursor move while paused ends the paused play: the editor forgets the
+ * annotation, and passes `undefined` here. Any other play is plain. Other
+ * bounded plays (a selection, a play with an end of its own) do not keep
+ * their end across a pause.
+ */
+interface AnnotationPlayResume {
+  /**
+   * The annotation the paused play was a play of, as the list holds it now;
+   * `undefined` when no play of an annotation is paused, or it is gone.
+   */
+  readonly pausedAnnotation: { readonly start: number; readonly end: number } | undefined;
+  /** Where the new play starts, in seconds. */
+  readonly start: number;
+  /** The cursor, in seconds: where the paused play stopped. */
+  readonly cursor: number;
+  /** The new play has an end (or a length) of its own. */
+  readonly hasEnd: boolean;
+  /** Continuous play is on when the new play starts. */
+  readonly continuousPlay: boolean;
+}
+
+function resumesAnnotationPlay(request: AnnotationPlayResume): boolean;
 
 /** One store per component instance; the same store on every render. `init`
  *  is read once, on the first render (a throw goes to the nearest error
