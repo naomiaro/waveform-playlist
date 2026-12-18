@@ -104,13 +104,17 @@ describe('daw-editor: a new selection while nothing plays (#1270)', () => {
 
     editor.setSelection(NaN, 8);
     editor.setSelection(8, 'x' as unknown as number);
+    editor.setSelection(2, Infinity);
+    editor.setSelection(-Infinity, 2);
 
     expect(editor.selection).toEqual({ start: 1, end: 3 });
     expect(editor.currentTime).toBe(1);
     expect(selections).toHaveLength(1);
     expect(warn.mock.calls.map(([text]) => text)).toEqual([
-      '[dawcore] setSelection: ignoring a start or an end that is not a time: NaN, 8',
-      '[dawcore] setSelection: ignoring a start or an end that is not a time: 8, the string "x"',
+      '[dawcore] setSelection: ignoring a start or an end that is not a finite number: NaN, 8',
+      '[dawcore] setSelection: ignoring a start or an end that is not a finite number: 8, the string "x"',
+      '[dawcore] setSelection: ignoring a start or an end that is not a finite number: 2, Infinity',
+      '[dawcore] setSelection: ignoring a start or an end that is not a finite number: -Infinity, 2',
     ]);
   });
 
@@ -363,6 +367,89 @@ describe('daw-editor: a selection drag on the timeline (#1270)', () => {
 
     expect(editor.currentTime).toBe(editor.selection!.start);
     expect(plays()).toEqual([]);
+  });
+});
+
+describe('daw-editor: a selection drag that is cancelled', () => {
+  const press = { bubbles: true, composed: true, isPrimary: true, pointerId: 1 };
+  const send = (editor: DawEditorElement, type: string, clientX: number) =>
+    editor
+      .shadowRoot!.querySelector('.timeline')!
+      .dispatchEvent(new PointerEvent(type, { ...press, clientX }));
+  const drag = (editor: DawEditorElement) => {
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', 300);
+    expect(editor.currentTime).toBe(editor.selection!.start);
+  };
+
+  it('a paused play of an annotation goes on to its end, and a Stop returns to its start', async () => {
+    const { editor, track, at, lastPlay } = await setup();
+    track.activeAnnotationId = 'a';
+    track.playActive();
+    await tick(2);
+    at(4);
+    editor.pause();
+
+    drag(editor);
+    send(editor, 'pointercancel', 300);
+
+    expect(editor.currentTime).toBe(4);
+    expect(editor.selection).toBeNull();
+    await editor.play();
+    expect(lastPlay()).toEqual([4, 6]);
+    editor.stop();
+    expect(editor.currentTime).toBe(2);
+  });
+
+  it('after a paused plain play, a Stop still returns to where that began', async () => {
+    const { editor, at } = await setup();
+    await editor.play(1);
+    at(4);
+    editor.pause();
+
+    drag(editor);
+    send(editor, 'pointercancel', 300);
+
+    expect(editor.currentTime).toBe(4);
+    expect(editor.isPaused).toBe(true);
+    editor.stop();
+    expect(editor.currentTime).toBe(1);
+  });
+
+  it('a Stop during the drag keeps the cursor it placed', async () => {
+    const { editor, at } = await setup();
+    await editor.play(1);
+    at(4);
+    editor.pause();
+
+    drag(editor);
+    editor.stop();
+    expect(editor.currentTime).toBe(1);
+    send(editor, 'pointercancel', 300);
+
+    expect(editor.currentTime).toBe(1);
+  });
+
+  it('a Play during the drag starts at the range, with no end, also inside a paused annotation', async () => {
+    const { editor, track, at, lastPlay } = await setup();
+    track.activeAnnotationId = 'a';
+    track.playActive();
+    await tick(2);
+    at(4);
+    editor.pause();
+
+    drag(editor);
+    const { start } = editor.selection!;
+    expect(start).toBeGreaterThan(2);
+    expect(start).toBeLessThan(6);
+    await editor.play();
+
+    expect(lastPlay()).toEqual([start, undefined]);
+    at(7);
+    send(editor, 'pointercancel', 300);
+    expect(editor.isPlaying).toBe(true);
+    editor.stop();
+    expect(editor.currentTime).toBe(start);
   });
 });
 

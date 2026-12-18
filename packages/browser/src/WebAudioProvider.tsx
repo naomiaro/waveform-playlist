@@ -1342,7 +1342,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // later. The cursor, the play-start position and what plays are taken
       // from it, never from the arguments, so they agree with the highlight
       // also for a reversed pair (a start typed after the end, #825). A
-      // refused pair (a NaN time) changes nothing, playback included.
+      // refused pair (a time that is not finite) changes nothing, playback
+      // included.
       const stored = setSelectionEngine(requestedStart, requestedEnd);
       if (stored === null) return;
       const { start } = stored;
@@ -1352,8 +1353,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // What playback does from here, if it is running or queued. A new
       // highlighted range is played start to end, as the Play button would
       // (looping on: open-ended, the transport's loop handles the bounds). A
-      // plain cursor move carries on open-ended from the new position.
-      // (core's rule, `<daw-editor>`'s too).
+      // plain cursor move carries on open-ended from the new position. Core's
+      // rule, `<daw-editor>`'s too.
       const endTime = newSelectionPlayEnd(stored, isLoopEnabledRef.current);
       const playsRange = endTime !== undefined;
 

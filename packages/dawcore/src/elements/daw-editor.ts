@@ -1733,6 +1733,29 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._annotationPlayPaused = false;
     this._stopReturnPosition = null;
   }
+  /**
+   * @internal A selection drag begins to move the cursor while nothing plays:
+   * a paused play of an annotation is over, as at any new selection, so that a
+   * Play pressed during the drag is plain. The returned function puts the
+   * cursor and that play back, for a drag that is cancelled, unless a Play, a
+   * Pause or a Stop has placed the cursor since.
+   */
+  _beginRestingDrag(): () => void {
+    const request = this._playRequest;
+    const cursor = this._currentTime;
+    const annotationPlay = this._annotationPlay;
+    const annotationPlayPaused = this._annotationPlayPaused;
+    const stopReturnPosition = this._stopReturnPosition;
+    this._endAnnotationPlay();
+    return () => {
+      if (request !== this._playRequest) return;
+      this._annotationPlay = annotationPlay;
+      this._annotationPlayPaused = annotationPlayPaused;
+      this._stopReturnPosition = stopReturnPosition;
+      this._currentTime = cursor;
+      this._stopPlayhead();
+    };
+  }
   /** Where Stop returns when it is not the engine's own play start: where the
    *  play of an annotation, or of the selection, began. */
   private _stopTarget(): number | null {
@@ -2731,7 +2754,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Set the selection, in seconds. The two times are put in order and held at
-   * 0 or later; a NaN is refused with a warning. The cursor moves to the
+   * 0 or later; the call is ignored with a warning unless both are finite
+   * numbers. The cursor moves to the
    * selection's start, and a play that is running, or still starting, starts
    * again there: a range plays to its end (open-ended while looping), and two
    * equal times go on with no end. Any end the play had is gone. While nothing
@@ -2742,7 +2766,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const stored = storedSelection(start, end);
     if (stored === null) {
       console.warn(
-        '[dawcore] setSelection: ignoring a start or an end that is not a time: ' +
+        '[dawcore] setSelection: ignoring a start or an end that is not a finite number: ' +
           shownValue(start) +
           ', ' +
           shownValue(end)
@@ -6408,8 +6432,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   /**
    * The running play starts again at `position`, as a plain one ending at
-   * `end` (the engine's stop ends a play of an annotation, `_onEngineStop`). A transport needs stop+play to reschedule its audio sources at a
-   * new position, but by DIRECT engine calls (synchronous), not the public
+   * `end` (the engine's stop ends a play of an annotation, `_onEngineStop`).
+   * A transport needs stop+play to reschedule its audio sources at a new
+   * position, but by DIRECT engine calls (synchronous), not the public
    * stop()/play(): those dispatch daw-stop/daw-play (spurious for a seek or a
    * new selection: consumers keyed on them misfire) and the async play() opens
    * a window where a user's pause is overridden by the deferred play. The

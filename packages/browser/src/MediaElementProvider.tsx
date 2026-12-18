@@ -30,6 +30,7 @@ import type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 import { useAnimationFrameLoop } from './hooks/useAnimationFrameLoop';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
 import { reportRefusedPlay } from './utils/reportRefusedPlay';
+import { requestedSelection } from './utils/requestedSelection';
 import { callReadyCallback } from './providerInternals/callReadyCallback';
 import { playableRate } from './utils/playbackRateProp';
 import { followAnnotations } from './providerInternals/followAnnotations';
@@ -1001,13 +1002,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       // or past the end). The multitrack provider orders its pair too, and
       // holds it at 0 only: its view can be drawn past the audio (#825).
       const length = latestAudioRef.current.waveformData.duration;
-      const clamp = (time: number) => Math.max(0, Math.min(time, length));
-      const start = clamp(Math.min(requestedStart, requestedEnd));
-      const end = clamp(Math.max(requestedStart, requestedEnd));
-      // A NaN time (or from plain JavaScript one that does not convert to a
-      // number) is refused under both: nothing changes, playback included
-      // (`Math.max(0, NaN)` is NaN, and would reach the cursor and the play).
-      if (Number.isNaN(start) || Number.isNaN(end)) return;
+      const clamp = (time: number) => Math.min(time, length);
+      // Refused under both unless the two are finite numbers: nothing
+      // changes, playback included.
+      const stored = requestedSelection(requestedStart, requestedEnd);
+      if (stored === null) return;
+      const start = clamp(stored.start);
+      const end = clamp(stored.end);
       const previous = selectionRef.current;
       if (previous.selectionStart !== start || previous.selectionEnd !== end) {
         selectionRef.current = { selectionStart: start, selectionEnd: end };

@@ -34,10 +34,12 @@ describe('storedSelection', () => {
     ['the wrong way round', 3, 1, { start: 1, end: 3 }],
     ['a start before 0', -2, 3, { start: 0, end: 3 }],
     ['both before 0', -2, -1, { start: 0, end: 0 }],
-    ['an end without limit', 2, Infinity, { start: 2, end: Infinity }],
+    ['an end without limit', 2, Infinity, null],
+    ['a start before any limit', -Infinity, 3, null],
     ['a NaN start', NaN, 3, null],
     ['a NaN end', 3, NaN, null],
-    ['a start without limit', Infinity, Infinity, null],
+    ['both without limit', Infinity, Infinity, null],
+    ['a start without limit', Infinity, 3, null],
   ])('%s', (_name, start, end, expected) => {
     expect(storedSelection(start, end)).toEqual(expected);
   });

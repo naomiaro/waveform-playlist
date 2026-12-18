@@ -81,6 +81,7 @@ function createMockHost(
     _selectedTrackId: null as string | null,
     _setSelectedTrackId: vi.fn(),
     _endAnnotationPlay: vi.fn(),
+    _beginRestingDrag: vi.fn(() => vi.fn()),
     _startPlayhead: vi.fn(),
     _stopPlayhead: vi.fn(),
     _endRefusedPlayback: vi.fn(),
@@ -323,10 +324,11 @@ describe('PointerHandler', () => {
       expect(host._selectionEndTime).toBeCloseTo(timeAt(200), 9);
       expect(host._selectionPreview).toBeNull();
       expect(host._currentTime).toBeCloseTo(timeAt(100), 9);
-      expect(engine.seek).toHaveBeenLastCalledWith(host._currentTime);
+      // The engine follows at the release.
+      expect(engine.seek).not.toHaveBeenCalled();
       expect(host._stopPlayhead).toHaveBeenCalledTimes(1);
       // A Play pressed now does not carry on a paused annotation.
-      expect(host._endAnnotationPlay).toHaveBeenCalledTimes(1);
+      expect(host._beginRestingDrag).toHaveBeenCalledTimes(1);
       expect(host.setSelection).not.toHaveBeenCalled();
     });
 
@@ -350,7 +352,7 @@ describe('PointerHandler', () => {
       expect(host._selectionPreview!.start).toBeCloseTo(timeAt(100), 9);
       expect(host._selectionPreview!.end).toBeCloseTo(timeAt(200), 9);
       expect(host._currentTime).toBe(9);
-      expect(host._endAnnotationPlay).not.toHaveBeenCalled();
+      expect(host._beginRestingDrag).not.toHaveBeenCalled();
       expect(engine.seek).not.toHaveBeenCalled();
 
       timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
@@ -376,39 +378,24 @@ describe('PointerHandler', () => {
       expect(host._currentTime).toBeCloseTo(timeAt(100), 9);
     });
 
-    it('a cancelled drag puts the cursor back, and leaves one that is playing', () => {
-      for (const playing of [false, true]) {
-        const engine = createMockEngine();
-        host = createMockHost({ _engine: engine, _currentTime: 9 });
-        handler = new PointerHandler(host);
-        const timeline = host.shadowRoot!.querySelector('.timeline')!;
-        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
-        timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
-        const dragged = host._currentTime;
-        (host as { _isPlaying: boolean })._isPlaying = playing;
-
-        timeline.dispatchEvent(pointerEvent('pointercancel', { clientX: 200 }));
-
-        expect(host._currentTime).toBe(playing ? dragged : 9);
-        expect(engine.seek).toHaveBeenLastCalledWith(playing ? dragged : 9);
-        expect(host.setSelection).not.toHaveBeenCalled();
-      }
-    });
-
-    it('a cancelled second drag puts back the cursor it found', () => {
-      host = createMockHost({ _currentTime: 9 });
+    it('a cancelled drag undoes its own start, once, and a finished one does not', () => {
+      const undos = [vi.fn(), vi.fn()];
+      const begin = vi.fn();
+      undos.forEach((undo) => begin.mockReturnValueOnce(undo));
+      host = createMockHost({ _beginRestingDrag: begin });
       handler = new PointerHandler(host);
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
-      for (const [cursor, end] of [
-        [9, 'pointerup'],
-        [5, 'pointercancel'],
-      ] as const) {
-        host._currentTime = cursor;
+      for (const end of ['pointerup', 'pointercancel']) {
         handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
         timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
-        timeline.dispatchEvent(pointerEvent(end, { clientX: 200 }));
+        timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 250 }));
+        timeline.dispatchEvent(pointerEvent(end, { clientX: 250 }));
       }
-      expect(host._currentTime).toBe(5);
+
+      expect(begin).toHaveBeenCalledTimes(2);
+      expect(undos[0]).not.toHaveBeenCalled();
+      expect(undos[1]).toHaveBeenCalledTimes(1);
+      expect(host.setSelection).toHaveBeenCalledTimes(1);
     });
 
     it('a drag during playback that is cancelled leaves the selection and no preview', () => {

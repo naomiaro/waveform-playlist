@@ -34,6 +34,8 @@ export interface PointerHandlerHost {
   _setSelectedTrackId(trackId: string | null): void;
   /** A cursor move ends a play of an annotation: the next Play is plain (#1082). */
   _endAnnotationPlay(): void;
+  /** A drag starts to move the resting cursor; returns what undoes that. */
+  _beginRestingDrag(): () => void;
   _startPlayhead(): void;
   _stopPlayhead(): void;
   /** A play asked for and still starting does not start: the click is the newer request. */
@@ -83,8 +85,9 @@ export class PointerHandler {
   // still holds; zeroing only the host would desync the two).
   private _preDragSelectionStart = 0;
   private _preDragSelectionEnd = 0;
-  /** The cursor before the first move of a stopped drag took it along, or null. */
-  private _preDragCursor: number | null = null;
+  /** Puts back the cursor, and a paused play of an annotation, that a drag
+   *  moved while nothing played; null before its first such move. */
+  private _undoRestingDrag: (() => void) | null = null;
 
   constructor(host: PointerHandlerHost) {
     this._host = host;
@@ -373,19 +376,11 @@ export class PointerHandler {
     h._selectionPreview = null;
     h._selectionStartTime = range.start;
     h._selectionEndTime = range.end;
-    if (this._preDragCursor === null) {
-      this._preDragCursor = h._currentTime;
-      // As at any new selection: a Play pressed during the drag is plain.
-      h._endAnnotationPlay();
-    }
-    this._restCursorAt(range.start);
-  }
-
-  private _restCursorAt(time: number) {
-    const h = this._host;
-    if (h._currentTime === time) return;
-    h._currentTime = time;
-    h._engine?.seek(time);
+    this._undoRestingDrag ??= h._beginRestingDrag();
+    // The cursor only: the engine follows at the release, or at a play, so a
+    // cancelled drag leaves what a Stop returns to as it was.
+    if (h._currentTime === range.start) return;
+    h._currentTime = range.start;
     h._stopPlayhead();
   }
 
@@ -418,7 +413,7 @@ export class PointerHandler {
 
   private _resetInteractionState() {
     this._isDragging = false;
-    this._preDragCursor = null;
+    this._undoRestingDrag = null;
     this._host._selectionPreview = null;
     this._timeline = null;
     this._timelineRect = null;
@@ -463,8 +458,7 @@ export class PointerHandler {
       h._selectionStartTime = this._preDragSelectionStart;
       h._selectionEndTime = this._preDragSelectionEnd;
       this._showRange({ start: this._preDragSelectionStart, end: this._preDragSelectionEnd });
-      // A play started during the drag has a cursor of its own.
-      if (this._preDragCursor !== null && !h._isPlaying) this._restCursorAt(this._preDragCursor);
+      this._undoRestingDrag?.();
       h.requestUpdate();
     }
 

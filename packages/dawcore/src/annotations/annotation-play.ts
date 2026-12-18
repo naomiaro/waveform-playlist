@@ -10,9 +10,10 @@ export interface AnnotationPlayTrack {
 }
 
 /**
- * A play OF an annotation (a click on it, Enter or `playActive()`, with continuous play off), running
- * or paused (#1082). `startPosition` is where it began: a Stop, or its end,
- * returns the cursor there, also after a resume part-way in.
+ * A play OF an annotation (a click on it, Enter or `playActive()`, with
+ * continuous play off), running or paused (#1082). `startPosition` is where it
+ * began: a Stop, or its end, returns the cursor there, also after a resume
+ * part-way in.
  */
 export interface AnnotationPlay {
   readonly track: AnnotationPlayTrack;

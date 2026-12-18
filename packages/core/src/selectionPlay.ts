@@ -42,16 +42,12 @@ export interface StoredSelection {
 
 /**
  * The selection two requested times give: in order, each held at 0 or later.
- * `null` for a pair that is none, which changes nothing: a time that is NaN
- * (or, from plain JavaScript, does not convert to a number), or a start that
- * is not finite, which is no place for the cursor. One rule for both editors.
+ * `null`, which changes nothing, unless both are finite numbers. One rule for
+ * both editors.
  */
 export function storedSelection(start: number, end: number): StoredSelection | null {
-  // The result is checked, not the arguments: a NaN in either makes it NaN,
-  // and so does a value that does not convert.
-  const from = Math.max(0, Math.min(start, end));
-  if (!Number.isFinite(from)) return null;
-  return { start: from, end: Math.max(0, start, end) };
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return { start: Math.max(0, Math.min(start, end)), end: Math.max(0, start, end) };
 }
 
 /**
