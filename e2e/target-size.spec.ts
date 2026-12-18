@@ -155,10 +155,7 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
         timeout: 60_000,
       });
       await expectTargetSizes(page, kinds);
-      // The effects page composes a panel of its own.
-      if (route !== 'effects') {
-        await expect(page.locator('[data-track-controls] header').first()).toBeVisible();
-      }
+      await expect(page.locator('[data-track-controls] header').first()).toBeVisible();
       expect(await cutNames(page)).toEqual([]);
     });
   }
