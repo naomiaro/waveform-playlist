@@ -9,12 +9,12 @@ import { ClipBoundary } from '../components/ClipBoundary';
 import { FadeOverlay } from '../components/FadeOverlay';
 import { TimeInput } from '../components/TimeInput';
 import { defaultTheme } from '../wfpl-theme';
-import { fadeGainAt } from '@waveform-playlist/core';
+import { fadeCurvePaths } from '@waveform-playlist/core';
 
-// FadeOverlay draws through core's fadeGainAt: counted to see when a path is made.
+// FadeOverlay draws through core's fadeCurvePaths: counted to see when a path is made.
 vi.mock('@waveform-playlist/core', async (importOriginal) => {
   const core = await importOriginal<typeof import('@waveform-playlist/core')>();
-  return { ...core, fadeGainAt: vi.fn(core.fadeGainAt) };
+  return { ...core, fadeCurvePaths: vi.fn(core.fadeCurvePaths) };
 });
 
 afterEach(() => {
@@ -81,14 +81,14 @@ describe('FadeOverlay path', () => {
       themed(<FadeOverlay left={0} width={50} type="fadeIn" curveType="linear" />)
     );
     const d = pathOf(container);
-    expect(d.startsWith('M 0,100 L 0,100 L ')).toBe(true);
+    expect(d.startsWith('M 0,100 L 1,98 L ')).toBe(true);
     expect(d.endsWith(' L 50,0 L 50,0 L 0,0 Z')).toBe(true);
     // linear midpoint: 25 of 50 points -> x=25, y=50
     expect(d).toContain(' L 25,50 ');
   });
 
   it('does not recompute the path when re-rendered with the same width and curve', () => {
-    const drawn = vi.mocked(fadeGainAt);
+    const drawn = vi.mocked(fadeCurvePaths);
     drawn.mockClear();
     const { rerender } = render(themed(<FadeOverlay left={0} width={80} type="fadeIn" />));
     const callsAfterMount = drawn.mock.calls.length;

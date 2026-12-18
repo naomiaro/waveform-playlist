@@ -103,7 +103,7 @@ import { defaultTheme } from '@waveform-playlist/ui-components';
 </ThemeProvider>;
 ```
 
-The track-control `Button`'s `danger` and `info` variants (a pressed Mute and Solo) are filled with `muteButtonColor` and `soloButtonColor` under `pressedButtonTextColor`, and keep the fill under the pointer; `CloseButton` is `textColorMuted` at rest and `removeButtonHoverColor` under the pointer; `ClipBoundary` (a clip's trim handle) draws a line of `clipBoundaryColor` on the clip's edge, 2 px under the pointer and 4 px while dragged, with nothing beside it, over the clip header; a custom dark theme sets the key. These keys are optional in `WaveformTheme`, set in both built-in themes, and a theme without one gets `defaultTheme`'s.
+The track-control `Button`'s `danger` and `info` variants (a pressed Mute and Solo) are filled with `muteButtonColor` and `soloButtonColor` under `pressedButtonTextColor`, and keep the fill under the pointer; `CloseButton` is `textColorMuted` at rest and `removeButtonHoverColor` under the pointer; `ClipBoundary` (a clip's trim handle) draws a line of `clipBoundaryColor` on the clip's edge, 2 px under the pointer and 4 px while dragged, with nothing beside it, over the clip header; a custom dark theme sets the key. These keys are optional in `WaveformTheme`, set in both built-in themes, and a theme without one gets `defaultTheme`'s. `FadeOverlay` (a clip's fade) draws a see-through `fadeOverlayColor` fill above the curve and a 1 px line along it in `fadeCurveColor`, an optional key the built-in themes leave out, else `clipBoundaryColor`.
 
 `@waveform-playlist/browser`'s `WebAudioProvider` sets this up for you via its own `theme` prop — you only need `ThemeProvider` directly when using `ui-components` outside that provider.
 

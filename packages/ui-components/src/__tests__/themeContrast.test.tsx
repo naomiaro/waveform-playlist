@@ -167,6 +167,28 @@ describe.each(THEMES)('the %s theme: track buttons and trim handles', (_name, th
     }
   });
 
+  // #1267: the line along a fade curve (fadeCurveColor, else the trim
+  // handle's clipBoundaryColor) shows the curve; the see-through fill above
+  // it alone is under 3:1. It is held to 3:1 against what the clip draws
+  // below the curve, where it is not faded; above it is the fill, as the trim
+  // handle's outer side is not held to 3:1.
+  it('the fade curve line is 3:1 against what a clip draws below the curve', () => {
+    const line = theme.fadeCurveColor || key(theme, 'clipBoundaryColor');
+    const fills = [theme.waveFillColor, theme.selectedWaveFillColor] as string[];
+    const under = [
+      theme.waveOutlineColor as string,
+      theme.selectedWaveOutlineColor as string,
+      ...fills,
+      ...fills.map((fill) => over(theme.waveProgressColor, fill)),
+      theme.pianoRollBackgroundColor,
+      theme.pianoRollNoteColor,
+      theme.pianoRollSelectedNoteColor,
+    ];
+    for (const next of under) {
+      expect(contrast(line, next), `${line} on ${next}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('the waveform bars are 3:1 against the colour around them, selected or not', () => {
     expect(
       contrast(theme.waveFillColor as string, theme.waveOutlineColor as string)

@@ -163,6 +163,7 @@ Custom properties, inherited through Shadow DOM, each read with its default as t
 
 - `--daw-wave-color` (default: `#ffc47a`)
 - `--daw-clip-boundary-color` (default: `#aa611e`) — a clip's trim handle under the pointer and dragged: a line on the clip's edge and nothing beside it, core's `CLIP_BOUNDARY_LINE_WIDTH` (2 px) / `CLIP_BOUNDARY_DRAG_LINE_WIDTH` (4 px) wide, as React's `ClipBoundary` (`clipBoundaryColor`); core's `FORCED_SYSTEM_COLORS.clipBoundary` in forced colours
+- `--daw-fade-overlay-color` (default `rgba(200, 100, 80, 0.5)`) and `--daw-fade-curve-color` (default `var(--daw-clip-boundary-color, #aa611e)`) — a clip's fades with `<daw-editor fades>`: a see-through fill above the curve and a 1 px line along it, as React's `FadeOverlay` (`fadeOverlayColor`, `fadeCurveColor`); core's `FORCED_SYSTEM_COLORS.fade` at `FORCED_FADE_FILL_OPACITY` in forced colours
 - `--daw-playhead-color` (default: `#d08070`)
 - `--daw-background` (default: `#1a1a2e`)
 - `--daw-track-background` (default: `#16213e`)

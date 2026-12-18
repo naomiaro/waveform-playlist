@@ -120,6 +120,71 @@ function fadeSeconds(fade: Fade | null | undefined): number {
 }
 
 /**
+ * The lengths of a clip's fades as they are played and drawn: in seconds from
+ * `clipFadeLengths`, in whole pixels from `clipFadePixelWidths`.
+ */
+export interface ClipFadeLengths {
+  /** The fade-in's length; 0 is no fade-in. */
+  readonly fadeIn: number;
+  /** The fade-out's length; 0 is no fade-out. */
+  readonly fadeOut: number;
+}
+
+/**
+ * The lengths a clip's fades play at, and are drawn at, in seconds: the rule
+ * of `scheduleClipFades`, which every player and export uses, and of both
+ * editors' fade drawings.
+ *
+ * - A fade whose duration is not a finite number above 0 (or no fade) is 0.
+ * - Fades that together are longer than the clip are shortened in
+ *   proportion, so they meet and do not overlap.
+ * - A `clipDuration` of `Infinity` is a clip with no end (a stream): its
+ *   fade-in is kept, it has no fade-out.
+ * - A `clipDuration` that is not a number of 0 or more (`NaN`, below 0) has
+ *   no fades.
+ */
+export function clipFadeLengths(
+  clipDuration: number,
+  fadeIn: Fade | null | undefined,
+  fadeOut: Fade | null | undefined
+): ClipFadeLengths {
+  if (!(clipDuration >= 0)) return { fadeIn: 0, fadeOut: 0 };
+  const inSeconds = fadeSeconds(fadeIn);
+  // A clip with no end has no fade-out.
+  const outSeconds = clipDuration === Infinity ? 0 : fadeSeconds(fadeOut);
+  const total = inSeconds + outSeconds;
+  if (total <= clipDuration) return { fadeIn: inSeconds, fadeOut: outSeconds };
+  const ratio = clipDuration / total;
+  return { fadeIn: inSeconds * ratio, fadeOut: outSeconds * ratio };
+}
+
+/**
+ * The drawn widths, in whole pixels, of a clip's fades on a timeline of
+ * `samplesPerPixel` samples of `sampleRate` per pixel: each fade's
+ * `clipFadeLengths` length in samples over the zoom, rounded down. Both
+ * editors' fade drawings in time mode use it, so they draw a fade the same
+ * width; each width comes from the fade's own length, never from the
+ * difference of two times on the timeline (that difference can be a step of
+ * the double under the length, and its floor a pixel narrower). A width that
+ * is not a finite number (a `sampleRate` or `samplesPerPixel` that is not a
+ * number above 0) is 0.
+ */
+export function clipFadePixelWidths(
+  clipDuration: number,
+  fadeIn: Fade | null | undefined,
+  fadeOut: Fade | null | undefined,
+  sampleRate: number,
+  samplesPerPixel: number
+): ClipFadeLengths {
+  const lengths = clipFadeLengths(clipDuration, fadeIn, fadeOut);
+  const pixels = (seconds: number): number => {
+    const width = Math.floor((seconds * sampleRate) / samplesPerPixel);
+    return Number.isFinite(width) && width > 0 ? width : 0;
+  };
+  return { fadeIn: pixels(lengths.fadeIn), fadeOut: pixels(lengths.fadeOut) };
+}
+
+/**
  * Schedule one fade of a clip, or the rest of it, starting at `time`.
  *
  * @param fadeDuration - The whole fade's length in seconds.
@@ -155,8 +220,8 @@ function scheduleFade(
 /**
  * Schedule a clip's fades on its gain param for one start of its source.
  *
- * Fades that together are longer than the clip are shortened in proportion.
- * A fade whose duration is not a finite number above 0 is no fade. A
+ * The fades play at `clipFadeLengths`: fades that together are longer than
+ * the clip are shortened in proportion. A fade whose duration is not a finite number above 0 is no fade. A
  * `startTime` that is not finite schedules nothing; an `elapsed` that is
  * `NaN` or `Infinity` (a negative one, `-Infinity` included, counts as 0), or
  * a `clipDuration` that is `NaN` or `-Infinity`, sets the gain at the start,
@@ -186,20 +251,16 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
   }
   const elapsed = Math.max(0, schedule.elapsed ?? 0);
 
-  let fadeInDuration = fadeSeconds(schedule.fadeIn);
-  // A clip with no end has no fade-out.
-  const endless = clipDuration === Infinity;
-  let fadeOutDuration = endless ? 0 : fadeSeconds(schedule.fadeOut);
+  const hasLength = clipDuration === Infinity || Number.isFinite(clipDuration);
+  const { fadeIn: fadeInDuration, fadeOut: fadeOutDuration } = clipFadeLengths(
+    clipDuration,
+    schedule.fadeIn,
+    schedule.fadeOut
+  );
   const noFades = fadeInDuration === 0 && fadeOutDuration === 0;
-  const hasLength = endless || Number.isFinite(clipDuration);
   if (gain === 0 || noFades || !hasLength || !Number.isFinite(elapsed)) {
     param.setValueAtTime(gain, startTime);
     return;
-  }
-  if (fadeInDuration + fadeOutDuration > clipDuration) {
-    const ratio = clipDuration / (fadeInDuration + fadeOutDuration);
-    fadeInDuration *= ratio;
-    fadeOutDuration *= ratio;
   }
 
   // Seconds from this start until the fade-out begins; negative when the

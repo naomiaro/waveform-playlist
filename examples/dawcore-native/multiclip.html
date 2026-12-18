@@ -45,7 +45,7 @@
 
   <script type="module">import '@dawcore/components';</script>
 
-  <daw-editor id="editor" samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips track-reordering>
+  <daw-editor id="editor" samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips track-reordering fades>
     <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
 
     <!-- Kick: two clips with a gap -->
@@ -85,11 +85,11 @@
         start="10" duration="6" offset="6"></daw-clip>
     </daw-track>
 
-    <!-- Bass: one long clip, the whole file (16.7 s) -->
+    <!-- Bass: one long clip, the whole file (16.7 s), with fades (drawn by fades) -->
     <daw-track name="Bass">
       <daw-clip src="/media/audio/AlbertKader_Ubiquitous/08_Bass.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/08_Bass.dat"
-        start="0" offset="0"></daw-clip>
+        start="0" offset="0" fade-in="2" fade-out="3" fade-out-type="sCurve"></daw-clip>
     </daw-track>
 
     <!-- Synth1: two clips with offset -->
@@ -109,7 +109,7 @@
         start="0" duration="4" offset="0"></daw-clip>
       <daw-clip src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.dat"
-        start="8" duration="4" offset="4"></daw-clip>
+        start="8" duration="4" offset="4" fade-in="1" fade-out="1" fade-in-type="linear" fade-out-type="exponential"></daw-clip>
       <daw-clip src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.dat"
         start="16" duration="4" offset="8"></daw-clip>

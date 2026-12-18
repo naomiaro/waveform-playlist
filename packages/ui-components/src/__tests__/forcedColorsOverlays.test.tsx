@@ -95,24 +95,22 @@ describe('forced colours: fades', () => {
     ]);
   });
 
-  it('a solid 1 px line of the fade colour follows the curve, drawn only in forced colours', () => {
+  it('a solid 1 px line follows the curve: the theme colour, and the fade colour in forced colours', () => {
     const { container } = render(
       themed(<FadeOverlay left={0} width={50} type="fadeOut" curveType="sCurve" />)
     );
     const area = container.querySelector('[data-fade-area]')!;
     const curve = container.querySelector('[data-fade-curve]')!;
-    // Outside forced colours the line has no stroke and no fill: nothing is
-    // drawn. No attribute gives it one, and no rule outside the media query.
+    // Outside forced colours: a line of the theme's colour, no fill.
     expect(curve.getAttribute('fill')).toBe('none');
-    expect(curve.getAttribute('stroke')).toBeNull();
-    expect(getComputedStyle(curve).stroke).toBe('');
+    expect(curve.getAttribute('stroke')).toBe(defaultTheme.clipBoundaryColor);
+    expect(getComputedStyle(curve).strokeWidth).toBe('1px');
     expect(forcedColorsRules(curve)).toEqual([
-      `forced-color-adjust: none; stroke: ${FORCED_SYSTEM_COLORS.fade}; ` +
-        'stroke-width: 1px; vector-effect: non-scaling-stroke;',
+      `forced-color-adjust: none; stroke: ${FORCED_SYSTEM_COLORS.fade};`,
     ]);
-    // The curve's points are the area's edge, without the corners that close it.
+    // The curve's points are the area's edge, then the corners that close it.
     const points = curve.getAttribute('d')!.replace(/^M /, '');
     expect(points.split(' L ').length).toBeGreaterThan(10);
-    expect(area.getAttribute('d')).toContain(` L ${points} L `);
+    expect(area.getAttribute('d')).toBe(`M ${points} L 50,0 L 0,0 Z`);
   });
 });

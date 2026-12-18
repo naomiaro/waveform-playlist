@@ -169,3 +169,75 @@ describe('the default track sliders', () => {
     expect(contrast(thumb, controls)).toBeGreaterThanOrEqual(3);
   });
 });
+
+// #1267: a clip's fade drawings (`fades`) are drawn as React's FadeOverlay:
+// a see-through fill above the curve and a 1 px line along it, the line in
+// the trim handle's colour by default, core's `fade` system colour in forced
+// colours; under the header and the trim handles.
+describe('<daw-editor> fade drawing colours', () => {
+  const FILL = `var(--daw-fade-overlay-color, ${THEME_DEFAULTS['--daw-fade-overlay-color']})`;
+  const CURVE = `var(--daw-fade-curve-color, ${THEME_DEFAULTS['--daw-fade-curve-color']})`;
+
+  it('the line falls back to the trim handle colour, the fill to a see-through red-orange', () => {
+    expect(THEME_DEFAULTS['--daw-fade-curve-color']).toBe(LINE);
+    expect(THEME_DEFAULTS['--daw-fade-overlay-color']).toBe('rgba(200, 100, 80, 0.5)');
+  });
+
+  it('draws the fill and a 1 px line that does not scale with the stretched box', () => {
+    expect(rule('.clip-fade .fade-area')).toBe(`fill: ${FILL}; stroke: none;`);
+    expect(rule('.clip-fade .fade-curve')).toBe(
+      `fill: none; stroke: ${CURVE}; stroke-width: 1px; vector-effect: non-scaling-stroke;`
+    );
+  });
+
+  it('takes no pointer events and sets no z-index: under the header and the trim handles', () => {
+    expect(rule('.clip-fade')).toContain('pointer-events: none');
+    expect(rule('.clip-fade')).not.toMatch(/z-index/);
+  });
+
+  it("in forced colours, core's fade system colour: a see-through fill and a solid line", () => {
+    const media = css.slice(css.lastIndexOf('@media (forced-colors: active)'));
+    const colour = FORCED_SYSTEM_COLORS.fade;
+    expect(rule('.clip-fade', media)).toBe('forced-color-adjust: none;');
+    expect(rule('.clip-fade .fade-area', media)).toBe(`fill: ${colour}; fill-opacity: 0.3;`);
+    expect(rule('.clip-fade .fade-curve', media)).toBe(`stroke: ${colour};`);
+  });
+});
+
+describe('the default fade curve line', () => {
+  // The line shows the curve against what the clip draws below it, where it
+  // is not faded; above it is the see-through fill (as the trim handle's
+  // outer side, not held to 3:1).
+  // The line's own default, with a `var()` fallback resolved through the
+  // table, as the browser reads it when the page sets neither property.
+  const resolve = (value: string): string => {
+    const reference = value.match(/^var\((--[\w-]+),\s*(.+)\)$/);
+    if (!reference) return value;
+    const [, name, fallback] = reference;
+    const named = (THEME_DEFAULTS as Record<string, string | undefined>)[name];
+    return resolve(named ?? fallback);
+  };
+  const line = channels(resolve(THEME_DEFAULTS['--daw-fade-curve-color']));
+
+  it('resolves a var() fallback through the table, else to its own fallback', () => {
+    expect(resolve('var(--daw-clip-boundary-color, #123456)')).toBe(
+      THEME_DEFAULTS['--daw-clip-boundary-color']
+    );
+    expect(resolve('var(--daw-no-such-colour, #123456)')).toBe('#123456');
+  });
+  const track = channels(THEME_DEFAULTS['--daw-track-background']);
+  const editor = channels(THEME_DEFAULTS['--daw-background']);
+  const green = [99, 199, 95];
+  const below: Array<[string, number[]]> = [
+    ['the waveform bars', channels(THEME_DEFAULTS['--daw-wave-color'])],
+    ['the track background', track],
+    ['a selected row', over(green, 0.08, editor)],
+    ['a selected clip over the grid', over(green, 0.06, track)],
+    ['the piano roll background', channels(THEME_DEFAULTS['--daw-piano-roll-background'])],
+    ['a note', channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'])],
+    ['a selected note', channels(CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color'])],
+  ];
+  it.each(below)('is 3:1 against %s', (_name, colour) => {
+    expect(contrast(line, colour)).toBeGreaterThanOrEqual(3);
+  });
+});

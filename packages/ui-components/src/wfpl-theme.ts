@@ -108,8 +108,15 @@ export interface WaveformTheme {
   // Selected clip header colors
   selectedClipHeaderBackgroundColor: string;
 
-  // Fade overlay colors
+  /** The see-through fill over a clip's faded part (`<WaveformFades />`), above its fade curve. */
   fadeOverlayColor: string;
+  /**
+   * The 1 px line along a clip's fade curve (`<WaveformFades />`). Pick a
+   * colour 3:1 against what a clip draws below the curve (the waveform, the
+   * played part, the piano roll). Optional; missing or empty, it is the
+   * theme's `clipBoundaryColor`, whose built-in values are held to that.
+   */
+  fadeCurveColor?: string;
 
   /**
    * A clip's trim handles: a line of this colour on the clip's edge, 2 px

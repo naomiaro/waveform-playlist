@@ -178,7 +178,7 @@ export const FadeInVsFadeOut: Story = {
           </ClipContainer>
         </LabeledExample>
         <LabeledExample>
-          <Label>Fade Out (mirrored)</Label>
+          <Label>Fade Out</Label>
           <ClipContainer $width={200}>
             <FadeOverlay left={100} width={100} type="fadeOut" curveType="logarithmic" />
           </ClipContainer>

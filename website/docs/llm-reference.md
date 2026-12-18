@@ -174,6 +174,38 @@ const DEFAULT_FADE_TYPE: FadeType; // 'logarithmic'
 // in, 1 to 0 out), as the players schedule it; FadeOverlay draws with it. Only 'exponential'
 // depends on gain (default 1): a ramp from 0.001 whatever the gain, a line at a gain <= 0.001.
 function fadeGainAt(type: FadeType, fraction: number, fadeIn: boolean, gain?: number): number;
+// The lengths (seconds) a clip's fades play and are drawn at: fades that together run longer than
+// the clip are shortened in proportion; a clip of Infinity has no fade-out; a duration that is not a
+// finite number above 0 (or no fade) is 0; a clipDuration not >= 0 gives no fades. scheduleClipFades
+// and both editors' fade drawings use it.
+function clipFadeLengths(
+  clipDuration: number,
+  fadeIn: Fade | null | undefined,
+  fadeOut: Fade | null | undefined
+): ClipFadeLengths; // { readonly fadeIn: number; readonly fadeOut: number }
+// The drawn widths in whole pixels of a clip's fades: each clipFadeLengths length in samples over
+// the zoom, rounded down (0 when that is not a finite number). Both editors draw a fade this wide in
+// time mode (dawcore's beats mode measures a fade from the ticks of its two ends).
+function clipFadePixelWidths(
+  clipDuration: number,
+  fadeIn: Fade | null | undefined,
+  fadeOut: Fade | null | undefined,
+  sampleRate: number,
+  samplesPerPixel: number
+): ClipFadeLengths;
+// The SVG path data of one fade's drawing in a width x height box, left to right as shown (no
+// mirror for a fade-out), from fadeGainAt: `area` (closed, above the curve) and `curve` (open).
+// 20 to 100 segments; xAt(fraction) places a point by the fade's time (beats mode with a tempo
+// change). Throws a RangeError for a width or height that is not a finite number above 0.
+// React's FadeOverlay and <daw-editor fades> draw it.
+function fadeCurvePaths(options: {
+  width: number;
+  height: number;
+  type?: FadeType; // none is DEFAULT_FADE_TYPE
+  side: 'fadeIn' | 'fadeOut';
+  gain?: number; // the clip's gain, default 1
+  xAt?: (fraction: number) => number;
+}): { readonly area: string; readonly curve: string };
 // Unit fade curves (points at i / (length - 1); one point is the fade's first value), each the curve
 // that plays: fadeGainAt at its points. 'exponential' runs from 0.001 to 1 (the played ramp).
 function generateCurve(type: FadeType, length: number, fadeIn: boolean): Float32Array;
@@ -4396,6 +4428,9 @@ interface WaveformTheme {
   pressedButtonTextColor?: string; // the word on those fills. Light '#ffffff', dark '#0a0a0f'
   removeButtonHoverColor?: string; // the remove glyph under the pointer (textColorMuted at rest). Light '#dc3545', dark '#d08070'
   clipBoundaryColor?: string; // a trim handle's line on the clip's edge, 2 px under the pointer, 4 px dragged (core's CLIP_BOUNDARY_*_WIDTH). Light '#000000', dark '#b44709'; a custom dark theme sets it
+  // Not set in the built-in themes (#1267): the 1 px line along a fade curve (<WaveformFades />);
+  // missing or empty, it is clipBoundaryColor. Pick it 3:1 against what a clip draws below the curve.
+  fadeCurveColor?: string;
   // …
 }
 ```
@@ -4702,7 +4737,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly pianoRollNote: 'CanvasText'; // the notes, solid (no velocity)
   readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats
   readonly gridLine: 'GrayText'; // the grid, both modes (<daw-grid>, SmartGrid): major lines solid, the others dashed, no stripes
-  readonly fade: 'GrayText'; // React's FadeOverlay: a see-through fill and a solid 1 px line along the curve
+  readonly fade: 'GrayText'; // a clip's fades (React's FadeOverlay, <daw-editor fades>): a see-through fill and a solid 1 px line along the curve
   readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)
   readonly selection: 'Highlight'; // a see-through fill with solid 2 px edges
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
@@ -4713,6 +4748,8 @@ const FORCED_SYSTEM_COLORS: {
   readonly pressedText: 'HighlightText'; // its word
   readonly clipBoundary: 'Highlight'; // a clip's trim handle under the pointer or dragged: its line (the handle opts out of forcing)
 };
+/** The fill-opacity of a fade's FORCED_SYSTEM_COLORS.fade fill in forced colours, in both editors. */
+const FORCED_FADE_FILL_OPACITY = 0.3;
 
 // Track control texts (trackControlText.ts): the English texts of a track's
 // controls, the same in both editors. React's pieces take them as defaults of
