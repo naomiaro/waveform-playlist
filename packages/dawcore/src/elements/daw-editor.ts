@@ -6597,18 +6597,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
               .originX=${left}
             ></daw-waveform>`
         )}
+        ${
+          /* Inside the body, so a loading clip's fades are dimmed with it, as
+             React's are inside its ChannelsWrapper. */
+          this._clipFades(
+            {
+              start: startSec,
+              duration: seconds,
+              fadeIn: clip.fadeIn,
+              fadeOut: clip.fadeOut,
+              gain: clip.gain,
+            },
+            0,
+            row.trackHeight - hdrH
+          )
+        }
       </div>
-      ${this._clipFades(
-        {
-          start: startSec,
-          duration: seconds,
-          fadeIn: clip.fadeIn,
-          fadeOut: clip.fadeOut,
-          gain: clip.gain,
-        },
-        hdrH,
-        row.trackHeight - hdrH
-      )}
     </div>`;
   }
 

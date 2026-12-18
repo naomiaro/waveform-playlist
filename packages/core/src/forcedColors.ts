@@ -77,3 +77,11 @@ export const FORCED_SYSTEM_COLORS = Object.freeze({
   pressedText: 'HighlightText',
   clipBoundary: 'Highlight',
 } as const);
+
+/**
+ * The opacity of a fade's see-through fill of `FORCED_SYSTEM_COLORS.fade` in
+ * forced colours (`fill-opacity`), in both editors: the faded part shows as a
+ * tint of the system colour, and the solid line along the curve carries the
+ * contrast.
+ */
+export const FORCED_FADE_FILL_OPACITY = 0.3;

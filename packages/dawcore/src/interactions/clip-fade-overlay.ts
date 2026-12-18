@@ -1,6 +1,6 @@
 import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import { clipFadeLengths, fadeCurvePaths } from '@waveform-playlist/core';
+import { clipFadeLengths, clipFadePixelWidths, fadeCurvePaths } from '@waveform-playlist/core';
 import type { Fade } from '@waveform-playlist/core';
 
 /**
@@ -43,17 +43,13 @@ export interface ClipFadeSource {
 }
 
 /**
- * The drawn width in pixels of the time from `from` to `to` (seconds): in
- * time mode React's rule (`Math.floor` of the samples over the zoom), in
- * beats mode the difference of the two edges' rounded tick pixels, as the
+ * In beats mode, the drawn width in pixels of the time from `from` to `to`
+ * (seconds): the difference of the two edges' rounded tick pixels, as the
  * editor places a clip.
  */
-function pixelsBetween(scale: FadePixelScale, from: number, to: number): number {
-  if (scale.scaleMode === 'beats') {
-    const left = Math.round(scale._secondsToTicks(from) / scale.ticksPerPixel);
-    return Math.round(scale._secondsToTicks(to) / scale.ticksPerPixel) - left;
-  }
-  return Math.floor(((to - from) * scale.effectiveSampleRate) / scale.renderSamplesPerPixel);
+function beatsPixelsBetween(scale: FadePixelScale, from: number, to: number): number {
+  const left = Math.round(scale._secondsToTicks(from) / scale.ticksPerPixel);
+  return Math.round(scale._secondsToTicks(to) / scale.ticksPerPixel) - left;
 }
 
 /**
@@ -75,16 +71,30 @@ function beatsXAt(
     ((scale._secondsToTicks(from + fraction * (to - from)) - first) / span) * width;
 }
 
-/** The drawn widths of the clip's fades, at the lengths they play at. */
+/**
+ * The drawn widths of the clip's fades, at the lengths they play at: in time
+ * mode core's `clipFadePixelWidths`, the widths React's `Clip` draws; in beats
+ * mode from the ticks of each fade's two ends.
+ */
 export function clipFadeWidths(
   scale: FadePixelScale,
   clip: Pick<ClipFadeSource, 'start' | 'duration' | 'fadeIn' | 'fadeOut'>
 ): { fadeIn: number; fadeOut: number } {
+  if (scale.scaleMode !== 'beats') {
+    return clipFadePixelWidths(
+      clip.duration,
+      clip.fadeIn,
+      clip.fadeOut,
+      scale.effectiveSampleRate,
+      scale.renderSamplesPerPixel
+    );
+  }
   const lengths = clipFadeLengths(clip.duration, clip.fadeIn, clip.fadeOut);
   const end = clip.start + clip.duration;
   return {
-    fadeIn: lengths.fadeIn > 0 ? pixelsBetween(scale, clip.start, clip.start + lengths.fadeIn) : 0,
-    fadeOut: lengths.fadeOut > 0 ? pixelsBetween(scale, end - lengths.fadeOut, end) : 0,
+    fadeIn:
+      lengths.fadeIn > 0 ? beatsPixelsBetween(scale, clip.start, clip.start + lengths.fadeIn) : 0,
+    fadeOut: lengths.fadeOut > 0 ? beatsPixelsBetween(scale, end - lengths.fadeOut, end) : 0,
   };
 }
 

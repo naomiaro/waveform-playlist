@@ -89,10 +89,15 @@ describe('<daw-editor fades>', () => {
     expect(drawings(editor)).toHaveLength(0);
   });
 
-  it('draws the fades of a clip still loading', async () => {
-    const editor = await mount('fades', { hold: true });
-    expect(editor.shadowRoot.querySelector('.clip-container.placeholder')).not.toBeNull();
+  it('draws the fades of a clip still loading inside its dimmed body, as React does', async () => {
+    const editor = await mount('fades clip-headers', { hold: true });
     const placeholder = editor.shadowRoot.querySelector('.clip-container.placeholder');
-    expect(placeholder.querySelectorAll('svg.clip-fade')).toHaveLength(2);
+    expect(placeholder).not.toBeNull();
+    // the body carries the placeholder opacity; the header above it does not
+    const fades = placeholder.querySelectorAll('.placeholder-body > svg.clip-fade');
+    expect(fades).toHaveLength(2);
+    // the body starts below the header, so the drawings start at its top
+    for (const svg of fades) expect((svg as SVGElement).style.top).toBe('0px');
+    expect(placeholder.querySelector('.placeholder-body').style.top).toBe('20px');
   });
 });

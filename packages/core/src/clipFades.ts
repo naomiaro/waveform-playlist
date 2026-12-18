@@ -119,7 +119,10 @@ function fadeSeconds(fade: Fade | null | undefined): number {
   return isPositiveFinite(duration) ? duration : 0;
 }
 
-/** The lengths of a clip's fades as they are played and drawn, in seconds. */
+/**
+ * The lengths of a clip's fades as they are played and drawn: in seconds from
+ * `clipFadeLengths`, in whole pixels from `clipFadePixelWidths`.
+ */
 export interface ClipFadeLengths {
   /** The fade-in's length; 0 is no fade-in. */
   readonly fadeIn: number;
@@ -153,6 +156,32 @@ export function clipFadeLengths(
   if (total <= clipDuration) return { fadeIn: inSeconds, fadeOut: outSeconds };
   const ratio = clipDuration / total;
   return { fadeIn: inSeconds * ratio, fadeOut: outSeconds * ratio };
+}
+
+/**
+ * The drawn widths, in whole pixels, of a clip's fades on a timeline of
+ * `samplesPerPixel` samples of `sampleRate` per pixel: each fade's
+ * `clipFadeLengths` length in samples over the zoom, rounded down. Both
+ * editors' fade drawings in time mode use it, so they draw a fade the same
+ * width; each width comes from the fade's own length, never from the
+ * difference of two times on the timeline (that difference can be a step of
+ * the double under the length, and its floor a pixel narrower). A width that
+ * is not a finite number (a `sampleRate` or `samplesPerPixel` that is not a
+ * number above 0) is 0.
+ */
+export function clipFadePixelWidths(
+  clipDuration: number,
+  fadeIn: Fade | null | undefined,
+  fadeOut: Fade | null | undefined,
+  sampleRate: number,
+  samplesPerPixel: number
+): ClipFadeLengths {
+  const lengths = clipFadeLengths(clipDuration, fadeIn, fadeOut);
+  const pixels = (seconds: number): number => {
+    const width = Math.floor((seconds * sampleRate) / samplesPerPixel);
+    return Number.isFinite(width) && width > 0 ? width : 0;
+  };
+  return { fadeIn: pixels(lengths.fadeIn), fadeOut: pixels(lengths.fadeOut) };
 }
 
 /**

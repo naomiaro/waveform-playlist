@@ -4,6 +4,7 @@ import {
   DEFAULT_FADE_TYPE,
   fadeCurvePaths,
   FORCED_COLORS_QUERY,
+  FORCED_FADE_FILL_OPACITY,
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
 import type { FadeType } from '@waveform-playlist/core';
@@ -43,7 +44,7 @@ const FadeArea = styled.path`
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     fill: ${FORCED_SYSTEM_COLORS.fade};
-    fill-opacity: 0.3;
+    fill-opacity: ${FORCED_FADE_FILL_OPACITY};
   }
 `;
 

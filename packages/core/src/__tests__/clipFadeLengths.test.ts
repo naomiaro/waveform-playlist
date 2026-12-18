@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clipFadeLengths, scheduleClipFades } from '../clipFades';
+import { clipFadeLengths, clipFadePixelWidths, scheduleClipFades } from '../clipFades';
 
 describe('clipFadeLengths', () => {
   it('keeps fades that fit in the clip', () => {
@@ -71,5 +71,39 @@ describe('clipFadeLengths', () => {
     // The fade-in's ramp ends at its length, the fade-out's at the clip's end.
     expect(times[0]).toBeCloseTo(lengths.fadeIn, 12);
     expect(times[1]).toBeCloseTo(2, 12);
+  });
+});
+
+describe('clipFadePixelWidths', () => {
+  it('floors each fade length in samples over the zoom', () => {
+    // 1 s at 44100 Hz, 100 samples per pixel: 441 px; 0.5 s: 220.5, drawn 220
+    expect(clipFadePixelWidths(10, { duration: 1 }, { duration: 0.5 }, 44100, 100)).toEqual({
+      fadeIn: 441,
+      fadeOut: 220,
+    });
+  });
+
+  it('measures the shortened lengths', () => {
+    // 3 s + 1 s in a 2 s clip play 1.5 s and 0.5 s: 1500 and 500 px at 1000 samples a second per pixel
+    expect(clipFadePixelWidths(2, { duration: 3 }, { duration: 1 }, 48000, 48)).toEqual({
+      fadeIn: 1500,
+      fadeOut: 500,
+    });
+  });
+
+  it('is 0 for no fade and for a zoom or rate that is not a number above 0', () => {
+    expect(clipFadePixelWidths(10, null, undefined, 44100, 100)).toEqual({ fadeIn: 0, fadeOut: 0 });
+    expect(clipFadePixelWidths(10, { duration: 1 }, { duration: 1 }, 44100, 0)).toEqual({
+      fadeIn: 0,
+      fadeOut: 0,
+    });
+    expect(clipFadePixelWidths(10, { duration: 1 }, { duration: 1 }, NaN, 100)).toEqual({
+      fadeIn: 0,
+      fadeOut: 0,
+    });
+    expect(clipFadePixelWidths(10, { duration: 1 }, { duration: 1 }, -44100, 100)).toEqual({
+      fadeIn: 0,
+      fadeOut: 0,
+    });
   });
 });

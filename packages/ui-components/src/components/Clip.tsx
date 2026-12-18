@@ -7,7 +7,7 @@ import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
 import {
   DEFAULT_SAMPLE_RATE,
-  clipFadeLengths,
+  clipFadePixelWidths,
   clipPixelWidth,
   type Fade,
 } from '@waveform-playlist/core';
@@ -217,9 +217,13 @@ export const Clip: FunctionComponent<ClipProps> = ({
   // Calculate width using shared helper (must match ChannelWithProgress)
   const width = clipPixelWidth(startSample, durationSamples, samplesPerPixel);
 
-  const fadeLengths = clipFadeLengths(durationSamples / sampleRate, fadeIn, fadeOut);
-  const fadeInWidth = Math.floor((fadeLengths.fadeIn * sampleRate) / samplesPerPixel);
-  const fadeOutWidth = Math.floor((fadeLengths.fadeOut * sampleRate) / samplesPerPixel);
+  const { fadeIn: fadeInWidth, fadeOut: fadeOutWidth } = clipFadePixelWidths(
+    durationSamples / sampleRate,
+    fadeIn,
+    fadeOut,
+    sampleRate,
+    samplesPerPixel
+  );
 
   // Use draggable only if header is shown and drag is enabled
   const headerDragDisabled = disableHeaderDrag || isPlaceholder;
@@ -311,7 +315,8 @@ export const Clip: FunctionComponent<ClipProps> = ({
         <ChannelsWrapper $isPlaceholder={isPlaceholder}>
           {children}
           {/* Fade overlays, at the lengths the players play them (core's
-              clipFadeLengths: fades longer than the clip together are shortened) */}
+              clipFadePixelWidths: fades longer than the clip together are
+              shortened), dimmed with the body while the clip loads */}
           {showFades && fadeInWidth > 0 && (
             <FadeOverlay
               left={0}

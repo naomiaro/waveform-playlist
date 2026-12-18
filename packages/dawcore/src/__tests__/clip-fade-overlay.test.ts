@@ -45,6 +45,23 @@ const drawing = (c: HTMLElement, side: 'in' | 'out') =>
   c.querySelector<SVGElement>(`svg.clip-fade[data-fade="${side}"]`);
 
 describe('renderClipFades', () => {
+  it('draws a fade at the width React draws it, wherever the clip starts (core clipFadePixelWidths)', () => {
+    // 1 s at 44100 Hz and 100 samples a pixel is 441 px. Measured as the
+    // difference of 16.9 and 15.9 on the timeline, it is a step of the double
+    // under 1 s, and its floor 440.
+    const scale: FadePixelScale = {
+      ...TIME,
+      effectiveSampleRate: 44100,
+      renderSamplesPerPixel: 100,
+    };
+    const c = draw(
+      { start: 15.9, duration: 5, fadeIn: { duration: 1 }, fadeOut: { duration: 1 } },
+      scale
+    );
+    expect(drawing(c, 'in')!.style.width).toBe('441px');
+    expect(drawing(c, 'out')!.style.width).toBe('441px');
+  });
+
   it('draws one svg per fade, anchored to its edge, below the header, the height of the channels', () => {
     const c = draw({ start: 3, duration: 4, fadeIn: { duration: 1 }, fadeOut: { duration: 1.5 } });
     const fadeIn = drawing(c, 'in')!;

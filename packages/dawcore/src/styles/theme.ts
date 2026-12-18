@@ -4,6 +4,7 @@ import {
   CLIP_BOUNDARY_DRAG_LINE_WIDTH,
   CLIP_BOUNDARY_LINE_WIDTH,
   FORCED_COLORS_QUERY,
+  FORCED_FADE_FILL_OPACITY,
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
 
@@ -237,7 +238,7 @@ export const clipStyles = css`
     }
     .clip-fade .fade-area {
       fill: ${unsafeCSS(FORCED_SYSTEM_COLORS.fade)};
-      fill-opacity: 0.3;
+      fill-opacity: ${unsafeCSS(FORCED_FADE_FILL_OPACITY)};
     }
     .clip-fade .fade-curve {
       stroke: ${unsafeCSS(FORCED_SYSTEM_COLORS.fade)};

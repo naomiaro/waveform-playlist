@@ -208,7 +208,23 @@ describe('the default fade curve line', () => {
   // The line shows the curve against what the clip draws below it, where it
   // is not faded; above it is the see-through fill (as the trim handle's
   // outer side, not held to 3:1).
-  const line = channels(THEME_DEFAULTS['--daw-clip-boundary-color']);
+  // The line's own default, with a `var()` fallback resolved through the
+  // table, as the browser reads it when the page sets neither property.
+  const resolve = (value: string): string => {
+    const reference = value.match(/^var\((--[\w-]+),\s*(.+)\)$/);
+    if (!reference) return value;
+    const [, name, fallback] = reference;
+    const named = (THEME_DEFAULTS as Record<string, string | undefined>)[name];
+    return resolve(named ?? fallback);
+  };
+  const line = channels(resolve(THEME_DEFAULTS['--daw-fade-curve-color']));
+
+  it('resolves a var() fallback through the table, else to its own fallback', () => {
+    expect(resolve('var(--daw-clip-boundary-color, #123456)')).toBe(
+      THEME_DEFAULTS['--daw-clip-boundary-color']
+    );
+    expect(resolve('var(--daw-no-such-colour, #123456)')).toBe('#123456');
+  });
   const track = channels(THEME_DEFAULTS['--daw-track-background']);
   const editor = channels(THEME_DEFAULTS['--daw-background']);
   const green = [99, 199, 95];
