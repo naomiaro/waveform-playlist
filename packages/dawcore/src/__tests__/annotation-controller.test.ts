@@ -10,6 +10,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 function makeHost() {
   const host = document.createElement('div') as unknown as HTMLElement & {
+    isPlaying: boolean;
     effectiveSampleRate: number;
     _renderSpp: number;
     seekTo: ReturnType<typeof vi.fn>;
@@ -42,6 +43,7 @@ describe('AnnotationController', () => {
 
   beforeEach(async () => {
     host = makeHost();
+    host.isPlaying = true;
     controller = new AnnotationController(host as never);
     controller.hostConnected();
     track = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;

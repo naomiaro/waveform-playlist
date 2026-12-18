@@ -123,6 +123,7 @@ describe('<daw-editor> annotation lanes', () => {
       );
     expect(current()).toEqual([]);
 
+    editor._isPlaying = true;
     editor.dispatchEvent(new CustomEvent('daw-timeupdate', { detail: { time: 3.5 } }));
     await editor.updateComplete;
     expect(current()).toEqual(['b']);

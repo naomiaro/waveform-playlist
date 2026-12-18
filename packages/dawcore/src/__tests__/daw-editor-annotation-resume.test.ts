@@ -258,7 +258,7 @@ describe('daw-editor: plays that are not of an annotation (#1082)', () => {
     expect(lastPlay(adapter)).toEqual([9, undefined]);
   });
 
-  it('a play of an annotation that the adapter refuses leaves nothing behind: a Stop does not move the cursor to it', async () => {
+  it('a play of an annotation that the adapter refuses rests the cursor at its start, as in React (#870), and a Stop leaves it there', async () => {
     const { editor, track, adapter } = await setup();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     editor.seekTo(1);
@@ -270,7 +270,7 @@ describe('daw-editor: plays that are not of an annotation (#1082)', () => {
     await tick(2);
     expect(editor.isPlaying).toBe(false);
     editor.stop();
-    expect(editor.currentTime).toBe(1);
+    expect(editor.currentTime).toBe(8);
   });
 
   it('a plain play(start, end) paused and resumed does not keep its end', async () => {

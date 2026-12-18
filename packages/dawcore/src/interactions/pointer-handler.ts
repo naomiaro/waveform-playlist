@@ -28,10 +28,20 @@ export interface PointerHandlerHost {
   _inSeekTransition: boolean;
   _setSelectedTrackId(trackId: string | null): void;
   /** A cursor move or a new selection ends a play of an annotation: the
-   *  next Play is plain (#1082). */
-  _endAnnotationPlay(): void;
+   *  next Play is plain (#1082). After a selection (`keepStart`) Stop still
+   *  returns to where the play began. */
+  _endAnnotationPlay(keepStart?: boolean): void;
   _startPlayhead(): void;
   _stopPlayhead(): void;
+  /** A play asked for and still starting does not start: the click is the newer request. */
+  _cancelStartingPlay(): void;
+  /** The engine refused the seek's restart: playback ends at `position`, `daw-error` is sent. */
+  _endRefusedPlayback(
+    operation: 'seek',
+    position: number,
+    err: unknown,
+    stoppedQuietly: boolean
+  ): void;
   dispatchEvent(event: Event): boolean;
   shadowRoot: ShadowRoot | null;
   requestUpdate(): void;
@@ -427,7 +437,7 @@ export class PointerHandler {
     if (h._engine) {
       h._engine.setSelection(h._selectionStartTime, h._selectionEndTime);
     }
-    h._endAnnotationPlay();
+    h._endAnnotationPlay(true);
     h.dispatchEvent(
       new CustomEvent('daw-selection', {
         bubbles: true,
@@ -469,18 +479,25 @@ export class PointerHandler {
     if (h._engine) {
       h._engine.setSelection(0, 0);
       if (wasPlaying) {
+        h._cancelStartingPlay();
         // Tone.js needs stop + play to reschedule audio sources.
         // Suppress the transient settle dispatch — engine.stop() rewinds to
         // the play-start position and the editor's engine-'stop' handler would
         // leak a backward-jumping daw-timeupdate before frames resume at the
         // seek target.
-        h._inSeekTransition = true;
         try {
-          h._engine.stop();
-        } finally {
-          h._inSeekTransition = false;
+          h._inSeekTransition = true;
+          try {
+            h._engine.stop();
+          } finally {
+            h._inSeekTransition = false;
+          }
+          h._engine.play(time);
+        } catch (err) {
+          h._endRefusedPlayback('seek', time, err, true);
+          h.requestUpdate();
+          return;
         }
-        h._engine.play(time);
         h._startPlayhead();
       } else {
         h._engine.seek(time);

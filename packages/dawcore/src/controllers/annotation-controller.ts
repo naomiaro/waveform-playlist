@@ -27,6 +27,7 @@ function boxLabelText(mode: string, a: AnnotationData, index: number): string {
 }
 
 export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLElement {
+  readonly isPlaying: boolean;
   effectiveSampleRate: number;
   seekTo(time: number): void;
   /** Tick→seconds conversion (fixed BPM or variable-tempo callbacks) —
@@ -63,8 +64,8 @@ export class AnnotationController implements ReactiveController {
   private _warnedUnusable = new WeakMap<DawAnnotationTrackElement, ReadonlySet<string>>();
   /** Playback-following highlight per track, separate from each track's
    *  `activeAnnotationId` (selection) so playback never disturbs selection.
-   *  Driven by daw-timeupdate, cleared on daw-stop, retained on pause.
-   *  Replaced immutably (a fresh Map) on every change. */
+   *  Driven by daw-timeupdate while the editor plays, cleared on daw-stop,
+   *  retained on pause. Replaced immutably (a fresh Map) on every change. */
   private _playingIds: Map<DawAnnotationTrackElement, string | null> = new Map();
   /** Core's per-frame lookup, one per track: each caches against its track's list. */
   private _lookups = new WeakMap<DawAnnotationTrackElement, AnnotationLookup<AnnotationData>>();
@@ -173,6 +174,8 @@ export class AnnotationController implements ReactiveController {
    * Update only on annotation-boundary crossings, not per animation frame.
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
+    // The cursor also moves while nothing plays (a seek, a play being asked for).
+    if (!this._host.isPlaying) return;
     const time = e.detail.time;
     let changed = false;
     const next = new Map(this._playingIds);

@@ -34,6 +34,8 @@ export interface SplitHost {
   reportAdapterError(error: unknown): void;
   stop(): void;
   play(time: number): void;
+  /** The stop or the replay threw: playback ends at `time`, and the editor reports the error. */
+  endRefusedPlayback(time: number, error: unknown): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -44,6 +46,9 @@ export interface SplitHost {
  * Split the clip under the playhead on the selected track.
  * Stops playback before split and resumes after to avoid duplicate audio
  * from Transport rescheduling during playback.
+ *
+ * When the engine refuses the stop or the replay, the split is made all the
+ * same and playback ends at the split (`host.endRefusedPlayback`).
  *
  * Returns true if the split occurred and dispatched a daw-clip-split event,
  * also when the playout adapter threw after the arrangement made the split
@@ -57,8 +62,13 @@ export function splitAtPlayhead(host: SplitHost): boolean {
   // Check guards before stopping playback — don't interrupt audio for a no-op
   if (!canSplitAtTime(host, time)) return false;
 
+  let refused: { error: unknown } | null = null;
   if (wasPlaying) {
-    host.stop();
+    try {
+      host.stop();
+    } catch (error) {
+      refused = { error };
+    }
   }
 
   let result: boolean;
@@ -70,9 +80,14 @@ export function splitAtPlayhead(host: SplitHost): boolean {
   }
 
   // Always resume if was playing — even on failed split, don't leave audio stopped
-  if (wasPlaying) {
-    host.play(time);
+  if (wasPlaying && refused === null) {
+    try {
+      host.play(time);
+    } catch (error) {
+      refused = { error };
+    }
   }
+  if (refused !== null) host.endRefusedPlayback(time, refused.error);
 
   return result;
 }

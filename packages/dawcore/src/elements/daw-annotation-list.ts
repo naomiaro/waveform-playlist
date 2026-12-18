@@ -370,7 +370,9 @@ export class DawAnnotationListElement extends LitElement {
    * (edits are rare and short-lived relative to playback).
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
-    if (e.target !== this.track?.closest('daw-editor')) return;
+    const editor = this.track?.closest('daw-editor') as { isPlaying?: boolean } | null | undefined;
+    // The cursor also moves while nothing plays (a seek, a play being asked for).
+    if (!editor?.isPlaying || e.target !== editor) return;
     const playingId = this._lookup.atTime(this._listOf(this.track), e.detail.time)?.id ?? null;
     if (playingId === this._playingId) return;
     this._playingId = playingId;

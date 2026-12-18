@@ -18,6 +18,9 @@ export interface AnnotationPlay {
   readonly track: AnnotationPlayTrack;
   readonly id: string;
   readonly startPosition: number;
+  /** Its range is the highlighted selection's (core's `isSelectionPlay`):
+   *  continuous play has no effect on it. A resume is never one. */
+  readonly playsSelection: boolean;
 }
 
 /**

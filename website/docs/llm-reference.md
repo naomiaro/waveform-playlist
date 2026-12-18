@@ -1239,7 +1239,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1465,6 +1465,18 @@ interface AnnotationPlayResume {
 }
 
 function resumesAnnotationPlay(request: AnnotationPlayResume): boolean;
+
+/** Whether a play with an end is the highlighted selection being played: it starts
+ *  in the selection and ends at its end. While it plays, continuous play has no
+ *  effect, and a Stop, or the end, returns the cursor to the selection's start. */
+interface SelectionPlayRequest {
+  readonly start: number;
+  readonly end: number | undefined;
+  readonly selectionStart: number;
+  /** Not above selectionStart: no range is highlighted. */
+  readonly selectionEnd: number;
+}
+function isSelectionPlay(request: SelectionPlayRequest): boolean;
 
 /** One store per component instance; the same store on every render. `init`
  *  is read once, on the first render (a throw goes to the nearest error

@@ -436,6 +436,8 @@ describe('<daw-annotation-list>', () => {
 
     beforeEach(async () => {
       editor = document.createElement('daw-editor');
+      // Not the real element here: a stand-in that plays.
+      Object.defineProperty(editor, 'isPlaying', { value: true, configurable: true });
       document.body.appendChild(editor);
       editor.appendChild(track);
       await flush();
