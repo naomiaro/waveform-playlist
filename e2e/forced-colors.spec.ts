@@ -8,8 +8,9 @@
  * Both editors now draw in core's `FORCED_SYSTEM_COLORS`: the bars and notes
  * in CanvasText, the grid's line elements in GrayText (minor dashed), the playhead, the selection and the
  * loop region in Highlight, the selection's edges solid and the loop region's
- * dashed. React's fades (SVG, whose fill Chromium does not force) take a
- * see-through GrayText fill and a GrayText line along the curve. The expected
+ * dashed. The fades of both editors (SVG, whose fill Chromium does not
+ * force) take a see-through GrayText fill and a GrayText line along the
+ * curve. The expected
  * colours are resolved in the page (a probe element per system colour), so
  * the test holds in either palette.
  */
@@ -292,6 +293,46 @@ test.describe('Forced colours: dawcore editor', WEBCOMPONENTS_TAGS, () => {
         });
         expect(parts).toEqual({ playhead: highlight, selectionEdge: ['solid', highlight] });
       }).toPass({ timeout: 5_000 });
+    });
+  }
+});
+
+// #1267: dawcore's fades are SVG too: the same see-through GrayText fill and
+// GrayText line as React's.
+test.describe('Forced colours: dawcore fades', WEBCOMPONENTS_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`fades take a see-through fill and a line along the curve, ${scheme} palette`, async ({
+      page,
+    }) => {
+      await forcedPage(page, scheme);
+      await openDawcore(page, 'multiclip.html');
+      const grayText = await systemColor(page, 'GrayText');
+      await expect(async () => {
+        const look = await page.evaluate(() => {
+          const svg = document
+            .querySelector('daw-editor')!
+            .shadowRoot!.querySelector('svg.clip-fade');
+          if (!svg) return null;
+          const area = getComputedStyle(svg.querySelector('.fade-area')!);
+          const curve = getComputedStyle(svg.querySelector('.fade-curve')!);
+          return {
+            fill: area.fill,
+            fillOpacity: area.fillOpacity,
+            stroke: curve.stroke,
+            strokeWidth: curve.strokeWidth,
+            vectorEffect: curve.vectorEffect,
+            curveFill: curve.fill,
+          };
+        });
+        expect(look).toEqual({
+          fill: grayText,
+          fillOpacity: '0.3',
+          stroke: grayText,
+          strokeWidth: '1px',
+          vectorEffect: 'non-scaling-stroke',
+          curveFill: 'none',
+        });
+      }).toPass({ timeout: 10_000 });
     });
   }
 });

@@ -211,6 +211,8 @@ A custom theme with dark clips sets `clipBoundaryColor`: without it the line is 
 
 The five keys are optional in `WaveformTheme`: a theme without one gets `defaultTheme`'s value.
 
+A clip's fades (`<WaveformFades />`) draw a see-through fill of `fadeOverlayColor` above the fade curve and a 1 px line along it. The fill alone is under 3:1 against what it covers; the line shows the curve. It is `fadeCurveColor`, an optional key the built-in themes do not set, and without it `clipBoundaryColor`, which they hold to 3:1 against what a clip draws below the curve (the waveform, its played part, the piano roll). Above the curve is the fill, which is not held to 3:1, as the trim handle's outer side is not. In forced colours both are `GrayText` (core's `FORCED_SYSTEM_COLORS.fade`).
+
 A track's Volume and Pan sliders draw their track in `sliderTrackColor` and their thumb in `sliderThumbColor`, ringed with `inputBackground`. The track shows the slider's extent and the thumb its value, so each should be at least 3:1 against what is next to it (WCAG 1.4.11): the track against `surfaceColor`, `selectedTrackControlsBackground` and `inputBackground`, the thumb against `inputBackground` (its ring). The speaker icons and the L and R beside them are drawn in `textColor`.
 
 ## Focus Ring
@@ -419,8 +421,15 @@ interface WaveformTheme {
   // Selected clip header colors
   selectedClipHeaderBackgroundColor: string;
 
-  // Fade overlay colors
+  /** The see-through fill over a clip's faded part (`<WaveformFades />`), above its fade curve. */
   fadeOverlayColor: string;
+  /**
+   * The 1 px line along a clip's fade curve (`<WaveformFades />`). Pick a
+   * colour 3:1 against what a clip draws below the curve (the waveform, the
+   * played part, the piano roll). Optional; missing or empty, it is the
+   * theme's `clipBoundaryColor`, whose built-in values are held to that.
+   */
+  fadeCurveColor?: string;
 
   /**
    * A clip's trim handles: a line of this colour on the clip's edge, 2 px
@@ -656,7 +665,7 @@ When the user's system shows pages in forced colours (a high-contrast theme; the
 | Selection       | A see-through `Highlight` fill with 2 px solid `Highlight` edges at its start and end                                                                                                                                                                                                       | `selectionColor`                                                                                                                                  |
 | Loop region     | The same see-through fill, with dashed 2 px `Highlight` edges and `Highlight` triangles: the shape tells it from the selection                                                                                                                                                              | `loopRegionColor`, `loopMarkerColor`                                                                                                              |
 | Grid lines      | `GrayText`, the major lines solid and the others dashed; no stripes                                                                                                                                                                                                                         | `gridMajorLineColor`, `gridMinorLineColor`, `gridHighlightColor`                                                                                  |
-| Fades           | A see-through `GrayText` fill over the faded part, with a solid 1 px `GrayText` line along the fade curve                                                                                                                                                                                   | `fadeOverlayColor` (and `FadeOverlay`'s `color` prop)                                                                                             |
+| Fades           | A see-through `GrayText` fill over the faded part, with a solid 1 px `GrayText` line along the fade curve                                                                                                                                                                                   | `fadeOverlayColor`, `fadeCurveColor` (and `FadeOverlay`'s `color` prop)                                                                           |
 | Trim handles    | A `Highlight` line on the clip's edge, 2 px under the pointer, 4 px while dragged                                                                                                                                                                                                           | `clipBoundaryColor`                                                                                                                               |
 | Track buttons   | A pressed Mute or Solo is a `Highlight` fill under its word in `HighlightText`. An unavailable button (`aria-disabled`) has `GrayText` text and border; a pressed Mute that is unavailable (while a take records onto its track) is a `GrayText` fill and border under its word in `Canvas` | `muteButtonColor`, `soloButtonColor`, `pressedButtonTextColor`                                                                                    |
 | Focus ring      | The browser's ring in its forced colour; on the Volume, Pan and master volume sliders, on a select and on a pressed Mute or Solo (1 px outside its fill), a 2 px `Highlight` outline                                                                                                        | —                                                                                                                                                 |

@@ -66,8 +66,8 @@ describe('the drawn curve is the played curve (core fadeGainAt), every type, bot
       const points = curvePoints(type, side, width);
       expect(points.length).toBe(81);
       for (const [x, y] of points) {
-        // A fade-out is drawn mirrored: the point at x shows the fade at width - x.
-        const fraction = side === 'fadeIn' ? x / width : 1 - x / width;
+        // Both sides are drawn as shown, left to right: no mirror.
+        const fraction = x / width;
         const gain = fadeGainAt(type, fraction, side === 'fadeIn');
         // The path is rounded to two decimals of a 100-unit height.
         expect(Math.abs(y - (1 - gain) * 100)).toBeLessThanOrEqual(0.005 + 1e-9);
@@ -86,7 +86,7 @@ describe('the drawn curve is the played curve (core fadeGainAt), every type, bot
     const width = 80;
     const points = curvePoints('exponential', side, width, clipGain);
     for (const [x, y] of points) {
-      const fraction = side === 'fadeIn' ? x / width : 1 - x / width;
+      const fraction = x / width;
       const gain = fadeGainAt('exponential', fraction, side === 'fadeIn', clipGain);
       expect(Math.abs(y - (1 - gain) * 100)).toBeLessThanOrEqual(0.005 + 1e-9);
     }

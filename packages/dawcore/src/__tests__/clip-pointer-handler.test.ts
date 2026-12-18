@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render } from 'lit';
 import { ClipPointerHandler } from '../interactions/clip-pointer-handler';
+import { renderClipFades } from '../interactions/clip-fade-overlay';
 import type { ClipEngineContract, ClipPointerHost } from '../interactions/clip-pointer-handler';
 import type { ArrangementTrack } from '@waveform-playlist/core';
 
@@ -1174,5 +1176,151 @@ describe('snap-to on clip moves and trims (#1139)', () => {
   it('an unknown value moves by the exact pixel delta, as with no snap', () => {
     const engine = drag({ snapTo: 'nope' as never }, makeClipEl('clip-1', 'track-1'), 100, 150);
     expect(lastDelta(engine.moveClip)).toBe((50 * 1024) / 48000);
+  });
+});
+
+// #1267: the trim preview keeps the fade drawings on their edges and gives
+// them the widths of the trimmed clip: shortened while the clip is shorter
+// than both fades, as the release draws them.
+describe('the fade drawings during a trim preview', () => {
+  /** 0.4 s fades on the 1 s clip: 18 px each at 1024 samples a pixel. */
+  function setup() {
+    const engine = createMockEngine();
+    const clip = {
+      id: 'clip-1',
+      start: 0,
+      duration: 1,
+      offset: 0,
+      sourceDuration: 2,
+      gain: 1,
+      fadeIn: { duration: 0.4 },
+      fadeOut: { duration: 0.4 },
+    };
+    engine.getState.mockReturnValue({ tracks: [{ id: 'track-1', clips: [clip] }] });
+    const shadow = document.createElement('div').attachShadow({ mode: 'open' });
+    const host = createMockHost(engine, { shadowRoot: shadow });
+    const container = document.createElement('div');
+    container.classList.add('clip-container');
+    container.dataset.clipId = 'clip-1';
+    container.style.left = '200px';
+    container.style.width = '46px';
+    render(renderClipFades(host, clip, 0, 80), container);
+    shadow.appendChild(container);
+    const width = (side: 'in' | 'out') =>
+      container.querySelector<SVGElement>(`svg.clip-fade[data-fade="${side}"]`)!.style.width;
+    return { handler: new ClipPointerHandler(host), width };
+  }
+
+  it.each(['left', 'right'] as const)(
+    'a %s trim shorter than both fades shortens both; the release puts them back',
+    (edge) => {
+      const { handler, width } = setup();
+      expect([width('in'), width('out')]).toEqual(['18px', '18px']);
+      handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', edge), pointerEvent('pointerdown'));
+      // 20 px off the clip: 0.573 s left, each fade 0.287 s, 13 px.
+      const x = edge === 'left' ? 20 : -20;
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: x }));
+      expect([width('in'), width('out')]).toEqual(['13px', '13px']);
+      handler.onPointerUp(pointerEvent('pointerup', { clientX: x }));
+      expect([width('in'), width('out')]).toEqual(['18px', '18px']);
+    }
+  );
+
+  it('a trim that leaves room for both fades keeps their widths', () => {
+    const { handler, width } = setup();
+    handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', 'right'), pointerEvent('pointerdown'));
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: -6 }));
+    expect([width('in'), width('out')]).toEqual(['18px', '18px']);
+  });
+
+  it("a change to the clip's fades while the trim is held draws the new fades", () => {
+    const engine = createMockEngine();
+    const clip = {
+      id: 'clip-1',
+      start: 0,
+      duration: 1,
+      offset: 0,
+      sourceDuration: 2,
+      gain: 1,
+      fadeIn: { duration: 0.4 },
+      fadeOut: { duration: 0.4 } as { duration: number } | undefined,
+    };
+    engine.getState.mockReturnValue({ tracks: [{ id: 'track-1', clips: [clip] }] });
+    const listeners: Array<() => void> = [];
+    const shadow = document.createElement('div').attachShadow({ mode: 'open' });
+    const host = createMockHost(engine, { shadowRoot: shadow });
+    (host.arrangement as { subscribe: unknown }).subscribe = vi.fn((listener: () => void) => {
+      listeners.push(listener);
+      return () => {};
+    });
+    const container = document.createElement('div');
+    container.classList.add('clip-container');
+    container.dataset.clipId = 'clip-1';
+    container.style.left = '200px';
+    container.style.width = '46px';
+    render(renderClipFades(host, clip, 0, 80), container);
+    shadow.appendChild(container);
+    const width = (side: 'in' | 'out') =>
+      container.querySelector<SVGElement>(`svg.clip-fade[data-fade="${side}"]`)!;
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', 'right'), pointerEvent('pointerdown'));
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: -20 }));
+    expect([width('in').style.width, width('out').style.width]).toEqual(['13px', '13px']);
+    // An Undo or the app takes the fade-out off: the fade-in now fits whole
+    engine.getState.mockReturnValue({
+      tracks: [{ id: 'track-1', clips: [{ ...clip, fadeOut: undefined }] }],
+    });
+    expect(listeners).toHaveLength(1);
+    listeners[0]();
+    expect(width('in').style.width).toBe('18px');
+    expect(width('out').style.display).toBe('none');
+  });
+
+  it('a left trim in beats mode measures the fades from the new start, where the tempo differs', () => {
+    // 120 bpm for the first second (80 px a second at 24 ticks a pixel), 60
+    // bpm after it (40 px a second).
+    const toTicks = (s: number) => (s <= 1 ? s * 1920 : 1920 + (s - 1) * 960);
+    const toSeconds = (t: number) => (t <= 1920 ? t / 1920 : 1 + (t - 1920) / 960);
+    const engine = createMockEngine();
+    const clip = {
+      id: 'clip-1',
+      start: 0,
+      duration: 3,
+      offset: 0,
+      sourceDuration: 4,
+      gain: 1,
+      fadeIn: { duration: 1 },
+      fadeOut: { duration: 0.5 },
+    };
+    engine.getState.mockReturnValue({ tracks: [{ id: 'track-1', clips: [clip] }] });
+    vi.mocked(engine.getClipBounds).mockReturnValue({
+      offset: 0,
+      duration: 3,
+      start: 0,
+      sourceDuration: 4,
+    });
+    const shadow = document.createElement('div').attachShadow({ mode: 'open' });
+    const host = createMockHost(engine, {
+      shadowRoot: shadow,
+      scaleMode: 'beats',
+      _secondsToTicks: toTicks,
+      _ticksToSeconds: toSeconds,
+    });
+    const container = document.createElement('div');
+    container.classList.add('clip-container');
+    container.dataset.clipId = 'clip-1';
+    container.style.left = '0px';
+    container.style.width = '160px';
+    render(renderClipFades(host, clip, 0, 80), container);
+    shadow.appendChild(container);
+    const width = (side: 'in' | 'out') =>
+      container.querySelector<SVGElement>(`svg.clip-fade[data-fade="${side}"]`)!.style.width;
+    expect([width('in'), width('out')]).toEqual(['80px', '20px']);
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', 'left'), pointerEvent('pointerdown'));
+    // 40 px in: the clip starts at 0.5 s, and its 1 s fade-in runs to 1.5 s,
+    // half at 80 px a second and half at 40: 60 px
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 40 }));
+    expect([width('in'), width('out')]).toEqual(['60px', '20px']);
   });
 });

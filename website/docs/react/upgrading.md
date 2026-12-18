@@ -208,6 +208,32 @@ const clip = createClipFromSeconds({
 applyFadeOut(gain.gain, start, 1, 'linear');
 ```
 
+## Fades are drawn with a line along the curve, and at the lengths they play
+
+**Packages:** `@waveform-playlist/ui-components` (through `<WaveformFades />` in `@waveform-playlist/browser`).
+
+Each fade drawn by `<WaveformFades />` now has a 1 px line along its curve, beside the see-through fill, also outside forced colours: the fill alone is under 3:1 against the waveform it covers. The line is the theme's new optional `fadeCurveColor`, and without it the theme's `clipBoundaryColor` (new in this release too: the trim handle's line, black in `defaultTheme` and `#b44709` in `darkTheme`). A clip whose fades together run longer than the clip draws them shortened in proportion, the lengths the players play; in v18 the two overlays overlapped. `FadeOverlay` draws a fade-out's path left to right as shown, with no CSS mirror (`transform: scaleX(-1)`).
+
+**Find:** a custom theme (its `fadeOverlayColor`), and CSS or tests that read the fade's `<svg>` transform or its path data.
+
+```bash
+grep -rnwE "fadeOverlayColor|scaleX|data-fade-curve|data-fade-area" src
+```
+
+**Replace with:** nothing, to take the line in the trim handle's colour; or `fadeCurveColor` for a line of its own colour, 3:1 against what a clip draws below the curve (the waveform, its played part, the piano roll).
+
+```ts
+// Before: the fade had no line outside forced colours
+const theme = { ...darkTheme, fadeOverlayColor: 'rgba(255, 136, 0, 0.4)' };
+
+// After: the fades get a line of their own colour
+const theme = {
+  ...darkTheme,
+  fadeOverlayColor: 'rgba(255, 136, 0, 0.4)',
+  fadeCurveColor: '#ffcc00',
+};
+```
+
 ## From v17 to v18
 
 The changes in v18.0.0. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `ui-components` and `webaudio-peaks`; upgrade all `@waveform-playlist/*` packages together, to the versions of v18: `annotations` 15, `browser` 18, `core` 14, `engine` 15, `media-element-playout` 14, `playout` 14, `recording` 15, `spectrogram` 16, `ui-components` 16 and `webaudio-peaks` 13 (`worklets` stays 13). `spectrogram` 16 has no breaking change of its own: its major is its peer on `browser` 18.
