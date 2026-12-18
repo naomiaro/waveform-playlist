@@ -78,7 +78,10 @@ async function measureTargets(page: Page): Promise<Target[]> {
           el.getClientRects().length > 0
       )
       .map((el) => {
-        el.scrollIntoView({ block: 'center', inline: 'nearest' });
+        // Only the window is scrolled: scrollIntoView() also scrolls a panel
+        // with hidden overflow, which would uncut the control it cuts.
+        const at = el.getBoundingClientRect();
+        window.scrollBy(0, at.y + at.height / 2 - window.innerHeight / 2);
         const box = el.getBoundingClientRect();
         const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
         let missed = 0;
