@@ -195,6 +195,15 @@ describe('useArrangementView', () => {
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 235 }));
   });
 
+  it('asks at the buffer’s own rate until the rate of the context is known', () => {
+    generate.mockClear();
+    const arrangement = createArrangement({
+      tracks: [track('A', [{ ...clip('a1', 0, 1), audioBuffer: fakeBuffer(8, 44100) }])],
+    });
+    view(arrangement, { ...OPTIONS, placeholderSampleRate: null });
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 256 }));
+  });
+
   it('`duration` ignores a placeholder that ends later, `placeholdersEnd` of its rows reports it', () => {
     const arrangement = createArrangement({
       tracks: [

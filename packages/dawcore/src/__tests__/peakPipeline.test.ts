@@ -204,6 +204,27 @@ describe('PeakPipeline', () => {
       expect(data.resample.mock.calls).toEqual([[{ scale: 1024 }], [{ scale: 512 }]]);
     });
 
+    it('one warning for several buffers names the finest zoom that all of them reach', () => {
+      const pipeline = new PeakPipeline(128, 16, () => 96000);
+      const [slow, fast] = [makeBuffer(), makeBuffer()];
+      pipeline.cacheWaveformData(slow, makeWaveformData(128)); // 48000 Hz: 256 spp
+      pipeline.cacheWaveformData(fast, { ...makeWaveformData(128), sample_rate: 96000 }); // 128 spp
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      pipeline.reextractPeaks(
+        new Map([
+          ['a', slow],
+          ['b', fast],
+        ]),
+        64,
+        false
+      );
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain('(256 spp)');
+      warn.mockRestore();
+    });
+
     it('gives the finest zoom in samples of the view, and draws at it without a warning', async () => {
       const { pipeline, buf } = await cachedAt(() => 96000);
       const clips = new Map([['c', buf]]);

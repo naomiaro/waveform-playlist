@@ -213,7 +213,13 @@ export function useArrangementView(
     return next.tracks;
   }, [arrangementTracks]);
 
-  const { getWaveformData, version } = useWaveformDataCache(tracks, baseScale, sampleRate);
+  // Without the assumed rate before the first adapter: peaks made for it would
+  // be at another scale than the zoom levels once the real rate is known.
+  const { getWaveformData, version } = useWaveformDataCache(
+    tracks,
+    baseScale,
+    placeholderSampleRate ?? undefined
+  );
   const peaksOptions = useMemo<DerivePeaksOptions>(
     () => ({ samplesPerPixel, sampleRate, mono, getGeneratedWaveformData: getWaveformData }),
     [samplesPerPixel, sampleRate, mono, getWaveformData]

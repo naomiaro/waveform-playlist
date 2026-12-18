@@ -9,8 +9,8 @@ import { isPositiveFinite } from './positiveFinite';
  * the ratio of the two, the peaks fill the clip's box and lie under the same
  * time as the ruler and the playhead, as closely as a whole scale allows:
  * peaks are resampled to whole scales only, so the drawing can be up to half a
- * sample per pixel off (0.4 % at scale 128, 0.05 % at 1024). At least 1. With equal rates, or one that is not a
- * positive number, it is `samplesPerPixel`.
+ * sample per pixel off (0.4 % at scale 128, 0.05 % at 1024). At least 1. With
+ * equal rates, or one that is not a positive number, it is `samplesPerPixel`.
  */
 export function peaksScaleAtZoom(
   samplesPerPixel: number,

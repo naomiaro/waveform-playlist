@@ -172,7 +172,17 @@ function sameInputs(a: PeakInputs, b: PeakInputs, usesGenerated: boolean): boole
 function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boolean } {
   const { waveformData, generated, samplesPerPixel, mono } = inputs;
   const view = { samplesPerPixel, sampleRate: inputs.viewRate, mono };
-  const own = waveformData ? extractFromOwnWaveformData(inputs, waveformData, view) : undefined;
+  // Peaks of its own that are too coarse for this zoom give way to the
+  // worker's, once there (`useWaveformDataCache` asks for them).
+  const workerIsFiner =
+    generated !== undefined &&
+    waveformData !== undefined &&
+    waveformData.scale >
+      peaksScaleAtZoom(samplesPerPixel, inputs.viewRate, waveformData.sample_rate);
+  const own =
+    waveformData && !workerIsFiner
+      ? extractFromOwnWaveformData(inputs, waveformData, view)
+      : undefined;
   if (own) return { peaks: own, usesGenerated: false };
 
   const fromWorker = generated ? extractFromGenerated(inputs, generated, view) : undefined;
