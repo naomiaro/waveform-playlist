@@ -204,6 +204,26 @@ describe('useArrangementView', () => {
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 256 }));
   });
 
+  it('a loading clip keeps the channels of its peaks file at a zoom the file does not reach', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const stereo = WaveformData.create({
+      version: 2,
+      channels: 2,
+      sample_rate: RATE,
+      samples_per_pixel: 512,
+      bits: 16,
+      length: 100,
+      data: new Array(400).fill(1),
+    }) as unknown as WaveformDataObject;
+    const arrangement = createArrangement({
+      tracks: [track('A', [loading('L', { waveformData: stereo })])],
+    });
+    const channels = (samplesPerPixel: number) =>
+      view(arrangement, { ...OPTIONS, samplesPerPixel }).result.current.peaksDataArray[0][0].peaks
+        .data.length;
+    expect([channels(512), channels(256)]).toEqual([2, 2]);
+  });
+
   it('`duration` ignores a placeholder that ends later, `placeholdersEnd` of its rows reports it', () => {
     const arrangement = createArrangement({
       tracks: [

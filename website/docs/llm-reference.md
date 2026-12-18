@@ -4862,6 +4862,15 @@ function peaksScaleAtZoom(samplesPerPixel: number, viewRate: number, peaksRate: 
 /** A whole samplesPerPixel of the view that needs no finer peaks than these: a zoom floor. */
 function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRate: number): number;
 
+/** How many channels a clip is drawn with, at every zoom and before its audio or peaks are
+ *  there: 1 when the view, its audio or its own peaks are mono; else its audio's, else its peaks'. */
+interface DrawnChannels {
+  readonly mono: boolean;
+  readonly audioChannels?: number;
+  readonly peaksChannels?: number;
+}
+function drawnChannelCount(channels: DrawnChannels): number;
+
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
 // Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,
 // one pair per pixel.

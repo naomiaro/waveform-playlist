@@ -13,6 +13,7 @@
 import {
   clipSourceSamples,
   clipTimelineSamples,
+  drawnChannelCount,
   loadingClipSpan,
   waveformDataSeconds,
 } from '@waveform-playlist/core';
@@ -79,7 +80,12 @@ function build(
         mono: options.mono,
       })
     : undefined;
-  const peaks = drawn ?? { length: 0, data: [new Int16Array(0)], bits: 16 as const };
+  const channels = drawnChannelCount({ mono: options.mono, peaksChannels: wdata?.channels });
+  const peaks = drawn ?? {
+    length: 0,
+    data: Array.from({ length: channels }, () => new Int16Array(0)),
+    bits: 16 as const,
+  };
 
   return {
     clipId: clip.id,

@@ -150,10 +150,10 @@ describe('derivePeaks', () => {
     expect(second.result[0][0].peaks).toBe(first.result[0][0].peaks);
   });
 
-  it('recomputes every clip when zoom or mono changes', () => {
+  it('recomputes a stereo clip when zoom or mono changes', () => {
     const generated = makeWaveformData(400);
     const getGeneratedWaveformData = () => generated;
-    const tracks = [makeTrack('t1', [makeClip('a', { audioBuffer: makeBuffer() })])];
+    const tracks = [makeTrack('t1', [makeClip('a', { audioBuffer: makeBuffer(2) })])];
     const first = derivePeaks(tracks, { ...OPTIONS, getGeneratedWaveformData }, EMPTY_PEAKS_CACHE);
 
     const zoomed = derivePeaks(

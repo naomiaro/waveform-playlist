@@ -9,6 +9,7 @@ import {
   type RenderMode,
   type ArrangementTrack,
   type SpectrogramCanvasRegistration,
+  drawnChannelCount,
 } from '@waveform-playlist/core';
 import {
   getColorMap,
@@ -277,7 +278,13 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         const views = spectrogramCanvasRegistryRef.current.viewsOf(clip.id);
         if (!views) continue;
 
-        const monoFlag = mono || clip.audioBuffer.numberOfChannels === 1;
+        // One spectrogram per channel the waveform is drawn with.
+        const monoFlag =
+          drawnChannelCount({
+            mono,
+            audioChannels: clip.audioBuffer.numberOfChannels,
+            peaksChannels: clip.waveformData?.channels,
+          }) === 1;
         const sourceRange = clipSourceSamples(clip, clip.audioBuffer.sampleRate);
         // Where the clip starts on the views' timeline (samples at the provider's rate).
         const clipStartSample = clipTimelineSamples(clip, viewSampleRate).startSample;
