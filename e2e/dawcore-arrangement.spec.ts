@@ -345,6 +345,61 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     await expect.poll(state).toEqual({ inClaps: false, inHiHat: true, shakers: 'live' });
   });
 
+  test('a <daw-track> moved just before the editor is reparented, or while it is out of the page, is reordered (#992)', async ({
+    page,
+  }) => {
+    // In a browser a reparent in one call runs disconnect and connect after
+    // the insertion, before the observer's callback: happy-dom does not.
+    const result = await page.evaluate(async () => {
+      type Track = HTMLElement & { trackId: string };
+      type Movable = HTMLElement & { moveBefore(n: Node, c: Node | null): void };
+      const editor = document.querySelector('daw-editor') as unknown as Editor;
+      const els = () => [...editor.querySelectorAll('daw-track')] as Track[];
+      const inStep = () => {
+        const dom = els().map((el) => el.trackId);
+        const held = editor.arrangement!.getTracks().map((t) => t.id);
+        return dom.length === held.length && dom.every((id, i) => id === held[i]);
+      };
+      const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const moveLastFirst = () => editor.insertBefore(els()[els().length - 1], els()[0]);
+      const parent = document.body.appendChild(document.createElement('div')) as Movable;
+      const steps: Record<string, boolean> = { before: inStep() };
+
+      moveLastFirst();
+      parent.append(editor);
+      steps.append = inStep();
+      await nextTask();
+
+      moveLastFirst();
+      (document.body as unknown as Movable).moveBefore(editor, null);
+      steps.moveBefore = inStep();
+      await nextTask();
+
+      editor.remove();
+      moveLastFirst();
+      await nextTask();
+      steps.detached = inStep();
+      parent.append(editor);
+      await nextTask();
+      steps.back = inStep();
+
+      // One undo step each: three Undos give the order the page loaded with.
+      const last = els().map((el) => el.trackId);
+      for (let i = 0; i < 3; i++) editor.arrangement!.undo();
+      const undone = editor.arrangement!.getTracks().map((t) => t.id);
+      steps.undone = [...last.slice(3), ...last.slice(0, 3)].every((id, i) => id === undone[i]);
+      return steps;
+    });
+    expect(result).toEqual({
+      before: true,
+      append: true,
+      moveBefore: true,
+      detached: true,
+      back: true,
+      undone: true,
+    });
+  });
+
   test('moveBefore() of a <daw-clip> into a track where it would overlap is refused (#859)', async ({
     page,
   }) => {
