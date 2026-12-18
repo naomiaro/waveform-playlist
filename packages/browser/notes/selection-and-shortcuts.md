@@ -42,7 +42,7 @@ Covered by `hooks/__tests__/useWindowDrag.test.tsx` and the "outside the tracks"
 
 `hooks/useSelectionDrag.ts` is the one implementation of the drag, called by `useWaveformFrame` for both roots (`WaveformRoot`, `MediaElementWaveformRoot`). Its doc comment has the full rules; in short (maintainer, 2026-11-12):
 
-- **Stopped:** the selection follows the pointer (press collapses it, each move sets the ordered range, the release leaves it; a click calls the view's `onClickWhileStopped`: `setCurrentTime` in the multitrack view, a collapsed `setSelection` in the MediaElement one).
+- **Stopped:** the selection follows the pointer (press collapses it, each move sets the ordered range, the release leaves it; a click, a range under 0.1 s (core's `isClickRange`, `<daw-editor>`'s rule too), collapses it at the press).
 - **Playing, automatic scroll off:** nothing is committed before the release. Moves publish the range to a `ValueSource` (`SelectionPreviewContext`, internal), which `WaveformSelection` shows in place of the selection; the release calls `setSelection` once (the range, which the provider plays start to end, or open-ended under the multitrack provider with looping on; or, for a range under 0.1 s, collapsed at the PRESS time). A range under 0.1 s is not previewed either.
 - **Playing, automatic scroll on:** no range can be drawn: the view scrolls under a still pointer, so the time under it at the release is not the time at the press. Moves are ignored and the release seeks once to the time captured at the press, however far the pointer went. Never recompute a click's time from `getBoundingClientRect()` at the release during playback.
 

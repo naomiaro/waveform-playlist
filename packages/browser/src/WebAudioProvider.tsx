@@ -1134,7 +1134,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // The animation loop handles stopping at annotation boundaries
       // This avoids callback timing issues when switching between annotations
 
-      // What is started below. setSelection changes it IN PLACE while the play
+      // What is started below. setSelection and seekTo change it IN PLACE while the play
       // waits for the audio context, as it does a play queued for an engine.
       const starting: StartingPlay = { requestId, position: actualStartTime, endTime };
 
@@ -1185,7 +1185,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
           return;
         }
         audioInitializedRef.current = true;
-        // Where it starts now: setSelection may have moved it meanwhile.
+        // Where it starts now: setSelection or seekTo may have moved it.
         audioStartPositionRef.current = starting.position;
       }
 
@@ -1302,6 +1302,48 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     pendingResumeRef,
   ]);
 
+  /**
+   * The play that is running or waiting is, from here on, one that starts at
+   * `position` and ends at `endTime`. Whatever bounded play it was (a
+   * selection, an annotation) is over, so nothing of it may outlive it: its
+   * end stopped playback at once when the new position was past it, the
+   * annotation it ended with did the same through the loop's
+   * stop-at-annotation-end, and its play-start position is where a later Stop
+   * would have returned the cursor.
+   */
+  const replaceBoundedPlay = useCallback(
+    (position: number, endTime: number | undefined) => {
+      playbackEndTimeRef.current = endTime ?? null;
+      isSelectionPlayRef.current = endTime !== undefined;
+      playStartPositionRef.current = position;
+      playEndsWithAnnotationRef.current = null;
+    },
+    [playEndsWithAnnotationRef]
+  );
+
+  /**
+   * A play that has been asked for and has not started, behind an engine
+   * rebuild or waiting for the audio context (the first one), starts at
+   * `position` instead. The request is changed IN PLACE: a resume parked in
+   * init() recognises its request by identity, and a new object would strand
+   * it (#675, rule 4). The caller does not touch the engine then, which would
+   * start the play twice. Returns whether there was one.
+   */
+  const redirectWaitingPlay = useCallback(
+    (position: number, endTime: number | undefined): boolean => {
+      const starting = startingPlayRef.current;
+      const waiting =
+        pendingResumeRef.current ??
+        (starting?.requestId === playRequestIdRef.current ? starting : null);
+      if (!waiting) return false;
+      waiting.position = position;
+      waiting.endTime = endTime;
+      replaceBoundedPlay(position, endTime);
+      return true;
+    },
+    [pendingResumeRef, replaceBoundedPlay]
+  );
+
   // Seek to a specific time - works whether playing or stopped
   const seekTo = useCallback(
     (time: number) => {
@@ -1319,20 +1361,20 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // restarted below as a plain play).
       annotationPlayPausedRef.current = false;
 
+      // A play that has not started yet starts there, with no end, as a
+      // running one goes on from there.
+      if (redirectWaitingPlay(clampedTime, undefined)) return;
       // If currently playing, restart at the new position. play() handles
-      // stop+seek+restart internally, and with the engine mid-rebuild it
-      // re-points the play that is waiting for the new engine (#688: the
-      // transport buttons are `seekTo` only, and used to do this themselves).
+      // stop+seek+restart internally.
       if (isPlayingRef.current) {
         play(clampedTime);
-      } else if (pendingResumeRef.current === null) {
+      } else {
         // Stopped or paused: the cursor was moved here, so a later Stop
-        // leaves it here (#726), as a click does (setSelection). A play
-        // queued behind an engine rebuild keeps its own start.
+        // leaves it here (#726), as a click does (setSelection).
         playStartPositionRef.current = clampedTime;
       }
     },
-    [play, setCurrentTimeRefs, annotationPlayPausedRef, pendingResumeRef]
+    [play, setCurrentTimeRefs, annotationPlayPausedRef, redirectWaitingPlay]
   );
 
   // Selection — wraps hook setter with playback side-effects (provider concern).
@@ -1356,43 +1398,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // plain cursor move carries on open-ended from the new position. Core's
       // rule, `<daw-editor>`'s too.
       const endTime = newSelectionPlayEnd(stored, isLoopEnabledRef.current);
-      const playsRange = endTime !== undefined;
 
-      // Whatever bounded play was running or queued (a selection, an
-      // annotation) is over, so nothing of it may outlive it. Its end stopped
-      // playback at once when the new position was past it; the annotation
-      // it ended with did the same through the loop's stop-at-annotation-end;
-      // and its play-start position is where a later Stop would have
-      // returned the cursor. The selected annotation is not part of a play
-      // and stays.
-      const replaceBoundedPlay = () => {
-        playbackEndTimeRef.current = endTime ?? null;
-        isSelectionPlayRef.current = playsRange;
-        playStartPositionRef.current = start;
-        playEndsWithAnnotationRef.current = null;
-      };
-
-      // A play queued behind an engine rebuild follows the selection too. The
-      // request is changed IN PLACE: a resume parked in init() recognises its
-      // request by identity, and a new object would strand it (#675, rule 4).
-      const queued = pendingResumeRef.current;
-      if (queued) {
-        // The queued play will start it; restarting the engine here as well
-        // would start it twice.
-        queued.position = start;
-        queued.endTime = endTime;
-        replaceBoundedPlay();
-        return;
-      }
-
-      // So does a play that is waiting for the audio context (the first one).
-      const starting = startingPlayRef.current;
-      if (starting && starting.requestId === playRequestIdRef.current) {
-        starting.position = start;
-        starting.endTime = endTime;
-        replaceBoundedPlay();
-        return;
-      }
+      // A play that has not started yet follows the selection too. The
+      // selected annotation is not part of a play and stays.
+      if (redirectWaitingPlay(start, endTime)) return;
 
       if (!isPlayingRef.current) {
         // Nothing is playing: whatever play ended earlier no longer says
@@ -1417,7 +1426,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         // set it back true (isPlaying was already true on entry to this branch).
         // The new play's start first: a refused stop or play ends it, and a
         // later Stop returns to where it began, not to the play it replaced.
-        replaceBoundedPlay();
+        replaceBoundedPlay(start, endTime);
         try {
           stopEngineForRestart(engineRef.current);
           engineRef.current.seek(start);
@@ -1445,10 +1454,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       annotationPlayPausedRef,
       setCurrentTimeRefs,
       isLoopEnabledRef,
-      playEndsWithAnnotationRef,
+      replaceBoundedPlay,
+      redirectWaitingPlay,
       getAudioContextTime,
       engineRef,
-      pendingResumeRef,
       endRefusedPlay,
     ]
   );

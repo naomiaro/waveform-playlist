@@ -34,7 +34,6 @@ import { WaveformSelection } from '../components/VisualizationOverlays';
 
 const setSelection = vi.fn();
 const onPress = vi.fn();
-const onClickWhileStopped = vi.fn();
 const CONTROLS = { setSelection } as unknown as PlaybackControlsContextValue;
 
 let preview: ValueSource<SelectionRange | null>;
@@ -44,7 +43,6 @@ const Surface: React.FC = () => {
     samplesPerPixel: 20,
     sampleRate: 1000,
     onPress,
-    onClickWhileStopped,
   });
   preview = drag.preview;
   return (
@@ -147,16 +145,16 @@ describe('while stopped the selection follows the pointer', () => {
 
     await release(90);
     expect(setSelection).toHaveBeenLastCalledWith(1.8, 4);
-    expect(onClickWhileStopped).not.toHaveBeenCalled();
     expect(surface().dataset.selecting).toBe('false');
   });
 
-  it('a click hands its time to onClickWhileStopped', async () => {
+  it('a click, also one whose moves drew a range under 0.1 s, leaves no range', async () => {
     mount({ isPlaying: false });
     await press(200);
-    await release(202);
-    expect(setSelection.mock.calls).toEqual([[4, 4]]);
-    expect(onClickWhileStopped.mock.calls).toEqual([[4]]);
+    await move(197);
+    await release(197);
+    expect(setSelection.mock.calls[0]).toEqual([4, 4]);
+    expect(setSelection).toHaveBeenLastCalledWith(4, 4);
   });
 
   it('the automatic scroll makes no difference while stopped', async () => {
@@ -210,7 +208,6 @@ describe('while playing, with automatic scroll off, nothing is committed before 
     await release(360);
     expect(setSelection.mock.calls).toEqual([[4, 7.2]]);
     expect(preview.getSnapshot()).toBeNull();
-    expect(onClickWhileStopped).not.toHaveBeenCalled();
     expect(surface().dataset.selecting).toBe('false');
   });
 
@@ -221,7 +218,6 @@ describe('while playing, with automatic scroll off, nothing is committed before 
     // at the press (4 s), not at the start of that tiny range (3.96 s).
     await release(198);
     expect(setSelection.mock.calls).toEqual([[4, 4]]);
-    expect(onClickWhileStopped).not.toHaveBeenCalled();
   });
 
   it('a drag that returns to the press is a click', async () => {
@@ -276,7 +272,6 @@ describe('edges of a drag that outlives the state it began in', () => {
     // The press did not collapse the selection (playback was running), so
     // the release has to: otherwise an old highlighted range would stay.
     expect(setSelection.mock.calls).toEqual([[4, 4]]);
-    expect(onClickWhileStopped).not.toHaveBeenCalled();
   });
 
   it('a range drawn while playing, playback ended, released without a further move: the range becomes the selection', async () => {
@@ -289,7 +284,6 @@ describe('edges of a drag that outlives the state it began in', () => {
     });
     await release(350);
     expect(setSelection.mock.calls).toEqual([[4, 7]]);
-    expect(onClickWhileStopped).not.toHaveBeenCalled();
     expect(preview.getSnapshot()).toBeNull();
   });
 
@@ -351,7 +345,6 @@ describe('while playing, with automatic scroll on, a press and its release are o
     await move(350);
     await release(500);
     expect(setSelection.mock.calls).toEqual([[4, 4]]);
-    expect(onClickWhileStopped).not.toHaveBeenCalled();
     expect(surface().dataset.selecting).toBe('false');
   });
 

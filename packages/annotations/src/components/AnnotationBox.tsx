@@ -1,5 +1,6 @@
 import React, { FunctionComponent } from 'react';
 import styled, { type DefaultTheme } from 'styled-components';
+import { isContextMenuClick } from '@waveform-playlist/core';
 import { defaultTheme } from '@waveform-playlist/ui-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
@@ -261,7 +262,9 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
         aria-current={isPlaying ? 'true' : undefined}
         data-annotation-id={annotationId}
         tabIndex={tabIndex}
-        onClick={onClick}
+        onClick={(e) => {
+          if (!isContextMenuClick(e)) onClick?.();
+        }}
       >
         {label && <Label>{label}</Label>}
       </Box>

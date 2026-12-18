@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  isClickRange,
   isSelectionPlay,
   newSelectionPlayEnd,
   storedSelection,
@@ -7,6 +8,17 @@ import {
 } from '../selectionPlay';
 
 const selection = { selectionStart: 2, selectionEnd: 6 };
+
+describe('isClickRange', () => {
+  it.each([
+    [4, 4, true],
+    [4, 4.08, true],
+    [4, 4.2, false],
+    [0, 0.1, false],
+  ])('%d to %d: %s', (start, end, expected) => {
+    expect(isClickRange({ start, end })).toBe(expected);
+  });
+});
 
 describe('isSelectionPlay', () => {
   it.each([

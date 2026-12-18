@@ -107,13 +107,6 @@ export const MediaElementWaveformRoot: React.FC<MediaElementWaveformRootProps> =
     };
   }, [peaksDataArray, waveHeight, showClipHeaders]);
 
-  // A click while stopped collapses the selection at its time, which moves
-  // the cursor.
-  const collapseSelectionAt = useCallback(
-    (time: number) => setSelection(time, time),
-    [setSelection]
-  );
-
   const frame = useWaveformFrame({
     className,
     viewOptions,
@@ -125,7 +118,6 @@ export const MediaElementWaveformRoot: React.FC<MediaElementWaveformRootProps> =
     // wait for the player (`useMediaElementTrack().isReady` is that).
     waveformState: 'ready',
     controlsWidth: 0,
-    onClickWhileStopped: collapseSelectionAt,
   });
 
   return frame;

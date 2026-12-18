@@ -139,7 +139,6 @@ export interface WaveformFrameOptions {
   onScrollContainer?: (element: HTMLDivElement) => void;
   /** See `useSelectionDrag`. */
   onPress?: UseSelectionDragOptions['onPress'];
-  onClickWhileStopped: UseSelectionDragOptions['onClickWhileStopped'];
 }
 
 /**
@@ -163,7 +162,6 @@ export function useWaveformFrame({
   controlsWidth,
   onScrollContainer,
   onPress,
-  onClickWhileStopped,
 }: WaveformFrameOptions): ReactElement {
   const theme = useTheme() as WaveformTheme;
   const { registerScrollContainer, getViewNumber } = usePlaybackControls();
@@ -209,7 +207,7 @@ export function useWaveformFrame({
     handleMouseDown,
     preview: selectionPreview,
     automaticScrollRef,
-  } = useSelectionDrag({ samplesPerPixel, sampleRate, onPress, onClickWhileStopped });
+  } = useSelectionDrag({ samplesPerPixel, sampleRate, onPress });
 
   // The one publication of what a view draws with (#689): the options of
   // `<WaveformViewOptions>`, resolved by the root, with the zoom, the sample

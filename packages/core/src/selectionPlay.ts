@@ -50,6 +50,18 @@ export function storedSelection(start: number, end: number): StoredSelection | n
   return { start: Math.max(0, Math.min(start, end)), end: Math.max(0, start, end) };
 }
 
+/** A drag's range shorter than this, in seconds, is a click. */
+const MIN_DRAG_RANGE_SECONDS = 0.1;
+
+/**
+ * Whether the range a pointer drag has drawn is too short to be a selection:
+ * the gesture is then a click at the time it was pressed, and during playback
+ * its range is not shown. One rule for both editors.
+ */
+export function isClickRange(range: StoredSelection): boolean {
+  return range.end - range.start < MIN_DRAG_RANGE_SECONDS;
+}
+
 /**
  * Where a play that is running, or waiting to start, ends once the selection
  * has been set to `selection`; it starts again at the selection's start. A

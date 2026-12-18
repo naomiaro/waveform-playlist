@@ -38,6 +38,33 @@ describe('a click on a default row of the list (#686)', () => {
     expect(onClick).toHaveBeenLastCalledWith(ANNOTATIONS[0]);
   });
 
+  it('Ctrl+click on a Mac, which opens the context menu, chooses nothing, in the list and on a box', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    const onClick = vi.fn();
+    const { getByText, getByRole } = render(
+      <>
+        <AnnotationText annotations={ANNOTATIONS} onAnnotationClick={onClick} />
+        <DragDropProvider>
+          <AnnotationBox
+            annotationId="a"
+            annotationIndex={0}
+            startPosition={10}
+            endPosition={50}
+            onClick={onClick}
+          />
+        </DragDropProvider>
+      </>
+    );
+    fireEvent.click(getByText('second'), { ctrlKey: true });
+    fireEvent.click(getByRole('option'), { ctrlKey: true });
+    expect(onClick).not.toHaveBeenCalled();
+    platform.mockReturnValue('Win32');
+    fireEvent.click(getByText('second'), { ctrlKey: true });
+    fireEvent.click(getByRole('option'), { ctrlKey: true });
+    expect(onClick).toHaveBeenCalledTimes(2);
+    platform.mockRestore();
+  });
+
   it('does not choose it from a field that is being edited', () => {
     const onClick = vi.fn();
     const { getByText } = render(

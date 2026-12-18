@@ -35,6 +35,7 @@ function fakePointer(
     clientX,
     pointerId: 1,
     button: 0,
+    isPrimary: true,
     stopPropagation: vi.fn(),
     preventDefault: vi.fn(),
     ...overrides,
@@ -219,22 +220,71 @@ describe('AnnotationDragHandler', () => {
     expect(onBoundary.live()).toBe(3);
     handler._onPointerUp(fakePointer(boundary, 300, { pointerId: 2 }));
     expect(onBoundary.live()).toBe(0);
-    // A second press on another element: the first element keeps none.
+    // A press on a box during a drag leaves the drag alone: it is no drag.
     handler.onPointerDown(fakePointer(boundary, 300), track);
     handler.onPointerDown(fakePointer(box, 150, { pointerId: 2 }), track);
-    expect(onBoundary.live()).toBe(0);
-    expect(onBox.live()).toBe(3);
-    handler._onPointerUp(fakePointer(box, 151, { pointerId: 2 }));
+    expect(onBoundary.live()).toBe(3);
     expect(onBox.live()).toBe(0);
+    handler._onPointerUp(fakePointer(boundary, 300));
+    expect(onBoundary.live()).toBe(0);
   });
 
-  it('box click (under drag threshold) selects and plays (#1272)', () => {
+  const click = (target: Element, init: MouseEventInit = {}) => {
+    const event = new MouseEvent('click', init);
+    Object.defineProperty(event, 'target', { value: target });
+    handler.onClick(event, track);
+  };
+
+  it('a click on a box, or on its label, selects and plays (#1272)', () => {
+    const play = vi.spyOn(track, '_selectAndPlay');
+    const box = lane.querySelector('.annotation-box') as HTMLElement;
+    box.insertAdjacentHTML('beforeend', '<span>A</span>');
+    click(box);
+    click(box.querySelector('span')!);
+    expect(track.activeAnnotationId).toBe('a');
+    expect(play.mock.calls).toEqual([['a'], ['a']]);
+  });
+
+  it('a press and a release play nothing: the click does, which the browser decides', () => {
     const play = vi.spyOn(track, '_selectAndPlay');
     const box = lane.querySelector('.annotation-box') as HTMLElement;
     handler.onPointerDown(fakePointer(box, 150), track);
-    handler._onPointerUp(fakePointer(box, 151)); // 1px — a click
-    expect(track.activeAnnotationId).toBe('a');
-    expect(play).toHaveBeenCalledExactlyOnceWith('a');
+    handler._onPointerUp(fakePointer(box, 150));
+    expect(box.setPointerCapture).not.toHaveBeenCalled(); // it would retarget the click
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('a click on an edge, on the lane, or on a box the track does not hold plays nothing', () => {
+    const play = vi.spyOn(track, '_selectAndPlay');
+    click(lane.querySelector('.annotation-boundary')!);
+    click(lane);
+    const box = lane.querySelector('.annotation-box') as HTMLElement;
+    box.dataset.annotationId = 'gone';
+    click(box);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+click on a Mac opens the context menu and plays nothing', () => {
+    const play = vi.spyOn(track, '_selectAndPlay');
+    const box = lane.querySelector('.annotation-box') as HTMLElement;
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    click(box, { ctrlKey: true });
+    expect(play).not.toHaveBeenCalled();
+    platform.mockReturnValue('Win32');
+    click(box, { ctrlKey: true });
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['right', { button: 2 }],
+    ['middle', { button: 1 }],
+    ['second-finger', { isPrimary: false }],
+  ])('a %s press drags no edge and is left to the browser', (_name, init) => {
+    const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
+    const down = fakePointer(boundary, 300, init);
+    handler.onPointerDown(down, track);
+    expect(handler.isActive).toBe(false);
+    expect(down.preventDefault).not.toHaveBeenCalled();
   });
 
   it('a press on a box focuses it, also on its edge (the default it prevents would not, #723)', () => {

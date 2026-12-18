@@ -1369,7 +1369,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  a Stop, a Pause, a newer play (React's `playRequestIdRef`). */
   private _playRequest = 0;
   /** The last play asked for, while it waits for the engine or the audio
-   *  context. A new selection changes it in place (#1270); it counts only
+   *  context. A new selection or a seek changes it in place (#1270); it counts only
    *  while its `request` is the current one. */
   private _startingPlay: StartingPlay | null = null;
   @property({ attribute: false })
@@ -1734,28 +1734,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._annotationPlayPaused = false;
     this._stopReturnPosition = null;
   }
-  /**
-   * @internal A selection drag begins to move the cursor while nothing plays:
-   * a paused play of an annotation is over, as at any new selection, so that a
-   * Play pressed during the drag is plain. The returned function puts the
-   * cursor and that play back, for a drag that is cancelled, unless a Play, a
-   * Pause or a Stop has placed the cursor since.
-   */
-  _beginRestingDrag(): () => void {
-    const request = this._playRequest;
-    const cursor = this._currentTime;
-    const annotationPlay = this._annotationPlay;
-    const annotationPlayPaused = this._annotationPlayPaused;
-    const stopReturnPosition = this._stopReturnPosition;
-    this._endAnnotationPlay();
-    return () => {
-      if (request !== this._playRequest) return;
-      this._annotationPlay = annotationPlay;
-      this._annotationPlayPaused = annotationPlayPaused;
-      this._stopReturnPosition = stopReturnPosition;
-      this._currentTime = cursor;
-      this._stopPlayhead();
-    };
+  /** Where the cursor was before a selection drag moved it while nothing
+   *  plays; null when none has. A paused play of an annotation, and where a
+   *  Stop returns, stay as they are until the release (`_placeCursor`), so a
+   *  cancelled drag changes nothing. */
+  private _cursorBeforeDrag: number | null = null;
+  /** @internal The cursor follows a selection drag while nothing plays. */
+  _dragRestingCursor(position: number): void {
+    this._cursorBeforeDrag ??= this._currentTime;
+    this._drawRestingCursor(position);
+  }
+  /** @internal The drag is cancelled: the cursor goes back, unless a play, a
+   *  Stop or a seek has placed it since. */
+  _cancelRestingDrag(): void {
+    const cursor = this._cursorBeforeDrag;
+    this._cursorBeforeDrag = null;
+    if (cursor !== null && !this._isPlaying) this._drawRestingCursor(cursor);
+  }
+  /** A Play or a Stop during such a drag acts on the cursor it has drawn, as
+   *  if the drag had been released there. */
+  private _settleRestingDrag(): void {
+    if (this._cursorBeforeDrag !== null && !this._isPlaying) {
+      this._moveRestingCursor(this._currentTime, null);
+    }
+    this._cursorBeforeDrag = null;
   }
   /** Where Stop returns when it is not the engine's own play start: where the
    *  play of an annotation, or of the selection, began. */
@@ -2777,8 +2779,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._selectionStartTime = stored.start;
     this._selectionEndTime = stored.end;
     this._engine?.setSelection(stored.start, stored.end);
-    this._playFollowsSelection(stored);
+    const isLooping = this._engine?.getState().isLoopEnabled ?? false;
+    this._placeCursor(stored.start, newSelectionPlayEnd(stored, isLooping), 'play');
     this.requestUpdate();
+    // A listener of the events of a refused play may have selected again: that
+    // selection has sent its event, and this one is no longer the editor's.
+    if (this._selectionStartTime !== stored.start || this._selectionEndTime !== stored.end) return;
     this.dispatchEvent(
       new CustomEvent<DawSelectionDetail>('daw-selection', {
         bubbles: true,
@@ -2787,25 +2793,34 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       })
     );
   }
-  /** What the cursor and playback do at a new selection (`setSelection`). */
-  private _playFollowsSelection(selection: StoredSelection): void {
-    const { start } = selection;
-    const end = newSelectionPlayEnd(selection, this._engine?.getState().isLoopEnabled ?? false);
-    // Whatever play was running, paused or asked for, the one from here on is
-    // not of an annotation, and a Stop returns to the selection's start.
+  /**
+   * The cursor is placed at `position` by a new selection, a seek or a click
+   * on the timeline. A play that is running starts again there, ending at
+   * `end`, and one asked for during it is given up for that; a play still
+   * waiting for the engine or the audio context starts there instead. Nothing
+   * else starts. Whatever play there was, the one from here on is not of an
+   * annotation, and a Stop returns to `position`. Returns false when the
+   * engine refused the restart (`_restartAt`).
+   */
+  private _placeCursor(
+    position: number,
+    end: number | undefined,
+    operation: 'play' | 'seek'
+  ): boolean {
+    this._cursorBeforeDrag = null;
+    if (this._isPlaying) {
+      this._cancelStartingPlay();
+      return this._restartAt(position, end, operation);
+    }
     const starting = this._startingPlay;
     if (starting?.request === this._playRequest) {
-      // It starts by itself, from here; a play that runs until then goes on.
-      starting.from = start;
+      starting.from = position;
       starting.end = end;
       starting.annotationPlay = null;
       starting.stopReturn = null;
-      if (!this._isPlaying) this._moveRestingCursor(start, null);
-    } else if (this._isPlaying) {
-      this._restartAt(start, end, 'play');
-    } else {
-      this._moveRestingCursor(start, null);
     }
+    this._moveRestingCursor(position, null);
+    return true;
   }
   // --- Lifecycle ---
   connectedCallback() {
@@ -6201,15 +6216,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Nothing plays: the cursor rests at `start`, and a paused play of an
    *  annotation is over. */
   private _moveRestingCursor(start: number, stopReturn: number | null): void {
-    this._annotationPlay = null;
+    this._endAnnotationPlay();
     this._stopReturnPosition = stopReturn;
     const position = Math.max(0, start);
-    if (position !== this._currentTime) {
-      this._currentTime = position;
-      this._stopPlayhead();
-    }
+    this._drawRestingCursor(position);
     // Also at the same place: it is where the engine's Stop returns now.
     this._engine?.seek(position);
+  }
+  private _drawRestingCursor(position: number): void {
+    if (position === this._currentTime) return;
+    this._currentTime = position;
+    this._stopPlayhead();
   }
   /** A play asked for and still starting (the audio context) does not start. */
   _cancelStartingPlay(): void {
@@ -6245,6 +6262,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // the React provider (#1203; `canPlay`). With neither an adapter nor an
     // engine it goes on to the no-adapter error below.
     if (this._refusePlayBeforeReady()) return;
+    this._settleRestingDrag();
     const cursor = this.currentTime;
     const start = startTime ?? cursor;
     // A start that is not a finite time, or an end that is NaN, plays nothing
@@ -6302,10 +6320,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     };
     const request = ++this._playRequest;
     // What is started once the engine and the audio context are there. A new
-    // selection meanwhile changes it in place (`_playFollowsSelection`).
+    // selection or a seek meanwhile changes it in place (`_placeCursor`).
     const starting: StartingPlay = {
       request,
-      from: startTime,
+      from: start,
       end: playEnd,
       annotationPlay: nextAnnotationPlay,
       stopReturn: nextAnnotationPlay?.startPosition ?? (playsSelection ? selectionStart : null),
@@ -6348,7 +6366,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       stopsAnother = this._isPlaying;
       // Suppressed: a refused play stops the running one inside this call, and
       // its `daw-stop` is due once the editor has settled, from the catch below.
-      this._withSeekSuppression(() => engine.play(starting.from ?? undefined, end));
+      this._withSeekSuppression(() => engine.play(starting.from, end));
       this._paused = false;
       this.dispatchEvent(new CustomEvent('daw-play', { bubbles: true, composed: true }));
     } catch (err) {
@@ -6358,7 +6376,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         return;
       }
       this._startingPlay = null;
-      this._endRefusedPlayback('play', starting.from ?? start, err, stopsAnother);
+      this._endRefusedPlayback('play', starting.from, err, stopsAnother);
     }
   }
   pause() {
@@ -6375,6 +6393,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this.dispatchEvent(new CustomEvent('daw-pause', { bubbles: true, composed: true }));
   }
   stop() {
+    this._settleRestingDrag();
     this._cancelStartingPlay();
     if (!this._engine) return;
     this._activePlayEndTime = null;
@@ -6475,16 +6494,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return;
     }
     const target = Math.max(0, time);
-    // A seek ends a play of an annotation, running or paused (#1082).
-    this._endAnnotationPlay();
-    if (this._isPlaying) {
-      this._cancelStartingPlay();
-      if (!this._restartAt(target, undefined, 'seek')) return;
-    } else {
-      this._engine.seek(target);
-      this._currentTime = target;
-      this._stopPlayhead();
-    }
+    this._seek(target);
+  }
+
+  /** @internal `seekTo()`, and a click on the timeline: the cursor, and what
+   *  plays or waits to, go to `target`. */
+  _seek(target: number): void {
+    if (!this._placeCursor(target, undefined, 'seek')) return;
     this.dispatchEvent(
       new CustomEvent('daw-seek', {
         bubbles: true,
@@ -7211,7 +7227,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             ${this._annotations.renderLanes(
               spp,
               this.effectiveSampleRate,
-              this._annotationDrag.onPointerDown,
+              this._annotationDrag,
               this.scaleMode === 'beats' ? this.ticksPerPixel : null
             )}
             ${this._gridDrawn
