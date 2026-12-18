@@ -323,6 +323,154 @@ describe('DawPlayerElement — playback wiring', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
+  it('a src that stays empty loads nothing again: one load of the empty source (#1124)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = makePlayer();
+    el.setAttribute('src', 'episode.mp3');
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    const load = vi.spyOn(audio, 'load');
+    el.src = '';
+    await el.updateComplete;
+    expect(load).toHaveBeenCalledTimes(1);
+    el.removeAttribute('src'); // '' to null
+    await el.updateComplete;
+    el.src = '';
+    await el.updateComplete;
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['emptied', ''],
+    ['given a new src', 'other.mp3'],
+  ])(
+    'a src %s while out of the page builds nothing on the disposed engine; the reconnect loads the src it has (#1124)',
+    async (_label, next) => {
+      const errors = vi.fn();
+      const el = makePlayer();
+      el.addEventListener('daw-error', errors);
+      el.src = 'episode.mp3';
+      await el.updateComplete;
+      const before = el.audioElement! as unknown as MockAudio;
+      el.remove();
+      const load = vi.spyOn(before, 'load');
+      const built: string[] = [];
+      const Mock = globalThis.Audio;
+      // A test double that records what is built (a constructor that
+      // returns an object makes `new` give that object).
+      globalThis.Audio = function (source?: string) {
+        built.push(source ?? '');
+        return new Mock(source);
+      } as unknown as typeof Audio;
+      try {
+        el.src = next;
+        await el.updateComplete;
+      } finally {
+        globalThis.Audio = Mock;
+      }
+      expect(load).not.toHaveBeenCalled();
+      expect(built).toEqual([]);
+      document.body.appendChild(el);
+      await el.updateComplete;
+      if (next) {
+        expect(el.audioElement).not.toBe(before);
+        expect((el.audioElement as unknown as MockAudio).src).toBe(next);
+      } else {
+        expect(el.audioElement).toBeNull();
+      }
+      expect(errors).not.toHaveBeenCalled();
+    }
+  );
+
+  it('stop() sends daw-stop only: the pause event of the stop that arrives later sends no daw-pause (#1124)', async () => {
+    const el = loaded();
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    const seen: string[] = [];
+    for (const name of ['daw-stop', 'daw-pause']) el.addEventListener(name, () => seen.push(name));
+    el.play();
+    audio.dispatchEvent(new Event('play'));
+    el.stop();
+    audio.dispatchEvent(new Event('pause'));
+    expect(seen).toEqual(['daw-stop']);
+    // A pause while playing still sends daw-pause.
+    el.play();
+    audio.dispatchEvent(new Event('play'));
+    el.pause();
+    audio.dispatchEvent(new Event('pause'));
+    expect(seen).toEqual(['daw-stop', 'daw-pause']);
+  });
+
+  it('a new src while playing sends daw-stop and no daw-pause for the pause event that follows (#1124)', async () => {
+    const el = loaded();
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    const seen: string[] = [];
+    for (const name of ['daw-stop', 'daw-pause']) el.addEventListener(name, () => seen.push(name));
+    el.play();
+    audio.dispatchEvent(new Event('play'));
+    el.src = 'other.mp3';
+    await el.updateComplete;
+    audio.dispatchEvent(new Event('pause'));
+    expect(seen).toEqual(['daw-stop']);
+  });
+
+  describe('a refused play (#1124)', () => {
+    function refusing(audio: MockAudio, name: string): DOMException {
+      const refusal = new DOMException('refused', name);
+      audio.play = () => Promise.reject(refusal);
+      return refusal;
+    }
+
+    it('is reported as daw-error with operation play and the browser error; nothing plays', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = loaded();
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      const refusal = refusing(audio, 'NotAllowedError');
+      const seen: Array<[string, unknown]> = [];
+      for (const name of ['daw-stop', 'daw-error'])
+        el.addEventListener(name, (e) => seen.push([name, (e as CustomEvent).detail]));
+      el.play();
+      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      expect(seen).toEqual([['daw-error', { operation: 'play', error: refusal }]]);
+      expect(el.isPlaying).toBe(false);
+      expect(el.isPaused).toBe(false);
+    });
+
+    it('a refused resume of a paused play ends it: daw-stop, then daw-error', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = loaded();
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      el.pause();
+      audio.dispatchEvent(new Event('pause'));
+      expect(el.isPaused).toBe(true);
+      refusing(audio, 'NotSupportedError');
+      const seen: string[] = [];
+      for (const name of ['daw-stop', 'daw-error'])
+        el.addEventListener(name, () => seen.push(name));
+      el.play();
+      await vi.waitFor(() => expect(seen).toHaveLength(2));
+      expect(seen).toEqual(['daw-stop', 'daw-error']);
+      expect(el.isPaused).toBe(false);
+    });
+
+    it('a play cancelled by a pause (AbortError) is not reported', async () => {
+      const el = loaded();
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      refusing(audio, 'AbortError');
+      const errors = vi.fn();
+      el.addEventListener('daw-error', errors);
+      el.play();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(errors).not.toHaveBeenCalled();
+    });
+  });
+
   it('a new src while playing ends the frame loop: no daw-timeupdate after it (#726)', async () => {
     const frames: FrameRequestCallback[] = [];
     const raf = vi

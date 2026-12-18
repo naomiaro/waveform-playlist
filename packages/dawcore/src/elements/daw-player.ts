@@ -150,6 +150,7 @@ export class DawPlayerElement extends LitElement {
     this._engine.on('pause', this._onPause);
     this._engine.on('ended', this._onEnded);
     this._engine.on('error', this._onError);
+    this._engine.on('playrejected', this._onPlayRejected);
     this._resizeObserver = new ResizeObserver(() => this._renderWaveform());
     // Observe after first render so .waveform-area exists.
     requestAnimationFrame(() => {
@@ -205,7 +206,10 @@ export class DawPlayerElement extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
-    if (changed.has('src')) this._loadSource();
+    // A src that stays empty ('' to null: `src = ''`, then the attribute
+    // removed) changes nothing, and a player with no src yet loads nothing
+    // (#1124); an emptied src goes to the engine like any other.
+    if (changed.has('src') && (this.src || changed.get('src'))) this._loadSource();
     if (changed.has('peaksSrc')) this._loadPeaks();
     // Only `mono` changes the derived peaks; `wave-height` only affects display
     // height, which render() reads directly (recomputing peaks for it is wasteful
@@ -286,9 +290,9 @@ export class DawPlayerElement extends LitElement {
   }
 
   private _loadSource(): void {
-    // No src and no audio loaded yet (a player whose src comes later):
-    // nothing to load or to end.
-    if (!this.src && this._trackId === null) return;
+    // Out of the page the engine is disposed: the reconnect builds a new
+    // one and loads the src it has then.
+    if (this._engineDisposed) return;
     // An emptied src ('' or the attribute removed, #1124) goes to the
     // engine like any other: it ends the play, and the audio element fails
     // to load it (MEDIA_ERR_SRC_NOT_SUPPORTED), reported as any failed src
@@ -424,6 +428,7 @@ export class DawPlayerElement extends LitElement {
     this._engine.off('pause', this._onPause);
     this._engine.off('ended', this._onEnded);
     this._engine.off('error', this._onError);
+    this._engine.off('playrejected', this._onPlayRejected);
     // A player that was playing or paused stops with its engine, as any
     // other stop: `daw-stop`, as `<daw-editor>` sends when it is removed or
     // moved (#726). Its own listeners and the transport controls, which
@@ -470,7 +475,23 @@ export class DawPlayerElement extends LitElement {
   private _onPause = (): void => {
     this._anim.stop();
     this._updatePlayhead();
-    this._dispatch('daw-pause');
+    // The element's `pause` event of a stop (or of a new src) arrives after
+    // it, as a task: the stop has sent `daw-stop`, and nothing is paused.
+    if (this._playedSinceStop) this._dispatch('daw-pause');
+  };
+
+  /**
+   * The browser refused a play (no source, autoplay blocked): no audio
+   * plays. A paused play it was to resume ends, as React's provider rests
+   * the cursor where it is, and the refusal is reported as `daw-error` with
+   * `operation: 'play'`, as React reports it to `onPlayRefused`.
+   */
+  private _onPlayRejected = (error: unknown): void => {
+    const wasActive = this._playedSinceStop;
+    this._playedSinceStop = false;
+    this._anim.stop();
+    if (wasActive) this._dispatch('daw-stop');
+    this._dispatch('daw-error', { operation: 'play', error });
   };
 
   private _onEnded = (): void => {

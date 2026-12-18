@@ -2,9 +2,12 @@
  * dawcore: `<daw-player>` on the dawcore-native Vite example's player page.
  *
  * An emptied `src` (#1124) ends the play as a new `src` does, and the audio
- * element fails to load the empty source, reported as any failed `src`.
+ * element fails to load the empty source, reported as any failed `src`; a
+ * play then is refused, reported as `daw-error` with `operation: 'play'`.
+ * A stop sends `daw-stop` only: the element's `pause` event that follows it
+ * sends no `daw-pause`.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
@@ -14,48 +17,61 @@ interface PlayerProbe extends HTMLElement {
   isPaused: boolean;
   duration: number;
   audioElement: HTMLAudioElement | null;
+  play(): void;
+  stop(): void;
 }
+
+type Seen = { seen: string[] };
+
+/** Opens the player page and plays the scrubber player until its audio moves. */
+async function playScrubber(page: Page) {
+  await page.goto(`${BASE}/player.html`);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const player = document.getElementById('player-scrubber') as PlayerProbe;
+        if (player.duration > 0) resolve();
+        else player.addEventListener('daw-ready', () => resolve(), { once: true });
+      })
+  );
+  await page.locator('#play-scrubber').click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (document.getElementById('player-scrubber') as PlayerProbe).audioElement!.currentTime
+      )
+    )
+    .toBeGreaterThan(0.2);
+}
+
+/** Records the player's events from here on, with `daw-error`'s operation. */
+async function recordEvents(page: Page) {
+  await page.evaluate(() => {
+    const player = document.getElementById('player-scrubber') as PlayerProbe;
+    const seen: string[] = [];
+    (window as unknown as Seen).seen = seen;
+    for (const name of ['daw-play', 'daw-pause', 'daw-stop', 'daw-error', 'daw-ready']) {
+      player.addEventListener(name, (e) => {
+        const detail = (e as CustomEvent<{ operation?: string } | undefined>).detail;
+        seen.push(detail?.operation ? `${name}:${detail.operation}` : name);
+      });
+    }
+  });
+}
+
+const seenEvents = (page: Page) => page.evaluate(() => [...(window as unknown as Seen).seen]);
 
 test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
   test('emptying src while playing stops the audio, sends daw-stop and daw-error (#1124)', async ({
     page,
   }) => {
-    await page.goto(`${BASE}/player.html`);
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          const player = document.getElementById('player-scrubber') as PlayerProbe;
-          if (player.duration > 0) resolve();
-          else player.addEventListener('daw-ready', () => resolve(), { once: true });
-        })
-    );
-    await page.locator('#play-scrubber').click();
-    // Playing: the element's position moves on.
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            (document.getElementById('player-scrubber') as PlayerProbe).audioElement!.currentTime
-        )
-      )
-      .toBeGreaterThan(0.2);
-
+    await playScrubber(page);
+    await recordEvents(page);
     await page.evaluate(() => {
-      const player = document.getElementById('player-scrubber') as PlayerProbe;
-      const seen: string[] = [];
-      (window as unknown as { seen: string[] }).seen = seen;
-      for (const name of ['daw-stop', 'daw-error', 'daw-ready']) {
-        player.addEventListener(name, (e) => {
-          const detail = (e as CustomEvent<{ operation?: string } | undefined>).detail;
-          seen.push(detail?.operation ? `${name}:${detail.operation}` : name);
-        });
-      }
-      player.src = '';
+      (document.getElementById('player-scrubber') as PlayerProbe).src = '';
     });
 
-    await expect
-      .poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen))
-      .toEqual(['daw-stop', 'daw-error:load']);
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-stop', 'daw-error:load']);
     const state = await page.evaluate(() => {
       const player = document.getElementById('player-scrubber') as PlayerProbe;
       return {
@@ -75,5 +91,35 @@ test.describe('dawcore <daw-player>', { tag: '@webcomponents' }, () => {
     const before = await position();
     await page.waitForTimeout(500);
     expect(await position()).toBe(before);
+    // No daw-pause came after the stop.
+    expect(await seenEvents(page)).toEqual(['daw-stop', 'daw-error:load']);
+
+    // A play now is refused by the audio element, and reported.
+    await page.evaluate(() => (document.getElementById('player-scrubber') as PlayerProbe).play());
+    await expect
+      .poll(() => seenEvents(page))
+      .toEqual(['daw-stop', 'daw-error:load', 'daw-error:play']);
+    expect(
+      await page.evaluate(
+        () => (document.getElementById('player-scrubber') as PlayerProbe).isPlaying
+      )
+    ).toBe(false);
+  });
+
+  test('stop() while playing sends daw-stop and no daw-pause (#1124)', async ({ page }) => {
+    await playScrubber(page);
+    await recordEvents(page);
+    await page.locator('#stop-scrubber').click();
+    await expect.poll(() => seenEvents(page)).toEqual(['daw-stop']);
+    // The element's pause event of the stop arrives as a task after it.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (document.getElementById('player-scrubber') as PlayerProbe).audioElement!.paused
+        )
+      )
+      .toBe(true);
+    await page.waitForTimeout(300);
+    expect(await seenEvents(page)).toEqual(['daw-stop']);
   });
 });

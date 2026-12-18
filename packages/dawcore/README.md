@@ -665,7 +665,9 @@ Methods: `play()`, `pause()`, `stop()`, `seekTo(time)`, `setPlaybackRate(rate)`,
 
 Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ time }`), `daw-ended`, `daw-error` (`{ operation, error }`). A player given a new `src`, removed or moved while playing or paused sends `daw-stop` and is stopped after it.
 
-An emptied `src` (`player.src = ''`, or the attribute removed) after audio was loaded is a new `src` with no audio, as `<audio src="">` is: a play running or paused ends (one `daw-stop`, the playhead at 0), and the audio element fails to load it, reported as any `src` that fails to load: a warning `[dawcore] <daw-player> failed to load src: …` and `daw-error` with `{ operation: 'load', error }` (a `MediaError` of code 4); `daw-ready` does not fire, `duration` is 0 (the ruler reads 0 and a click on the waveform seeks nothing), and the waveform stays while `peaks-src` does. A `play()` then plays nothing: the audio element refuses it, with a console warning, and no event is sent. A player that never had a `src` loads nothing and reports nothing.
+An emptied `src` (`player.src = ''`, or the attribute removed) after a `src` was set is a new `src` with no audio, as `<audio src="">` is: a play running or paused ends (one `daw-stop`, the playhead at 0), and the audio element fails to load it, reported as any `src` that fails to load: a warning `[dawcore] <daw-player> failed to load src: …` and `daw-error` with `{ operation: 'load', error }` (a `MediaError` of code 4); `daw-ready` does not fire, `duration` is 0 (a click on the waveform seeks nothing, and the ruler no longer shows the old audio's length: it draws as before any audio's metadata), and the waveform stays while `peaks-src` does. A `src` that stays empty (`''`, then the attribute removed) loads nothing again. A player that never had a `src` loads nothing and reports nothing. A `src` set while the player is out of the page is loaded when it is put back.
+
+A play the browser refuses (no source, or autoplay blocked) is reported as `daw-error` with `{ operation: 'play', error }`, the browser's error, as React's `MediaElementProvider` calls `onPlayRefused`; a paused play it was to resume ends first (one `daw-stop`). A play cancelled by a pause or a stop before it started is not reported. `stop()` sends `daw-stop` only: the audio element's late `pause` event sends no `daw-pause`.
 
 ## Events
 
@@ -1072,19 +1074,53 @@ This lists each file that writes an opening `<daw-editor` tag more than once, wi
 
 ### An emptied `src` stops `<daw-player>` and is reported with `daw-error`
 
-Setting `<daw-player>`'s `src` to `''`, or removing the `src` attribute, after audio was loaded now ends what played: while playing or paused the player sends one `daw-stop`, `isPlaying` and `isPaused` become `false` and the playhead goes to 0, as for a new `src`. The empty source goes to the audio element, which fails to load it: the player warns `[dawcore] <daw-player> failed to load src: …` and sends `daw-error` with `{ operation: 'load', error }`, as for any `src` that fails to load; `daw-ready` does not fire and `duration` is 0. React's `MediaElementProvider` does the same for a track whose `source` is `''` (stops, warns, calls `onError`), and so does `<audio src="">`.
+Setting `<daw-player>`'s `src` to `''` (or `null`), or removing the `src` attribute, after a `src` was set now ends what played: while playing or paused the player sends one `daw-stop`, `isPlaying` and `isPaused` become `false` and the playhead goes to 0, as for a new `src`. The empty source goes to the audio element, which fails to load it: the player warns `[dawcore] <daw-player> failed to load src: …` and sends `daw-error` with `{ operation: 'load', error }`, as for any `src` that fails to load; `daw-ready` does not fire, `duration` is 0, and the ruler no longer shows the old audio's length (it draws as before any audio's metadata). A `src` that stays empty (`''`, then the attribute removed) loads nothing again. React's `MediaElementProvider` does the same for a track whose `source` is `''` (stops, warns, calls `onError`), and so does `<audio src="">`.
 
-Before: the old audio went on playing, and nothing was sent; the transport controls went on showing Pause.
+Before: a playing player went on playing and a paused one stayed paused where it was; nothing was sent, and the transport controls kept their state.
 
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.src *= *(''|\"\")|removeAttribute\(['\"]src['\"]\)" .
+grep -rnE --exclude-dir=node_modules "\.src *= *(''|\"\")|removeAttribute\(['\"]src['\"]\)|setAttribute\(['\"]src['\"], *(''|\"\")\)|\.src *= *(null|undefined)\b" .
 ```
 
 Check each match that is a `<daw-player>`.
 
 **Replace with:** a page that empties `src` to stop the player changes nothing. A page that empties it and wants the audio to play on keeps its `src` until `daw-ended`. A page that empties it after `stop()` gets the `daw-error` of the empty source: keep the `src`, or expect that `daw-error`.
+
+### `<daw-player>` reports a refused play with `daw-error`, `operation: 'play'`
+
+When the browser refuses a play (`play()` with no source, after an emptied `src`; autoplay blocked, with no user gesture), `<daw-player>` sends `daw-error` with `{ operation: 'play', error }`, `error` being the browser's error (`NotSupportedError`, `NotAllowedError`). A paused play that the refused `play()` was to resume ends first: one `daw-stop`, and `isPaused` becomes `false`; the playhead stays where it was. The console warning `[waveform-playlist] MediaElementTrack: play() failed: …` stays. A play cancelled by a pause or a stop before it started (`AbortError`) is not reported. React's `MediaElementProvider` ends the play the same way and calls `onPlayRefused`.
+
+Before: nothing was sent; only the console warning said the play had failed, and a refused resume left the player paused.
+
+**Find:** listeners of `daw-error` on a `<daw-player>` that take every error for a failed load:
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-error" .
+```
+
+**Replace with:** read `event.detail.operation`: `'load'` for a `src` that failed to load, `'play'` for a refused play.
+
+```js
+// showPressPlayHint and showLoadError are the page's own functions.
+player.addEventListener('daw-error', (event) => {
+  if (event.detail.operation === 'play') showPressPlayHint();
+  else showLoadError(event.detail.error);
+});
+```
+
+### `<daw-player>`'s `stop()` sends `daw-stop` only, with no `daw-pause` after it
+
+`stop()` while playing, and a new or emptied `src` while playing, send `daw-stop` and no `daw-pause`. Before, the audio element's `pause` event of a `stop()` arrived after the stop, as a task, and the player sent `daw-pause` after its `daw-stop`: a page's own `daw-pause` listener heard a pause of a player that was stopped (the built-in transport buttons ignored it). A pause while playing (`pause()`, a pause button) still sends `daw-pause`. `<daw-editor>` already sent no `daw-pause` on a stop.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-pause" .
+```
+
+**Replace with:** a `daw-pause` listener that also ran on a stop of a `<daw-player>` moves that work to a `daw-stop` listener.
 
 ### From 0.0.39 to 0.0.40
 
