@@ -28,6 +28,7 @@
     "adapter-error-edits",
     "adapter-failure-engine",
     "adapter-throw-on-entry",
+    "annotation-play-resume",
     "browser-focus-ring",
     "clip-boundary-colours-core",
     "clip-drag-accessibility-browser",
