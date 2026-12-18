@@ -8,6 +8,10 @@ A Stop after `setSelection()` or a selection drag during a play of an annotation
 
 A play of the highlighted selection (one that starts in the selection and ends at its end, a play of an annotation included) ignores `continuous-play`, and a Stop, or its end, returns the cursor to the selection's start, as in the React editor.
 
-A `stop()`, a `pause()` or a newer `play()` cancels a play that is still starting. Before, `playActive(); editor.stop()` started playing after the Stop. The cursor is at a play's start as soon as the play is asked for, so a cancelled or refused play leaves it there and a newer `play()` goes on from there. An editor taken out of the page starts nothing either.
+A `stop()`, a `pause()` or a newer `play()` cancels a play that is still starting. Before, `playActive(); editor.stop()` started playing after the Stop. While nothing is playing, the cursor is at a play's start as soon as the play is asked for, so a cancelled play leaves it there and a newer `play()` goes on from there. A refused play leaves it there too, and ends a play that was running. An editor taken out of the page starts nothing either.
+
+`play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing, as in the React editor. Before, it reached the adapter.
+
+An annotation is marked as playing (`aria-current`) only while the editor plays, and no longer after a refused play. Before, a seek while stopped marked it too.
 
 The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.8 <16.0.0-0`, the first core with `isSelectionPlay`.

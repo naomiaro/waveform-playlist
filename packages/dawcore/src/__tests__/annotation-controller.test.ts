@@ -10,6 +10,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 function makeHost() {
   const host = document.createElement('div') as unknown as HTMLElement & {
+    isPlaying: boolean;
     effectiveSampleRate: number;
     _renderSpp: number;
     seekTo: ReturnType<typeof vi.fn>;
@@ -42,6 +43,7 @@ describe('AnnotationController', () => {
 
   beforeEach(async () => {
     host = makeHost();
+    host.isPlaying = true;
     controller = new AnnotationController(host as never);
     controller.hostConnected();
     track = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
@@ -338,13 +340,13 @@ describe('AnnotationController: its host listeners (D8, #848)', () => {
     const probe = probeListeners(host);
     const controller = new AnnotationController(host as never);
     controller.hostConnected();
-    expect(probe.live()).toBe(3);
+    expect(probe.live()).toBe(4);
     controller.hostDisconnected();
     expect(probe.live()).toBe(0);
     host.dispatchEvent(new CustomEvent('daw-annotation-select'));
     expect(host.requestUpdate).not.toHaveBeenCalled();
     controller.hostConnected();
-    expect(probe.live()).toBe(3);
+    expect(probe.live()).toBe(4);
     host.dispatchEvent(new CustomEvent('daw-annotation-select'));
     expect(host.requestUpdate).toHaveBeenCalledTimes(1);
     controller.hostDisconnected();

@@ -4,6 +4,7 @@
 // `continuous-play` off leaves playback untouched.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import '../elements/daw-annotation-list';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
@@ -498,6 +499,135 @@ describe('daw-editor: a play that is still starting', () => {
     expect(editor.currentTime).toBe(8);
     editor.stop();
     expect(editor.currentTime).toBe(8);
+  });
+
+  it('refused by the audio context during another play: that play ends too', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await setup();
+    await editor.play(1);
+    (adapter.init as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('no context'));
+    const stops = vi.fn();
+    editor.addEventListener('daw-stop', stops);
+
+    await editor.play(8);
+
+    expect(editor.isPlaying).toBe(false);
+    expect(stops).toHaveBeenCalledTimes(1);
+    expect(editor.currentTime).toBe(8);
+  });
+
+  it('an adapter that refuses the seek too: play() resolves, and `daw-error` has its error', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await setup();
+    (adapter.seek as unknown) = () => {
+      throw new Error('no seek');
+    };
+    const errors: unknown[] = [];
+    editor.addEventListener('daw-error', (event) =>
+      errors.push((event as CustomEvent<{ operation: string; error: Error }>).detail)
+    );
+
+    await expect(editor.play(3)).resolves.toBeUndefined();
+
+    expect(errors).toEqual([{ operation: 'play', error: new Error('no seek') }]);
+    expect(editor.currentTime).toBe(3);
+  });
+
+  it.each([
+    [NaN, undefined],
+    [Infinity, undefined],
+    [8, NaN],
+  ])('play(%s, %s) plays nothing and changes nothing (#954)', async (start, end) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, adapter } = await playingInAnnotation();
+    editor.pause();
+    (adapter.play as ReturnType<typeof vi.fn>).mockClear();
+
+    await editor.play(start, end);
+
+    expect(playCalls(adapter)).toEqual([]);
+    expect(editor.currentTime).toBe(4);
+    expect(warn).toHaveBeenCalledTimes(1);
+    // The paused play of the annotation is still there to carry on.
+    await editor.play();
+    expect(lastPlay(adapter)).toEqual([4, 6]);
+  });
+
+  it('with no adapter the cursor stays', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = document.createElement('daw-editor') as Setup['editor'];
+    document.body.appendChild(editor);
+
+    await editor.play(3);
+
+    expect(editor.currentTime).toBe(0);
+    editor.remove();
+  });
+
+  describe('the mark of the annotation the playhead is in', () => {
+    async function withList(made: Setup) {
+      const list = document.createElement('daw-annotation-list') as HTMLElement & {
+        updateComplete: Promise<boolean>;
+      };
+      list.setAttribute('for', made.track.id);
+      document.body.appendChild(list);
+      const marked = async () => {
+        await made.editor.updateComplete;
+        await list.updateComplete;
+        return [made.editor, list].map(
+          (element) => element.shadowRoot!.querySelectorAll('[aria-current="true"]').length
+        );
+      };
+      return { ...made, list, marked };
+    }
+    const mark = (editor: HTMLElement, time: number) =>
+      editor.dispatchEvent(
+        new CustomEvent('daw-timeupdate', { detail: { time }, bubbles: true, composed: true })
+      );
+
+    it('is not drawn while a play waits, after its Pause, or after a seek', async () => {
+      const { editor, track, marked, list } = await withList(await setup());
+      track.activeAnnotationId = 'a';
+
+      track.playActive();
+      expect(editor.currentTime).toBe(2);
+      expect(await marked()).toEqual([0, 0]);
+      editor.pause();
+      editor.seekTo(3);
+      expect(await marked()).toEqual([0, 0]);
+      list.remove();
+    });
+
+    it('stays through a Pause, and goes when the next play is refused', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, adapter, marked, list } = await withList(await playingInAnnotation());
+      mark(editor, 4);
+      expect(await marked()).toEqual([1, 1]);
+      editor.pause();
+      expect(await marked()).toEqual([1, 1]);
+
+      (adapter.play as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+        throw new Error('no audio');
+      });
+      await editor.play();
+
+      expect(await marked()).toEqual([0, 0]);
+      list.remove();
+    });
+
+    it('an error of another kind leaves it', async () => {
+      const { editor, marked, list } = await withList(await playingInAnnotation());
+      mark(editor, 4);
+      editor.dispatchEvent(
+        new CustomEvent('daw-error', {
+          detail: { operation: 'file-drop', error: new Error('x') },
+          bubbles: true,
+          composed: true,
+        })
+      );
+      expect(await marked()).toEqual([1, 1]);
+      list.remove();
+    });
   });
 
   it('the editor leaving the page cancels it', async () => {

@@ -436,6 +436,8 @@ describe('<daw-annotation-list>', () => {
 
     beforeEach(async () => {
       editor = document.createElement('daw-editor');
+      // Not the real element here: a stand-in that plays.
+      Object.defineProperty(editor, 'isPlaying', { value: true, configurable: true });
       document.body.appendChild(editor);
       editor.appendChild(track);
       await flush();
@@ -651,11 +653,11 @@ describe('<daw-annotation-list>: listeners of a connection (D8, #848)', () => {
     const el = document.createElement('daw-annotation-list');
     const onDocument = probeListeners(document);
     document.body.appendChild(el);
-    expect(onDocument.live()).toBe(3);
+    expect(onDocument.live()).toBe(4);
     el.remove();
     expect(onDocument.live()).toBe(0);
     document.body.appendChild(el);
-    expect(onDocument.live()).toBe(3);
+    expect(onDocument.live()).toBe(4);
     el.remove();
     expect(onDocument.live()).toBe(0);
   });

@@ -9,7 +9,8 @@ import {
 } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
-import type { DawTimeUpdateDetail } from '../events';
+import type { DawErrorDetail, DawTimeUpdateDetail } from '../events';
+import { refusedPlayback } from '../annotations/refused-playback';
 import { annotationLaneHeight } from '../utils/annotation-lane-height';
 import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
@@ -27,6 +28,7 @@ function boxLabelText(mode: string, a: AnnotationData, index: number): string {
 }
 
 export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLElement {
+  readonly isPlaying: boolean;
   effectiveSampleRate: number;
   seekTo(time: number): void;
   /** Tick→seconds conversion (fixed BPM or variable-tempo callbacks) —
@@ -63,8 +65,8 @@ export class AnnotationController implements ReactiveController {
   private _warnedUnusable = new WeakMap<DawAnnotationTrackElement, ReadonlySet<string>>();
   /** Playback-following highlight per track, separate from each track's
    *  `activeAnnotationId` (selection) so playback never disturbs selection.
-   *  Driven by daw-timeupdate, cleared on daw-stop, retained on pause.
-   *  Replaced immutably (a fresh Map) on every change. */
+   *  Driven by daw-timeupdate while the editor plays, cleared on daw-stop and
+   *  by a refused play, retained on pause. Replaced immutably (a fresh Map) on every change. */
   private _playingIds: Map<DawAnnotationTrackElement, string | null> = new Map();
   /** Core's per-frame lookup, one per track: each caches against its track's list. */
   private _lookups = new WeakMap<DawAnnotationTrackElement, AnnotationLookup<AnnotationData>>();
@@ -133,6 +135,7 @@ export class AnnotationController implements ReactiveController {
     // listening or target filtering needed, unlike <daw-annotation-list>.
     this._host.addEventListener('daw-timeupdate', this._onTimeUpdate as EventListener, { signal });
     this._host.addEventListener('daw-stop', this._onStop, { signal });
+    this._host.addEventListener('daw-error', this._onError as EventListener, { signal });
     // Track removals can't bubble — observe childList like the editor's
     // track observer. (A <daw-annotation> removal is a change of its track's
     // store, which the subscription sees.)
@@ -173,6 +176,8 @@ export class AnnotationController implements ReactiveController {
    * Update only on annotation-boundary crossings, not per animation frame.
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
+    // The cursor also moves while nothing plays (a seek, a play being asked for).
+    if (!this._host.isPlaying) return;
     const time = e.detail.time;
     let changed = false;
     const next = new Map(this._playingIds);
@@ -195,6 +200,10 @@ export class AnnotationController implements ReactiveController {
     this._lookups.set(track, created);
     return created;
   }
+
+  private _onError = (e: CustomEvent<DawErrorDetail>): void => {
+    if (e.target === this._host && refusedPlayback(e.detail)) this._onStop();
+  };
 
   private _onStop = (): void => {
     if (this._playingIds.size === 0) return;

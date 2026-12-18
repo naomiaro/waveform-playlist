@@ -21,7 +21,8 @@ import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus
 import type { FocusBatch } from '../annotations/focus-after-removal';
 import { textToLines } from '../annotations/track-patch';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
-import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
+import type { DawAnnotationSelectDetail, DawErrorDetail, DawTimeUpdateDetail } from '../events';
+import { refusedPlayback } from '../annotations/refused-playback';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 
 /** Structural view of the host editor — only what bars-mode formatting touches. */
@@ -187,6 +188,7 @@ export class DawAnnotationListElement extends LitElement {
     document.addEventListener('daw-annotation-select', this._onSelect as EventListener, { signal });
     document.addEventListener('daw-timeupdate', this._onTimeUpdate as EventListener, { signal });
     document.addEventListener('daw-stop', this._onStop as EventListener, { signal });
+    document.addEventListener('daw-error', this._onError as EventListener, { signal });
   }
 
   disconnectedCallback() {
@@ -370,7 +372,9 @@ export class DawAnnotationListElement extends LitElement {
    * (edits are rare and short-lived relative to playback).
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
-    if (e.target !== this.track?.closest('daw-editor')) return;
+    const editor = this.track?.closest('daw-editor') as { isPlaying?: boolean } | null | undefined;
+    // The cursor also moves while nothing plays (a seek, a play being asked for).
+    if (!editor?.isPlaying || e.target !== editor) return;
     const playingId = this._lookup.atTime(this._listOf(this.track), e.detail.time)?.id ?? null;
     if (playingId === this._playingId) return;
     this._playingId = playingId;
@@ -380,6 +384,10 @@ export class DawAnnotationListElement extends LitElement {
       // happy-dom lacks scrollIntoView — guard.
       (row as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
     });
+  };
+
+  private _onError = (e: CustomEvent<DawErrorDetail>): void => {
+    if (refusedPlayback(e.detail)) this._onStop(e);
   };
 
   private _onStop = (e: Event): void => {

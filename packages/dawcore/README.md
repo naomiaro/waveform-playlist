@@ -1108,7 +1108,9 @@ grep -rnE "daw-stop|\.setSelection\(|\.play\([^)]+," src
 
 ### A Stop or a Pause cancels a play that is still starting
 
-`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: the cancelled play starts nothing, sends no `daw-play`, and its promise resolves. Before, it started all the same, after the Stop. The cursor (`currentTime`) is at the play's start as soon as the play is asked for, not only once the audio starts: a Pause leaves it there, a Stop returns it to where a Stop during the play would, and a newer `play()` with no start of its own goes on from there. A play the engine refuses leaves it there too.
+`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: the cancelled play starts nothing, sends no `daw-play`, and its promise resolves. Before, it started all the same, after the Stop. While nothing is playing, the cursor (`currentTime`) is at the play's start as soon as the play is asked for, not only once the audio starts: a Pause leaves it there, a Stop returns it to where a Stop during the play would, and a newer `play()` with no start of its own goes on from there. A play that is refused leaves it there too, also one asked for during another play, which ends. `play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing; before, it reached the adapter.
+
+The playing annotation's `aria-current` (and its row's) is set only while the editor plays. Before, a seek while stopped set it too.
 
 **Find:** a page that calls `stop()`, `pause()` or a second `play()` right after `play()` without waiting for it:
 

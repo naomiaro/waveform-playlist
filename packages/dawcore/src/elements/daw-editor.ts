@@ -6080,15 +6080,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * the one being carried on.
    */
   private _restAtPlayStart(start: number, stopReturn: number | null): void {
-    if (!Number.isFinite(start) || !(this._engine || this._externalAdapter)) return;
+    if (!this._engine && !this._externalAdapter) return;
     this._annotationPlay = null;
     this._stopReturnPosition = stopReturn;
     const position = Math.max(0, start);
+    if (position !== this._currentTime) {
+      this._currentTime = position;
+      this._stopPlayhead();
+    }
     // Also at the same place: it is where the engine's Stop returns now.
     this._engine?.seek(position);
-    if (position === this._currentTime) return;
-    this._currentTime = position;
-    this._stopPlayhead();
   }
   private async _startPlay(
     startTime: number | undefined,
@@ -6116,6 +6117,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
       return;
     }
+    const cursor = this.currentTime;
+    const start = startTime ?? cursor;
+    // A start that is not a finite time, or an end that is NaN, plays nothing
+    // and changes nothing, as in the React provider (#954).
+    if (!Number.isFinite(start) || (endTime !== undefined && Number.isNaN(endTime))) {
+      console.warn(
+        '[dawcore] play: ignoring a start or an end that is not a time: ' +
+          shownValue(startTime) +
+          ', ' +
+          shownValue(endTime)
+      );
+      return;
+    }
     // A play from the cursor with no end of its own, while a play of an
     // annotation is paused, carries that play on to the annotation's end
     // (#1082; the rule is core's, the React providers' too). Any other play
@@ -6137,9 +6151,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         ? held
         : null;
     this._annotationPlayPaused = false;
-    const cursor = this.currentTime;
     const resumedEnd = resumedAnnotationEnd(paused, {
-      start: startTime ?? cursor,
+      start,
       cursor,
       hasEnd: endTime !== undefined,
     });
@@ -6148,7 +6161,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // providers' too.) A resume has no end of its own, so it never is.
     const selectionStart = this._selectionStartTime;
     const playsSelection = isSelectionPlay({
-      start: startTime ?? cursor,
+      start,
       end: endTime,
       selectionStart,
       selectionEnd: this._selectionEndTime,
@@ -6163,7 +6176,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const stopReturn =
       nextAnnotationPlay?.startPosition ?? (playsSelection ? selectionStart : null);
     try {
-      if (!this._isPlaying) this._restAtPlayStart(startTime ?? cursor, stopReturn);
+      if (!this._isPlaying) this._restAtPlayStart(start, stopReturn);
       const engine = await this._ensureEngine();
       // Always init — resumes AudioContext if suspended (requires user gesture).
       await engine.init();
@@ -6208,10 +6221,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._stopPlayhead();
       this._activePlayEndTime = null;
       this._endAnnotationPlay();
-      // The cursor rests where the play was to start, and a Stop leaves it
-      // there. A refused restart has stopped the engine, which went back to
-      // where the earlier play began.
-      if (!this._isPlaying) this._restAtPlayStart(startTime ?? cursor, null);
+      // Nothing plays after a refused play, an earlier one included (its
+      // audio context was refused), and the cursor rests where the play was
+      // to start: a Stop leaves it there. An adapter that failed can fail
+      // here too; the play's own error is the one to report.
+      try {
+        if (this._isPlaying) this._engine?.stop();
+        this._restAtPlayStart(start, null);
+      } catch (restErr) {
+        console.warn('[dawcore] The engine could not be moved to the cursor: ' + String(restErr));
+      }
       console.warn('[dawcore] Playback failed: ' + String(err));
       this.dispatchEvent(
         new CustomEvent<DawErrorDetail>('daw-error', {
