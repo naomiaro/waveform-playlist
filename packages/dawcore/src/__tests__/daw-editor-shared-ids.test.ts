@@ -451,3 +451,20 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     expect(clipsOf(handed)).toContain(clipId);
   });
 });
+
+describe('daw-track-removed while the arrangement played shares the id (#966)', () => {
+  it('a page removal takes the own arrangement’s track out and sends it', async () => {
+    const { editor, own, handed, kick } = await sharedSetup();
+    const removed: string[] = [];
+    editor.addEventListener('daw-track-removed', (e: CustomEvent) =>
+      removed.push(e.detail.trackId)
+    );
+
+    kick.remove();
+    await tick(3);
+
+    expect(ids(own)).not.toContain(kick.trackId);
+    expect(ids(handed)).toContain(kick.trackId);
+    expect(removed).toEqual([kick.trackId]);
+  });
+});

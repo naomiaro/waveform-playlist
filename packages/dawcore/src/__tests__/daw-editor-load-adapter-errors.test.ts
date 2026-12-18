@@ -83,6 +83,16 @@ async function dropTwo(options: { transaction?: boolean; downAtEntry?: boolean }
   return { editor, one, two, caller, events, thrown, reported, settled, adapterDown, load };
 }
 
+/** Run `act` on the first `daw-error` only (`once` in happy-dom also runs on a nested one). */
+function onFirstError(editor: any, act: () => void) {
+  let done = false;
+  editor.addEventListener('daw-error', () => {
+    if (done) return;
+    done = true;
+    act();
+  });
+}
+
 const tracks = (editor: any): Array<{ id: string; name: string }> => editor.arrangement.getTracks();
 const names = (editor: any): string[] => tracks(editor).map((t) => t.name);
 const failedNames = (result?: Outcome) => result?.failed.map((f) => f.file.name);
@@ -188,7 +198,7 @@ describe('loadFiles(): a file that failed is taken out while the adapter throws'
     const own = editor.arrangement;
     // The app's new arrangement holds tracks of the same ids.
     const next = createArrangement({ tracks: own.getTracks() });
-    editor.addEventListener('daw-error', () => (editor.arrangement = next), { once: true });
+    onFirstError(editor, () => (editor.arrangement = next));
     const removed = vi.fn();
     editor.addEventListener('daw-track-removed', removed);
     adapterDown();
@@ -230,7 +240,7 @@ describe('loadFiles(): the caller’s abort while the adapter throws', () => {
       downAtEntry: true,
     });
     const reason = new Error('page abort');
-    editor.addEventListener('daw-error', () => caller.abort(reason), { once: true });
+    onFirstError(editor, () => caller.abort(reason));
 
     load();
     await tick(5);
@@ -242,5 +252,193 @@ describe('loadFiles(): the caller’s abort while the adapter throws', () => {
     // Two entries, two removals.
     expect(thrown).toHaveLength(4);
     expect(reported).toEqual(thrown);
+  });
+});
+
+describe('a listener of the entry’s daw-error acts on the arrangement', () => {
+  it('a swap to tracks of the same ids: the file is taken out of the arrangement it entered only', async () => {
+    const { editor, settled, load } = await dropTwo({ downAtEntry: true });
+    const own = editor.arrangement;
+    let next: any;
+    onFirstError(editor, () => {
+      next = createArrangement({ tracks: own.getTracks() });
+      editor.arrangement = next;
+    });
+
+    load();
+    await tick(5);
+
+    expect(failedNames(settled.result)).toEqual(['one.wav', 'two.wav']);
+    expect(own.getTracks()).toEqual([]);
+    expect(next.getTracks().map((t: any) => t.name)).toEqual(['one']);
+  });
+
+  // The Undo aborts the app's transaction, which the entries had joined: the
+  // second file then enters as a step of its own, and its removal is another.
+  it('an Undo, then a removal of the next file: an aborted call leaves nothing to undo', async () => {
+    const { editor, caller, settled, load } = await dropTwo({
+      downAtEntry: true,
+      transaction: true,
+    });
+    const reason = new Error('page abort');
+    let removed = false;
+    onFirstError(editor, () => editor.undo());
+    editor.addEventListener('daw-error', () => {
+      const entered = tracks(editor).find((t) => t.name === 'two');
+      if (removed || !entered) return;
+      removed = true;
+      editor.removeTrack(entered.id);
+    });
+
+    load();
+    caller.abort(reason);
+    await tick(5);
+
+    expect(removed).toBe(true);
+    expect(settled.error).toBe(reason);
+    expect(names(editor)).toEqual([]);
+    while (editor.canUndo) {
+      editor.undo();
+      expect(names(editor)).toEqual([]);
+    }
+  });
+
+  it('the same with no abort: the removal is the page’s, and an Undo brings the track back', async () => {
+    const { editor, settled, load } = await dropTwo({ downAtEntry: true, transaction: true });
+    let removed = false;
+    onFirstError(editor, () => editor.undo());
+    editor.addEventListener('daw-error', () => {
+      const entered = tracks(editor).find((t) => t.name === 'two');
+      if (removed || !entered) return;
+      removed = true;
+      editor.removeTrack(entered.id);
+    });
+
+    load();
+    await tick(5);
+
+    expect(failedNames(settled.result)).toEqual(['one.wav', 'two.wav']);
+    expect(names(editor)).toEqual([]);
+    editor.undo();
+    expect(names(editor)).toEqual(['two']);
+  });
+});
+
+describe('a swap from the daw-error of a failed file’s removal', () => {
+  it('back on its own arrangement the editor knows nothing of that track', async () => {
+    const { editor, one, adapterDown } = await dropTwo();
+    const { id } = tracks(editor)[0];
+    onFirstError(editor, () => (editor.arrangement = createArrangement({})));
+    adapterDown();
+    one.reject(new Error('bad audio'));
+    await tick(5);
+    editor.arrangement = null;
+    const removed = vi.fn();
+    editor.addEventListener('daw-track-removed', removed);
+
+    editor.removeTrack(id);
+
+    expect(removed).not.toHaveBeenCalled();
+  });
+});
+
+describe('editor.removeTrack(): a listener of its daw-error acts on the arrangement', () => {
+  it.each([
+    ['a swap to tracks of the same ids', (e: any, next: any) => (e.arrangement = next), ['one']],
+    ['an Undo', (e: any) => e.undo(), ['one', 'two']],
+  ])('%s: no daw-track-removed for a track that is held', async (_, act, held) => {
+    const { editor, adapterDown } = await dropTwo();
+    const [one] = tracks(editor);
+    const next = createArrangement({ tracks: [one as any] });
+    const removed = vi.fn();
+    editor.addEventListener('daw-track-removed', removed);
+    onFirstError(editor, () => act(editor, next));
+    adapterDown();
+
+    editor.removeTrack(one.id);
+
+    expect(names(editor)).toEqual(held);
+    expect(removed).not.toHaveBeenCalled();
+  });
+
+  it('a swap to an arrangement with no tracks: no daw-track-removed, and a cursor set then stays', async () => {
+    const { editor, adapterDown } = await dropTwo();
+    const removed = vi.fn();
+    editor.addEventListener('daw-track-removed', removed);
+    onFirstError(editor, () => {
+      editor.arrangement = createArrangement({});
+      editor.seekTo(1);
+    });
+    adapterDown();
+
+    editor.removeTrack(tracks(editor)[0].id);
+
+    expect(names(editor)).toEqual([]);
+    expect(removed).not.toHaveBeenCalled();
+    expect(editor.currentTime).toBe(1);
+  });
+});
+
+describe('loadFiles(): a listener acts on a file refused before the next one is queued', () => {
+  /** A text file, `a.wav`, a text file; `act` runs from the first `daw-files-load-error`. */
+  async function refusedFirst(act: (editor: any, caller: AbortController) => void) {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fake = makeFakeAdapter();
+    const editor: any = await mountEditor({
+      adapter: fake.adapter,
+      before: (e) => stubPeakPipeline(e),
+    });
+    editors.push(editor);
+    const caller = new AbortController();
+    const events: string[] = [];
+    editor.addEventListener('daw-files-load-error', (e: CustomEvent) => {
+      events.push(e.detail.file.name);
+      if (events.length === 1) act(editor, caller);
+    });
+    const text = (name: string) => new File(['x'], name, { type: 'text/plain' });
+    const call: Promise<Outcome> = editor.loadFiles(
+      [text('1.txt'), makeAudioFile('a.wav'), text('2.txt')],
+      { signal: caller.signal }
+    );
+    return { fake, editor, events, call };
+  }
+
+  it('an abort: nothing more is reported or queued', async () => {
+    const reason = new Error('page abort');
+    const { fake, editor, events, call } = await refusedFirst((_, caller) => caller.abort(reason));
+
+    await expect(call).rejects.toBe(reason);
+    await tick(3);
+
+    expect(events).toEqual(['1.txt']);
+    expect(fake.adapter.addTrack).not.toHaveBeenCalled();
+    expect(names(editor)).toEqual([]);
+  });
+
+  it.each([
+    ['a swap', (e: any) => (e.arrangement = createArrangement({}))],
+    [
+      'a swap and back',
+      (e: any) => {
+        e.arrangement = createArrangement({});
+        e.arrangement = null;
+      },
+    ],
+  ])('%s: the rest fails and enters neither arrangement', async (_, swap) => {
+    let own: any;
+    const { editor, events, call } = await refusedFirst((e) => {
+      own = e.arrangement;
+      swap(e);
+    });
+
+    const result = await call;
+    await tick(3);
+
+    expect(result.loaded).toEqual([]);
+    expect(failedNames(result)).toEqual(['1.txt', 'a.wav', '2.txt']);
+    expect(result.failed[1].error.name).toBe('AbortError');
+    expect(events).toEqual(['1.txt', 'a.wav', '2.txt']);
+    expect(own.getTracks()).toEqual([]);
+    expect(names(editor)).toEqual([]);
   });
 });

@@ -150,7 +150,7 @@ import {
   TIME_DISPLAY_FORMATS,
   type TimeDisplayFormat,
 } from '../utils/time-display-format';
-import { loadFiles as loadFilesImpl } from '../interactions/file-loader';
+import { loadFiles as loadFilesImpl, type DroppedFileEntry } from '../interactions/file-loader';
 import {
   loadMidiImpl,
   type MidiLoaderHost,
@@ -3416,6 +3416,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // track out of every state (#994); the editor's removeTrack() is one step.
     // The engine follows (incremental removal, playback goes on).
     const during = 'track "' + trackId + '" was removed';
+    const played = this._arrangement;
     if (arrangementTrack) {
       this._callPastAdapter(holder, during, () =>
         holder.removeTrack(trackId, pageRemoval && !asEdit ? { undoable: false } : undefined)
@@ -3437,6 +3438,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Recompute zoom floor from remaining cached WaveformData scales
     this._recomputeZoomFloor();
     this._disposeSpectrogramControllerIfEmpty();
+    // A listener of the removal (of its `daw-error`, say) may have swapped the
+    // arrangement, or brought the track back with an Undo: then no track left
+    // the arrangement played now. One that shares the id (#966) is not "back".
+    if (played !== this._arrangement || (!playedKeepsIt && holds(this._arrangement))) return;
     // `existed` gate: the MutationObserver fires this for never-registered
     // <daw-track> churn too (element added+removed before its deferred
     // connect) — that must not rewind the user's cursor on an empty timeline.
@@ -4763,7 +4768,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * it has entered. The files of one `group` (one drop, one `loadFiles()`
    * call) are one undo step together (#994); without a group, no step.
    */
-  _addDroppedFile(file: File, group?: object): Promise<string> {
+  _addDroppedFile(file: File, group?: object): DroppedFileEntry {
     const trackId = crypto.randomUUID();
     const name = file.name.replace(/\.\w+$/, '');
     const descriptor: StoredTrackDescriptor = {
@@ -4798,7 +4803,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // A swap before it enters ends it, as a disconnect does (review of #919).
     this._endEntryOnSwap(trackId, entered);
     this._queueEntry(trackId);
-    return entered;
+    return { trackId, entered };
   }
   /**
    * Take a track out for good: no undo step, and no undo or redo brings it
