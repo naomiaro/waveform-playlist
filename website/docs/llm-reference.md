@@ -183,6 +183,16 @@ function clipFadeLengths(
   fadeIn: Fade | null | undefined,
   fadeOut: Fade | null | undefined
 ): ClipFadeLengths; // { readonly fadeIn: number; readonly fadeOut: number }
+// The drawn widths in whole pixels of a clip's fades: each clipFadeLengths length in samples over
+// the zoom, rounded down (0 when that is not a finite number). Both editors draw a fade this wide in
+// time mode (dawcore's beats mode measures a fade from the ticks of its two ends).
+function clipFadePixelWidths(
+  clipDuration: number,
+  fadeIn: Fade | null | undefined,
+  fadeOut: Fade | null | undefined,
+  sampleRate: number,
+  samplesPerPixel: number
+): ClipFadeLengths;
 // The SVG path data of one fade's drawing in a width x height box, left to right as shown (no
 // mirror for a fade-out), from fadeGainAt: `area` (closed, above the curve) and `curve` (open).
 // 20 to 100 segments; xAt(fraction) places a point by the fade's time (beats mode with a tempo
@@ -4738,6 +4748,8 @@ const FORCED_SYSTEM_COLORS: {
   readonly pressedText: 'HighlightText'; // its word
   readonly clipBoundary: 'Highlight'; // a clip's trim handle under the pointer or dragged: its line (the handle opts out of forcing)
 };
+/** The fill-opacity of a fade's FORCED_SYSTEM_COLORS.fade fill in forced colours, in both editors. */
+const FORCED_FADE_FILL_OPACITY = 0.3;
 
 // Track control texts (trackControlText.ts): the English texts of a track's
 // controls, the same in both editors. React's pieces take them as defaults of

@@ -198,22 +198,26 @@ applyFadeOut(gain.gain, start, 1, 'linear');
 
 **Packages:** `@waveform-playlist/ui-components` (through `<WaveformFades />` in `@waveform-playlist/browser`).
 
-Each fade drawn by `<WaveformFades />` now has a 1 px line along its curve, beside the see-through fill, also outside forced colours: the fill alone is under 3:1 against the waveform it covers. The line is the theme's new optional `fadeCurveColor`, and without it the theme's `clipBoundaryColor`, the trim handle's line (black in `defaultTheme`, `#b44709` in `darkTheme`). A clip whose fades together run longer than the clip draws them shortened in proportion, the lengths the players play; in v18 the two overlays overlapped. `FadeOverlay` draws a fade-out's path left to right as shown, with no CSS mirror (`transform: scaleX(-1)`).
+Each fade drawn by `<WaveformFades />` now has a 1 px line along its curve, beside the see-through fill, also outside forced colours: the fill alone is under 3:1 against the waveform it covers. The line is the theme's new optional `fadeCurveColor`, and without it the theme's `clipBoundaryColor` (new in this release too: the trim handle's line, black in `defaultTheme` and `#b44709` in `darkTheme`). A clip whose fades together run longer than the clip draws them shortened in proportion, the lengths the players play; in v18 the two overlays overlapped. `FadeOverlay` draws a fade-out's path left to right as shown, with no CSS mirror (`transform: scaleX(-1)`).
 
-**Find:** a custom theme that sets `clipBoundaryColor` for its trim handles, and CSS or tests that read the fade's `<svg>` transform or its path data.
+**Find:** a custom theme (its `fadeOverlayColor`), and CSS or tests that read the fade's `<svg>` transform or its path data.
 
 ```bash
-grep -rnwE "clipBoundaryColor|fadeOverlayColor|data-fade-curve|data-fade-area" src
+grep -rnwE "fadeOverlayColor|scaleX|data-fade-curve|data-fade-area" src
 ```
 
 **Replace with:** nothing, to take the line in the trim handle's colour; or `fadeCurveColor` for a line of its own colour, 3:1 against what a clip draws below the curve (the waveform, its played part, the piano roll).
 
 ```ts
 // Before: the fade had no line outside forced colours
-const theme = { ...darkTheme, clipBoundaryColor: '#ff8800' };
+const theme = { ...darkTheme, fadeOverlayColor: 'rgba(255, 136, 0, 0.4)' };
 
 // After: the fades get a line of their own colour
-const theme = { ...darkTheme, clipBoundaryColor: '#ff8800', fadeCurveColor: '#ffcc00' };
+const theme = {
+  ...darkTheme,
+  fadeOverlayColor: 'rgba(255, 136, 0, 0.4)',
+  fadeCurveColor: '#ffcc00',
+};
 ```
 
 ## From v17 to v18

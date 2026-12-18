@@ -135,10 +135,12 @@ The table has one row per line below. A line that does not apply says why.
   (`unsafeCSS` around it in Lit); a colour in an inline style wins over that
   rule, so keep it in the stylesheet. Chromium does not force the `fill` of
   an SVG `path` (its computed `fill` keeps the author colour); a stylesheet
-  rule wins over the `fill` attribute, so React's `FadeOverlay` sets
-  `fill: GrayText` with `fill-opacity: 0.3` there, plus a second path along
-  the curve stroked 1 px `GrayText` (`vector-effect: non-scaling-stroke`, as
-  its viewBox is stretched). A see-through fill of a system colour is under 3:1 against the
+  rule wins over the `fill` attribute, so both editors' fade drawings set
+  `fill: GrayText` with `fill-opacity` core's `FORCED_FADE_FILL_OPACITY`
+  there, plus a second path along the curve stroked 1 px `GrayText`. The
+  line's `vector-effect: non-scaling-stroke` goes in the normal rule, not only
+  the forced one: in a viewBox stretched with `preserveAspectRatio="none"` a
+  stroke without it is scaled with the box and is not 1 px. A see-through fill of a system colour is under 3:1 against the
   page (30 % `Highlight`: 1.6 to 1.75), so the edges carry the contrast, and
   two marks of one colour differ by shape (the selection's edges solid, the
   loop region's dashed). Chromium's emulation paints `Highlight` at 0.8
