@@ -118,6 +118,23 @@ async function expectTargetSizes(page: Page, kinds: readonly string[]) {
   }).toPass({ timeout: 15_000 });
 }
 
+/**
+ * The names of React's default panels that their header cuts. The header is
+ * the one row of the panel that shrinks: rows that do not fit squeeze the
+ * name before they cut a control.
+ */
+async function cutNames(page: Page): Promise<string[]> {
+  return page.locator('[data-track-controls] header').evaluateAll((headers) =>
+    headers.flatMap((header) => {
+      const text = document.createRange();
+      text.selectNodeContents(header.firstElementChild ?? header);
+      const [name, box] = [text.getBoundingClientRect(), header.getBoundingClientRect()];
+      const whole = name.height > 0 && name.top >= box.top - 0.5 && name.bottom <= box.bottom + 0.5;
+      return whole ? [] : [`${text.toString()}: ${name.height} px in a ${box.height} px header`];
+    })
+  );
+}
+
 const MIX = ['Mute, ', 'Solo, ', 'Volume, ', 'Pan, '];
 const RAIL = ['Move track up', 'Drag to reorder track', 'Move track down'];
 
@@ -138,6 +155,11 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
         timeout: 60_000,
       });
       await expectTargetSizes(page, kinds);
+      // The effects page composes a panel of its own.
+      if (route !== 'effects') {
+        await expect(page.locator('[data-track-controls] header').first()).toBeVisible();
+      }
+      expect(await cutNames(page)).toEqual([]);
     });
   }
 });

@@ -772,7 +772,7 @@ The controls are pointer targets of at least 24 × 24 CSS px (WCAG 2.5.8): the b
 
 The default panel: the name, the track menu, mute, solo, volume and pan. It is what `<WaveformTrackControls />` draws when it has no children. It has no remove button and no reorder grip: render `<TrackRemoveButton>` or `<TrackReorderGrip />` beside it.
 
-It is 100 px high with both sliders: a track that is lower (`waveHeight` times its channels, plus 22 px with clip headers) cuts the panel at its bottom edge.
+Its rows take 100 px. In a lower track (`waveHeight` times its channels, plus 22 px with clip headers) the row with the name and the track menu gives way first: in an 80 px track 6 px of it are left, and the buttons and sliders stay whole.
 
 | Prop       | Type        | Description                                  |
 | ---------- | ----------- | -------------------------------------------- |
