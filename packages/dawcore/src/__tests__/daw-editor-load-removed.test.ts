@@ -353,6 +353,43 @@ describe('loadFiles(): each file is reported when its own result is known (#997)
     expect(result.failed.map((f) => f.file.name)).toEqual(['b.wav', 'notes.txt', 'd.wav']);
   });
 
+  it('an abort from the last file’s event rejects and takes the loaded tracks out', async () => {
+    const caller = new AbortController();
+    const { editor, one, two, events, settled } = await dropTwo(caller.signal);
+    editor.addEventListener('daw-files-load-error', () => caller.abort());
+    one.resolve();
+    await tick(5);
+    two.reject(new Error('bad audio'));
+    await tick(5);
+    expect((settled.error as Error | undefined)?.name).toBe('AbortError');
+    expect(events).toEqual(['two.wav']);
+    expect(names(editor)).toEqual([]);
+    expect(editor.canUndo).toBe(false);
+  });
+
+  it('a swap and the caller’s abort in one task: the tracks leave the arrangement they entered', async () => {
+    const caller = new AbortController();
+    const { editor, settled } = await dropTwo(caller.signal);
+    const own = editor.arrangement;
+    editor.arrangement = createArrangement({ tracks: [] });
+    caller.abort();
+    await tick(3);
+    expect((settled.error as Error | undefined)?.name).toBe('AbortError');
+    expect(own.getTracks()).toEqual([]);
+    expect(own.canUndo).toBe(false);
+  });
+
+  it('a removal that throws as a failed file is taken out rejects the call with that error', async () => {
+    const { editor, one, settled } = await dropTwo();
+    const refusal = new Error('cannot remove');
+    vi.spyOn(editor.arrangement, 'removeTrack').mockImplementation(() => {
+      throw refusal;
+    });
+    one.reject(new Error('bad audio'));
+    await tick(5);
+    expect(settled.error).toBe(refusal);
+  });
+
   it('an abort from a `daw-track-error` listener: the file that failed is not reported either', async () => {
     const caller = new AbortController();
     const { editor, one, events, settled } = await dropTwo(caller.signal);

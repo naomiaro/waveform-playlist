@@ -264,6 +264,35 @@ describe('<daw-editor>: a <daw-track> moved while the editor is out of the page 
     expect(order(editor)).toBe('ABC');
   });
 
+  it.each([
+    ['its <daw-track>', false],
+    ['a wrapper', true],
+  ])(
+    'a <daw-clip> that comes back inside %s while the editor is out is the page’s',
+    async (_, wrapped) => {
+      const { editor, els } = await mount();
+      const clip = els.A.querySelector('daw-clip');
+      editor.removeClip(clip.clipId);
+      editor.remove();
+      await tick();
+      els.A.remove();
+      await tick();
+      els.A.append(clip);
+      const wrapper = document.createElement('div');
+      wrapper.append(els.A);
+      editor.prepend(wrapped ? wrapper : els.A);
+      await tick();
+      document.body.append(editor);
+      await tick(3);
+      expect(editor.arrangement.getTracks()[0].clips).toHaveLength(1);
+      editor.arrangement.clearHistory();
+      clip.remove();
+      await tick(2);
+      expect(editor.arrangement.getTracks()[0].clips).toHaveLength(0);
+      expect(editor.canUndo).toBe(false);
+    }
+  );
+
   it('an element with the trackId of a track that is no <daw-track> is no move', async () => {
     const { editor, els } = await mount();
     editor.remove();
