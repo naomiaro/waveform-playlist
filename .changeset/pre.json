@@ -72,6 +72,7 @@
     "load-files-undone-dawcore",
     "media-element-fade-types",
     "media-element-provider-fade-view",
+    "midi-export-render",
     "nested-editor-refused-dawcore",
     "new-selection-and-annotation-click-dawcore",
     "new-selection-while-starting-browser",
