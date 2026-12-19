@@ -22,6 +22,8 @@ beforeAll(async () => {
   await import('../elements/daw-clip');
   await import('../elements/daw-piano-roll');
   await import('../elements/daw-track-controls');
+  await import('../elements/daw-selection');
+  await import('../elements/daw-playhead');
 });
 
 beforeEach(() => {
@@ -117,7 +119,8 @@ describe('the mark of the selected track', () => {
       .map((sheet) => sheet.cssText)
       .join('\n')
       .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/\s+/g, ' ');
+      .replace(/\s+/g, ' ')
+      .trim();
   /** The body of the first rule whose selector is exactly `selector` (comments left out). */
   const rule = (css: string, selector: string) => {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -148,11 +151,15 @@ describe('the mark of the selected track', () => {
     expect(start).toBeGreaterThanOrEqual(FORCED_SELECTED_TRACK_BAR_WIDTH + 5);
   });
 
-  it('is above the clip headers and not above the trim handles', () => {
+  it('is above the clip headers, and under the trim handles, the selection and the playhead', () => {
     const css = cssOf('daw-editor');
-    const z = (selector: string) => Number(rule(css, selector).match(/z-index: (\d+)/)?.[1]);
+    const z = (selector: string, from = css) =>
+      Number(rule(from, selector).match(/z-index: (\d+)/)?.[1]);
     expect(z('.selected-mark')).toBeGreaterThan(z('.clip-header'));
     expect(z('.selected-mark')).toBeLessThanOrEqual(z('.clip-boundary'));
+    for (const tag of ['daw-selection', 'daw-playhead']) {
+      expect(z('.selected-mark')).toBeLessThan(z(':host', cssOf(tag)));
+    }
   });
 
   it("in forced colours takes core's system colour, with the wider bar on the controls", () => {

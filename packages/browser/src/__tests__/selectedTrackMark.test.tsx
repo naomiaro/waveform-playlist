@@ -16,7 +16,6 @@ import {
   type ClipTrack,
 } from '@waveform-playlist/core';
 import {
-  Playhead,
   Selection,
   darkTheme,
   defaultTheme,
@@ -25,7 +24,7 @@ import {
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TestProvider } from './helpers/arrangementProvider';
 import { SELECTED_TRACK_MARK_Z_INDEX } from '../components/visualizationLayout';
-import { WaveformTracks, WaveformViewOptions } from '../index';
+import { WaveformPlayhead, WaveformTracks, WaveformViewOptions } from '../index';
 import {
   DefaultTrackControls,
   TrackRemoveButton,
@@ -96,6 +95,7 @@ async function mount(theme?: Partial<WaveformTheme>) {
             <TrackRemoveButton onRemove={() => {}} />
           </WaveformTrackControls>
           <WaveformTracks />
+          <WaveformPlayhead />
         </WaveformRoot>
       </WaveformViewOptions>
     </TestProvider>
@@ -175,16 +175,13 @@ describe('the mark of the selected track', () => {
     expect(zIndex(button.parentElement!)).toBeGreaterThan(mark);
   });
 
-  it('is under the selection and the playhead', () => {
-    const { container } = render(
-      <>
-        <Selection startPosition={0} endPosition={10} />
-        <Playhead position={5} />
-      </>
-    );
-    const zIndexes = [...container.children].map((el) => Number(getComputedStyle(el).zIndex));
-    expect(zIndexes).toHaveLength(2);
-    for (const zIndex of zIndexes) expect(SELECTED_TRACK_MARK_Z_INDEX).toBeLessThan(zIndex);
+  it('is under the selection and the playhead', async () => {
+    await mount();
+    const { container } = render(<Selection startPosition={0} endPosition={10} />);
+    const over = [container.firstElementChild!, document.querySelector('[data-playhead]')!];
+    for (const el of over) {
+      expect(Number(getComputedStyle(el).zIndex)).toBeGreaterThan(SELECTED_TRACK_MARK_Z_INDEX);
+    }
   });
 
   it.each([
