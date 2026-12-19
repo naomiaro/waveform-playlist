@@ -1716,7 +1716,7 @@ interface UseClipSplittingResult {
 }
 ```
 
-`splitClipAt` takes the clip's id (it finds the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to one of its edges (with a console warning). Otherwise it returns `true`, also with no engine attached. `splitClipAtPlayhead()` splits the loaded clip under the playhead on the selected track.
+`splitClipAt` takes the clip's id (it finds the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to one of its edges (with a console warning). Otherwise it returns `true`, also with no engine attached, and also when the playout adapter threw on the split: the split stands, and the provider's [`onAdapterError`](/docs/react/api/providers/web-audio-provider#onadaptererror) is called. A split the arrangement refuses warns and returns `false`. `splitClipAtPlayhead()` splits the loaded clip under the playhead on the selected track.
 
 #### Example
 

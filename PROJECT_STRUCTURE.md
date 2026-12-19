@@ -197,7 +197,7 @@ interface AudioClip {
   - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
 - **Build:** tsup (not vite) — `pnpm typecheck && tsup`. Outputs ESM + CJS + DTS.
 - **Testing:** vitest unit tests in `src/__tests__/`. Run with `npx vitest run` from `packages/engine/`.
-- **Key Types:** `PlayoutAdapter` (pluggable audio backend, optional `addTrack()` for incremental additions), `Arrangement` (from `createArrangement()`), `EngineState` (state incl. `tracksVersion`/`mixerVersion`; `tracks` is `readonly ClipTrack[]`, shared and not a copy), `EngineEvents` (statechange, play/pause/stop)
+- **Key Types:** `PlayoutAdapter` (pluggable audio backend, optional `addTrack()` for incremental additions), `Arrangement` (from `createArrangement()`), `EngineState` (state incl. `tracksVersion`/`mixerVersion`; `tracks` is `readonly ClipTrack[]`, shared and not a copy), `EngineEvents` (statechange, play/pause/stop, adaptererror)
 - **State Ownership:** The arrangement owns the tracks, the per-track mix, the undo history (of the tracks and the mix), which tracks a take is recording onto and the audio sources its clips name (one loader; a loading clip becomes a loaded clip when its source arrives). The engine owns transport, and selection, loop, selectedTrackId, zoom and masterVolume for a host that uses it by itself and for dawcore (except the selected track); `WebAudioProvider` owns those five and gives them to its engine (#826), subscribing only to the engine's `stop`. `<daw-editor>` owns its selected track (`editor.selectedTrackId`, writable) and gives it to each engine it builds.
 - **Clip Mutations:** `moveClip()`, `trimClip()`, `splitClip()` change the arrangement (new array, new track and clip objects for what changed); the engine, told by the arrangement, syncs the adapter via `adapter.updateTrack()` (or `adapter.setTracks()` when the adapter has no `updateTrack`) and emits `statechange`. The browser package's provider is given the arrangement (`arrangement` prop) and derives what it publishes from it; nothing is mirrored back.
   - `moveClip()` returns constrained delta (number). Accepts optional `skipAdapter` parameter to skip adapter sync during high-frequency drags.
@@ -681,7 +681,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Type:** Optional package (install separately)
 - **Purpose (v13+):** React Provider + UI for spectrograms. Computation, worker, and the framework-agnostic orchestrator now live in `@dawcore/spectrogram`. This package is React glue.
 - **Install:** `npm install @waveform-playlist/spectrogram @dawcore/spectrogram`
-- **Dependencies:** `@dawcore/spectrogram`, `@waveform-playlist/core`, `@waveform-playlist/ui-components` (`useDevicePixelRatio`: the provider draws at the ratio of the `DevicePixelRatioProvider` that `WebAudioProvider` mounts, the view's); peers: `@waveform-playlist/browser`, React and react-dom ^19.0.0, styled-components ^6.0.0, `@dnd-kit/dom` and `@dnd-kit/react` ^0.5.0 (optional peers, forwarded from ui-components, where they are optional too)
+- **Dependencies:** `@dawcore/spectrogram`, `@waveform-playlist/core`, `@waveform-playlist/engine` (`callPastAdapter`), `@waveform-playlist/ui-components` (`useDevicePixelRatio`: the provider draws at the ratio of the `DevicePixelRatioProvider` that `WebAudioProvider` mounts, the view's); peers: `@waveform-playlist/browser`, React and react-dom ^19.0.0, styled-components ^6.0.0, `@dnd-kit/dom` and `@dnd-kit/react` ^0.5.0 (optional peers, forwarded from ui-components, where they are optional too)
 - **Structure:**
   ```
   src/
@@ -747,6 +747,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `takenBeforeAnnotationKeys` (core's `shortcutsFirst.ts`) — each connected `<daw-keyboard-shortcuts>` registers a check there (a custom shortcut, or Stop while playing), asked by `<daw-annotation-track>` and `<daw-annotation-list>` before they take a key
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`
   - `abort.ts` — cancellation: `AbortError`s that name their cause, one `AbortController` per arrangement while it is played (`PlaySignals`; a swap aborts the waits of the one leaving), `untilAborted` (#848)
+  - `adapter-error-inbox.ts` — the errors the engine's `adaptererror` tells of, each sent once as `daw-error` (`operation: 'adapter'`), in order: where an edit of the editor's own flushes them, else in a microtask
   - `clip-rehome.ts` — A `<daw-clip>` the page moved into another `<daw-track>`: its clip moves there in one undo step (joining an app's open transaction, #995); a track of the other kind (#848) or a clip it would overlap (#859) refuses it
   - Move and trim preview in the view and call the engine once on release (#848: no transaction, nothing written during the drag)
   - `drag-watch.ts` — During a clip or track drag, a change to the arrangement made elsewhere cancels the drag when it changed what is dragged (#848)

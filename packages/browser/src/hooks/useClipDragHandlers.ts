@@ -2,7 +2,7 @@ import React from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
-import { trackClipSpans } from '@waveform-playlist/engine';
+import { callPastAdapter, trackClipSpans } from '@waveform-playlist/engine';
 import { calculateBoundaryTrim, trimmedTimes } from '../utils/boundaryTrim';
 import { loadedClipsOf } from '../utils/loadedTracks';
 import { moveDeltaSeconds } from '../utils/moveDelta';
@@ -345,10 +345,11 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // this inside `startTransition`, but the view reads both the
       // arrangement and the preview with `useSyncExternalStore`, whose
       // updates React applies at once, together, even inside a transition.
-      // The preview is cleared also when the trim throws (an adapter that
-      // fails): it would otherwise stay drawn until the next drag.
+      // The preview is cleared also when the trim throws (a refusal): it would
+      // otherwise stay drawn until the next drag. An adapter that fails does
+      // not throw here: the trim stands and the provider reports the error.
       try {
-        arrangement.trimClip(drag.clipId, drag.boundary, delta);
+        callPastAdapter(arrangement, () => arrangement.trimClip(drag.clipId, drag.boundary, delta));
       } finally {
         preview?.publish(null);
       }
@@ -411,7 +412,9 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
           `[waveform-playlist] The move was dropped: track "${track.id}" has no clip "${clipId}".`
         );
       } else {
-        arrangement.moveClip(clipId, moveDelta);
+        // As the trim: a change the playout adapter threw on stands, and the
+        // provider reports the error (`onAdapterError`).
+        callPastAdapter(arrangement, () => arrangement.moveClip(clipId, moveDelta));
       }
     },
     [samplesPerPixel, sampleRate, arrangement, preview, commitTrim, endGuard]
