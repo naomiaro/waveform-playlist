@@ -11,10 +11,12 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TestProvider } from './helpers/arrangementProvider';
 import { render, act, waitFor, cleanup, screen, fireEvent, within } from '@testing-library/react';
 import React from 'react';
+import { flushSync } from 'react-dom';
 import WaveformData from 'waveform-data';
 import type { ArrangementTrack, ClipTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
-import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import { resetPartWarnings } from '../components/partWarnings';
+import { SELECTED_TRACK_MARK_Z_INDEX } from '../components/visualizationLayout';
 import {
   SpectrogramIntegrationContext,
   type SpectrogramIntegration,
@@ -53,6 +55,7 @@ import {
   useMixer,
   useTimeline,
   useSelectedTrackId,
+  useArrangement,
   useEditorControls,
   type EditorControlsContextValue,
   type TrackContextValue,
@@ -179,6 +182,7 @@ interface AppProps {
   tracks: ArrangementTrack[];
   controls: React.ReactElement;
   spectrogram?: SpectrogramIntegration | null;
+  strict?: boolean;
 }
 
 function mount(props: AppProps) {
@@ -196,7 +200,7 @@ function mount(props: AppProps) {
       </TestProvider>
     </SpectrogramIntegrationContext>
   );
-  const view = render(<App {...current} />);
+  const view = render(<App {...current} />, { reactStrictMode: props.strict ?? false });
   return {
     adapter,
     update: (next: Partial<AppProps>) => {
@@ -770,7 +774,324 @@ describe('a click in a panel', () => {
     expect(slotOf('b').getAttribute('data-track-controls')).toBe('b');
   });
 
-  it('on the remove button calls onRemove with the track id and does not select', async () => {
+  it('a press selects once: the focus selects, the click after it finds the track selected', async () => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    const mute = within(slotOf('b')).getByRole('button', { name: /^Mute, / });
+    await act(async () => mute.focus());
+    expect(probe.selectedTrackId).toBe('b');
+    fireEvent.click(mute);
+    expect(probe.selectedTrackId).toBe('b');
+    expect(select.mock.calls).toEqual([['b']]);
+  });
+
+  // A finger on a slider gives no click and no focus; a mouse drag released
+  // outside it gives no click.
+  it('a slider whose value changes selects its track, once', async () => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    const pan = within(slotOf('b')).getByRole('slider', { name: /^Pan/ });
+    for (const value of ['0.2', '0.4']) {
+      await act(async () => {
+        fireEvent.input(pan, { target: { value } });
+      });
+    }
+    expect(probe.selectedTrackId).toBe('b');
+    expect(select.mock.calls).toEqual([['b']]);
+  });
+
+  // React writes the old value back into a controlled input it renders, so a
+  // selection rendered before the control's `onChange` would lose the change.
+  // A browser runs that render between the capturing and the bubbling
+  // listeners; here a listener of the test's on the control does.
+  it('the click or change that selects the track keeps the new value of the control', async () => {
+    const Panel = () => {
+      const { name, muted, setMuted, volume, setVolume } = useTrack();
+      return (
+        <>
+          <input
+            type="checkbox"
+            aria-label={`Mute ${name}`}
+            checked={muted}
+            onChange={(e) => setMuted(e.target.checked)}
+          />
+          <input
+            type="range"
+            aria-label={`Level ${name}`}
+            min="0"
+            max="1"
+            step="0.1"
+            value={volume}
+            onChange={(e) => setVolume(Number(e.target.value))}
+          />
+        </>
+      );
+    };
+    mount({
+      tracks: [A, B],
+      controls: (
+        <WaveformTrackControls>
+          <Panel />
+        </WaveformTrackControls>
+      ),
+    });
+    const boxes = (await screen.findAllByRole('checkbox')) as HTMLInputElement[];
+    const levels = screen.getAllByRole('slider') as HTMLInputElement[];
+    // React's capturing listener has run when the event is at its target.
+    const renderNow = () => flushSync(() => {});
+    boxes[1].addEventListener('click', renderNow);
+    levels[0].addEventListener('input', renderNow);
+
+    await act(async () => boxes[1].click());
+    expect(probe.selectedTrackId).toBe('b');
+    expect(boxes[1].checked).toBe(true);
+    await act(async () => {
+      fireEvent.input(levels[0], { target: { value: '0.3' } });
+    });
+    expect(probe.selectedTrackId).toBe('a');
+    expect(levels[0].value).toBe('0.3');
+  });
+
+  describe('a click on a checkbox or a radio button that changes nothing', () => {
+    const clickRadioOf = async (
+      panel: React.ReactNode,
+      index: number,
+      selected: string | null = null
+    ) => {
+      mount({
+        tracks: [A, B, C],
+        controls: <WaveformTrackControls>{panel}</WaveformTrackControls>,
+      });
+      const radios = await screen.findAllByRole('radio');
+      await act(async () => probe.controls.setSelectedTrackId(selected));
+      const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+      await act(async () => radios[index].click());
+      await act(async () => new Promise((resolve) => setTimeout(resolve)));
+      return select.mock.calls;
+    };
+
+    it('selects its track, once', async () => {
+      const calls = await clickRadioOf(<input type="radio" checked readOnly />, 1);
+      expect(probe.selectedTrackId).toBe('b');
+      expect(calls).toEqual([['b']]);
+    });
+
+    it('writes nothing for the track that is selected already', async () => {
+      expect(await clickRadioOf(<input type="radio" checked readOnly />, 1, 'b')).toEqual([]);
+    });
+
+    it('selects also when the app stops the click', async () => {
+      await clickRadioOf(
+        <input type="radio" checked readOnly onClick={(e) => e.stopPropagation()} />,
+        1
+      );
+      expect(probe.selectedTrackId).toBe('b');
+    });
+
+    it.each([
+      ['another track', 'c'],
+      ['the track that is selected already', 'a'],
+    ])("leaves the selection that the app's handler made: %s", async (_what, id) => {
+      const Panel = () => {
+        const { setSelectedTrackId } = useEditorControls();
+        return <input type="radio" checked readOnly onClick={() => setSelectedTrackId(id)} />;
+      };
+      await clickRadioOf(<Panel />, 1, 'a');
+      expect(probe.selectedTrackId).toBe(id);
+    });
+
+    it('leaves the selection that the app made just after the event', async () => {
+      const Panel = () => {
+        const { setSelectedTrackId } = useEditorControls();
+        return (
+          <input
+            type="radio"
+            checked
+            readOnly
+            onClick={() => queueMicrotask(() => setSelectedTrackId('c'))}
+          />
+        );
+      };
+      await clickRadioOf(<Panel />, 1, 'a');
+      expect(probe.selectedTrackId).toBe('c');
+    });
+
+    it("selects nothing when the app's handler removed the track", async () => {
+      const Panel = () => {
+        const { id } = useTrack();
+        const arrangement = useArrangement();
+        return <input type="radio" checked readOnly onClick={() => arrangement.removeTrack(id)} />;
+      };
+      await clickRadioOf(<Panel />, 1, 'a');
+      expect(screen.getAllByRole('radio')).toHaveLength(2);
+      expect(probe.selectedTrackId).toBeNull();
+    });
+
+    it("selects also when the app's handler removed the track that was selected", async () => {
+      const Panel = () => {
+        const arrangement = useArrangement();
+        return <input type="radio" checked readOnly onClick={() => arrangement.removeTrack('a')} />;
+      };
+      await clickRadioOf(<Panel />, 1, 'a');
+      expect(probe.selectedTrackId).toBe('b');
+    });
+
+    // A transition is held back until every pending async action has ended.
+    it('selects while an async action of the app is pending', async () => {
+      let end = () => {};
+      let pending = false;
+      const Panel = () => {
+        const [isPending, startAction] = React.useTransition();
+        const { id } = useTrack();
+        if (id === 'b') pending = isPending;
+        const act = () => startAction(() => new Promise<void>((resolve) => (end = resolve)));
+        return <input type="radio" checked readOnly onClick={act} />;
+      };
+      await clickRadioOf(<Panel />, 1, 'a');
+      expect(pending).toBe(true);
+      expect(probe.selectedTrackId).toBe('b');
+      await act(async () => end());
+    });
+
+    it.each([
+      ['another radio button', 'radio', 2, 'c'],
+      ['a button of the selected track', 'button', 0, 'a'],
+      ['a radio button of the selected track', 'radio', 0, 'a'],
+    ] as const)('the last of two clicks in one task wins: %s', async (_what, role, index, id) => {
+      mount({
+        tracks: [A, B, C],
+        controls: (
+          <WaveformTrackControls>
+            <input type="radio" checked readOnly />
+            <button>More</button>
+          </WaveformTrackControls>
+        ),
+      });
+      const radios = await screen.findAllByRole('radio');
+      const last = role === 'radio' ? radios : screen.getAllByRole('button', { name: 'More' });
+      await act(async () => probe.controls.setSelectedTrackId('a'));
+      await act(async () => {
+        radios[1].click();
+        last[index].click();
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+      expect(probe.selectedTrackId).toBe(id);
+    });
+
+    it('selects nothing after the provider is unmounted', async () => {
+      mount({
+        tracks: [A, B],
+        controls: (
+          <WaveformTrackControls>
+            <input type="radio" checked readOnly />
+          </WaveformTrackControls>
+        ),
+      });
+      const radios = await screen.findAllByRole('radio');
+      await ready();
+      const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+      await act(async () => {
+        radios[1].click();
+        cleanup();
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it('selects under StrictMode', async () => {
+      mount({
+        tracks: [A, B],
+        strict: true,
+        controls: (
+          <WaveformTrackControls>
+            <input type="radio" checked readOnly />
+          </WaveformTrackControls>
+        ),
+      });
+      const radios = await screen.findAllByRole('radio');
+      await act(async () => {
+        radios[1].click();
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+      expect(probe.selectedTrackId).toBe('b');
+    });
+  });
+
+  // Its `input` leaves the shadow root; a finger gives no click and no focus,
+  // and React's `onChange` does not follow an element it does not know.
+  it("a new value of a slider inside an app's custom element selects its track, once", async () => {
+    if (!customElements.get('app-slider')) {
+      customElements.define(
+        'app-slider',
+        class extends HTMLElement {
+          constructor() {
+            super();
+            this.attachShadow({ mode: 'open' }).innerHTML = '<input type="range">';
+          }
+        }
+      );
+    }
+    mount({
+      tracks: [A, B],
+      controls: <WaveformTrackControls>{React.createElement('app-slider')}</WaveformTrackControls>,
+    });
+    await act(async () => {});
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    const slider = document.querySelectorAll('app-slider')[1].shadowRoot!.querySelector('input')!;
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        slider.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      });
+    }
+    expect(probe.selectedTrackId).toBe('b');
+    expect(select.mock.calls).toEqual([['b']]);
+  });
+
+  // WebKit gives a pressed button no focus, so the click alone has to select,
+  // also from a button that stops it on its way up.
+  it.each([
+    ['the remove button', /^Remove track /],
+    ['the reorder grip', /^Drag to reorder track /],
+    ['a move button', /^Move track up /],
+    ['an unavailable move button', /^Move track down /],
+  ])('with no focus before it, on %s selects the track, once', async (_what, name) => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    await act(async () => {
+      fireEvent.click(within(slotOf('b')).getByRole('button', { name }));
+    });
+    expect(probe.selectedTrackId).toBe('b');
+    expect(select.mock.calls).toEqual([['b']]);
+  });
+
+  it("selects from an app's control that stops its click, too", async () => {
+    mount({
+      tracks: [A, B],
+      controls: (
+        <WaveformTrackControls>
+          <Spy />
+          <button onClick={(e) => e.stopPropagation()}>Notes</button>
+        </WaveformTrackControls>
+      ),
+    });
+    await ready();
+    fireEvent.click(within(slotOf('b')).getByRole('button', { name: 'Notes' }));
+    expect(probe.selectedTrackId).toBe('b');
+  });
+
+  it('a press given up before the release selects nothing', async () => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const mute = within(slotOf('b')).getByRole('button', { name: /^Mute, / });
+    fireEvent.pointerDown(mute);
+    fireEvent.mouseDown(mute);
+    expect(probe.selectedTrackId).toBeNull();
+  });
+
+  it('on the remove button selects the track, then calls onRemove with its id', async () => {
     const onRemove = vi.fn();
     mount({
       tracks: [A, B],
@@ -786,7 +1107,51 @@ describe('a click in a panel', () => {
     fireEvent.click(within(slotOf('b')).getByTitle(/^Remove track /));
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onRemove).toHaveBeenCalledWith('b');
+    expect(probe.selectedTrackId).toBe('b');
+  });
+});
+
+const WITH_PANEL = (
+  <WaveformTrackControls>
+    <Spy />
+    <DefaultTrackControls />
+    <TrackReorderGrip />
+    <TrackRemoveButton onRemove={() => {}} />
+  </WaveformTrackControls>
+);
+
+// #1116: as in <daw-editor>, so a keyboard user's split and record target is
+// the track whose controls they are in.
+describe('focus in a panel', () => {
+  it.each([
+    ['the Mute button', /^Mute, /, 'button'],
+    ['the volume slider', /^Volume, /, 'slider'],
+    ['the remove button', /^Remove track /, 'button'],
+    ['the reorder grip', /^Drag to reorder track /, 'button'],
+    ['an unavailable move button', /^Move track down /, 'button'],
+  ] as const)('on %s selects the track', async (_what, name, role) => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
     expect(probe.selectedTrackId).toBeNull();
+    await act(async () => within(slotOf('b')).getByRole(role, { name }).focus());
+    expect(probe.selectedTrackId).toBe('b');
+  });
+
+  it('moving between the controls of one track selects once', async () => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    await act(async () =>
+      within(slotOf('a'))
+        .getByRole('button', { name: /^Mute, / })
+        .focus()
+    );
+    await act(async () =>
+      within(slotOf('a'))
+        .getByRole('button', { name: /^Solo, / })
+        .focus()
+    );
+    expect(select.mock.calls).toEqual([['a']]);
   });
 });
 
@@ -817,7 +1182,7 @@ describe('<TrackReorderGrip />', () => {
     }
   });
 
-  it('a press on an unavailable move button does nothing and does not select the track (#726)', async () => {
+  it('a click on an unavailable move button moves nothing and stops at the button (#726)', async () => {
     mount({ tracks: [A, B, C], controls: WITH_GRIP });
     await ready();
     const parentClicks = vi.fn();
@@ -827,12 +1192,11 @@ describe('<TrackReorderGrip />', () => {
       fireEvent.click(within(slotOf('c')).getByRole('button', { name: /^Move track down / }));
     });
     expect(probe.trackIds).toEqual(['a', 'b', 'c']);
-    expect(probe.selectedTrackId).toBeNull();
     // The click stops at the button, as a disabled button's does.
     expect(parentClicks).not.toHaveBeenCalled();
   });
 
-  it('the move buttons reorder and do not select', async () => {
+  it('the move buttons reorder, and select the track they move', async () => {
     mount({
       tracks: [A, B, C],
       controls: WITH_GRIP,
@@ -842,12 +1206,12 @@ describe('<TrackReorderGrip />', () => {
       fireEvent.click(within(slotOf('a')).getByRole('button', { name: /^Move track down / }));
     });
     expect(probe.trackIds).toEqual(['b', 'a', 'c']);
+    expect(probe.selectedTrackId).toBe('a');
     await act(async () => {
       fireEvent.click(within(slotOf('c')).getByRole('button', { name: /^Move track up / }));
     });
     expect(probe.trackIds).toEqual(['b', 'c', 'a']);
-    fireEvent.click(within(slotOf('a')).getByRole('button', { name: /^Drag to reorder track / }));
-    expect(probe.selectedTrackId).toBeNull();
+    expect(probe.selectedTrackId).toBe('c');
   });
 
   function mountWithManager(tracks: ArrangementTrack[]) {
@@ -1016,6 +1380,17 @@ describe('<TrackMenuButton />', () => {
     // The fake items do not close the menu: it is still open.
     fireEvent.click(screen.getByText('open settings'));
     expect(settings[settings.length - 1].open).toBe(true);
+  });
+
+  // #1116: the mark's top line crosses the button's focus ring.
+  it("the default panel's menu button is above the selected track's mark", async () => {
+    mount({ tracks: [A], controls: <WaveformTrackControls />, spectrogram });
+    const menu = await screen.findByRole('button', { name: 'Track menu' });
+    let anchor: HTMLElement | null = menu;
+    while (anchor && getComputedStyle(anchor).position !== 'absolute') {
+      anchor = anchor.parentElement;
+    }
+    expect(Number(getComputedStyle(anchor!).zIndex)).toBeGreaterThan(SELECTED_TRACK_MARK_Z_INDEX);
   });
 
   it('the default panel has the menu', async () => {

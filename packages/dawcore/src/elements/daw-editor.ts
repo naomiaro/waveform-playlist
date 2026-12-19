@@ -72,6 +72,12 @@ import {
   DEFAULT_BAR_WIDTH,
   DEFAULT_BAR_GAP,
   shownClipName,
+  shownTrackName,
+  FORCED_COLORS_QUERY,
+  FORCED_SELECTED_TRACK_BAR_WIDTH,
+  FORCED_SYSTEM_COLORS,
+  SELECTED_TRACK_BAR_WIDTH,
+  SELECTED_TRACK_LINE_WIDTH,
   shownValue,
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
@@ -87,6 +93,7 @@ import {
   timelineLabel as shownTimelineLabel,
   DEFAULT_TIMELINE_LABEL,
   DEFAULT_FADE_TYPE,
+  isToggleInput,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -222,6 +229,7 @@ import { installCommand } from '../utils/install-command';
 import { warnOnce } from '../utils/transport-capability';
 import { enclosingEditorOf } from '../utils/host-editor';
 import { assignEditorSlots, hasControlsContent } from '../interactions/controls-rows';
+import { holdControlsFocus } from '../interactions/focus-across-reorder';
 import type { TrackControlHost, TrackControlState } from '../interactions/track-control-host';
 import {
   resolveTrackControlStrings,
@@ -387,6 +395,9 @@ const ENTERED: unique symbol = Symbol('entered');
 const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
   (part) => part + ': track-controls-' + part
 ).join(', ');
+
+/** Drawn over the selected track's controls row and timeline row. */
+const SELECTED_MARK = html`<div class="selected-mark" aria-hidden="true"></div>`;
 
 @customElement('daw-editor')
 export class DawEditorElement extends LitElement implements MidiLoaderHost, TrackControlHost {
@@ -1921,6 +1932,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         will-change: transform;
       }
       .controls-row {
+        position: relative;
         box-sizing: border-box;
         border-bottom: 1px solid ${themeVar('--daw-track-border')};
         background: ${themeVar('--daw-controls-background')};
@@ -1957,11 +1969,38 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         background: ${themeVar('--daw-track-background')};
         border-bottom: 1px solid ${themeVar('--daw-track-border')};
       }
-      .track-row.selected {
-        background: rgba(99, 199, 95, 0.08);
-      }
+      .track-row.selected,
       .track-row[data-track-drag-source] {
-        background: rgba(99, 199, 95, 0.08);
+        background: ${themeVar('--daw-selected-track-background')};
+      }
+      /* The mark of the selected track (#1116), as React's SelectedTrackMark:
+         core's lines along the top and the bottom of its controls row and of
+         its timeline row, and core's bar at the start of the controls. Over
+         the content, so it moves nothing and an app's row with a background
+         does not hide it. In the timeline row it comes before the clips at
+         the z-index of their trim handles: above the headers (1), below the
+         handles, the selection and the playhead. */
+      .selected-mark {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        box-sizing: border-box;
+        pointer-events: none;
+        border: 0 solid ${themeVar('--daw-selected-track-indicator-color')};
+        border-top-width: ${unsafeCSS(SELECTED_TRACK_LINE_WIDTH)}px;
+        border-bottom-width: ${unsafeCSS(SELECTED_TRACK_LINE_WIDTH)}px;
+      }
+      .controls-row > .selected-mark {
+        border-left-width: ${unsafeCSS(SELECTED_TRACK_BAR_WIDTH)}px;
+      }
+      @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+        .selected-mark {
+          forced-color-adjust: none;
+          border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.selectedTrack)};
+        }
+        .controls-row > .selected-mark {
+          border-left-width: ${unsafeCSS(FORCED_SELECTED_TRACK_BAR_WIDTH)}px;
+        }
       }
       .timeline.grid-drawn .track-row {
         background: transparent;
@@ -2187,9 +2226,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * editor's, #971). No event: the callers say whether one fires.
    */
   _setSelectedTrackId(trackId: string | null) {
+    this._selectionChoices++;
     this._selectedTrackId = trackId;
     this._handSelectionToEngine();
   }
+  /**
+   * How often the selection was chosen, the same track again included: a
+   * selection that waits for the end of an event (`_selectAfterEvent`) gives
+   * way to any later choice.
+   */
+  private _selectionChoices = 0;
   /** Give the engine the editor's selection when the arrangement holds that track. */
   private _handSelectionToEngine(): void {
     const engine = this._engine;
@@ -2223,7 +2269,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _clearSelectionIfUnlisted(): void {
     const id = this._selectedTrackId;
-    if (id !== null && !this._listsTrack(id)) this._setSelectedTrackId(null);
+    if (id === null || this._listsTrack(id)) return;
+    // Not `_setSelectedTrackId`: nobody chose this.
+    this._selectedTrackId = null;
+    this._handSelectionToEngine();
   }
   /**
    * Every track: those in the arrangement, in its order, then those still
@@ -2741,7 +2790,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._selectedTrackId;
   }
   set selectedTrackId(trackId: string | null) {
-    if (trackId === this._selectedTrackId) return;
+    if (trackId === this._selectedTrackId) {
+      this._selectionChoices++;
+      return;
+    }
     if (trackId === null) {
       this._setSelectedTrackId(null);
       return;
@@ -3216,6 +3268,25 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     spp: number;
     sr: number;
   } | null = null;
+
+  /**
+   * @internal True while the editor puts the focus back on a control whose row
+   * the redraw moved. That `focusin` is no use of the control, so neither the
+   * row nor the strip selects on it.
+   */
+  _returningFocus = false;
+
+  protected update(changed: Map<string, unknown>): void {
+    const returnFocus = this.shadowRoot ? holdControlsFocus(this.shadowRoot) : null;
+    super.update(changed);
+    if (!returnFocus) return;
+    this._returningFocus = true;
+    try {
+      returnFocus();
+    } finally {
+      this._returningFocus = false;
+    }
+  }
 
   protected updated(_changed: Map<string, unknown>): void {
     // First: the spectrogram code below returns early (#484).
@@ -7205,7 +7276,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * One row of the controls column: the strip, or a slot for the track's own
    * content (#484). One wrapper template for both kinds, so a row that
-   * switches kind keeps its element (and a reorder drag's shift on it).
+   * switches kind keeps its element (and a reorder drag's shift on it). A
+   * group named after the track, `aria-current` while it is selected.
    *
    * The strip is the row without its 1px line. A browser zoomed out draws
    * that line thicker than 1 CSS px, which must not take a slider away (the
@@ -7213,14 +7285,24 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * the line is up to 2px, and fills the row's content box under a thicker
    * one (a page's own `::part(controls-row)`).
    */
-  private _renderControlsRow(t: { trackId: string; trackHeight: number }, custom: boolean) {
+  private _renderControlsRow(
+    t: { trackId: string; trackHeight: number },
+    name: string,
+    custom: boolean
+  ) {
+    const selected = t.trackId === this._selectedTrackId;
     return html`<div
       class="controls-row"
       part="controls-row"
+      role="group"
+      aria-label=${name}
+      aria-current=${selected ? 'true' : nothing}
       data-track-id=${t.trackId}
       style="height: ${t.trackHeight}px;"
-      @pointerdown=${this._onRowSelect}
+      @click=${custom ? this._customRowCapture : this._rowCapture}
+      @input=${custom ? this._customRowCapture : this._rowCapture}
       @focusin=${this._onRowSelect}
+      @pointermove=${this._onRowDrag}
     >
       ${custom
         ? html`<slot data-track-id=${t.trackId}></slot>`
@@ -7231,15 +7313,64 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             .reorderable=${this.trackReordering}
             style="height: min(100% + 1px, ${t.trackHeight - 1}px);"
           ></daw-track-controls>`}
+      ${selected ? SELECTED_MARK : nothing}
     </div>`;
   }
   /**
-   * A row selects its track. The strip also selects by itself (for when it is
-   * used alone); the setter changes nothing for the id already selected.
+   * A row selects its track, on a click, on focus and when a control's value
+   * changes. The strip also selects by itself (for when it is used alone); the
+   * setter changes nothing for the id already selected.
    */
   private _onRowSelect = (e: Event): void => {
+    if (this._returningFocus) return;
     const trackId = (e.currentTarget as HTMLElement).dataset.trackId;
     if (trackId) this.selectedTrackId = trackId;
+  };
+  /**
+   * Caught on the way down. The click: an unavailable button, or a button of
+   * the page's in a custom row, may stop it on its way up, and in WebKit a
+   * pressed button takes no focus that would have selected. The `input`: a
+   * finger on a slider gives no click and no focus, and a mouse drag released
+   * outside it no click.
+   */
+  private _rowCapture = { handleEvent: this._onRowSelect, capture: true };
+  /**
+   * In a custom row the page's own control must have its new value handled
+   * before the selection is announced. A page that draws with React from a
+   * store renders at `daw-track-select`, and React writes the old value back
+   * into a controlled input it renders: its `onChange` then finds no change.
+   * So an `input`, and the click of a checkbox or a radio button (which is
+   * its change), select after the event.
+   */
+  private _customRowCapture = {
+    handleEvent: (e: Event): void => {
+      if (e.type === 'input' || isToggleInput(e.composedPath()[0])) this._selectAfterEvent(e);
+      else this._onRowSelect(e);
+    },
+    capture: true,
+  };
+  /** Select the row's track once the event is over, unless a track was chosen since. */
+  private _selectAfterEvent(e: Event): void {
+    const { trackId } = (e.currentTarget as HTMLElement).dataset;
+    if (!trackId) return;
+    const choice = ++this._selectionChoices;
+    if (trackId === this._selectedTrackId) return;
+    setTimeout(() => {
+      if (choice !== this._selectionChoices || !this.isConnected) return;
+      // A handler that removed the track leaves nothing selected, as the
+      // remove button does: the press selects, and the removal clears it.
+      this.selectedTrackId = this._listsTrack(trackId) ? trackId : null;
+    });
+  }
+  /**
+   * A reorder drag selects its track when it starts to move, as in React, also
+   * when it is then cancelled (no click follows on the grip). The grip holds
+   * the pointer, so its moves come through the row only for a grip in the row:
+   * one elsewhere on the page selects nothing.
+   */
+  private _onRowDrag = (e: Event): void => {
+    const { trackId } = (e.currentTarget as HTMLElement).dataset;
+    if (trackId && this._trackReorderDrag.draggedTrack?.trackId === trackId) this._onRowSelect(e);
   };
 
   // --- Render ---
@@ -7339,7 +7470,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
               // Keyed by track: a swap or an outside reorder must not hand
               // a row (and a slider gesture held in it) to another track.
               (t) => t.trackId,
-              (t) => this._renderControlsRow(t, this._hasCustomRow(t.trackId))
+              (t) =>
+                this._renderControlsRow(
+                  t,
+                  shownTrackName(t.descriptor.name, strings.untitledTrack),
+                  this._hasCustomRow(t.trackId)
+                )
             )}
           </div>
         </div>
@@ -7398,6 +7534,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                     style="height: ${t.trackHeight}px;"
                     data-track-id=${t.trackId}
                   >
+                    ${t.trackId === this._selectedTrackId ? SELECTED_MARK : nothing}
                     ${t.track.clips.map((clip) => {
                       const peakData =
                         this._peaksData.get(clip.id) ?? this._previewPeaks.get(clip.id);

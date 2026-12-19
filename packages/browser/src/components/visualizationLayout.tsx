@@ -1,5 +1,13 @@
 import styled from 'styled-components';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SELECTED_TRACK_BAR_WIDTH,
+  FORCED_SYSTEM_COLORS,
+  SELECTED_TRACK_BAR_WIDTH,
+  SELECTED_TRACK_LINE_WIDTH,
+} from '@waveform-playlist/core';
 import type { RecordingProgressSource } from '@waveform-playlist/core';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import type { ClipPeaks } from '../WebAudioProvider';
 
 /** Live recording state for the real-time waveform preview. */
@@ -49,6 +57,13 @@ export const TracksLayout = styled.div.attrs<{ $height: number }>((props) => ({
 `;
 
 /**
+ * The stacking of the selected track's mark: above the clips (10), below the
+ * selection (60) and the playhead (100). What can have focus at the edge of a
+ * slot or a row goes above it, or the mark covers its focus ring.
+ */
+export const SELECTED_TRACK_MARK_Z_INDEX = 20;
+
+/**
  * Positions one waveform track row from the shared layout map. Positioned
  * via `top`, NOT `translateY` — a transform (even translateY(0)) creates a
  * stacking context on every row, which flattens the clips' z-index: 105
@@ -57,6 +72,11 @@ export const TracksLayout = styled.div.attrs<{ $height: number }>((props) => ({
  * stacking context, so clip z-indexes keep competing globally as before.
  * Transition only while a track drag is active (+trailing window) so
  * unrelated layout changes stay instant.
+ *
+ * A clip is a stacking context, so a ring in it cannot rise over the row's
+ * mark by itself: the clip whose header shows a focus is raised. The ring is at
+ * the top, so the raised clip is cut above the mark's bottom line, which stays
+ * whole (the negative insets leave the ring its room outside the clip).
  */
 export const TrackRowPositioner = styled.div.attrs<PositionedRowProps>((props) => ({
   style: { top: `${props.$top}px` },
@@ -67,6 +87,13 @@ export const TrackRowPositioner = styled.div.attrs<PositionedRowProps>((props) =
   ${(props) => props.$animate && 'transition: top 150ms ease;'}
   @media (prefers-reduced-motion: reduce) {
     transition: none;
+  }
+
+  [data-clip-container]:has(:focus-visible) {
+    z-index: ${SELECTED_TRACK_MARK_Z_INDEX + 1};
+  }
+  &:has(> [data-selected-track-mark]) [data-clip-container]:has(:focus-visible) {
+    clip-path: inset(-6px -6px ${SELECTED_TRACK_LINE_WIDTH}px);
   }
 `;
 
@@ -112,6 +139,42 @@ export const ControlSlot = styled.div.attrs<ControlSlotProps>((props) => ({
   ${(props) =>
     props.$isDragSource &&
     `background: ${props.theme.selectedTrackControlsBackground}; box-shadow: ${DRAG_SOURCE_SHADOW};`}
+`;
+
+interface SelectedTrackMarkProps {
+  /** The controls have the bar; the timeline row has the lines alone. */
+  readonly $place: 'controls' | 'row';
+}
+
+/**
+ * The mark of the selected track (#1116), drawn over its controls slot and
+ * over its timeline row: core's lines along the top and the bottom, and core's
+ * bar at the start of the controls, as `<daw-editor>`'s `.selected-mark`. An
+ * element over the content, not a border of it: it moves nothing, and an
+ * app's panel with a background of its own does not hide it.
+ */
+export const SelectedTrackMark = styled.div.attrs({
+  'aria-hidden': true,
+  'data-selected-track-mark': '',
+})<SelectedTrackMarkProps>`
+  position: absolute;
+  inset: 0;
+  z-index: ${SELECTED_TRACK_MARK_Z_INDEX};
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 0 solid
+    ${(props) =>
+      props.theme.selectedTrackIndicatorColor || defaultTheme.selectedTrackIndicatorColor};
+  border-top-width: ${SELECTED_TRACK_LINE_WIDTH}px;
+  border-bottom-width: ${SELECTED_TRACK_LINE_WIDTH}px;
+  ${(props) => props.$place === 'controls' && `border-left-width: ${SELECTED_TRACK_BAR_WIDTH}px;`}
+
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    border-color: ${FORCED_SYSTEM_COLORS.selectedTrack};
+    ${(props) =>
+      props.$place === 'controls' && `border-left-width: ${FORCED_SELECTED_TRACK_BAR_WIDTH}px;`}
+  }
 `;
 
 /**

@@ -536,7 +536,7 @@ describe('a part is drawn by being rendered', () => {
     // `controls` and `zoomLevels` left the value in #689: nothing read them.
     expect(info).not.toHaveProperty('controls');
     expect(info).not.toHaveProperty('zoomLevels');
-    // The spacer above the panels is as tall as the strip, its line included.
+    // The spacer above the panels is as tall as the strip, whose border is inside it.
     expect((controlsColumn()!.firstElementChild as HTMLElement).style.height).toBe('30px');
 
     width = 180;

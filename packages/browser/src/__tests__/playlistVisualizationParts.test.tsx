@@ -274,7 +274,7 @@ describe('each option reaches its part (#685)', () => {
     await mount();
     const column = document.querySelector('[data-waveform-state]')!
       .firstElementChild as HTMLElement;
-    // The timescale's 30 px, its 1 px line included.
+    // The timescale's 30 px hold its 1 px border, so the panels are level with the rows.
     expect((column.firstElementChild as HTMLElement).style.height).toBe('30px');
   });
 

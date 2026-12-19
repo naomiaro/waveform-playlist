@@ -9,7 +9,7 @@ A track is 100 px high by default (core's `DEFAULT_WAVE_HEIGHT`; it was 80), und
 
 The default panel (`<DefaultTrackControls />`) leaves out a slider that does not fit instead of cutting the panel (#1291), by core's `trackSliderMinHeights`, which gives `<daw-editor>` the same limits: the pan slider in a track under 98 px, the volume slider as well in one under 74 px. Children of `<DefaultTrackControls>` count with their own height, so at 100 px a child takes the place of the pan slider. A slider that has the focus, or is being dragged, stays until that ends. A panel composed from the pieces is drawn as it is written.
 
-The clip header is 24 px high, its line included (it was 22): `CLIP_HEADER_HEIGHT` is core's `DEFAULT_CLIP_HEADER_HEIGHT`, and a row with clip headers is 2 px higher, with the waveform at the height it had. On a page with no `box-sizing: border-box` rule the header's line no longer moves the waveform 1 px out of its row. The track controls start at the top of their rows: under a timescale they were 1 px lower.
+The clip header is 24 px high, its line included (it was 22): `CLIP_HEADER_HEIGHT` is core's `DEFAULT_CLIP_HEADER_HEIGHT`, and a row with clip headers is 2 px higher, with the waveform at the height it had. On a page with no `box-sizing: border-box` rule the header's line no longer moves the waveform 1 px out of its row.
 
 The default panel looks the same on a page with no `box-sizing: border-box` rule: `SliderWrapper` and `Header` set their own. There the rows with the sliders were wider than the panel, by about 15 px on each side in a 200 px one, and the row with the name by about 2 px, so the slider icons and the L and R touched its edges; the sliders are now 124 px wide, where they were 148.
 

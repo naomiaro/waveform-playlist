@@ -209,8 +209,11 @@ function expectForcedPressed(pressed: Sample, unpressed: Sample, what: string) {
 const RING_OUTSIDE_PX = 2;
 /** Where the gap between the ring and the fill is read. */
 const GAP_OUTSIDE_PX = 1;
-/** Where the ground beside it is read: past the ring. */
-const GROUND_OUTSIDE_PX = 8;
+/**
+ * Where the ground beside it is read: past the ring, and before the bar of
+ * the selected track, which is the ring's colour.
+ */
+const GROUND_OUTSIDE_PX = 5;
 
 /**
  * A keyboard focus on a pressed button in forced colours: the ring beside

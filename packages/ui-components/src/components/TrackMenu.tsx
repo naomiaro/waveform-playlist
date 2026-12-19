@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import styled from 'styled-components';
 import { INSET_FOCUS_RING_OFFSET, MIN_TARGET_SIZE } from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
+import { forcedInsetFocusRing } from '../styled/forcedInsetFocusRing';
 import { DotsIcon } from './TrackControls/DotsIcon';
 
 export interface TrackMenuItem {
@@ -43,6 +44,8 @@ const MenuButton = styled.button`
   &:focus-visible {
     outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
   }
+
+  ${forcedInsetFocusRing}
 `;
 
 const DROPDOWN_MIN_WIDTH = 180;

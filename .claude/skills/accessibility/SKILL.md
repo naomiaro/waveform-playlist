@@ -101,6 +101,13 @@ The table has one row per line below. A line that does not apply says why.
   (`{ tag: ['@react', '@accessibility'] }`); `accessibility` already lists
   every React route, because the axe spec opens them all (skill
   `e2e-playwright`).
+- **A thin mark gets lost in forced colours.** A 2 px `Highlight` line beside
+  the `CanvasText` borders the palette draws is hard to tell from them: make
+  the mark wider there (the selected track's bar is 6 px, 4 px otherwise), and
+  look at a screenshot.
+- **`aria-current` is in neither `ariaSnapshot()` nor the DevTools protocol's
+  accessibility tree.** A test reads the attribute; to see it in the tree, open
+  `chrome://accessibility` in a full Chromium (`channel: 'chromium'`).
 - **A canvas is not changed by forced colours:** it keeps the author's
   colours on the forced background. Draw in system colours (`CanvasText`)
   while `matchMedia(FORCED_COLORS_QUERY)` (core) matches, and redraw on its
@@ -279,8 +286,7 @@ The table has one row per line below. A line that does not apply says why.
   filled in.
 - Copying an existing control's styles as the convention. Today they fail:
   theme colours (#818), the sizes of the trim handles and of the annotation
-  boxes' edge handles in both editors (#1111), the selected track shown by a
-  tint (#1116). Build
+  boxes' edge handles in both editors (#1111). Build
   the new control to the rules and leave the old ones to their issues.
 - An ARIA state on a role that does not take it: `aria-selected` is allowed
   on `gridcell`, `option`, `row`, `tab` and the roles that inherit it

@@ -65,7 +65,7 @@ export const THEME_DEFAULTS = Object.freeze({
    * clip header and the piano roll (#818). The outer side borders the row,
    * the grid or the next clip, and is not held to 3:1.
    */
-  '--daw-clip-boundary-color': '#aa611e',
+  '--daw-clip-boundary-color': '#ad6020',
   /** The see-through fill over a clip's faded part, above the fade curve (`fades`). */
   '--daw-fade-overlay-color': 'rgba(200, 100, 80, 0.5)',
   /**
@@ -73,19 +73,30 @@ export const THEME_DEFAULTS = Object.freeze({
    * handle's colour, which is 3:1 against what a clip draws below the
    * curve. The fill alone is under 3:1 against what it covers (#1267).
    */
-  '--daw-fade-curve-color': 'var(--daw-clip-boundary-color, #aa611e)',
+  '--daw-fade-curve-color': 'var(--daw-clip-boundary-color, #ad6020)',
   /** A MIDI clip's background. */
   '--daw-piano-roll-background': '#1a1a2e',
+  /** A MIDI clip's background on the selected track; its notes keep their colour. */
+  '--daw-piano-roll-selected-background': '#202832',
+  /** The selected track's row in the timeline, and a row being dragged to a new place. */
+  '--daw-selected-track-background': 'rgba(99, 199, 95, 0.08)',
+  /**
+   * The mark of the selected track: a bar at the start of its controls and a
+   * line above and below the whole track. By default the trim handle's
+   * colour, 3:1 against what the track draws beside it (a stripe of the grid
+   * included, which the mark crosses), except a fade or a spectrogram that a
+   * line crosses.
+   */
+  '--daw-selected-track-indicator-color': 'var(--daw-clip-boundary-color, #ad6020)',
 });
 
 /**
  * The defaults of the properties only a canvas reads (in script, not in a
- * stylesheet): the notes of a MIDI clip, and on a selected track. Bright, so
- * the trim handle's line is 3:1 against them (#818).
+ * stylesheet): the notes of a MIDI clip. Bright, so the trim handle's line is
+ * 3:1 against them (#818).
  */
 export const CANVAS_THEME_DEFAULTS = Object.freeze({
   '--daw-piano-roll-note-color': '#ffc47a',
-  '--daw-piano-roll-selected-note-color': '#ffe6c4',
 });
 
 type ThemeProperty = keyof typeof THEME_DEFAULTS;

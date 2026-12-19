@@ -57,6 +57,8 @@ type SliderName = 'volume' | 'pan';
 /** The editor's selection, as the strip asks for it (a narrow view of `<daw-editor>`). */
 interface SelectingEditor {
   selectedTrackId: string | null;
+  /** It is putting the focus back on a control (not a use of it). */
+  readonly _returningFocus?: boolean;
 }
 
 /**
@@ -67,8 +69,8 @@ interface SelectingEditor {
  * `reorderable` `<daw-track-grip>` and two `<daw-move-track-button>`s. The
  * elements read the track's name, position and the reorder flag from the
  * editor and act through it; their words come from the editor's
- * `trackControlStrings`. The strip keeps no copy of any of it. A pointerdown
- * or a focus anywhere in the strip selects its track
+ * `trackControlStrings`. The strip keeps no copy of any of it. A click, a
+ * focus or a slider's change anywhere in the strip selects its track
  * (`editor.selectedTrackId`).
  */
 @customElement('daw-track-controls')
@@ -103,8 +105,10 @@ export class DawTrackControlsElement extends LitElement {
       column-gap: 4px;
       box-sizing: border-box;
       /* No block padding: each row below is one pointer target high, and four
-         of them need 96px. */
-      padding: 0 8px;
+         of them need 96px. At the start, room for a button's focus ring (up to
+         5px out of it) beside the bar that marks the selected track (4px, 6px
+         in forced colours, where ring and bar can be one colour). */
+      padding: 0 8px 0 12px;
       background: ${themeVar('--daw-controls-background')};
       color: ${themeVar('--daw-controls-text')};
       border-bottom: 1px solid ${themeVar('--daw-track-border')};
@@ -143,6 +147,13 @@ export class DawTrackControlsElement extends LitElement {
     }
     daw-remove-track-button {
       margin-inline-end: -6px;
+    }
+    /* They meet the row's top edge: above the selected track's mark (2 in the
+       editor), whose line would cover the top of their focus ring. */
+    daw-track-grip,
+    daw-remove-track-button {
+      position: relative;
+      z-index: 3;
     }
     /* Both slider rows share the strip's label column. */
     daw-volume-slider,
@@ -184,7 +195,8 @@ export class DawTrackControlsElement extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.addEventListener('pointerdown', this._select);
+    this.addEventListener('click', this._select, { capture: true });
+    this.addEventListener('input', this._select, { capture: true });
     this.addEventListener('focusin', this._select);
     // A drag can end anywhere on the page, and the page can stop its event.
     this._document = this.ownerDocument;
@@ -194,7 +206,8 @@ export class DawTrackControlsElement extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.removeEventListener('pointerdown', this._select);
+    this.removeEventListener('click', this._select, { capture: true });
+    this.removeEventListener('input', this._select, { capture: true });
     this.removeEventListener('focusin', this._select);
     this._document.removeEventListener('pointerup', this._letGo, true);
     this._document.removeEventListener('pointercancel', this._letGo, true);
@@ -216,12 +229,22 @@ export class DawTrackControlsElement extends LitElement {
     });
   }
 
-  /** The strip selects its track (the editor fires daw-track-select; nothing when it is selected). */
+  /**
+   * The strip selects its track (the editor fires daw-track-select; nothing
+   * when it is selected) on a click, on focus and when a slider's value
+   * changes, not on `pointerdown`: a press can be given up before the release
+   * (WCAG 2.5.2), and a scroll can start on a slider. A finger on a slider
+   * gives no click and no focus. WebKit gives a
+   * pressed button no focus, so the click has to select there, and it is
+   * caught on its way down (capture): an unavailable button stops its click.
+   */
   private _select = () => {
     const host = trackControlHostOf(this.editor);
     if (!this.trackId || !host || host === 'undefined-yet') return;
+    const editor = host as unknown as SelectingEditor;
+    if (editor._returningFocus) return;
     // The setter changes nothing (no event) for the id already selected.
-    (host as unknown as SelectingEditor).selectedTrackId = this.trackId;
+    editor.selectedTrackId = this.trackId;
   };
 
   /** A release can be lost: a new first finger or mouse press means that the presses before it are over. */

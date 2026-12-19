@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
 import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 
 export interface UseSelectedTrackProps {
@@ -12,6 +12,17 @@ export interface SelectedTrackControls {
   setSelectedTrackId: (trackId: string | null) => void;
 }
 
+/** How the use of a track's controls selects the track; see `useSelectedTrack`. */
+export interface TrackUse {
+  /** Select the track now. Nothing is written when it is selected already. */
+  select: (trackId: string) => void;
+  /**
+   * Select it when the event that is being handled is over, unless a track
+   * (the same one included) is chosen before that.
+   */
+  selectAfterEvent: (trackId: string) => void;
+}
+
 /**
  * The selected track id. This hook owns it (#826): the setter writes it
  * here, engine or not, and hands it to the engine there is. The provider
@@ -22,25 +33,62 @@ export interface SelectedTrackControls {
  * away by an undo, a redo or an abort, or given a new id, nothing is
  * selected. A `setTracks` that drops the track keeps the id. The engine has
  * the same rule for its own copy.
+ *
+ * Every choice goes through `setSelectedTrackId` or `trackUse`, and each takes
+ * back the selection that waits for the end of an event: so the last choice
+ * wins, also when it names the track that is selected already. A selection
+ * cleared because its track is gone is nobody's choice and takes nothing back.
  */
 export function useSelectedTrack({
   engineRef,
   arrangement,
 }: UseSelectedTrackProps): SelectedTrackControls & {
   selectedTrackIdRef: React.RefObject<string | null>;
+  trackUse: TrackUse;
 } {
   const [selectedTrackId, setSelectedTrackIdState] = useState<string | null>(null);
 
   // The value outside render: what a new engine is given.
   const selectedTrackIdRef = useRef<string | null>(null);
 
-  const setSelectedTrackId = useCallback(
+  // The selection that waits for the end of an event.
+  const waiting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const write = useCallback(
     (trackId: string | null) => {
       selectedTrackIdRef.current = trackId;
       setSelectedTrackIdState(trackId);
       engineRef.current?.selectTrack(trackId);
     },
     [engineRef]
+  );
+
+  const setSelectedTrackId = useCallback(
+    (trackId: string | null) => {
+      clearTimeout(waiting.current);
+      write(trackId);
+    },
+    [write]
+  );
+
+  const trackUse = useMemo<TrackUse>(
+    () => ({
+      select: (trackId) => {
+        clearTimeout(waiting.current);
+        if (trackId !== selectedTrackIdRef.current) write(trackId);
+      },
+      selectAfterEvent: (trackId) => {
+        clearTimeout(waiting.current);
+        if (trackId === selectedTrackIdRef.current) return;
+        waiting.current = setTimeout(() => {
+          // A handler that removed the track leaves nothing selected, as the
+          // remove button does: the press selects, and the removal clears it.
+          const isThere = arrangement.getTracks().some((track) => track.id === trackId);
+          write(isThere ? trackId : null);
+        });
+      },
+    }),
+    [arrangement, write]
   );
 
   useEffect(
@@ -58,14 +106,15 @@ export function useSelectedTrack({
         const selected = selectedTrackIdRef.current;
         if (selected === null) return;
         if (arrangement.getTracks().some((track) => track.id === selected)) return;
-        setSelectedTrackId(null);
+        write(null);
       }),
-    [arrangement, setSelectedTrackId]
+    [arrangement, write]
   );
 
   return {
     selectedTrackId,
     setSelectedTrackId,
     selectedTrackIdRef,
+    trackUse,
   };
 }

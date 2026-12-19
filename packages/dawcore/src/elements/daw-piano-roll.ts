@@ -42,7 +42,6 @@ const LAYOUT_PROPS = new Set([
   'sampleRate',
   'clipOffsetSeconds',
   'midiNotes',
-  'selected',
 ]);
 
 @customElement('daw-piano-roll')
@@ -93,6 +92,9 @@ export class DawPianoRollElement extends LitElement {
       position: relative;
       background: ${themeVar('--daw-piano-roll-background')};
     }
+    :host([selected]) .container {
+      background: ${themeVar('--daw-piano-roll-selected-background')};
+    }
     canvas {
       position: absolute;
       top: 0;
@@ -111,7 +113,13 @@ export class DawPianoRollElement extends LitElement {
     });
   }
 
-  willUpdate(_changed: PropertyValues) {
+  /**
+   * A selection changes the background, a stylesheet rule, and no note, so it
+   * draws nothing. (The followed pixel ratio and forced colours name their
+   * changes too, so one in the same update as a selection is seen.)
+   */
+  willUpdate(changed: PropertyValues) {
+    if (changed.size === 1 && changed.has('selected')) return;
     this._scheduleDraw();
   }
 
@@ -148,13 +156,10 @@ export class DawPianoRollElement extends LitElement {
     // in a system colour, which resolves to the forced palette (#1140).
     if (this._forcedColors.active) return FORCED_SYSTEM_COLORS.pianoRollNote;
     const cs = getComputedStyle(this);
-    const note =
+    return (
       cs.getPropertyValue('--daw-piano-roll-note-color').trim() ||
-      CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'];
-    const selectedColor =
-      cs.getPropertyValue('--daw-piano-roll-selected-note-color').trim() ||
-      CANVAS_THEME_DEFAULTS['--daw-piano-roll-selected-note-color'];
-    return this.selected ? selectedColor : note;
+      CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color']
+    );
   }
 
   private _draw() {

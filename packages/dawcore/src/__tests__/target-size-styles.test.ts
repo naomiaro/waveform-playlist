@@ -2,7 +2,11 @@
 // as React's. happy-dom lays nothing out, so this reads the styles; the drawn
 // sizes are measured in a browser: e2e/target-size.spec.ts.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { INSET_FOCUS_RING_OFFSET, MIN_TARGET_SIZE } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  INSET_FOCUS_RING_OFFSET,
+  MIN_TARGET_SIZE,
+} from '@waveform-playlist/core';
 
 const BUTTONS = [
   'daw-mute-button',
@@ -20,16 +24,21 @@ beforeAll(async () => {
   );
 });
 
-/** The declarations of every rule of `tag` with this selector, outside `@media`. */
-function declarations(tag: string, selector: string): string {
+/** The stylesheet of `tag`, without comments, on one line. */
+function cssOf(tag: string): string {
   const ctor = customElements.get(tag) as unknown as { elementStyles: { cssText?: string }[] };
-  const text = ctor.elementStyles
+  return ctor.elementStyles
     .map((style) => style.cssText ?? '')
     .join('\n')
-    .replace(/\/\*[\s\S]*?\*\//g, '');
-  return Array.from(text.matchAll(/([^{}]+)\{([^{}]*)\}/g))
-    .filter(([, name]) => name.trim().replace(/\s+/g, ' ') === selector)
-    .map(([, , body]) => body.replace(/\s+/g, ' '))
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/** The declarations of every rule of `tag` with this selector, in `@media` or not. */
+function declarations(tag: string, selector: string): string {
+  return Array.from(cssOf(tag).matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    .filter(([, name]) => name.trim() === selector)
+    .map(([, , body]) => body)
     .join(' ');
 }
 
@@ -47,7 +56,7 @@ describe('pointer target sizes of the track controls', () => {
   });
 
   it('every row of the strip is one target high, with nothing between them', () => {
-    expect(declarations('daw-track-controls', ':host')).toContain('padding: 0 8px;');
+    expect(declarations('daw-track-controls', ':host')).toContain('padding: 0 8px 0 12px;');
     for (const row of ['.header', 'daw-volume-slider, daw-pan-slider']) {
       expect(declarations('daw-track-controls', row), row).toContain(` height: ${SIZE};`);
     }
@@ -61,6 +70,15 @@ describe('pointer target sizes of the track controls', () => {
         : 'button:focus-visible';
       expect(declarations(tag, selector)).toContain(
         `outline-offset: ${INSET_FOCUS_RING_OFFSET}px;`
+      );
+    }
+  );
+
+  it.each(['daw-remove-track-button', 'daw-track-grip'])(
+    "%s: the ring is not the colour of the selected track's mark in forced colours",
+    (tag) => {
+      expect(cssOf(tag)).toContain(
+        `@media ${FORCED_COLORS_QUERY} { button:focus-visible { outline: 2px solid CanvasText; }`
       );
     }
   );

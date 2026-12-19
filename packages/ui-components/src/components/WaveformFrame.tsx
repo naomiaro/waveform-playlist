@@ -141,7 +141,10 @@ export interface WaveformFrameProps {
   readonly 'data-waveform-state'?: 'loading' | 'ready';
   /** Track control slots rendered in the controls column, one per track */
   readonly trackControlsSlots?: React.ReactNode[];
-  /** Height of the timescale gap spacer in the controls column (matches timescale height) */
+  /**
+   * Height of the spacer above the control slots: the timescale's own height,
+   * so each slot is level with its row (`TimeScale`'s border is inside its height).
+   */
   readonly timescaleGapHeight?: number;
   /** Class name for the outermost element. */
   readonly className?: string;

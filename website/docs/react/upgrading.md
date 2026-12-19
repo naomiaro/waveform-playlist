@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`). `spectrogram` has no breaking change of its own: it gets a major because it peers on `browser`. Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram` and `ui-components` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`, and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
 
 ## A recording's playback no longer carries on a paused play of an annotation
 
@@ -436,6 +436,86 @@ grep -rnE "WaveformClipHeaders|CLIP_HEADER_HEIGHT|hasClipHeaders|showHeader" src
 ```
 
 **Replace with:** nothing to take the new height. In a height of your own (a container as high as the rows) use the constant, or 24 for 22. For rows as high as before, take 2 px from `waveHeight`.
+
+## A selected MIDI clip changes its background, not its notes: `pianoRollSelectedNoteColor` is removed
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`.
+
+A MIDI clip on the selected track was drawn with notes of another colour (`pianoRollSelectedNoteColor`) on the same background. Its notes now keep `pianoRollNoteColor`, and its background changes to the new optional `pianoRollSelectedBackgroundColor`, as a selected waveform's does; the row beside the clip takes it too. The theme key `pianoRollSelectedNoteColor` and the prop `selectedNoteColor` of `PianoRollChannel` are removed; `PianoRollChannel` takes `selectedBackgroundColor`. In `defaultTheme` the notes are darker, `#276565` (v18: `#2a7070` on a dark `#1a1a2e`; the light theme's piano roll is now light, `#f4f4f8`).
+
+**Find:**
+
+```bash
+grep -rnwE "pianoRollSelectedNoteColor|selectedNoteColor|pianoRollNoteColor|pianoRollBackgroundColor" src
+```
+
+**Replace with:** remove `pianoRollSelectedNoteColor`, and give the selected background. Without it a theme gets `defaultTheme`'s light blue, so a custom dark theme sets it. Keep the notes at least 3:1 against both backgrounds.
+
+```ts
+// Before
+const theme = {
+  ...myDarkColours,
+  pianoRollNoteColor: '#c49a6c',
+  pianoRollSelectedNoteColor: '#e8c090',
+  pianoRollBackgroundColor: '#0d0d14',
+};
+
+// After
+const theme = {
+  ...myDarkColours,
+  pianoRollNoteColor: '#c49a6c',
+  pianoRollBackgroundColor: '#0d0d14',
+  pianoRollSelectedBackgroundColor: '#2b1a08',
+};
+```
+
+## The selected track has a mark, and its controls are a named group
+
+**Packages:** `@waveform-playlist/browser`, `ui-components` (the theme key), `core` (the widths).
+
+The selected track was shown by a tint only, which is under 3:1 against an unselected track and disappears in forced colours. It now also has a bar at the start of its controls and a line above and below the whole track, in the theme's new optional `selectedTrackIndicatorColor`, drawn over the content (nothing moves, and it takes no pointer events). `MediaElementWaveform` draws none. Each track's slot in the controls column is a `role="group"` named after the track, and the selected one has `aria-current="true"`. `<daw-editor>` does the same.
+
+**Find:** a custom theme; CSS of your own that marks the selected row; tests that look for `aria-current` or for a group by its role.
+
+```bash
+grep -rnE "data-selected|aria-current|selectedTrack(Controls)?Background|role[:=] ?.?group|ByRole\(.group" src
+```
+
+**Replace with:** in a custom dark theme, set the mark (without it the mark is `defaultTheme`'s dark blue). For a mark of your own, set it to `transparent`. A selector such as `[aria-current="true"]` for the playing annotation now also finds the selected track: scope it to the annotation's box or row.
+
+```ts
+const theme = {
+  ...myDarkColours,
+  selectedTrackIndicatorColor: '#c4530f', // 3:1 against your selected track's colours
+};
+```
+
+## Focus, or a click on any control, selects the track
+
+**Packages:** `@waveform-playlist/browser`.
+
+A track became the selected one by a click in its slot of the controls column, except on a control that stops its click. It now also does when focus enters a control there (`Tab`, `Shift+Tab`, `element.focus()`), so a keyboard user can select a track, and a click on any control selects, as a new value of a slider does. `<daw-editor>` does the same. What follows from it:
+
+- Tabbing through the controls moves the selection from track to track, and with it what your app and the shortcuts do with the selected track: the track a split (`S`) cuts, and the track your recorder takes from `useSelectedTrackId()`.
+- A press on the remove button, the menu button, the grip, a move button or an unavailable Mute selects the track. In v18 these did not. A press on the remove button selects the track and then removes it, so nothing is selected afterwards.
+- `event.stopPropagation()` in the click handler of a control of your own no longer keeps the click from selecting the track. There is no other way to opt a control out.
+- One use of a control selects once: when a press gives the control focus (Chromium), at its release in a browser that does not focus a pressed button (Safari), or at the first new value of a slider moved by a finger, which gives neither.
+
+**Find:** what your app does when the selected track changes, and controls of your own in a track's panel that stop their click to keep the selection.
+
+```bash
+grep -rnE "useSelectedTrackId|setSelectedTrackId|stopPropagation" src
+```
+
+**Replace with:** remove a `stopPropagation()` that was there for the selection only. A control that must leave the selection alone goes outside the track's panel (with `useMixer()` and the id setters of `useEditorControls()`, for a mixer).
+
+```tsx
+// Before
+<button onClick={(e) => { e.stopPropagation(); openNotes(); }}>Notes</button>
+
+// After: the click selects the track and opens its notes
+<button onClick={openNotes}>Notes</button>
+```
 
 ## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
 

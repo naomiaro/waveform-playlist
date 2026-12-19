@@ -20,7 +20,7 @@ import { FORCED_COLORS_QUERY, readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import { themeVar } from '../styles/theme';
 import {
-  INSET_RING_OFFSET,
+  INSET_BUTTON_RING,
   TARGET_SIZE,
   UNAVAILABLE_OPACITY,
   UNAVAILABLE_PERCENT,
@@ -111,10 +111,7 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       button:focus-visible:not([aria-disabled='true']) {
         color: ${themeVar('--daw-controls-text')};
       }
-      /* Inside: the button meets the strip's edge, which clips. */
-      button:focus-visible {
-        outline-offset: ${INSET_RING_OFFSET};
-      }
+      ${INSET_BUTTON_RING}
       button[aria-disabled='true'] {
         color: color-mix(
           in srgb,

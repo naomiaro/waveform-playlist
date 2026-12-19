@@ -53,6 +53,7 @@ const lightTheme = {
   selectedWaveFillColor: '#00a1c1',
   selectedTrackControlsBackground: '#d9e9ff',
   selectedTrackBackground: '#e8f0fe',
+  selectedTrackIndicatorColor: '#00357a',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.14)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.07)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.03)',
@@ -100,9 +101,9 @@ const lightTheme = {
   annotationResizeHandleActiveColor: 'rgba(0, 0, 0, 0.8)',
   annotationTextItemHoverBackground: 'rgba(0, 0, 0, 0.03)',
   annotationTextItemActiveColor: '#ff9800',
-  pianoRollNoteColor: '#379494',
-  pianoRollSelectedNoteColor: '#276565',
+  pianoRollNoteColor: '#276565',
   pianoRollBackgroundColor: '#f4f4f8',
+  pianoRollSelectedBackgroundColor: '#c2dcff',
   spectrogramBackgroundColor: '#000',
   borderRadius: '4px',
   fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif',
@@ -126,6 +127,7 @@ const dark = {
   selectedWaveOutlineColor: '#ffdca8',
   selectedTrackControlsBackground: '#2a2218',
   selectedTrackBackground: '#ffdca8',
+  selectedTrackIndicatorColor: '#c4530f',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
@@ -174,8 +176,8 @@ const dark = {
   annotationTextItemHoverBackground: 'rgba(200, 160, 120, 0.08)',
   annotationTextItemActiveColor: '#ff9800',
   pianoRollNoteColor: '#ffb15e',
-  pianoRollSelectedNoteColor: '#ffdca8',
   pianoRollBackgroundColor: '#0d0d14',
+  pianoRollSelectedBackgroundColor: '#2b1a08',
   spectrogramBackgroundColor: '#000',
   borderRadius: '4px',
   fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif',
@@ -205,7 +207,7 @@ A key given as `undefined` or `null` is not given: it keeps the default theme's 
 
 A pressed Mute is a solid fill of `muteButtonColor` and a pressed Solo one of `soloButtonColor`, with the word in `pressedButtonTextColor`; under the pointer they keep that fill, as `<daw-editor>`'s do. Each fill should be at least 3:1 against `surfaceColor` and `selectedTrackControlsBackground` (the track controls' backgrounds), and the word at least 4.5:1 on each fill. The remove-track button's glyph is `textColorMuted` at rest and `removeButtonHoverColor` under the pointer.
 
-A clip's trim handles draw nothing at rest. Under the pointer a handle draws a solid line of `clipBoundaryColor` on the clip's edge, 2 px wide, and while dragged the same line 4 px wide (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`); nothing is drawn beside it. The handle is drawn over the clip header. The line has to stand out against the clip on its inner side: pick a colour at least 3:1 against everything a clip draws there, which is the colours around and of the bars (`waveOutlineColor`, `waveFillColor` and the selected ones), the bars' played part (`waveProgressColor` over the bars), the clip header, and in a MIDI clip `pianoRollBackgroundColor` and the note colours. In each built-in theme those colours are chosen for that: in the light theme a black line on a white waveform with teal bars and a light piano roll, in the dark theme a burnt-orange line between a bright incandescent-amber waveform background and black bars, with the clip header an opaque near-black. Its outer side borders what is outside the clip (the row, the grid, the next clip) and is not held to 3:1: a beats-and-bars grid's stripes and lines can come close to the line's colour. A spectrogram is not covered: its colour map runs from dark to light, so no one colour stands out against all of it. In forced colours the line is `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`).
+A clip's trim handles draw nothing at rest. Under the pointer a handle draws a solid line of `clipBoundaryColor` on the clip's edge, 2 px wide, and while dragged the same line 4 px wide (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`); nothing is drawn beside it. The handle is drawn over the clip header. The line has to stand out against the clip on its inner side: pick a colour at least 3:1 against everything a clip draws there, which is the colours around and of the bars (`waveOutlineColor`, `waveFillColor` and the selected ones), the bars' played part (`waveProgressColor` over the bars), the clip header, and in a MIDI clip `pianoRollBackgroundColor`, `pianoRollSelectedBackgroundColor` and `pianoRollNoteColor`. In each built-in theme those colours are chosen for that: in the light theme a black line on a white waveform with teal bars and a light piano roll, in the dark theme a burnt-orange line between a bright incandescent-amber waveform background and black bars, with the clip header an opaque near-black. Its outer side borders what is outside the clip (the row, the grid, the next clip) and is not held to 3:1: a beats-and-bars grid's stripes and lines can come close to the line's colour. A spectrogram is not covered: its colour map runs from dark to light, so no one colour stands out against all of it. In forced colours the line is `Highlight` (core's `FORCED_SYSTEM_COLORS.clipBoundary`).
 
 A custom theme with dark clips sets `clipBoundaryColor`: without it the line is `defaultTheme`'s black, which cannot be seen on them. No colour reaches 3:1 against a dark and a light colour less than about 9:1 apart, so a theme whose waveform background and clip header are closer than that leaves the line under 3:1 against one of them; move them apart, as the built-in themes do.
 
@@ -214,6 +216,27 @@ The five keys are optional in `WaveformTheme`: a theme without one gets `default
 A clip's fades (`<WaveformFades />`) draw a see-through fill of `fadeOverlayColor` above the fade curve and a 1 px line along it. The fill alone is under 3:1 against what it covers; the line shows the curve. It is `fadeCurveColor`, an optional key the built-in themes do not set, and without it `clipBoundaryColor`, which they hold to 3:1 against what a clip draws below the curve (the waveform, its played part, the piano roll). Above the curve is the fill, which is not held to 3:1, as the trim handle's outer side is not. In forced colours both are `GrayText` (core's `FORCED_SYSTEM_COLORS.fade`).
 
 A track's Volume and Pan sliders draw their track in `sliderTrackColor` and their thumb in `sliderThumbColor`, ringed with `inputBackground`. The track shows the slider's extent and the thumb its value, so each should be at least 3:1 against what is next to it (WCAG 1.4.11): the track against `surfaceColor`, `selectedTrackControlsBackground` and `inputBackground`, the thumb against `inputBackground` (its ring). The speaker icons and the L and R beside them are drawn in `textColor`.
+
+## The Selected Track
+
+In the multitrack view the selected track has a mark in `selectedTrackIndicatorColor`: a bar 4 px wide at the start of its controls, and a line 2 px high along the top and the bottom of the whole track, controls and timeline row alike (core's `SELECTED_TRACK_BAR_WIDTH` and `SELECTED_TRACK_LINE_WIDTH`), as `<daw-editor>` draws it. It is drawn over the content and takes no pointer events, so nothing moves and a press reaches what is under it. The track's background also changes (`selectedTrackControlsBackground`, `selectedTrackBackground`, `selectedWaveOutlineColor`, `selectedClipHeaderBackgroundColor`, and for a MIDI track `pianoRollSelectedBackgroundColor`), but those tints are close to the unselected colours, so do not rely on them alone (WCAG 1.4.1 and 1.4.11). `MediaElementWaveform` has one track and draws no mark.
+
+Pick a mark at least 3:1 against the backgrounds just named and against the bars (`selectedWaveFillColor`); the built-in themes' are. Where a line crosses a MIDI note, a fade or a spectrogram it can be under 3:1; the bar on the controls crosses none of them. Its outer side borders the track above or below and is not held to 3:1. `transparent` turns it off, except in forced colours.
+
+The notes of a MIDI clip keep `pianoRollNoteColor` when the track is selected; the background changes. Keep the notes 3:1 against both backgrounds. A quiet note is drawn fainter (its velocity is its opacity), so it is under that.
+
+Both keys are optional, and a theme without one gets `defaultTheme`'s value, which is for a light page: **a custom dark theme sets both**, or its mark is a dark blue and its selected MIDI clips are light blue. A theme spread from `darkTheme` has them.
+
+```tsx
+// A dark theme that is not spread from darkTheme
+const theme = {
+  ...myDarkColours,
+  selectedTrackIndicatorColor: '#c4530f',
+  pianoRollSelectedBackgroundColor: '#2b1a08',
+};
+```
+
+For a screen reader, a track's controls are a group named after the track, and the selected track's group has `aria-current="true"`.
 
 ## Focus Ring
 
@@ -384,6 +407,8 @@ interface WaveformTheme {
   selectedWaveFillColor: WaveformColor;
   selectedTrackControlsBackground: string;
   selectedTrackBackground: string;
+  /** The mark of the selected track: a bar on its controls, and a line above and below the track. */
+  selectedTrackIndicatorColor?: string;
 
   // Timeline grid (every key optional; `transparent` turns that part off)
   /** Major grid lines (bars, or the major unit of the time grid). */
@@ -516,8 +541,9 @@ interface WaveformTheme {
 
   // Piano roll colors (MIDI visualization)
   pianoRollNoteColor: string;
-  pianoRollSelectedNoteColor: string;
   pianoRollBackgroundColor: string;
+  /** A MIDI clip's background on the selected track, and the row beside it. */
+  pianoRollSelectedBackgroundColor?: string;
 
   /**
    * Background behind a spectrogram. Optional so that a complete theme
@@ -566,7 +592,7 @@ const createAdapter = useToneAdapter();
 </WebAudioProvider>;
 ```
 
-The selected row's tint is a tint only: with the grid it is, for an empty track, the only sign of the selection, and it is faint and not exposed to assistive technology ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)). In forced colours the lines are drawn in `GrayText` (see [Forced Colors](#forced-colors-high-contrast)).
+The selected row's tint is faint; the [mark of the selected track](#the-selected-track) is drawn over the row with the grid too, also for an empty track. In forced colours the lines are drawn in `GrayText` (see [Forced Colors](#forced-colors-high-contrast)).
 
 ## Playback Progress Styling
 
@@ -654,12 +680,12 @@ For scrolling playlists, prefer solid colors instead.
 
 ## Forced Colors (High Contrast)
 
-When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI and timescale canvases, the grid's lines, the playhead, the selection, the loop region, the fades and the trim handles in system colours of its own, and these theme keys are not read:
+When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI and timescale canvases, the grid's lines, the playhead, the selection, the loop region, the fades, the trim handles and the mark of the selected track in system colours of its own, and these theme keys are not read:
 
 | Part            | In forced colours                                                                                                                                                                                                                                                                           | Theme keys not read                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Waveform bars   | `CanvasText`, solid, on a selected track too. The rest of the canvas is transparent, so the page colour shows around the bars. The played part is not shaded.                                                                                                                               | `waveformDrawMode`, `waveOutlineColor`, `waveFillColor` (gradients too), `waveProgressColor`, `selectedWaveOutlineColor`, `selectedWaveFillColor` |
-| MIDI notes      | `CanvasText`, solid (the velocity is not shown)                                                                                                                                                                                                                                             | `pianoRollNoteColor`, `pianoRollSelectedNoteColor`                                                                                                |
+| MIDI notes      | `CanvasText`, solid (the velocity is not shown)                                                                                                                                                                                                                                             | `pianoRollNoteColor`                                                                                                                              |
 | Timescale ticks | `CanvasText`, every tier; the labels are not faded                                                                                                                                                                                                                                          | `timeColor`, `timeMinorTickColor`, `timeMinorLabelColor`                                                                                          |
 | Playhead        | A solid `Highlight` line (and `Highlight` marker for `PlayheadWithMarker`), also when `playheadColor` is `transparent`: leave `<WaveformPlayhead>` out to draw none                                                                                                                         | `playheadColor`                                                                                                                                   |
 | Selection       | A see-through `Highlight` fill with 2 px solid `Highlight` edges at its start and end                                                                                                                                                                                                       | `selectionColor`                                                                                                                                  |
@@ -668,9 +694,10 @@ When the user's system shows pages in forced colours (a high-contrast theme; the
 | Fades           | A see-through `GrayText` fill over the faded part, with a solid 1 px `GrayText` line along the fade curve                                                                                                                                                                                   | `fadeOverlayColor`, `fadeCurveColor` (and `FadeOverlay`'s `color` prop)                                                                           |
 | Trim handles    | A `Highlight` line on the clip's edge, 2 px under the pointer, 4 px while dragged                                                                                                                                                                                                           | `clipBoundaryColor`                                                                                                                               |
 | Track buttons   | A pressed Mute or Solo is a `Highlight` fill under its word in `HighlightText`. An unavailable button (`aria-disabled`) has `GrayText` text and border; a pressed Mute that is unavailable (while a take records onto its track) is a `GrayText` fill and border under its word in `Canvas` | `muteButtonColor`, `soloButtonColor`, `pressedButtonTextColor`                                                                                    |
+| Selected track  | The bar at the start of its controls, 6 px wide, and the lines above and below the track, in `Highlight`. The tints disappear                                                                                                                                                               | `selectedTrackIndicatorColor`                                                                                                                     |
 | Focus ring      | The browser's ring in its forced colour; on the Volume, Pan and master volume sliders, on a select and on a pressed Mute or Solo (1 px outside its fill), a 2 px `Highlight` outline                                                                                                        | —                                                                                                                                                 |
 
-The spectrogram keeps its colours, which are the data: its canvases and the frequency labels beside it (`SpectrogramLabels`) are drawn as in the normal theme. Most other parts are elements, and the browser gives them the system colours itself. The sliders and the select draw themselves in system colours (a `GrayText` track and a `CanvasText` thumb; `CanvasText` text, border and arrow). One part is known to fall short in Chromium's forced-colours emulation (the browser these were run in): the selected track's tint disappears ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)). The fades are SVG, whose `fill` Chromium does not force, so the editor colours them itself (the table above). `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
+The spectrogram keeps its colours, which are the data: its canvases and the frequency labels beside it (`SpectrogramLabels`) are drawn as in the normal theme. Most other parts are elements, and the browser gives them the system colours itself. The sliders and the select draw themselves in system colours (a `GrayText` track and a `CanvasText` thumb; `CanvasText` text, border and arrow). The fades are SVG, whose `fill` Chromium does not force, so the editor colours them itself (the table above). `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
 
 ## Best Practices
 

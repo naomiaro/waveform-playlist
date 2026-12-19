@@ -59,10 +59,11 @@ export interface PianoRollChannelProps {
   sampleRate: number;
   clipOffsetSeconds: number;
   noteColor?: string;
-  selectedNoteColor?: string;
   isSelected?: boolean;
   transparentBackground?: boolean;
   backgroundColor?: string;
+  /** The background on a selected track, instead of `backgroundColor`. */
+  selectedBackgroundColor?: string;
 }
 
 export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
@@ -75,10 +76,10 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
   sampleRate,
   clipOffsetSeconds,
   noteColor = defaultTheme.pianoRollNoteColor,
-  selectedNoteColor = defaultTheme.pianoRollSelectedNoteColor,
   isSelected = false,
   transparentBackground = false,
   backgroundColor = defaultTheme.pianoRollBackgroundColor,
+  selectedBackgroundColor = defaultTheme.pianoRollSelectedBackgroundColor,
 }) => {
   const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
   const clipOriginX = useClipViewportOrigin();
@@ -101,11 +102,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
   // canvas keeps its own colours, and a note faded by velocity would fall
   // under 3:1 against the forced page colour, so velocity is not shown.
   const forcedColors = useForcedColors();
-  const color = forcedColors
-    ? FORCED_SYSTEM_COLORS.pianoRollNote
-    : isSelected
-      ? selectedNoteColor
-      : noteColor;
+  const color = forcedColors ? FORCED_SYSTEM_COLORS.pianoRollNote : noteColor;
 
   // Fingerprint of everything the drawing depends on. Each canvas is stamped
   // with it after drawing, so when only the set of visible chunks changes
@@ -202,7 +199,11 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
     );
   });
 
-  const bgColor = transparentBackground ? 'transparent' : backgroundColor;
+  const bgColor = transparentBackground
+    ? 'transparent'
+    : isSelected
+      ? selectedBackgroundColor
+      : backgroundColor;
 
   return (
     <Wrapper

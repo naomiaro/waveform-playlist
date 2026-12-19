@@ -11,6 +11,7 @@ import {
   TrackSoloButton,
   TrackVolumeSlider,
 } from './TrackControlPieces';
+import { SELECTED_TRACK_MARK_Z_INDEX } from './visualizationLayout';
 
 /** Width kept for Mute and Solo, which take 84 px side by side in a serif font. */
 const BUTTONS_ROOM = 100;
@@ -53,7 +54,13 @@ const HEADER_STYLE = {
   position: 'relative',
   minHeight: MIN_TARGET_SIZE,
 } as const;
-const MENU_ANCHOR_STYLE = { position: 'absolute', right: 0, top: 0 } as const;
+// Above the selected track's mark, whose top line would cover its focus ring.
+const MENU_ANCHOR_STYLE = {
+  position: 'absolute',
+  right: 0,
+  top: 0,
+  zIndex: SELECTED_TRACK_MARK_Z_INDEX + 1,
+} as const;
 
 /**
  * The default control panel of a track: its name, the track menu (under a

@@ -162,7 +162,7 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'target-size',
     issue: 1121,
-    what: 'effects page: FX button, 148×22 px',
+    what: 'effects page: FX button, 128×22 px',
     selectors: ['button[title="Configure track effects"]'],
     pages: ['/examples/effects'],
   },

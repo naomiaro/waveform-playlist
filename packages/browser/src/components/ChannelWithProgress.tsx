@@ -234,7 +234,9 @@ export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
   const backgroundCss = isSpectrogramMode
     ? spectrogramBackground
     : isPianoRollMode
-      ? theme?.pianoRollBackgroundColor || defaultTheme.pianoRollBackgroundColor
+      ? selected
+        ? theme?.pianoRollSelectedBackgroundColor || defaultTheme.pianoRollSelectedBackgroundColor!
+        : theme?.pianoRollBackgroundColor || defaultTheme.pianoRollBackgroundColor
       : waveformColorToCss(backgroundColor);
 
   // In "both" mode each half (spectrogram + waveform) is waveHeight/2 so the track

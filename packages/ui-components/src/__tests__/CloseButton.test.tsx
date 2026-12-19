@@ -3,7 +3,9 @@ import React from 'react';
 import { render, cleanup, screen } from '@testing-library/react';
 import { describe, it, expect, afterEach } from 'vitest';
 import { ThemeProvider } from 'styled-components';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import { CloseButton } from '../components/TrackControls/CloseButton';
+import { TrackMenu } from '../components/TrackMenu';
 import { defaultTheme } from '../wfpl-theme';
 
 afterEach(() => {
@@ -42,5 +44,31 @@ describe('CloseButton', () => {
     const button = mount({ 'aria-label': 'Remove track Kick', title: 'Remove' });
     expect(button.getAttribute('aria-label')).toBe('Remove track Kick');
     expect(button.getAttribute('title')).toBe('Remove');
+  });
+});
+
+// #1116: the selected track's mark is the highlight colour there, as the
+// browser's ring is, and both buttons sit at the edge the mark is drawn on.
+describe('the focus ring in forced colours', () => {
+  it.each([
+    ['the remove button', () => mount({})],
+    [
+      'the menu button',
+      () => {
+        render(<TrackMenu items={[]} />);
+        return screen.getByRole('button');
+      },
+    ],
+  ])('of %s is CanvasText, inside the button', (_name, button) => {
+    const classes = [...button().classList];
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent ?? '').join('');
+    const block = classes.map((name) =>
+      css.match(
+        new RegExp(
+          `@media ${FORCED_COLORS_QUERY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{\\.${name}:focus-visible\\{([^}]*)\\}`
+        )
+      )
+    );
+    expect(block.find(Boolean)?.[1]).toBe('outline:2px solid CanvasText;outline-offset:-2px;');
   });
 });

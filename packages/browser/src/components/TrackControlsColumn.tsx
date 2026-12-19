@@ -1,5 +1,5 @@
 import React, { use, useMemo, useRef, useState, type ReactNode } from 'react';
-import { shownTrackName } from '@waveform-playlist/core';
+import { isToggleInput, shownTrackName } from '@waveform-playlist/core';
 import type { DecidedPanLaw, PanLaw, RenderMode, TrackKind } from '@waveform-playlist/core';
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
 import { warnMisplacedPart } from './partWarnings';
@@ -8,6 +8,7 @@ import {
   useEditorControls,
   useRecordingTrack,
   useSelectedTrackId,
+  useTrackUse,
 } from '../contexts/providerContexts';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
 import {
@@ -16,7 +17,7 @@ import {
   WaveformPartPlaceContext,
 } from './waveformLayoutContext';
 import { DefaultTrackControls } from './DefaultTrackControls';
-import { ControlSlot, TracksLayout } from './visualizationLayout';
+import { ControlSlot, SelectedTrackMark, TracksLayout } from './visualizationLayout';
 import { useStableTemplate } from '../utils/stableTemplate';
 import {
   TrackContext,
@@ -52,6 +53,10 @@ const DEFAULT_TEMPLATE = <DefaultTrackControls />;
 /** Fills the slot and holds the panel (`data-track-controls`). */
 const SLOT_BODY_STYLE = { height: '100%' } as const;
 
+/** An element of the app's, as React tells one: a name with a `-`. */
+const isCustomElement = (target: EventTarget): boolean =>
+  target instanceof Element && target.localName.includes('-');
+
 interface TrackControlsSlotProps {
   trackId: string;
   index: number;
@@ -77,7 +82,9 @@ interface TrackControlsSlotProps {
 
 /**
  * One track's slot in the controls column: the height-synced box, the track's
- * context around the template, and the click that selects the track.
+ * context around the template, and the click, focus or change of a slider that
+ * selects the track.
+ * It is a group named after the track, `aria-current` while it is selected.
  *
  * Memoized, and every prop is a primitive or the template: the column renders
  * on each mixer change (it reads the mixer state), and only the slot whose
@@ -207,21 +214,55 @@ function TrackControlsSlotImpl({
     []
   );
 
+  // A press focuses the button it lands on and then clicks: the click finds
+  // the track selected, so one press selects once. WebKit gives a pressed
+  // button no focus, so the click has to select there, and it is caught on its
+  // way down (capture): Remove, the grip, the move buttons, the menu button and
+  // an unavailable button stop their click on its way up. A finger on a slider
+  // gives neither, and a mouse drag released outside it no click: the change of
+  // its value selects there. Not `pointerdown`: a press can be given up, and a
+  // scroll can start on a slider.
+  //
+  // A control's new value must reach its `onChange` before this renders: React
+  // writes the old value back into a controlled input it renders, and the
+  // change is lost. So it is `onChangeCapture`, which runs in one batch with
+  // the control's `onChange` (`onInputCapture` runs and renders before it). The
+  // click of a checkbox or a radio button is also its change, so it does not
+  // select here: its change does, in `onChangeCapture`, or, when nothing
+  // changed, a timer after the event. Not a transition: an async action of the
+  // app that is pending holds every transition back.
+  const trackUse = useTrackUse();
+  const select = () => trackUse.select(trackId);
+
   return (
     <ControlSlot
       ref={elementRef}
+      role="group"
+      aria-label={value.name}
+      aria-current={isSelected ? 'true' : undefined}
       $height={height}
       $top={top}
       $animate={animate}
       $isSelected={isSelected}
       $isDragSource={isDragSource}
-      onClick={actions.select}
+      onClickCapture={(e) => {
+        if (isToggleInput(e.target)) trackUse.selectAfterEvent(trackId);
+        else select();
+      }}
+      // A slider inside an app's custom element: React's `onChange` does not
+      // follow the `input` of an element it does not know.
+      onInputCapture={(e) => {
+        if (isCustomElement(e.target)) select();
+      }}
+      onChangeCapture={select}
+      onFocus={select}
     >
       <div data-track-controls={trackId} style={SLOT_BODY_STYLE}>
         <TrackSlotWiringContext value={wiring}>
           <TrackContext value={value}>{template}</TrackContext>
         </TrackSlotWiringContext>
       </div>
+      {isSelected && <SelectedTrackMark $place="controls" />}
     </ControlSlot>
   );
 }
