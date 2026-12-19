@@ -73,9 +73,6 @@ function createMockHost(
       getTracks: () =>
         ((engine as MockEngine | null)?.getState?.().tracks ?? []) as readonly ArrangementTrack[],
       subscribe: vi.fn(() => () => {}),
-      // The mock engine changes nothing here: every throw from it is a refusal.
-      tracksVersion: 0,
-      mixerVersion: 0,
     },
     shadowRoot: shadow,
     scaleMode: 'temporal' as const,
@@ -91,7 +88,7 @@ function createMockHost(
       return true;
     }),
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
-    _reportAdapterError: vi.fn(),
+    _editPastAdapter: (_during: string, edit: () => void) => edit(),
     _isMidiClip: vi.fn().mockReturnValue(false),
     events,
     ...overrides,
@@ -290,7 +287,7 @@ describe('ClipPointerHandler', () => {
     // The track is the same object after the throw: nothing changed, so the
     // throw is a refusal, not the playout adapter's (that one is reported
     // with daw-error and the drop's event: daw-editor-adapter-errors.test.ts).
-    it('a refused move is thrown, with no daw-clip-move and no adapter report', () => {
+    it('a refused move is thrown, with no daw-clip-move', () => {
       const refusal = new Error('refused');
       (engine.moveClip as ReturnType<typeof vi.fn>).mockImplementation(() => {
         throw refusal;
@@ -305,11 +302,10 @@ describe('ClipPointerHandler', () => {
         refusal
       );
 
-      expect(host._reportAdapterError).not.toHaveBeenCalled();
       expect(host.events.find((e) => e.type === 'daw-clip-move')).toBeUndefined();
     });
 
-    it('a refused trim is thrown, with no daw-clip-trim and no adapter report', () => {
+    it('a refused trim is thrown, with no daw-clip-trim', () => {
       const refusal = new Error('refused');
       (engine.trimClip as ReturnType<typeof vi.fn>).mockImplementation(() => {
         throw refusal;
@@ -324,7 +320,6 @@ describe('ClipPointerHandler', () => {
         refusal
       );
 
-      expect(host._reportAdapterError).not.toHaveBeenCalled();
       expect(host.events.find((e) => e.type === 'daw-clip-trim')).toBeUndefined();
     });
   });

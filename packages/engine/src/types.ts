@@ -200,4 +200,13 @@ export interface EngineEvents {
   play: () => void;
   pause: () => void;
   stop: () => void;
+  /**
+   * The adapter threw while a change of the arrangement was applied to it. The
+   * change stands; the adapter may be out of step with it. Sent once for each
+   * change the adapter threw on: an edit (the call that made it also throws the
+   * error, unless it was made from inside a listener), and audio that arrived
+   * by itself, which has no caller. With no listener, that last one is logged
+   * with `console.error`.
+   */
+  adaptererror: (error: unknown) => void;
 }

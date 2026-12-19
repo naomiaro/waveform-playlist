@@ -21,15 +21,23 @@ import { refuseSignalAsOptions } from '@waveform-playlist/core';
 import type { EditorCallOptions } from '../types';
 import type { Arrangement } from '@waveform-playlist/engine';
 
+/** A file queued as a track: its id, and the wait for its entry (rejects when it does not enter). */
+export interface DroppedFileEntry {
+  readonly trackId: string;
+  readonly entered: Promise<string>;
+}
+
 export interface FileLoaderHost {
   readonly isConnected: boolean;
   /** Connected and not inside another `<daw-editor>` (#1226). */
   readonly _inPage: boolean;
   /**
-   * Add the file as a track; resolves with its id once it has entered. The
-   * files of one `group` enter as one undo step; without a group, no step.
+   * Queue the file as a track. The files of one `group` enter as one undo
+   * step; without a group, no step.
    */
-  _addDroppedFile(file: File, group?: object): Promise<string>;
+  _addDroppedFile(file: File, group?: object): DroppedFileEntry;
+  /** The signal of the arrangement played now: aborted when it is swapped out. */
+  _operationSignal(): AbortSignal;
   /**
    * The playout adapter's error, when it threw as the track entered: the
    * track is in, and the file is reported failed and taken out like a file
@@ -73,6 +81,7 @@ export async function loadFiles(
   // The arrangement the files enter: a swap ends the call as a disconnect
   // does (the files loading are kept; one still waiting to enter fails).
   const target = host.arrangement;
+  const swapped = host._operationSignal();
   // One place per file, in drop order, filled as each result is known.
   const results: Array<{ trackId: string } | { file: File; error: unknown }> = [];
 
@@ -94,14 +103,16 @@ export async function loadFiles(
   // that they enter together as one undo step (#994); none with
   // `undoable: false` (the page's own content).
   const group = options.undoable === false ? undefined : {};
-  const entering: Promise<string>[] = [];
+  const queued: DroppedFileEntry[] = [];
   const settling: Promise<void>[] = [];
 
   /** Wait for one file's result and report it; nothing once the caller has aborted. */
-  const settleFile = async (at: number, file: File, adding: Promise<string>): Promise<void> => {
-    let trackId: string | null = null;
+  const settleFile = async (at: number, file: File, entry: DroppedFileEntry): Promise<void> => {
+    const { trackId } = entry;
+    let hasEntered = false;
     try {
-      trackId = await adding;
+      await entry.entered;
+      hasEntered = true;
       const adapterFailure = host._takeEntryAdapterError(trackId);
       if (adapterFailure) throw adapterFailure.error;
       const outcome = await host._whenTrackLoaded(trackId, target);
@@ -117,12 +128,17 @@ export async function loadFiles(
     } catch (err) {
       if (signal?.aborted) return;
       console.warn('[dawcore] Failed to load file: ' + file.name + ' — ' + String(err));
-      if (trackId !== null) host._discardTrack(trackId, target);
+      if (hasEntered) host._discardTrack(trackId, target);
+      // The removal sends events (the adapter may throw on it): a listener may have aborted.
+      if (signal?.aborted) return;
       reportFailed(at, file, err);
     }
   };
 
   for (const [at, file] of fileArray.entries()) {
+    // A listener of the event of a file refused below may have aborted the
+    // call: nothing more is reported or queued.
+    if (signal?.aborted) break;
     // An editor inside another editor (#1226) takes no file, whatever its
     // type, and says nothing: its tracks would wait for an engine it never
     // builds.
@@ -143,9 +159,15 @@ export async function loadFiles(
       reportFailed(at, file, new Error('<daw-editor> was disconnected'));
       continue;
     }
-    const adding = host._addDroppedFile(file, group);
-    entering.push(adding);
-    settling.push(settleFile(at, file, adding));
+    // ... or have swapped the arrangement: the file fails, as one still waiting
+    // to enter at a swap does.
+    if (swapped.aborted) {
+      reportFailed(at, file, reasonOf(swapped));
+      continue;
+    }
+    const entry = host._addDroppedFile(file, group);
+    queued.push(entry);
+    settling.push(settleFile(at, file, entry));
   }
 
   try {
@@ -154,11 +176,11 @@ export async function loadFiles(
     if (!signal?.aborted) throw err;
     // The caller's abort: every track this call added goes for good, one an
     // Undo took out meanwhile included, and one not entered yet once it has.
-    for (const adding of entering) {
-      void adding.then(
-        (id) => host._discardTrack(id, target),
-        () => {}
-      );
+    // Also one whose wait rejects: a listener may have removed it as it
+    // entered, and then the undo history holds it.
+    for (const { trackId, entered } of queued) {
+      const discard = () => host._discardTrack(trackId, target);
+      void entered.then(discard, discard);
     }
     throw reasonOf(signal);
   }

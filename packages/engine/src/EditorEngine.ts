@@ -17,7 +17,6 @@ import {
   shownValue,
 } from '@waveform-playlist/core';
 import { AdapterSync } from './adapterSync';
-import type { TracksChange } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
@@ -760,11 +759,32 @@ export class EditorEngine {
 
   /**
    * The arrangement changed: bring the adapter in step, then emit
-   * `statechange`. Every change is one emission. An adapter that throws
-   * stops the emission and fails the arrangement call that is delivering
-   * (for a change made from inside a listener, that is the outer call).
+   * `statechange`. Every change is one emission. An adapter that throws is
+   * told with `adaptererror`, once for each change; it stops the `statechange`
+   * and fails the arrangement call that is delivering (for a change made from
+   * inside a listener, that is the outer call, which throws only its first
+   * error). A `'load'` has no caller to fail: audio arrived by itself, so the
+   * `statechange` is still emitted (the tracks did change).
    */
   private _onArrangementChange(change: ArrangementChange, at: ArrangementVersions): void {
+    try {
+      this._applyToAdapter(change, at);
+    } catch (error) {
+      const hasCaller = change.type !== 'load';
+      if (!hasCaller && !this._listeners.get('adaptererror')?.size) {
+        console.error(
+          '[waveform-playlist] The playout adapter failed while loaded audio was applied:',
+          error
+        );
+      }
+      this._emit('adaptererror', error);
+      if (hasCaller) throw error;
+    }
+    this._emitStateChange();
+  }
+
+  /** The adapter calls of one change. After a throw the next track change sends every track. */
+  private _applyToAdapter(change: ArrangementChange, at: ArrangementVersions): void {
     switch (change.type) {
       case 'mixer':
         this._adapterSync.sendMixerValues(change.trackId, change.values);
@@ -789,32 +809,10 @@ export class EditorEngine {
         if (change.type === 'remove' || change.type === 'restore' || change.type === 'update') {
           this._clearSelectionIfGone();
         }
-        if (change.type === 'load') {
-          this._followLoad(change, at);
-        } else {
-          this._adapterSync.follow(change, at);
-          // A track call does not carry the mix to every adapter (Tone's
-          // updateTrack replaces clips only): the setters for what differs.
-          if (change.type === 'restore') this._adapterSync.sendMixerDiff(change.previousMixer);
-        }
-    }
-    this._emitStateChange();
-  }
-
-  /**
-   * Audio arrived by itself: there is no caller to fail when the adapter
-   * throws. The error is reported, the `statechange` is still emitted (the
-   * tracks did change), and the next track change sends the adapter every
-   * track.
-   */
-  private _followLoad(change: TracksChange, at: ArrangementVersions): void {
-    try {
-      this._adapterSync.follow(change, at);
-    } catch (error) {
-      console.error(
-        '[waveform-playlist] The playout adapter failed while loaded audio was applied:',
-        error
-      );
+        this._adapterSync.follow(change, at);
+        // A track call does not carry the mix to every adapter (Tone's
+        // updateTrack replaces clips only): the setters for what differs.
+        if (change.type === 'restore') this._adapterSync.sendMixerDiff(change.previousMixer);
     }
   }
 

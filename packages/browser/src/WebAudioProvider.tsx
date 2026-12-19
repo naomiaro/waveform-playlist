@@ -20,6 +20,7 @@ import {
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import type { CreateAdapter } from './playout/createAdapter';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
+import { reportAdapterError } from './utils/reportAdapterError';
 import { reportRefusedPlay } from './utils/reportRefusedPlay';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
 import type { PanLaw, PeakData } from '@waveform-playlist/core';
@@ -242,6 +243,20 @@ export interface WebAudioProviderProps {
    *  playlist still works. `play()` itself resolves. Not called for a play
    *  that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
+  /** Called when the playout adapter throws on a change of the arrangement:
+   *  an edit (a track or clip added, changed, moved, trimmed, split or
+   *  removed, the mix, an undo or redo, a recorded take and its mute), or
+   *  audio that arrives after its clip was added. The change stands and the
+   *  editor goes on, but the sound may be out of step with it. Called once for each
+   *  change the adapter threw on, in order, before the call that made it
+   *  returns. The library's own controls, drags, shortcuts and hooks then
+   *  return normally; an `arrangement` method the app calls itself also throws
+   *  the error. A change made from inside a listener of the arrangement
+   *  reaches the adapter after its call returned: that call does not throw, and the
+   *  report comes before the outer call returns. A change the arrangement
+   *  refuses (it throws and changes nothing) is not reported here. The provider already logs the error. Read when called: a
+   *  new function identity builds nothing. */
+  onAdapterError?: (error: Error) => void;
   /** The sample rate to draw with until the first adapter exists; from then on
    *  the provider uses the rate of the adapter's `AudioContext`. Pre-computed
    *  peaks (.dat files) are drawn at once when it matches their rate; peaks at
@@ -309,6 +324,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     onReady,
     onError,
     onPlayRefused,
+    onAdapterError,
     sampleRate: sampleRateProp,
     createAdapter,
     children,
@@ -386,10 +402,12 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
   const onPlayRefusedRef = useRef(onPlayRefused);
+  const onAdapterErrorRef = useRef(onAdapterError);
   useLayoutEffect(() => {
     onReadyRef.current = onReady;
     onErrorRef.current = onError;
     onPlayRefusedRef.current = onPlayRefused;
+    onAdapterErrorRef.current = onAdapterError;
   });
   const playbackStartTimeRef = useRef<number>(0); // context.currentTime when playback started
   const audioStartPositionRef = useRef<number>(0); // Audio position when playback started
@@ -695,6 +713,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       },
       follow: (engine) => {
         engine.on('stop', () => mirrorEngineStop(engine));
+        engine.on('adaptererror', (error) => reportAdapterError(onAdapterErrorRef.current, error));
       },
     };
   });
