@@ -1270,7 +1270,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     [duration, isReady, peaksDataArray]
   );
 
-  // The fourteen contexts only the WebAudio provider serves are blocked, so that
+  // The fifteen contexts only the WebAudio provider serves are blocked, so that
   // inside this provider `useLoop()` (say) throws instead of reading a
   // WebAudio provider further out. Outermost: what changes least.
   return (

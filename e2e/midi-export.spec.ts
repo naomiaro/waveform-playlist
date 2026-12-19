@@ -37,7 +37,7 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
         import { PlayoutAdapterContext } from './src/contexts/providerContexts';
         import { useExportWav } from './src/hooks/useExportWav';
         import { renderToneOffline } from './src/utils/renderToneOffline';
-        import { MidiToneTrack, SoundFontToneTrack } from '@waveform-playlist/playout';
+        import { MidiToneTrack, SoundFontToneTrack, midiRingEnd } from '@waveform-playlist/playout';
 
         // The SoundFont is the playback adapter's.
         const adapter = { current: { setSoundFontCache() {} } };
@@ -51,6 +51,29 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
           React.createElement(PlayoutAdapterContext, { value: adapter }, React.createElement(Probe))
         ));
 
+        // For each synth voice: the release it was built with, and the one the
+        // length of the file is computed from.
+        window.releases = () => {
+          const voices = new MidiToneTrack({
+            track: { id: 'R', name: 'R', gain: 1, muted: false, soloed: false, stereoPan: 0,
+                     startTime: 0, endTime: 1 },
+            clips: []
+          });
+          const ring = (midi, channel) => midiRingEnd({ id: 'R', clips: [{
+            start: 0, duration: 1, offset: 0,
+            midiNotes: [{ midi, name: 'C4', time: 0, duration: 1, velocity: 1, channel }]
+          }] }, undefined) - 1;
+          const release = (synth) => Number(synth.get().envelope.release);
+          const found = {
+            melodic: [release(voices.synth), ring(60, 0)],
+            kick: [release(voices.kickSynth), ring(36, 9)],
+            snare: [release(voices.snareSynth), ring(38, 9)],
+            cymbal: [release(voices.cymbalSynth), ring(42, 9)],
+            tom: [release(voices.tomSynth), ring(45, 9)]
+          };
+          voices.dispose();
+          return found;
+        };
         window.measure = async (sampled) => {
           const buffer = new AudioBuffer({ numberOfChannels: 1, sampleRate: 48000, length: 48000 });
           buffer.getChannelData(0).fill(0.5);
@@ -101,6 +124,12 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
       `
   );
   await page.waitForFunction(() => 'measure' in window);
+  const releases = await page.evaluate(() =>
+    (window as unknown as { releases: () => Record<string, number[]> }).releases()
+  );
+  for (const [voice, [built, counted]] of Object.entries(releases)) {
+    expect(counted, voice).toBeCloseTo(built, 6);
+  }
   for (const sampled of [false, true]) {
     const levels = await page.evaluate((sampled) => {
       const probe = window as Window & {

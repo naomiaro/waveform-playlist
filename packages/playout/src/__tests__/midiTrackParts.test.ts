@@ -5,6 +5,8 @@ import type { AudioClip } from '@waveform-playlist/core';
 // when its last note has faded out.
 vi.mock('tone', () => ({
   Synth: { getDefaults: () => ({ envelope: { release: 1 } }) },
+  MembraneSynth: { getDefaults: () => ({ envelope: { release: 1.4 } }) },
+  MetalSynth: { getDefaults: () => ({ envelope: { release: 0.2 } }) },
 }));
 
 import { midiTrackParts, midiRingEnd } from '../midiTrackParts';
@@ -107,14 +109,14 @@ describe('midiRingEnd', () => {
 
   it('is the latest end, not that of the last note', () => {
     const notes = [note(0, 0.9), note(0.8, 0.1, 36, 9)];
-    expect(midiRingEnd(track(clip({ midiNotes: notes })), undefined)).toBe(1.9);
+    expect(midiRingEnd(track(clip({ midiNotes: notes })), undefined)).toBe(2.3);
   });
 
   it.each([
-    [36, 0.1],
+    [36, 1.4],
     [38, 0.05],
-    [42, 0.1],
-    [45, 0.1],
+    [42, 0.2],
+    [45, 1.4],
   ])('adds the release of a drum, note %i', (midi, release) => {
     const drums = track(clip({ midiNotes: [note(0, 0.5, midi, 9)] }));
     expect(midiRingEnd(drums, undefined)).toBe(0.5 + release);
@@ -128,6 +130,15 @@ describe('midiRingEnd', () => {
     // 3 s of audio at twice the speed; the release is past its end, so silent.
     const cache = soundFont({ loopMode: 0, playbackRate: 2 });
     expect(midiRingEnd(track(clip({ start: 1 })), cache)).toBe(2.5);
+  });
+
+  it('adds the whole release of a looping sample that is shorter than its note', () => {
+    expect(midiRingEnd(track(clip({ start: 1 })), soundFont({}, 0.25))).toBe(1.7);
+  });
+
+  it('is that of the synth for a SoundFont that is not loaded', () => {
+    const cache = { isLoaded: false, getAudioBuffer: () => null } as unknown as SoundFontCache;
+    expect(midiRingEnd(track(clip({})), cache)).toBe(1.5);
   });
 
   it('is the end of a sample shorter than its note', () => {
