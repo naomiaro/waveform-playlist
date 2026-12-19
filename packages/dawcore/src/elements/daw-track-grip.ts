@@ -4,7 +4,7 @@ import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-acti
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import type { TrackControlHost } from '../interactions/track-control-host';
 import { themeVar } from '../styles/theme';
-import { UNAVAILABLE_PERCENT } from '../styles/track-button-look';
+import { INSET_BUTTON_RING, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 
 /**
  * A track's reorder grip, usable anywhere on the page: `for` names a
@@ -51,6 +51,7 @@ export class DawTrackGripElement extends TrackActionButtonElement {
       button:focus-visible:not([aria-disabled='true']) {
         color: ${themeVar('--daw-controls-text')};
       }
+      ${INSET_BUTTON_RING}
       button[aria-disabled='true'] {
         color: color-mix(
           in srgb,

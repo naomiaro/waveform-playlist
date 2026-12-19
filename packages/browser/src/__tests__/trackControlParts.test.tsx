@@ -325,10 +325,43 @@ describe('<DefaultTrackControls> with children', () => {
     await ready();
     const spy = screen.getByTestId('spy-b');
     const pan = within(slotOf('b')).getByRole('slider', { name: /^Pan, / });
-    // Same frame as the pan slider's wrapper, and after it.
-    expect(spy.parentElement).toBe(pan.closest('label')!.parentElement);
+    // In the panel with the pan slider, and after it.
+    const frame = slotOf('b').querySelector('header')!.parentElement!;
+    expect(frame.contains(pan)).toBe(true);
+    expect(frame.contains(spy)).toBe(true);
     expect(pan.compareDocumentPosition(spy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(spy.textContent).toBe('Name b');
+  });
+
+  it('their height counts: in a track of 100 px one of 24 px takes the place of the pan slider', async () => {
+    // jsdom lays nothing out: the panel is the header's parent, its other rows 24 px.
+    const isPanel = (el: Element) => el.querySelector(':scope > header') !== null;
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (isPanel(this)) return 100;
+      return this.parentElement && isPanel(this.parentElement) && this.childElementCount ? 24 : 0;
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      return isPanel(this) ? 98 : 0;
+    });
+    const panel = (children?: React.ReactNode) =>
+      mount({
+        tracks: [B],
+        controls: (
+          <WaveformTrackControls>
+            <DefaultTrackControls>{children}</DefaultTrackControls>
+          </WaveformTrackControls>
+        ),
+      });
+    const sliders = () => screen.getAllByRole('slider').length;
+    panel();
+    await ready();
+    expect(sliders()).toBe(2);
+    cleanup();
+    panel(<Spy />);
+    await ready();
+    expect(sliders()).toBe(1);
   });
 });
 

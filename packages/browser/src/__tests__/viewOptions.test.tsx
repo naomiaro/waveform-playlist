@@ -12,6 +12,7 @@ import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { WaveformDataObject, ClipTrack, AudioClip } from '@waveform-playlist/core';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 import { resetPartWarnings } from '../components/partWarnings';
@@ -260,13 +261,13 @@ describe('WaveformViewOptions (#689)', () => {
         </Root>
       ));
       expect(drawn(seen.view)).toEqual({
-        waveHeight: 80,
+        waveHeight: DEFAULT_WAVE_HEIGHT,
         barWidth: 1,
         barGap: 0,
         roundedBars: false,
         progressBarWidth: 1,
       });
-      expect(new Set(rowHeights())).toEqual(new Set(['80px']));
+      expect(new Set(rowHeights())).toEqual(new Set([`${DEFAULT_WAVE_HEIGHT}px`]));
       expect(playheadWidth()).toBe('1px');
     });
 
@@ -444,7 +445,7 @@ describe('WaveformViewOptions (#689)', () => {
         }
       );
       expect(drawn(seen.view)).toEqual({
-        waveHeight: 80,
+        waveHeight: DEFAULT_WAVE_HEIGHT,
         barWidth: 1,
         barGap: 0,
         roundedBars: false,
@@ -562,7 +563,7 @@ describe('WaveformViewOptions (#689)', () => {
       expect([seen.none.barWidth, seen.none.barGap]).toEqual([1, 0]);
       // A step under one pixel is drawn: core's barStep steps one pixel. No gap is added.
       expect([seen.thin.barWidth, seen.thin.barGap]).toEqual([0.5, 0]);
-      expect(seen.flat.waveHeight).toBe(80);
+      expect(seen.flat.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
       // The playhead's default does not follow the bars (#1164).
       expect(seen.negative.progressBarWidth).toBe(1);
       const messages = warn.mock.calls.map((call) => String(call[0]));
@@ -575,15 +576,15 @@ describe('WaveformViewOptions (#689)', () => {
 
   describe.each(MOUNTS)('values that are no size, under %s', (_name, mount, Root) => {
     it.each([
-      ['waveHeight', Number.NaN, 80],
-      ['waveHeight', -5, 80],
+      ['waveHeight', Number.NaN, DEFAULT_WAVE_HEIGHT],
+      ['waveHeight', -5, DEFAULT_WAVE_HEIGHT],
       ['barWidth', Number.NaN, 1],
       ['barWidth', -2, 1],
       ['barGap', Number.NaN, 0],
       // Core's rules, the ones <daw-editor> draws with.
-      ['waveHeight', 0.5, 80],
-      ['waveHeight', Number.POSITIVE_INFINITY, 80],
-      ['waveHeight', 2147483648, 80],
+      ['waveHeight', 0.5, DEFAULT_WAVE_HEIGHT],
+      ['waveHeight', Number.POSITIVE_INFINITY, DEFAULT_WAVE_HEIGHT],
+      ['waveHeight', 2147483648, DEFAULT_WAVE_HEIGHT],
       ['barWidth', Number.POSITIVE_INFINITY, 1],
       ['barGap', -1.5, 0],
       ['barGap', Number.POSITIVE_INFINITY, 0],
@@ -637,7 +638,7 @@ describe('WaveformViewOptions (#689)', () => {
     );
 
     it.each([
-      ['waveHeight', 'tall', 'the string "tall" is replaced by 80'],
+      ['waveHeight', 'tall', `the string "tall" is replaced by ${DEFAULT_WAVE_HEIGHT}`],
       ['barGap', 'wide', 'the string "wide" is replaced by 0'],
       ['progressBarWidth', 'wide', 'the string "wide" is replaced by 1'],
       ['untitledTrack', true, 'a value of type boolean is replaced by'],
@@ -739,7 +740,7 @@ describe('WaveformViewOptions (#689)', () => {
         </WaveformViewOptions>
       ));
       expect(drawn(seen.view)).toEqual({
-        waveHeight: 80,
+        waveHeight: DEFAULT_WAVE_HEIGHT,
         barWidth: 1,
         barGap: 0,
         roundedBars: false,
@@ -759,7 +760,7 @@ describe('WaveformViewOptions (#689)', () => {
           <InfoProbe />
         </Root>
       ));
-      expect(seen.view.waveHeight).toBe(80);
+      expect(seen.view.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
       const messages = warn.mock.calls.map((call) => String(call[0]));
       expect(
         messages.filter((m) => m.includes('<WaveformViewOptions> inside a waveform root')).length

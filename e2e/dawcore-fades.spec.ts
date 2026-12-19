@@ -73,8 +73,8 @@ test.describe('dawcore: fade drawings (#1267)', { tag: '@webcomponents' }, () =>
     expect(fadeIn.fromLeft).toBe(0);
     expect(fadeOut.fromRight).toBe(0);
     for (const fade of [fadeIn, fadeOut]) {
-      // At the header's height, as the channels: its 1 px border is drawn over it.
-      expect(Math.abs(fade.belowHeader)).toBeLessThanOrEqual(1);
+      // Right below the header, as the channels: its 1 px line is inside its height.
+      expect(fade.belowHeader).toBe(0);
       expect(fade.hidden).toBe('true');
       expect(fade.curvePoints).toBeGreaterThan(20);
       // The default line is the trim handle's colour, the fill see-through.

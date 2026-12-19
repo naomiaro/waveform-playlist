@@ -9,6 +9,7 @@
  * In both the attribute keeps the page's text.
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { DEFAULT_CLIP_HEADER_HEIGHT, DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -60,13 +61,13 @@ const invalidWarnings = (warn: ReturnType<typeof silence>): string[] =>
 
 /** [tag, attribute, property, default, a valid text, what it means] */
 const DRAWN: Array<[string, string, string, number, string, number]> = [
-  ['daw-editor', 'wave-height', 'waveHeight', 80, '64px', 64],
+  ['daw-editor', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, '64px', 64],
   ['daw-editor', 'bar-width', 'barWidth', 1, '2.5', 2.5],
   ['daw-editor', 'bar-gap', 'barGap', 0, '1e0', 1],
-  ['daw-editor', 'clip-header-height', 'clipHeaderHeight', 20, '24.9', 24],
+  ['daw-editor', 'clip-header-height', 'clipHeaderHeight', DEFAULT_CLIP_HEADER_HEIGHT, '30.9', 30],
   ['daw-editor', 'samples-per-pixel', 'samplesPerPixel', 1024, '512 spp', 512],
   ['daw-editor', 'ticks-per-pixel', 'ticksPerPixel', 24, '48', 48],
-  ['daw-player', 'wave-height', 'waveHeight', 80, '64', 64],
+  ['daw-player', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, '64', 64],
   ['daw-player', 'bar-width', 'barWidth', 1, '3px', 3],
   ['daw-player', 'bar-gap', 'barGap', 0, '.5', 0.5],
   ['daw-piano-roll', 'samples-per-pixel', 'samplesPerPixel', 1024, '512', 512],
@@ -128,7 +129,7 @@ describe.each([
   ['daw-editor', 'bar-width', 'barWidth', 1, ['0', 'Infinity', '1e400']],
   ['daw-player', 'bar-width', 'barWidth', 1, ['0', 'Infinity', '1e400']],
   ['daw-editor', 'bar-gap', 'barGap', 0, ['-0.5', 'Infinity', '1e400']],
-  ['daw-editor', 'wave-height', 'waveHeight', 80, ['0', '2147483648']],
+  ['daw-editor', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, ['0', '2147483648']],
 ] as const)(
   '<%s %s> refuses what core cannot draw',
   (tag, attribute, property, fallback, texts) => {

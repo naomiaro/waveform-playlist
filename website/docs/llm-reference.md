@@ -252,7 +252,7 @@ interface MediaElementProviderProps {
   createPlayout?: () => MediaElementPlayout;
 }
 // Not provider props (#689): waveHeight, barWidth, barGap, roundedBars, progressBarWidth.
-// They are props of <WaveformViewOptions>. The default waveHeight is 80 under both providers
+// They are props of <WaveformViewOptions>. The default waveHeight is 100 under both providers
 // (it was 100 under this one).
 ```
 
@@ -3764,9 +3764,11 @@ interface TrackContextValue {
 function useTrack(): TrackContextValue;
 
 /** The default panel: name, track menu, mute, solo, volume, pan. No remove
- *  button and no reorder grip. */
+ *  button and no reorder grip. Pan is left out in a track under 98 px, Volume too under
+ *  74 px (core's trackSliderMinHeights), unless the slider has
+ *  the focus or is being dragged. */
 interface DefaultTrackControlsProps {
-  /** Drawn inside the panel, below the pan slider. */
+  /** Drawn inside the panel, below the sliders. Takes its own height from the sliders' room. */
   children?: ReactNode;
 }
 
@@ -4069,7 +4071,7 @@ Row height, bar style, playhead width, the word for an untitled track and the he
 ```typescript
 // packages/browser/src/components/WaveformViewOptions.tsx
 interface WaveformViewOptionsProps {
-  /** Height in pixels of one channel of a track. Default: 80 */
+  /** Height in pixels of one channel of a track. Default: 100 */
   waveHeight?: number;
   /** Width in pixels of a waveform bar. Default: 1 */
   barWidth?: number;
@@ -4111,7 +4113,7 @@ interface WaveformViewOptionsProps {
 
 - A prop left out is inherited from the `<WaveformViewOptions>` above (`??`, so `0` and `false` are values), then from the defaults. A nested one cannot return an option to its default: write the value (`progressBarWidth={7}` outside and `barWidth={4}` inside leaves the playhead 7 px).
 - It goes ABOVE a root. A root reads the options above itself, so one written among a root's children does nothing for that root, the parts inside it are not recognised, and a development build warns once.
-- Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (80) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes 1 (leave `<WaveformPlayhead>` out to draw no playhead); an `emptyTracksHeight` is cut to whole pixels and becomes 200 when it is then not from 0 to `MAX_PIXELS` (`WHOLE_PIXELS_OR_ZERO_RULE`). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`); the gap is not raised. `null` means not given. Text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `'40px'` is 40 (core's `numberUnder`; `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>` too).
+- Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (100) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes 1 (leave `<WaveformPlayhead>` out to draw no playhead); an `emptyTracksHeight` is cut to whole pixels and becomes 200 when it is then not from 0 to `MAX_PIXELS` (`WHOLE_PIXELS_OR_ZERO_RULE`). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`); the gap is not raised. `null` means not given. Text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `'40px'` is 40 (core's `numberUnder`; `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>` too).
 - Inside a root, the resolved values are read with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
 - The multitrack view (`<Waveform />`, `<WaveformEditor />`, `WaveformRoot`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width (core's `endlessTimelineEnd`), and to the end of the furthest annotation. The `<MediaElementWaveform />` timeline is as long as its audio.
 - Two roots under one provider share zoom, selection and playback and may differ in view options. Each registers its scrolling element with the provider (`usePlaybackControls().getScrollContainers()` lists them): automatic scroll centres the playhead in every view, a zoom keeps each view anchored on its own (the pointer anchors only the view under it), and a spectrogram track draws in every view. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the Tone.js engine (`useToneAdapter`), not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
@@ -4121,7 +4123,7 @@ interface WaveformViewOptionsProps {
 type WaveformViewInfo = {
   sampleRate: number;
   samplesPerPixel: number;
-  /** Height in pixels of one channel. Default: 80 */
+  /** Height in pixels of one channel. Default: 100 */
   waveHeight: number;
   /** Height in pixels of the timescale strip; 0 when there is none. Default: 30 */
   timeScaleHeight: number;
@@ -4137,7 +4139,7 @@ type WaveformViewInfo = {
 const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContext)
 // DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH, DEFAULT_BAR_GAP and DEFAULT_TIMESCALE_HEIGHT are core's (drawnSizes.ts).
 // Without a root above, WaveformViewInfoContext's default applies: sampleRate 48000,
-// samplesPerPixel 1024, waveHeight 80, timeScaleHeight 30, barWidth 1, barGap 0,
+// samplesPerPixel 1024, waveHeight 100, timeScaleHeight 30, barWidth 1, barGap 0,
 // roundedBars false, progressBarWidth 1.
 // Removed (#689): controls, zoomLevels. A <WaveformViewInfoContext value={…}> of your own must give this shape.
 // Theme key spectrogramBackgroundColor (optional, '#000' without it): the background of the area a
@@ -4205,7 +4207,8 @@ and TrackReorderGrip draw them with the track's name):
          ReorderRail props { onMoveUp, onMoveDown, upDisabled?, downDisabled?, gripRef?,
            onGripClick?, style?, moveUpLabel?, moveDownLabel?, gripLabel? }: the grip (named and
            titled gripLabel, default 'Drag to reorder track') between move-up and move-down
-           buttons ('Move track up', 'Move track down'); a disabled one is aria-disabled
+           buttons ('Move track up', 'Move track down'); a disabled one is aria-disabled;
+           24 px wide and 72 px high (three 24 × 24 px targets)
 ```
 
 ### Custom playhead
@@ -5040,7 +5043,8 @@ function calculateFirstBarPosition(
 // dawcore's wave-height, bar-width, bar-gap and <daw-annotation-track height>.
 // A value that cannot be drawn is replaced by its default, with a warning.
 
-const DEFAULT_WAVE_HEIGHT = 80; // one channel of a track's waveform
+const DEFAULT_WAVE_HEIGHT = 100; // one channel of a track's waveform
+const DEFAULT_CLIP_HEADER_HEIGHT = 24; // a clip's header, its 1 px line included (ui-components' CLIP_HEADER_HEIGHT, dawcore's clip-header-height default); a row with headers is this much higher
 const DEFAULT_BAR_WIDTH = 1;
 const DEFAULT_BAR_GAP = 0;
 const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
@@ -5051,6 +5055,15 @@ const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions pro
 const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button (or a track slider) keeps; content in it takes this / 100 as its opacity
 const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
 const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute or Solo, pressed or not, draws the browser's focus ring this far outside the button
+const MIN_TARGET_SIZE = 24; // px: the smallest side of a track control's pointer target (WCAG 2.5.8)
+const INSET_FOCUS_RING_OFFSET = -2; // px: a track control at the panel's edge (a slider, remove, the grip, React's move buttons and track menu button) draws the browser's focus ring inside its box
+interface TrackSliderMinHeights {
+  readonly volume: number;
+  readonly pan: number;
+}
+// The px a track needs for each slider in its controls, with otherRows the height of everything else in them and 2 px
+// for lines: otherRows + 26 and otherRows + 50. Both editors leave out a slider that does not fit (pan first).
+function trackSliderMinHeights(otherRows: number): TrackSliderMinHeights;
 // Clip trim handles (clipBoundaryLook.ts), the same in both editors: a solid line of the handle
 // colour (React's clipBoundaryColor, dawcore's --daw-clip-boundary-color) on the clip's edge,
 // with nothing beside it:

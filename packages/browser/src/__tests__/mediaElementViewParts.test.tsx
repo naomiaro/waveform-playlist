@@ -14,7 +14,7 @@ import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { WaveformDataObject } from '@waveform-playlist/core';
-import { createAnnotationStore } from '@waveform-playlist/core';
+import { createAnnotationStore, DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 
 const counts = vi.hoisted(() => ({ clip: 0, channel: 0, track: 0, frame: 0, scale: 0, layout: 0 }));
 
@@ -269,7 +269,7 @@ describe('the MediaElement view is a root over the frame of the multitrack view'
     expect(document.querySelector('[data-selected-track-mark]')).toBeNull();
     expect(document.querySelector('[aria-current]')).toBeNull();
     // As tall as one channel: no clip header is drawn.
-    expect((row.parentElement as HTMLElement).style.height).toBe('80px');
+    expect((row.parentElement as HTMLElement).style.height).toBe(`${DEFAULT_WAVE_HEIGHT}px`);
     // The clip keeps the id it had.
     const clip = row.querySelector('[data-clip-container]') as HTMLElement;
     expect(clip.getAttribute('data-track-id')).toBe('media-element-track-0');
@@ -341,7 +341,7 @@ describe('when the peaks cannot be extracted', () => {
     // no clip in it.
     const rows = document.querySelectorAll('[data-track-row]');
     expect(rows.length).toBe(1);
-    expect((rows[0].parentElement as HTMLElement).style.height).toBe('80px');
+    expect((rows[0].parentElement as HTMLElement).style.height).toBe(`${DEFAULT_WAVE_HEIGHT}px`);
     expect(rows[0].querySelectorAll('[data-clip-container]').length).toBe(0);
     const inner = scrollArea().firstElementChild as HTMLElement;
     expect(inner.style.width).toBe(`${CLIP_WIDTH}px`);

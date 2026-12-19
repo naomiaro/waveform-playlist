@@ -365,6 +365,78 @@ const theme = {
 };
 ```
 
+## The track controls are 24 px targets, and their rows have no margin
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`.
+
+Each control of a track is a pointer target of at least 24 × 24 CSS px (WCAG 2.5.8; core's `MIN_TARGET_SIZE`):
+
+| Control                                                  | Before                    | Now                 |
+| -------------------------------------------------------- | ------------------------- | ------------------- |
+| `Button` (`<TrackMuteButton />`, `<TrackSoloButton />`)  | 22 px high                | 24 px high or more  |
+| `CloseButton` (`<TrackRemoveButton>`)                    | 20 × 16 px                | 24 × 24 px          |
+| `TrackMenu`'s button (`<TrackMenuButton />`)             | 24 × 20 px                | 24 × 24 px          |
+| `ReorderRail` (`<TrackReorderGrip />`)                   | 16 × 52 px, three buttons | 24 × 72 px, 24 each |
+| `Slider` (`<TrackVolumeSlider />`, `<TrackPanSlider />`) | an input 5 px high        | an input 24 px high |
+
+The slider still draws a 5 px line; its thumb is 14 px with its ring (12 px with no ring in v18). The line is the input's track pseudo-element, and the input itself is transparent. `ButtonGroup` and `SliderWrapper` have no bottom margin (they had 0.3rem and 0.2rem) and take no height from the page's `line-height`. `SliderWrapper` and `Header` set `box-sizing: border-box`, so on a page without that rule the slider icons and the L and R no longer touch the panel's edges: the sliders are 124 px wide in a 200 px panel, where they were 148 px and their row stuck out of the panel by about 15 px on each side. The browser's focus ring of the sliders, the remove button, the track menu's button and the reorder buttons is drawn inside the control (core's `INSET_FOCUS_RING_OFFSET`), and a move button under the pointer changes the colour of its arrow, not its fill. Beside a `<TrackReorderGrip />` the panel keeps 24 px free on both sides (it was 18), so its sliders are 9 px shorter in a 200 px column; in a column under 148 px the left side gives way. The reorder buttons need a track 72 px high to be drawn whole (52 px before).
+
+**Find:** a panel of your own built from these parts, CSS for them, and screenshots or tests that read their sizes:
+
+```bash
+grep -rnwE "ButtonGroup|SliderWrapper|Slider|ReorderRail|CloseButton|TrackMenu|TrackMenuButton|TrackMuteButton|TrackSoloButton|TrackVolumeSlider|TrackPanSlider|TrackReorderGrip|TrackRemoveButton" src
+```
+
+**Replace with:** in a panel of your own, add the space you want between the rows (`<ButtonGroup style={{ marginBottom: '0.3rem' }}>`), check that the rows fit the track's height, and give `ReorderRail` 24 × 72 px. A `background` you set on the slider's input colours its whole 24 px box: theme the line with `sliderTrackColor`. The default panel is in the next entry.
+
+## A track is 100 px high by default, and the default panel leaves out a slider that does not fit
+
+**Packages:** `@waveform-playlist/core`, `ui-components`, `browser`.
+
+`waveHeight`, the height of one channel, is 100 px when you give none (core's `DEFAULT_WAVE_HEIGHT`). It was 80. This holds for both providers and for ui-components' `Channel` and `WaveformViewInfoContext`.
+
+The default panel (`<DefaultTrackControls />`, which `<WaveformTrackControls />` draws without children) is a row with the name, the buttons and the two sliders, and needs a track 98 px high for all of it. In v18 a lower track squeezed the row with the name, then cut the panel at the bottom. Now the panel leaves out what has no room, at the same heights as `<daw-editor>` (core's `trackSliderMinHeights`), and the name and the buttons stay whole:
+
+| Height of the track | The default panel draws               |
+| ------------------- | ------------------------------------- |
+| 98 px or more       | the name, the buttons, volume and pan |
+| 74 to 97 px         | the name, the buttons and volume      |
+| 50 to 73 px         | the name and the buttons              |
+
+The height of a track is `waveHeight` times its channels, plus 24 px with `<WaveformClipHeaders />`. Buttons that grow with the page's text size need more. The children of `<DefaultTrackControls>` need their own height as well: at 100 px a child takes the place of the pan slider. A slider that has the focus, or is being dragged, stays until that ends. A slider that is left out is not in the page: the track's volume and pan keep their values, and the mixer actions still change them.
+
+The panel is as high as its track, so an app that sets a lower height, or adds a control of its own, sizes or designs its controls for that height, with [a panel of its own](/docs/react/guides/track-management#composing-a-panel-from-the-pieces).
+
+**Find:** a view that gives no height, a lower one, a layout that counts 80 px, and a child in the default panel:
+
+```bash
+grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformRoot|MediaElementWaveformRoot|Channel)\b|waveHeight|DEFAULT_WAVE_HEIGHT|WaveformViewInfo|<DefaultTrackControls>" src
+```
+
+**Replace with:** nothing to take the new height. To keep the old one, give it; the default panel then draws no pan slider for a mono track without clip headers:
+
+```tsx
+<WaveformViewOptions waveHeight={80}>
+  <WaveformEditor />
+</WaveformViewOptions>
+```
+
+With a child in the default panel, add the child's height (`waveHeight={124}` for a button 24 px high) to keep both sliders. A panel you compose from the pieces leaves nothing out: give its tracks the height its rows need.
+
+## A clip header is 24 px high, and a row with headers is 2 px higher
+
+**Packages:** `@waveform-playlist/core`, `ui-components`, `browser`.
+
+The header of a clip moves the clip, so it is a pointer target: 24 px high, its 1 px line included (WCAG 2.5.8). It was 22 px. ui-components' `CLIP_HEADER_HEIGHT` keeps its name and has the new value, core's `DEFAULT_CLIP_HEADER_HEIGHT`, which `<daw-editor>` uses too. The waveform keeps its height, so each row of a view with `<WaveformClipHeaders />` is 2 px higher, its controls with it. On a page without a `box-sizing: border-box` rule the line was drawn below the 22 px and moved the waveform down 1 px, out of its row; it no longer does. Under a timescale the track controls were drawn 1 px lower than their rows; they now start with them, and the whole view is 1 px less high.
+
+**Find:** a view with headers, the constant, and layouts, tests or screenshots that count 22 px:
+
+```bash
+grep -rnE "WaveformClipHeaders|CLIP_HEADER_HEIGHT|hasClipHeaders|showHeader" src
+```
+
+**Replace with:** nothing to take the new height. In a height of your own (a container as high as the rows) use the constant, or 24 for 22. For rows as high as before, take 2 px from `waveHeight`.
+
 ## A selected MIDI clip changes its background, not its notes: `pianoRollSelectedNoteColor` is removed
 
 **Packages:** `@waveform-playlist/ui-components`, `browser`.

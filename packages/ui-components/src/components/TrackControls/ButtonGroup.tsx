@@ -1,7 +1,14 @@
 import styled from 'styled-components';
 
 export const ButtonGroup = styled.div`
-  margin-bottom: 0.3rem;
+  /* As high as its buttons, whatever the page's line-height: the default
+     panel's header, three rows of 24 px and 1 px below them fill a 100 px
+     track inside its border. */
+  line-height: 0;
+
+  :where(& > *) {
+    line-height: 1;
+  }
 
   button:not(:first-child) {
     border-top-left-radius: 0;

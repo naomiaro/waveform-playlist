@@ -87,6 +87,7 @@ import {
   WHOLE_PIXELS_RULE,
   isPositiveFinite,
   isGridDrawn,
+  DEFAULT_CLIP_HEADER_HEIGHT,
   DEFAULT_EMPTY_TRACKS_HEIGHT,
   recordingPreviewName,
   timelineLabel as shownTimelineLabel,
@@ -359,7 +360,11 @@ const drawn = (attribute: string, fallback: number, rule: NumberRule): DrawnNumb
 });
 const SAMPLES_PER_PIXEL = drawn('samples-per-pixel', DEFAULT_SAMPLES_PER_PIXEL, POSITIVE_RULE);
 const TICKS_PER_PIXEL = drawn('ticks-per-pixel', 24, POSITIVE_RULE);
-const CLIP_HEADER_HEIGHT = drawn('clip-header-height', 20, WHOLE_PIXELS_RULE);
+const CLIP_HEADER_HEIGHT = drawn(
+  'clip-header-height',
+  DEFAULT_CLIP_HEADER_HEIGHT,
+  WHOLE_PIXELS_RULE
+);
 
 /**
  * The name in a clip's header, with the whole name as its tooltip: a long one
@@ -559,7 +564,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._clipHeaderHeight = drawnNumber(given, CLIP_HEADER_HEIGHT);
     this.requestUpdate('clipHeaderHeight', old);
   }
-  private _clipHeaderHeight = 20;
+  private _clipHeaderHeight = DEFAULT_CLIP_HEADER_HEIGHT;
   @property({ type: Boolean, attribute: 'interactive-clips' }) interactiveClips = false;
   /**
    * The spoken name of the scroll area, a `role="region"` that is a Tab stop
@@ -1933,11 +1938,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         background: ${themeVar('--daw-controls-background')};
         overflow: hidden;
       }
-      /* The row has the border and background; these beat the strip's :host. */
+      /* The row has the border and background; these beat the strip's :host.
+         Not isolated: its grip and remove button go above the mark. */
       .controls-row > daw-track-controls {
-        height: 100%;
         border-bottom: 0;
         background: none;
+        isolation: auto;
       }
       .controls-row ::slotted(daw-track) {
         display: block;
@@ -6995,7 +7001,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       style="left:${left}px;top:0;width:${w}px;height:${height}px;"
     >
       ${hdrH > 0
-        ? html`<div class="clip-header" data-track-id=${trackId}>
+        ? html`<div class="clip-header" style="height:${hdrH}px;" data-track-id=${trackId}>
             <span>${recordingPreviewName(rs.clipName)}</span>
           </div>`
         : ''}
@@ -7197,7 +7203,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       data-clip-id=${clip.id}
     >
       ${hdrH > 0
-        ? html`<div class="clip-header">
+        ? html`<div class="clip-header" style="height:${hdrH}px;">
             ${clipHeaderName(
               shownClipName(
                 clip.name,
@@ -7274,6 +7280,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * content (#484). One wrapper template for both kinds, so a row that
    * switches kind keeps its element (and a reorder drag's shift on it). A
    * group named after the track, `aria-current` while it is selected.
+   *
+   * The strip is the row without its 1px line. A browser zoomed out draws
+   * that line thicker than 1 CSS px, which must not take a slider away (the
+   * strip's container rules read its height): the strip keeps its height when
+   * the line is up to 2px, and fills the row's content box under a thicker
+   * one (a page's own `::part(controls-row)`).
    */
   private _renderControlsRow(
     t: { trackId: string; trackHeight: number },
@@ -7301,6 +7313,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             exportparts=${TRACK_CONTROLS_EXPORTPARTS}
             .editor=${this}
             .reorderable=${this.trackReordering}
+            style="height: min(100% + 1px, ${t.trackHeight - 1}px);"
           ></daw-track-controls>`}
       ${selected ? SELECTED_MARK : nothing}
     </div>`;
@@ -7631,6 +7644,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                         ${hdrH > 0
                           ? html`<div
                               class="clip-header"
+                              style="height:${hdrH}px;"
                               data-clip-id=${clip.id}
                               data-track-id=${t.trackId}
                               ?data-interactive=${this.interactiveClips}

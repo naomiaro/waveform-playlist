@@ -19,6 +19,7 @@ import {
   DEFAULT_TRACK_CONTROL_TEXT,
   readableText,
   trackControlName,
+  MIN_TARGET_SIZE,
 } from '@waveform-playlist/core';
 import {
   Button,
@@ -170,7 +171,7 @@ const NAME_STYLE = {
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
   // Room for a remove button on the left and the track menu on the right.
-  padding: '0 24px',
+  padding: `0 ${MIN_TARGET_SIZE}px`,
   display: 'block',
 } as const;
 
@@ -384,7 +385,7 @@ export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, 
 
 const GRIP_ANCHOR_STYLE = {
   position: 'absolute',
-  right: 3,
+  right: 0,
   top: '50%',
   transform: 'translateY(-50%)',
 } as const;

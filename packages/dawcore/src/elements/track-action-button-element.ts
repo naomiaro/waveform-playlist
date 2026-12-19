@@ -19,7 +19,12 @@ import { TrackLinkedElement } from './track-linked-element';
 import { FORCED_COLORS_QUERY, readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import { themeVar } from '../styles/theme';
-import { UNAVAILABLE_OPACITY, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
+import {
+  INSET_BUTTON_RING,
+  TARGET_SIZE,
+  UNAVAILABLE_OPACITY,
+  UNAVAILABLE_PERCENT,
+} from '../styles/track-button-look';
 
 /**
  * The host rules every action button shares; a subclass whose inner button
@@ -32,6 +37,12 @@ export const TRACK_ACTION_HOST_STYLES = css`
   }
   :host([hidden]) {
     display: none;
+  }
+  /* The pointer target: 24 px or more each way (WCAG 2.5.8). */
+  button {
+    box-sizing: border-box;
+    min-width: ${TARGET_SIZE};
+    min-height: ${TARGET_SIZE};
   }
   /* The page's content slotted into an unavailable button is dimmed by an
      opacity of its own, which leaves the button's ring and border alone. It
@@ -100,6 +111,7 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       button:focus-visible:not([aria-disabled='true']) {
         color: ${themeVar('--daw-controls-text')};
       }
+      ${INSET_BUTTON_RING}
       button[aria-disabled='true'] {
         color: color-mix(
           in srgb,

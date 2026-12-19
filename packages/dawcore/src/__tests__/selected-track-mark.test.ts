@@ -145,7 +145,7 @@ describe('the mark of the selected track', () => {
 
   it("the strip's controls start clear of the bar, with room for a button's focus ring", () => {
     const start = Number(
-      rule(cssOf('daw-track-controls'), ':host').match(/padding: \d+px \d+px \d+px (\d+)px;/)?.[1]
+      rule(cssOf('daw-track-controls'), ':host').match(/padding: \S+ \S+ \S+ (\d+)px;/)?.[1]
     );
     // A browser's ring reaches up to 5px out of a button (WebKit, Firefox).
     expect(start).toBeGreaterThanOrEqual(FORCED_SELECTED_TRACK_BAR_WIDTH + 5);

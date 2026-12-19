@@ -1,8 +1,10 @@
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
+import { DEFAULT_CLIP_HEADER_HEIGHT } from '@waveform-playlist/core';
 import { TIMELINE_PART_ATTRIBUTE } from '../utils/timelinePart';
 
-export const CLIP_HEADER_HEIGHT = 22; // Height of the clip header in pixels
+/** Height of the clip header in pixels, its line included: core's, as `<daw-editor>`'s default. */
+export const CLIP_HEADER_HEIGHT = DEFAULT_CLIP_HEADER_HEIGHT;
 
 interface HeaderContainerProps {
   readonly $interactive?: boolean; // Whether it's draggable or just presentational
@@ -11,6 +13,7 @@ interface HeaderContainerProps {
 
 const HeaderContainer = styled.div<HeaderContainerProps>`
   position: relative;
+  box-sizing: border-box;
   height: ${CLIP_HEADER_HEIGHT}px;
   background: ${(props) =>
     props.$isSelected

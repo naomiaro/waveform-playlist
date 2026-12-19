@@ -61,13 +61,13 @@ test.describe('View options', { tag: '@react' }, () => {
     }
   );
 
-  test('a page with no row height is drawn at the default of 80', async ({ page, baseURL }) => {
+  test('a page with no row height is drawn at the default of 100', async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/minimal`);
     await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     await expect(async () => {
       const heights = await rowHeights(page);
       expect(heights.length).toBeGreaterThan(0);
-      expect(new Set(heights)).toEqual(new Set([80]));
+      expect(new Set(heights)).toEqual(new Set([100]));
     }).toPass();
     // progressBarWidth 2 on that page.
     await expect(async () => {

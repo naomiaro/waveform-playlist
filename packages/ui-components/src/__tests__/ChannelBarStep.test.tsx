@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { Channel } from '../components/Channel';
 import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 
 // #689: the distance from one bar to the next is at least one pixel. With a
 // step of 0 the first bar position was NaN and nothing was drawn; with a
@@ -88,7 +89,7 @@ describe('WaveformViewInfoContext', () => {
     expect(info).toEqual({
       sampleRate: 48000,
       samplesPerPixel: 1024,
-      waveHeight: 80,
+      waveHeight: DEFAULT_WAVE_HEIGHT,
       timeScaleHeight: 30,
       barWidth: 1,
       barGap: 0,
