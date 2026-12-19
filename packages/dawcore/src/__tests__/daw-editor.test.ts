@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import { installSpecs } from '../../../../scripts/build/install-specs.mjs';
 import { makeFakeAdapter, mountEditor, stubTrackRowRects } from './helpers/editor-harness';
 import { probeListeners, type ListenerProbe } from './helpers/listener-probe';
@@ -22,7 +23,7 @@ describe('DawEditorElement', () => {
   it('reflects attribute defaults', () => {
     const el = document.createElement('daw-editor') as any;
     expect(el.samplesPerPixel).toBe(1024);
-    expect(el.waveHeight).toBe(80);
+    expect(el.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
     expect(el.timescale).toBe(false);
     expect(el.mono).toBe(false);
   });

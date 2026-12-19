@@ -1882,7 +1882,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
       /* The row has the border and background; these beat the strip's :host. */
       .controls-row > daw-track-controls {
-        height: 100%;
         border-bottom: 0;
         background: none;
       }
@@ -7023,6 +7022,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * One row of the controls column: the strip, or a slot for the track's own
    * content (#484). One wrapper template for both kinds, so a row that
    * switches kind keeps its element (and a reorder drag's shift on it).
+   *
+   * The strip is the row without its 1px line. A browser zoomed out draws
+   * that line thicker than 1 CSS px, which must not take a slider away (the
+   * strip's container rules read its height): the strip keeps its height when
+   * the line is up to 2px, and fills the row's content box under a thicker
+   * one (a page's own `::part(controls-row)`).
    */
   private _renderControlsRow(t: { trackId: string; trackHeight: number }, custom: boolean) {
     return html`<div
@@ -7040,6 +7045,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             exportparts=${TRACK_CONTROLS_EXPORTPARTS}
             .editor=${this}
             .reorderable=${this.trackReordering}
+            style="height: min(100% + 1px, ${t.trackHeight - 1}px);"
           ></daw-track-controls>`}
     </div>`;
   }

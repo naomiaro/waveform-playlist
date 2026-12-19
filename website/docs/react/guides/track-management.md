@@ -32,7 +32,7 @@ The column is a part of the view, `<WaveformTrackControls>`. In your own composi
 </WaveformRoot>
 ```
 
-Without children the part draws the default panel, `<DefaultTrackControls />`, for every track:
+Without children the part draws the default panel, `<DefaultTrackControls />`, for every track. In a track under 98 px it leaves out the pan slider, and under 74 px the volume slider too:
 
 - Track name
 - Track menu (under a `SpectrogramProvider`, for an audio track)
@@ -109,7 +109,7 @@ import { ButtonGroup, Controls, Header } from '@waveform-playlist/ui-components'
 
 Each piece is named with its track (`Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`) and the sliders speak their value (`75%`, `Left 30`); the words are props of the pieces ([Track Controls](/docs/react/api/components#track-controls)). `Controls`, `Header` and `ButtonGroup` are the layout elements of the default panel, from `@waveform-playlist/ui-components`. The pieces work while a track's audio is still loading, and a value set then is kept. While a take is recorded onto a track, its mute button is unavailable (`aria-disabled="true"`; see the [Recording guide](/docs/react/guides/recording)).
 
-To add one control to the default panel, pass it as a child of `<DefaultTrackControls>`. It is drawn inside the panel, below the pan slider:
+To add one control to the default panel, pass it as a child of `<DefaultTrackControls>`. It is drawn inside the panel, below the sliders. At the default height of 100 px it takes the place of the pan slider; give the tracks the control's height more (`waveHeight={124}` for a button 24 px high) to keep both:
 
 ```tsx
 <WaveformTrackControls>
@@ -205,7 +205,7 @@ function CustomTrackControls() {
 
 Five things to know:
 
-- **Size.** Each track has a slot in the column: as wide as the column (the `width` of the part) and as tall as the track's row, with `overflow: hidden`, so a panel taller than the row is cut off. A mono track's row is `waveHeight` tall (80 px by default), plus the clip header's height when the view has `<WaveformClipHeaders />`; the panel above has four lines of controls and does not fit in that, so set a larger `waveHeight` with `<WaveformViewOptions>` (128, say) or lay the controls out in fewer lines. Fill the slot with `height: 100%`. Do not compute the row height yourself: it depends on the number of channels (also of a take being recorded) and on the clip headers.
+- **Size.** Each track has a slot in the column: as wide as the column (the `width` of the part) and as tall as the track's row, with `overflow: hidden`, so a panel taller than the row is cut off. A mono track's row is `waveHeight` tall (100 px by default), plus the clip header's height when the view has `<WaveformClipHeaders />`; the panel above has four lines of controls and padding, which may not fit in that, so set a larger `waveHeight` with `<WaveformViewOptions>` (128, say) or lay the controls out in fewer lines. Fill the slot with `height: 100%`. Do not compute the row height yourself: it depends on the number of channels (also of a take being recorded) and on the clip headers.
 - **Selection.** A click anywhere in a slot selects the track, in your own panel too. A control of yours that must not select calls `event.stopPropagation()` in its click handler. `useTrack().isSelected` says whether the track is the selected one.
 - **Loading and recording.** The values are the arrangement's mix, also while the track's audio loads, and the actions work then: there is nothing to disable for loading (`isLoading` is removed). While a take is recorded onto the track, `useTrack().isRecording` is true: the take plays the track muted and `muted` is true, while its own mute is left as it is. A mute button that toggles from `muted` would set the track's own mute from the take's mute, so make it unavailable then: `aria-disabled="true"`, which keeps focus, with ui-components' `stopUnavailableClicks` as its `ref`, which stops the click before React sees it (a click handler that only returns early still lets the click reach the slot, which selects the track).
 - **Undo.** Each mixer action is an undo step. A slider passes one `gesture` id per drag, as above, or every move is a step of its own; see [Undo of Mixer Moves](#undo-of-mixer-moves).

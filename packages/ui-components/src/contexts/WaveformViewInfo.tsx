@@ -17,7 +17,7 @@ import {
 export type WaveformViewInfo = {
   sampleRate: number;
   samplesPerPixel: number;
-  /** Height in pixels of one channel. Default: 80 */
+  /** Height in pixels of one channel. Default: 100 */
   waveHeight: number;
   /** Height in pixels of the timescale strip; 0 when there is none. Default: 30 */
   timeScaleHeight: number;

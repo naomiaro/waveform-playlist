@@ -12,8 +12,12 @@
 import { numberUnder, type NumberRule } from './htmlNumbers';
 import { isPositiveFinite } from './positiveFinite';
 
-/** Height in pixels of one channel of a track's waveform, when none is given. */
-export const DEFAULT_WAVE_HEIGHT = 80;
+/**
+ * Height in pixels of one channel of a track's waveform, when none is given:
+ * the lowest round height whose row has room for a track's name, buttons,
+ * volume and pan (`trackSliderMinHeights`).
+ */
+export const DEFAULT_WAVE_HEIGHT = 100;
 
 /** Width in pixels of a waveform bar, when none is given. */
 export const DEFAULT_BAR_WIDTH = 1;

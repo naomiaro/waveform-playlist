@@ -80,8 +80,6 @@ export const Slider = styled(BaseSlider)`
   /* Forced colours (#1149): BaseSlider's opt-out, redone for this slider's
      track and thumb, which would otherwise be the page colour. */
   @media ${FORCED_COLORS_QUERY} {
-    background: transparent;
-
     &::-webkit-slider-runnable-track,
     &:focus::-webkit-slider-runnable-track {
       background: ${FORCED_SYSTEM_COLORS.sliderTrack};

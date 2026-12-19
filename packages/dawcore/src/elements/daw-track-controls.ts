@@ -9,12 +9,17 @@ import './daw-mute-button';
 import './daw-solo-button';
 import './daw-volume-slider';
 import './daw-pan-slider';
-import { MIN_TARGET_SIZE } from '@waveform-playlist/core';
+import { MIN_TARGET_SIZE, trackSliderMinHeights } from '@waveform-playlist/core';
 import { themeVar } from '../styles/theme';
 import { TARGET_SIZE } from '../styles/track-button-look';
 
-/** The strip's content height at which `rows` rows of targets fit. */
-const rowsFit = (rows: number) => unsafeCSS(`${rows * MIN_TARGET_SIZE}px`);
+/** The strip's content heights under which each slider is hidden; its other rows are the name's and the buttons'. */
+const SLIDER_MIN_HEIGHTS = trackSliderMinHeights(2 * MIN_TARGET_SIZE);
+/**
+ * The limit a container rule compares with, half a pixel under `height`: the
+ * rows are whole pixels high, and a zoomed browser rounds 96px to 95.99px.
+ */
+const below = (height: number) => unsafeCSS(`${height - 0.5}px`);
 
 /** Each element's parts, forwarded with the control's name before them (`name` as it is). */
 const MUTE_PARTS = 'control: mute-control';
@@ -78,7 +83,7 @@ export class DawTrackControlsElement extends LitElement {
     }
     :host {
       display: grid;
-      grid-template-columns: minmax(50px, max-content) minmax(0, 1fr);
+      grid-template-columns: minmax(50px, max-content) minmax(${TARGET_SIZE}, 1fr);
       align-content: start;
       column-gap: 4px;
       box-sizing: border-box;
@@ -134,20 +139,22 @@ export class DawTrackControlsElement extends LitElement {
       height: ${TARGET_SIZE};
     }
     /* Compact modes: drop sliders when the row is too short for the full
-       stack of four (96px), each one pointer target high. Thresholds are
+       stack of four (96px), each one pointer target high (core's rule, which
+       React's default panel reads too). Thresholds are
        CONTENT-BOX heights; in the editor the strip fills its row's content
        box (the row has the 1px border, the strip none), so a row of height H
        enters compact mode at H < 97px (Pan hidden) and H < 73px (Volume also
-       hidden). NOTE: container-type: size requires an explicit height on
+       hidden). A slider that has the focus stays until the focus leaves it:
+       hiding it would drop the focus to the page's body. NOTE: container-type: size requires an explicit height on
        the host — the editor always provides one; standalone consumers must
        too (see the firstUpdated guard). */
-    @container (height < ${rowsFit(4)}) {
-      .pan-row {
+    @container (height < ${below(SLIDER_MIN_HEIGHTS.pan)}) {
+      .pan-row:not(:focus-within) {
         display: none;
       }
     }
-    @container (height < ${rowsFit(3)}) {
-      .vol-row {
+    @container (height < ${below(SLIDER_MIN_HEIGHTS.volume)}) {
+      .vol-row:not(:focus-within) {
         display: none;
       }
     }

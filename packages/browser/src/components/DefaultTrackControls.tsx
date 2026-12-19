@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react';
 import styled from 'styled-components';
 import { MIN_TARGET_SIZE } from '@waveform-playlist/core';
 import { ButtonGroup, Controls, Header } from '@waveform-playlist/ui-components';
+import { useSlidersThatFit } from '../hooks/useSlidersThatFit';
 import {
   TrackMenuButton,
   TrackMuteButton,
@@ -11,16 +12,34 @@ import {
   TrackVolumeSlider,
 } from './TrackControlPieces';
 
+/** Width kept for Mute and Solo, which take 84 px side by side in a serif font. */
+const BUTTONS_ROOM = 100;
+
 /**
  * The frame of the default panel. It makes room on both sides when a
  * `<TrackReorderGrip />` is rendered beside it (the grip sits at the right
- * edge of the slot, over the panel, and is one target wide).
+ * edge of the slot, over the panel, and is one target wide). The left side,
+ * there to keep the panel centred, gives its room up first: a narrow column
+ * keeps Mute and Solo on one line.
  */
 const Frame = styled(Controls)`
   *:has(> [data-track-reorder-grip]) > & {
-    padding-left: ${MIN_TARGET_SIZE}px;
+    padding-left: clamp(0px, 100% - ${MIN_TARGET_SIZE + BUTTONS_ROOM}px, ${MIN_TARGET_SIZE}px);
     padding-right: ${MIN_TARGET_SIZE}px;
   }
+`;
+
+/** No box of its own: only where the hook looks for the focus. */
+const SliderRow = styled.div`
+  display: contents;
+`;
+
+/** The app's content, measured as one row. */
+const ChildrenRow = styled.div`
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 `;
 
 const HEADER_STYLE = { justifyContent: 'center', position: 'relative' } as const;
@@ -35,34 +54,51 @@ const MENU_ANCHOR_STYLE = { position: 'absolute', right: 0, top: 0 } as const;
  * place themselves at an edge of the slot), or compose a panel from the
  * pieces.
  *
- * Its children are drawn inside the panel, below the pan slider: the place
- * for one more control of your own. An element rendered BESIDE the panel is
- * outside it, and the panel fills the slot, so that element is only visible
- * when it positions itself, as the remove button and the grip do.
+ * A row too low for all of it leaves out the pan slider, then the volume
+ * slider (core's `trackSliderMinHeights`, as `<daw-editor>` does), so no
+ * control and no name is cut.
+ *
+ * Its children are drawn inside the panel, below the sliders: the place for
+ * one more control of your own. Their height counts: at the default 100 px
+ * the panel has no free row, so a child takes the pan slider's place (give
+ * the row the child's height more to keep both). An element rendered BESIDE
+ * the panel is outside it, and the panel fills the slot, so that element is
+ * only visible when it positions itself, as the remove button and the grip do.
  *
  * It reads no context itself: the pieces read the track.
  */
 export interface DefaultTrackControlsProps {
-  /** Drawn inside the panel, below the pan slider. */
+  /** Drawn inside the panel, below the sliders. Takes its own height from the sliders' room. */
   children?: ReactNode;
 }
 
 function DefaultTrackControlsImpl({ children }: DefaultTrackControlsProps) {
+  const hasChildren = children != null && typeof children !== 'boolean';
+  const { fit, panelRef, buttonsRef, volumeRef, panRef, childrenRef } =
+    useSlidersThatFit(hasChildren);
   return (
-    <Frame>
+    <Frame ref={panelRef}>
       <Header style={HEADER_STYLE}>
         <TrackName />
         <span style={MENU_ANCHOR_STYLE}>
           <TrackMenuButton />
         </span>
       </Header>
-      <ButtonGroup>
+      <ButtonGroup ref={buttonsRef}>
         <TrackMuteButton />
         <TrackSoloButton />
       </ButtonGroup>
-      <TrackVolumeSlider />
-      <TrackPanSlider />
-      {children}
+      {fit.volume && (
+        <SliderRow ref={volumeRef}>
+          <TrackVolumeSlider />
+        </SliderRow>
+      )}
+      {fit.pan && (
+        <SliderRow ref={panRef}>
+          <TrackPanSlider />
+        </SliderRow>
+      )}
+      {hasChildren && <ChildrenRow ref={childrenRef}>{children}</ChildrenRow>}
     </Frame>
   );
 }

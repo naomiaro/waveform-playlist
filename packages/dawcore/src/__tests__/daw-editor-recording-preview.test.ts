@@ -9,6 +9,7 @@
 // The header label comes from RecordingOptions.clipName (also used as the
 // finalized clip's name), falling back to "Recording…".
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import '../index';
 import type { DawEditorElement } from '../elements/daw-editor';
 
@@ -154,8 +155,8 @@ describe('daw-editor recording live-preview clip chrome', () => {
       '.clip-container.recording-preview daw-waveform[data-recording-track]'
     );
     expect(waveforms).toHaveLength(2);
-    // wave-height defaults to 80 (core's DEFAULT_WAVE_HEIGHT): ch0 at 20, ch1 at 20 + 80
+    // ch0 under the 20 px header, ch1 one default channel lower
     expect((waveforms[0] as HTMLElement).style.top).toBe('20px');
-    expect((waveforms[1] as HTMLElement).style.top).toBe('100px');
+    expect((waveforms[1] as HTMLElement).style.top).toBe(`${20 + DEFAULT_WAVE_HEIGHT}px`);
   });
 });

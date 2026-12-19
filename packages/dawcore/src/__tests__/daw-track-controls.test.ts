@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach, beforeEach, vi } from 'vitest';
+import { MIN_TARGET_SIZE, trackSliderMinHeights } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 import { unavailable } from './helpers/unavailable';
 
@@ -392,15 +393,18 @@ describe('DawTrackControlsElement', () => {
         ? ctor.styles.map((s: Any) => s.cssText ?? String(s)).join('\n')
         : (ctor.styles.cssText ?? String(ctor.styles));
       expect(cssText).toMatch(/:host\s*\{[^}]*container-type:\s*size/);
-      expect(cssText).toContain('@container (height < 96px)');
-      expect(cssText).toContain('@container (height < 72px)');
+      // Core's rule, with the two rows of the name and the buttons; half a
+      // pixel lower, for the rounding of a zoomed browser.
+      const { pan, volume } = trackSliderMinHeights(2 * MIN_TARGET_SIZE);
+      expect(cssText).toContain(`@container (height < ${pan - 0.5}px)`);
+      expect(cssText).toContain(`@container (height < ${volume - 0.5}px)`);
     });
 
     it('lays the two sliders out on one subgrid and drops the capitals', () => {
       const ctor = customElements.get('daw-track-controls') as Any;
       const cssText = String(ctor.styles.cssText ?? ctor.styles);
       expect(cssText).toMatch(
-        /grid-template-columns:\s*minmax\(50px,\s*max-content\)\s*minmax\(0,\s*1fr\)/
+        /grid-template-columns:\s*minmax\(50px,\s*max-content\)\s*minmax\(24px,\s*1fr\)/
       );
       expect(cssText).toMatch(/grid-template-columns:\s*subgrid/);
       expect(cssText).not.toContain('uppercase');

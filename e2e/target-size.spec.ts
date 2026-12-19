@@ -1,8 +1,10 @@
 /**
  * #1111: the pointer targets of a track's controls are 24 × 24 CSS px or more
- * in both editors (WCAG 2.5.8; core's `MIN_TARGET_SIZE`). They were 12 × 14 to
- * 16 × 20 (remove, the reorder buttons), 18 and 22 px high (Mute, Solo) and
- * 5 and 20 px high (the sliders).
+ * in both editors (WCAG 2.5.8; core's `MIN_TARGET_SIZE`). They were 12 × 12 to
+ * 28 × 18 (remove, the grip, the move buttons), 18 and 22 px high (Mute, Solo)
+ * and 5 and 20 px high (the sliders). #1291: a row with no room for a slider
+ * leaves it out, in both editors by core's `trackSliderMinHeights`, and the
+ * name is whole in every row that has a 24 px line for it and the buttons.
  *
  * The size is measured three ways, since axe passes a small target with free
  * space around it and does not see a target cut by its panel: the control's
@@ -60,9 +62,15 @@ async function measureTargets(page: Page): Promise<Target[]> {
       const box = target.getBoundingClientRect();
       let cut = 0;
       for (let at = parentOf(target); at; at = parentOf(at)) {
-        if (!(at instanceof Element) || getComputedStyle(at).overflowY !== 'hidden') continue;
+        if (!(at instanceof Element)) continue;
+        const { overflowX, overflowY } = getComputedStyle(at);
         const clip = at.getBoundingClientRect();
-        cut = Math.max(cut, box.bottom - clip.bottom, clip.top - box.top);
+        if (overflowY === 'hidden') {
+          cut = Math.max(cut, box.bottom - clip.bottom, clip.top - box.top);
+        }
+        if (overflowX === 'hidden') {
+          cut = Math.max(cut, box.right - clip.right, clip.left - box.left);
+        }
       }
       return cut;
     };
@@ -123,8 +131,8 @@ async function expectTargetSizes(page: Page, kinds: readonly string[]) {
 
 /**
  * The names of React's default panels that their header cuts. The header is
- * the one row of the panel that shrinks: rows that do not fit squeeze the
- * name before they cut a control.
+ * the one row of the panel that shrinks: a row too many in it squeezes the
+ * name before it cuts a control.
  */
 async function cutNames(page: Page): Promise<string[]> {
   return page.locator('[data-track-controls] header').evaluateAll((headers) =>
@@ -162,6 +170,130 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
       expect(await cutNames(page)).toEqual([]);
     });
   }
+
+  /** The page with every panel in a slot of `height`, at the page's `line-height`. */
+  const setSlots = (page: Page, height: string, lineHeight: string, width = '100%') =>
+    page.evaluate(
+      ([h, lh, w]) => {
+        const style = document.querySelector('#slots') ?? document.createElement('style');
+        style.id = 'slots';
+        style.textContent = `[data-track-controls] {
+          height: ${h} !important; line-height: ${lh};
+        }
+        :has(> [data-track-controls]) { width: ${w}; }`;
+        document.head.append(style);
+      },
+      [height, lineHeight, width] as const
+    );
+  const openStems = async (page: Page, baseURL: string | undefined) => {
+    await page.goto(`${baseURL}/examples/stem-tracks`);
+    await expect(page.locator('[data-waveform-state="ready"]').first()).toBeVisible({
+      timeout: 60_000,
+    });
+    const panel = page.locator('[data-track-controls]').first();
+    return {
+      panel,
+      volume: panel.getByRole('slider', { name: /^Volume, / }),
+      pan: panel.getByRole('slider', { name: /^Pan, / }),
+    };
+  };
+
+  test('a row of the default height has room for everything, on any line-height', async ({
+    page,
+    baseURL,
+  }) => {
+    // The page gives no waveHeight: its rows have two channels of the default.
+    await page.goto(`${baseURL}/examples/stereo`);
+    await expect(page.locator('[data-waveform-state="ready"]').first()).toBeVisible({
+      timeout: 60_000,
+    });
+    const row = await page.locator('[data-track-controls]').first().boundingBox();
+    expect(row?.height).toBe(200);
+    for (const lineHeight of ['normal', '1.5', '1.65', '2']) {
+      await test.step(`line-height ${lineHeight}`, async () => {
+        // One channel: the row of a mono track.
+        await setSlots(page, '100px', lineHeight);
+        await expectTargetSizes(page, MIX);
+        expect(await cutNames(page)).toEqual([]);
+      });
+    }
+  });
+
+  test('a row too short for a slider leaves it out, and cuts no name', async ({
+    page,
+    baseURL,
+  }) => {
+    const { volume, pan } = await openStems(page, baseURL);
+    // Four rows of 24 px and the panel's border, then three.
+    const HEIGHTS: readonly (readonly [height: number, volume: boolean, pan: boolean])[] = [
+      [98, true, true],
+      [97, true, false],
+      [90, true, false],
+      [80, true, false],
+      [76, true, false],
+      [74, true, false],
+      [73, false, false],
+    ];
+    for (const lineHeight of ['normal', '1.5', '1.65']) {
+      for (const [height, volumeShown, panShown] of HEIGHTS) {
+        await test.step(`${height} px, line-height ${lineHeight}`, async () => {
+          await setSlots(page, `${height}px`, lineHeight);
+          await expect(volume).toBeVisible({ visible: volumeShown });
+          await expect(pan).toBeVisible({ visible: panShown });
+          await expectTargetSizes(page, ['Mute, ', 'Solo, ', ...RAIL]);
+          expect(await cutNames(page)).toEqual([]);
+        });
+      }
+    }
+  });
+
+  test('the row of Mute and Solo is 24 px high, on one line, clear of the reorder rail', async ({
+    page,
+    baseURL,
+  }) => {
+    const { panel } = await openStems(page, baseURL);
+    for (const width of ['200px', '130px', '118px']) {
+      await test.step(width, async () => {
+        await setSlots(page, '100px', 'normal', width);
+        await expect(async () => {
+          const measured = await panel.evaluate((el) => {
+            const box = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+            const frame = el.querySelector('header')!.parentElement!;
+            const group = el.querySelector('button[aria-pressed]')!.parentElement!;
+            const content = frame.getBoundingClientRect().right;
+            return {
+              group: group.getBoundingClientRect().height,
+              // From the panel's content box to the rail at its right edge.
+              free:
+                box('[data-track-reorder-grip]').left -
+                (content - parseFloat(getComputedStyle(frame).paddingRight)),
+              railAtEdge: content - box('[data-track-reorder-grip]').right,
+            };
+          });
+          expect(measured.group).toBe(24);
+          expect(measured.free).toBeGreaterThanOrEqual(0);
+          expect(measured.railAtEdge).toBe(0);
+        }).toPass({ timeout: 5_000 });
+        await expectTargetSizes(page, [...MIX, ...RAIL]);
+      });
+    }
+  });
+
+  test('a slider that has the focus keeps it when its row gets too short', async ({
+    page,
+    baseURL,
+  }) => {
+    const { volume, pan } = await openStems(page, baseURL);
+    await setSlots(page, '100px', 'normal');
+    await pan.focus();
+    await setSlots(page, '80px', 'normal');
+    // Let the panel measure its new height.
+    await page.waitForTimeout(200);
+    await expect(pan).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(volume).toBeFocused();
+    await expect(pan).toHaveCount(0);
+  });
 });
 
 test.describe("Pointer target sizes of dawcore's track controls", WEBCOMPONENTS_TAGS, () => {
@@ -205,5 +337,82 @@ test.describe("Pointer target sizes of dawcore's track controls", WEBCOMPONENTS_
         await expectTargetSizes(page, ['Mute, ', 'Solo, ', 'Remove track']);
       });
     }
+  });
+
+  test('a row of the default height has room for everything', async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/basic.html`);
+    const pan = page.getByRole('slider', { name: 'Pan, Kick', exact: true });
+    await expect(pan).toBeVisible({ timeout: 30_000 });
+    await page.locator('daw-editor').evaluate((el) => {
+      el.removeAttribute('wave-height');
+      el.removeAttribute('clip-headers');
+    });
+    const kick = page.locator('daw-editor .controls-row').first();
+    await expect.poll(async () => (await kick.boundingBox())?.height).toBe(100);
+    await expect(pan).toBeVisible();
+    await expectTargetSizes(page, [...MIX, 'Remove track']);
+  });
+
+  test('a slider that has the focus keeps it when its row gets too short', async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/basic.html`);
+    const volume = page.getByRole('slider', { name: 'Volume, Kick', exact: true });
+    const pan = page.getByRole('slider', { name: 'Pan, Kick', exact: true });
+    await expect(pan).toBeVisible({ timeout: 30_000 });
+    await page.locator('daw-editor').evaluate((el) => {
+      el.removeAttribute('clip-headers');
+      el.setAttribute('wave-height', '100');
+    });
+    await pan.focus();
+    await page.locator('daw-editor').evaluate((el) => el.setAttribute('wave-height', '80'));
+    await expect
+      .poll(async () => (await page.locator('.controls-row').first().boundingBox())?.height)
+      .toBe(80);
+    await expect(pan).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(volume).toBeFocused();
+    await expect(pan).toBeHidden();
+  });
+
+  test('a line drawn thicker than 1 px, as a browser zoomed out draws it, hides no slider', async ({
+    page,
+  }) => {
+    await page.goto(`${DAWCORE_BASE}/basic.html`);
+    const pan = page.getByRole('slider', { name: 'Pan, Kick', exact: true });
+    await expect(pan).toBeVisible({ timeout: 30_000 });
+    const editor = page.locator('daw-editor');
+    await editor.evaluate((el) => {
+      el.removeAttribute('clip-headers');
+      el.setAttribute('wave-height', '97');
+    });
+    const border = (width: string) =>
+      page.evaluate((w) => {
+        const style = document.createElement('style');
+        style.textContent = `daw-editor::part(controls-row) { border-bottom-width: ${w}; }`;
+        document.head.append(style);
+      }, width);
+    // At a zoom of 50 % a border is at least one device pixel: 2 CSS px.
+    await border('2px');
+    await expect(pan).toBeVisible();
+    // A page's own thicker line takes its room from the strip.
+    await border('4px');
+    await expect(pan).toBeHidden();
+  });
+
+  test('the glyphs of the remove button and the grip line up with the rows below', async ({
+    page,
+  }) => {
+    await page.goto(`${DAWCORE_BASE}/multiclip.html`);
+    const strip = page.locator('daw-track-controls').first();
+    await expect(strip).toBeVisible({ timeout: 30_000 });
+    const gaps = await strip.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const of = (name: string) => el.shadowRoot!.querySelector(name)!.getBoundingClientRect();
+      return {
+        grip: of('daw-track-grip').left - box.left,
+        remove: box.right - of('daw-remove-track-button').right,
+      };
+    });
+    // The strip's 8 px of padding, less the 6 px the 24 px targets reach into it.
+    expect(gaps).toEqual({ grip: 2, remove: 2 });
   });
 });

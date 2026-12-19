@@ -79,8 +79,10 @@
       font-size: 12px;
       font-weight: 600;
     }
+    /* Not wider than the row: a range input's own width is 129px. */
     .row .wide {
       flex: 1 1 100%;
+      min-width: 0;
     }
     /* Resolves against the <daw-track>, the size container of a row. */
     @container (max-height: 70px) {

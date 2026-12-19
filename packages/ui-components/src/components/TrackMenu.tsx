@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
-import { MIN_TARGET_SIZE } from '@waveform-playlist/core';
+import { INSET_FOCUS_RING_OFFSET, MIN_TARGET_SIZE } from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
 import { DotsIcon } from './TrackControls/DotsIcon';
 
@@ -37,6 +37,11 @@ const MenuButton = styled.button`
   &:hover,
   &:focus-visible {
     opacity: 1;
+  }
+
+  /* Inside: the button meets the panel's edge, which clips. */
+  &:focus-visible {
+    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
   }
 `;
 

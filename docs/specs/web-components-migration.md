@@ -339,7 +339,7 @@ Spectrogram is a render mode on `<daw-track>` (the `render-mode` attribute) and 
 
 ```
 samples-per-pixel    Number    1024     Zoom level
-wave-height          Number    80       Height of each channel in px (a track's row: this x channels + clip header)
+wave-height          Number    100      Height of each channel in px (a track's row: this x channels + clip header)
 timescale            Boolean   false    Show time ruler
 grid                 Boolean   false    Draw the timeline grid behind the tracks, in both scale modes (rows transparent, a selected row tinted)
 mono                 Boolean   false    Mono waveform rendering
@@ -726,7 +726,7 @@ A lightweight single-track audio player that uses `HTMLMediaElement` (`<audio>`)
 ```
 src              String    —        Audio source URL
 peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json) — a file that cannot be read or receives no data for 30 s: scrubber only, daw-ready fires
-wave-height      Number    80       Waveform height in px
+wave-height      Number    100      Waveform height in px
 timescale        Boolean   false    Show time ruler
 mono             Boolean   false    Mono waveform rendering
 bar-width        Number    1        Waveform bar width

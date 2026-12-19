@@ -1,10 +1,9 @@
 import styled from 'styled-components';
 
 export const ButtonGroup = styled.div`
-  /* As high as its buttons, whatever the page's line-height: the four rows of
-     the default panel are 24 px each and have no pixel to spare in a 100 px
-     track. */
-  flex-shrink: 0;
+  /* As high as its buttons, whatever the page's line-height: the default
+     panel's 26 px header and three rows of 24 px fill a 100 px track inside
+     its border. */
   line-height: 0;
 
   :where(& > *) {

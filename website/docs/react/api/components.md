@@ -285,7 +285,7 @@ const createAdapter = useToneAdapter();
 
 | Prop                | Type        | Default      | Description                                                                                                                                                                                                             |
 | ------------------- | ----------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `waveHeight`        | `number`    | `80`         | Height in pixels of one channel of a track                                                                                                                                                                              |
+| `waveHeight`        | `number`    | `100`        | Height in pixels of one channel of a track                                                                                                                                                                              |
 | `barWidth`          | `number`    | `1`          | Width in pixels of a waveform bar                                                                                                                                                                                       |
 | `barGap`            | `number`    | `0`          | Space in pixels between two bars                                                                                                                                                                                        |
 | `roundedBars`       | `boolean`   | `false`      | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0                                                                                                   |
@@ -315,7 +315,7 @@ The type is `WaveformViewOptionsProps`.
 
 **Values that cannot be drawn** are corrected by the root, with one warning per message in development:
 
-- a `waveHeight` is cut to whole pixels (80.9 draws 80); one that is then below 1 or above 2147483647, or is not a finite number, is replaced by the default, 80;
+- a `waveHeight` is cut to whole pixels (80.9 draws 80); one that is then below 1 or above 2147483647, or is not a finite number, is replaced by the default, 100;
 - a `barWidth` that is not a finite number above 0 (0, a negative number, `NaN`, `Infinity`) is replaced by the default, 1;
 - a `barGap` that is not a finite number of 0 or more (a negative number, `NaN`, `Infinity`) is replaced by the default, 0;
 - a `progressBarWidth` that is not a finite number above 0 is replaced by 1. To draw no playhead, leave `<WaveformPlayhead>` out;
@@ -772,11 +772,11 @@ The controls are pointer targets of at least 24 × 24 CSS px (WCAG 2.5.8): the b
 
 The default panel: the name, the track menu, mute, solo, volume and pan. It is what `<WaveformTrackControls />` draws when it has no children. It has no remove button and no reorder grip: render `<TrackRemoveButton>` or `<TrackReorderGrip />` beside it.
 
-Its rows take 100 px. In a lower track (`waveHeight` times its channels, plus 22 px with clip headers) the row with the name and the track menu gives way first: in an 80 px track 6 px of it are left, and the buttons and sliders stay whole.
+The name, the buttons and the two sliders need a track 98 px high (`waveHeight` times its channels, plus 22 px with clip headers; the default is 100). A lower one is drawn without the pan slider, and under 74 px without the volume slider too, so the name and the buttons are whole from 50 px; `<daw-editor>` follows the same rule. The children's height counts: at 100 px a child takes the place of the pan slider. A slider that has the focus stays until the focus leaves it.
 
-| Prop       | Type        | Description                                  |
-| ---------- | ----------- | -------------------------------------------- |
-| `children` | `ReactNode` | Drawn inside the panel, below the pan slider |
+| Prop       | Type        | Description                               |
+| ---------- | ----------- | ----------------------------------------- |
+| `children` | `ReactNode` | Drawn inside the panel, below the sliders |
 
 ```tsx
 <WaveformTrackControls>

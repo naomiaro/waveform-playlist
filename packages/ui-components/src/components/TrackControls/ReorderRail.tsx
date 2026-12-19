@@ -22,12 +22,6 @@ const Rail = styled.div`
   /* Quieter at rest through a solid colour, not an opacity (which would mix
      with whatever is behind it): textColorMuted, as dawcore's grip. */
   color: ${(props) => props.theme.textColorMuted};
-  transition: color 0.15s ease-in-out;
-
-  &:hover,
-  &:focus-within {
-    color: ${(props) => props.theme.textColor};
-  }
 `;
 
 const RailButton = styled.button.attrs({ type: 'button' })`
@@ -42,6 +36,14 @@ const RailButton = styled.button.attrs({ type: 'button' })`
   align-items: center;
   justify-content: center;
   border-radius: ${(props) => props.theme.borderRadius};
+  transition: color 0.15s ease-in-out;
+
+  /* The glyph, not a fill, as dawcore's: the focus ring is inside the button
+     and would lie on the fill. */
+  &:hover:not(:disabled):not([aria-disabled='true']),
+  &:focus-visible:not([aria-disabled='true']) {
+    color: ${(props) => props.theme.textColor};
+  }
 
   /* Inside: the rail sits at the panel's edge, which clips, and the three
      buttons touch. */
@@ -52,10 +54,6 @@ const RailButton = styled.button.attrs({ type: 'button' })`
 
 const ChevronButton = styled(RailButton)`
   cursor: pointer;
-
-  &:hover:not(:disabled):not([aria-disabled='true']) {
-    background: ${(props) => props.theme.borderColor};
-  }
 
   /* The icon is dimmed, not the button: an opacity on the button would fade
      the focus ring of an aria-disabled button, which keeps focus. */

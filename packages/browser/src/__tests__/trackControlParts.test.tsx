@@ -321,8 +321,10 @@ describe('<DefaultTrackControls> with children', () => {
     await ready();
     const spy = screen.getByTestId('spy-b');
     const pan = within(slotOf('b')).getByRole('slider', { name: /^Pan, / });
-    // Same frame as the pan slider's wrapper, and after it.
-    expect(spy.parentElement).toBe(pan.closest('label')!.parentElement);
+    // In the panel with the pan slider, and after it.
+    const frame = slotOf('b').querySelector('header')!.parentElement!;
+    expect(frame.contains(pan)).toBe(true);
+    expect(frame.contains(spy)).toBe(true);
     expect(pan.compareDocumentPosition(spy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(spy.textContent).toBe('Name b');
   });

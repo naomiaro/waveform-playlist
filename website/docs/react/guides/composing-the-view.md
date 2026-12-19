@@ -250,7 +250,7 @@ const createAdapter = useToneAdapter();
 
 | Prop                | Default    | Is                                                                                                                                    |
 | ------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `waveHeight`        | `80`       | height in pixels of one channel of a track                                                                                            |
+| `waveHeight`        | `100`      | height in pixels of one channel of a track                                                                                            |
 | `barWidth`          | `1`        | width in pixels of a waveform bar                                                                                                     |
 | `barGap`            | `0`        | space in pixels between two bars                                                                                                      |
 | `roundedBars`       | `false`    | bars with rounded caps (radius `barWidth / 2`)                                                                                        |

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import type { DawPianoRollElement } from '../elements/daw-piano-roll';
 
 let rafCallbacks: Array<(time: number) => void>;
@@ -45,7 +46,7 @@ describe('DawPianoRollElement', () => {
     const el = document.createElement('daw-piano-roll') as any;
     expect(el.midiNotes).toEqual([]);
     expect(el.length).toBe(0);
-    expect(el.waveHeight).toBe(80);
+    expect(el.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
     expect(el.samplesPerPixel).toBe(1024);
     expect(el.sampleRate).toBe(48000);
     expect(el.clipOffsetSeconds).toBe(0);

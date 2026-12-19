@@ -39,16 +39,38 @@ export const TOGGLE_FOCUS_RING_OFFSET = 2;
 /**
  * The smallest side, in CSS pixels, of a track control's pointer target in
  * both editors (WCAG 2.5.8, Target Size (Minimum)): Mute, Solo, remove, the
- * track menu, the grip and the move buttons are at least this wide and high,
- * and the Volume and Pan sliders this high. Each control's own box has the size, so the targets
- * of two controls next to each other do not overlap.
+ * track menu, the grip, the move buttons and the Volume and Pan sliders are at
+ * least this wide and high. Each control's own box has the size, so the
+ * targets of two controls next to each other do not overlap.
  */
 export const MIN_TARGET_SIZE = 24;
 
 /**
  * Where, in CSS pixels, the browser's focus ring of a track control with no
- * fill of its own is drawn (the sliders, remove, the grip, and React's
- * move buttons): inside the control's box. Those boxes meet the edges of a
+ * fill of its own is drawn (the sliders, remove, the grip, the move buttons
+ * and React's track menu button): inside the control's box. Those boxes meet the edges of a
  * track's panel, which clips what is drawn outside it.
  */
 export const INSET_FOCUS_RING_OFFSET = -2;
+
+/** The heights from {@link trackSliderMinHeights}, in CSS pixels. */
+export interface TrackSliderMinHeights {
+  readonly volume: number;
+  readonly pan: number;
+}
+
+/**
+ * The least height, in CSS pixels, a track's control panel needs inside its
+ * border for each slider to be drawn whole, with `otherRows` the height of
+ * everything else in it (the row with the name, the buttons, an app's own
+ * content). Each slider is one {@link MIN_TARGET_SIZE} high, and the pan
+ * slider is the lower one, so it is the first that does not fit. In a lower
+ * panel both editors leave the slider out instead of cutting a control or
+ * the track's name; a slider that has the focus stays until the focus leaves
+ * it. Measure the panel with a border of 1 CSS px: a browser zoomed out draws
+ * it thicker, which is not a reason to leave a slider out.
+ */
+export function trackSliderMinHeights(otherRows: number): TrackSliderMinHeights {
+  const volume = otherRows + MIN_TARGET_SIZE;
+  return { volume, pan: volume + MIN_TARGET_SIZE };
+}

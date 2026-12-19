@@ -85,7 +85,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
     }
     input[type='range'] {
       flex: 1;
-      min-width: 0;
+      min-width: ${TARGET_SIZE};
       height: ${TARGET_SIZE};
       margin: 0;
       -webkit-appearance: none;
