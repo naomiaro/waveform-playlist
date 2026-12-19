@@ -352,6 +352,33 @@ test.describe(
           () => selectionsOf(page)
         );
       });
+
+      // As React draws a controlled input from a store: rendered at the
+      // selection, it gets the old value back, and its handler reads that.
+      test("the new value of a page's own slider reaches the page before the selection", async ({
+        page,
+      }) => {
+        await page.goto(`${DAWCORE_BASE}/controls-slot.html`);
+        await page.waitForFunction(
+          () => (document.querySelector('daw-editor') as unknown as { canPlay: boolean })?.canPlay
+        );
+        await countSelections(page);
+        await page.evaluate(() => {
+          const slider = document.createElement('input');
+          slider.type = 'range';
+          slider.id = 'own-slider';
+          let stored = slider.value;
+          slider.addEventListener('input', () => (stored = slider.value));
+          document
+            .querySelector('daw-editor')!
+            .addEventListener('daw-track-select', () => (slider.value = stored));
+          document.querySelector('#pad .strip-plus')!.append(slider);
+        });
+        await withoutFocusEvents(page);
+        await tapSlider(page, page.locator('#own-slider'));
+        await expect.poll(() => selectionsOf(page)).toBe(1);
+        expect(Number(await page.locator('#own-slider').inputValue())).toBeLessThan(40);
+      });
     });
   }
 );

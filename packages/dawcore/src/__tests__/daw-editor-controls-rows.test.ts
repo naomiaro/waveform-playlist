@@ -110,6 +110,9 @@ async function mounted(
   return { editor, a, b, A: a?.trackId as string, B: b?.trackId as string };
 }
 
+/** Past the timer that selects after an event of the page's own control. */
+const afterTheEvent = () => new Promise((resolve) => setTimeout(resolve));
+
 function controlsChild(): HTMLElement {
   const el = document.createElement('div');
   el.setAttribute('slot', 'controls');
@@ -458,7 +461,124 @@ describe('<daw-editor> controls rows (#484)', () => {
     slider.addEventListener('input', (e) => e.stopPropagation());
     slider.dispatchEvent(new Event('input', { bubbles: true }));
     slider.remove();
+    await afterTheEvent();
     expect(editor.selectedTrackId).toBe(A);
+  });
+
+  // A page that draws with React from a store renders at `daw-track-select`,
+  // and React writes the old value back into a controlled input it renders.
+  describe("a new value of the page's own control in a custom row", () => {
+    async function withControl(type: string) {
+      const { editor, A, B } = await mounted(
+        TRACKS + `<daw-track id="c" name="C" kind="midi">${CONTENT}</daw-track>`
+      );
+      const C = editor.querySelector('#c').trackId as string;
+      editor.selectedTrackId = B;
+      const selected: string[] = [];
+      editor.addEventListener('daw-track-select', (e: Any) => selected.push(e.detail.trackId));
+      const control = document.createElement('input');
+      control.type = type;
+      rowOf(editor, A)!.append(control);
+      return { editor, A, B, C, control, selected };
+    }
+    const input = (control: HTMLInputElement, value: string) => {
+      control.value = value;
+      control.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    };
+
+    it.each(['range', 'checkbox', 'radio'])(
+      'reaches the page before a render on the selection can undo it: %s',
+      async (type) => {
+        const { editor, A, control, selected } = await withControl(type);
+        const key = type === 'range' ? 'value' : 'checked';
+        let state: Any = control[key];
+        editor.addEventListener('daw-track-select', () => ((control as Any)[key] = state));
+        control.addEventListener(type === 'range' ? 'input' : 'click', () => {
+          state = control[key];
+        });
+        if (type === 'range') input(control, '70');
+        else control.click();
+        await afterTheEvent();
+        expect(control[key]).toBe(type === 'range' ? '70' : true);
+        expect(selected).toEqual([A]);
+      }
+    );
+
+    it('several values at once select once', async () => {
+      const { A, control, selected } = await withControl('range');
+      input(control, '20');
+      input(control, '30');
+      await afterTheEvent();
+      input(control, '40');
+      await afterTheEvent();
+      expect(selected).toEqual([A]);
+    });
+
+    it('the track the page chose meanwhile stays, the one already selected included', async () => {
+      const { editor, B, C, control, selected } = await withControl('range');
+      control.addEventListener('input', () => (editor.selectedTrackId = B), { once: true });
+      input(control, '20');
+      await afterTheEvent();
+      expect(editor.selectedTrackId).toBe(B);
+      expect(selected).toEqual([]);
+      input(control, '30');
+      editor.selectedTrackId = C;
+      await afterTheEvent();
+      expect(editor.selectedTrackId).toBe(C);
+      input(control, '40');
+      editor.selectedTrackId = null;
+      await afterTheEvent();
+      expect(editor.selectedTrackId).toBeNull();
+    });
+
+    it('the last of two rows used in one task is selected', async () => {
+      const { editor, A, B, control, selected } = await withControl('range');
+      input(control, '20');
+      rowOf(editor, B)!.click();
+      await afterTheEvent();
+      expect(editor.selectedTrackId).toBe(B);
+      expect(selected).toEqual([]);
+      expect(A).not.toBe(B);
+    });
+
+    it('the last of two controls that take a new value in one task is selected', async () => {
+      const { editor, C, control, selected } = await withControl('range');
+      const other = rowOf(editor, C)!.appendChild(document.createElement('input'));
+      input(control, '20');
+      input(other, '20');
+      await afterTheEvent();
+      expect(editor.selectedTrackId).toBe(C);
+      expect(selected).toEqual([C]);
+    });
+
+    it('selects also when the handler removes the track that was selected', async () => {
+      const { editor, A, B, control } = await withControl('range');
+      input(control, '20');
+      editor.removeTrack(B);
+      await afterTheEvent();
+      expect(editor.selectedTrackId).toBe(A);
+    });
+
+    it.each(['track', 'editor'])('nothing is selected after the %s is removed', async (what) => {
+      const { editor, A, B, control, selected } = await withControl('range');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      input(control, '20');
+      if (what === 'track') editor.removeTrack(A);
+      else editor.remove();
+      await afterTheEvent();
+      expect(selected).toEqual([]);
+      // The removed track's press ends with nothing selected, as with the
+      // remove button; a removed editor is left as it was.
+      expect(editor.selectedTrackId).toBe(what === 'track' ? null : B);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('a button of the page selects at once', async () => {
+      const { editor, A } = await withControl('range');
+      const button = rowOf(editor, A)!.appendChild(document.createElement('button'));
+      button.click();
+      expect(editor.selectedTrackId).toBe(A);
+    });
   });
 });
 

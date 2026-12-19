@@ -1,5 +1,5 @@
-import React, { use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { shownTrackName } from '@waveform-playlist/core';
+import React, { startTransition, use, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isToggleInput, shownTrackName } from '@waveform-playlist/core';
 import type { DecidedPanLaw, PanLaw, RenderMode, TrackKind } from '@waveform-playlist/core';
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
 import { warnMisplacedPart } from './partWarnings';
@@ -52,9 +52,9 @@ const DEFAULT_TEMPLATE = <DefaultTrackControls />;
 /** Fills the slot and holds the panel (`data-track-controls`). */
 const SLOT_BODY_STYLE = { height: '100%' } as const;
 
-/** A checkbox or a radio button: its click is the change of its value. */
-const isToggle = (target: EventTarget): boolean =>
-  target instanceof HTMLInputElement && (target.type === 'checkbox' || target.type === 'radio');
+/** An element of the app's, as React tells one: a name with a `-`. */
+const isCustomElement = (target: EventTarget): boolean =>
+  target instanceof Element && target.localName.includes('-');
 
 interface TrackControlsSlotProps {
   trackId: string;
@@ -226,21 +226,11 @@ function TrackControlsSlotImpl({
   // writes the old value back into a controlled input it renders, and the
   // change is lost. So it is `onChangeCapture`, which runs in one batch with
   // the control's `onChange` (`onInputCapture` runs and renders before it). The
-  // click of a checkbox or a radio button is also its change, so a click that
-  // changes nothing (a radio button checked already) selects when the event is
-  // over, unless a handler has selected something meanwhile.
+  // click of a checkbox or a radio button is also its change: it selects in a
+  // transition, which renders after the event, and which a selection made by a
+  // handler, or just after the event, follows and so replaces.
   const selectIfNot = () => {
     if (!isSelected) actions.select();
-  };
-  const toggleClickTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(toggleClickTimer.current), []);
-  const selectAfterToggleClick = () => {
-    if (isSelected || !shared) return;
-    const before = shared.getSelectedTrackId();
-    clearTimeout(toggleClickTimer.current);
-    toggleClickTimer.current = setTimeout(() => {
-      if (shared.getSelectedTrackId() === before) actions.select();
-    });
   };
 
   return (
@@ -255,8 +245,13 @@ function TrackControlsSlotImpl({
       $isSelected={isSelected}
       $isDragSource={isDragSource}
       onClickCapture={(e) => {
-        if (isToggle(e.target)) selectAfterToggleClick();
+        if (isToggleInput(e.target)) startTransition(selectIfNot);
         else selectIfNot();
+      }}
+      // A slider inside an app's custom element: React's `onChange` does not
+      // follow the `input` of an element it does not know.
+      onInputCapture={(e) => {
+        if (isCustomElement(e.target)) selectIfNot();
       }}
       onChangeCapture={selectIfNot}
       onFocus={selectIfNot}
@@ -322,9 +317,6 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
   // `null` and `undefined` both mean "not given".
   const template = useStableTemplate(children ?? DEFAULT_TEMPLATE);
 
-  const selectedTrackIdRef = useRef(selectedTrackId);
-  selectedTrackIdRef.current = selectedTrackId;
-
   // The spectrogram integration's value changes with the provider's config
   // and colour map; the slots and the pieces get functions that read the
   // latest one, in a value that changes only when a menu comes or goes.
@@ -340,7 +332,6 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
       openSpectrogramSettings: (trackId) => {
         if (spectrogramRef.current) setSettingsModalTrackId(trackId);
       },
-      getSelectedTrackId: () => selectedTrackIdRef.current,
     }),
     [menuAvailable, setSettingsModalTrackId]
   );

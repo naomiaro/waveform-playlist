@@ -3,11 +3,9 @@
  * `repeat` moves a row by taking its element out of the DOM and putting it
  * back, which takes the focus out of it: a track moved with its own button, or
  * by an Undo, left the keyboard user on `<body>`. React's renderer puts the
- * focus back by itself.
+ * focus back by itself. What the page slots into a custom row keeps its focus
+ * without this: only the slot moves (run in Chromium, Firefox and WebKit).
  */
-
-/** `focusVisible` keeps the ring as it was; a browser that does not know it decides itself. */
-type RestoreOptions = FocusOptions & { focusVisible?: boolean };
 
 /** The element that has the focus, inside every open shadow root on the way. */
 function deepActiveElement(doc: Document): Element | null {
@@ -16,18 +14,12 @@ function deepActiveElement(doc: Document): Element | null {
   return active;
 }
 
-/** The parent a node is drawn in: its slot, its parent, or its shadow root's host. */
-function drawnIn(node: Node): Node | null {
-  const slot = node instanceof Element ? node.assignedSlot : null;
-  return slot ?? node.parentNode ?? (node instanceof ShadowRoot ? node.host : null);
-}
-
-/** Whether `el` is drawn in a controls row of `root`, through slots and shadow roots. */
+/** Whether `el` is in a controls row of `root`, through the shadow roots on the way. */
 function isInControlsRow(el: Element, root: ShadowRoot): boolean {
-  for (let node: Node | null = el; node; node = drawnIn(node)) {
-    if (node instanceof Element && node.matches('.controls-row') && node.getRootNode() === root) {
-      return true;
-    }
+  for (let at: Element | null = el; at; ) {
+    const scope = at.getRootNode();
+    if (scope === root) return at.closest('.controls-row') !== null;
+    at = scope instanceof ShadowRoot ? scope.host : null;
   }
   return false;
 }
@@ -42,13 +34,9 @@ export function holdControlsFocus(root: ShadowRoot): (() => void) | null {
   const doc = root.ownerDocument;
   const held = deepActiveElement(doc);
   if (!(held instanceof HTMLElement) || !isInControlsRow(held, root)) return null;
-  const options: RestoreOptions = {
-    preventScroll: true,
-    focusVisible: held.matches(':focus-visible'),
-  };
   return () => {
     const now = deepActiveElement(doc);
     const nowhere = now === null || now === doc.body || now === doc.documentElement;
-    if (nowhere && held.isConnected) held.focus(options);
+    if (nowhere && held.isConnected) held.focus({ preventScroll: true });
   };
 }

@@ -821,12 +821,17 @@ describe('a click in a panel', () => {
   });
 
   describe('a click on a checkbox or a radio button that changes nothing', () => {
-    const clickRadioOf = async (panel: React.ReactNode, index: number) => {
+    const clickRadioOf = async (
+      panel: React.ReactNode,
+      index: number,
+      selected: string | null = null
+    ) => {
       mount({
         tracks: [A, B, C],
         controls: <WaveformTrackControls>{panel}</WaveformTrackControls>,
       });
       const radios = await screen.findAllByRole('radio');
+      await act(async () => probe.controls.setSelectedTrackId(selected));
       const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
       await act(async () => radios[index].click());
       await act(async () => new Promise((resolve) => setTimeout(resolve)));
@@ -847,14 +852,32 @@ describe('a click in a panel', () => {
       expect(probe.selectedTrackId).toBe('b');
     });
 
-    it("leaves the selection that the app's handler made", async () => {
+    it.each([
+      ['another track', 'c'],
+      ['the track that is selected already', 'a'],
+    ])("leaves the selection that the app's handler made: %s", async (_what, id) => {
       const Panel = () => {
         const { setSelectedTrackId } = useEditorControls();
-        return <input type="radio" checked readOnly onClick={() => setSelectedTrackId('c')} />;
+        return <input type="radio" checked readOnly onClick={() => setSelectedTrackId(id)} />;
       };
-      const calls = await clickRadioOf(<Panel />, 1);
+      await clickRadioOf(<Panel />, 1, 'a');
+      expect(probe.selectedTrackId).toBe(id);
+    });
+
+    it('leaves the selection that the app made just after the event', async () => {
+      const Panel = () => {
+        const { setSelectedTrackId } = useEditorControls();
+        return (
+          <input
+            type="radio"
+            checked
+            readOnly
+            onClick={() => queueMicrotask(() => setSelectedTrackId('c'))}
+          />
+        );
+      };
+      await clickRadioOf(<Panel />, 1, 'a');
       expect(probe.selectedTrackId).toBe('c');
-      expect(calls).toEqual([['c']]);
     });
 
     it("selects nothing when the app's handler removed the track", async () => {
@@ -863,11 +886,40 @@ describe('a click in a panel', () => {
         const arrangement = useArrangement();
         return <input type="radio" checked readOnly onClick={() => arrangement.removeTrack(id)} />;
       };
-      const calls = await clickRadioOf(<Panel />, 1);
+      await clickRadioOf(<Panel />, 1);
       expect(screen.getAllByRole('radio')).toHaveLength(2);
-      expect(calls).toEqual([]);
       expect(probe.selectedTrackId).toBeNull();
     });
+  });
+
+  // Its `input` leaves the shadow root; a finger gives no click and no focus,
+  // and React's `onChange` does not follow an element it does not know.
+  it("a new value of a slider inside an app's custom element selects its track, once", async () => {
+    if (!customElements.get('app-slider')) {
+      customElements.define(
+        'app-slider',
+        class extends HTMLElement {
+          constructor() {
+            super();
+            this.attachShadow({ mode: 'open' }).innerHTML = '<input type="range">';
+          }
+        }
+      );
+    }
+    mount({
+      tracks: [A, B],
+      controls: <WaveformTrackControls>{React.createElement('app-slider')}</WaveformTrackControls>,
+    });
+    await act(async () => {});
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    const slider = document.querySelectorAll('app-slider')[1].shadowRoot!.querySelector('input')!;
+    for (let i = 0; i < 2; i++) {
+      await act(async () => {
+        slider.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      });
+    }
+    expect(probe.selectedTrackId).toBe('b');
+    expect(select.mock.calls).toEqual([['b']]);
   });
 
   // WebKit gives a pressed button no focus, so the click alone has to select,

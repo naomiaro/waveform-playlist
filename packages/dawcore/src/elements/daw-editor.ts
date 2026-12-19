@@ -84,6 +84,7 @@ import {
   timelineLabel as shownTimelineLabel,
   DEFAULT_TIMELINE_LABEL,
   DEFAULT_FADE_TYPE,
+  isToggleInput,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -2183,9 +2184,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * editor's, #971). No event: the callers say whether one fires.
    */
   _setSelectedTrackId(trackId: string | null) {
+    this._selectionChoices++;
     this._selectedTrackId = trackId;
     this._handSelectionToEngine();
   }
+  /**
+   * How often the selection was chosen, the same track again included: a
+   * selection that waits for the end of an event (`_selectAfterEvent`) gives
+   * way to any later choice.
+   */
+  private _selectionChoices = 0;
   /** Give the engine the editor's selection when the arrangement holds that track. */
   private _handSelectionToEngine(): void {
     const engine = this._engine;
@@ -2219,7 +2227,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _clearSelectionIfUnlisted(): void {
     const id = this._selectedTrackId;
-    if (id !== null && !this._listsTrack(id)) this._setSelectedTrackId(null);
+    if (id === null || this._listsTrack(id)) return;
+    // Not `_setSelectedTrackId`: nobody chose this.
+    this._selectedTrackId = null;
+    this._handSelectionToEngine();
   }
   /**
    * Every track: those in the arrangement, in its order, then those still
@@ -2737,7 +2748,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._selectedTrackId;
   }
   set selectedTrackId(trackId: string | null) {
-    if (trackId === this._selectedTrackId) return;
+    if (trackId === this._selectedTrackId) {
+      this._selectionChoices++;
+      return;
+    }
     if (trackId === null) {
       this._setSelectedTrackId(null);
       return;
@@ -7122,8 +7136,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       aria-current=${selected ? 'true' : nothing}
       data-track-id=${t.trackId}
       style="height: ${t.trackHeight}px;"
-      @click=${this._rowCapture}
-      @input=${this._rowCapture}
+      @click=${custom ? this._customRowCapture : this._rowCapture}
+      @input=${custom ? this._customRowCapture : this._rowCapture}
       @focusin=${this._onRowSelect}
       @pointermove=${this._onRowDrag}
     >
@@ -7156,6 +7170,34 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * outside it no click.
    */
   private _rowCapture = { handleEvent: this._onRowSelect, capture: true };
+  /**
+   * In a custom row the page's own control must have its new value handled
+   * before the selection is announced. A page that draws with React from a
+   * store renders at `daw-track-select`, and React writes the old value back
+   * into a controlled input it renders: its `onChange` then finds no change.
+   * So an `input`, and the click of a checkbox or a radio button (which is
+   * its change), select after the event.
+   */
+  private _customRowCapture = {
+    handleEvent: (e: Event): void => {
+      if (e.type === 'input' || isToggleInput(e.composedPath()[0])) this._selectAfterEvent(e);
+      else this._onRowSelect(e);
+    },
+    capture: true,
+  };
+  /** Select the row's track once the event is over, unless a track was chosen since. */
+  private _selectAfterEvent(e: Event): void {
+    const { trackId } = (e.currentTarget as HTMLElement).dataset;
+    if (!trackId) return;
+    const choice = ++this._selectionChoices;
+    if (trackId === this._selectedTrackId) return;
+    setTimeout(() => {
+      if (choice !== this._selectionChoices || !this.isConnected) return;
+      // A handler that removed the track leaves nothing selected, as the
+      // remove button does: the press selects, and the removal clears it.
+      this.selectedTrackId = this._listsTrack(trackId) ? trackId : null;
+    });
+  }
   /**
    * A reorder drag selects its track when it starts to move, as in React, also
    * when it is then cancelled (no click follows on the grip). The grip holds

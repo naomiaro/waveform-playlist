@@ -24,7 +24,7 @@ describe('holdControlsFocus', () => {
     const focus = vi.spyOn(button, 'focus');
     giveBack();
     expect(root.activeElement).toBe(button);
-    expect(focus.mock.calls).toEqual([[expect.objectContaining({ preventScroll: true })]]);
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
   });
 
   it('leaves the focus where the page put it during the redraw', () => {
