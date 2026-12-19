@@ -339,7 +339,7 @@ Spectrogram is a render mode on `<daw-track>` (the `render-mode` attribute) and 
 
 ```
 samples-per-pixel    Number    1024     Zoom level
-wave-height          Number    80       Height of each channel in px (a track's row: this x channels + clip header)
+wave-height          Number    100      Height of each channel in px (a track's row: this x channels + clip header)
 timescale            Boolean   false    Show time ruler
 grid                 Boolean   false    Draw the timeline grid behind the tracks, in both scale modes (rows transparent, a selected row tinted)
 mono                 Boolean   false    Mono waveform rendering
@@ -349,7 +349,7 @@ bar-gap              Number    0        Waveform bar gap
 rounded-bars         Boolean   false    Pill-shaped bar caps (radius bar-width/2)
 gain-scaled-waveforms Boolean  false    Draw each clip's waveform scaled by its gain (clamped to channel height; draw-time only, no peak regeneration)
 clip-headers         Boolean   false    Show clip name headers
-clip-header-height   Number    20       Height of the clip headers in px
+clip-header-height   Number    24       Height of the clip headers in px
 fades                Boolean   false    Draw each clip's fades: a see-through fill above the curve and a 1 px line along it (React's <WaveformFades />; not reflected)
 interactive-clips    Boolean   false    Enable clip move / trim by pointer (a split is splitAtPlayhead(), not gated by this)
 timeline-label       String    Timeline The spoken name of the scroll area, a role="region" that is a Tab stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex; #1122)
@@ -726,7 +726,7 @@ A lightweight single-track audio player that uses `HTMLMediaElement` (`<audio>`)
 ```
 src              String    —        Audio source URL
 peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json) — a file that cannot be read or receives no data for 30 s: scrubber only, daw-ready fires
-wave-height      Number    80       Waveform height in px
+wave-height      Number    100      Waveform height in px
 timescale        Boolean   false    Show time ruler
 mono             Boolean   false    Mono waveform rendering
 bar-width        Number    1        Waveform bar width
@@ -957,7 +957,7 @@ daw-vu-meter::part(segment) {
 ```
 
 - **The `<daw-track>`'s shadow root** holds one `<slot name="controls">` and nothing else: its children stay light-DOM children, and content other than `slot="controls"` is not drawn.
-- **The editor's rows.** Every row of the controls column is a `.controls-row` (`part="controls-row"`: the track's height, a 1px bottom border, the controls background, `overflow: hidden`) holding the strip, or a slot the editor assigns the `<daw-track>` to (manual slot assignment, redone after each render; a `slot` attribute on a direct child of the editor is ignored). A row is custom while the track is live, its `<daw-track>` is a direct child of the editor (`assign()` slots only the host's own children) and it has `slot="controls"` content. The `<daw-track>` in a row is the size container, so page `@container` rules resolve against it. A row selects its track on a click (capture phase) and focusin, and the reorder drag moves it.
+- **The editor's rows.** Every row of the controls column is a `.controls-row` (`part="controls-row"`: the track's height, a 1px bottom border, the controls background, `overflow: hidden`) holding the strip, or a slot the editor assigns the `<daw-track>` to (manual slot assignment, redone after each render; a `slot` attribute on a direct child of the editor is ignored). A row is custom while the track is live, its `<daw-track>` is a direct child of the editor (`assign()` slots only the host's own children) and it has `slot="controls"` content. The `<daw-track>` in a row is the size container, so page `@container` rules resolve against it. A row selects its track on a click and an `input` (both in the capture phase) and on focusin, and the reorder drag selects it and moves it.
 - **Linking by nesting.** See the next section and the lifecycle table in "Element Lifecycle".
 - **What the column does to the content:** it takes the wheel, clips (menus go in the top layer: `popover`, `<dialog>`), and drops focus to `<body>` when the row goes. Page-facing rules: `packages/dawcore/COMPONENTS.md`, `<daw-editor>` and `<daw-track>`.
 

@@ -430,6 +430,10 @@ describe('<daw-move-track-button> direction', () => {
     const editor = await reorderEditor();
     const el = await linkedTo('for', 'daw-move-track-button', editor, 'b');
     expect(declarations(el, 'button')).toEqual([
+      // The pointer target every action button has (#1111).
+      'box-sizing: border-box',
+      'min-width: 24px',
+      'min-height: 24px',
       'background: var(--daw-controls-button-background, rgba(255, 255, 255, 0.06))',
       'border: 1px solid var(--daw-controls-button-border, rgba(255, 255, 255, 0.1))',
       'border-radius: 3px',
@@ -671,6 +675,10 @@ describe('<daw-track-grip> keeps the editor it began the drag with', () => {
     const editor = await reorderEditor();
     const el = await linkedTo('for', 'daw-track-grip', editor, 'a');
     expect(declarations(el, 'button')).toEqual([
+      // The pointer target every action button has (#1111).
+      'box-sizing: border-box',
+      'min-width: 24px',
+      'min-height: 24px',
       'background: none',
       'border: none',
       `color: ${MUTED}`,

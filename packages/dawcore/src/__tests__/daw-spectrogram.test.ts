@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import '../elements/daw-spectrogram';
 
 describe('<daw-spectrogram>', () => {
@@ -18,7 +19,7 @@ describe('<daw-spectrogram>', () => {
     expect(el.trackId).toBe('');
     expect(el.channelIndex).toBe(0);
     expect(el.length).toBe(0);
-    expect(el.waveHeight).toBe(80);
+    expect(el.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
     expect(el.samplesPerPixel).toBe(1024);
     expect(el.sampleRate).toBe(48000);
   });

@@ -301,6 +301,18 @@ describe('track slider and the parts around it', () => {
     const style = getComputedStyle(rail);
     expect(style.color).toBe(MUTED);
     expect(['', '1']).toContain(style.opacity);
-    expect(rulesOf(rail, ':focus-within').join(';')).toContain(`color:${TEXT}`);
+    // The button under the pointer or with the focus: its glyph, and no fill,
+    // which its inset focus ring would lie on.
+    const moveDown = rail.lastElementChild!;
+    const rulesWith = (state: string) =>
+      Array.from(css().matchAll(/([^{}]+)\{([^}]*)\}/g))
+        .filter(([, selector]) =>
+          Array.from(moveDown.classList).some((name) => selector.includes(`.${name}${state}`))
+        )
+        .map(([, , body]) => body)
+        .join(';');
+    expect(rulesWith(':focus-visible')).toContain(`color:${TEXT}`);
+    expect(rulesWith(':hover')).toContain(`color:${TEXT}`);
+    expect(rulesWith(':hover')).not.toContain('background');
   });
 });

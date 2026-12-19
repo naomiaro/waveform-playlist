@@ -14,6 +14,7 @@ import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { WaveformDataObject, ClipTrack, AudioClip } from '@waveform-playlist/core';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 const seen = vi.hoisted(() => ({
@@ -626,8 +627,8 @@ describe('<WaveformGrid />', () => {
 
     it('a view with tracks is as tall as its rows', async () => {
       await mountMultitrack(emptyView({ emptyTracksHeight: 120 }));
-      // Three rows of one 80 px channel each.
-      expect(tracksLayout().style.height).toBe('240px');
+      // Three rows of one channel each.
+      expect(tracksLayout().style.height).toBe(`${3 * DEFAULT_WAVE_HEIGHT}px`);
     });
   });
 

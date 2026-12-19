@@ -8,7 +8,7 @@ import type { CSSResultGroup, PropertyValues } from 'lit';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
 import { themeVar } from '../styles/theme';
-import { TOGGLE_RING_OFFSET, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
+import { TARGET_SIZE, TOGGLE_RING_OFFSET, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 import type { TrackControlState } from '../interactions/track-control-host';
 
 export abstract class TrackButtonElement extends TrackControlElement {
@@ -39,6 +39,9 @@ export abstract class TrackButtonElement extends TrackControlElement {
       font: inherit;
       font-size: 10px;
       font-weight: 600;
+      box-sizing: border-box;
+      min-width: ${TARGET_SIZE};
+      min-height: ${TARGET_SIZE};
       padding: 2px 8px;
       text-align: center;
     }

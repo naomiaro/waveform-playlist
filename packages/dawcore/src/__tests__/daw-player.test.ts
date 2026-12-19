@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from 'vitest';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import type { DawPlayerElement } from '../elements/daw-player';
 import * as peaksLoader from '../interactions/peaks-loader';
 import * as waveformDataUtils from '../workers/waveformDataUtils';
@@ -29,9 +30,9 @@ describe('DawPlayerElement — scaffold', () => {
     expect(el.shadowRoot).toBeTruthy();
   });
 
-  it('defaults: waveHeight 80, timescale false, mono false, barWidth 1, barGap 0, rate 1', () => {
+  it('defaults: the waveHeight of core, timescale false, mono false, barWidth 1, barGap 0, rate 1', () => {
     const el = makePlayer();
-    expect(el.waveHeight).toBe(80);
+    expect(el.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
     expect(el.timescale).toBe(false);
     expect(el.mono).toBe(false);
     expect(el.barWidth).toBe(1);

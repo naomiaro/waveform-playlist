@@ -86,7 +86,7 @@ function PlaybackControls() {
 
 `MediaElementProvider` needs the peaks to draw, so the example shows an error when they cannot be loaded. `loadWaveformData` rejects for a response that is not ok (`Failed to fetch <url>: <status>`), and for a request that stops arriving: no response, or no new bytes, for 30 seconds gives an `Error` whose `name` is `'TimeoutError'`. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time.
 
-The row height, the bar style and the playhead width are not provider props: they are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), which sets them for every view below it. It may sit above the provider, so one element can style several players on a page. Without it each channel of the row is 80 px tall.
+The row height, the bar style and the playhead width are not provider props: they are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), which sets them for every view below it. It may sit above the provider, so one element can style several players on a page. Without it each channel of the row is 100 px tall.
 
 The transport buttons, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs` and `AutomaticScrollCheckbox` are the same components `WebAudioProvider` uses; each reads the nearest provider, so several players on one page each get their own set. `PlaybackRateSelect` works under `MediaElementProvider` only: a `<select>` of speeds (`rates`, default 0.5, 0.75, 1, 1.25, 1.5, 2). See [Playback Controls](./playback-controls.md#which-controls-work-under-which-provider) for the full list.
 

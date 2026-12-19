@@ -296,6 +296,51 @@ test.describe(
       ]);
     });
 
+    // A focus on them selects the track, so the mark is always there with the ring.
+    test('is under Remove and the grip, so it does not cover their rings', async ({ page }) => {
+      const row = page.locator('daw-editor .controls-row').nth(1);
+      for (const name of [/^Remove track/, /^Drag to reorder/]) {
+        const button = row.getByRole('button', { name });
+        await button.focus();
+        const mark = row.locator('.selected-mark');
+        await expect(mark).toBeVisible();
+        // With pointer events on, a hit test sees what is drawn on top.
+        const top = await mark.evaluate(
+          (el: HTMLElement, box) => {
+            el.style.pointerEvents = 'auto';
+            const root = el.getRootNode() as ShadowRoot;
+            const at = (x: number) => root.elementFromPoint(x, box!.y + 1)?.localName;
+            return [at(box!.x + box!.width / 2), at(box!.x + box!.width + 30), at(box!.x - 30)];
+          },
+          await button.boundingBox()
+        );
+        expect(top[0], String(name)).toBe('daw-track-controls');
+        // The mark's own line is still on top beside the button.
+        expect(top.slice(1), String(name)).toContain('div');
+      }
+    });
+
+    test("a strip of the page's own stays under an element that covers it", async ({ page }) => {
+      const hit = await page.evaluate(async () => {
+        const holder = document.createElement('div');
+        holder.style.cssText = 'position: relative; width: 180px; height: 100px';
+        const strip = document.createElement('daw-track-controls');
+        strip.style.height = '100%';
+        Object.assign(strip, { reorderable: true });
+        const cover = document.createElement('div');
+        cover.id = 'cover';
+        cover.style.cssText = 'position: absolute; inset: 0; z-index: 1';
+        holder.append(strip, cover);
+        document.body.prepend(holder);
+        await (strip as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        return ['daw-remove-track-button', 'daw-track-grip'].map((tag) => {
+          const box = strip.shadowRoot!.querySelector(tag)!.getBoundingClientRect();
+          return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.id;
+        });
+      });
+      expect(hit).toEqual(['cover', 'cover']);
+    });
+
     test('a press selects at its release where a pressed button takes no focus', async ({
       page,
     }) => {

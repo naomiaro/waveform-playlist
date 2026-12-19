@@ -32,7 +32,7 @@ import {
 import { warnOnce } from './partWarnings';
 
 export interface WaveformViewOptionsValue {
-  /** Height in pixels of one channel of a track. Default: 80 */
+  /** Height in pixels of one channel of a track. Default: 100 */
   waveHeight?: number;
   /** Width in pixels of a waveform bar. Default: 1 */
   barWidth?: number;

@@ -59,7 +59,7 @@ function PeakReadout({ meter }: { meter: MeterSource }) {
 
 ## The drawing context: `useWaveformViewInfo()`
 
-The drawing primitives (`Track`, `SmartChannel`, `SmartScale`, `SmartGrid`, `TimeScale`) read what they need from the view they are drawn in through `WaveformViewInfoContext`. A root of `@waveform-playlist/browser` (`WaveformRoot`, `MediaElementWaveformRoot`) always publishes it for its view: the options of the `<WaveformViewOptions>` above it (the defaults for those not set), the provider's sample rate, the zoom and the height of the timescale strip. Only where there is no root above do the context's own defaults apply: `sampleRate` 48000, `samplesPerPixel` 1024 (core's `DEFAULT_SAMPLE_RATE` and `DEFAULT_SAMPLES_PER_PIXEL`), `waveHeight` 80, `timeScaleHeight` 30, `barWidth` 1, `barGap` 0, `roundedBars` false, `progressBarWidth` 1.
+The drawing primitives (`Track`, `SmartChannel`, `SmartScale`, `SmartGrid`, `TimeScale`) read what they need from the view they are drawn in through `WaveformViewInfoContext`. A root of `@waveform-playlist/browser` (`WaveformRoot`, `MediaElementWaveformRoot`) always publishes it for its view: the options of the `<WaveformViewOptions>` above it (the defaults for those not set), the provider's sample rate, the zoom and the height of the timescale strip. Only where there is no root above do the context's own defaults apply: `sampleRate` 48000, `samplesPerPixel` 1024 (core's `DEFAULT_SAMPLE_RATE` and `DEFAULT_SAMPLES_PER_PIXEL`), `waveHeight` 100, `timeScaleHeight` 30, `barWidth` 1, `barGap` 0, `roundedBars` false, `progressBarWidth` 1.
 
 ```tsx
 import { useWaveformViewInfo, type WaveformViewInfo } from '@waveform-playlist/ui-components';
@@ -67,7 +67,7 @@ import { useWaveformViewInfo, type WaveformViewInfo } from '@waveform-playlist/u
 const {
   sampleRate,
   samplesPerPixel,
-  waveHeight, // px of one channel; default 80
+  waveHeight, // px of one channel; default 100
   timeScaleHeight, // px of the timescale strip; inside a root, 0 when the view has none
   barWidth, // default 1
   barGap, // default 0
@@ -76,7 +76,7 @@ const {
 }: WaveformViewInfo = useWaveformViewInfo();
 ```
 
-If you render `<WaveformViewInfoContext value={…}>` yourself, give it every field of `WaveformViewInfo` (`roundedBars` and `progressBarWidth` are required; `controls` and `zoomLevels` are no longer part of it). The defaults (`DEFAULT_WAVE_HEIGHT` 80, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0) are exported by `@waveform-playlist/core`.
+If you render `<WaveformViewInfoContext value={…}>` yourself, give it every field of `WaveformViewInfo` (`roundedBars` and `progressBarWidth` are required; `controls` and `zoomLevels` are no longer part of it). The defaults (`DEFAULT_WAVE_HEIGHT` 100, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0) are exported by `@waveform-playlist/core`.
 
 `Channel` steps from one bar to the next by `barWidth + barGap` rounded up to whole pixels, and at least 1 (core's `barStep`): a `barWidth + barGap` under 1 is drawn with a step of 1, and `barWidth={1.5}` draws a 1.5 px bar every 2 px. The bar keeps its `barWidth`.
 
@@ -102,6 +102,8 @@ import { defaultTheme } from '@waveform-playlist/ui-components';
   {/* playlist components */}
 </ThemeProvider>;
 ```
+
+The track controls (`Button`, `CloseButton`, `TrackMenu`'s button, the three buttons of `ReorderRail`, and `Slider`'s input) are pointer targets of at least 24 × 24 CSS px (WCAG 2.5.8; core's `MIN_TARGET_SIZE`).
 
 The track-control `Button`'s `danger` and `info` variants (a pressed Mute and Solo) are filled with `muteButtonColor` and `soloButtonColor` under `pressedButtonTextColor`, and keep the fill under the pointer; `CloseButton` is `textColorMuted` at rest and `removeButtonHoverColor` under the pointer; `ClipBoundary` (a clip's trim handle) draws a line of `clipBoundaryColor` on the clip's edge, 2 px under the pointer and 4 px while dragged, with nothing beside it, over the clip header; a custom dark theme sets the key. These keys are optional in `WaveformTheme`, set in both built-in themes, and a theme without one gets `defaultTheme`'s. `FadeOverlay` (a clip's fade) draws a see-through `fadeOverlayColor` fill above the curve and a 1 px line along it in `fadeCurveColor`, an optional key the built-in themes leave out, else `clipBoundaryColor`.
 

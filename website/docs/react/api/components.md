@@ -285,7 +285,7 @@ const createAdapter = useToneAdapter();
 
 | Prop                | Type        | Default      | Description                                                                                                                                                                                                             |
 | ------------------- | ----------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `waveHeight`        | `number`    | `80`         | Height in pixels of one channel of a track                                                                                                                                                                              |
+| `waveHeight`        | `number`    | `100`        | Height in pixels of one channel of a track                                                                                                                                                                              |
 | `barWidth`          | `number`    | `1`          | Width in pixels of a waveform bar                                                                                                                                                                                       |
 | `barGap`            | `number`    | `0`          | Space in pixels between two bars                                                                                                                                                                                        |
 | `roundedBars`       | `boolean`   | `false`      | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0                                                                                                   |
@@ -315,7 +315,7 @@ The type is `WaveformViewOptionsProps`.
 
 **Values that cannot be drawn** are corrected by the root, with one warning per message in development:
 
-- a `waveHeight` is cut to whole pixels (80.9 draws 80); one that is then below 1 or above 2147483647, or is not a finite number, is replaced by the default, 80;
+- a `waveHeight` is cut to whole pixels (80.9 draws 80); one that is then below 1 or above 2147483647, or is not a finite number, is replaced by the default, 100;
 - a `barWidth` that is not a finite number above 0 (0, a negative number, `NaN`, `Infinity`) is replaced by the default, 1;
 - a `barGap` that is not a finite number of 0 or more (a negative number, `NaN`, `Infinity`) is replaced by the default, 0;
 - a `progressBarWidth` that is not a finite number above 0 is replaced by 1. To draw no playhead, leave `<WaveformPlayhead>` out;
@@ -766,13 +766,17 @@ Each control is named with its track, after the word it shows: `Mute, Vocals`, `
 
 The pieces work while a track's audio is still loading: the values are the arrangement's mix, and a change made then is kept. While a take is recorded onto a track (`useTrack().isRecording`), its mute button is unavailable (`aria-disabled="true"`) and shown pressed: the take plays the track muted, while its own mute is left as it is. Every change the pieces make is an undo step: a click on mute or solo is one, and a drag of `<TrackVolumeSlider />` or `<TrackPanSlider />`, or a held arrow key on it, is one.
 
+The controls are pointer targets of at least 24 × 24 CSS px (WCAG 2.5.8): the buttons of that size or larger, and the sliders 24 px high with a thinner line drawn in them.
+
 ### DefaultTrackControls
 
 The default panel: the name, the track menu, mute, solo, volume and pan. It is what `<WaveformTrackControls />` draws when it has no children. It has no remove button and no reorder grip: render `<TrackRemoveButton>` or `<TrackReorderGrip />` beside it.
 
-| Prop       | Type        | Description                                  |
-| ---------- | ----------- | -------------------------------------------- |
-| `children` | `ReactNode` | Drawn inside the panel, below the pan slider |
+The name, the buttons and the two sliders need a track 98 px high (`waveHeight` times its channels, plus 24 px with clip headers; the default is 100). A lower one is drawn without the pan slider, and under 74 px without the volume slider too, so the name and the buttons are whole from 50 px; `<daw-editor>` follows the same rule. The children's height counts: at 100 px a child takes the place of the pan slider. A slider that has the focus, or is being dragged, stays until that ends. The panel is as high as its track, so an app that sets a lower height, or adds a control of its own, sizes or designs its controls for that height, with [a panel of its own](/docs/react/guides/track-management#composing-a-panel-from-the-pieces).
+
+| Prop       | Type        | Description                               |
+| ---------- | ----------- | ----------------------------------------- |
+| `children` | `ReactNode` | Drawn inside the panel, below the sliders |
 
 ```tsx
 <WaveformTrackControls>

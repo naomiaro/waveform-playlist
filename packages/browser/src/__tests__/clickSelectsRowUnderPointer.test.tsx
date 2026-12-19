@@ -13,6 +13,7 @@ import { TestProvider } from './helpers/arrangementProvider';
 import { useSelectedTrackId } from '../contexts/providerContexts';
 import { Waveform, WaveformEditor } from '../components/Waveform';
 import { WaveformViewOptions } from '../components/WaveformViewOptions';
+import { CLIP_HEADER_HEIGHT } from '@waveform-playlist/ui-components';
 import type { ClipTrack, AudioClip, RenderMode } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -170,10 +171,11 @@ describe('a press on the tracks selects the row under the pointer', () => {
   it('counts the clip header in each row', async () => {
     await mount([makeTrack('one', 'both'), makeTrack('two')], true);
 
-    // With 22 px headers the rows are 102 px: 'two' starts at 102.
-    await pressAt(101);
+    // 'two' starts below the header and the channel of 'one'.
+    const secondRow = CLIP_HEADER_HEIGHT + WAVE_HEIGHT;
+    await pressAt(secondRow - 1);
     await waitFor(() => expect(selectedTrackId).toBe('one'));
-    await pressAt(103);
+    await pressAt(secondRow + 1);
     await waitFor(() => expect(selectedTrackId).toBe('two'));
   });
 

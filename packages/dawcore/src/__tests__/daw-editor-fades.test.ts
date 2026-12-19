@@ -3,6 +3,7 @@
 // `<WaveformFades />`), off by default; loading clips too; the trim preview
 // shortens them with the clip.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { DEFAULT_CLIP_HEADER_HEIGHT } from '@waveform-playlist/core';
 import {
   makeFakeAdapter,
   restoreFetch,
@@ -73,9 +74,18 @@ describe('<daw-editor fades>', () => {
     expect(fadeIn.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it("the clip header's box has the height of clip-header-height, by default core's", async () => {
+    const headers = (editor: Awaited<ReturnType<typeof mount>>) =>
+      [...editor.shadowRoot.querySelectorAll('.clip-header')].map(
+        (header) => (header as HTMLElement).style.height
+      );
+    expect(headers(await mount('clip-headers'))).toEqual([`${DEFAULT_CLIP_HEADER_HEIGHT}px`]);
+    expect(headers(await mount('clip-headers clip-header-height="30"'))).toEqual(['30px']);
+  });
+
   it('starts below the clip header', async () => {
-    const editor = await mount('fades clip-headers clip-header-height="24"');
-    for (const svg of drawings(editor)) expect(svg.style.top).toBe('24px');
+    const editor = await mount('fades clip-headers clip-header-height="30"');
+    for (const svg of drawings(editor)) expect(svg.style.top).toBe('30px');
   });
 
   it('follows the property, which does not write the attribute', async () => {
@@ -98,6 +108,8 @@ describe('<daw-editor fades>', () => {
     expect(fades).toHaveLength(2);
     // the body starts below the header, so the drawings start at its top
     for (const svg of fades) expect((svg as SVGElement).style.top).toBe('0px');
-    expect(placeholder.querySelector('.placeholder-body').style.top).toBe('20px');
+    expect(placeholder.querySelector('.placeholder-body').style.top).toBe(
+      `${DEFAULT_CLIP_HEADER_HEIGHT}px`
+    );
   });
 });
