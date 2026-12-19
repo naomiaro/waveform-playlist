@@ -578,7 +578,7 @@ The row of boxes (`<WaveformAnnotationBoxes />`) and the list (`<AnnotationList 
 | `[` / `]`             | Move the start of the selected annotation 10 ms earlier / later, while `editable` is on                                                                    |
 | `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later, while `editable` is on                                                                      |
 
-In the list, two more keys follow the grid pattern and cannot be remapped: `F2` on a row moves focus to the first field or button in it (its fields and buttons are out of the Tab order until then), and `Escape` inside the row (or `Enter` in one of its text fields) moves focus back to the row.
+In the list, two more keys follow the grid pattern and cannot be remapped: `F2` on a row moves focus to the first field or button in it that can take focus (its fields and buttons are out of the Tab order until then), and `Escape` inside the row (or `Enter` in one of its text fields) moves focus back to the row.
 
 With nothing selected, the first arrow key selects the focused annotation, as the first arrow key in a native list box selects the focused option; from a selected annotation the selection moves one, and wraps around at both ends. Escape needs a selected annotation; with nothing selected it reaches the page's shortcuts (Stop, with `<KeyboardShortcuts playback />`). A held key does not repeat an action. A boundary key that cannot move the edge (a start at 0, an end at the end of the audio under `MediaElementProvider`, an annotation already at its shortest) changes nothing and tells no subscriber.
 

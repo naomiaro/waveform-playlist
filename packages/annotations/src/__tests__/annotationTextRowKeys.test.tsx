@@ -93,6 +93,21 @@ describe('AnnotationText row keys', () => {
     expect(document.activeElement).toBe(cell);
   });
 
+  it('F2 passes over a field that is not shown', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(
+      <AnnotationText annotations={store.getAnnotations()} editable store={store} />
+    );
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    // jsdom has no layout: a browser's focus() does nothing on a hidden element.
+    getByText('a').focus = () => {};
+    act(() => cell.focus());
+    act(() => {
+      fireEvent.keyDown(cell, { key: 'F2' });
+    });
+    expect(document.activeElement).toBe(getByText('first'));
+  });
+
   it('Escape in a text field puts its stored text back and gives focus to the row', () => {
     const store = createAnnotationStore(list());
     const listener = vi.fn();
@@ -357,6 +372,71 @@ describe('AnnotationText: an id edit keeps the row', () => {
     expect(document.activeElement).toBe(cell);
   });
 
+  const lower = (a: AnnotationData) => ({ ...a, id: a.id.toLowerCase() });
+  const extra: AnnotationData = { id: 'extra', start: 5, end: 6, lines: ['extra'] };
+  const withExtra = (all: readonly AnnotationData[]) =>
+    all.some((a) => a.id === 'extra') ? all : [...all, extra];
+  const upperB = () => list().map((a) => (a.id === 'b' ? { ...a, id: 'B' } : a));
+
+  it.each<
+    [
+      string,
+      () => AnnotationData[],
+      (n: readonly AnnotationData[]) => readonly AnnotationData[],
+      string,
+      string,
+    ]
+  >([
+    ['adds an annotation', list, withExtra, 'x', 'x'],
+    [
+      'changes the times as well',
+      list,
+      (n) => n.map((a) => (a.id === 'x' ? { ...a, end: 0.5 } : a)),
+      'x',
+      'x',
+    ],
+    ['stores another form and adds one', list, (n) => withExtra(n.map(lower)), 'X', 'x'],
+    ['stores another form of every id', upperB, (n) => n.map(lower), 'X', 'x'],
+    [
+      'refuses the id and adds one',
+      list,
+      (n) => withExtra(n.map((a) => (a.id === 'x' ? { ...a, id: 'a' } : a))),
+      'x',
+      'a',
+    ],
+  ])(
+    'the row keeps focus when `beforeChange` %s',
+    (_name, initial, beforeChange, typed, stored) => {
+      const store = createAnnotationStore(initial(), { beforeChange });
+      const { container, getByText } = render(<StoredList store={store} />);
+      const cell = cellsOf(container)[0];
+      const label = getByText('a');
+      act(() => label.focus());
+      label.textContent = typed;
+      act(() => {
+        fireEvent.keyDown(label, { key: 'Enter' });
+      });
+      expect(ids(store)[0]).toBe(stored);
+      expect(cellsOf(container)[0]).toBe(cell);
+      expect(label.textContent).toBe(stored);
+      expect(document.activeElement).toBe(cell);
+    }
+  );
+
+  it('an annotation put in place of the edited one gets a row of its own', () => {
+    const store = createAnnotationStore(list(), {
+      beforeChange: (next) => [...next.filter((a) => a.id !== 'x'), extra],
+    });
+    const { container, getByText } = render(<StoredList store={store} />);
+    const cell = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'x';
+    act(() => label.blur());
+    expect(ids(store)).toEqual(['b', 'extra']);
+    expect(cellsOf(container)).not.toContain(cell);
+  });
+
   it('a row stays the same row when the one before it is removed', () => {
     const store = createAnnotationStore(list());
     const { container } = render(<StoredList store={store} />);
@@ -395,21 +475,6 @@ describe('AnnotationText: the Tab order of rows an app draws', () => {
   );
   const renderItem = (props: RenderAnnotationItemProps) => <Row {...props} />;
 
-  it('F2 passes over a button that is not shown', () => {
-    const store = createAnnotationStore(list());
-    const { container, getByText } = render(
-      <AnnotationText annotations={store.getAnnotations()} editable store={store} />
-    );
-    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
-    // jsdom has no layout: a browser's focus() does nothing on a hidden element.
-    getByText('a').focus = () => {};
-    act(() => cell.focus());
-    act(() => {
-      fireEvent.keyDown(cell, { key: 'F2' });
-    });
-    expect(document.activeElement).toBe(getByText('first'));
-  });
-
   it('F2 passes over a disabled button; only that row is in the Tab order, until focus leaves', () => {
     const store = createAnnotationStore(list());
     const { container, getByText } = render(
@@ -430,5 +495,20 @@ describe('AnnotationText: the Tab order of rows an app draws', () => {
     expect(getByText('next b').tabIndex).toBe(-1);
     act(() => next.blur());
     expect(next.tabIndex).toBe(-1);
+  });
+
+  it('F2 in a row with nothing to enter is left to the page', () => {
+    const store = createAnnotationStore(list());
+    const { container } = render(
+      <AnnotationText
+        annotations={store.getAnnotations()}
+        store={store}
+        renderAnnotationItem={({ annotation }) => annotation.id}
+      />
+    );
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    act(() => cell.focus());
+    expect(fireEvent.keyDown(cell, { key: 'F2' })).toBe(true); // not prevented
+    expect(document.activeElement).toBe(cell);
   });
 });

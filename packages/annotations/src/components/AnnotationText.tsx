@@ -285,19 +285,23 @@ const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
 };
 
 /**
- * The id the annotation `id` has after an edit of its id: `id` itself when
- * the edit was refused, else the one id that is new in the list. Not always
- * the id typed: the store's `beforeChange` can store another form of it.
+ * The id `edited` has after an edit of its id: the typed one, else the new id
+ * at the same times (a store whose `beforeChange` stores another form of the
+ * typed id: an edit of the id leaves the times, and a list has no overlaps),
+ * else its own (the edit was refused).
  */
 function idAfterEdit(
-  id: string,
+  edited: AnnotationData,
+  typedId: string,
   before: readonly AnnotationData[],
   after: readonly AnnotationData[]
 ): string {
-  if (after.some((a) => a.id === id)) return id;
   const idsBefore = new Set(before.map((a) => a.id));
   const added = after.filter((a) => !idsBefore.has(a.id));
-  return added.length === 1 ? added[0].id : id;
+  const stored =
+    added.find((a) => a.id === typedId) ??
+    added.find((a) => a.start === edited.start && a.end === edited.end);
+  return stored?.id ?? edited.id;
 }
 
 interface AnnotationListItemProps {
@@ -594,7 +598,10 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
             return next;
           });
         }
-        const storedId = idAfterEdit(id, before, store.getAnnotations());
+        const edited = before.find((a) => a.id === id);
+        const storedId = edited
+          ? idAfterEdit(edited, trimmedId, before, store.getAnnotations())
+          : id;
         // The row stays the same row, with the focus moving to or in it.
         if (storedId !== id) renameKey(id, storedId);
         showStored(field, storedId);
