@@ -639,5 +639,41 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       await expect(cells.nth(1)).toBeFocused();
       await expect(field).toHaveAttribute('tabindex', '-1');
     });
+
+    test('the list: an edited id keeps focus in its row, after Enter and after Tab', async ({
+      page,
+    }) => {
+      const cells = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      const cell = cells.first();
+      const idField = cell.locator('[contenteditable="true"]').first();
+      await cell.focus();
+      await page.keyboard.press('F2');
+      await expect(idField).toBeFocused();
+      // F2 puts the caret at the start of the id.
+      await page.keyboard.type('x');
+      await page.keyboard.press('Enter');
+      await expect(cell).toHaveAttribute('data-annotation-id', 'xf000001');
+      await expect(cell).toBeFocused();
+      // Still the list's Tab stop, and the arrows go on from it.
+      await expect(cell).toHaveAttribute('tabindex', '0');
+
+      await page.keyboard.press('F2');
+      await page.keyboard.type('y');
+      await page.keyboard.press('Tab');
+      await expect(cell).toHaveAttribute('data-annotation-id', 'yxf000001');
+      const firstButton = cell.getByRole('button').first();
+      await expect(firstButton).toBeFocused();
+      // The row is still entered: its fields and buttons are in the Tab order.
+      await expect(firstButton).toHaveAttribute('tabindex', '0');
+
+      // The first arrow selects the focused row, the next moves on from it.
+      await cell.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(cell).toHaveAttribute('aria-selected', 'true');
+      await page.keyboard.press('ArrowDown');
+      await expect(cells.nth(1)).toBeFocused();
+    });
   });
 });

@@ -7,6 +7,7 @@
 // annotation keys (`takesKeyFirst`) keeps F2.
 import './jsdom-polyfills'; // must be first
 import { render, cleanup, fireEvent, act } from '@testing-library/react';
+import { useSyncExternalStore } from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore, TakesKeyFirst } from '@waveform-playlist/core';
@@ -222,5 +223,76 @@ describe('AnnotationText row keys', () => {
     expect(document.activeElement).toBe(field);
     expect(field.textContent).toBe('日本語');
     expect(store.getAnnotations()[0].lines).toEqual(['first']);
+  });
+});
+
+/** The list as a provider draws it: it renders again when the store changes. */
+function StoredList({ store }: { store: AnnotationStore }) {
+  const annotations = useSyncExternalStore(store.subscribe, store.getAnnotations);
+  return <AnnotationText annotations={annotations} editable store={store} />;
+}
+
+describe('AnnotationText: an id edit keeps the row', () => {
+  const ids = (store: AnnotationStore) => store.getAnnotations().map((a) => a.id);
+  const cellsOf = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLElement>('[role="gridcell"]'));
+
+  /** A store of the app's own may have no `rename`: the edit is an `update` then. */
+  const withoutRename = (store: AnnotationStore): AnnotationStore => ({
+    getAnnotations: store.getAnnotations,
+    subscribe: store.subscribe,
+    set: store.set,
+    update: store.update,
+  });
+
+  it.each([
+    ['a store with `rename`', (s: AnnotationStore) => s],
+    ['a store without `rename`', withoutRename],
+  ])('Enter gives focus to the renamed row (%s)', (_name, wrap) => {
+    const store = wrap(createAnnotationStore(list()));
+    const { container, getByText } = render(<StoredList store={store} />);
+    const cell = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'renamed';
+    act(() => {
+      fireEvent.keyDown(label, { key: 'Enter' });
+    });
+    expect(ids(store)).toEqual(['renamed', 'b']);
+    expect(cellsOf(container)[0]).toBe(cell);
+    expect(cell.dataset.annotationId).toBe('renamed');
+    expect(label.textContent).toBe('renamed');
+    expect(document.activeElement).toBe(cell);
+  });
+
+  it('focus that moves from the id to the text of the row stays there', () => {
+    const store = createAnnotationStore(list());
+    const { getByText } = render(<StoredList store={store} />);
+    const label = getByText('a');
+    const text = getByText('first');
+    act(() => label.focus());
+    label.textContent = 'renamed';
+    act(() => text.focus());
+    expect(ids(store)).toEqual(['renamed', 'b']);
+    expect(document.activeElement).toBe(text);
+  });
+
+  it('an annotation added later under the old id gets a row of its own', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(<StoredList store={store} />);
+    const row = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'renamed';
+    act(() => label.blur());
+    act(() => {
+      store.update((current) => [...current, { id: 'a', start: 2, end: 3, lines: ['third'] }]);
+    });
+    const cells = cellsOf(container);
+    expect(cells.map((c) => c.dataset.annotationId)).toEqual(['renamed', 'b', 'a']);
+    expect(cells[0]).toBe(row);
+    expect(error).not.toHaveBeenCalled(); // React reports two rows with one key
+    error.mockRestore();
   });
 });

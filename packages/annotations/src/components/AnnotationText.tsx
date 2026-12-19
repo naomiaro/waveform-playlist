@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useCallback, useRef, useEffect, useState } from 'react';
 import { runAnnotationAction } from '../utils/runAnnotationAction';
+import { useRowKeys } from '../utils/useRowKeys';
 import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
@@ -491,6 +492,8 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   const annotationListConfigRef = useRef(annotationListConfig);
   annotationListConfigRef.current = annotationListConfig;
 
+  const { keyOf, renameKey } = useRowKeys();
+
   /** Show the stored value in a field whose edit was not stored. */
   const showStored = (field: HTMLElement, stored: string | undefined) => {
     if (stored !== undefined && field.textContent !== stored) field.textContent = stored;
@@ -570,10 +573,12 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
         }
         const list = store.getAnnotations();
         const renamed = !list.some((a) => a.id === id) && list.some((a) => a.id === trimmedId);
+        // The row stays the same row, with the focus moving to or in it.
+        if (renamed) renameKey(id, trimmedId);
         showStored(field, renamed ? trimmedId : id);
       }
     },
-    [editable, store]
+    [editable, store, renameKey]
   );
 
   const handleControlClick = useCallback(
@@ -703,7 +708,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
         const isPlaying = annotation.id === playingAnnotationId;
         return (
           <AnnotationListItem
-            key={annotation.id}
+            key={keyOf(annotation.id)}
             annotation={annotation}
             index={index}
             isActive={isActive}
