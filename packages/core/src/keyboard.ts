@@ -25,6 +25,18 @@ export type KeyBinding = Pick<
 >;
 
 /**
+ * True when a keyboard event belongs to an active input-method (IME)
+ * composition: `isComposing` is set, the key is `'Process'`, or the legacy
+ * `keyCode` is `229` (reported around composition boundaries, including
+ * Safari's post-`compositionend` Enter).
+ */
+export function isComposingKey(
+  event: Pick<KeyboardEvent, 'isComposing' | 'key' | 'keyCode'>
+): boolean {
+  return event.isComposing === true || event.key === 'Process' || event.keyCode === 229;
+}
+
+/**
  * Does a keyboard event match a key binding?
  *
  * Ctrl, Meta (Cmd) and Alt match exactly: `true` must be pressed, and unset or
@@ -235,6 +247,9 @@ export function handleKeyboardEvent(
   // Ignore key repeat events — holding a key fires keydown repeatedly.
   // Without this guard, holding Space rapidly toggles play/pause.
   if (event.repeat) return;
+
+  // Ignore keys that belong to an active IME composition.
+  if (isComposingKey(event)) return;
 
   // A drag that took the key (dnd-kit's pointer sensor, <daw-editor>'s drag
   // cancel) has already prevented its default: an Escape that cancelled a

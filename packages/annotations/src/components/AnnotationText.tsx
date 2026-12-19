@@ -7,6 +7,7 @@ import {
   annotationRowKey,
   changedTickBasedAnnotation,
   formatAnnotationTime,
+  isComposingKey,
   isContextMenuClick,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
@@ -273,6 +274,7 @@ const cellOf = (element: Element | null): HTMLElement | null =>
  * stored text back first, so its blur stores nothing.
  */
 const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
+  if (isComposingKey(e.nativeEvent)) return;
   if (e.key === 'Enter') {
     e.preventDefault();
     e.stopPropagation();

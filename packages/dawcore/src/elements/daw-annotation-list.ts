@@ -6,6 +6,7 @@ import {
   annotationRowKey,
   createAnnotationLookup,
   formatAnnotationTime,
+  isComposingKey,
   isContextMenuClick,
   readableText,
   takenBeforeAnnotationKeys,
@@ -534,6 +535,7 @@ export class DawAnnotationListElement extends LitElement {
   private _onFieldKeyDown(e: KeyboardEvent, a: AnnotationData, editable: boolean): void {
     if (!editable) return;
     e.stopPropagation(); // never leak into shortcut handlers or the cell
+    if (isComposingKey(e)) return;
     const span = e.target as HTMLElement;
     const cell = span.closest<HTMLElement>('.annotation-cell');
     if (e.key === 'Enter') {

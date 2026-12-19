@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import { handleKeyboardEvent, matchesKeyBinding, keyBelongsToFocusedControl } from '../keyboard';
+import {
+  handleKeyboardEvent,
+  isComposingKey,
+  matchesKeyBinding,
+  keyBelongsToFocusedControl,
+} from '../keyboard';
 import type { KeyboardShortcut } from '../keyboard';
 
 function makeKeyboardEvent(
@@ -619,5 +624,29 @@ describe('an Escape that was already handled', () => {
     const action = vi.fn();
     handleKeyboardEvent(handled(' '), [{ key: ' ', action }], true);
     expect(action).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('isComposingKey (#1292)', () => {
+  it('detects active IME composition via isComposing, Process key, or legacy keyCode 229', () => {
+    expect(isComposingKey(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }))).toBe(
+      true
+    );
+    expect(isComposingKey(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }))).toBe(
+      true
+    );
+    expect(isComposingKey(new KeyboardEvent('keydown', { key: 'Process' }))).toBe(true);
+    expect(isComposingKey({ isComposing: false, key: 'Enter', keyCode: 229 })).toBe(true);
+    expect(isComposingKey(new KeyboardEvent('keydown', { key: 'Enter' }))).toBe(false);
+  });
+
+  it('ignores shortcuts while an IME composition is active', () => {
+    const action = vi.fn();
+    handleKeyboardEvent(
+      makeKeyboardEvent('Escape', { isComposing: true }),
+      [{ key: 'Escape', action }],
+      true
+    );
+    expect(action).not.toHaveBeenCalled();
   });
 });

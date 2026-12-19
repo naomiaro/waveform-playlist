@@ -173,6 +173,13 @@ describe('annotationRowKey', () => {
     expect(annotationRowKey(keydown('Enter'), false)).toBeNull();
     expect(annotationRowKey(keydown('F2', { shiftKey: true }), false)).toBeNull();
   });
+
+  it('ignores keys that belong to an active IME composition (#1292)', () => {
+    expect(annotationRowKey(keydown('Escape', { isComposing: true }), true)).toBeNull();
+    const safariEnter = keydown('Escape');
+    Object.defineProperty(safariEnter, 'keyCode', { value: 229 });
+    expect(annotationRowKey(safariEnter, true)).toBeNull();
+  });
 });
 
 describe('DEFAULT_ANNOTATION_WIDGET_LABEL', () => {

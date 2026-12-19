@@ -193,4 +193,28 @@ describe('AnnotationText row keys', () => {
     act(() => cells()[1].focus());
     expect(store.getAnnotations()[0].lines).toEqual(['kept']);
   });
+
+  it('ignores Enter and Escape during an IME composition (#1292)', () => {
+    const store = createAnnotationStore(list());
+    const { getByText } = mount(store);
+    const field = getByText('first');
+    act(() => field.focus());
+    field.textContent = '日本語';
+
+    let enterNotPrevented = false;
+    let escapeNotPrevented = false;
+    let safariEnterNotPrevented = false;
+    act(() => {
+      enterNotPrevented = fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+      escapeNotPrevented = fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+      safariEnterNotPrevented = fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+    });
+
+    expect(enterNotPrevented).toBe(true);
+    expect(escapeNotPrevented).toBe(true);
+    expect(safariEnterNotPrevented).toBe(true);
+    expect(document.activeElement).toBe(field);
+    expect(field.textContent).toBe('日本語');
+    expect(store.getAnnotations()[0].lines).toEqual(['first']);
+  });
 });
