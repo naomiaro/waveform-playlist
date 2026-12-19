@@ -286,6 +286,8 @@ const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
 
 interface AnnotationListItemProps {
   annotation: AnnotationData;
+  /** The row's React key: it stays the same through an edit of the id. */
+  rowKey: number;
   index: number;
   isActive: boolean;
   isPlaying: boolean;
@@ -298,6 +300,7 @@ interface AnnotationListItemProps {
   editable: boolean;
   controls: AnnotationAction[];
   onAnnotationClick?: (annotation: AnnotationData) => void;
+  onRowFocus: (rowKey: number, event: React.FocusEvent<HTMLElement>) => void;
   onTextEdit: (index: number, newText: string, field: HTMLElement) => void;
   onIdEdit: (index: number, newId: string, field: HTMLElement) => void;
   onControlClick: (control: AnnotationAction, index: number) => void;
@@ -313,6 +316,7 @@ interface AnnotationListItemProps {
  */
 const AnnotationListItem = React.memo(function AnnotationListItem({
   annotation,
+  rowKey,
   index,
   isActive,
   isPlaying,
@@ -322,12 +326,14 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
   editable,
   controls,
   onAnnotationClick,
+  onRowFocus,
   onTextEdit,
   onIdEdit,
   onControlClick,
   renderAnnotationItem,
 }: AnnotationListItemProps) {
   const handleClick = () => onAnnotationClick?.(annotation);
+  const handleRowFocus = (event: React.FocusEvent<HTMLElement>) => onRowFocus(rowKey, event);
   // The default row: a click in a field that is being edited places the
   // caret, it does not choose the annotation. (The action buttons stop their
   // own clicks.)
@@ -350,7 +356,7 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
   // Use custom render function if provided
   if (renderAnnotationItem) {
     return (
-      <div role="row">
+      <div role="row" onFocus={handleRowFocus}>
         <CustomCell ref={itemRef} {...cellProps}>
           {renderAnnotationItem({
             annotation,
@@ -368,7 +374,7 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
 
   // Default rendering
   return (
-    <div role="row">
+    <div role="row" onFocus={handleRowFocus}>
       <AnnotationItem
         ref={itemRef}
         {...cellProps}
@@ -492,7 +498,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   const annotationListConfigRef = useRef(annotationListConfig);
   annotationListConfigRef.current = annotationListConfig;
 
-  const { keyOf, renameKey } = useRowKeys();
+  const { rowKeys, renameKey } = useRowKeys(annotations);
 
   /** Show the stored value in a field whose edit was not stored. */
   const showStored = (field: HTMLElement, stored: string | undefined) => {
@@ -622,25 +628,21 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   );
 
   // The row focus is inside (F2, or a click into a field): its fields and
-  // buttons are in the Tab order while it is.
-  const [enteredId, setEnteredId] = useState<string | null>(null);
+  // buttons are in the Tab order while it is. Held by the row's key: the blur
+  // that stores a new id and the focus after it can come with no render in
+  // between (Firefox), when the page still shows the old id.
+  const [enteredRowKey, setEnteredRowKey] = useState<number | null>(null);
 
-  const gridFocus = gridProps?.onFocus;
-  const handleFocus = useCallback(
-    (event: React.FocusEvent<HTMLElement>) => {
-      gridFocus?.(event);
-      const target = event.target as HTMLElement;
-      const cell = cellOf(target);
-      if (!cell) return;
-      setEnteredId(cell === target ? null : (cell.dataset.annotationId ?? null));
-    },
-    [gridFocus]
-  );
+  const handleRowFocus = useCallback((rowKey: number, event: React.FocusEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    const cell = cellOf(target);
+    if (cell) setEnteredRowKey(cell === target ? null : rowKey);
+  }, []);
 
   const handleBlur = useCallback((event: React.FocusEvent<HTMLElement>) => {
     const next = event.relatedTarget as Element | null;
     const leftCell = cellOf(event.target as Element);
-    if (leftCell && (!next || !leftCell.contains(next))) setEnteredId(null);
+    if (leftCell && (!next || !leftCell.contains(next))) setEnteredRowKey(null);
   }, []);
 
   const gridKeyDown = gridProps?.onKeyDown;
@@ -665,8 +667,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
         if (!first) return;
         event.preventDefault();
         event.stopPropagation();
-        setEnteredId(cell.dataset.annotationId ?? null);
-        first.focus();
+        first.focus(); // enters the row (`handleRowFocus`)
         return;
       }
       if (rowKey === 'leave') {
@@ -700,7 +701,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       role={gridProps?.role ?? 'grid'}
       aria-label={gridProps?.['aria-label']}
       onKeyDown={handleKeyDown}
-      onFocus={handleFocus}
+      onFocus={gridProps?.onFocus}
       onBlur={handleBlur}
     >
       {annotations.map((annotation, index) => {
@@ -708,17 +709,19 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
         const isPlaying = annotation.id === playingAnnotationId;
         return (
           <AnnotationListItem
-            key={keyOf(annotation.id)}
+            key={rowKeys[index]}
+            rowKey={rowKeys[index]}
             annotation={annotation}
             index={index}
             isActive={isActive}
             isPlaying={isPlaying}
             isTabStop={annotation.id === shownTabStopId}
-            fieldTabIndex={annotation.id === enteredId ? 0 : -1}
+            fieldTabIndex={rowKeys[index] === enteredRowKey ? 0 : -1}
             itemRef={rowRef(isActive, isPlaying)}
             editable={fieldsEditable}
             controls={shownControls}
             onAnnotationClick={onAnnotationClick}
+            onRowFocus={handleRowFocus}
             onTextEdit={handleTextEdit}
             onIdEdit={handleIdEdit}
             onControlClick={handleControlClick}

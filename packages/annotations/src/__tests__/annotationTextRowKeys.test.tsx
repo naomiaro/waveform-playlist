@@ -275,6 +275,52 @@ describe('AnnotationText: an id edit keeps the row', () => {
     act(() => text.focus());
     expect(ids(store)).toEqual(['renamed', 'b']);
     expect(document.activeElement).toBe(text);
+    // Still entered: the next Tab goes on through the row (Firefox renders
+    // nothing between the blur that renames and the focus, as here).
+    expect(text.tabIndex).toBe(0);
+    expect(label.tabIndex).toBe(0);
+  });
+
+  it('an id typed with spaces around it: every row stays the same row', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(<StoredList store={store} />);
+    const rows = cellsOf(container);
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = ' renamed ';
+    act(() => label.blur());
+    expect(ids(store)).toEqual(['renamed', 'b']);
+    const after = cellsOf(container);
+    expect(after[0]).toBe(rows[0]);
+    expect(after[1]).toBe(rows[1]);
+  });
+
+  it('a refused id keeps the row and gives it focus after Enter', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(<StoredList store={store} />);
+    const cell = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'b'; // the other annotation's
+    act(() => {
+      fireEvent.keyDown(label, { key: 'Enter' });
+    });
+    // A render after the refusal: a key moved by mistake shows here.
+    act(() => {
+      store.update((current) => current.map((a) => ({ ...a, lines: ['changed'] })));
+    });
+    expect(ids(store)).toEqual(['a', 'b']);
+    expect(cellsOf(container)[0]).toBe(cell);
+    expect(document.activeElement).toBe(cell);
+  });
+
+  it('a row stays the same row when the one before it is removed', () => {
+    const store = createAnnotationStore(list());
+    const { container } = render(<StoredList store={store} />);
+    const second = cellsOf(container)[1];
+    act(() => store.update((current) => current.filter((a) => a.id !== 'a')));
+    expect(cellsOf(container)).toHaveLength(1);
+    expect(cellsOf(container)[0]).toBe(second);
   });
 
   it('an annotation added later under the old id gets a row of its own', () => {

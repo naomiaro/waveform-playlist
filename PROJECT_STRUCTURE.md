@@ -577,12 +577,13 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   ├── parsers/           # Import/export (Aeneas JSON)
   │   └── aeneas.ts
   ├── utils/
-  │   └── runAnnotationAction.ts        # Runs a list control's action on copies of the store's current list
+  │   ├── runAnnotationAction.ts        # Runs a list control's action on copies of the store's current list
+  │   └── useRowKeys.ts                 # React keys of the list's rows that outlast an id edit (internal)
   ├── AnnotationProvider.tsx
   └── index.ts           # Public exports
   ```
 - **Entry point:** `AnnotationProvider` (`AnnotationProvider.tsx`) puts the package's components into the browser package's `AnnotationIntegrationContext`; `WaveformAnnotationBoxes` and `AnnotationList` read them from there. The integration holds the parser functions, `AnnotationText`, `AnnotationBox` and `AnnotationBoxesWrapper`
-- **Controls:** the three checkboxes and the download button are owned by this package and bound to the playlist provider: they read the browser package's `useAnnotationOptions()`, `usePlaybackControls()` and `useAnnotations()`, under either provider, and do not go through the integration context. The package has no hooks of its own; the boundary math is `updateAnnotationBoundaries()` of `@waveform-playlist/core`
+- **Controls:** the three checkboxes and the download button are owned by this package and bound to the playlist provider: they read the browser package's `useAnnotationOptions()`, `usePlaybackControls()` and `useAnnotations()`, under either provider, and do not go through the integration context. The package exports no hooks; the boundary math is `updateAnnotationBoundaries()` of `@waveform-playlist/core`
 - **Components:**
   - Visual: AnnotationBox, AnnotationBoxesWrapper
   - Text: AnnotationText
