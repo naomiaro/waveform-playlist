@@ -984,7 +984,7 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
     const { handler, timeline, probe } = seekSetup();
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
     expect(probe.live()).toBe(4); // move, up, cancel, lostpointercapture
-    expect(windowProbe.live()).toBe(2); // up, cancel
+    expect(windowProbe.live()).toBe(3); // up, cancel, blur
     timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 100 }));
     expect(probe.live()).toBe(0);
     expect(windowProbe.live()).toBe(0);
@@ -1003,7 +1003,7 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 120 }));
     expect(probe.live()).toBe(4);
-    expect(windowProbe.live()).toBe(2);
+    expect(windowProbe.live()).toBe(3); // up, cancel, blur
     timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 120 }));
     expect(probe.live()).toBe(0);
     expect(windowProbe.live()).toBe(0);

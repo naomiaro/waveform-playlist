@@ -290,6 +290,11 @@ export class PointerHandler {
       this._onPointerCancel,
       signal
     );
+    // The window loses the focus under the press: it is cancelled, as in the
+    // React editor, also when a release follows.
+    this._timeline.ownerDocument.defaultView?.addEventListener('blur', this._gesture.cancel, {
+      signal,
+    });
   };
 
   /**

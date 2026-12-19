@@ -518,6 +518,36 @@ describe('daw-editor: a selection drag that is cancelled', () => {
     expect(editor.currentTime).toBe(1);
   });
 
+  it('the window losing the focus cancels it, and a later release does nothing', async () => {
+    const { editor } = await setup();
+    editor.setSelection(3, 5);
+    editor.seekTo(9);
+    const before = { ...editor.selection! };
+    drag(editor);
+    window.dispatchEvent(new FocusEvent('blur'));
+    expect(editor.selection).toEqual(before);
+    expect(editor.currentTime).toBe(9);
+    send(editor, 'pointerup', 300);
+    expect(editor.selection).toEqual(before);
+    expect(editor.currentTime).toBe(9);
+  });
+
+  it('the window losing the focus cancels a press that has not moved, and ends with the press', async () => {
+    const { editor } = await setup();
+    editor.seekTo(9);
+    send(editor, 'pointerdown', 100);
+    window.dispatchEvent(new FocusEvent('blur'));
+    send(editor, 'pointerup', 100);
+    expect(editor.currentTime).toBe(9);
+
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', 300);
+    send(editor, 'pointerup', 300);
+    const set = { ...editor.selection! };
+    window.dispatchEvent(new FocusEvent('blur'));
+    expect(editor.selection).toEqual(set);
+  });
+
   it('dragged to the left in several moves, the cursor goes back to where it was', async () => {
     const { editor } = await setup();
     editor.seekTo(9);

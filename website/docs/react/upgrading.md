@@ -27,13 +27,14 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 
 **Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
 
-## A seek moves a play that is still waiting; a selection needs two finite times; Ctrl+click on a Mac plays no annotation
+## A seek moves a play that is still waiting; a selection needs two finite times; a drag without a release changes nothing; Ctrl+click on a Mac plays no annotation
 
 **Packages:** `@waveform-playlist/browser`, `annotations`. `<daw-editor>` does the same in each case.
 
-- **`seekTo` and `setSelection` while a play waits** (the first play, for the audio context; any play, for an engine being rebuilt), under `WebAudioProvider`: the play starts at the new place. After a `seekTo` it has no end; a new range is played to its end. Before, the cursor moved and the audio started at the old place (`setSelection` already moved a play that waited for an engine).
-- **`setSelection(start, end)`**, under both providers, is ignored with a warning unless both times are finite numbers. Before, a `NaN` was ignored with no warning, `WebAudioProvider` stored an infinite time, and `MediaElementProvider` held one at an end of the audio.
+- **`seekTo` and `setSelection` while a play waits** (the first play, for the audio context; any play, for an engine being rebuilt), under `WebAudioProvider`: the play starts at the new place. After a `seekTo` it has no end; a new range is played to its end. Before, the cursor moved and the audio started at the old place (a play waiting for an engine was already moved by `setSelection`, and by `seekTo` when playback was running as the rebuild began).
+- **`setSelection(start, end)`**, under both providers, is ignored with a warning unless both times are finite numbers. Before, a `NaN` was ignored with no warning, `WebAudioProvider` stored an infinite time, and `MediaElementProvider` held one at an end of the audio. A number given as text (an input's `value`) was converted; now it is ignored: pass `Number(value)`.
 - **A click on the waveform while stopped** whose release is a few pixels from the press (under 0.1 s) is a click where it was pressed: the cursor goes there and no range stays selected. Before, the cursor went to the left one of the two places, and a range under 0.1 s could stay highlighted.
+- **A selection drag that ends without a release** (the window loses the focus, the release never reaches the page, the view is removed) changes nothing, under both providers: the selection, the cursor and a paused or waiting play are as they were before the press. Before, while stopped, the range drawn so far stayed the selection, with the cursor at its start.
 - **Ctrl+click on an annotation box or on a row of the annotation list** on a Mac opens the context menu and plays nothing. Before, it also selected and played the annotation in Safari and Firefox.
 
 **Find:**

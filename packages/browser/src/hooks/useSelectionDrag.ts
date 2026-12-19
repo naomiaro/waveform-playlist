@@ -1,10 +1,20 @@
-import { createContext, memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  memo,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createValueSource, isClickRange, type ValueSource } from '@waveform-playlist/core';
 import {
   useIsPlaying,
   usePlaybackControls,
   useDisplaySettings,
 } from '../contexts/providerContexts';
+import { SelectionDragHoldContext } from './useSelectionDragHold';
 import { useWindowDrag, clampedOffsetX } from './useWindowDrag';
 
 /** A time range in seconds, `start` before `end`. */
@@ -102,9 +112,10 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
  *
  * The drag is followed on the window (`useWindowDrag`): the pointer may leave
  * the element and the button may be released anywhere; positions outside it
- * clamp to its ends. When the drag ends with no release (the window lost
- * focus, or the `mouseup` was lost), a preview is dropped and playback is untouched; while stopped the
- * selection stays as the last move left it.
+ * clamp to its ends. A drag that ends with no release (the window lost focus,
+ * the `mouseup` was lost, the view left the page) changes nothing, as in
+ * `<daw-editor>`: a preview is dropped, and while stopped the selection, the
+ * cursor and a paused or waiting play are put back (`SelectionDragHoldContext`).
  *
  * A press made while playing whose release comes after playback has stopped
  * follows the stopped rules at the release: a click collapses the selection at
@@ -117,6 +128,7 @@ export function useSelectionDrag({
 }: UseSelectionDragOptions): SelectionDrag {
   const { isPlaying } = useIsPlaying();
   const { setSelection } = usePlaybackControls();
+  const holdDrag = use(SelectionDragHoldContext);
   const [isSelecting, setIsSelecting] = useState(false);
   // Kept current by <AutomaticScrollFlag>, read only inside the handlers.
   const automaticScrollRef = useRef(false);
@@ -127,6 +139,28 @@ export function useSelectionDrag({
   // The element the drag began on, for pointer positions while the pointer is
   // somewhere else.
   const dragElementRef = useRef<HTMLDivElement | null>(null);
+
+  // Puts back what the drag in progress has written; null when it wrote nothing.
+  const restoreRef = useRef<(() => void) | null>(null);
+  const restore = () => {
+    const putBack = restoreRef.current;
+    restoreRef.current = null;
+    putBack?.();
+  };
+  // The view leaves the page under the drag.
+  useEffect(
+    () => () => {
+      const putBack = restoreRef.current;
+      restoreRef.current = null;
+      putBack?.();
+    },
+    []
+  );
+
+  const selectAtRest = (start: number, end: number) => {
+    restoreRef.current ??= holdDrag?.() ?? null;
+    setSelection(start, end);
+  };
 
   const timeAt = (clientX: number): number | null => {
     const element = dragElementRef.current;
@@ -152,10 +186,12 @@ export function useSelectionDrag({
 
     onPress?.({ time, offsetY: event.clientY - rect.top, isPlaying });
 
+    // A drag whose end never reached the page is over.
+    restore();
     pressTimeRef.current = time;
     dragElementRef.current = event.currentTarget;
     setIsSelecting(true);
-    if (!isPlaying) setSelection(time, time);
+    if (!isPlaying) selectAtRest(time, time);
   };
 
   const handleDragMove = (event: MouseEvent) => {
@@ -177,15 +213,21 @@ export function useSelectionDrag({
     // Stopped. Also reached when playback stopped (or ended) under a drag
     // that began while it ran: from here it is an ordinary drag.
     previewHandle.publish(null);
-    setSelection(range.start, range.end);
+    selectAtRest(range.start, range.end);
   };
 
   const handleDragEnd = (event: MouseEvent | null) => {
     setIsSelecting(false);
     previewHandle.publish(null);
 
-    // The window lost focus mid-drag: there is no release position.
-    if (event === null) return;
+    // The window lost focus mid-drag, or the view has left the page: there is
+    // no release position.
+    const endTime = event === null ? null : timeAt(event.clientX);
+    if (endTime === null) {
+      restore();
+      return;
+    }
+    restoreRef.current = null;
 
     // Where the press landed: what a click seeks to.
     const pressTime = pressTimeRef.current;
@@ -195,8 +237,6 @@ export function useSelectionDrag({
       return;
     }
 
-    const endTime = timeAt(event.clientX);
-    if (endTime === null) return;
     const range = rangeTo(endTime);
     if (isClickRange(range)) setSelection(pressTime, pressTime);
     else setSelection(range.start, range.end);

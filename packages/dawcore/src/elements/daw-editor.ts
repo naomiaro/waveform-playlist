@@ -6507,8 +6507,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * stop()/play(): those dispatch daw-stop/daw-play (spurious for a seek or a
    * new selection: consumers keyed on them misfire) and the async play() opens
    * a window where a user's pause is overridden by the deferred play. The
-   * engine is already initialized while playing. The pointer handler's seek
-   * does the same. Returns false when the engine refused (the playback is
+   * engine is already initialized while playing. Every seek, click on the
+   * timeline and new selection during playback comes here (`_placeCursor`).
+   * Returns false when the engine refused (the playback is
    * ended and `daw-error` sent).
    */
   private _restartAt(

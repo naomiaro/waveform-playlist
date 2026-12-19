@@ -43,6 +43,7 @@ import { centrePlayhead, useScrollFollow } from './providerInternals/useScrollFo
 import { useZoomAnchor } from './providerInternals/zoomAnchor';
 import { useMergedTheme } from './providerInternals/useMergedTheme';
 import { usePlaybackPhase } from './providerInternals/usePlaybackPhase';
+import { SelectionDragHoldContext, useSelectionDragHold } from './hooks/useSelectionDragHold';
 import { useTimeFormat } from './hooks/useTimeFormat';
 import { useShallowStable } from './hooks/useShallowStable';
 import {
@@ -832,6 +833,48 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
   const stopAnimationLoop = stopAnimationFrameLoop;
 
+  // A selection drag that ends without a release changes nothing.
+  const { hold: holdSelectionDrag, settle: settleSelectionDrag } = useSelectionDragHold(
+    () => {
+      const held = selectionRef.current;
+      const { waveformData } = latestAudioRef.current;
+      return () => {
+        // Another audio since: what there was is not its own.
+        if (latestAudioRef.current.waveformData !== waveformData) return;
+        selectionRef.current = held;
+        setSelectionState(held);
+      };
+    },
+    () => {
+      const cursor = currentTimeRef.current;
+      const returnsTo = playStartPositionRef.current;
+      const endTime = playbackEndTimeRef.current;
+      const isSelection = isSelectionPlayRef.current;
+      const annotationId = playEndsWithAnnotationRef.current;
+      const annotationPaused = annotationPlayPausedRef.current;
+      const queued = pendingPlayRef.current;
+      const position = queued?.position;
+      const { waveformData } = latestAudioRef.current;
+      return () => {
+        if (latestAudioRef.current.waveformData !== waveformData) return;
+        const moved = currentTimeRef.current !== cursor;
+        currentTimeRef.current = cursor;
+        setCurrentTime(cursor);
+        playStartPositionRef.current = returnsTo;
+        playbackEndTimeRef.current = endTime;
+        isSelectionPlayRef.current = isSelection;
+        playEndsWithAnnotationRef.current = annotationId;
+        annotationPlayPausedRef.current = annotationPaused;
+        if (queued && position !== undefined && pendingPlayRef.current === queued) {
+          queued.position = position;
+        } else if (moved) {
+          playoutRef.current?.seekTo(cursor);
+        }
+      };
+    },
+    isPlayingRef
+  );
+
   // Playback controls. The rules are the WebAudio provider's (#688), so that
   // one Play, Stop or seek control means the same under either provider.
   // `endsWithAnnotationId`: the annotation this play is a play OF, which
@@ -859,6 +902,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       // seek or a cursor move has cleared the flag, and a play from another
       // position or with a length of its own is a plain play. The rule is
       // core's `resumesAnnotationPlay`, `<daw-editor>`'s too (#1082).
+      settleSelectionDrag();
       const wasPaused = annotationPlayPausedRef.current;
       annotationPlayPausedRef.current = false;
       const pausedId = wasPaused ? playEndsWithAnnotationRef.current : null;
@@ -907,6 +951,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       startAnimationLoop();
     },
     [
+      settleSelectionDrag,
       startAnimationLoop,
       setIsPlaying,
       playEndsWithAnnotationRef,
@@ -946,12 +991,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   }, [stopAnimationLoop, pausePlayback, annotationPlayPausedRef, playEndsWithAnnotationRef]);
 
   const stop = useCallback(() => {
+    settleSelectionDrag();
     // Cancels a play queued for a player that has not arrived.
     pendingPlayRef.current = null;
     // Return the cursor to where playback started (Audacity-style), with or
     // without a player.
     restAt(playStartPositionRef.current);
-  }, [restAt]);
+  }, [restAt, settleSelectionDrag]);
 
   const seekTo = useCallback(
     (time: number) => {
@@ -962,6 +1008,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       const trackDuration = latestAudioRef.current.waveformData.duration;
       const clampedTime = Math.max(0, Math.min(time, trackDuration));
       if (Number.isNaN(clampedTime)) return;
+      settleSelectionDrag();
       currentTimeRef.current = clampedTime;
       setCurrentTime(clampedTime);
 
@@ -989,7 +1036,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playout.seekTo(clampedTime);
       }
     },
-    [playEndsWithAnnotationRef, annotationPlayPausedRef]
+    [playEndsWithAnnotationRef, annotationPlayPausedRef, settleSelectionDrag]
   );
 
   // Selection. As under the WebAudio provider: the cursor moves to its start,
@@ -1256,7 +1303,11 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
                                                                 value={BLOCKED}
                                                               >
                                                                 <DragGuardContext value={BLOCKED}>
-                                                                  {children}
+                                                                  <SelectionDragHoldContext
+                                                                    value={holdSelectionDrag}
+                                                                  >
+                                                                    {children}
+                                                                  </SelectionDragHoldContext>
                                                                 </DragGuardContext>
                                                               </RecordingTrackContext>
                                                             </SelectedRowContext>

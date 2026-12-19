@@ -13,11 +13,11 @@ Core, rules both editors use:
 
 `<daw-editor>`: a new selection (`setSelection()`, or the release of a selection drag) moves the cursor to its start, and a play that is running, or still starting, starts again there, as in the React editor (#1270). A range plays to its end (with no end while looping), two equal times go on with no end, and any end the play had is gone. A Stop, or the range's end, returns the cursor to the selection's start. The page gets `daw-selection` and no other playback event; when the adapter refuses to play there, `daw-stop` and `daw-error` (`operation: 'play'`) come before it. Before, neither the cursor nor the playback changed.
 
-`<daw-editor>`: during playback a selection drag only draws its range, and `editor.selection` keeps the old one until the release. While nothing plays the cursor follows the start of the range. A cancelled drag changes nothing. A drag whose range is shorter than 0.1 s is a click where it was pressed, as in the React editor; before, it set a selection.
+`<daw-editor>`: during playback a selection drag only draws its range, and `editor.selection` keeps the old one until the release. While nothing plays the cursor follows the start of the range. A cancelled drag changes nothing, and the window losing the focus now cancels it too, as in the React editor: a release after that sets no selection and seeks nowhere. A drag whose range is shorter than 0.1 s is a click where it was pressed, as in the React editor; before, it set a selection.
 
 `<daw-editor>`: `seekTo()` and a click on the timeline while a play is still starting move that play, as a new selection does. `play()` with no arguments while playing goes on from the playhead, as in the React editor; before, it started again where the running play had begun.
 
-`<daw-editor>.setSelection()` holds its times at 0 or later, and a call is ignored with a warning unless both times are finite numbers. Before, it stored them.
+`<daw-editor>.setSelection()` holds its times at 0 or later, and a call is ignored with a warning unless both times are finite numbers. Before, it stored them. A number given as text (an input's `value`) was converted; now it is ignored: pass `Number(value)`.
 
 A click on an annotation's box or on its row in `<daw-annotation-list>` selects and plays it, as Enter does and as in the React editor (#1272). Before, it selected it and sought to its start. A click is the browser's: a right, middle or second-finger press, a release outside the box, and Ctrl+click on a Mac play nothing. In a list whose texts can be edited, a click in a text only places the caret. Before the editor can play (`canPlay`), a click or Enter on an annotation does nothing, the selection included.
 

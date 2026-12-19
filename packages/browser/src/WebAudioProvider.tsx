@@ -33,6 +33,7 @@ import {
   useSelectedTrack,
   useAnimationFrameLoop,
 } from './hooks';
+import { SelectionDragHoldContext, useSelectionDragHold } from './hooks/useSelectionDragHold';
 import { followAnnotations } from './providerInternals/followAnnotations';
 import {
   useAnnotationState,
@@ -418,8 +419,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // waiting on engine.init() compares it afterwards: if it moved, the user has
   // since asked for something else and the older play must not start.
   const playRequestIdRef = useRef(0);
-  // The play waiting on engine.init(), which setSelection can still move. It
-  // counts only while its `requestId` is the current one.
+  // The play waiting on engine.init(), which setSelection and seekTo can still
+  // move. It counts only while its `requestId` is the current one.
   const startingPlayRef = useRef<StartingPlay | null>(null);
 
   const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
@@ -1010,6 +1011,50 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     endRefusedPlay,
   ]);
 
+  /** The play that has been asked for and has not started, behind an engine
+   *  rebuild or waiting for the audio context (the first one). */
+  const waitingPlay = useCallback(() => {
+    const starting = startingPlayRef.current;
+    return (
+      pendingResumeRef.current ??
+      (starting?.requestId === playRequestIdRef.current ? starting : null)
+    );
+  }, [pendingResumeRef]);
+
+  // A selection drag that ends without a release changes nothing.
+  const { hold: holdSelectionDrag, settle: settleSelectionDrag } = useSelectionDragHold(
+    () => {
+      const start = selectionStartRef.current;
+      const end = selectionEndRef.current;
+      return () => setSelectionEngine(start, end);
+    },
+    () => {
+      const cursor = currentTimeRef.current;
+      const returnsTo = playStartPositionRef.current;
+      const endTime = playbackEndTimeRef.current;
+      const isSelection = isSelectionPlayRef.current;
+      const annotationId = playEndsWithAnnotationRef.current;
+      const annotationPaused = annotationPlayPausedRef.current;
+      const waiting = waitingPlay();
+      const asked = waiting && { position: waiting.position, endTime: waiting.endTime };
+      return () => {
+        setCurrentTimeRefs(cursor);
+        setCurrentTime(cursor);
+        playStartPositionRef.current = returnsTo;
+        playbackEndTimeRef.current = endTime;
+        isSelectionPlayRef.current = isSelection;
+        playEndsWithAnnotationRef.current = annotationId;
+        annotationPlayPausedRef.current = annotationPaused;
+        // In place, as `redirectWaitingPlay` changed it.
+        if (waiting && asked && waitingPlay() === waiting) {
+          waiting.position = asked.position;
+          waiting.endTime = asked.endTime;
+        }
+      };
+    },
+    isPlayingRef
+  );
+
   // Playback controls
   // `endsWithAnnotationId`: the annotation this play is a play OF, which
   // only `playAnnotation` passes.
@@ -1036,6 +1081,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // core's `resumesAnnotationPlay`, `<daw-editor>`'s too (#1082). A play
       // while a take records onto a track (`setRecordingActive`: a recording
       // start or resume) is plain too (maintainer, #1082).
+      settleSelectionDrag();
       const wasPaused = annotationPlayPausedRef.current;
       annotationPlayPausedRef.current = false;
       const pausedId =
@@ -1134,8 +1180,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // The animation loop handles stopping at annotation boundaries
       // This avoids callback timing issues when switching between annotations
 
-      // What is started below. setSelection and seekTo change it IN PLACE while the play
-      // waits for the audio context, as it does a play queued for an engine.
+      // What is started below. setSelection and seekTo change it IN PLACE while
+      // the play waits for the audio context, as they do a play queued for an
+      // engine.
       const starting: StartingPlay = { requestId, position: actualStartTime, endTime };
 
       // Ensure AudioContext is resumed (requires user gesture, no-op after first call).
@@ -1204,6 +1251,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       startAnimationLoop();
     },
     [
+      settleSelectionDrag,
       endAtStart,
       setIsPlaying,
       stopEngineForRestart,
@@ -1275,6 +1323,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   ]);
 
   const stop = useCallback(() => {
+    settleSelectionDrag();
     // Cancels a play queued behind an engine rebuild or parked in init().
     pendingResumeRef.current = null;
     playRequestIdRef.current += 1;
@@ -1300,6 +1349,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     setCurrentTimeRefs,
     engineRef,
     pendingResumeRef,
+    settleSelectionDrag,
   ]);
 
   /**
@@ -1322,26 +1372,21 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   );
 
   /**
-   * A play that has been asked for and has not started, behind an engine
-   * rebuild or waiting for the audio context (the first one), starts at
-   * `position` instead. The request is changed IN PLACE: a resume parked in
+   * A play that is waiting (`waitingPlay`) starts at `position` instead. The request is changed IN PLACE: a resume parked in
    * init() recognises its request by identity, and a new object would strand
    * it (#675, rule 4). The caller does not touch the engine then, which would
    * start the play twice. Returns whether there was one.
    */
   const redirectWaitingPlay = useCallback(
     (position: number, endTime: number | undefined): boolean => {
-      const starting = startingPlayRef.current;
-      const waiting =
-        pendingResumeRef.current ??
-        (starting?.requestId === playRequestIdRef.current ? starting : null);
+      const waiting = waitingPlay();
       if (!waiting) return false;
       waiting.position = position;
       waiting.endTime = endTime;
       replaceBoundedPlay(position, endTime);
       return true;
     },
-    [pendingResumeRef, replaceBoundedPlay]
+    [waitingPlay, replaceBoundedPlay]
   );
 
   // Seek to a specific time - works whether playing or stopped
@@ -1352,6 +1397,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // number (NaN, an infinity, or `undefined` from plain JavaScript)
       // changes nothing, as `<daw-editor>.seekTo` (#954).
       if (!Number.isFinite(time)) return;
+      settleSelectionDrag();
       const clampedTime = Math.max(0, time);
 
       // Update the current time state
@@ -1374,7 +1420,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         playStartPositionRef.current = clampedTime;
       }
     },
-    [play, setCurrentTimeRefs, annotationPlayPausedRef, redirectWaitingPlay]
+    [play, setCurrentTimeRefs, annotationPlayPausedRef, redirectWaitingPlay, settleSelectionDrag]
   );
 
   // Selection — wraps hook setter with playback side-effects (provider concern).
@@ -1541,12 +1587,13 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   const setCurrentTimeControl = useCallback(
     (time: number) => {
+      settleSelectionDrag();
       // A cursor move ends a paused play of an annotation.
       annotationPlayPausedRef.current = false;
       setCurrentTimeRefs(time);
       setCurrentTime(time);
     },
-    [setCurrentTimeRefs, annotationPlayPausedRef]
+    [setCurrentTimeRefs, annotationPlayPausedRef, settleSelectionDrag]
   );
 
   // What a click on an annotation does (#686). A play of the annotation's
@@ -1732,65 +1779,71 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
             <ArrangementContext value={arrangement}>
               <PlaybackRefsContext value={refsValue}>
                 <EngineRefsContext value={engineRefsValue}>
-                  <DragGuardContext value={dragGuard}>
-                    <TrimPreviewContext value={trimPreview}>
-                      <TrimPreviewPeaksContext value={trimPreviewPeaks}>
-                        <PlaybackControlsContext value={controlsValue}>
-                          <EditorControlsContext value={editorControlsValue}>
-                            <AudioSettingsContext value={viewValue}>
-                              <DisplaySettingsContext value={settingsValue}>
-                                <ZoomContext value={zoomValue}>
-                                  <UndoRedoContext value={undoRedoValue}>
-                                    <SelectedTrackIdContext value={selectedTrackIdValue}>
-                                      <SelectedRowContext value={selectedTrackIdValue}>
-                                        <LoopContext value={loopValue}>
-                                          <AnnotationOptionsContext value={annotationOptionsValue}>
-                                            <AnnotationsContext value={annotationsValue}>
-                                              <IsPlayingContext value={isPlayingValue}>
-                                                <PlaybackPhaseContext value={playbackPhaseValue}>
-                                                  <ActiveAnnotationContext
-                                                    value={activeAnnotationValue}
-                                                  >
-                                                    <AnnotationTabStopContext
-                                                      value={annotationTabStopValue}
+                  <SelectionDragHoldContext value={holdSelectionDrag}>
+                    <DragGuardContext value={dragGuard}>
+                      <TrimPreviewContext value={trimPreview}>
+                        <TrimPreviewPeaksContext value={trimPreviewPeaks}>
+                          <PlaybackControlsContext value={controlsValue}>
+                            <EditorControlsContext value={editorControlsValue}>
+                              <AudioSettingsContext value={viewValue}>
+                                <DisplaySettingsContext value={settingsValue}>
+                                  <ZoomContext value={zoomValue}>
+                                    <UndoRedoContext value={undoRedoValue}>
+                                      <SelectedTrackIdContext value={selectedTrackIdValue}>
+                                        <SelectedRowContext value={selectedTrackIdValue}>
+                                          <LoopContext value={loopValue}>
+                                            <AnnotationOptionsContext
+                                              value={annotationOptionsValue}
+                                            >
+                                              <AnnotationsContext value={annotationsValue}>
+                                                <IsPlayingContext value={isPlayingValue}>
+                                                  <PlaybackPhaseContext value={playbackPhaseValue}>
+                                                    <ActiveAnnotationContext
+                                                      value={activeAnnotationValue}
                                                     >
-                                                      <CurrentTimeContext value={currentTimeValue}>
-                                                        <SelectionContext value={selectionValue}>
-                                                          <TrackReorderPreviewContext
-                                                            value={reorderPreviewValue}
-                                                          >
-                                                            <MixerContext value={mixerValue}>
-                                                              <TimelineContext
-                                                                value={timelineValue}
-                                                              >
-                                                                <RecordingTrackContext
-                                                                  value={editing.recordingTrack}
+                                                      <AnnotationTabStopContext
+                                                        value={annotationTabStopValue}
+                                                      >
+                                                        <CurrentTimeContext
+                                                          value={currentTimeValue}
+                                                        >
+                                                          <SelectionContext value={selectionValue}>
+                                                            <TrackReorderPreviewContext
+                                                              value={reorderPreviewValue}
+                                                            >
+                                                              <MixerContext value={mixerValue}>
+                                                                <TimelineContext
+                                                                  value={timelineValue}
                                                                 >
-                                                                  {children}
-                                                                </RecordingTrackContext>
-                                                              </TimelineContext>
-                                                            </MixerContext>
-                                                          </TrackReorderPreviewContext>
-                                                        </SelectionContext>
-                                                      </CurrentTimeContext>
-                                                    </AnnotationTabStopContext>
-                                                  </ActiveAnnotationContext>
-                                                </PlaybackPhaseContext>
-                                              </IsPlayingContext>
-                                            </AnnotationsContext>
-                                          </AnnotationOptionsContext>
-                                        </LoopContext>
-                                      </SelectedRowContext>
-                                    </SelectedTrackIdContext>
-                                  </UndoRedoContext>
-                                </ZoomContext>
-                              </DisplaySettingsContext>
-                            </AudioSettingsContext>
-                          </EditorControlsContext>
-                        </PlaybackControlsContext>
-                      </TrimPreviewPeaksContext>
-                    </TrimPreviewContext>
-                  </DragGuardContext>
+                                                                  <RecordingTrackContext
+                                                                    value={editing.recordingTrack}
+                                                                  >
+                                                                    {children}
+                                                                  </RecordingTrackContext>
+                                                                </TimelineContext>
+                                                              </MixerContext>
+                                                            </TrackReorderPreviewContext>
+                                                          </SelectionContext>
+                                                        </CurrentTimeContext>
+                                                      </AnnotationTabStopContext>
+                                                    </ActiveAnnotationContext>
+                                                  </PlaybackPhaseContext>
+                                                </IsPlayingContext>
+                                              </AnnotationsContext>
+                                            </AnnotationOptionsContext>
+                                          </LoopContext>
+                                        </SelectedRowContext>
+                                      </SelectedTrackIdContext>
+                                    </UndoRedoContext>
+                                  </ZoomContext>
+                                </DisplaySettingsContext>
+                              </AudioSettingsContext>
+                            </EditorControlsContext>
+                          </PlaybackControlsContext>
+                        </TrimPreviewPeaksContext>
+                      </TrimPreviewContext>
+                    </DragGuardContext>
+                  </SelectionDragHoldContext>
                 </EngineRefsContext>
               </PlaybackRefsContext>
             </ArrangementContext>
