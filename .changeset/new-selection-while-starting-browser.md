@@ -9,6 +9,8 @@
 
 A click on the waveform while stopped whose release is under 0.1 s from the press goes to the press and leaves no range. Before, the cursor went to the left one of the two places, and a range that short could stay highlighted.
 
+A selection drag while a play waits moves that play with its release, not with each move.
+
 A selection drag that ends without a release (the window loses the focus, the release never reaches the page, the view is removed) changes nothing, under both providers. Before, while stopped, the range drawn so far stayed the selection, with the cursor at its start.
 
 Ctrl+click on an annotation box or list row on a Mac opens the context menu and plays nothing. Before, Safari and Firefox also played the annotation.

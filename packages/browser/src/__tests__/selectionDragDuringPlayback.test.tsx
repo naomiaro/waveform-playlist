@@ -30,10 +30,13 @@ import {
   SelectionPreviewContext,
   type SelectionRange,
 } from '../hooks/useSelectionDrag';
+import { SelectionDragContext } from '../hooks/useSelectionDragTarget';
 import { WaveformSelection } from '../components/VisualizationOverlays';
 
 const setSelection = vi.fn();
 const onPress = vi.fn();
+/** What the drag shows while nothing plays. */
+const target = { draw: vi.fn(), putBack: vi.fn() };
 const CONTROLS = { setSelection } as unknown as PlaybackControlsContextValue;
 
 let preview: ValueSource<SelectionRange | null>;
@@ -74,7 +77,9 @@ function mount(initial: Scene) {
     <PlaybackControlsContext value={CONTROLS}>
       <DisplaySettingsContext value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll }}>
         <IsPlayingContext value={{ isPlaying, canPlay: true }}>
-          <Surface />
+          <SelectionDragContext value={target}>
+            <Surface />
+          </SelectionDragContext>
         </IsPlayingContext>
       </DisplaySettingsContext>
     </PlaybackControlsContext>
@@ -128,23 +133,25 @@ describe('what starts a drag', () => {
 });
 
 describe('while stopped the selection follows the pointer', () => {
-  it('press, move and release each write the selection; nothing is previewed', async () => {
+  it('the press and the moves draw, the release sets the selection; nothing is previewed', async () => {
     mount({ isPlaying: false });
 
     await press(200, 37);
     expect(onPress).toHaveBeenCalledWith({ time: 4, offsetY: 17, isPlaying: false });
-    expect(setSelection.mock.calls).toEqual([[4, 4]]);
+    expect(target.draw.mock.calls).toEqual([[4, 4]]);
     expect(surface().dataset.selecting).toBe('true');
 
     await move(350);
-    expect(setSelection).toHaveBeenLastCalledWith(4, 7);
+    expect(target.draw).toHaveBeenLastCalledWith(4, 7);
     // To the left of the press: ordered, anchored at the press.
     await move(120);
-    expect(setSelection).toHaveBeenLastCalledWith(2.4, 4);
+    expect(target.draw).toHaveBeenLastCalledWith(2.4, 4);
     expect(preview.getSnapshot()).toBeNull();
+    expect(setSelection).not.toHaveBeenCalled();
 
     await release(90);
-    expect(setSelection).toHaveBeenLastCalledWith(1.8, 4);
+    expect(setSelection.mock.calls).toEqual([[1.8, 4]]);
+    expect(target.putBack).not.toHaveBeenCalled();
     expect(surface().dataset.selecting).toBe('false');
   });
 
@@ -153,8 +160,7 @@ describe('while stopped the selection follows the pointer', () => {
     await press(200);
     await move(197);
     await release(197);
-    expect(setSelection.mock.calls[0]).toEqual([4, 4]);
-    expect(setSelection).toHaveBeenLastCalledWith(4, 4);
+    expect(setSelection.mock.calls).toEqual([[4, 4]]);
   });
 
   it('the automatic scroll makes no difference while stopped', async () => {
@@ -162,11 +168,11 @@ describe('while stopped the selection follows the pointer', () => {
     await press(200);
     await move(350);
     await release(350);
-    expect(setSelection.mock.calls).toEqual([
+    expect(target.draw.mock.calls).toEqual([
       [4, 4],
       [4, 7],
-      [4, 7],
     ]);
+    expect(setSelection.mock.calls).toEqual([[4, 7]]);
   });
 });
 
@@ -253,7 +259,7 @@ describe('while playing, with automatic scroll off, nothing is committed before 
     });
     await move(400);
     expect(preview.getSnapshot()).toBeNull();
-    expect(setSelection).toHaveBeenLastCalledWith(4, 8);
+    expect(target.draw).toHaveBeenLastCalledWith(4, 8);
 
     await release(420);
     expect(setSelection).toHaveBeenLastCalledWith(4, 8.4);

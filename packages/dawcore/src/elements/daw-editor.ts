@@ -1755,14 +1755,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   _cancelRestingDrag(): void {
     const cursor = this._cursorBeforeDrag;
     this._cursorBeforeDrag = null;
-    if (cursor !== null && !this._isPlaying) this._drawRestingCursor(cursor);
+    if (cursor !== null) this._drawRestingCursor(cursor);
   }
   /** A Play or a Stop during such a drag acts on the cursor it has drawn, as
    *  if the drag had been released there. */
   private _settleRestingDrag(): void {
-    if (this._cursorBeforeDrag !== null && !this._isPlaying) {
-      this._moveRestingCursor(this._currentTime, null);
-    }
+    if (this._cursorBeforeDrag !== null) this._moveRestingCursor(this._currentTime, null);
     this._cursorBeforeDrag = null;
   }
   /** Where Stop returns when it is not the engine's own play start: where the
@@ -2819,7 +2817,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return this._restartAt(position, end, operation);
     }
     const starting = this._startingPlay;
-    if (starting?.request === this._playRequest) {
+    // One that was cancelled is changed too, which nothing reads.
+    if (starting) {
       starting.from = position;
       starting.end = end;
       starting.annotationPlay = null;
@@ -5171,7 +5170,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._lastTracksVersion = -1;
     engine.on('statechange', (engineState) => this._onEngineState(engineState));
     engine.on('pause', () => {
-      this._currentTime = engine.getCurrentTime();
+      // While nothing plays the cursor stays, as in the React editor: a
+      // selection drag may have drawn it elsewhere.
+      if (this._isPlaying) this._currentTime = engine.getCurrentTime();
     });
     engine.on('stop', () => this._onEngineStop(engine));
     this._engine = engine;
@@ -6408,6 +6409,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         played.track.closest('daw-editor') === this;
       const end = endDropped ? undefined : starting.end;
       this._startingPlay = null;
+      // It began to play under a selection drag: the cursor is its own.
+      this._cursorBeforeDrag = null;
       this._activePlayEndTime = end ?? null;
       this._annotationPlay = endDropped ? null : played;
       this._stopReturnPosition = starting.stopReturn;

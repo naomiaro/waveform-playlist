@@ -576,6 +576,41 @@ describe('daw-editor: a selection drag that is cancelled', () => {
     expect(stopPlayhead).not.toHaveBeenCalled();
   });
 
+  it('a play that was waiting and starts during the drag: a Stop returns to where it began', async () => {
+    const { editor, at } = await setup();
+    const started = editor.play(8);
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', 300);
+    await started;
+    at(8.5);
+    editor.stop();
+    expect(editor.currentTime).toBe(8);
+  });
+
+  it('that play paused, the cancel leaves the cursor at the pause', async () => {
+    const { editor, at } = await setup();
+    const started = editor.play(8);
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', 300);
+    await started;
+    at(8.5);
+    editor.pause();
+    expect(editor.currentTime).toBe(8.5);
+    send(editor, 'pointercancel', 300);
+    expect(editor.currentTime).toBe(8.5);
+  });
+
+  it('a Pause during the drag, while nothing plays, leaves the cursor where it is drawn', async () => {
+    const { editor } = await setup();
+    editor.seekTo(9);
+    drag(editor);
+    const { start } = editor.selection!;
+    editor.pause();
+    expect(editor.currentTime).toBe(start);
+    send(editor, 'pointercancel', 300);
+    expect(editor.currentTime).toBe(9);
+  });
+
   it('a Stop during the drag stays at the cursor it has drawn, and the cancel leaves it', async () => {
     const { editor, at } = await setup();
     await editor.play(1);

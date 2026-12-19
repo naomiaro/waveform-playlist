@@ -2,7 +2,8 @@
 //
 // A selection drag that ends without a release (the window lost the focus, the
 // release was lost, the view left the page) changes nothing, under both
-// providers, as in `<daw-editor>` (#1270).
+// providers, as in `<daw-editor>` (#1270). And a drag during which a play is
+// still waiting moves that play with its release, not before.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
@@ -60,6 +61,8 @@ interface Mounted {
   at: (time: number) => void;
   /** Lets a first play that waits start. */
   open: () => void;
+  /** WebAudioProvider: replaces the engine, which `open` then lets arrive. */
+  rebuild?: () => Promise<void>;
 }
 
 async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
@@ -102,16 +105,17 @@ async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
   const createAdapter = () => adapter;
   const tracks = [track];
   const annotationStore = createAnnotationStore([ANNOTATION]);
-  render(
+  const tree = (create: () => PlayoutAdapter | Promise<PlayoutAdapter>) => (
     <TestProvider
       tracks={tracks}
       sampleRate={RATE}
-      createAdapter={createAdapter}
+      createAdapter={create}
       annotationStore={annotationStore}
     >
       <Page />
     </TestProvider>
   );
+  const view = render(tree(createAdapter));
   await waitFor(() => expect(probe.canPlay).toBe(true));
   return {
     plays,
@@ -120,6 +124,10 @@ async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
       now = time;
     },
     open: () => open(),
+    rebuild: () => {
+      const arrives = new Promise<PlayoutAdapter>((resolve) => (open = () => resolve(adapter)));
+      return step(() => view.rerender(tree(() => arrives)));
+    },
   };
 }
 
@@ -313,5 +321,95 @@ describe.each([
     expect(probe).toMatchObject({ selectionStart: 2, selectionEnd: 4, currentTime: 2 });
     await step(() => removeView());
     expect(probe).toMatchObject({ selectionStart: 2, selectionEnd: 4 });
+  });
+});
+
+describe('a selection drag while a play waits', () => {
+  const release = (x: number) =>
+    step(() => fireEvent.mouseUp(window, { button: 0, clientX: x, clientY: 0 }));
+  const settled = () => step(() => new Promise((resolve) => setTimeout(resolve, 30)));
+
+  const WAITS: [string, () => Promise<Mounted>][] = [
+    ['WebAudioProvider, for the audio context', () => mountWebAudio(true)],
+    [
+      'WebAudioProvider, for an engine being rebuilt',
+      async () => {
+        const mounted = await mountWebAudio(false);
+        await mounted.rebuild!();
+        return mounted;
+      },
+    ],
+    ['MediaElementProvider, for its player', () => mountMediaElement(true)],
+  ];
+
+  describe.each(WAITS)('%s', (name, mountWaiting) => {
+    const end = (time: number) => (name.startsWith('MediaElement') ? undefined : time);
+
+    it('released while it waits: it plays the range', async () => {
+      const { plays, open } = await mountWaiting();
+      await step(() => void probe.play(8));
+      await press(100);
+      await move(200);
+      await release(250);
+      expect(plays).toEqual([]);
+      await step(open);
+      await settled();
+      expect(plays).toEqual([[2, end(5)]]);
+    });
+
+    it('a click while it waits: it plays from there', async () => {
+      const { plays, open } = await mountWaiting();
+      await step(() => void probe.play(8));
+      await press(100);
+      await release(100);
+      await step(open);
+      await settled();
+      expect(plays).toEqual([[2, undefined]]);
+    });
+
+    it('started under the drag: from the old place until the release, then the range', async () => {
+      const { plays, open } = await mountWaiting();
+      await step(() => void probe.play(8));
+      await press(100);
+      await move(200);
+      await step(open);
+      await settled();
+      expect(plays).toEqual([[8, undefined]]);
+      expect(probe.isPlaying).toBe(true);
+      await move(225);
+      expect(plays).toHaveLength(1);
+      await release(250);
+      expect(plays).toEqual([
+        [8, undefined],
+        [2, end(5)],
+      ]);
+      expect(probe).toMatchObject({ isPlaying: true, selectionStart: 2, selectionEnd: 5 });
+    });
+
+    it('started under the drag and paused: a drag without a release leaves the cursor', async () => {
+      const { open } = await mountWaiting();
+      await step(() => void probe.play(8));
+      await press(100);
+      await move(200);
+      await step(open);
+      await settled();
+      await step(() => probe.pause());
+      const paused = probe.currentTime;
+      expect(paused).toBeGreaterThanOrEqual(8);
+      await step(() => fireEvent.blur(window));
+      expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: paused });
+    });
+
+    it('a Stop during the drag cancels it and keeps the drawn cursor', async () => {
+      const { plays, open } = await mountWaiting();
+      await step(() => void probe.play(8));
+      await press(100);
+      await move(200);
+      await step(() => probe.stop());
+      expect(probe.currentTime).toBe(2);
+      await step(open);
+      await settled();
+      expect(plays).toEqual([]);
+    });
   });
 });
