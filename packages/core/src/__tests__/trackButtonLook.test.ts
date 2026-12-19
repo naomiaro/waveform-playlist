@@ -32,16 +32,16 @@ describe('track button look', () => {
 });
 
 describe('trackSliderMinHeights', () => {
-  it('a name row and a button row need 72 px for the volume and 96 px for the pan slider', () => {
-    expect(trackSliderMinHeights(2 * MIN_TARGET_SIZE)).toEqual({ volume: 72, pan: 96 });
+  it('a name row and a button row need a track of 74 px for the volume and 98 px for the pan slider', () => {
+    expect(trackSliderMinHeights(2 * MIN_TARGET_SIZE)).toEqual({ volume: 74, pan: 98 });
   });
 
   it('follows the height of the other rows', () => {
-    expect(trackSliderMinHeights(80)).toEqual({ volume: 104, pan: 128 });
+    expect(trackSliderMinHeights(80)).toEqual({ volume: 106, pan: 130 });
   });
 
-  it('the default row has room for both sliders inside a 1 px border', () => {
+  it('the default row has room for both sliders', () => {
     const { pan } = trackSliderMinHeights(2 * MIN_TARGET_SIZE);
-    expect(DEFAULT_WAVE_HEIGHT - 2).toBeGreaterThanOrEqual(pan);
+    expect(DEFAULT_WAVE_HEIGHT).toBeGreaterThanOrEqual(pan);
   });
 });

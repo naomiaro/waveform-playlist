@@ -292,7 +292,7 @@ Each control of a track is a pointer target of at least 24 × 24 CSS px (WCAG 2.
 | `ReorderRail` (`<TrackReorderGrip />`)                   | 16 × 52 px, three buttons | 24 × 72 px, 24 each |
 | `Slider` (`<TrackVolumeSlider />`, `<TrackPanSlider />`) | an input 5 px high        | an input 24 px high |
 
-The slider still draws a 5 px line; its thumb is 14 px with its ring (12 px with no ring in v18). The line is the input's track pseudo-element, and the input itself is transparent. `ButtonGroup` and `SliderWrapper` have no bottom margin (they had 0.3rem and 0.2rem) and take no height from the page's `line-height`. The browser's focus ring of the sliders, the remove button, the track menu's button and the reorder buttons is drawn inside the control (core's `INSET_FOCUS_RING_OFFSET`), and a move button under the pointer changes the colour of its arrow, not its fill. Beside a `<TrackReorderGrip />` the panel keeps 24 px free on both sides (it was 18), so its sliders are 9 px shorter in a 200 px column; in a column under 148 px the left side gives way. The reorder buttons need a track 72 px high to be drawn whole (52 px before).
+The slider still draws a 5 px line; its thumb is 14 px with its ring (12 px with no ring in v18). The line is the input's track pseudo-element, and the input itself is transparent. `ButtonGroup` and `SliderWrapper` have no bottom margin (they had 0.3rem and 0.2rem) and take no height from the page's `line-height`. `SliderWrapper` and `Header` set `box-sizing: border-box`, so on a page without that rule the slider icons and the L and R no longer touch the panel's edges. The browser's focus ring of the sliders, the remove button, the track menu's button and the reorder buttons is drawn inside the control (core's `INSET_FOCUS_RING_OFFSET`), and a move button under the pointer changes the colour of its arrow, not its fill. Beside a `<TrackReorderGrip />` the panel keeps 24 px free on both sides (it was 18), so its sliders are 9 px shorter in a 200 px column; in a column under 148 px the left side gives way. The reorder buttons need a track 72 px high to be drawn whole (52 px before).
 
 **Find:** a panel of your own built from these parts, CSS for them, and screenshots or tests that read their sizes:
 
@@ -308,7 +308,7 @@ grep -rnwE "ButtonGroup|SliderWrapper|Slider|ReorderRail|CloseButton|TrackMenu|T
 
 `waveHeight`, the height of one channel, is 100 px when you give none (core's `DEFAULT_WAVE_HEIGHT`). It was 80. This holds for both providers and for ui-components' `Channel` and `WaveformViewInfoContext`.
 
-The default panel (`<DefaultTrackControls />`, which `<WaveformTrackControls />` draws without children) is a row with the name, the buttons and the two sliders, and needs a track 98 px high for all of it. In v18 a lower track squeezed the row with the name, then cut the panel at the bottom. Now the panel leaves out what has no room, by the rule `<daw-editor>` uses (core's `trackSliderMinHeights`), and the name and the buttons stay whole:
+The default panel (`<DefaultTrackControls />`, which `<WaveformTrackControls />` draws without children) is a row with the name, the buttons and the two sliders, and needs a track 98 px high for all of it. In v18 a lower track squeezed the row with the name, then cut the panel at the bottom. Now the panel leaves out what has no room, at the same heights as `<daw-editor>` (core's `trackSliderMinHeights`), and the name and the buttons stay whole:
 
 | Height of the track | The default panel draws               |
 | ------------------- | ------------------------------------- |
@@ -318,10 +318,10 @@ The default panel (`<DefaultTrackControls />`, which `<WaveformTrackControls />`
 
 The height of a track is `waveHeight` times its channels, plus 24 px with `<WaveformClipHeaders />`. Buttons that grow with the page's text size need more. The children of `<DefaultTrackControls>` need their own height as well: at 100 px a child takes the place of the pan slider. A slider that has the focus stays until the focus leaves it. A slider that is left out is not in the page: the track's volume and pan keep their values, and the mixer actions still change them.
 
-**Find:** a view that gives no height, a lower one, and a child in the default panel:
+**Find:** a view that gives no height, a lower one, a layout that counts 80 px, and a child in the default panel:
 
 ```bash
-grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformRoot|MediaElementWaveformRoot)\b|waveHeight|<DefaultTrackControls>" src
+grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformRoot|MediaElementWaveformRoot|Channel)\b|waveHeight|DEFAULT_WAVE_HEIGHT|WaveformViewInfo|<DefaultTrackControls>" src
 ```
 
 **Replace with:** nothing to take the new height. To keep the old one, give it; the default panel then draws no pan slider for a mono track without clip headers:

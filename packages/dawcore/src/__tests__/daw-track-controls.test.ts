@@ -393,11 +393,11 @@ describe('DawTrackControlsElement', () => {
         ? ctor.styles.map((s: Any) => s.cssText ?? String(s)).join('\n')
         : (ctor.styles.cssText ?? String(ctor.styles));
       expect(cssText).toMatch(/:host\s*\{[^}]*container-type:\s*size/);
-      // Core's rule, with the two rows of the name and the buttons; half a
-      // pixel lower, for the rounding of a zoomed browser.
+      // Core's rule, with the two rows of the name and the buttons; less the
+      // row's 1px line, and half a pixel for the rounding of a zoomed browser.
       const { pan, volume } = trackSliderMinHeights(2 * MIN_TARGET_SIZE);
-      expect(cssText).toContain(`@container (height < ${pan - 0.5}px)`);
-      expect(cssText).toContain(`@container (height < ${volume - 0.5}px)`);
+      expect(cssText).toContain(`@container (height < ${pan - 1.5}px)`);
+      expect(cssText).toContain(`@container (height < ${volume - 1.5}px)`);
     });
 
     it('lays the two sliders out on one subgrid and drops the capitals', () => {

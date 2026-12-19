@@ -931,7 +931,7 @@ grep -rnE "daw-(track|clip|recording)-error|daw-error|load(Files|Midi)\s*\(|\.(a
 
 **Replace with:** listen for `daw-error` with `operation: 'adapter'`; an editor method or a property set no longer throws the adapter's error. `daw-track-error` and `daw-clip-error` are sent for audio that failed or a change that was refused, as before.
 
-### The track controls are 24 px targets, and a row under 97 px hides the pan slider
+### The track controls are 24 px targets, and a row under 98 px hides the pan slider
 
 Each control of a track is now a pointer target of at least 24 × 24 CSS px (WCAG 2.5.8; core's `MIN_TARGET_SIZE`), in the strip and wherever a page puts the element:
 
@@ -943,15 +943,15 @@ Each control of a track is now a pointer target of at least 24 × 24 CSS px (WCA
 | `<daw-track-grip>`                        | 12 × 12 px       | 24 × 24 px                   |
 | `<daw-volume-slider>`, `<daw-pan-slider>` | range 20 px high | element and range 24 px high |
 
-The drawn glyphs, the slider's line and its thumb keep their size. `<daw-track-controls>` draws four rows of 24 px (name, buttons, volume, pan) with no padding above or below them, so it hides a slider that does not fit sooner: the pan slider in an editor row under 97 px (it was 89 px or less), the volume slider in one under 73 px (it was 73 px or less). The name, Mute, Solo and the move buttons are whole in a row of 49 px or more (42 px before). A row is `wave-height` times the track's channels, plus `clip-header-height` with `clip-headers`. A slider that has the focus stays until the focus leaves it; before, hiding it dropped the focus to the page's `<body>`. With `track-reordering` the buttons need a `--daw-controls-width` of 125 px or more. The keyboard focus ring of the sliders, the grip and the remove button is drawn inside the control, where the edge of the row does not cut it.
+The drawn glyphs, the slider's line and its thumb keep their size. `<daw-track-controls>` draws four rows of 24 px (name, buttons, volume, pan) with no padding above or below them, so it hides a slider that does not fit sooner: the pan slider in an editor row under 98 px (it was 89 px or less), the volume slider in one under 74 px (as before); React's default panel has the same limits. The name, Mute, Solo and the move buttons are whole in a row of 49 px or more (42 px before). A row is `wave-height` times the track's channels, plus `clip-header-height` with `clip-headers`. A slider that has the focus stays until the focus leaves it; before, hiding it dropped the focus to the page's `<body>`. With `track-reordering` the buttons need a `--daw-controls-width` of 125 px or more, as before. The keyboard focus ring of the sliders, the grip and the remove button is drawn inside the control, where the edge of the row does not cut it.
 
-**Find:** an editor whose rows are under 49 px, 73 px or 90 to 96 px high, a custom controls row with a fixed height, and CSS that sizes the controls:
+**Find:** an editor whose rows are under 49 px or 90 to 97 px high, a custom controls row with a fixed height, and CSS that sizes the controls:
 
 ```bash
 grep -rnE "wave-height|waveHeight|daw-controls-width|part\((track-controls-)?[a-z-]*control\)|slot=\"controls\"|daw-(mute-button|solo-button|volume-slider|pan-slider|remove-track-button|move-track-button|track-grip|track-controls)" --include='*.html' --include='*.css' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
 ```
 
-**Replace with:** `wave-height="97"` or more (one channel, no clip headers) to keep the pan slider; a custom row needs 24 px for each line of controls.
+**Replace with:** `wave-height="98"` or more (one channel, no clip headers) to keep the pan slider; a custom row needs 24 px for each line of controls.
 
 ### `wave-height` is 100 by default
 

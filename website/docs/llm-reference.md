@@ -4999,13 +4999,13 @@ const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-di
 const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
 const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute or Solo, pressed or not, draws the browser's focus ring this far outside the button
 const MIN_TARGET_SIZE = 24; // px: the smallest side of a track control's pointer target (WCAG 2.5.8)
-const INSET_FOCUS_RING_OFFSET = -2; // px: a track control at the panel's edge (a slider, remove, the grip, the move buttons, React's track menu button) draws the browser's focus ring inside its box
+const INSET_FOCUS_RING_OFFSET = -2; // px: a track control at the panel's edge (a slider, remove, the grip, React's move buttons and track menu button) draws the browser's focus ring inside its box
 interface TrackSliderMinHeights {
   readonly volume: number;
   readonly pan: number;
 }
-// The px a track's panel needs inside its border for each slider, with otherRows the height of everything else in
-// it: otherRows + 24 and otherRows + 48. Both editors leave out a slider that does not fit (pan first).
+// The px a track needs for each slider in its controls, with otherRows the height of everything else in them and 2 px
+// for lines: otherRows + 26 and otherRows + 50. Both editors leave out a slider that does not fit (pan first).
 function trackSliderMinHeights(otherRows: number): TrackSliderMinHeights;
 // Clip trim handles (clipBoundaryLook.ts), the same in both editors: a solid line of the handle
 // colour (React's clipBoundaryColor, dawcore's --daw-clip-boundary-color) on the clip's edge,

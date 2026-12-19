@@ -12,13 +12,13 @@ const BOTH: SlidersThatFit = { volume: true, pan: true };
 const BORDERS = 2;
 
 /**
- * The height inside the panel's border. A browser zoomed out draws a 1 px
- * border thicker than 1 CSS px, so it is taken from the outer height, which
- * the zoom does not change; up to twice as thick (a zoom of 50 %), the row
- * with the name gives up the difference.
+ * The panel's height, its border counted as 1 px. A browser zoomed out draws
+ * that border thicker than 1 CSS px, up to twice (a zoom of 50 %), and the
+ * row with the name gives up the difference. A border the app made thicker
+ * than that takes its height from the rows.
  */
-const roomIn = (panel: HTMLElement) =>
-  Math.min(panel.offsetHeight - BORDERS, panel.clientHeight + BORDERS);
+const heightOf = (panel: HTMLElement) =>
+  Math.min(panel.offsetHeight, panel.clientHeight + 2 * BORDERS);
 
 const hasFocus = (element: HTMLElement | null) =>
   element !== null &&
@@ -52,11 +52,11 @@ export function useSlidersThatFit(hasChildren: boolean) {
     const rows = [buttonsRef.current, childrenRef.current].filter((row) => row !== null);
     const measure = () => {
       if (panel.offsetHeight === 0) return;
-      const room = roomIn(panel);
+      const height = heightOf(panel);
       const otherRows = rows.reduce((sum, row) => sum + row.offsetHeight, MIN_TARGET_SIZE);
       const min = trackSliderMinHeights(otherRows);
-      const volume = room >= min.volume || hasFocus(volumeRef.current);
-      const pan = room >= min.pan || hasFocus(panRef.current);
+      const volume = height >= min.volume || hasFocus(volumeRef.current);
+      const pan = height >= min.pan || hasFocus(panRef.current);
       setFit((last) => (last.volume === volume && last.pan === pan ? last : { volume, pan }));
     };
     measure();

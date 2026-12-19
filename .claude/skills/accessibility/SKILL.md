@@ -278,9 +278,9 @@ The table has one row per line below. A line that does not apply says why.
   focus ring, target size, forced colours) are left out unless the table is
   filled in.
 - Copying an existing control's styles as the convention. Today they fail:
-  theme colours (#818), the sizes of the clip header and of the trim and
-  annotation edge handles in both editors (#1111), the selected track shown by
-  a tint (#1116). Build
+  theme colours (#818), the sizes of the trim handles and of the annotation
+  boxes' edge handles in both editors (#1111), the selected track shown by a
+  tint (#1116). Build
   the new control to the rules and leave the old ones to their issues.
 - An ARIA state on a role that does not take it: `aria-selected` is allowed
   on `gridcell`, `option`, `row`, `tab` and the roles that inherit it

@@ -20,6 +20,17 @@ import { test, expect, type Page } from '@playwright/test';
 
 const TAGS = { tag: ['@react', '@accessibility'] };
 const WEBCOMPONENTS_TAGS = { tag: ['@webcomponents', '@accessibility'] };
+/**
+ * Which sliders a track of each height (px) shows, the same in both editors:
+ * four rows of 24 px and 2 px for lines, then three.
+ */
+const SLIDER_LIMITS: readonly (readonly [height: number, volume: boolean, pan: boolean])[] = [
+  [98, true, true],
+  [97, true, false],
+  [74, true, false],
+  [73, false, false],
+];
+
 const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 /** WCAG 2.5.8. Written out: a change of core's constant must fail here. */
@@ -231,18 +242,9 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
     baseURL,
   }) => {
     const { volume, pan } = await openStems(page, baseURL);
-    // Four rows of 24 px and the panel's border, then three.
-    const HEIGHTS: readonly (readonly [height: number, volume: boolean, pan: boolean])[] = [
-      [98, true, true],
-      [97, true, false],
-      [90, true, false],
-      [80, true, false],
-      [76, true, false],
-      [74, true, false],
-      [73, false, false],
-    ];
+    const heights = [...SLIDER_LIMITS, [90, true, false], [80, true, false]] as const;
     for (const lineHeight of ['normal', '1.5', '1.65']) {
-      for (const [height, volumeShown, panShown] of HEIGHTS) {
+      for (const [height, volumeShown, panShown] of heights) {
         await test.step(`${height} px, line-height ${lineHeight}`, async () => {
           await setSlots(page, `${height}px`, lineHeight);
           await expect(volume).toBeVisible({ visible: volumeShown });
@@ -252,6 +254,35 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
         });
       }
     }
+  });
+
+  test('the default panel is the same on a page with no border-box rule', async ({
+    page,
+    baseURL,
+  }) => {
+    // Its panels have every part: the track menu and the remove button too.
+    await page.goto(`${baseURL}/examples/mir-spectrogram`);
+    await expect(page.locator('[data-waveform-state="ready"]').first()).toBeVisible({
+      timeout: 60_000,
+    });
+    const boxes = () =>
+      page
+        .locator('[data-track-controls]')
+        .first()
+        .evaluate((slot) =>
+          [slot, ...slot.querySelectorAll('*')].map((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return `${el.tagName} ${[x, y, width, height].map((n) => n.toFixed(1)).join(' ')}`;
+          })
+        );
+    const before = await boxes();
+    expect(before.length).toBeGreaterThan(12);
+    // No specificity: it replaces the site's own rule and nothing of the panel's.
+    await page.addStyleTag({
+      content:
+        ':where([data-track-controls], [data-track-controls] *) { box-sizing: content-box; }',
+    });
+    expect(await boxes()).toEqual(before);
   });
 
   test('the row of Mute and Solo is 24 px high, on one line, clear of the reorder rail', async ({
@@ -327,14 +358,7 @@ test.describe("Pointer target sizes of dawcore's track controls", WEBCOMPONENTS_
     const volume = page.getByRole('slider', { name: 'Volume, Kick', exact: true });
     const pan = page.getByRole('slider', { name: 'Pan, Kick', exact: true });
     await expect(pan).toBeVisible({ timeout: 30_000 });
-    // Four rows of 24 px and the row's 1 px line, then three.
-    const HEIGHTS: readonly (readonly [waveHeight: number, volume: boolean, pan: boolean])[] = [
-      [97, true, true],
-      [96, true, false],
-      [73, true, false],
-      [72, false, false],
-    ];
-    for (const [waveHeight, volumeShown, panShown] of HEIGHTS) {
+    for (const [waveHeight, volumeShown, panShown] of SLIDER_LIMITS) {
       await test.step(`${waveHeight} px`, async () => {
         await page.locator('daw-editor').evaluate((el, height) => {
           el.setAttribute('wave-height', String(height));
@@ -389,7 +413,7 @@ test.describe("Pointer target sizes of dawcore's track controls", WEBCOMPONENTS_
     const editor = page.locator('daw-editor');
     await editor.evaluate((el) => {
       el.removeAttribute('clip-headers');
-      el.setAttribute('wave-height', '97');
+      el.setAttribute('wave-height', '98');
     });
     const border = (width: string) =>
       page.evaluate((w) => {
@@ -530,17 +554,11 @@ test.describe('The clip header is a 24 px target, and its row is that much highe
     const pan = page.getByRole('slider', { name: 'Pan, Kick', exact: true });
     const volume = page.getByRole('slider', { name: 'Volume, Kick', exact: true });
     await expect(volume).toBeVisible({ timeout: 30_000 });
-    // 24 px of header: rows of 97, 96, 73 and 72 px.
-    for (const [waveHeight, volumeShown, panShown] of [
-      [73, true, true],
-      [72, true, false],
-      [49, true, false],
-      [48, false, false],
-    ] as const) {
+    for (const [height, volumeShown, panShown] of SLIDER_LIMITS) {
       await page.locator('daw-editor').evaluate((el, height) => {
         el.setAttribute('clip-headers', '');
         el.setAttribute('wave-height', String(height));
-      }, waveHeight);
+      }, height - MIN_SIZE);
       await expect(volume).toBeVisible({ visible: volumeShown });
       await expect(pan).toBeVisible({ visible: panShown });
       await expectTargetSizes(page, ['Mute, ', 'Solo, ', 'Remove track']);
