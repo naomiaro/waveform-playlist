@@ -71,6 +71,16 @@ export interface WaveformTheme {
   selectedWaveFillColor: WaveformColor;
   selectedTrackControlsBackground: string;
   selectedTrackBackground: string;
+  /**
+   * The mark of the selected track: a bar at the start of its controls and a
+   * line above and below the whole track. Default: `defaultTheme`'s dark blue.
+   * Keep it 3:1 against `selectedTrackControlsBackground`,
+   * `selectedTrackBackground`, `selectedWaveOutlineColor`,
+   * `selectedWaveFillColor`, `selectedClipHeaderBackgroundColor` and
+   * `pianoRollSelectedBackgroundColor`: it is drawn over them.
+   * `transparent` turns the mark off, except in forced colours.
+   */
+  selectedTrackIndicatorColor?: string;
 
   // Timeline grid (every key optional; `transparent` turns that part off)
   /** Major grid lines (bars, or the major unit of the time grid). */
@@ -205,8 +215,14 @@ export interface WaveformTheme {
 
   // Piano roll colors (MIDI visualization)
   pianoRollNoteColor: string;
-  pianoRollSelectedNoteColor: string;
   pianoRollBackgroundColor: string;
+  /**
+   * The background of a MIDI clip on the selected track, and of the row beside
+   * it. Default: `defaultTheme`'s light blue. Keep `pianoRollNoteColor` 3:1
+   * against it, as against `pianoRollBackgroundColor`: the notes keep their
+   * colour when the track is selected.
+   */
+  pianoRollSelectedBackgroundColor?: string;
 
   /**
    * Background behind a spectrogram. Optional so that a complete theme
@@ -241,6 +257,8 @@ export const defaultTheme: WaveformTheme = {
   selectedWaveFillColor: '#00a1c1', // Selected: brighter cyan, 3:1 on the white outline
   selectedTrackControlsBackground: '#d9e9ff', // Light blue background for selected track controls
   selectedTrackBackground: '#e8f0fe', // Light blue tint for selected track waveform area
+  // 3:1 against the selected track's controls, row, waveform and piano roll
+  selectedTrackIndicatorColor: '#00357a',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.14)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.07)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.03)',
@@ -261,7 +279,7 @@ export const defaultTheme: WaveformTheme = {
   fadeOverlayColor: 'rgba(0, 0, 0, 0.4)', // Semi-transparent overlay for fade regions
 
   // Trim handle line: 21:1 on the outline; 3.14:1 or more on everything else
-  // a clip draws (the played fill 3.76, the selected note 3.14, the fill
+  // a clip draws (the played fill 3.76, a note 3.14, the fill
   // 4.47, the headers 14.29 or more)
   clipBoundaryColor: '#000000',
 
@@ -311,12 +329,12 @@ export const defaultTheme: WaveformTheme = {
   annotationTextItemHoverBackground: 'rgba(0, 0, 0, 0.03)',
   annotationTextItemActiveColor: '#ff9800',
 
-  // Piano roll colors: light, as the waveform's, so the trim handle line is
-  // 3:1 against the background and the notes; notes 3.3:1 and selected notes
-  // 6.1:1 against the background
-  pianoRollNoteColor: '#379494',
-  pianoRollSelectedNoteColor: '#276565',
+  // Piano roll colors: dark notes on a light background, so the trim handle
+  // line is 3:1 against the background and the notes. The notes keep one colour,
+  // 6.1:1 against the background and 4.8:1 against the selected one
+  pianoRollNoteColor: '#276565',
   pianoRollBackgroundColor: '#f4f4f8',
+  pianoRollSelectedBackgroundColor: '#c2dcff',
   spectrogramBackgroundColor: '#000',
 
   // Spacing and sizing
@@ -339,6 +357,8 @@ export const darkTheme: WaveformTheme = {
   selectedWaveOutlineColor: '#ffdca8', // Brighter amber background when selected
   selectedTrackControlsBackground: '#2a2218', // Dark warm brown for selected track controls
   selectedTrackBackground: '#ffdca8', // Selected track waveform area (matches selected clip)
+  // 3:1 against the selected track's controls, row, waveform and piano roll
+  selectedTrackIndicatorColor: '#c4530f',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
@@ -407,8 +427,8 @@ export const darkTheme: WaveformTheme = {
 
   // Piano roll colors
   pianoRollNoteColor: '#ffb15e',
-  pianoRollSelectedNoteColor: '#ffdca8',
   pianoRollBackgroundColor: '#0d0d14',
+  pianoRollSelectedBackgroundColor: '#2b1a08', // Dark amber: the trim handle line keeps 3:1
   spectrogramBackgroundColor: '#000',
 
   // Spacing and sizing

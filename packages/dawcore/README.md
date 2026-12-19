@@ -184,7 +184,7 @@ This adds a MIDI track with one clip that holds the notes, and creates no elemen
 
 A clip is treated as MIDI iff `clip.midiNotes != null`. MIDI clips skip audio fetch + decode + peak generation. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); trim handles are inert on them.
 
-**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#ffc47a`), `--daw-piano-roll-selected-note-color` (default `#ffe6c4`), and `--daw-piano-roll-background` (default `#1a1a2e`).
+**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#ffc47a`), `--daw-piano-roll-background` (default `#1a1a2e`), and `--daw-piano-roll-selected-background` (default `#202832`), the background on the selected track; the notes keep their colour.
 
 See `examples/dawcore-tone/midi.html` for a runnable demo (C major scale, PolySynth playback). For SoundFont sample playback, pass `createToneAdapter({ soundFontCache })` and see `examples/dawcore-tone/soundfont.html`.
 
@@ -495,6 +495,11 @@ daw-editor {
   --daw-controls-slider-track: rgba(255, 255, 255, 0.36);
   --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
   --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
+  /* the selected track: the tint of its row, and the mark, a bar on its
+     controls and a line above and below the track (default:
+     --daw-clip-boundary-color); transparent for no mark */
+  --daw-selected-track-background: rgba(99, 199, 95, 0.08);
+  --daw-selected-track-indicator-color: #ad6020;
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
   --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
@@ -502,21 +507,21 @@ daw-editor {
   /* a trim handle's line on the clip's edge: 2 px under the pointer, 4 px
      dragged; 3:1 against the clip's default colours on its inner side (the
      outer side borders the row, the grid or the next clip) */
-  --daw-clip-boundary-color: #aa611e;
+  --daw-clip-boundary-color: #ad6020;
   /* a clip's fades, with fades: a see-through fill above the curve and a 1 px
      line along it (default: --daw-clip-boundary-color, 3:1 against what the
      clip draws below the curve) */
   --daw-fade-overlay-color: rgba(200, 100, 80, 0.5);
-  --daw-fade-curve-color: #aa611e;
+  --daw-fade-curve-color: #ad6020;
   --daw-controls-width: 180px;
   --daw-min-height: 200px;
   --daw-piano-roll-note-color: #ffc47a;
-  --daw-piano-roll-selected-note-color: #ffe6c4;
   --daw-piano-roll-background: #1a1a2e;
+  --daw-piano-roll-selected-background: #202832; /* on the selected track */
 }
 ```
 
-In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`; a clip's trim handle under the pointer or dragged a `Highlight` line (`--daw-clip-boundary-color` is not read); a clip's fades (`fades`) a see-through `GrayText` fill and a 1 px `GrayText` line along the curve (`--daw-fade-overlay-color` and `--daw-fade-curve-color` are not read). `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
+In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours and ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`; a clip's trim handle under the pointer or dragged a `Highlight` line (`--daw-clip-boundary-color` is not read); the mark of the selected track `Highlight`, its bar 6 px wide; a clip's fades (`fades`) a see-through `GrayText` fill and a 1 px `GrayText` line along the curve (`--daw-fade-overlay-color` and `--daw-fade-curve-color` are not read). `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
 
 ## Elements
 
@@ -600,7 +605,7 @@ Container that resolves target editor. Children: `<daw-play-pause-button>`, `<da
 
 ### `<daw-track-controls>`
 
-The strip of one track in the editor, made of the eight track elements below linked to the track: `<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. The editor makes one per track whose row is not custom (see [Custom controls rows](#custom-controls-rows-slotcontrols) for when a row is custom). Its words come from `editor.trackControlStrings`. A pointerdown or a focus anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`, `track-controls-name`, `track-controls-remove-control`). It dispatches no events: its elements call the editor (`removeTrack`, `reorderTrack`, `updateTrack`), and an app follows the arrangement with `editor.arrangement.subscribe`. The `daw-track-control` event is gone: change the mix with `editor.updateTrack`, and follow it with `editor.arrangement.subscribe` (see [Upgrading](#upgrading) for the events and properties the strip no longer has).
+The strip of one track in the editor, made of the eight track elements below linked to the track: `<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. The editor makes one per track whose row is not custom (see [Custom controls rows](#custom-controls-rows-slotcontrols) for when a row is custom). Its words come from `editor.trackControlStrings`. A click, a focus or a slider's change anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`, `track-controls-name`, `track-controls-remove-control`). It dispatches no events: its elements call the editor (`removeTrack`, `reorderTrack`, `updateTrack`), and an app follows the arrangement with `editor.arrangement.subscribe`. The `daw-track-control` event is gone: change the mix with `editor.updateTrack`, and follow it with `editor.arrangement.subscribe` (see [Upgrading](#upgrading) for the events and properties the strip no longer has).
 
 ### Track control elements
 
@@ -648,7 +653,7 @@ Content marked `slot="controls"` inside a `<daw-track>` replaces that track's st
 </daw-editor>
 ```
 
-The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is not drawn (the editor assigns its `<daw-track>` to a hidden slot), and while a handed-in arrangement holds the track's id the row is the strip and the content is not drawn either. The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A pointerdown or a focus in the row selects the track, and the reorder drag moves the row. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
+The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is not drawn (the editor assigns its `<daw-track>` to a hidden slot), and while a handed-in arrangement holds the track's id the row is the strip and the content is not drawn either. The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A click, a focus or a slider's change in the row selects the track, and the reorder drag moves the row; the focus stays on its control when the row moves. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
 
 ### `<daw-keyboard-shortcuts>`
 
@@ -841,7 +846,7 @@ editor.arrangement.updateTrack(trackId, (t) => ({
 
 ### Install `@waveform-playlist/core` 15
 
-`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.12 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and `exportAudio()` checks its `channels` with `exportChannelCount`, which core has from 15.0.0-next.10; and it stores a new selection and decides what plays after it with `storedSelection` and `newSelectionPlayEnd`, and what Play plays with `selectionOrCursorPlay`, and tells a click from a drag or a context menu with `isClickRange` and `isContextMenuClick`, all of which core has from 15.0.0-next.11; and it hands `registerShortcutsFirst` and `takenBeforeAnnotationKeys` its editor, which core takes from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 it cannot import `exportChannelCount`; with 15.0.0-next.10 the editor cannot import `storedSelection`; with 15.0.0-next.11 a key pressed on an annotation throws when the page has a `<daw-keyboard-shortcuts>`, in that editor or not.
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.13 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and `exportAudio()` checks its `channels` with `exportChannelCount`, which core has from 15.0.0-next.10; and it stores a new selection and decides what plays after it with `storedSelection` and `newSelectionPlayEnd`, and what Play plays with `selectionOrCursorPlay`, and tells a click from a drag or a context menu with `isClickRange` and `isContextMenuClick`, all of which core has from 15.0.0-next.11; and it hands `registerShortcutsFirst` and `takenBeforeAnnotationKeys` its editor, which core takes from 15.0.0-next.12; and the mark of the selected track reads `SELECTED_TRACK_BAR_WIDTH`, `FORCED_SELECTED_TRACK_BAR_WIDTH`, `SELECTED_TRACK_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.selectedTrack`, and the editor tells a checkbox or a radio button in a track's controls with `isToggleInput`, all of which core has from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 it cannot import `exportChannelCount`; with 15.0.0-next.10 the editor cannot import `storedSelection`; with 15.0.0-next.11 a key pressed on an annotation throws when the page has a `<daw-keyboard-shortcuts>`, in that editor or not; with 15.0.0-next.12 the editor's modules cannot import the mark's widths and `isToggleInput`.
 
 **Find:**
 
@@ -1030,23 +1035,76 @@ const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim(
 
 ### The trim handles, the waveform, the piano-roll notes and the slider tracks have new default colours
 
-A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid line of the new `--daw-clip-boundary-color` (default `#aa611e`, a burnt orange) on the clip's edge, 2 px wide under the pointer and 4 px while dragged (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), and nothing beside it, the same as the React editor's handle. In forced colours it is a `Highlight` line. So that one line is 3:1 against everything a clip draws under it, the bars and notes are a brighter incandescent amber: `--daw-wave-color` is `#ffc47a` (was `#c49a6c`; the bars are 10.2:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` and `--daw-piano-roll-selected-note-color` are `#ffc47a` and `#ffe6c4` (were `#2a7070` and `#3d9e9e`; against the piano-roll background 10.9:1 and 14.1:1, were 3.0:1 and 5.3:1). `--daw-ruler-color` keeps `#c49a6c`. A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.3:1 against the controls background, was 1.4:1, and 3.5:1 against the thumb.
+A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid line of the new `--daw-clip-boundary-color` (default `#ad6020`, a burnt orange) on the clip's edge, 2 px wide under the pointer and 4 px while dragged (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), and nothing beside it, the same as the React editor's handle. In forced colours it is a `Highlight` line. So that one line is 3:1 against everything a clip draws under it, the bars and notes are a brighter incandescent amber: `--daw-wave-color` is `#ffc47a` (was `#c49a6c`; the bars are 10.2:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` is `#ffc47a` (was `#2a7070`; 10.9:1 against the piano-roll background, was 3.0:1). `--daw-piano-roll-selected-note-color` is removed (see the next entry). `--daw-ruler-color` keeps `#c49a6c`. A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.3:1 against the controls background, was 1.4:1, and 3.5:1 against the thumb.
 
 **Find:** a page that relies on the default wave, note or slider-track colours, or styles `.clip-boundary` (it is in the editor's shadow root, which a page stylesheet does not reach):
 
 ```bash
-grep -rnE "daw-wave-color|daw-piano-roll-(selected-)?note-color|daw-controls-slider-track|clip-boundary" src
+grep -rnE "daw-wave-color|daw-piano-roll-note-color|daw-controls-slider-track|clip-boundary" src
 ```
 
-**Replace with:** nothing, for a page that takes the new defaults. A page that keeps the old colours sets them on the editor or an ancestor, and its trim handle is then under 3:1 against one side of it: no single colour is 3:1 against both the old bars (`#c49a6c`) and the track background (`#16213e`), the closest being white at 2.57:1 against the bars, and the new default line is 1.84:1 against them. To keep a handle that can be seen, choose bars that leave room for a line 3:1 against them and against the track background, as the new defaults do.
+**Replace with:** nothing, for a page that takes the new defaults. A page that keeps the old colours sets them on the editor or an ancestor, and its trim handle is then under 3:1 against one side of it: no single colour is 3:1 against both the old bars (`#c49a6c`) and the track background (`#16213e`), the closest being white at 2.57:1 against the bars, and the new default line is 1.83:1 against them. To keep a handle that can be seen, choose bars that leave room for a line 3:1 against them and against the track background, as the new defaults do.
 
 ```css
 daw-editor {
   --daw-wave-color: #c49a6c;
   --daw-piano-roll-note-color: #2a7070;
-  --daw-piano-roll-selected-note-color: #3d9e9e;
   --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
 }
+```
+
+### The selected track has a mark, its controls are a named group, and a selected MIDI clip changes its background
+
+The selected track was shown by a faint green tint only, which disappears in forced colours. It now also has a bar at the start of its row in the controls column and a line above and below the whole track, in the new `--daw-selected-track-indicator-color` (default: `--daw-clip-boundary-color`), drawn over the content with no pointer events, the same as the React editor's. The tint of its row is the new `--daw-selected-track-background` (default `rgba(99, 199, 95, 0.08)`, as before; with `grid` it is still `--daw-grid-selected-row-background`).
+
+For a screen reader each track's row in the controls column, a custom `slot="controls"` row included, is a `role="group"` named with the track's shown name, and the selected track's has `aria-current="true"`.
+
+In forced colours the mark is `Highlight` with a 6 px bar. The strip has 12 px of padding at its start (8 px before), so a focus ring does not run into the bar; leave as much in a custom row.
+
+A MIDI clip on the selected track keeps its note colour, and its background changes to the new `--daw-piano-roll-selected-background` (default `#202832`). `--daw-piano-roll-selected-note-color` is removed: it is not read any more.
+
+**Find:**
+
+```bash
+grep -rnE "daw-piano-roll-(selected-)?(note-color|background)|daw-(wave-color|background|track-background|controls-background|clip-boundary-color)|controls-row|aria-current" src
+```
+
+**Replace with:** remove `--daw-piano-roll-selected-note-color`. A page with a piano-roll background of its own sets the selected one beside it, and keeps the notes 3:1 against both. A page with track colours of its own picks a mark 3:1 against them; `transparent` draws none, except in forced colours. A test that looks for `[aria-current]` in the editor's shadow root now also finds the selected track's controls.
+
+```css
+/* Before */
+daw-editor {
+  --daw-piano-roll-background: #101820;
+  --daw-piano-roll-selected-note-color: #ffffff;
+}
+
+/* After */
+daw-editor {
+  --daw-piano-roll-background: #101820;
+  --daw-piano-roll-selected-background: #1c2a36;
+}
+```
+
+### A press in a track's controls selects at its release
+
+A press in a strip or a custom controls row selected its track on `pointerdown`. It now selects on a click and at the first new value of a slider, and still on focus, as the React editor does, so `daw-track-select` comes later, and a press that is given up (released elsewhere) selects nothing unless it gave the control focus. A browser that focuses a pressed button (Chromium does) selects when it does, before the release; one that does not (Safari) selects at the release. A reorder drag by the grip selects its track when it starts to move. There is still one event per press. A scroll that starts on a slider and changes no value no longer selects. A press in the timeline is unchanged.
+
+A control of your own in a custom row can no longer keep its press from selecting the track: not with `stopPropagation()` on `pointerdown`, which did it where a press gives the control no focus (a button in Safari), and not on `click` or `input`, which the row hears first. There is no way to opt a control out: one that must leave the selection alone goes outside the row. One of the track control elements is linked to the track there with `trackId` and `editor`; a control of your own calls the editor with the track's id.
+
+**Find:** code and tests that expect the selection after a `pointerdown` in the controls, and controls in `slot="controls"` that stop their events.
+
+```bash
+grep -rnE "daw-track-select|selectedTrackId|pointerdown|stopPropagation" src
+```
+
+**Replace with:** a click in a test; in a page, `daw-track-select` as before. Remove a `stopPropagation()` that was there for the selection only, and move a control that must leave the selection alone out of the row.
+
+```js
+// Before
+row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+
+// After
+row.click();
 ```
 
 ### `trackEl.renderMode` reads back `'both'`

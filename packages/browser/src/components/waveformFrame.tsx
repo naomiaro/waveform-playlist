@@ -269,7 +269,7 @@ export function useWaveformFrame({
                         isSelecting={isSelecting}
                         data-waveform-state={waveformState}
                         trackControlsSlots={parts.controls}
-                        timescaleGapHeight={timeScaleHeight > 0 ? timeScaleHeight + 1 : 0}
+                        timescaleGapHeight={timeScaleHeight}
                         timescale={parts.timescale ?? undefined}
                         timelineLabel={viewOptions.timelineLabel}
                       >

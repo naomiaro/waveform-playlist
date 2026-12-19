@@ -99,13 +99,6 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'target-size',
     issue: 1111,
-    what: 'Remove track button, 20×16 px',
-    selectors: ['button[title^="Remove track "]'],
-    pages: ['/examples/effects'],
-  },
-  {
-    rule: 'target-size',
-    issue: 1111,
     what: 'track reorder rail: grip 16×20 px, Move track up/down 16×14 px',
     selectors: [
       'button[aria-label^="Drag to reorder track "]',
@@ -223,7 +216,7 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'target-size',
     issue: 1121,
-    what: 'effects page: FX button, 148×22 px',
+    what: 'effects page: FX button, 128×22 px',
     selectors: ['button[title="Configure track effects"]'],
     pages: ['/examples/effects'],
   },
@@ -289,7 +282,7 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'target-size',
     issue: 1111,
-    what: 'Volume and Pan inputs, 96.9×20 px (80.9×20 in the custom row of controls-slot.html)',
+    what: 'Volume and Pan inputs, 92.9×20 px (76.9×20 in the custom row of controls-slot.html)',
     selectors: ['input[type="range"][part="control"]'],
     pages: [
       '/examples/wc-basic',

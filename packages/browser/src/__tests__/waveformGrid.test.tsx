@@ -42,7 +42,11 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
   };
 });
 
-import { BeatsAndBarsProvider, defaultTheme } from '@waveform-playlist/ui-components';
+import {
+  BeatsAndBarsProvider,
+  defaultTheme,
+  type WaveformTheme,
+} from '@waveform-playlist/ui-components';
 import { TestProvider } from './helpers/arrangementProvider';
 import { resetPartWarnings } from '../components/partWarnings';
 import type { WaveformRecordingState } from '../components/visualizationLayout';
@@ -166,14 +170,21 @@ const ProviderProbe: React.FC = () => {
 
 async function mountMultitrack(
   tree: () => React.ReactElement,
-  tracks: readonly ClipTrack[] = TRACKS
+  tracks: readonly ClipTrack[] = TRACKS,
+  theme?: Partial<WaveformTheme>
 ) {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const adapter = createFakeAdapter();
   const createAdapter = () => adapter as unknown as PlayoutAdapter;
   const ui = () => (
-    <TestProvider tracks={tracks} sampleRate={SAMPLE_RATE} createAdapter={createAdapter} mono>
+    <TestProvider
+      tracks={tracks}
+      sampleRate={SAMPLE_RATE}
+      createAdapter={createAdapter}
+      theme={theme}
+      mono
+    >
       <ProviderProbe />
       {tree()}
     </TestProvider>
@@ -409,6 +420,43 @@ describe('<WaveformGrid />', () => {
     expect(clipBackground('t1')).toBe(clip);
     expect(clipBackground('t2')).toBe(selectedClip);
   });
+
+  // #1191: the row beside a selected MIDI clip looks like the clip.
+  it.each([
+    ['the default theme', undefined],
+    [
+      'a theme with the keys undefined',
+      { pianoRollSelectedBackgroundColor: undefined, gridSelectedTrackBackground: undefined },
+    ],
+    ['a theme with the key empty', { pianoRollSelectedBackgroundColor: '' }],
+  ])(
+    "a selected MIDI row takes the selected piano roll's background, and so does its clip over the grid (%s)",
+    async (_name, theme) => {
+      const selected = computed(defaultTheme.pianoRollSelectedBackgroundColor!);
+      const unselected = computed(defaultTheme.pianoRollBackgroundColor);
+      const view = (withGrid: boolean) => () => (
+        <WaveformRoot>
+          <WaveformTracks>{withGrid ? <WaveformGrid /> : null}</WaveformTracks>
+        </WaveformRoot>
+      );
+      /** The clip's own background layer, under its notes. */
+      const rollBackground = () => {
+        const notes = document.querySelector('[data-track-id="m1"] [data-piano-roll]')!;
+        const layer = notes.parentElement!.previousElementSibling as HTMLElement;
+        return layer.style.background;
+      };
+      await mountMultitrack(view(false), TRACKS, theme);
+      expect([rowBackground('m1'), rollBackground()]).toEqual([unselected, unselected]);
+      await act(async () => controls!.setSelectedTrackId('m1'));
+      expect([rowBackground('m1'), rollBackground()]).toEqual([selected, selected]);
+      cleanup();
+
+      await mountMultitrack(view(true), TRACKS, theme);
+      await act(async () => controls!.setSelectedTrackId('m1'));
+      expect(rowBackground('m1')).toBe(computed(defaultTheme.gridSelectedTrackBackground!));
+      expect(clipBackground('m1')).toBe(selected);
+    }
+  );
 
   it("the live take's clip box is solid over the grid, and unset without it", async () => {
     // One snapshot object: a new one per call would re-render without end.

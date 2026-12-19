@@ -60,6 +60,11 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   (`forced-color-adjust: none`) and draws its line in this colour, at
  *   `CLIP_BOUNDARY_LINE_WIDTH`, or `CLIP_BOUNDARY_DRAG_LINE_WIDTH` while
  *   dragged.
+ * - `selectedTrack`: the mark of the selected track, a bar at the start of its
+ *   controls and a line above and below the whole track, the only sign of the
+ *   selection in forced colours, which drop the tinted backgrounds. It opts
+ *   out (`forced-color-adjust: none`); the bar is
+ *   `FORCED_SELECTED_TRACK_BAR_WIDTH` wide.
  */
 export const FORCED_SYSTEM_COLORS = Object.freeze({
   waveform: 'CanvasText',
@@ -76,6 +81,7 @@ export const FORCED_SYSTEM_COLORS = Object.freeze({
   pressedFill: 'Highlight',
   pressedText: 'HighlightText',
   clipBoundary: 'Highlight',
+  selectedTrack: 'Highlight',
 } as const);
 
 /**

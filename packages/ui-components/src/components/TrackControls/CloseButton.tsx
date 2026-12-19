@@ -2,6 +2,7 @@ import React from 'react';
 import styled from 'styled-components';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import { defaultTheme } from '../../wfpl-theme';
+import { forcedInsetFocusRing } from '../../styled/forcedInsetFocusRing';
 
 /**
  * The glyph is a solid muted colour at rest, not a faded one (an opacity
@@ -27,6 +28,8 @@ const StyledCloseButton = styled.button`
   &:hover {
     color: ${(props) => props.theme.removeButtonHoverColor || defaultTheme.removeButtonHoverColor};
   }
+
+  ${forcedInsetFocusRing}
 `;
 
 export interface CloseButtonProps {

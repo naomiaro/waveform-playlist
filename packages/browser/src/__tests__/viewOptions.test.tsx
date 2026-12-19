@@ -959,7 +959,7 @@ describe('the timescale strip has a height option (#689)', () => {
       </WaveformRoot>
     ));
     expect(stripHeight()).toBe(30);
-    expect(spacerHeight()).toBe('31px');
+    expect(spacerHeight()).toBe('30px');
     timescale = false;
     await act(async () => rerender());
     expect(stripHeight()).toBe(30);
@@ -975,7 +975,7 @@ describe('the timescale strip has a height option (#689)', () => {
       </WaveformRoot>
     ));
     expect(stripHeight()).toBe(44);
-    expect(spacerHeight()).toBe('45px');
+    expect(spacerHeight()).toBe('44px');
     cleanup();
     await mountMediaElement(() => (
       <MediaElementWaveformRoot>
@@ -1012,7 +1012,7 @@ describe('the timescale strip has a height option (#689)', () => {
       </WaveformRoot>
     ));
     expect(stripHeight()).toBe(44);
-    expect(spacerHeight()).toBe('45px');
+    expect(spacerHeight()).toBe('44px');
     expect(
       warn.mock.calls.filter((call) => String(call[0]).includes('<WaveformTimescale height>'))
         .length

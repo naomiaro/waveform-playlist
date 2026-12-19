@@ -78,7 +78,7 @@ test.describe('dawcore: fade drawings (#1267)', { tag: '@webcomponents' }, () =>
       expect(fade.hidden).toBe('true');
       expect(fade.curvePoints).toBeGreaterThan(20);
       // The default line is the trim handle's colour, the fill see-through.
-      expect(fade.stroke).toBe('rgb(170, 97, 30)');
+      expect(fade.stroke).toBe('rgb(173, 96, 32)');
       expect(fade.strokeWidth).toBe('1px');
       expect(fade.fill).toBe('rgba(200, 100, 80, 0.5)');
     }

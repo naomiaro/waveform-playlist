@@ -166,7 +166,7 @@ function HandBuiltView() {
         timescaleBackgroundColor={theme.timescaleBackgroundColor}
         tracksWidth={width}
         timescaleWidth={width}
-        timescaleGapHeight={TIMESCALE_HEIGHT + 1}
+        timescaleGapHeight={TIMESCALE_HEIGHT}
         timescale={<SmartScale durationMs={durationSeconds * 1000} />}
         onTracksMouseDown={handleMouseDown}
         timelineLabel="View 2 timeline"

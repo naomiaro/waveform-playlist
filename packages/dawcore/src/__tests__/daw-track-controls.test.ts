@@ -187,13 +187,11 @@ describe('DawTrackControlsElement', () => {
     expect(control(inStrip(strips[0], 'daw-track-grip')).title).toBe('Spur Kick ziehen');
   });
 
-  it('pointerdown or focusin anywhere selects once through editor.selectedTrackId', async () => {
+  it('a click or focusin anywhere selects once through editor.selectedTrackId', async () => {
     const { editor, strips } = await editorWithStrips();
     const seen: string[] = [];
     editor.addEventListener('daw-track-select', (e: CustomEvent) => seen.push(e.detail.trackId));
-    nameOf(strips[1]).dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, composed: true })
-    );
+    nameOf(strips[1]).click();
     expect(editor.selectedTrackId).toBe(editor.tracks[1].trackId);
     control(inStrip(strips[0], 'daw-pan-slider')).dispatchEvent(
       new FocusEvent('focusin', { bubbles: true, composed: true })
@@ -202,14 +200,67 @@ describe('DawTrackControlsElement', () => {
     expect(seen).toEqual([editor.tracks[1].trackId, editor.tracks[0].trackId]);
   });
 
+  it('a pointerdown selects nothing: the press can still be given up', async () => {
+    const { editor, strips } = await editorWithStrips();
+    control(inStrip(strips[1], 'daw-mute-button')).dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, composed: true })
+    );
+    expect(editor.selectedTrackId).toBeNull();
+  });
+
+  // WebKit gives a pressed button no focus, so the click alone has to select,
+  // also from a button that stops it on its way up.
+  it('a click on an unavailable button selects, in the strip used alone too', async () => {
+    const { editor, strips } = await editorWithStrips('track-reordering');
+    const up = (strip: Any) => {
+      const el = [...strip.shadowRoot.querySelectorAll('daw-move-track-button')].find(
+        (button: Any) => button.direction === 'up'
+      );
+      return control(el);
+    };
+    expect(unavailable(up(strips[0]))).toBe(true);
+    up(strips[0]).click();
+    expect(editor.selectedTrackId).toBe(editor.tracks[0].trackId);
+
+    const alone = document.createElement('daw-track-controls') as Any;
+    alone.style.height = '128px';
+    alone.trackId = editor.tracks[0].trackId;
+    alone.editor = editor;
+    alone.reorderable = true;
+    document.body.appendChild(alone);
+    await settleStrips([alone]);
+    editor.selectedTrackId = null;
+    expect(unavailable(up(alone))).toBe(true);
+    up(alone).click();
+    expect(editor.selectedTrackId).toBe(editor.tracks[0].trackId);
+    // Focus and a slider's change too, with no editor row around the strip.
+    const pan = control(inStrip(alone, 'daw-pan-slider'));
+    for (const type of ['focusin', 'input']) {
+      editor.selectedTrackId = null;
+      pan.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+      expect(editor.selectedTrackId, type).toBe(editor.tracks[0].trackId);
+    }
+    alone.remove();
+  });
+
+  it('a click on Remove selects its track, then removes it: nothing is selected', async () => {
+    const { editor, strips } = await editorWithStrips();
+    const [kick, snare] = editor.tracks.map((t: Any) => t.trackId);
+    editor.selectedTrackId = kick;
+    const seen: string[] = [];
+    editor.addEventListener('daw-track-select', (e: CustomEvent) => seen.push(e.detail.trackId));
+    control(inStrip(strips[1], 'daw-remove-track-button')).click();
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
+    expect(seen).toEqual([snare]);
+    expect(editor.selectedTrackId).toBeNull();
+  });
+
   it('no second select when already selected', async () => {
     const { editor, strips } = await editorWithStrips();
     const seen: string[] = [];
     editor.addEventListener('daw-track-select', (e: CustomEvent) => seen.push(e.detail.trackId));
-    const down = () =>
-      strips[0].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
-    down();
-    down();
+    strips[0].click();
+    strips[0].click();
     strips[0].dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
     expect(seen).toHaveLength(1);
   });

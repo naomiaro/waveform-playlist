@@ -119,6 +119,8 @@ waveform-playlist/
   - `positiveFinite.ts` — `isPositiveFinite`, the finite-and-above-0 check every package that depends on core calls (the worklets and the spectrogram worker keep their own: no core at run time there; transport's tempo-ramp curve checks a different rule, above 0 and below 1)
   - `viewDefaults.ts` — the view both editors start with: `DEFAULT_SAMPLES_PER_PIXEL`, `DEFAULT_ZOOM_LEVELS`, `DEFAULT_SAMPLE_RATE`
   - `shownValue.ts` — `shownValue(value)`: how every package's error messages and warnings name a refused value (a number as itself, a string as a string, an array by its first 10 parts then `… N more` (a nested array, or one that cannot be read, by its type), anything else by its type; never throws)
+  - `selectedTrackLook.ts` — the widths of the mark both editors draw on the selected track (browser's `SelectedTrackMark`, dawcore's `.selected-mark`).
+  - `toggleInput.ts` — whether an event's target is a checkbox or a radio button; both editors select a track after such a click, not during it.
   - `forcedColors.ts` — `FORCED_COLORS_QUERY` and `FORCED_SYSTEM_COLORS`: the system colour each part of both editors takes in forced colours (the canvases draw in it; the playhead, selection, loop region and grid line elements opt out of forcing and use it; React's SVG fades take it from a stylesheet rule). Each editor keeps its own subscription: ui-components' `useForcedColors`, dawcore's `ForcedColorsController`.
   - `gridStripes.ts`, `gridDrawn.ts` — the timeline grid of both editors: `beatStripeRanges` (every other beat of each meter segment in a pixel range, through the caller's `pixelOf`), `isGridDrawn({ requested, scaleMode, hasTempo })` (what "the grid is drawn" means: asked for, and time mode or beats mode with a tempo; rows are transparent and a selected row tinted only while it holds)
   - `trackControlText.ts` — `DEFAULT_TRACK_CONTROL_TEXT` (the English texts of a track's controls, both editors), `trackControlName` (`Mute, Vocals`), `callTextFunction` (an app's text function, with a fallback on a throw or a non-string), `readableText` (the text trimmed; a blank one is no text) and `shownTrackName` (the untitled word for an empty or blank track name)
@@ -396,7 +398,7 @@ interface AudioClip {
   │   ├── usePlaybackShortcuts.ts       # Default playback shortcuts
   │   ├── useRecordingLayout.ts         # Channel count and stepped timeline end of a take in progress
   │   ├── useRecordingSession.ts        # Tells the provider a take is running (setRecordingActive in an effect)
-  │   ├── useSelectedTrack.ts           # Selected track ID (owned by the hook, handed to the engine)
+  │   ├── useSelectedTrack.ts           # Selected track ID (owned by the hook, handed to the engine), and how the use of a track's controls selects it (`trackUse`)
   │   ├── useSelectionDrag.ts           # The selection drag of both views; commits on release during playback
   │   ├── useSelectionDragTarget.ts     # What a drag at rest draws to, and how it is put back when it ends without a release (internal SelectionDragContext, both providers)
   │   ├── useSelectionState.ts          # Selection state (owned by the hook, handed to the engine)
@@ -911,9 +913,9 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 **Context Splitting Architecture:**
 
-`packages/browser/src/contexts/providerContexts.ts` defines **26 contexts** (22 public and the four internal `SelectedRowContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext` and `RecordingTrackContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws.
+`packages/browser/src/contexts/providerContexts.ts` defines **30 contexts** (22 public and the eight internal `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `RecordingTrackContext`, `DragGuardContext` and `TrackUseContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`), which is not one of the 30.
 
-Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `SelectedRowContext`):
+Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `SelectedRowContext`, `PlaybackPhaseContext` and `AnnotationTabStopContext`):
 
 1. **IsPlayingContext** (`useIsPlaying()`) - Changes on play, pause and stop, and at the first ready (`canPlay`)
 
@@ -951,7 +953,7 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
 
 11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
 
-Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (12, three of them internal):
+Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (14, five of them internal):
 
 12. **ArrangementContext** (`useArrangement()`) - The arrangement the provider was given; never changes for a mount
 
@@ -982,11 +984,15 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (12, thre
 
 23. **RecordingTrackContext** (internal, not exported) - The track a take is recorded onto; the controls part gives that track's panel `isRecording`
 
+24. **DragGuardContext** (internal, not exported) - The drags in progress, during which undo and redo do nothing
+
+25. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
+
 Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 
-24. **PlaybackRateContext** (`usePlaybackRate()`) - The playback speed and its setter
+26. **PlaybackRateContext** (`usePlaybackRate()`) - The playback speed and its setter
 
-25. **MediaElementTrackContext** (`useMediaElementTrack()`) - Duration, `isReady`, peaks (their clip carries the fades) and the player ref of the one track
+27. **MediaElementTrackContext** (`useMediaElementTrack()`) - Duration, `isReady`, peaks (their clip carries the fades) and the player ref of the one track
 
 **Key Files:**
 
@@ -1006,7 +1012,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 
 ### Context Splitting for Performance (2025-01-21)
 
-The providers use **22 separate contexts** (20 served by `WebAudioProvider`, 13 by `MediaElementProvider`, 11 of them by both; one of the 11 is internal), one per group of fields that change together, to optimize performance by isolating different update frequencies. This prevents unnecessary re-renders when frequently changing values (the selection during a drag, the cursor position on a seek, the active annotation during playback) update. Per-frame values never go through React state: they are read from refs and frame callbacks.
+The providers use **30 separate contexts** (28 served by `WebAudioProvider`, 16 by `MediaElementProvider`, 14 of them by both; eight of the 30 are internal), one per group of fields that change together, to optimize performance by isolating different update frequencies. This prevents unnecessary re-renders when frequently changing values (the selection during a drag, the cursor position on a seek, the active annotation during playback) update. Per-frame values never go through React state: they are read from refs and frame callbacks.
 
 **Architecture:**
 
@@ -1244,7 +1250,7 @@ Business logic is extracted into reusable custom hooks that can be used by any c
 - `useExportWav` - WAV export via `renderToneOffline` (a `Tone.Offline` variant, `utils/renderToneOffline.ts`)
 - `useSelectionState` - Selection start/end (owned by the hook, handed to the engine)
 - `useLoopState` - Loop enabled/start/end (owned by the hook, handed to the engine)
-- `useSelectedTrack` - Selected track ID (owned by the hook, handed to the engine)
+- `useSelectedTrack` - Selected track ID (owned by the hook, handed to the engine), and how the use of a track's controls selects it (`trackUse`)
 - `useMasterVolume` - Master volume (owned by the hook, handed to the engine)
 - `useZoomControls` - Zoom samplesPerPixel/canZoomIn/Out (owned by the hook, handed to the engine)
 - `useTimeFormat` - Time formatting and format selection

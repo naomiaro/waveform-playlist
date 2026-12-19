@@ -34,6 +34,7 @@ import {
 import { TrackControlsSharedContext, useTrack } from './trackContext';
 import { useTrackReorderHandle } from '../hooks/useTrackReorderHandle';
 import { warnOnce } from './partWarnings';
+import { SELECTED_TRACK_MARK_Z_INDEX } from './visualizationLayout';
 
 /** A function of the app's that gives a text from the track's name or a value. */
 type TextFunction<A> = (arg: A) => string;
@@ -348,12 +349,19 @@ export interface TrackRemoveButtonProps {
 }
 
 // The primitive is absolutely positioned at its container's top left corner.
-// One pixel in, where it sat inside the bordered default panel.
-const REMOVE_ANCHOR_STYLE = { position: 'absolute', left: 1, top: 1 } as const;
+// One pixel in, where it sat inside the bordered default panel, so its focus
+// ring is over the mark of the selected track.
+const REMOVE_ANCHOR_STYLE = {
+  position: 'absolute',
+  left: 1,
+  top: 1,
+  zIndex: SELECTED_TRACK_MARK_Z_INDEX + 1,
+} as const;
 
 /**
  * A close button at the top left corner of the track's slot. A click calls
- * `onRemove` with the track's id and does not select the track.
+ * `onRemove` with the track's id. It selects the track first, as a click on
+ * every control of the panel does, so the selection ends with the track.
  */
 export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, label }) => {
   const { id, name } = useTrack();
@@ -395,7 +403,8 @@ export interface TrackReorderGripProps {
  * track's slot. Each label function that throws or returns no string, or an
  * empty or blank one, gives its default. The buttons work with no other setup; dragging needs a
  * `ClipInteractionProvider` above the view. The default panel makes room for
- * it. Neither the grip nor the buttons select the track.
+ * it. A click on the grip or a button selects the track, as on every control of
+ * the panel, and so does a drag.
  */
 export const TrackReorderGrip: React.FC<TrackReorderGripProps> = ({
   moveUpLabel,

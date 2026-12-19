@@ -97,6 +97,42 @@ describe('DawPianoRollElement', () => {
     vi.restoreAllMocks();
   });
 
+  it('a selection alone draws nothing; with another change it draws', async () => {
+    const clearRect = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect,
+      resetTransform: vi.fn(),
+      scale: vi.fn(),
+    } as any);
+    const el = document.createElement('daw-piano-roll') as any;
+    el.length = 1000;
+    document.body.appendChild(el);
+    const settle = async () => {
+      await el.updateComplete;
+      flushRaf();
+    };
+    await settle();
+    clearRect.mockClear();
+
+    for (const selected of [true, false]) {
+      el.selected = selected;
+      await settle();
+    }
+    expect(clearRect).not.toHaveBeenCalled();
+
+    // A resize clears the canvases, so it draws in the same update too.
+    el.selected = true;
+    el.requestUpdate('devicePixelRatio', 1);
+    await settle();
+    expect(clearRect).toHaveBeenCalledTimes(1);
+    el.selected = false;
+    el.waveHeight = 120;
+    await settle();
+    expect(clearRect).toHaveBeenCalledTimes(2);
+    el.remove();
+    vi.restoreAllMocks();
+  });
+
   it('draws notes with square corners on a canvas without roundRect (#819)', async () => {
     const mockCtx = {
       clearRect: vi.fn(),
