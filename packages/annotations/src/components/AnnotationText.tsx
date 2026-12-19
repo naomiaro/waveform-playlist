@@ -284,6 +284,14 @@ const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
   }
 };
 
+/**
+ * What F2 can move focus to in a row, the default one or an app's own. One
+ * `:is()`: jsdom gives the matches of a list with `:enabled` in it one selector
+ * after the other, not in the order of the row.
+ */
+const ROW_FIELDS =
+  ':is([contenteditable="true"], button:enabled, input:enabled, select:enabled, textarea:enabled, a[href])';
+
 /** Ticks too: the seconds of a tick-based list can all be the same. */
 const isAtTimesOf = (a: AnnotationData, b: AnnotationData) =>
   a.start === b.start && a.end === b.end && a.startTick === b.startTick && a.endTick === b.endTick;
@@ -689,18 +697,15 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
         // A shortcut that goes before the annotation keys keeps F2, as in
         // <daw-annotation-list>.
         if (takesKeyFirst?.(event.nativeEvent)) return;
-        const fields = Array.from(
-          cell.querySelectorAll<HTMLElement>('[contenteditable="true"], button:enabled')
-        );
-        if (fields.length === 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        // The first that takes focus: a hidden one does not.
-        // Its focus enters the row (`handleRowFocus`).
-        fields.some((field) => {
+        // The first that takes focus (a hidden one does not). Its focus enters
+        // the row (`handleRowFocus`).
+        const entered = Array.from(cell.querySelectorAll<HTMLElement>(ROW_FIELDS)).some((field) => {
           field.focus();
           return field.matches(':focus');
         });
+        if (!entered) return;
+        event.preventDefault();
+        event.stopPropagation();
         return;
       }
       if (rowKey === 'leave') {
