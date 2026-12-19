@@ -99,13 +99,6 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'target-size',
     issue: 1111,
-    what: 'Remove track button, 20×16 px',
-    selectors: ['button[title^="Remove track "]'],
-    pages: ['/examples/effects'],
-  },
-  {
-    rule: 'target-size',
-    issue: 1111,
     what: 'track reorder rail: grip 16×20 px, Move track up/down 16×14 px',
     selectors: [
       'button[aria-label^="Drag to reorder track "]',
