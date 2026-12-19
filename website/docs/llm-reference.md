@@ -4987,6 +4987,7 @@ function calculateFirstBarPosition(
 // A value that cannot be drawn is replaced by its default, with a warning.
 
 const DEFAULT_WAVE_HEIGHT = 100; // one channel of a track's waveform
+const DEFAULT_CLIP_HEADER_HEIGHT = 24; // a clip's header, its 1 px line included (ui-components' CLIP_HEADER_HEIGHT, dawcore's clip-header-height default); a row with headers is this much higher
 const DEFAULT_BAR_WIDTH = 1;
 const DEFAULT_BAR_GAP = 0;
 const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;

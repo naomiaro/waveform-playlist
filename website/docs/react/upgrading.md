@@ -316,7 +316,7 @@ The default panel (`<DefaultTrackControls />`, which `<WaveformTrackControls />`
 | 74 to 97 px         | the name, the buttons and volume      |
 | 50 to 73 px         | the name and the buttons              |
 
-The height of a track is `waveHeight` times its channels, plus 22 px with `<WaveformClipHeaders />`. Buttons that grow with the page's text size need more. The children of `<DefaultTrackControls>` need their own height as well: at 100 px a child takes the place of the pan slider. A slider that has the focus stays until the focus leaves it. A slider that is left out is not in the page: the track's volume and pan keep their values, and the mixer actions still change them.
+The height of a track is `waveHeight` times its channels, plus 24 px with `<WaveformClipHeaders />`. Buttons that grow with the page's text size need more. The children of `<DefaultTrackControls>` need their own height as well: at 100 px a child takes the place of the pan slider. A slider that has the focus stays until the focus leaves it. A slider that is left out is not in the page: the track's volume and pan keep their values, and the mixer actions still change them.
 
 **Find:** a view that gives no height, a lower one, and a child in the default panel:
 
@@ -333,6 +333,20 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformRoot|MediaElem
 ```
 
 With a child in the default panel, add the child's height (`waveHeight={124}` for a button 24 px high) to keep both sliders. A panel you compose from the pieces leaves nothing out: give its tracks the height its rows need.
+
+## A clip header is 24 px high, and a row with headers is 2 px higher
+
+**Packages:** `@waveform-playlist/core`, `ui-components`, `browser`.
+
+The header of a clip moves the clip, so it is a pointer target: 24 px high, its 1 px line included (WCAG 2.5.8). It was 22 px. ui-components' `CLIP_HEADER_HEIGHT` keeps its name and has the new value, core's `DEFAULT_CLIP_HEADER_HEIGHT`, which `<daw-editor>` uses too. The waveform keeps its height, so each row of a view with `<WaveformClipHeaders />` is 2 px higher, its controls with it. On a page without a `box-sizing: border-box` rule the line was drawn below the 22 px and moved the waveform down 1 px, out of its row; it no longer does. Under a timescale the track controls were drawn 1 px lower than their rows; they now start with them, and the whole view is 1 px less high.
+
+**Find:** a view with headers, the constant, and layouts, tests or screenshots that count 22 px:
+
+```bash
+grep -rnE "WaveformClipHeaders|CLIP_HEADER_HEIGHT|hasClipHeaders|showHeader" src
+```
+
+**Replace with:** nothing to take the new height. In a height of your own (a container as high as the rows) use the constant, or 24 for 22. For rows as high as before, take 2 px from `waveHeight`.
 
 ## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
 

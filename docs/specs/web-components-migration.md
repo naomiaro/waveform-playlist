@@ -349,7 +349,7 @@ bar-gap              Number    0        Waveform bar gap
 rounded-bars         Boolean   false    Pill-shaped bar caps (radius bar-width/2)
 gain-scaled-waveforms Boolean  false    Draw each clip's waveform scaled by its gain (clamped to channel height; draw-time only, no peak regeneration)
 clip-headers         Boolean   false    Show clip name headers
-clip-header-height   Number    20       Height of the clip headers in px
+clip-header-height   Number    24       Height of the clip headers in px
 fades                Boolean   false    Draw each clip's fades: a see-through fill above the curve and a 1 px line along it (React's <WaveformFades />; not reflected)
 interactive-clips    Boolean   false    Enable clip move / trim by pointer (a split is splitAtPlayhead(), not gated by this)
 timeline-label       String    Timeline The spoken name of the scroll area, a role="region" that is a Tab stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex; #1122)

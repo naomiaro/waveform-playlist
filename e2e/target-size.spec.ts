@@ -12,8 +12,9 @@
  * 24 px square at its centre; and the part of the box its panel shows. Two
  * targets that both own their square do not overlap there.
  *
- * Not covered: the clip header (22 px in React, 20 px in dawcore) and the trim
- * and annotation edge handles, which are still smaller.
+ * The clip header, which moves the clip, is as high, and a row with headers is
+ * that much higher, its controls too. Not covered: the clip trim handles and
+ * the annotation boxes' edge handles, which are still smaller.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -420,5 +421,129 @@ test.describe("Pointer target sizes of dawcore's track controls", WEBCOMPONENTS_
     });
     // The strip's 8 px of padding, less the 6 px the 24 px targets reach into it.
     expect(gaps).toEqual({ grip: 2, remove: 2 });
+  });
+});
+
+interface HeaderRow {
+  row: number;
+  controls: number;
+  /** From the row's top to its controls' top. */
+  offset: number;
+  header: number;
+  /** From the header's bottom to the top of the clip's drawing. */
+  gap: number;
+  /** The drawings of the clip's channels, from the first's top to the last's bottom. */
+  drawn: number;
+  /** Pixels of the name outside the header. */
+  nameCut: number;
+}
+
+/** Each row with a clip header on the page: its heights, in order. */
+function measureHeaders(page: Page, selectors: Record<string, string>): Promise<HeaderRow[]> {
+  return page.evaluate((css) => {
+    const everything = (root: Document | ShadowRoot): Element[] =>
+      [...root.querySelectorAll('*')].flatMap((el) =>
+        el.shadowRoot ? [el, ...everything(el.shadowRoot)] : [el]
+      );
+    const all = everything(document);
+    const controls = all.filter((el) => el.matches(css.controls));
+    return all
+      .filter((el) => el.matches(css.row))
+      .flatMap((row, i) => {
+        const clip = row.querySelector(css.clip);
+        const name = clip?.querySelector(css.name);
+        if (!clip || !name) return [];
+        const header = name.parentElement!.getBoundingClientRect();
+        const text = name.getBoundingClientRect();
+        const channels = [...clip.querySelectorAll(css.channel)].map((el) =>
+          el.getBoundingClientRect()
+        );
+        const top = Math.min(...channels.map((box) => box.top));
+        return [
+          {
+            row: row.getBoundingClientRect().height,
+            controls: controls[i].getBoundingClientRect().height,
+            offset: controls[i].getBoundingClientRect().top - row.getBoundingClientRect().top,
+            header: header.height,
+            gap: top - header.bottom,
+            drawn: Math.max(...channels.map((box) => box.bottom)) - top,
+            nameCut: Math.max(0, header.top - text.top, text.bottom - header.bottom),
+          },
+        ];
+      });
+  }, selectors);
+}
+
+async function expectHeaderRows(page: Page, selectors: Record<string, string>) {
+  await expect(async () => {
+    const rows = await measureHeaders(page, selectors);
+    expect(rows.length).toBeGreaterThan(1);
+    for (const { row, controls, offset, header, gap, drawn, nameCut } of rows) {
+      expect(header).toBeCloseTo(MIN_SIZE, 1);
+      expect(gap).toBeCloseTo(0, 1);
+      expect(row - header).toBeCloseTo(drawn, 1);
+      expect(controls).toBeCloseTo(row, 1);
+      expect(offset).toBeCloseTo(0, 1);
+      expect(nameCut).toBe(0);
+    }
+  }).toPass({ timeout: 20_000 });
+}
+
+test.describe('The clip header is a 24 px target, and its row is that much higher', () => {
+  const REACT = {
+    row: '[data-track-row]',
+    controls: '[data-track-controls]',
+    clip: '[data-clip-container]',
+    name: '[title]',
+    channel: 'canvas',
+  };
+  const DAWCORE = {
+    row: '.track-row',
+    controls: '.controls-row',
+    clip: '.clip-container',
+    name: '.clip-header span',
+    channel: 'daw-waveform',
+  };
+
+  // Audio, MIDI, and a spectrogram beside a stereo track.
+  for (const route of ['multi-clip', 'midi-split', 'mir-spectrogram']) {
+    test(`/examples/${route}`, TAGS, async ({ page, baseURL }) => {
+      await page.goto(`${baseURL}/examples/${route}`);
+      await expect(page.locator('[data-waveform-state="ready"]').first()).toBeVisible({
+        timeout: 60_000,
+      });
+      await expectHeaderRows(page, REACT);
+      // A page with no box-sizing rule of its own.
+      await page.addStyleTag({ content: '* { box-sizing: content-box; }' });
+      await expectHeaderRows(page, REACT);
+    });
+  }
+
+  test('multiclip.html', WEBCOMPONENTS_TAGS, async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/multiclip.html`);
+    await expect(page.locator('daw-editor .clip-header').first()).toBeVisible({ timeout: 30_000 });
+    await expectHeaderRows(page, DAWCORE);
+  });
+
+  test("the row's real height decides which sliders fit", WEBCOMPONENTS_TAGS, async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/basic.html`);
+    const pan = page.getByRole('slider', { name: 'Pan, Kick', exact: true });
+    const volume = page.getByRole('slider', { name: 'Volume, Kick', exact: true });
+    await expect(volume).toBeVisible({ timeout: 30_000 });
+    // 24 px of header: rows of 97, 96, 73 and 72 px.
+    for (const [waveHeight, volumeShown, panShown] of [
+      [73, true, true],
+      [72, true, false],
+      [49, true, false],
+      [48, false, false],
+    ] as const) {
+      await page.locator('daw-editor').evaluate((el, height) => {
+        el.setAttribute('clip-headers', '');
+        el.setAttribute('wave-height', String(height));
+      }, waveHeight);
+      await expect(volume).toBeVisible({ visible: volumeShown });
+      await expect(pan).toBeVisible({ visible: panShown });
+      await expectTargetSizes(page, ['Mute, ', 'Solo, ', 'Remove track']);
+    }
   });
 });

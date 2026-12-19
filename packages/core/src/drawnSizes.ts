@@ -11,6 +11,7 @@
 
 import { numberUnder, type NumberRule } from './htmlNumbers';
 import { isPositiveFinite } from './positiveFinite';
+import { MIN_TARGET_SIZE } from './trackButtonLook';
 
 /**
  * Height in pixels of one channel of a track's waveform, when none is given:
@@ -18,6 +19,13 @@ import { isPositiveFinite } from './positiveFinite';
  * volume and pan (`trackSliderMinHeights`).
  */
 export const DEFAULT_WAVE_HEIGHT = 100;
+
+/**
+ * Height in pixels of a clip's header, its 1 px line included, when none is
+ * given: the header moves the clip, so it is one pointer target high. A row
+ * with headers is this much higher; the waveform keeps its height.
+ */
+export const DEFAULT_CLIP_HEADER_HEIGHT = MIN_TARGET_SIZE;
 
 /** Width in pixels of a waveform bar, when none is given. */
 export const DEFAULT_BAR_WIDTH = 1;

@@ -160,7 +160,8 @@ export const clipStyles = css`
   .clip-header {
     position: relative;
     z-index: 1;
-    height: 20px;
+    /* The editor writes the height (clip-header-height), the line included. */
+    box-sizing: border-box;
     background: ${themeVar('--daw-clip-header-background')};
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;

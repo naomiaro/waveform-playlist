@@ -9,7 +9,7 @@
  * In both the attribute keeps the page's text.
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
-import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
+import { DEFAULT_CLIP_HEADER_HEIGHT, DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -64,7 +64,7 @@ const DRAWN: Array<[string, string, string, number, string, number]> = [
   ['daw-editor', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, '64px', 64],
   ['daw-editor', 'bar-width', 'barWidth', 1, '2.5', 2.5],
   ['daw-editor', 'bar-gap', 'barGap', 0, '1e0', 1],
-  ['daw-editor', 'clip-header-height', 'clipHeaderHeight', 20, '24.9', 24],
+  ['daw-editor', 'clip-header-height', 'clipHeaderHeight', DEFAULT_CLIP_HEADER_HEIGHT, '30.9', 30],
   ['daw-editor', 'samples-per-pixel', 'samplesPerPixel', 1024, '512 spp', 512],
   ['daw-editor', 'ticks-per-pixel', 'ticksPerPixel', 24, '48', 48],
   ['daw-player', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, '64', 64],

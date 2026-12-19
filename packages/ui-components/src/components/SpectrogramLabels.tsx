@@ -2,6 +2,7 @@ import React, { useRef, useLayoutEffect } from 'react';
 import styled from 'styled-components';
 import { useDevicePixelRatio } from '../contexts';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
+import { CLIP_HEADER_HEIGHT } from './ClipHeader';
 
 const LABELS_WIDTH = 72;
 
@@ -77,7 +78,7 @@ export const SpectrogramLabels: React.FC<SpectrogramLabelsProps> = ({
   const spectrogramHeight = renderMode === 'both' ? Math.floor(waveHeight / 2) : waveHeight;
 
   const totalHeight = numChannels * waveHeight;
-  const clipHeaderOffset = hasClipHeaders ? 22 : 0;
+  const clipHeaderOffset = hasClipHeaders ? CLIP_HEADER_HEIGHT : 0;
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;

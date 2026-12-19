@@ -772,7 +772,7 @@ The controls are pointer targets of at least 24 × 24 CSS px (WCAG 2.5.8): the b
 
 The default panel: the name, the track menu, mute, solo, volume and pan. It is what `<WaveformTrackControls />` draws when it has no children. It has no remove button and no reorder grip: render `<TrackRemoveButton>` or `<TrackReorderGrip />` beside it.
 
-The name, the buttons and the two sliders need a track 98 px high (`waveHeight` times its channels, plus 22 px with clip headers; the default is 100). A lower one is drawn without the pan slider, and under 74 px without the volume slider too, so the name and the buttons are whole from 50 px; `<daw-editor>` follows the same rule. The children's height counts: at 100 px a child takes the place of the pan slider. A slider that has the focus stays until the focus leaves it.
+The name, the buttons and the two sliders need a track 98 px high (`waveHeight` times its channels, plus 24 px with clip headers; the default is 100). A lower one is drawn without the pan slider, and under 74 px without the volume slider too, so the name and the buttons are whole from 50 px; `<daw-editor>` follows the same rule. The children's height counts: at 100 px a child takes the place of the pan slider. A slider that has the focus stays until the focus leaves it.
 
 | Prop       | Type        | Description                               |
 | ---------- | ----------- | ----------------------------------------- |

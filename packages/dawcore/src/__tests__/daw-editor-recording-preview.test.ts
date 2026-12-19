@@ -9,7 +9,7 @@
 // The header label comes from RecordingOptions.clipName (also used as the
 // finalized clip's name), falling back to "Recording…".
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
+import { DEFAULT_CLIP_HEADER_HEIGHT, DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import '../index';
 import type { DawEditorElement } from '../elements/daw-editor';
 
@@ -95,11 +95,12 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect(header).not.toBeNull();
     expect(header!.textContent).toContain('Recording…');
 
+    expect((header as HTMLElement).style.height).toBe(`${DEFAULT_CLIP_HEADER_HEIGHT}px`);
     // Waveforms sit below the header — same vertical offset the finalized
-    // clip will have (clipHeaderHeight defaults to 20).
+    // clip will have (clipHeaderHeight defaults to core's).
     const waveform = container!.querySelector('daw-waveform[data-recording-track]');
     expect(waveform).not.toBeNull();
-    expect((waveform as HTMLElement).style.top).toBe('20px');
+    expect((waveform as HTMLElement).style.top).toBe(`${DEFAULT_CLIP_HEADER_HEIGHT}px`);
   });
 
   it('uses RecordingOptions.clipName as the header label when provided', async () => {
@@ -155,8 +156,10 @@ describe('daw-editor recording live-preview clip chrome', () => {
       '.clip-container.recording-preview daw-waveform[data-recording-track]'
     );
     expect(waveforms).toHaveLength(2);
-    // ch0 under the 20 px header, ch1 one default channel lower
-    expect((waveforms[0] as HTMLElement).style.top).toBe('20px');
-    expect((waveforms[1] as HTMLElement).style.top).toBe(`${20 + DEFAULT_WAVE_HEIGHT}px`);
+    // ch0 under the header, ch1 one default channel lower
+    expect((waveforms[0] as HTMLElement).style.top).toBe(`${DEFAULT_CLIP_HEADER_HEIGHT}px`);
+    expect((waveforms[1] as HTMLElement).style.top).toBe(
+      `${DEFAULT_CLIP_HEADER_HEIGHT + DEFAULT_WAVE_HEIGHT}px`
+    );
   });
 });

@@ -41,7 +41,8 @@ export const TOGGLE_FOCUS_RING_OFFSET = 2;
  * both editors (WCAG 2.5.8, Target Size (Minimum)): Mute, Solo, remove, the
  * track menu, the grip, the move buttons and the Volume and Pan sliders are at
  * least this wide and high. Each control's own box has the size, so the
- * targets of two controls next to each other do not overlap.
+ * targets of two controls next to each other do not overlap. A clip's header is
+ * this high too (`DEFAULT_CLIP_HEADER_HEIGHT`).
  */
 export const MIN_TARGET_SIZE = 24;
 

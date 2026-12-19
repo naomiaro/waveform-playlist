@@ -536,8 +536,8 @@ describe('a part is drawn by being rendered', () => {
     // `controls` and `zoomLevels` left the value in #689: nothing read them.
     expect(info).not.toHaveProperty('controls');
     expect(info).not.toHaveProperty('zoomLevels');
-    // The spacer above the panels is as tall as the strip and its border.
-    expect((controlsColumn()!.firstElementChild as HTMLElement).style.height).toBe('31px');
+    // The spacer above the panels is as tall as the strip, its line included.
+    expect((controlsColumn()!.firstElementChild as HTMLElement).style.height).toBe('30px');
 
     width = 180;
     rerender();
@@ -548,7 +548,7 @@ describe('a part is drawn by being rendered', () => {
     rerender();
     await act(async () => {});
     expect(info?.timeScaleHeight).toBe(0);
-    expect((controlsColumn()!.firstElementChild as HTMLElement).style.height).not.toBe('31px');
+    expect((controlsColumn()!.firstElementChild as HTMLElement).style.height).not.toBe('30px');
   });
 
   it("a consumer's own element among the parts is drawn in the scrolling area", async () => {
