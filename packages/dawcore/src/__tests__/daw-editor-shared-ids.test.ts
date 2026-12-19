@@ -467,4 +467,48 @@ describe('daw-track-removed while the arrangement played shares the id (#966)', 
     expect(ids(handed)).toContain(kick.trackId);
     expect(removed).toEqual([kick.trackId]);
   });
+
+  it.each([
+    ['holds no track', () => createArrangement({})],
+    ['shares the id too', (own: Any) => createArrangement({ tracks: own.getTracks() })],
+  ])('also when a listener of the removal sets an arrangement that %s', async (_, make) => {
+    const { editor, own, kick } = await sharedSetup();
+    const third = make(own);
+    const removed: string[] = [];
+    editor.addEventListener('daw-track-removed', (e: CustomEvent) =>
+      removed.push(e.detail.trackId)
+    );
+    const stop = own.subscribe(() => {
+      stop();
+      editor.arrangement = third;
+      editor.seekTo(1);
+    });
+
+    kick.remove();
+    await tick(3);
+
+    expect(editor.arrangement).toBe(third);
+    expect(ids(own)).not.toContain(kick.trackId);
+    expect(removed).toEqual([kick.trackId]);
+    // The cursor the listener set in that arrangement stays.
+    expect(editor.currentTime).toBe(1);
+  });
+
+  it('not when a listener brings an editor.removeTrack() back', async () => {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    const own = editor.arrangement;
+    const removed = vi.fn();
+    editor.addEventListener('daw-track-removed', removed);
+    const stop = own.subscribe(() => {
+      stop();
+      own.undo();
+    });
+
+    editor.removeTrack(kick.trackId);
+    await tick(3);
+
+    expect(ids(own)).toContain(kick.trackId);
+    expect(removed).not.toHaveBeenCalled();
+  });
 });

@@ -3438,10 +3438,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Recompute zoom floor from remaining cached WaveformData scales
     this._recomputeZoomFloor();
     this._disposeSpectrogramControllerIfEmpty();
-    // A listener of the removal (of its `daw-error`, say) may have swapped the
-    // arrangement, or brought the track back with an Undo: then no track left
-    // the arrangement played now. One that shares the id (#966) is not "back".
-    if (played !== this._arrangement || (!playedKeepsIt && holds(this._arrangement))) return;
+    // A listener of the removal (of its `daw-error`, say) may have brought the
+    // track back with an Undo, or swapped out the arrangement it was taken
+    // from: nothing is announced then. A page removal while an app's
+    // arrangement is played took the own one's track, whatever is played now.
+    const swapped = played !== this._arrangement;
+    if (holds(holder) || (swapped && holder === played)) return;
     // `existed` gate: the MutationObserver fires this for never-registered
     // <daw-track> churn too (element added+removed before its deferred
     // connect) — that must not rewind the user's cursor on an empty timeline.
@@ -3450,7 +3452,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // play() would resume from the stale position while the display shows 0.
     // Playing, nothing happens: the timeline has no end, so an empty one
     // plays on until stop() or pause() (#851), as the React editor does.
-    if (existed && !this._isPlaying && this._arrangement.getTracks().length === 0) {
+    if (existed && !swapped && !this._isPlaying && this._arrangement.getTracks().length === 0) {
       this._engine?.seek(0);
       this._currentTime = 0;
       // A cursor move: a paused play of an annotation is over (#1082).
