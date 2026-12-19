@@ -4197,9 +4197,10 @@ WebAudioProvider only (from @waveform-playlist/browser/web-audio):
 WebAudioProvider only (from @waveform-playlist/browser/tone):
          ExportWavButton
            props { label?, exportingLabel?, filename?, trackId?, channels?, bitDepth?, effectsFunction?,
-           createOfflineTrackEffects?, className?, onExportComplete?, onExportError? }
+           createOfflineTrackEffects?, className?, onExportStart?, onExportComplete?, onExportError? }
            (trackId = one track alone, else the mix; fades always, each effects chain when
-           its function is given; without onExportError a failure goes to console.error
+           its function is given; onExportStart runs before each export, to clear the last outcome;
+           without onExportError a failure goes to console.error
            (a throw from onExportComplete is not a failure: it is an unhandled rejection);
            while it exports it shows exportingLabel, default 'Exporting WAV…', and no percentage;
            its isExporting/progress are its own: call useExportWav() to show them elsewhere)

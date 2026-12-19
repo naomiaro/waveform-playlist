@@ -47,6 +47,12 @@ export interface ExportWavButtonProps {
   createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;
   /** CSS class name */
   className?: string;
+  /**
+   * Callback when an export starts, before it renders: a page can clear the
+   * outcome of the previous export here. A throw from it is the app's own
+   * error, an unhandled rejection, and no export starts.
+   */
+  onExportStart?: () => void;
   /** Callback when export completes */
   onExportComplete?: (blob: Blob) => void;
   /**
@@ -67,6 +73,7 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
   effectsFunction,
   createOfflineTrackEffects,
   className,
+  onExportStart,
   onExportComplete,
   onExportError,
 }) => {
@@ -75,6 +82,8 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
   const { exportWav, isExporting } = useExportWav();
 
   const handleExport = async () => {
+    // Outside the try, as onExportComplete: a throw from it is not a failed export.
+    onExportStart?.();
     let result: ExportResult;
     try {
       result = await exportWav(tracks, trackStates, {

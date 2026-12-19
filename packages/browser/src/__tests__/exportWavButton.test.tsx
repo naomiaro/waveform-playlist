@@ -2,7 +2,8 @@
 //
 // `ExportWavButton` (#817): it hands the provider's tracks, the chosen track id
 // and the effect functions to `exportWav`, and a failed export reaches
-// `onExportError`, or the console when none is given. The hook and the
+// `onExportError`, or the console when none is given; `onExportStart` runs
+// before each export (#1037). The hook and the
 // provider's contexts are replaced by fakes.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
@@ -147,6 +148,27 @@ describe('ExportWavButton', () => {
     );
     // The error itself, so its stack and cause reach the console.
     expect((consoleError.mock.lastCall?.[1] as Error).message).toBe('the render failed');
+  });
+
+  it('onExportStart runs before the export, for a failed one too', async () => {
+    const order: string[] = [];
+    const onExportStart = vi.fn(() => order.push(`start:${fake.calls.length}`));
+    const onExportError = vi.fn(() => order.push('error'));
+    fake.outcome = 'reject';
+    render(<ExportWavButton onExportStart={onExportStart} onExportError={onExportError} />);
+    await click();
+    // Called with no arguments, before exportWav was called.
+    expect(onExportStart).toHaveBeenCalledTimes(1);
+    expect(onExportStart.mock.lastCall).toEqual([]);
+    expect(order).toEqual(['start:0', 'error']);
+  });
+
+  it('onExportStart is not called for a click while it exports', async () => {
+    fake.isExporting = true;
+    const onExportStart = vi.fn();
+    render(<ExportWavButton onExportStart={onExportStart} />);
+    await click();
+    expect(onExportStart).not.toHaveBeenCalled();
   });
 
   it('onExportComplete gets the blob of a finished export', async () => {

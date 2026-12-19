@@ -884,6 +884,7 @@ Export the playlist to a WAV file.
 | `effectsFunction`           | `OfflineEffectsFunction`                                        | -                  | Master effects chain for the offline render, e.g. `createOfflineEffectsFunction()` of `useDynamicEffects()`                                                                           |
 | `createOfflineTrackEffects` | `(trackId: string) => OfflineTrackEffectsFunction \| undefined` | -                  | Each track's effects chain for the offline render, e.g. `createOfflineTrackEffectsFunction` of `useTrackDynamicEffects()`                                                             |
 | `className`                 | `string`                                                        | -                  | CSS class name                                                                                                                                                                        |
+| `onExportStart`             | `() => void`                                                    | -                  | Callback when an export starts, before it renders: clear the outcome of the previous export here. A throw from it is not passed to `onExportError`, and no export starts              |
 | `onExportComplete`          | `(blob: Blob) => void`                                          | -                  | Callback when export succeeds                                                                                                                                                         |
 | `onExportError`             | `(error: Error) => void`                                        | -                  | Callback when export fails. Without it, the failure is written to the console (`console.error`, the error as the second argument). A throw from `onExportComplete` is not passed here |
 
@@ -910,6 +911,7 @@ function ExportMix() {
       <ExportWavButton
         filename="my-mix"
         bitDepth={16}
+        onExportStart={() => setExportError(null)}
         onExportComplete={(blob) => console.log('Exported:', blob.size, 'bytes')}
         onExportError={(error) => setExportError(error.message)}
       />
