@@ -454,7 +454,7 @@ function TrackSelector() {
 }
 ```
 
-In the multitrack view (`<Waveform>`, `<WaveformEditor>` or your own composition in `<WaveformRoot>`), a press on the waveform area of a track's row selects that track, and so does a click anywhere in its slot of the controls column, whatever panel is drawn there, on any control in it (an unavailable one too). Keyboard focus selects too: when focus enters a control in a track's slot, with `Tab` or `Shift+Tab`, that track becomes the selected one. A press on a button selects when it gives the button focus (Chromium), or at its release in a browser that does not focus a pressed button (Safari).
+In the multitrack view (`<Waveform>`, `<WaveformEditor>` or your own composition in `<WaveformRoot>`), a press on the waveform area of a track's row selects that track, and so does a click anywhere in its slot of the controls column, whatever panel is drawn there, on any control in it (an unavailable one too). Keyboard focus selects too: when focus enters a control in a track's slot, with `Tab` or `Shift+Tab`, that track becomes the selected one. So does a new value of a slider in the slot, which a finger changes without a click or focus. A press on a button selects when it gives the button focus (Chromium), or at its release in a browser that does not focus a pressed button (Safari).
 
 The selected track has a mark, a bar at the start of its controls and a line above and below the whole track, in the theme's `selectedTrackIndicatorColor`, beside its tinted backgrounds (see [Theming](./theming.md#the-selected-track)). For a screen reader its controls are a group named after the track with `aria-current="true"`.
 

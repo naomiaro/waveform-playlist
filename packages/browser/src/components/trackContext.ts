@@ -133,6 +133,8 @@ export interface TrackControlsShared {
   menuItems: (args: TrackMenuItemsArgs) => TrackMenuItem[];
   setTrackRenderMode: (trackId: string, mode: RenderMode) => void;
   openSpectrogramSettings: (trackId: string) => void;
+  /** The selected track's id, read when a timer runs. */
+  getSelectedTrackId: () => string | null;
 }
 
 export const TrackControlsSharedContext = createContext<TrackControlsShared | null>(null);

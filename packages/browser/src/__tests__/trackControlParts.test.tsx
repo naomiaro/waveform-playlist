@@ -55,6 +55,7 @@ import {
   useMixer,
   useTimeline,
   useSelectedTrackId,
+  useArrangement,
   useEditorControls,
   type EditorControlsContextValue,
   type TrackContextValue,
@@ -819,18 +820,54 @@ describe('a click in a panel', () => {
     expect(levels[0].value).toBe('0.3');
   });
 
-  it('a click on a radio button that is checked already selects, though nothing changes', async () => {
-    mount({
-      tracks: [A, B],
-      controls: (
-        <WaveformTrackControls>
-          <input type="radio" checked readOnly />
-        </WaveformTrackControls>
-      ),
+  describe('a click on a checkbox or a radio button that changes nothing', () => {
+    const clickRadioOf = async (panel: React.ReactNode, index: number) => {
+      mount({
+        tracks: [A, B, C],
+        controls: <WaveformTrackControls>{panel}</WaveformTrackControls>,
+      });
+      const radios = await screen.findAllByRole('radio');
+      const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+      await act(async () => radios[index].click());
+      await act(async () => new Promise((resolve) => setTimeout(resolve)));
+      return select.mock.calls;
+    };
+
+    it('selects its track, once', async () => {
+      const calls = await clickRadioOf(<input type="radio" checked readOnly />, 1);
+      expect(probe.selectedTrackId).toBe('b');
+      expect(calls).toEqual([['b']]);
     });
-    const radios = await screen.findAllByRole('radio');
-    await act(async () => radios[1].click());
-    expect(probe.selectedTrackId).toBe('b');
+
+    it('selects also when the app stops the click', async () => {
+      await clickRadioOf(
+        <input type="radio" checked readOnly onClick={(e) => e.stopPropagation()} />,
+        1
+      );
+      expect(probe.selectedTrackId).toBe('b');
+    });
+
+    it("leaves the selection that the app's handler made", async () => {
+      const Panel = () => {
+        const { setSelectedTrackId } = useEditorControls();
+        return <input type="radio" checked readOnly onClick={() => setSelectedTrackId('c')} />;
+      };
+      const calls = await clickRadioOf(<Panel />, 1);
+      expect(probe.selectedTrackId).toBe('c');
+      expect(calls).toEqual([['c']]);
+    });
+
+    it("selects nothing when the app's handler removed the track", async () => {
+      const Panel = () => {
+        const { id } = useTrack();
+        const arrangement = useArrangement();
+        return <input type="radio" checked readOnly onClick={() => arrangement.removeTrack(id)} />;
+      };
+      const calls = await clickRadioOf(<Panel />, 1);
+      expect(screen.getAllByRole('radio')).toHaveLength(2);
+      expect(calls).toEqual([]);
+      expect(probe.selectedTrackId).toBeNull();
+    });
   });
 
   // WebKit gives a pressed button no focus, so the click alone has to select,

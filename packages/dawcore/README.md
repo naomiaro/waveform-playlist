@@ -1089,7 +1089,7 @@ daw-editor {
 
 A press in a strip or a custom controls row selected its track on `pointerdown`. It now selects on a click and at the first new value of a slider, and still on focus, as the React editor does, so `daw-track-select` comes later, and a press that is given up (released elsewhere) selects nothing unless it gave the control focus. A browser that focuses a pressed button (Chromium does) selects when it does, before the release; one that does not (Safari) selects at the release. A reorder drag by the grip selects its track when it starts to move. There is still one event per press. A scroll that starts on a slider and changes no value no longer selects. A press in the timeline is unchanged.
 
-A control of your own in a custom row can no longer keep its press from selecting the track: not with `stopPropagation()` on `pointerdown`, which did it where a press gives the control no focus (a button in Safari), and not on `click` or `input`, which the row hears first. There is no way to opt a control out: one that must leave the selection alone goes outside the row, linked to the track with `trackId` and `editor`.
+A control of your own in a custom row can no longer keep its press from selecting the track: not with `stopPropagation()` on `pointerdown`, which did it where a press gives the control no focus (a button in Safari), and not on `click` or `input`, which the row hears first. There is no way to opt a control out: one that must leave the selection alone goes outside the row. One of the track control elements is linked to the track there with `trackId` and `editor`; a control of your own calls the editor with the track's id.
 
 **Find:** code and tests that expect the selection after a `pointerdown` in the controls, and controls in `slot="controls"` that stop their events.
 
@@ -1097,7 +1097,7 @@ A control of your own in a custom row can no longer keep its press from selectin
 grep -rnE "daw-track-select|selectedTrackId|pointerdown|stopPropagation" src
 ```
 
-**Replace with:** a click in a test; in a page, `daw-track-select` as before.
+**Replace with:** a click in a test; in a page, `daw-track-select` as before. Remove a `stopPropagation()` that was there for the selection only, and move a control that must leave the selection alone out of the row.
 
 ```js
 // Before
