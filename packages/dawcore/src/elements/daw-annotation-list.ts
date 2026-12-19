@@ -500,7 +500,9 @@ export class DawAnnotationListElement extends LitElement {
     const track = this.track;
     if (!track) return;
     if (annotationRowKey(e, false) === 'enter') {
-      if (!track.editable || takenBeforeAnnotationKeys(e)) return;
+      if (!track.editable) return;
+      // The list's editor is its track's, wherever the list is on the page.
+      if (takenBeforeAnnotationKeys(track.closest('daw-editor'), e)) return;
       e.preventDefault();
       e.stopPropagation();
       this._enterRow(a.id);
@@ -526,7 +528,8 @@ export class DawAnnotationListElement extends LitElement {
 
   /**
    * A key in a row's text field: Enter commits the edit, Escape cancels it,
-   * and both return focus to the row's cell. Every key stays in the field.
+   * and both return focus to the row's cell, their default prevented, as in
+   * the React list. Every key stays in the field.
    */
   private _onFieldKeyDown(e: KeyboardEvent, a: AnnotationData, editable: boolean): void {
     if (!editable) return;
@@ -537,6 +540,7 @@ export class DawAnnotationListElement extends LitElement {
       e.preventDefault();
       span.blur(); // blur commits
     } else if (annotationRowKey(e, true) === 'leave') {
+      e.preventDefault();
       this._cancelEdit(a, span);
     } else return;
     // Both blur the field first, which leaves the row (the row's focusout).

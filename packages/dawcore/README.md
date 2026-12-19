@@ -456,7 +456,7 @@ During a clip move or trim, or a track-reorder drag, undo and redo do nothing (t
 
 Space, Escape, `0` and S do not run with Ctrl, Cmd or Alt held: Cmd+S, Ctrl+0 or Alt+Space stay the browser's. Space and S also do nothing with Shift; Escape still stops with Shift held. Undo and redo are exactly Ctrl+Z / Cmd+Z (redo with Shift). They are the same bindings React's `<KeyboardShortcuts>` uses (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS` in `@waveform-playlist/core`).
 
-Custom shortcuts via JS properties: `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` (another key for a preset's action) and `customShortcuts` (your own actions). A binding runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: `{ key: 'k' }` is K alone (in `undoShortcuts`, a binding that names neither Ctrl nor Cmd runs with either of them). Shift left unset matches either state. `customShortcuts` are matched before the presets and before the annotation keys of the lane and the list, so one on a built-in combination runs in its place.
+Custom shortcuts via JS properties: `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` (another key for a preset's action) and `customShortcuts` (your own actions). A binding runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: `{ key: 'k' }` is K alone (in `undoShortcuts`, a binding that names neither Ctrl nor Cmd runs with either of them). Shift left unset matches either state. `customShortcuts` are matched before the presets and before the annotation keys of the editor around the element (its lane and the lists of its tracks), so one on a built-in combination runs in its place.
 
 The annotation keys (arrows, Home, End, Enter, Escape, `[ ] { }`) act only while focus is in an annotation track's lane (a `listbox`) or in a `<daw-annotation-list>` (a `grid`); see `COMPONENTS.md`, `<daw-annotation-track>`, "Keys".
 
@@ -846,7 +846,7 @@ editor.arrangement.updateTrack(trackId, (t) => ({
 
 ### Install `@waveform-playlist/core` 15
 
-`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.11 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and `exportAudio()` checks its `channels` with `exportChannelCount`, which core has from 15.0.0-next.10; and it stores a new selection and decides what plays after it with `storedSelection` and `newSelectionPlayEnd`, and what Play plays with `selectionOrCursorPlay`, and tells a click from a drag or a context menu with `isClickRange` and `isContextMenuClick`, and the mark of the selected track reads `SELECTED_TRACK_BAR_WIDTH`, `FORCED_SELECTED_TRACK_BAR_WIDTH`, `SELECTED_TRACK_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.selectedTrack`, all of which core has from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 it cannot import `exportChannelCount`; with 15.0.0-next.10 the editor cannot import `storedSelection`.
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.13 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and `exportAudio()` checks its `channels` with `exportChannelCount`, which core has from 15.0.0-next.10; and it stores a new selection and decides what plays after it with `storedSelection` and `newSelectionPlayEnd`, and what Play plays with `selectionOrCursorPlay`, and tells a click from a drag or a context menu with `isClickRange` and `isContextMenuClick`, all of which core has from 15.0.0-next.11; and it hands `registerShortcutsFirst` and `takenBeforeAnnotationKeys` its editor, which core takes from 15.0.0-next.12; and the mark of the selected track reads `SELECTED_TRACK_BAR_WIDTH`, `FORCED_SELECTED_TRACK_BAR_WIDTH`, `SELECTED_TRACK_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.selectedTrack`, and the editor tells a checkbox or a radio button in a track's controls with `isToggleInput`, all of which core has from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 it cannot import `exportChannelCount`; with 15.0.0-next.10 the editor cannot import `storedSelection`; with 15.0.0-next.11 a key pressed on an annotation throws when the page has a `<daw-keyboard-shortcuts>`, in that editor or not; with 15.0.0-next.12 the editor's modules cannot import the mark's widths and `isToggleInput`.
 
 **Find:**
 
@@ -1442,6 +1442,38 @@ grep -rnE --exclude-dir=node_modules "daw-pause" .
 ```
 
 **Replace with:** a `daw-pause` listener that also ran on a stop of a `<daw-player>` moves that work to a `daw-stop` listener.
+
+### An editor's shortcuts go before the annotation keys of that editor only
+
+The `customShortcuts` of a `<daw-keyboard-shortcuts>`, and its Stop while the editor plays, go before the keys of a focused annotation. Before, that held for every annotation on the page; now it holds for the annotation tracks of the `<daw-editor>` around the element and for the `<daw-annotation-list>`s of those tracks, wherever the lists are (#1170). A page with one editor and the element inside it changes nothing. Otherwise:
+
+- One editor plays and focus is on a selected annotation of another: Escape deselects the annotation and the first editor goes on playing; the next Escape stops it. Before, the first Escape stopped the playing editor and the annotation stayed selected.
+- A custom shortcut of one editor on a key that a focused annotation of another uses (an arrow, Enter) does not run. Before, it ran in place of the annotation key.
+- A `<daw-keyboard-shortcuts>` outside any `<daw-editor>` goes before no annotation keys. Its `customShortcuts` still run on a key that no focused annotation uses. Likewise, no shortcuts go before the keys of a list whose track is outside any editor.
+
+The shortcuts still listen on the whole page. The React editor does the same.
+
+**Find:** a page with more than one editor, or with the element outside its editor:
+
+```bash
+grep -rnE "<daw-keyboard-shortcuts|customShortcuts" src
+```
+
+**Replace with:** put the `<daw-keyboard-shortcuts>` inside the `<daw-editor>` whose annotations its shortcuts should go before. A shortcut that should go before the annotation keys of several editors stays in one element (every element listens on the whole page, so the same shortcut in two elements runs twice), and the page reserves its key in each other editor with core's `registerShortcutsFirst`:
+
+```js
+import { matchesKeyBinding, registerShortcutsFirst } from '@waveform-playlist/core';
+
+const shortcut = { key: 'ArrowRight', action: nextScene };
+editorA.querySelector('daw-keyboard-shortcuts').customShortcuts = [shortcut];
+// Editor B's annotations leave the key alone, and the shortcut in A runs once.
+// The returned function ends it.
+const release = registerShortcutsFirst(editorB, (event) => matchesKeyBinding(event, shortcut));
+```
+
+### Escape in a list row's text field has its default prevented
+
+Escape in the text field of a `<daw-annotation-list>` row cancels the edit, and its `keydown` event now has its default prevented (`event.defaultPrevented`), as Enter's there and as in the React list. Before, only its propagation was stopped. So a list inside an open modal `<dialog>` no longer closes the dialog with the Escape that leaves the field, also when nothing was edited: the next Escape closes it. A capturing listener of the page that reads `defaultPrevented` after the key now finds it `true`.
 
 ### From 0.0.39 to 0.0.40
 

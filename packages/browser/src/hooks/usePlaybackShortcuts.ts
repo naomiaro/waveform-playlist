@@ -1,5 +1,9 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import { usePlaybackControls, useIsPlaying } from '../contexts/providerContexts';
+import {
+  usePlaybackControls,
+  useIsPlaying,
+  useShortcutsEditor,
+} from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from './usePlayFromSelectionOrCursor';
 import {
   DEFAULT_PLAYBACK_SHORTCUTS,
@@ -138,7 +142,8 @@ export const usePlaybackShortcuts = (
     enabled,
   });
 
-  // A focused annotation lane or list asks before it acts on a key (#723):
+  // A focused annotation lane or list of this provider asks before it acts on
+  // a key (#723; not one of another provider, #1170):
   // the app's own shortcuts go first, and so does Stop while playing, as
   // with <KeyboardShortcuts> (which calls this hook with `enabled: false` and
   // registers its own check). Read through a ref written in a layout effect,
@@ -151,10 +156,11 @@ export const usePlaybackShortcuts = (
         : additionalShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut)) ||
           (isPlaying && playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
   });
+  const editor = useShortcutsEditor();
   useLayoutEffect(() => {
     if (!enabled) return;
-    return registerShortcutsFirst((event) => takesFirstRef.current(event));
-  }, [enabled]);
+    return registerShortcutsFirst(editor, (event) => takesFirstRef.current(event));
+  }, [enabled, editor]);
 
   return {
     rewindToStart,

@@ -451,7 +451,9 @@ Another key for a built-in action goes in `playbackShortcuts`, `splittingShortcu
 
 A key press runs one action, the first match in this order: your shortcuts, playback, splitting, undo. The annotation keys are not here: they belong to `<WaveformAnnotationBoxes />` and `<AnnotationList />` and act only while focus is in one of them. While `<KeyboardShortcuts>` is mounted, your shortcuts and (with `playback`) Stop while playing go before them.
 
-Your own shortcuts go in `additionalShortcuts`. A shortcut runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: one that names none of them is the key alone, so `{ key: 's' }` does not run on Cmd+S. Shift is the exception: left unset it matches with or without Shift, because Shift changes the key itself (`?`, `{`); `shiftKey: true` and `shiftKey: false` are exact. They are matched before every built-in key, the keys of a focused annotation box or list row included, so one on the same combination runs in its place: `{ key: ' ', action: myToggle }` replaces the built-in Space. The annotation keys are listed in the [Annotations guide](./annotations.md#keyboard).
+With several providers on a page, the shortcuts of each act on the whole window, but they go before the annotation keys of their own provider only. While one editor plays and focus is on a selected annotation of another, Escape deselects that annotation and the playing editor goes on; the next Escape stops it.
+
+Your own shortcuts go in `additionalShortcuts`. A shortcut runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: one that names none of them is the key alone, so `{ key: 's' }` does not run on Cmd+S. Shift is the exception: left unset it matches with or without Shift, because Shift changes the key itself (`?`, `{`); `shiftKey: true` and `shiftKey: false` are exact. They are matched before every built-in key, the keys of a focused annotation box or list row of the same provider included, so one on the same combination runs in its place: `{ key: ' ', action: myToggle }` replaces the built-in Space. The annotation keys are listed in the [Annotations guide](./annotations.md#keyboard).
 
 ### Shortcuts during a drag
 

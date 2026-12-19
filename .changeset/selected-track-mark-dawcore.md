@@ -14,4 +14,4 @@ A MIDI clip on the selected track changes its background, to the new `--daw-pian
 
 `--daw-clip-boundary-color` is `#ad6020` by default (the previous `next` builds: `#aa611e`), so that the mark, which takes it, is 3:1 against a selected row over a grid stripe as well as against the waveform bars; a trim handle's line and a fade's curve line are that colour too.
 
-The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.11 <16.0.0-0`: the mark reads `SELECTED_TRACK_BAR_WIDTH`, `FORCED_SELECTED_TRACK_BAR_WIDTH`, `SELECTED_TRACK_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.selectedTrack`, which 15.0.0-next.10 and earlier do not have.
+The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.13 <16.0.0-0`: the mark reads `SELECTED_TRACK_BAR_WIDTH`, `FORCED_SELECTED_TRACK_BAR_WIDTH`, `SELECTED_TRACK_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.selectedTrack`, and the editor tells a checkbox or a radio button in a track's controls with `isToggleInput`, which 15.0.0-next.12 and earlier do not have.
