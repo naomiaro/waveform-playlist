@@ -171,6 +171,35 @@ describe('ExportWavButton', () => {
     expect(onExportStart).not.toHaveBeenCalled();
   });
 
+  it('a throw from onExportStart is an unhandled rejection, and no export starts', async () => {
+    const thrown = new Error('the app threw');
+    const onExportError = vi.fn();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // The rejection goes to this test alone: vitest's own listener fails the run.
+    const listeners = process.listeners('unhandledRejection');
+    const rejections: unknown[] = [];
+    process.removeAllListeners('unhandledRejection');
+    process.on('unhandledRejection', (reason) => rejections.push(reason));
+    try {
+      render(
+        <ExportWavButton
+          onExportStart={() => {
+            throw thrown;
+          }}
+          onExportError={onExportError}
+        />
+      );
+      await click();
+      await vi.waitFor(() => expect(rejections).toEqual([thrown]));
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      listeners.forEach((listener) => process.on('unhandledRejection', listener));
+    }
+    expect(fake.calls).toHaveLength(0);
+    expect(onExportError).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
   it('onExportComplete gets the blob of a finished export', async () => {
     const onExportError = vi.fn();
     const onExportComplete = vi.fn();
