@@ -634,14 +634,16 @@ Render-less element that adds keyboard shortcuts to the editor. Must be inside a
 
 **JS Properties (for custom key bindings):**
 
-| Property             | Type                   | Description                                                                                                                                             |
-| -------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `playbackShortcuts`  | `PlaybackShortcutMap`  | Custom playback key bindings (the three map types are exported from `@waveform-playlist/core`)                                                          |
-| `splittingShortcuts` | `SplittingShortcutMap` | Custom splitting key bindings                                                                                                                           |
-| `undoShortcuts`      | `UndoShortcutMap`      | Custom undo/redo key bindings                                                                                                                           |
-| `customShortcuts`    | `KeyboardShortcut[]`   | Your own shortcuts, matched before the presets and before the annotation keys of the lane and the list: one on a built-in combination runs in its place |
+| Property             | Type                   | Description                                                                                                                                                   |
+| -------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `playbackShortcuts`  | `PlaybackShortcutMap`  | Custom playback key bindings (the three map types are exported from `@waveform-playlist/core`)                                                                |
+| `splittingShortcuts` | `SplittingShortcutMap` | Custom splitting key bindings                                                                                                                                 |
+| `undoShortcuts`      | `UndoShortcutMap`      | Custom undo/redo key bindings                                                                                                                                 |
+| `customShortcuts`    | `KeyboardShortcut[]`   | Your own shortcuts, matched before the presets and before the annotation keys of its editor's lane and lists: one on a built-in combination runs in its place |
 
 **Escape and the annotation keys.** With focus in an annotation lane or list and the `playback` preset, Escape goes to Stop while the editor is playing (the selection stays); while it is not playing (stopped or paused), Escape deselects a selected annotation, and with none selected it is Stop's. With focus anywhere else, Escape is Stop only.
+
+**Several editors on a page.** Each `<daw-keyboard-shortcuts>` listens on the whole page, but goes before the annotation keys of the editor it is in only. A `<daw-annotation-list>` belongs to the editor of its track, wherever the list is. While editor A plays and focus is on a selected annotation of editor B, Escape deselects it and A goes on; the next Escape stops A. An element outside any editor goes before no annotation keys: its `customShortcuts` run on a key that no focused annotation uses.
 
 **A binding is exact about Ctrl, Cmd and Alt.** `true` must be held; unset or `false` must not be, so the presets and `{ key: 'k' }` are the key alone and leave Cmd+K to the browser. Shift left unset matches either state (Shift changes the key itself: `?`, `{`); Space and S name `shiftKey: false`. The presets are core's `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS` and `DEFAULT_UNDO_SHORTCUTS`, the bindings React's `<KeyboardShortcuts>` uses. A remapped undo or redo that names neither Ctrl nor Cmd runs with either.
 
