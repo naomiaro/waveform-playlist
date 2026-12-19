@@ -29,6 +29,7 @@ import type { FrameData } from '../providerInternals/useFrameCallbacks';
 import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
 import type { DragGuard } from '../providerInternals/dragGuard';
+import type { TrackUse } from '../hooks/useSelectedTrack';
 import type { PlaybackPhase } from '../providerInternals/usePlaybackPhase';
 import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 
@@ -587,6 +588,11 @@ export const TrimPreviewPeaksContext = slot<TrimPreviewPeaksValue>();
  */
 export const DragGuardContext = slot<DragGuard>();
 /**
+ * INTERNAL (#1116; not exported from the package): how the use of a control
+ * in a track's slot selects the track. Never changes for a mount.
+ */
+export const TrackUseContext = slot<TrackUse>();
+/**
  * INTERNAL (#723; not exported from the package): where the annotation
  * widgets' Tab stop goes when nothing is selected: the annotation selected
  * last, or the one focus moved to when the focused annotation was removed.
@@ -839,6 +845,8 @@ export const useTrimPreviewOptional = () => orNull(use(TrimPreviewContext));
 export const useTrimPreviewPeaksOptional = () => orNull(use(TrimPreviewPeaksContext));
 /** The provider's drag guard; null outside a `WebAudioProvider`. */
 export const useDragGuardOptional = () => orNull(use(DragGuardContext));
+/** INTERNAL (not exported from the package): for the slots of the controls column. */
+export const useTrackUse = () => useSlot(TrackUseContext, 'useTrackUse', WEB_AUDIO);
 /**
  * INTERNAL (not exported from the package): the editing actions, or `null`
  * under the MediaElement provider and outside a provider. For

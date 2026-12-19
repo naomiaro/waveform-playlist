@@ -358,27 +358,19 @@ test.describe(
       test("the new value of a page's own slider reaches the page before the selection", async ({
         page,
       }) => {
-        await page.goto(`${DAWCORE_BASE}/controls-slot.html`);
-        await page.waitForFunction(
-          () => (document.querySelector('daw-editor') as unknown as { canPlay: boolean })?.canPlay
-        );
-        await countSelections(page);
-        await page.evaluate(() => {
-          const slider = document.createElement('input');
-          slider.type = 'range';
-          slider.id = 'own-slider';
-          let stored = slider.value;
-          slider.addEventListener('input', () => (stored = slider.value));
-          document
-            .querySelector('daw-editor')!
-            .addEventListener('daw-track-select', () => (slider.value = stored));
-          document.querySelector('#pad .strip-plus')!.append(slider);
-        });
-        await withoutFocusEvents(page);
-        await tapSlider(page, page.locator('#own-slider'));
+        await openWithOwnInput(page, 'range');
+        await tapSlider(page, page.locator('#own-input'));
         await expect.poll(() => selectionsOf(page)).toBe(1);
-        expect(Number(await page.locator('#own-slider').inputValue())).toBeLessThan(40);
+        expect(Number(await page.locator('#own-input').inputValue())).toBeLessThan(40);
       });
+    });
+
+    // The event's target is then the page's element, not the checkbox.
+    test("so does a checkbox in the shadow root of a page's element", async ({ page }) => {
+      await openWithOwnInput(page, 'checkbox');
+      await page.locator('#own-input').click();
+      await expect.poll(() => selectionsOf(page)).toBe(1);
+      await expect(page.locator('#own-input')).toBeChecked();
     });
   }
 );
@@ -395,6 +387,38 @@ async function countSelections(page: Page): Promise<void> {
 }
 const selectionsOf = (page: Page): Promise<number> =>
   page.evaluate(() => (window as unknown as { selections: number }).selections);
+
+/**
+ * The page with custom rows, with an input of its own in one: a slider in the
+ * row, or a checkbox in the shadow root of the page's element there. It is
+ * drawn at every selection, as a controlled input of React's is.
+ */
+async function openWithOwnInput(page: Page, type: 'range' | 'checkbox'): Promise<void> {
+  await page.goto(`${DAWCORE_BASE}/controls-slot.html`);
+  await page.waitForFunction(
+    () => (document.querySelector('daw-editor') as unknown as { canPlay: boolean })?.canPlay
+  );
+  await countSelections(page);
+  await page.evaluate((type) => {
+    const input = document.createElement('input');
+    input.type = type;
+    input.id = 'own-input';
+    let { value, checked } = input;
+    input.addEventListener(type === 'range' ? 'input' : 'click', () => {
+      ({ value, checked } = input);
+    });
+    document.querySelector('daw-editor')!.addEventListener('daw-track-select', () => {
+      input.value = value;
+      input.checked = checked;
+    });
+    const place =
+      type === 'range'
+        ? document.querySelector('#pad .strip-plus')!
+        : document.querySelector('#drums app-row')!.shadowRoot!;
+    place.append(input);
+  }, type);
+  await withoutFocusEvents(page);
+}
 
 /** Where focus is, through every open shadow root: its name, id or tag. */
 const focused = (page: Page): Promise<string> =>

@@ -39,6 +39,7 @@ import {
   useLoopOptional,
   useTrimPreviewOptional,
   useDragGuardOptional,
+  useTrackUse,
   useTrimPreviewPeaksOptional,
 } from '../contexts/providerContexts';
 import { usePlaybackRate, useMediaElementTrack } from '../contexts/mediaElementContexts';
@@ -628,6 +629,16 @@ describe('what only one provider has throws under the other', () => {
     );
     expect(outer.values.guard).not.toBeNull();
     expect(inner.values.guard).toBeNull();
+  });
+
+  it('the track use is refused under MediaElementProvider, also inside a WebAudio provider', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Reader = () => {
+      useTrackUse();
+      return null;
+    };
+    expect(() => render(webAudio(<Reader />))).not.toThrow();
+    expect(() => render(webAudio(mediaElement(<Reader />)))).toThrow(/WebAudioProvider/);
   });
 
   it('the shared hooks read the NEAREST provider when the two are nested', async () => {

@@ -182,6 +182,7 @@ interface AppProps {
   tracks: ArrangementTrack[];
   controls: React.ReactElement;
   spectrogram?: SpectrogramIntegration | null;
+  strict?: boolean;
 }
 
 function mount(props: AppProps) {
@@ -199,7 +200,7 @@ function mount(props: AppProps) {
       </TestProvider>
     </SpectrogramIntegrationContext>
   );
-  const view = render(<App {...current} />);
+  const view = render(<App {...current} />, { reactStrictMode: props.strict ?? false });
   return {
     adapter,
     update: (next: Partial<AppProps>) => {
@@ -844,6 +845,10 @@ describe('a click in a panel', () => {
       expect(calls).toEqual([['b']]);
     });
 
+    it('writes nothing for the track that is selected already', async () => {
+      expect(await clickRadioOf(<input type="radio" checked readOnly />, 1, 'b')).toEqual([]);
+    });
+
     it('selects also when the app stops the click', async () => {
       await clickRadioOf(
         <input type="radio" checked readOnly onClick={(e) => e.stopPropagation()} />,
@@ -886,9 +891,98 @@ describe('a click in a panel', () => {
         const arrangement = useArrangement();
         return <input type="radio" checked readOnly onClick={() => arrangement.removeTrack(id)} />;
       };
-      await clickRadioOf(<Panel />, 1);
+      await clickRadioOf(<Panel />, 1, 'a');
       expect(screen.getAllByRole('radio')).toHaveLength(2);
       expect(probe.selectedTrackId).toBeNull();
+    });
+
+    it("selects also when the app's handler removed the track that was selected", async () => {
+      const Panel = () => {
+        const arrangement = useArrangement();
+        return <input type="radio" checked readOnly onClick={() => arrangement.removeTrack('a')} />;
+      };
+      await clickRadioOf(<Panel />, 1, 'a');
+      expect(probe.selectedTrackId).toBe('b');
+    });
+
+    // A transition is held back until every pending async action has ended.
+    it('selects while an async action of the app is pending', async () => {
+      let end = () => {};
+      let pending = false;
+      const Panel = () => {
+        const [isPending, startAction] = React.useTransition();
+        const { id } = useTrack();
+        if (id === 'b') pending = isPending;
+        const act = () => startAction(() => new Promise<void>((resolve) => (end = resolve)));
+        return <input type="radio" checked readOnly onClick={act} />;
+      };
+      await clickRadioOf(<Panel />, 1, 'a');
+      expect(pending).toBe(true);
+      expect(probe.selectedTrackId).toBe('b');
+      await act(async () => end());
+    });
+
+    it.each([
+      ['another radio button', 'radio', 2, 'c'],
+      ['a button of the selected track', 'button', 0, 'a'],
+      ['a radio button of the selected track', 'radio', 0, 'a'],
+    ] as const)('the last of two clicks in one task wins: %s', async (_what, role, index, id) => {
+      mount({
+        tracks: [A, B, C],
+        controls: (
+          <WaveformTrackControls>
+            <input type="radio" checked readOnly />
+            <button>More</button>
+          </WaveformTrackControls>
+        ),
+      });
+      const radios = await screen.findAllByRole('radio');
+      const last = role === 'radio' ? radios : screen.getAllByRole('button', { name: 'More' });
+      await act(async () => probe.controls.setSelectedTrackId('a'));
+      await act(async () => {
+        radios[1].click();
+        last[index].click();
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+      expect(probe.selectedTrackId).toBe(id);
+    });
+
+    it('selects nothing after the provider is unmounted', async () => {
+      mount({
+        tracks: [A, B],
+        controls: (
+          <WaveformTrackControls>
+            <input type="radio" checked readOnly />
+          </WaveformTrackControls>
+        ),
+      });
+      const radios = await screen.findAllByRole('radio');
+      await ready();
+      const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+      await act(async () => {
+        radios[1].click();
+        cleanup();
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it('selects under StrictMode', async () => {
+      mount({
+        tracks: [A, B],
+        strict: true,
+        controls: (
+          <WaveformTrackControls>
+            <input type="radio" checked readOnly />
+          </WaveformTrackControls>
+        ),
+      });
+      const radios = await screen.findAllByRole('radio');
+      await act(async () => {
+        radios[1].click();
+        await new Promise((resolve) => setTimeout(resolve));
+      });
+      expect(probe.selectedTrackId).toBe('b');
     });
   });
 

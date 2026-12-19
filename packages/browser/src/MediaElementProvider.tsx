@@ -73,6 +73,7 @@ import {
   TrimPreviewContext,
   RecordingTrackContext,
   DragGuardContext,
+  TrackUseContext,
   TrimPreviewPeaksContext,
   UndoRedoContext,
   type CurrentTimeContextValue,
@@ -1254,7 +1255,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
                                                                 value={BLOCKED}
                                                               >
                                                                 <DragGuardContext value={BLOCKED}>
-                                                                  {children}
+                                                                  <TrackUseContext value={BLOCKED}>
+                                                                    {children}
+                                                                  </TrackUseContext>
                                                                 </DragGuardContext>
                                                               </RecordingTrackContext>
                                                             </SelectedRowContext>

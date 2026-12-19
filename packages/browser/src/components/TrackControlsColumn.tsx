@@ -1,4 +1,4 @@
-import React, { startTransition, use, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { use, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isToggleInput, shownTrackName } from '@waveform-playlist/core';
 import type { DecidedPanLaw, PanLaw, RenderMode, TrackKind } from '@waveform-playlist/core';
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
@@ -8,6 +8,7 @@ import {
   useEditorControls,
   useRecordingTrack,
   useSelectedTrackId,
+  useTrackUse,
 } from '../contexts/providerContexts';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
 import {
@@ -226,12 +227,11 @@ function TrackControlsSlotImpl({
   // writes the old value back into a controlled input it renders, and the
   // change is lost. So it is `onChangeCapture`, which runs in one batch with
   // the control's `onChange` (`onInputCapture` runs and renders before it). The
-  // click of a checkbox or a radio button is also its change: it selects in a
-  // transition, which renders after the event, and which a selection made by a
-  // handler, or just after the event, follows and so replaces.
-  const selectIfNot = () => {
-    if (!isSelected) actions.select();
-  };
+  // click of a checkbox or a radio button is also its change, so that selects
+  // when the event is over, as on `<daw-editor>`. Not in a transition: an
+  // async action of the app that is pending holds every transition back.
+  const trackUse = useTrackUse();
+  const select = () => trackUse.select(trackId);
 
   return (
     <ControlSlot
@@ -245,16 +245,16 @@ function TrackControlsSlotImpl({
       $isSelected={isSelected}
       $isDragSource={isDragSource}
       onClickCapture={(e) => {
-        if (isToggleInput(e.target)) startTransition(selectIfNot);
-        else selectIfNot();
+        if (isToggleInput(e.target)) trackUse.selectAfterEvent(trackId);
+        else select();
       }}
       // A slider inside an app's custom element: React's `onChange` does not
       // follow the `input` of an element it does not know.
       onInputCapture={(e) => {
-        if (isCustomElement(e.target)) selectIfNot();
+        if (isCustomElement(e.target)) select();
       }}
-      onChangeCapture={selectIfNot}
-      onFocus={selectIfNot}
+      onChangeCapture={select}
+      onFocus={select}
     >
       <div data-track-controls={trackId} style={SLOT_BODY_STYLE}>
         <TrackSlotWiringContext value={wiring}>
