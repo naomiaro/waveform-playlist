@@ -78,6 +78,7 @@ function createMockHost(
     _seek: (time: number) => {
       host.dispatchEvent(new CustomEvent('daw-seek', { detail: { time } }));
     },
+    _selectionBeforeDrag: null,
     _dragRestingCursor: vi.fn(),
     _cancelRestingDrag: vi.fn(),
     dispatchEvent: vi.fn((event: Event) => {

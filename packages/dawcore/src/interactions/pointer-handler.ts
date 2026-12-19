@@ -1,4 +1,4 @@
-import { isClickRange, pixelsToSeconds } from '@waveform-playlist/core';
+import { isClickRange, pixelsToSeconds, storedSelection } from '@waveform-playlist/core';
 import type { SnapTo, MeterEntry, StoredSelection } from '@waveform-playlist/core';
 import { snapSecondsAt } from './snap-position';
 import { DRAG_THRESHOLD } from './constants';
@@ -21,6 +21,9 @@ export interface PointerHandlerHost {
   _selectionEndTime: number;
   /** The range drawn by a drag during playback, not the selection yet (#1270). */
   _selectionPreview: StoredSelection | null;
+  /** The selection a drag at rest has drawn over: a cancel puts it back. Null
+   *  when none has, or when a new selection has been set since. */
+  _selectionBeforeDrag: StoredSelection | null;
   /** The editor's own method: stores the selection, moves the cursor and what
    *  plays to it, and sends `daw-selection`. */
   setSelection(start: number, end: number): void;
@@ -66,11 +69,6 @@ export class PointerHandler {
   private _activePointerId: number | null = null;
   /** The range the drag has drawn. */
   private _dragRange: StoredSelection | null = null;
-  // Selection values at pointerdown — restored on cancel so an interrupted
-  // drag doesn't destroy a previously committed selection (which the engine
-  // still holds; zeroing only the host would desync the two).
-  private _preDragSelectionStart = 0;
-  private _preDragSelectionEnd = 0;
 
   constructor(host: PointerHandlerHost) {
     this._host = host;
@@ -270,8 +268,6 @@ export class PointerHandler {
       cancel: () =>
         this._onPointerCancel(new PointerEvent('pointercancel', { pointerId: seekPointerId })),
     };
-    this._preDragSelectionStart = this._host._selectionStartTime;
-    this._preDragSelectionEnd = this._host._selectionEndTime;
 
     try {
       this._timeline.setPointerCapture(e.pointerId);
@@ -338,11 +334,9 @@ export class PointerHandler {
     }
 
     if (this._isDragging) {
-      const endTime = this._pxToTime(currentPx);
-      this._drawRange({
-        start: Math.min(this._dragStartTime, endTime),
-        end: Math.max(this._dragStartTime, endTime),
-      });
+      // In order, and at 0 for a pointer left of the timeline's start.
+      const range = storedSelection(this._dragStartTime, this._pxToTime(currentPx));
+      if (range) this._drawRange(range);
     }
   };
 
@@ -361,6 +355,7 @@ export class PointerHandler {
       h._selectionPreview = isClickRange(range) ? null : range;
     } else {
       h._selectionPreview = null;
+      h._selectionBeforeDrag ??= { start: h._selectionStartTime, end: h._selectionEndTime };
       h._selectionStartTime = range.start;
       h._selectionEndTime = range.end;
       h._dragRestingCursor(range.start);
@@ -437,13 +432,17 @@ export class PointerHandler {
     this._detachTimeline(e);
 
     if (this._isDragging) {
-      // Cancel = as if the drag never happened: restore the pre-drag
-      // selection (the engine still holds it — zeroing only the host would
-      // desync the two and destroy a committed selection).
+      // As if the drag never happened: the selection it drew over, which the
+      // engine still holds, goes back. A selection the page has set during the
+      // drag is the editor's and stays.
       const h = this._host;
-      h._selectionStartTime = this._preDragSelectionStart;
-      h._selectionEndTime = this._preDragSelectionEnd;
-      this._showRange({ start: this._preDragSelectionStart, end: this._preDragSelectionEnd });
+      const held = h._selectionBeforeDrag;
+      h._selectionBeforeDrag = null;
+      if (held) {
+        h._selectionStartTime = held.start;
+        h._selectionEndTime = held.end;
+      }
+      this._showRange({ start: h._selectionStartTime, end: h._selectionEndTime });
       h._cancelRestingDrag();
       h.requestUpdate();
     }
@@ -456,6 +455,7 @@ export class PointerHandler {
     const time = this._pxToTime(this._dragStartPx);
 
     // Clear selection
+    h._selectionBeforeDrag = null;
     h._selectionStartTime = 0;
     h._selectionEndTime = 0;
 

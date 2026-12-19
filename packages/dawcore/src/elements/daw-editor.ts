@@ -1743,6 +1743,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._annotationPlayPaused = false;
     this._stopReturnPosition = null;
   }
+  /** @internal The selection a drag at rest has drawn over (pointer-handler). */
+  _selectionBeforeDrag: StoredSelection | null = null;
   /** Where the cursor was before a selection drag moved it while nothing
    *  plays; null when none has. A paused play of an annotation, and where a
    *  Stop returns, stay as they are until the release (`_placeCursor`), so a
@@ -2779,6 +2781,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
       return;
     }
+    this._selectionBeforeDrag = null;
     this._selectionStartTime = stored.start;
     this._selectionEndTime = stored.end;
     this._engine?.setSelection(stored.start, stored.end);

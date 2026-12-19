@@ -16,6 +16,7 @@ import { MediaElementProvider } from '../MediaElementProvider';
 import { TestProvider } from './helpers/arrangementProvider';
 import {
   useCurrentTime,
+  useEditorControls,
   useIsPlaying,
   usePlaybackControls,
   useSelection,
@@ -52,7 +53,19 @@ const Page: React.FC = () => {
   const [shown, setShown] = useState(true);
   removeView = () => setShown(false);
   probe = { ...usePlaybackControls(), ...useSelection(), ...useCurrentTime(), ...useIsPlaying() };
-  return shown ? <Surface /> : null;
+  return (
+    <>
+      {shown && <Surface />}
+      <Surface />
+    </>
+  );
+};
+
+/** WebAudioProvider only. */
+let setCurrentTime: (time: number) => void;
+const EditorProbe: React.FC = () => {
+  setCurrentTime = useEditorControls().setCurrentTime;
+  return null;
 };
 
 interface Mounted {
@@ -63,6 +76,8 @@ interface Mounted {
   open: () => void;
   /** WebAudioProvider: replaces the engine, which `open` then lets arrive. */
   rebuild?: () => Promise<void>;
+  /** Where the audio side is. */
+  position: () => number;
   /** MediaElementProvider: gives the track another audio of this length. */
   changeAudio?: (seconds: number) => Promise<void>;
 }
@@ -115,6 +130,7 @@ async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
       annotationStore={annotationStore}
     >
       <Page />
+      <EditorProbe />
     </TestProvider>
   );
   const view = render(tree(createAdapter));
@@ -126,6 +142,7 @@ async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
       now = time;
     },
     open: () => open(),
+    position: () => now,
     rebuild: () => {
       const arrives = new Promise<PlayoutAdapter>((resolve) => (open = () => resolve(adapter)));
       return step(() => view.rerender(tree(() => arrives)));
@@ -194,6 +211,7 @@ async function mountMediaElement(holdFirstPlay: boolean): Promise<Mounted> {
       now = time;
     },
     open: () => open(),
+    position: () => now,
     changeAudio: (seconds) => step(() => view.rerender(tree(audio('b.mp3', seconds)))),
   };
 }
@@ -343,6 +361,41 @@ describe.each([
     expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 7 });
   });
 
+  it('a setSelection() during the drag is kept, also when the drag has drawn on', async () => {
+    await mount();
+    await step(() => probe.setSelection(3, 5));
+    await press(100);
+    await move(200);
+    await step(() => probe.setSelection(7, 9));
+    await move(250);
+    await step(() => fireEvent.blur(window));
+    expect(probe).toMatchObject({ selectionStart: 7, selectionEnd: 9, currentTime: 7 });
+  });
+
+  it('a press whose drag never ended is over at the next one, also while playing', async () => {
+    await mount();
+    await step(() => probe.setSelection(3, 5));
+    await press(100);
+    await move(200);
+    await step(() => probe.play());
+    expect(probe).toMatchObject({ isPlaying: true, selectionStart: 2, selectionEnd: 4 });
+    await press(300);
+    expect(probe).toMatchObject({ isPlaying: true, selectionStart: 3, selectionEnd: 5 });
+  });
+
+  it('a view that has finished its drag leaves the page: the drag of another one goes on', async () => {
+    await mount();
+    await press(100);
+    await move(200);
+    await step(() => fireEvent.mouseUp(window, { button: 0, clientX: 200 }));
+    const other = document.querySelectorAll('[data-surface]')[1];
+    await step(() => fireEvent.mouseDown(other, { button: 0, clientX: 300, clientY: 0 }));
+    await move(400);
+    expect(probe).toMatchObject({ selectionStart: 6, selectionEnd: 8 });
+    await step(() => removeView());
+    expect(probe).toMatchObject({ selectionStart: 6, selectionEnd: 8, currentTime: 6 });
+  });
+
   it('a release keeps the range, also when the window loses the focus after it', async () => {
     await mount();
     await press(100);
@@ -353,6 +406,24 @@ describe.each([
     await step(() => removeView());
     expect(probe).toMatchObject({ selectionStart: 2, selectionEnd: 4 });
   });
+});
+
+it('WebAudioProvider: a setCurrentTime() during the drag keeps its place', async () => {
+  await mountWebAudio(false);
+  await press(100);
+  await move(200);
+  await step(() => setCurrentTime(7));
+  await step(() => fireEvent.blur(window));
+  expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 7 });
+});
+
+it('MediaElementProvider: the element goes back with the cursor', async () => {
+  const { position } = await mountMediaElement(false);
+  await step(() => probe.seekTo(9));
+  await press(100);
+  expect(position()).toBe(2);
+  await step(() => fireEvent.blur(window));
+  expect(position()).toBe(9);
 });
 
 it('MediaElementProvider: another audio during the drag: the old range is not put back', async () => {

@@ -634,6 +634,74 @@ describe('daw-editor: a selection drag that is cancelled', () => {
     expect(editor.currentTime).toBe(9);
   });
 
+  it.each([
+    ['while stopped', false],
+    ['during playback', true],
+  ])('a setSelection() of the page during the drag is kept, %s', async (_name, playing) => {
+    const { editor, lastPlay } = await setup();
+    editor.setSelection(3, 5);
+    if (playing) await editor.play(1);
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', 300);
+    editor.setSelection(7, 9);
+    send(editor, 'pointercancel', 300);
+    expect(editor.selection).toEqual({ start: 7, end: 9 });
+    if (playing) expect(lastPlay()).toEqual([7, 9]);
+    else expect(editor.currentTime).toBe(7);
+  });
+
+  it('a cancel after several moves puts back the selection from before the press', async () => {
+    const { editor } = await setup();
+    editor.setSelection(3, 5);
+    drag(editor);
+    send(editor, 'pointermove', 250);
+    send(editor, 'pointercancel', 250);
+    expect(editor.selection).toEqual({ start: 3, end: 5 });
+  });
+
+  it('a setSelection() of the page is kept also when the drag has drawn on after it', async () => {
+    const { editor } = await setup();
+    editor.setSelection(3, 5);
+    drag(editor);
+    editor.setSelection(7, 9);
+    send(editor, 'pointermove', 250);
+    expect(editor.selection).not.toEqual({ start: 7, end: 9 });
+    send(editor, 'pointercancel', 250);
+    expect(editor.selection).toEqual({ start: 7, end: 9 });
+    expect(editor.currentTime).toBe(7);
+  });
+
+  it('a click clears the selection, and the next cancelled drag does not bring it back', async () => {
+    const { editor } = await setup();
+    editor.setSelection(3, 5);
+    // Past 3 px, and under 0.1 s: drawn, and a click at its release.
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', 104);
+    send(editor, 'pointerup', 104);
+    expect(editor.selection).toBeNull();
+    drag(editor);
+    send(editor, 'pointercancel', 300);
+    expect(editor.selection).toBeNull();
+  });
+
+  it.each([
+    ['while stopped', false],
+    ['during playback', true],
+  ])('left of the start of the timeline it draws from 0, %s', async (_name, playing) => {
+    const { editor } = await setup();
+    if (playing) await editor.play(1);
+    send(editor, 'pointerdown', 100);
+    send(editor, 'pointermove', -50);
+    const el = editor.shadowRoot!.querySelector('daw-selection') as unknown as { startPx: number };
+    expect(el.startPx).toBe(0);
+    if (!playing) {
+      expect(editor.selection!.start).toBe(0);
+      expect(editor.currentTime).toBe(0);
+    }
+    send(editor, 'pointerup', -50);
+    expect(editor.selection!.start).toBe(0);
+  });
+
   it('a Play during the drag starts at the range, with no end, also inside a paused annotation', async () => {
     const { editor, track, at, lastPlay } = await setup();
     track.activeAnnotationId = 'a';
