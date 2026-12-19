@@ -113,7 +113,13 @@ export class DawPianoRollElement extends LitElement {
     });
   }
 
-  willUpdate(_changed: PropertyValues) {
+  /**
+   * A selection changes the background, a stylesheet rule, and no note, so it
+   * draws nothing. (The followed pixel ratio and forced colours name their
+   * changes too, so one in the same update as a selection is seen.)
+   */
+  willUpdate(changed: PropertyValues) {
+    if (changed.size === 1 && changed.has('selected')) return;
     this._scheduleDraw();
   }
 

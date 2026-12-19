@@ -74,7 +74,9 @@ export const SELECTED_TRACK_MARK_Z_INDEX = 20;
  * unrelated layout changes stay instant.
  *
  * A clip is a stacking context, so a ring in it cannot rise over the row's
- * mark by itself: the clip whose header shows a focus is raised.
+ * mark by itself: the clip whose header shows a focus is raised. The ring is at
+ * the top, so the raised clip is cut above the mark's bottom line, which stays
+ * whole (the negative insets leave the ring its room outside the clip).
  */
 export const TrackRowPositioner = styled.div.attrs<PositionedRowProps>((props) => ({
   style: { top: `${props.$top}px` },
@@ -89,6 +91,9 @@ export const TrackRowPositioner = styled.div.attrs<PositionedRowProps>((props) =
 
   [data-clip-container]:has(:focus-visible) {
     z-index: ${SELECTED_TRACK_MARK_Z_INDEX + 1};
+  }
+  &:has(> [data-selected-track-mark]) [data-clip-container]:has(:focus-visible) {
+    clip-path: inset(-6px -6px ${SELECTED_TRACK_LINE_WIDTH}px);
   }
 `;
 

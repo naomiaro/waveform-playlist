@@ -221,7 +221,7 @@ A track's Volume and Pan sliders draw their track in `sliderTrackColor` and thei
 
 In the multitrack view the selected track has a mark in `selectedTrackIndicatorColor`: a bar 4 px wide at the start of its controls, and a line 2 px high along the top and the bottom of the whole track, controls and timeline row alike (core's `SELECTED_TRACK_BAR_WIDTH` and `SELECTED_TRACK_LINE_WIDTH`), as `<daw-editor>` draws it. It is drawn over the content and takes no pointer events, so nothing moves and a press reaches what is under it. The track's background also changes (`selectedTrackControlsBackground`, `selectedTrackBackground`, `selectedWaveOutlineColor`, `selectedClipHeaderBackgroundColor`, and for a MIDI track `pianoRollSelectedBackgroundColor`), but those tints are close to the unselected colours, so do not rely on them alone (WCAG 1.4.1 and 1.4.11). `MediaElementWaveform` has one track and draws no mark.
 
-Pick a mark at least 3:1 against the backgrounds just named; the built-in themes' are. Its outer side borders the track above or below and is not held to 3:1. `transparent` turns it off, except in forced colours.
+Pick a mark at least 3:1 against the backgrounds just named and against the bars (`selectedWaveFillColor`); the built-in themes' are. Where a line crosses a MIDI note or a spectrogram it can be under 3:1; the bar on the controls crosses neither. Its outer side borders the track above or below and is not held to 3:1. `transparent` turns it off, except in forced colours.
 
 The notes of a MIDI clip keep `pianoRollNoteColor` when the track is selected; the background changes. Keep the notes 3:1 against both backgrounds. A quiet note is drawn fainter (its velocity is its opacity), so it is under that.
 

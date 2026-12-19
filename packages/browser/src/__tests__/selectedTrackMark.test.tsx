@@ -15,9 +15,16 @@ import {
   SELECTED_TRACK_LINE_WIDTH,
   type ClipTrack,
 } from '@waveform-playlist/core';
-import { darkTheme, defaultTheme, type WaveformTheme } from '@waveform-playlist/ui-components';
+import {
+  Playhead,
+  Selection,
+  darkTheme,
+  defaultTheme,
+  type WaveformTheme,
+} from '@waveform-playlist/ui-components';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TestProvider } from './helpers/arrangementProvider';
+import { SELECTED_TRACK_MARK_Z_INDEX } from '../components/visualizationLayout';
 import { WaveformTracks, WaveformViewOptions } from '../index';
 import {
   DefaultTrackControls,
@@ -168,9 +175,31 @@ describe('the mark of the selected track', () => {
     expect(zIndex(button.parentElement!)).toBeGreaterThan(mark);
   });
 
+  it('is under the selection and the playhead', () => {
+    const { container } = render(
+      <>
+        <Selection startPosition={0} endPosition={10} />
+        <Playhead position={5} />
+      </>
+    );
+    const zIndexes = [...container.children].map((el) => Number(getComputedStyle(el).zIndex));
+    expect(zIndexes).toHaveLength(2);
+    for (const zIndex of zIndexes) expect(SELECTED_TRACK_MARK_Z_INDEX).toBeLessThan(zIndex);
+  });
+
   it.each([
     ['the default theme', undefined, defaultTheme.selectedTrackIndicatorColor],
     ['the dark theme', darkTheme, darkTheme.selectedTrackIndicatorColor],
+    [
+      'a theme with the key undefined',
+      { selectedTrackIndicatorColor: undefined },
+      defaultTheme.selectedTrackIndicatorColor,
+    ],
+    [
+      'a theme with the key empty',
+      { selectedTrackIndicatorColor: '' },
+      defaultTheme.selectedTrackIndicatorColor,
+    ],
     ["an app's colour", { selectedTrackIndicatorColor: '#123456' }, '#123456'],
   ] as const)('is drawn in selectedTrackIndicatorColor (%s)', async (_name, theme, colour) => {
     await mount(theme);

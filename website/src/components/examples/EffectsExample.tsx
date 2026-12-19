@@ -516,7 +516,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
       </TopBar>
 
       <LoadingBadgeFrame>
-        <WaveformViewOptions waveHeight={100} barWidth={2} barGap={0}>
+        <WaveformViewOptions waveHeight={106} barWidth={2} barGap={0}>
           <WaveformRoot>
             <WaveformTimescale />
             <WaveformLoopRegion />

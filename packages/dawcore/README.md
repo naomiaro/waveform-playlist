@@ -1043,7 +1043,7 @@ The selected track was shown by a faint green tint only, which disappears in for
 
 For a screen reader each track's row in the controls column, a custom `slot="controls"` row included, is a `role="group"` named with the track's shown name, and the selected track's has `aria-current="true"`.
 
-In forced colours the mark is `Highlight` with a 6 px bar, and the strip has 12 px of padding at its start, so a focus ring does not run into the bar; leave as much in a custom row.
+In forced colours the mark is `Highlight` with a 6 px bar. The strip has 12 px of padding at its start (8 px before), so a focus ring does not run into the bar; leave as much in a custom row.
 
 A MIDI clip on the selected track keeps its note colour, and its background changes to the new `--daw-piano-roll-selected-background` (default `#202832`). `--daw-piano-roll-selected-note-color` is removed: it is not read any more.
 

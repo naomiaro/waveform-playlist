@@ -15,6 +15,7 @@ import WaveformData from 'waveform-data';
 import type { ArrangementTrack, ClipTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import { resetPartWarnings } from '../components/partWarnings';
+import { SELECTED_TRACK_MARK_Z_INDEX } from '../components/visualizationLayout';
 import {
   SpectrogramIntegrationContext,
   type SpectrogramIntegration,
@@ -1080,6 +1081,17 @@ describe('<TrackMenuButton />', () => {
     // The fake items do not close the menu: it is still open.
     fireEvent.click(screen.getByText('open settings'));
     expect(settings[settings.length - 1].open).toBe(true);
+  });
+
+  // #1116: the mark's top line crosses the button's focus ring.
+  it("the default panel's menu button is above the selected track's mark", async () => {
+    mount({ tracks: [A], controls: <WaveformTrackControls />, spectrogram });
+    const menu = await screen.findByRole('button', { name: 'Track menu' });
+    let anchor: HTMLElement | null = menu;
+    while (anchor && getComputedStyle(anchor).position !== 'absolute') {
+      anchor = anchor.parentElement;
+    }
+    expect(Number(getComputedStyle(anchor!).zIndex)).toBeGreaterThan(SELECTED_TRACK_MARK_Z_INDEX);
   });
 
   it('the default panel has the menu', async () => {

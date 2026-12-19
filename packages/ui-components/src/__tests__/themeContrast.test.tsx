@@ -227,14 +227,17 @@ describe.each(THEMES)('the %s theme: track buttons and trim handles', (_name, th
 
   // #1116: the tint of a selected track is under 3:1 against an unselected
   // one, so the mark shows the selection. Its inner side borders the selected
-  // track; its outer side, the track above or below, is not held to 3:1.
-  it('the mark of the selected track is 3:1 against everything the track draws beside it', () => {
+  // track; its outer side, the track above or below, is not held to 3:1. Nor is it
+  // where a line crosses a MIDI note or a spectrogram: the bar on the controls,
+  // which crosses neither, is the part that always shows.
+  it('the mark of the selected track is 3:1 against the backgrounds, the header and the bars it covers', () => {
     const mark = key(theme, 'selectedTrackIndicatorColor');
     const tracksArea = theme.tracksBackgroundColor ?? (theme.waveOutlineColor as string);
     const beside = [
       theme.selectedTrackControlsBackground,
       theme.selectedTrackBackground,
       theme.selectedWaveOutlineColor as string,
+      theme.selectedWaveFillColor as string,
       key(theme, 'pianoRollSelectedBackgroundColor'),
       theme.selectedClipHeaderBackgroundColor,
       over(theme.clipHeaderBackgroundColor, theme.selectedTrackBackground),

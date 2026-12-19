@@ -77,7 +77,10 @@ export class DawTrackControlsElement extends LitElement {
       align-content: start;
       column-gap: 4px;
       box-sizing: border-box;
-      padding: 6px 8px;
+      /* At the start, room for a button's focus ring (up to 5px out of it)
+         beside the bar that marks the selected track (4px, 6px in forced
+         colours, where ring and bar can be one colour). */
+      padding: 6px 8px 6px 12px;
       background: ${themeVar('--daw-controls-background')};
       color: ${themeVar('--daw-controls-text')};
       border-bottom: 1px solid ${themeVar('--daw-track-border')};

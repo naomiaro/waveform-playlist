@@ -4,7 +4,7 @@
 
 The selected track has a mark beside its faint tint (#1116), the same as the React editor's: a bar 4 px wide at the start of its row in the controls column and a 2 px line above and below the whole track, in the new `--daw-selected-track-indicator-color` (default `--daw-clip-boundary-color`); in forced colours `Highlight`, with a 6 px bar. It is drawn over the content and takes no pointer events. The tint of its row is the new `--daw-selected-track-background` (default `rgba(99, 199, 95, 0.08)`, as before).
 
-Each track's row in the controls column, a custom `slot="controls"` row included, is a `role="group"` named with the track's shown name, and the selected track's has `aria-current="true"`. In forced colours the strip has 12 px of padding at its start, so a focus ring does not run into the bar; leave as much in a custom row.
+Each track's row in the controls column, a custom `slot="controls"` row included, is a `role="group"` named with the track's shown name, and the selected track's has `aria-current="true"`. The strip has 12 px of padding at its start (8 px before), so a focus ring does not run into the bar; leave as much in a custom row.
 
 A press in a track's controls selects the track on a click or on focus, as in the React editor, and no longer on `pointerdown`: `daw-track-select` comes later, and a press released elsewhere selects nothing unless it gave the control focus. A reorder drag by the grip selects its track when it starts to move. There is one event per press, as before.
 

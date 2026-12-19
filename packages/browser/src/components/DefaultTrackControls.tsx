@@ -9,6 +9,7 @@ import {
   TrackSoloButton,
   TrackVolumeSlider,
 } from './TrackControlPieces';
+import { SELECTED_TRACK_MARK_Z_INDEX } from './visualizationLayout';
 
 /**
  * The frame of the default panel. It makes room on both sides when a
@@ -23,7 +24,13 @@ const Frame = styled(Controls)`
 `;
 
 const HEADER_STYLE = { justifyContent: 'center', position: 'relative' } as const;
-const MENU_ANCHOR_STYLE = { position: 'absolute', right: 0, top: 0 } as const;
+// Above the selected track's mark, whose top line would cover its focus ring.
+const MENU_ANCHOR_STYLE = {
+  position: 'absolute',
+  right: 0,
+  top: 0,
+  zIndex: SELECTED_TRACK_MARK_Z_INDEX + 1,
+} as const;
 
 /**
  * The default control panel of a track: its name, the track menu (under a

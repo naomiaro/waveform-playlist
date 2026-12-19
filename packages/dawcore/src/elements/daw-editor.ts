@@ -1954,11 +1954,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         .controls-row > .selected-mark {
           border-left-width: ${unsafeCSS(FORCED_SELECTED_TRACK_BAR_WIDTH)}px;
         }
-        /* The bar is the colour of a pressed button's focus ring, which
-           reaches 3px out of the button: ground has to show between them. */
-        .controls-row > daw-track-controls {
-          padding-left: 12px;
-        }
       }
       .timeline.grid-drawn .track-row {
         background: transparent;

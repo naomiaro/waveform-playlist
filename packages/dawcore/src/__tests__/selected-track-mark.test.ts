@@ -21,6 +21,7 @@ beforeAll(async () => {
   await import('../elements/daw-track');
   await import('../elements/daw-clip');
   await import('../elements/daw-piano-roll');
+  await import('../elements/daw-track-controls');
 });
 
 beforeEach(() => {
@@ -137,6 +138,14 @@ describe('the mark of the selected track', () => {
     expect(rule(css, '.controls-row > .selected-mark')).toBe(
       `border-left-width: ${SELECTED_TRACK_BAR_WIDTH}px;`
     );
+  });
+
+  it("the strip's controls start clear of the bar, with room for a button's focus ring", () => {
+    const start = Number(
+      rule(cssOf('daw-track-controls'), ':host').match(/padding: \d+px \d+px \d+px (\d+)px;/)?.[1]
+    );
+    // A browser's ring reaches up to 5px out of a button (WebKit, Firefox).
+    expect(start).toBeGreaterThanOrEqual(FORCED_SELECTED_TRACK_BAR_WIDTH + 5);
   });
 
   it('is above the clip headers and not above the trim handles', () => {

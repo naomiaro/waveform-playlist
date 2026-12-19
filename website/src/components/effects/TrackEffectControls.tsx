@@ -20,9 +20,10 @@ const EffectsButton = styled.button<{ $hasEffects: boolean }>`
     $hasEffects ? 'var(--ifm-color-primary, #3578e5)' : 'var(--ifm-color-emphasis-300, #ddd)'};
   border-radius: 4px;
   cursor: pointer;
-  /* Room for the focus ring, which the controls column would clip at full width */
-  width: calc(100% - 8px);
-  margin: 0 4px;
+  /* Room for the focus ring (4px out of the button) beside the 4px bar that
+     marks the selected track at the start of its controls */
+  width: calc(100% - 16px);
+  margin: 0 8px;
   justify-content: center;
 
   /* The browser's ring is under 3:1 against this fill and the light column:

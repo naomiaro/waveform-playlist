@@ -579,12 +579,9 @@ export function FlexibleApiExample() {
 
     // Track controls - Subtle blue tint for selected tracks
     selectedTrackControlsBackground: 'rgba(52, 152, 219, 0.2)',
-    // The mark of the selected track: white on the dark page, where the theme's
-    // orange is under 3:1 against the blue row. On the light page the panel is
-    // light and the row dark blue, and no one colour is 3:1 against both: the
-    // theme's dark blue shows on the panel (the bar and the lines' start) and
-    // is 1.32:1 on the row.
-    ...(isDark ? { selectedTrackIndicatorColor: '#ffffff' } : {}),
+    // The mark of the selected track: white, since the editor is dark on the
+    // light page too (the theme's own mark is under 3:1 against the blue row)
+    selectedTrackIndicatorColor: '#ffffff',
 
     // Clip headers - Dark blue-gray with grungy monospace font
     clipHeaderBackgroundColor: 'rgba(44, 62, 80, 0.85)',

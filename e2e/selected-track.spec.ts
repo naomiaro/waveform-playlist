@@ -37,6 +37,34 @@ async function pressAndGiveUp(page: Page, control: Locator): Promise<void> {
   await page.mouse.up();
 }
 
+/**
+ * The mark is drawn where its track is: the one in the controls has the box of
+ * the group, the one in the timeline the box of the row, and the two are level,
+ * so that their lines meet.
+ */
+async function marksAreOnTheTrack(group: Locator, row: Locator, mark: string): Promise<void> {
+  await expect(async () => {
+    // A border of the group or the row is outside the mark.
+    const inner = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      return [box.left, box.top, (el as HTMLElement).clientWidth, (el as HTMLElement).clientHeight];
+    };
+    const outer = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      return [box.left, box.top, box.width, box.height];
+    };
+    const tops: number[] = [];
+    for (const holder of [group, row]) {
+      const expected = await holder.evaluate(inner);
+      const drawn = await holder.locator(mark).evaluate(outer);
+      expected.forEach((value, at) => expect(Math.abs(drawn[at] - value)).toBeLessThan(1));
+      tops.push(drawn[1], drawn[1] + drawn[3]);
+    }
+    expect(Math.abs(tops[0] - tops[2])).toBeLessThan(0.5);
+    expect(Math.abs(tops[1] - tops[3])).toBeLessThan(0.5);
+  }).toPass({ timeout: 5000 });
+}
+
 test.describe('The selected track in React', { tag: ['@react', '@accessibility'] }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/multi-clip`);
@@ -63,6 +91,11 @@ test.describe('The selected track in React', { tag: ['@react', '@accessibility']
       page.locator('[data-track-row][data-selected="true"] [data-selected-track-mark]')
     ).toBeVisible();
     await expect(marks).toHaveCount(2);
+    await marksAreOnTheTrack(
+      hiHat,
+      page.locator('[data-track-row][data-selected="true"]'),
+      '[data-selected-track-mark]'
+    );
   });
 
   test('a press selects at its release where a pressed button takes no focus', async ({ page }) => {
@@ -109,6 +142,8 @@ test.describe('The selected track in React', { tag: ['@react', '@accessibility']
     await expect(async () => {
       expect(await zIndex(clip)).toBeGreaterThan(await zIndex(mark));
     }).toPass({ timeout: 5000 });
+    // The raised clip is cut above the mark's bottom line, which stays whole.
+    expect(await clip.evaluate((el) => getComputedStyle(el).clipPath)).toBe('inset(-6px -6px 2px)');
   });
 });
 
@@ -145,6 +180,11 @@ test.describe(
       await expect(groups.nth(1)).toHaveAttribute('aria-current', 'true');
       await expect(groups.nth(0)).not.toHaveAttribute('aria-current');
       await expect(page.locator('daw-editor .selected-mark')).toHaveCount(2);
+      await marksAreOnTheTrack(
+        groups.nth(1),
+        page.locator('daw-editor .track-row.selected'),
+        '.selected-mark'
+      );
       expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([
         ids[0],
         ids[1],
