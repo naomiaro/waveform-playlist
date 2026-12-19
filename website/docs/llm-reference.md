@@ -3974,7 +3974,7 @@ interface AnnotationListProps {
   /**
    * Draws a row, in place of the default one: called with
    * `{ annotation, index, isActive, isPlaying, onClick, formatTime, fieldTabIndex }`.
-   * Give `fieldTabIndex` to each button or field of the row: the row is one
+   * Give `fieldTabIndex` to each button, field or link of the row: the row is one
    * stop of the list, and F2 moves focus into it. Define the
    * function outside the component (or memoize it): one written inline is a
    * new function on every render of your component and renders every row.

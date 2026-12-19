@@ -7,7 +7,7 @@
 // annotation keys (`takesKeyFirst`) keeps F2.
 import './jsdom-polyfills'; // must be first
 import { render, cleanup, fireEvent, act } from '@testing-library/react';
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type {
@@ -538,18 +538,59 @@ describe('AnnotationText: the Tab order of rows an app draws', () => {
     expect(next.tabIndex).toBe(-1);
   });
 
-  it('F2 in a row with nothing to enter is left to the page', () => {
+  const pressF2 = (item: (props: RenderAnnotationItemProps) => ReactNode) => {
     const store = createAnnotationStore(list());
     const { container } = render(
       <AnnotationText
         annotations={store.getAnnotations()}
         store={store}
-        renderAnnotationItem={({ annotation }) => annotation.id}
+        renderAnnotationItem={item}
       />
     );
     const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
     act(() => cell.focus());
-    expect(fireEvent.keyDown(cell, { key: 'F2' })).toBe(true); // not prevented
+    let leftToThePage = false;
+    act(() => {
+      leftToThePage = fireEvent.keyDown(cell, { key: 'F2' });
+    });
+    return { cell, leftToThePage };
+  };
+
+  it.each<[string, (tabIndex: 0 | -1) => ReactNode]>([
+    ['input', (tabIndex) => <input data-target="" tabIndex={tabIndex} />],
+    ['checkbox', (tabIndex) => <input data-target="" type="checkbox" tabIndex={tabIndex} />],
+    ['select', (tabIndex) => <select data-target="" tabIndex={tabIndex} />],
+    ['textarea', (tabIndex) => <textarea data-target="" tabIndex={tabIndex} />],
+    [
+      'link',
+      (tabIndex) => (
+        <a data-target="" href="#more" tabIndex={tabIndex}>
+          more
+        </a>
+      ),
+    ],
+  ])("F2 goes to a row's %s, before a later button", (_name, field) => {
+    const { cell, leftToThePage } = pressF2(({ fieldTabIndex }) => (
+      <>
+        <input type="hidden" />
+        <input disabled tabIndex={fieldTabIndex} />
+        {field(fieldTabIndex)}
+        <button tabIndex={fieldTabIndex}>later</button>
+      </>
+    ));
+    const target = cell.querySelector<HTMLElement>('[data-target]')!;
+    expect(document.activeElement).toBe(target);
+    expect(target.tabIndex).toBe(0);
+    expect(leftToThePage).toBe(false);
+  });
+
+  it.each<[string, ReactNode]>([
+    ['no field', 'text'],
+    ['only disabled ones', <input key="i" disabled />],
+    ['only one that takes no focus', <input key="i" type="hidden" />],
+  ])('F2 in a row with %s is left to the page', (_name, content) => {
+    const { cell, leftToThePage } = pressF2(() => content);
+    expect(leftToThePage).toBe(true);
     expect(document.activeElement).toBe(cell);
   });
 });
