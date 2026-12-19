@@ -618,7 +618,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
               trackId={exportMode === 'individual' ? selectedTrack?.id : undefined}
               effectsFunction={offlineEffectsFunction}
               createOfflineTrackEffects={createOfflineTrackEffects}
-              onExportComplete={clearExportError}
+              onExportStart={clearExportError}
               onExportError={showExportError}
             />
           )}
