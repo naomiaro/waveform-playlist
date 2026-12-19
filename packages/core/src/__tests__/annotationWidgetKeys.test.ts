@@ -53,6 +53,14 @@ describe('annotationWidgetAction', () => {
     ).toBeNull();
   });
 
+  it('ignores a key that belongs to an active IME composition (#1292)', () => {
+    for (const key of ['Enter', 'Escape', 'ArrowDown']) {
+      expect(
+        annotationWidgetAction(keydown(key, { isComposing: true }), bindings, selectedState)
+      ).toBeNull();
+    }
+  });
+
   it('ignores a key with Ctrl, Meta or Alt held', () => {
     expect(
       annotationWidgetAction(keydown('ArrowLeft', { metaKey: true }), bindings, selectedState)
@@ -176,9 +184,9 @@ describe('annotationRowKey', () => {
 
   it('ignores keys that belong to an active IME composition (#1292)', () => {
     expect(annotationRowKey(keydown('Escape', { isComposing: true }), true)).toBeNull();
-    const safariEnter = keydown('Escape');
-    Object.defineProperty(safariEnter, 'keyCode', { value: 229 });
-    expect(annotationRowKey(safariEnter, true)).toBeNull();
+    const legacyEscape = keydown('Escape');
+    Object.defineProperty(legacyEscape, 'keyCode', { value: 229 });
+    expect(annotationRowKey(legacyEscape, true)).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isComposingKey } from '@waveform-playlist/core';
 import { formatTime, parseTime, type TimeFormat } from '../utils/timeFormat';
 import { BaseInput, ScreenReaderOnly } from '../styled/index';
 
@@ -56,6 +57,8 @@ export const TimeInput: React.FC<TimeInputProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // The Enter that confirms an input method's text is not the end of the edit (#1292).
+    if (isComposingKey(e.nativeEvent)) return;
     if (e.key === 'Enter') {
       e.currentTarget.blur();
     }

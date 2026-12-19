@@ -29,6 +29,10 @@ export type KeyBinding = Pick<
  * composition: `isComposing` is set, the key is `'Process'`, or the legacy
  * `keyCode` is `229` (reported around composition boundaries, including
  * Safari's post-`compositionend` Enter).
+ *
+ * Ask it before acting on Enter or Escape in a text field: there Enter
+ * confirms the text being composed and Escape cancels it. In a React handler
+ * pass `event.nativeEvent`.
  */
 export function isComposingKey(
   event: Pick<KeyboardEvent, 'isComposing' | 'key' | 'keyCode'>
@@ -235,7 +239,8 @@ const preventedByShortcut = new WeakSet<Event>();
  * Shortcuts do not fire for a key the focused control uses itself; see
  * `keyBelongsToFocusedControl`. Nor for an Escape whose default something
  * other than a shortcut already prevented (a drag cancelled it): an Escape that
- * cancelled a drag does nothing else.
+ * cancelled a drag does nothing else. Nor for a key of an input method's
+ * composition (`isComposingKey`).
  */
 export function handleKeyboardEvent(
   event: KeyboardEvent,

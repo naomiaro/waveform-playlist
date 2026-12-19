@@ -530,7 +530,8 @@ export class DawAnnotationListElement extends LitElement {
   /**
    * A key in a row's text field: Enter commits the edit, Escape cancels it,
    * and both return focus to the row's cell, their default prevented, as in
-   * the React list. Every key stays in the field.
+   * the React list. A key of an input method's composition is the input
+   * method's (#1292). Every key stays in the field.
    */
   private _onFieldKeyDown(e: KeyboardEvent, a: AnnotationData, editable: boolean): void {
     if (!editable) return;

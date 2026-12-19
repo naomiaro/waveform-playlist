@@ -60,7 +60,7 @@ import {
   useArrangementSources,
 } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { audioTrack, createMixerGesture } from '@waveform-playlist/core';
+import { audioTrack, createMixerGesture, isComposingKey } from '@waveform-playlist/core';
 import type { AudioTrackOptions } from '@waveform-playlist/core';
 import {
   PlayheadWithMarker,
@@ -311,7 +311,7 @@ const TimeField: React.FC<{
       onChange={(e) => setDraft({ text: e.target.value, format })}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Enter' && !isComposingKey(e.nativeEvent)) e.currentTarget.blur();
       }}
       placeholder={placeholder}
       size="2"

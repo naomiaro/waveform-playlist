@@ -271,7 +271,8 @@ const cellOf = (element: Element | null): HTMLElement | null =>
 /**
  * Enter in a text field keeps its edit: focus goes back to the row, and the
  * field's blur stores the edit. Escape (the list's `handleKeyDown`) puts the
- * stored text back first, so its blur stores nothing.
+ * stored text back first, so its blur stores nothing. An Enter that confirms
+ * an input method's text is left to the input method (#1292).
  */
 const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
   if (isComposingKey(e.nativeEvent)) return;
