@@ -603,8 +603,9 @@ test.describe("Pointer target sizes of dawcore's track controls", WEBCOMPONENTS_
         remove: box.right - of('daw-remove-track-button').right,
       };
     });
-    // The strip's 8 px of padding, less the 6 px the 24 px targets reach into it.
-    expect(gaps).toEqual({ grip: 2, remove: 2 });
+    // The strip's padding, 12 px at its start (room for the selected track's
+    // bar, 6 px at most) and 8 at its end, less the 6 px the targets reach into it.
+    expect(gaps).toEqual({ grip: 6, remove: 2 });
   });
 });
 
