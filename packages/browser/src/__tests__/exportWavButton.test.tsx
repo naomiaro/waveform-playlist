@@ -2,7 +2,8 @@
 //
 // `ExportWavButton` (#817): it hands the provider's tracks, the chosen track id
 // and the effect functions to `exportWav`, and a failed export reaches
-// `onExportError`, or the console when none is given. The hook and the
+// `onExportError`, or the console when none is given; `onExportStart` runs
+// before each export (#1037). The hook and the
 // provider's contexts are replaced by fakes.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
@@ -147,6 +148,56 @@ describe('ExportWavButton', () => {
     );
     // The error itself, so its stack and cause reach the console.
     expect((consoleError.mock.lastCall?.[1] as Error).message).toBe('the render failed');
+  });
+
+  it('onExportStart runs before the export, for a failed one too', async () => {
+    const order: string[] = [];
+    const onExportStart = vi.fn(() => order.push(`start:${fake.calls.length}`));
+    const onExportError = vi.fn(() => order.push('error'));
+    fake.outcome = 'reject';
+    render(<ExportWavButton onExportStart={onExportStart} onExportError={onExportError} />);
+    await click();
+    // Called with no arguments, before exportWav was called.
+    expect(onExportStart).toHaveBeenCalledTimes(1);
+    expect(onExportStart.mock.lastCall).toEqual([]);
+    expect(order).toEqual(['start:0', 'error']);
+  });
+
+  it('onExportStart is not called for a click while it exports', async () => {
+    fake.isExporting = true;
+    const onExportStart = vi.fn();
+    render(<ExportWavButton onExportStart={onExportStart} />);
+    await click();
+    expect(onExportStart).not.toHaveBeenCalled();
+  });
+
+  it('a throw from onExportStart is an unhandled rejection, and no export starts', async () => {
+    const thrown = new Error('the app threw');
+    const onExportError = vi.fn();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // The rejection goes to this test alone: vitest's own listener fails the run.
+    const listeners = process.listeners('unhandledRejection');
+    const rejections: unknown[] = [];
+    process.removeAllListeners('unhandledRejection');
+    process.on('unhandledRejection', (reason) => rejections.push(reason));
+    try {
+      render(
+        <ExportWavButton
+          onExportStart={() => {
+            throw thrown;
+          }}
+          onExportError={onExportError}
+        />
+      );
+      await click();
+      await vi.waitFor(() => expect(rejections).toEqual([thrown]));
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      listeners.forEach((listener) => process.on('unhandledRejection', listener));
+    }
+    expect(fake.calls).toHaveLength(0);
+    expect(onExportError).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
   });
 
   it('onExportComplete gets the blob of a finished export', async () => {

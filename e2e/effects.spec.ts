@@ -357,6 +357,24 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       expect(await height(statusLine)).toBe(lineHeight);
       expect(await pageTop(dropZone)).toBe(dropZoneTop);
 
+      // The next export clears the message when it starts (#1037): the line
+      // empties before the same failure fills it again.
+      await statusLine.evaluate((line) => {
+        const texts: (string | null)[] = [];
+        new MutationObserver(() => texts.push(line.textContent)).observe(line, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+        (window as unknown as { statusTexts: typeof texts }).statusTexts = texts;
+      });
+      await page.getByRole('button', { name: 'Export Mix', exact: true }).click();
+      await expect
+        .poll(() =>
+          page.evaluate(() => (window as unknown as { statusTexts: string[] }).statusTexts)
+        )
+        .toEqual(['', failure]);
+
       // Another mode clears the message of the last one.
       await page.locator('select:has-text("Full Mix")').selectOption('All Tracks (ZIP)');
       await expect(statusLine).toHaveText('');
