@@ -8,6 +8,7 @@ import {
 } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip, PeakData } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
+import { editPastAdapter } from './helpers/edit-past-adapter';
 
 /** An arrangement holding track 't1' with these clips (#848: the take goes into it). */
 function arrangementWith(clips: (AudioClip | LoadingClip)[] = []) {
@@ -36,7 +37,7 @@ function makeHost(overrides: Partial<RecordingClipHost> = {}): RecordingClipHost
       getCachedScale: vi.fn(() => 0),
     } as unknown as RecordingClipHost['_peakPipeline'],
     _raiseZoomFloor: vi.fn(),
-    _reportAdapterError: vi.fn(),
+    _editPastAdapter: (_during: string, edit: () => void) => edit(),
     dispatchEvent: vi.fn(() => true),
     ...overrides,
   } as RecordingClipHost;
@@ -159,7 +160,13 @@ describe('addRecordedClip', () => {
   });
 
   it('a take the playout adapter throws on stands: kept with its caches, its dropped tail reported, one daw-error (#1118)', async () => {
-    const host = makeHost({ _arrangement: arrangementWith([droppedTailClip()]) });
+    const arrangement = arrangementWith([droppedTailClip()]);
+    const report = vi.fn();
+    const pastAdapter = editPastAdapter(arrangement, report);
+    const host = makeHost({
+      _arrangement: arrangement,
+      _editPastAdapter: (_during, edit) => pastAdapter(edit),
+    });
     const down = new Error('adapter down');
     // A listener that throws after the change, as the engine's does when its adapter throws.
     (host._arrangement as unknown as { onChange(listener: () => void): void }).onChange(() => {
@@ -173,8 +180,7 @@ describe('addRecordedClip', () => {
     expect(host._clipBuffers.has(take.id)).toBe(true);
     expect(host._clipOffsets.has(take.id)).toBe(true);
     expect(host._peaksData.has(take.id)).toBe(true);
-    expect(host._reportAdapterError).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(host._reportAdapterError).mock.calls[0][0]).toBe(down);
+    expect(report.mock.calls).toEqual([[down]]);
     const types = vi
       .mocked(host.dispatchEvent)
       .mock.calls.map(([event]) => (event as CustomEvent).type);

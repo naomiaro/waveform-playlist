@@ -1,7 +1,5 @@
 import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import { callPastAdapter } from '@waveform-playlist/engine';
-import type { Arrangement } from '@waveform-playlist/engine';
 import type { DawClipSplitDetail } from '../events';
 
 // ---------------------------------------------------------------------------
@@ -24,14 +22,13 @@ export interface SplitHost {
   readonly currentTime: number;
   readonly isPlaying: boolean;
   readonly engine: SplitEngineContract | null;
-  /** The arrangement the engine plays: what tells a refused split from one the adapter threw on. */
-  readonly arrangement: Pick<Arrangement, 'tracksVersion' | 'mixerVersion'>;
   dispatchEvent(event: Event): boolean;
   /**
-   * The playout adapter threw after the arrangement made the split: the split
-   * stands and the editor reports the error (`daw-error`, `operation: 'adapter'`).
+   * Run the engine's split. A refused one is rethrown; one the playout adapter
+   * threw on after the arrangement made it stands, and the editor reports the
+   * error (`daw-error`, `operation: 'adapter'`).
    */
-  reportAdapterError(error: unknown): void;
+  editPastAdapter(edit: () => void): void;
   stop(): void;
   play(time: number): void;
   /** The stop or the replay threw: playback ends at `time`, and the editor reports the error. */
@@ -52,7 +49,7 @@ export interface SplitHost {
  *
  * Returns true if the split occurred and dispatched a daw-clip-split event,
  * also when the playout adapter threw after the arrangement made the split
- * (the error is reported first, through `host.reportAdapterError`).
+ * (the error is reported first, through `host.editPastAdapter`).
  * Returns false for any guard failure, engine no-op or refused split.
  */
 export function splitAtPlayhead(host: SplitHost): boolean {
@@ -133,8 +130,7 @@ function performSplit(host: SplitHost, time: number): boolean {
   const clipIdsBefore = new Set(track.clips.map((c) => c.id));
 
   // A refused split is rethrown; one the playout adapter threw on stands (#1227).
-  const failure = callPastAdapter(host.arrangement, () => engine.splitClip(originalClipId, time));
-  if (failure) host.reportAdapterError(failure.error);
+  host.editPastAdapter(() => engine.splitClip(originalClipId, time));
 
   const stateAfter = engine.getState();
   const trackAfter = stateAfter.tracks.find((t) => t.id === selectedTrackId);

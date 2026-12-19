@@ -129,6 +129,22 @@ describe('a take is an edit of the arrangement (#812)', () => {
     expect(arrangement.canUndo).toBe(false);
   });
 
+  it('a take the playout adapter throws on is saved, with no error of the hook (#1225)', async () => {
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = await mount(arrangement);
+    const updateTrack = arrangement.updateTrack.bind(arrangement);
+    // As the arrangement does for an adapter that throws: after the change was made.
+    vi.spyOn(arrangement, 'updateTrack').mockImplementation((...args) => {
+      updateTrack(...args);
+      throw new Error('adapter down');
+    });
+
+    expect(await recordTake(rendered)).toBe(true);
+
+    expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
+    expect(rendered.result.current.error).toBeNull();
+  });
+
   it('punch-in over a clip that loaded and was never edited carves it', async () => {
     const source: LoadingClip = { id: 'loaded-later', src: '/a.wav' };
     const arrangement = arrangementOf([track('track-1', [source])], async () => fakeBuffer(4096));
