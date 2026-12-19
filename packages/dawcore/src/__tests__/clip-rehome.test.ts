@@ -146,7 +146,7 @@ describe('moveClipToTrack (#1034)', () => {
   });
 
   it.each([false, true])(
-    'a refusal after the first update: the put-back past a throwing adapter still returns the refusal, and the adapter error is passed on (#1224; app transaction: %s)',
+    'a refusal after the first update: the put-back past a throwing adapter still returns the refusal (#1224; app transaction: %s)',
     (appTransaction) => {
       const arrangement = createArrangement({
         tracks: [
@@ -167,16 +167,14 @@ describe('moveClipToTrack (#1034)', () => {
         if (calls === 2) throw refused;
         return real(...args);
       });
-      const onAdapterError = vi.fn();
       if (appTransaction) arrangement.beginTransaction();
 
       let result: Error | null = null;
       expect(() => {
-        result = moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio', onAdapterError);
+        result = moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio');
       }).not.toThrow();
 
       expect(result).toBe(refused);
-      expect(onAdapterError).toHaveBeenCalledWith(down);
       if (!appTransaction) {
         expect(layout(arrangement)).toEqual([
           ['A', ['m']],
@@ -186,7 +184,7 @@ describe('moveClipToTrack (#1034)', () => {
     }
   );
 
-  it('a refusal after the first update: an adapter that throws only on the put-back is passed on (#1224)', () => {
+  it('a refusal after the first update: an adapter that throws only on the put-back does not hide it (#1224)', () => {
     const arrangement = createArrangement({
       tracks: [
         { ...createTrack({ name: 'A', clips: [clip('m', 0)] }), id: 'A' },
@@ -208,12 +206,10 @@ describe('moveClipToTrack (#1034)', () => {
       }
       return real(...args);
     });
-    const onAdapterError = vi.fn();
 
-    const result = moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio', onAdapterError);
+    const result = moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio');
 
     expect(result?.message).toBe('refused');
-    expect(onAdapterError.mock.calls).toEqual([[down]]);
     expect(layout(arrangement)).toEqual([
       ['A', ['m']],
       ['B', ['b1']],

@@ -619,6 +619,9 @@ importers:
       '@waveform-playlist/core':
         specifier: workspace:*
         version: link:../core
+      '@waveform-playlist/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@waveform-playlist/ui-components':
         specifier: workspace:*
         version: link:../ui-components

@@ -384,7 +384,8 @@ export class ArrangementImpl implements Arrangement {
    * are. A listener here that throws fails the change's caller (an adapter
    * that fails must fail the call that caused it). A `'load'` has no caller
    * (audio arrived by itself): the engine catches its adapter's error for
-   * that change and reports it.
+   * that change. It tells its own listeners of every adapter error
+   * (`adaptererror`).
    */
   onChange(listener: ChangeListener): () => void {
     this._listeners.add(listener);

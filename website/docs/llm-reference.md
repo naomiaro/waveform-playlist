@@ -109,6 +109,15 @@ interface WebAudioProviderProps {
    *  isPlaying turns false with the next render. play() itself resolves. Not for a play
    *  a newer request replaced; never onError. A throw from it is logged. Read when called. */
   onPlayRefused?: (error: Error) => void;
+  /** Called when the playout adapter throws on a change of the arrangement (an edit, the mix,
+   *  an undo or redo, a recorded take and its mute) or on audio that arrives after its clip was
+   *  added. The change stands; the sound may be out of step with it. Once for each change the
+   *  adapter threw on, in order, before the call that made it returns. The library's own controls,
+   *  drags, shortcuts and hooks then return normally; an `arrangement` method the app calls also
+   *  throws the error. A change made from inside a listener of the arrangement: its call does not
+   *  throw, and the report comes before the outer call returns. Not for a refused change (it throws and changes nothing); never onError. Logged
+   *  by the provider. A throw from it is logged. Read when called. */
+  onAdapterError?: (error: Error) => void;
   /** The rate the view uses until the first adapter exists (default 48000):
    *  pre-computed peaks are drawn at once when it matches their rate, and
    *  placeholders are drawn at it; without it no placeholder is drawn until an
@@ -2302,7 +2311,7 @@ interface UseClipSplittingResult {
 }
 ```
 
-Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), snapped at the provider's zoom level (`useZoom()`): an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes the clip's id (the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine. It throws, changing nothing, in the rare case that the id generated for the new right half is already a clip's (the arrangement refuses a duplicate clip id).
+Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), snapped at the provider's zoom level (`useZoom()`): an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes the clip's id (the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine, and also when the playout adapter threw on the split (the split stands; `onAdapterError`). In the rare case that the id generated for the new right half is already a clip's, the arrangement refuses the split: a console warning, and `false`.
 
 ---
 
@@ -2772,7 +2781,11 @@ interface EngineState {
 //   engine's, when its playout adapter throws) after the change is made: then it returns
 //   { error } (interface AdapterFailure { readonly error: unknown }) and the change stands. A throw
 //   that moved neither tracksVersion nor mixerVersion is a refusal and is rethrown; no throw, null.
-//   <daw-editor> reports such an error with daw-error (operation: 'adapter').
+//   <daw-editor> reports such an error with daw-error (operation: 'adapter'), WebAudioProvider
+//   with onAdapterError.
+// Event 'adaptererror' (error: unknown): the adapter threw on a change of the arrangement, once for
+//   each change: an edit (the call also throws, unless made from inside a listener), and audio that
+//   arrived by itself (no caller; logged with console.error only when nothing listens).
 // Lifecycle: dispose(options?: { keepAdapter?: boolean }) — keepAdapter: stop playback, let go of the
 //   arrangement and onPlaybackEnded, empty the adapter (setTracks([])) and leave it undisposed for a
 //   new engine on another arrangement

@@ -494,24 +494,23 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
       id: 'c1',
     };
     engine.setTracks([{ ...createTrack({ name: 'Keys', kind: 'midi', clips: [clip] }), id: 't1' }]);
-    return { engine, arrangement };
+    return { engine };
   }
 
   it('splits the clip; both halves keep the notes, channel and program', async () => {
     const { splitAtPlayhead } = await import('../interactions/split-handler');
-    const { engine, arrangement } = await engineWithMidiTrack();
+    const { engine } = await engineWithMidiTrack();
     const events: CustomEvent[] = [];
     const result = splitAtPlayhead({
       selectedTrackId: 't1',
       currentTime: 1.0,
       isPlaying: false,
       engine,
-      arrangement,
       dispatchEvent: (event: Event) => {
         events.push(event as CustomEvent);
         return true;
       },
-      reportAdapterError: vi.fn(),
+      editPastAdapter: (edit: () => void) => edit(),
       stop: vi.fn(),
       endRefusedPlayback: vi.fn(),
       play: vi.fn(),
@@ -536,16 +535,15 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
 
   it('while playing: stops, splits, and plays again from the playhead', async () => {
     const { splitAtPlayhead } = await import('../interactions/split-handler');
-    const { engine, arrangement } = await engineWithMidiTrack();
+    const { engine } = await engineWithMidiTrack();
     const calls: string[] = [];
     const result = splitAtPlayhead({
       selectedTrackId: 't1',
       currentTime: 1.0,
       isPlaying: true,
       engine,
-      arrangement,
       dispatchEvent: () => true,
-      reportAdapterError: vi.fn(),
+      editPastAdapter: (edit: () => void) => edit(),
       stop: () => calls.push('stop'),
       endRefusedPlayback: vi.fn(),
       play: (time?: number) =>

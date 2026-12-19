@@ -9,11 +9,16 @@
  * arrangement's `MixerChangeOptions` on (#843: each call is an undo step, a
  * gesture id makes many calls one). Every function keeps its identity for
  * the life of the provider (the arrangement does not change within a mount).
+ * Each call but `reorderTrack` (it reaches no adapter) goes through engine's
+ * `callPastAdapter`: a change the playout
+ * adapter threw on stands and the call returns (the provider reports the error
+ * from the engine's `adaptererror`); a refusal is thrown.
  * Also the value of `RecordingTrackContext`: which track a take is recording
  * onto, read from the arrangement's `recordingTrackIds`.
  */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { DecidedPanLaw } from '@waveform-playlist/core';
+import { callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement, MixerChangeOptions } from '@waveform-playlist/engine';
 import type { DragGuard } from './dragGuard';
 import { warnOnce } from '../components/partWarnings';
@@ -66,7 +71,7 @@ const readRecordingTrackId = (arrangement: Arrangement): string | null => {
 function clearRecordingTracks(arrangement: Arrangement, keep: string | null = null): void {
   // A copy: each change gives the arrangement another Set.
   for (const id of [...arrangement.recordingTrackIds]) {
-    if (id !== keep) arrangement.setTrackRecording(id, false);
+    if (id !== keep) callPastAdapter(arrangement, () => arrangement.setTrackRecording(id, false));
   }
 }
 
@@ -93,7 +98,8 @@ function useRecordingActive(arrangement: Arrangement) {
     (active: boolean, recordingTrackId?: string | null) => {
       if (active && recordingTrackId) {
         clearRecordingTracks(arrangement, recordingTrackId);
-        arrangement.setTrackRecording(recordingTrackId, true); // the same value changes nothing
+        // The same value changes nothing.
+        callPastAdapter(arrangement, () => arrangement.setTrackRecording(recordingTrackId, true));
       } else if (!active) {
         clearRecordingTracks(arrangement);
       }
@@ -132,33 +138,36 @@ export function useArrangementEditing(
 ): ArrangementEditing {
   const setTrackMute = useCallback(
     (trackId: string, muted: boolean, options?: MixerChangeOptions) => {
-      if (isTrackId('setTrackMute', trackId)) arrangement.setTrackMute(trackId, muted, options);
+      if (isTrackId('setTrackMute', trackId))
+        callPastAdapter(arrangement, () => arrangement.setTrackMute(trackId, muted, options));
     },
     [arrangement]
   );
   const setTrackSolo = useCallback(
     (trackId: string, soloed: boolean, options?: MixerChangeOptions) => {
-      if (isTrackId('setTrackSolo', trackId)) arrangement.setTrackSolo(trackId, soloed, options);
+      if (isTrackId('setTrackSolo', trackId))
+        callPastAdapter(arrangement, () => arrangement.setTrackSolo(trackId, soloed, options));
     },
     [arrangement]
   );
   const setTrackVolume = useCallback(
     (trackId: string, volume: number, options?: MixerChangeOptions) => {
       if (isTrackId('setTrackVolume', trackId))
-        arrangement.setTrackVolume(trackId, volume, options);
+        callPastAdapter(arrangement, () => arrangement.setTrackVolume(trackId, volume, options));
     },
     [arrangement]
   );
   const setTrackPan = useCallback(
     (trackId: string, pan: number, options?: MixerChangeOptions) => {
-      if (isTrackId('setTrackPan', trackId)) arrangement.setTrackPan(trackId, pan, options);
+      if (isTrackId('setTrackPan', trackId))
+        callPastAdapter(arrangement, () => arrangement.setTrackPan(trackId, pan, options));
     },
     [arrangement]
   );
   const setTrackPanLaw = useCallback(
     (trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => {
       if (isTrackId('setTrackPanLaw', trackId)) {
-        arrangement.setTrackPanLaw(trackId, panLaw, options);
+        callPastAdapter(arrangement, () => arrangement.setTrackPanLaw(trackId, panLaw, options));
       }
     },
     [arrangement]
@@ -169,10 +178,10 @@ export function useArrangementEditing(
   );
   // Undo and redo do nothing while a clip or track drag is in progress (#848).
   const undo = useCallback(() => {
-    if (!dragGuard.active) arrangement.undo();
+    if (!dragGuard.active) callPastAdapter(arrangement, () => arrangement.undo());
   }, [arrangement, dragGuard]);
   const redo = useCallback(() => {
-    if (!dragGuard.active) arrangement.redo();
+    if (!dragGuard.active) callPastAdapter(arrangement, () => arrangement.redo());
   }, [arrangement, dragGuard]);
   const { setRecordingActive, recordingTrack } = useRecordingActive(arrangement);
   return {
