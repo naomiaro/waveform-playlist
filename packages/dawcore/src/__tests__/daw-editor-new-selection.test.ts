@@ -1,7 +1,8 @@
 // What a new selection (#1270) and a click on an annotation (#1272) do in
 // <daw-editor>, at the adapter: the React editor's behaviour.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { createArrangement } from '@waveform-playlist/engine';
+import { createTrack } from '@waveform-playlist/core';
+import { createArrangement, type PlayoutAdapter } from '@waveform-playlist/engine';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
@@ -651,25 +652,76 @@ describe('daw-editor: a selection drag that is cancelled', () => {
     else expect(editor.currentTime).toBe(7);
   });
 
-  it('an engine built during the drag holds what the cancel puts back', async () => {
-    const { editor, plays, recordEvents, events } = await setup();
+  it('an arrangement swapped in during the drag starts at 0, with the selection from before it', async () => {
+    const { editor, plays, lastPlay, recordEvents, events } = await setup();
     editor.setSelection(1, 2);
     editor.seekTo(9);
     recordEvents();
     const before = editor.engine;
     drag(editor);
-    editor.arrangement = createArrangement();
+    editor.arrangement = createArrangement({
+      tracks: [createTrack({ name: 'N', kind: 'midi', clips: [] })],
+    });
     expect(editor.engine).not.toBe(before);
     send(editor, 'pointercancel', 300);
 
     expect(editor.selection).toEqual({ start: 1, end: 2 });
-    expect(editor.engine!.getState()).toMatchObject({ selectionStart: 1, selectionEnd: 2 });
-    expect(editor.currentTime).toBe(9);
+    expect(editor.engine!.getState()).toMatchObject({
+      selectionStart: 1,
+      selectionEnd: 2,
+      currentTime: 0,
+    });
+    expect(editor.currentTime).toBe(0);
     expect(plays()).toEqual([]);
     expect(events).toEqual([]);
-    // The engine's own place, where a Stop returns.
-    editor.stop();
+    await editor.ready();
+    await editor.play();
+    expect(lastPlay()).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ['a cancel', 'pointercancel'],
+    ['a release', 'pointerup'],
+  ])('the last track removed during the drag, then %s', async (_name, end) => {
+    const { editor } = await setup();
+    editor.seekTo(9);
+    drag(editor);
+    const drawn = { ...editor.selection! };
+    editor.removeTrack(editor.tracks[0].trackId);
+    expect(editor.currentTime).toBe(0);
+    send(editor, end, 300);
+
+    const place = end === 'pointerup' ? drawn.start : 0;
+    expect(editor.selection).toEqual(end === 'pointerup' ? drawn : null);
+    expect(editor.currentTime).toBe(place);
+    expect(editor.engine!.getCurrentTime()).toBe(place);
+  });
+
+  it('a stop of the engine itself during the drag keeps its place', async () => {
+    const { editor, at } = await setup();
+    await editor.play(1);
+    at(4);
+    editor.pause();
+    drag(editor);
+    editor.engine!.stop();
+    expect(editor.currentTime).toBe(1);
+    send(editor, 'pointercancel', 300);
+    expect(editor.currentTime).toBe(1);
+    expect(editor.engine!.getCurrentTime()).toBe(1);
+  });
+
+  it('the adapter arriving during the drag: its engine holds what the cancel puts back', async () => {
+    const editor = await mountEditor({ adapter: null });
+    editor.setSelection(9, 10);
+    drag(editor);
+    editor.adapter = makeFakeAdapter().adapter as unknown as PlayoutAdapter;
+    expect(editor.engine).not.toBeNull();
+    send(editor, 'pointercancel', 300);
+
+    expect(editor.selection).toEqual({ start: 9, end: 10 });
+    expect(editor.engine!.getState()).toMatchObject({ selectionStart: 9, selectionEnd: 10 });
     expect(editor.currentTime).toBe(9);
+    expect(editor.engine!.getCurrentTime()).toBe(9);
   });
 
   it('a cancel after several moves puts back the selection from before the press', async () => {

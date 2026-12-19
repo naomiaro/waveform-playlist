@@ -1127,6 +1127,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
     this._follow(this._arrangement);
     this._currentTime = 0;
+    this._cursorBeforeDrag = null;
     this._stopPlayhead();
     this._refreshLinkStates();
     this._drawTracks();
@@ -3543,6 +3544,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (existed && !swapped && !this._isPlaying && this._arrangement.getTracks().length === 0) {
       this._engine?.seek(0);
       this._currentTime = 0;
+      this._cursorBeforeDrag = null;
       // A cursor move: a paused play of an annotation is over (#1082).
       this._endAnnotationPlay();
       this._stopPlayhead();
@@ -5331,6 +5333,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._endAnnotationPlay();
     if (stopTarget !== null) engine.seek(stopTarget);
     this._currentTime = engine.getCurrentTime();
+    this._cursorBeforeDrag = null;
     this._stopPlayhead();
     this._activePlayEndTime = null;
     if (!this._inConsumerStop && !this._inSeekTransition && this.isConnected) {
