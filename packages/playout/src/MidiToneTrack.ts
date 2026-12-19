@@ -58,6 +58,14 @@ export interface MidiToneTrackOptions {
   effects?: TrackEffectsFunction;
   destination?: ToneAudioNode;
   synthOptions?: Partial<SynthOptions>;
+  /**
+   * The destination is the pre-fader input of a caller-owned mix chain
+   * (offline export): voices feed it directly from the summing input,
+   * skipping this track's own volume, pan and mute stages — the caller's
+   * chain applies them once, in the live order. An effects function, when
+   * given, is still inserted between the summing input and the destination.
+   */
+  preFaderDestination?: boolean;
 }
 
 /**
@@ -127,8 +135,10 @@ export class MidiToneTrack implements PlayableTrack {
       'mono'
     );
     this.muteGain = new Gain(options.track.muted ? 0 : 1);
-    this.volumeNode.connect(this.panStage.input);
-    connect(this.panStage.output, this.muteGain);
+    if (!options.preFaderDestination) {
+      this.volumeNode.connect(this.panStage.input);
+      connect(this.panStage.output, this.muteGain);
+    }
 
     // Melodic: PolySynth with basic Synth voice
     this.synth = new PolySynth(Synth, options.synthOptions);
@@ -171,17 +181,17 @@ export class MidiToneTrack implements PlayableTrack {
     this.cymbalSynth.connect(this.inputGain);
     this.tomSynth.connect(this.inputGain);
 
-    // Connect to destination; effects (if any) are inserted pre-fader
-    const destination = options.destination || getDestination();
-    this.muteGain.connect(destination);
-    // Pre-fader insert (#660): inputGain → [effects] → Volume → Pan → Mute.
+    // Insert effects before whichever fader owns this mix.
+    const destination = options.destination ?? getDestination();
+    const faderInput = options.preFaderDestination ? destination : this.volumeNode;
+    if (!options.preFaderDestination) {
+      this.muteGain.connect(destination);
+    }
     if (options.effects) {
-      const cleanup = options.effects(this.inputGain, this.volumeNode, false);
-      if (cleanup) {
-        this.effectsCleanup = cleanup;
-      }
+      const cleanup = options.effects(this.inputGain, faderInput, false);
+      if (cleanup) this.effectsCleanup = cleanup;
     } else {
-      this.inputGain.connect(this.volumeNode);
+      this.inputGain.connect(faderInput);
     }
 
     // Create a Tone.Part for each clip, scheduling notes relative to Transport

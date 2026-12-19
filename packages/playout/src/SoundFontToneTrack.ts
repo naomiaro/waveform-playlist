@@ -15,6 +15,14 @@ export interface SoundFontToneTrackOptions {
   isPercussion?: boolean;
   effects?: TrackEffectsFunction;
   destination?: ToneAudioNode;
+  /**
+   * The destination is the pre-fader input of a caller-owned mix chain
+   * (offline export): voices feed it directly from the summing input,
+   * skipping this track's own volume, pan and mute stages — the caller's
+   * chain applies them once, in the live order. An effects function, when
+   * given, is still inserted between the summing input and the destination.
+   */
+  preFaderDestination?: boolean;
 }
 
 /** Per-clip scheduling info */
@@ -75,6 +83,8 @@ export class SoundFontToneTrack implements PlayableTrack {
   private soundFontCache: SoundFontCache;
   private programNumber: number;
   private bankNumber: number;
+  /** The raw context this track was built on — notes keep to it (#759). */
+  private rawContext: BaseAudioContext;
   /** Pre-fader summing point: voices → inputGain → [effects] → volume. */
   private inputGain: Gain;
   private volumeNode: Volume;
@@ -89,31 +99,33 @@ export class SoundFontToneTrack implements PlayableTrack {
     this.programNumber = options.programNumber ?? 0;
     // Bank 128 for percussion (channel 9), bank 0 for melodic
     this.bankNumber = options.isPercussion ? 128 : 0;
+    // Captured now: an offline render restores the live global context before
+    // its Transport fires the Parts, so reading getContext() in triggerNote
+    // would build the notes on the wrong context (silence, #759).
+    this.rawContext = getContext().rawContext as BaseAudioContext;
 
     // Create shared track-level Tone.js nodes (same chain as ToneTrack)
     this.inputGain = new Gain({ gain: 1 });
     this.volumeNode = new Volume(gainToDb(options.track.gain));
     // Notes are summed mono: the balance stage keeps a stereo effect stereo.
-    this.panStage = createPanStage(
-      getContext().rawContext as BaseAudioContext,
-      options.track.stereoPan,
-      'mono'
-    );
+    this.panStage = createPanStage(this.rawContext, options.track.stereoPan, 'mono');
     this.muteGain = new Gain(options.track.muted ? 0 : 1);
-    this.volumeNode.connect(this.panStage.input);
-    connect(this.panStage.output, this.muteGain);
+    if (!options.preFaderDestination) {
+      this.volumeNode.connect(this.panStage.input);
+      connect(this.panStage.output, this.muteGain);
+    }
 
-    // Connect to destination; effects (if any) are inserted pre-fader
-    const destination = options.destination || getDestination();
-    this.muteGain.connect(destination);
-    // Pre-fader insert (#660): inputGain → [effects] → Volume → Pan → Mute.
+    // Insert effects before whichever fader owns this mix.
+    const destination = options.destination ?? getDestination();
+    const faderInput = options.preFaderDestination ? destination : this.volumeNode;
+    if (!options.preFaderDestination) {
+      this.muteGain.connect(destination);
+    }
     if (options.effects) {
-      const cleanup = options.effects(this.inputGain, this.volumeNode, false);
-      if (cleanup) {
-        this.effectsCleanup = cleanup;
-      }
+      const cleanup = options.effects(this.inputGain, faderInput, false);
+      if (cleanup) this.effectsCleanup = cleanup;
     } else {
-      this.inputGain.connect(this.volumeNode);
+      this.inputGain.connect(faderInput);
     }
 
     // Create a Tone.Part for each clip, scheduling notes relative to Transport
@@ -194,7 +206,7 @@ export class SoundFontToneTrack implements PlayableTrack {
       return;
     }
 
-    const rawContext = getContext().rawContext as BaseAudioContext;
+    const rawContext = this.rawContext;
 
     // Create AudioBufferSourceNode with optional looping
     const source = rawContext.createBufferSource();

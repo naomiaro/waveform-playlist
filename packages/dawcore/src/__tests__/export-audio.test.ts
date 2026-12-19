@@ -879,3 +879,29 @@ describe('exportAudioImpl clip fades', () => {
     expect(clipGain(offlineInstances[0]).linearRampToValueAtTime).not.toHaveBeenCalled();
   });
 });
+
+describe('exportAudioImpl with MIDI clips (#759)', () => {
+  const clip = {
+    start: 0,
+    duration: 2,
+    offset: 0,
+    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9 }],
+  };
+
+  it.each([
+    { id: 'multiple-midi-clips', clips: [clip, { ...clip, start: 2 }] },
+    { id: 'empty-midi-clip', clips: [{ ...clip, midiNotes: [] }] },
+  ])('warns once for $id and schedules no audio sources', async ({ id, clips }) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = makeHost({
+      tracks: [{ id, volume: 1, pan: 0, muted: false, soloed: false, clips }],
+    });
+
+    await exportAudioImpl(host);
+
+    const warnings = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('MIDI'));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(id);
+    expect(offlineInstances[0].sources).toHaveLength(0);
+  });
+});

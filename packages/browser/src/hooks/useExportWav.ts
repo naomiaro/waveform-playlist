@@ -6,12 +6,20 @@ import {
   createPanStage,
   scheduleClipFades,
   isDecidedPanLaw,
+  clipKind,
+  trackKind,
   type ClipTrack,
   type DecidedPanLaw,
   type ExportChannels,
   type PanLaw,
+  type Track,
 } from '@waveform-playlist/core';
-import { getGlobalAudioContext } from '@waveform-playlist/playout';
+import {
+  getGlobalAudioContext,
+  MidiToneTrack,
+  SoundFontToneTrack,
+} from '@waveform-playlist/playout';
+import type { MidiClipInfo, SoundFontCache } from '@waveform-playlist/playout';
 import type { Volume, Gain, ToneAudioNode } from 'tone';
 import { renderToneOffline } from '../utils/renderToneOffline';
 import { encodeWav, downloadBlob, type WavEncoderOptions } from '../utils/wavEncoder';
@@ -81,6 +89,11 @@ export interface ExportOptions extends WavEncoderOptions {
    */
   createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;
   /**
+   * The cache of the live SoundFont playback. When it is loaded, MIDI tracks
+   * are exported with SoundFont samples instead of the built-in synths.
+   */
+  soundFontCache?: SoundFontCache;
+  /**
    * Reports milestones before the offline render (0.1), after it (0.9),
    * and after WAV encoding (1). No updates within the offline render.
    */
@@ -135,6 +148,8 @@ interface TrackState {
 
 /** The law a track is rendered with: the state's when decided, else the track's (`trackPanLaw`). */
 function renderPanLaw(track: ClipTrack, state: TrackState): DecidedPanLaw {
+  // Both live MIDI constructors use the mono law, even for stereo effects.
+  if (trackKind(track) === 'midi') return 'mono';
   return isDecidedPanLaw(state.panLaw) ? state.panLaw : trackPanLaw(track);
 }
 
@@ -183,6 +198,7 @@ export function useExportWav(): UseExportWavReturn {
         autoDownload = true,
         effectsFunction,
         createOfflineTrackEffects,
+        soundFontCache,
         bitDepth = 16,
         onProgress,
       } = options;
@@ -253,6 +269,7 @@ export function useExportWav(): UseExportWavReturn {
           outputChannels,
           effectsFunction,
           createOfflineTrackEffects,
+          soundFontCache,
           reportProgress
         );
 
@@ -330,6 +347,7 @@ async function renderOffline(
   createOfflineTrackEffects:
     | ((trackId: string) => OfflineTrackEffectsFunction | undefined)
     | undefined,
+  soundFontCache: SoundFontCache | undefined,
   onProgress: (progress: number) => void
 ): Promise<AudioBuffer> {
   const { Volume, Gain, Player, ToneAudioBuffer, connect } = await import('tone');
@@ -391,6 +409,48 @@ async function renderOffline(
           connect(trackPan.output, trackMute); // native → Tone edge
           trackVolume.connect(trackPan.input);
 
+          // Feed unpanned voices into the same pre-fader chain as audio.
+          // Even a centred mono pan inside playout would cost another 3 dB.
+          const midiClips = track.clips.filter(
+            (clip) => clip.midiNotes && clip.midiNotes.length > 0
+          );
+          if (midiClips.length > 0) {
+            const trackStart = Math.min(...midiClips.map((clip) => clip.start));
+            const endTime = Math.max(...midiClips.map((clip) => clip.start + clip.duration));
+            const midiTrack: Track = {
+              id: track.id,
+              name: track.name,
+              gain: 1,
+              muted: false,
+              soloed: false,
+              stereoPan: 0,
+              startTime: trackStart,
+              endTime,
+            };
+            const midiClipInfos: MidiClipInfo[] = midiClips.map((clip) => ({
+              notes: clip.midiNotes!,
+              startTime: clip.start - trackStart,
+              duration: clip.duration,
+              offset: clip.offset,
+            }));
+            const firstClip = midiClips[0];
+            const midiOptions = {
+              clips: midiClipInfos,
+              track: midiTrack,
+              destination: trackInput,
+              preFaderDestination: true,
+            };
+            const midiPlayout = soundFontCache?.isLoaded
+              ? new SoundFontToneTrack({
+                  ...midiOptions,
+                  soundFontCache,
+                  programNumber: firstClip.midiProgram ?? 0,
+                  isPercussion: firstClip.midiChannel === 9,
+                })
+              : new MidiToneTrack(midiOptions);
+            cleanups.push(() => midiPlayout.dispose());
+          }
+
           // Schedule each clip
           for (const clip of track.clips) {
             const {
@@ -403,6 +463,11 @@ async function renderOffline(
               fadeIn,
               fadeOut,
             } = clip;
+
+            // A MIDI clip is rendered by its track's MIDI track above.
+            if (clipKind(clip) === 'midi') {
+              continue;
+            }
 
             // Skip clips without audioBuffer (peaks-only clips can't be exported)
             if (!clipBuffer) {
