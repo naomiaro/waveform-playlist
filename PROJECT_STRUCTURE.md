@@ -398,6 +398,7 @@ interface AudioClip {
   │   ├── useRecordingSession.ts        # Tells the provider a take is running (setRecordingActive in an effect)
   │   ├── useSelectedTrack.ts           # Selected track ID (owned by the hook, handed to the engine)
   │   ├── useSelectionDrag.ts           # The selection drag of both views; commits on release during playback
+  │   ├── useSelectionDragTarget.ts     # What a drag at rest draws to, and how it is put back when it ends without a release (internal SelectionDragContext, both providers)
   │   ├── useSelectionState.ts          # Selection state (owned by the hook, handed to the engine)
   │   ├── useSnapFunction.ts            # The snap function of a snap value (core's SnapTo), as ClipInteractionProvider builds it (exported)
   │   ├── useStoredAnnotations.ts       # The annotations of an AnnotationStore (useSyncExternalStore)

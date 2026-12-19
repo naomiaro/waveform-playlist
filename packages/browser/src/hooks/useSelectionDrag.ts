@@ -117,8 +117,9 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
  * the element and the button may be released anywhere; positions outside it
  * clamp to its ends. A drag that ends with no release (the window lost focus,
  * the `mouseup` was lost, the view left the page) changes nothing, as in
- * `<daw-editor>`: a preview is dropped, and while stopped the selection, the
- * cursor and a paused or waiting play are put back (`SelectionDragContext`).
+ * `<daw-editor>`: a preview is dropped, and while stopped the selection and the
+ * cursor are put back (`SelectionDragContext`); a paused or waiting play was
+ * never touched.
  *
  * A press made while playing whose release comes after playback has stopped
  * follows the stopped rules at the release: a click collapses the selection at

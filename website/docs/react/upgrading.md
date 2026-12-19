@@ -34,17 +34,17 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 - **`seekTo` and `setSelection` while a play waits** (the first play, for the audio context; any play, for an engine being rebuilt), under `WebAudioProvider`: the play starts at the new place. After a `seekTo` it has no end; a new range is played to its end. Before, the cursor moved and the audio started at the old place (a play waiting for an engine was already moved by `setSelection`, and by `seekTo` when playback was running as the rebuild began).
 - **`setSelection(start, end)`**, under both providers, is ignored with a warning unless both times are finite numbers. Before, a `NaN` was ignored with no warning, `WebAudioProvider` stored an infinite time, and `MediaElementProvider` held one at an end of the audio. A number given as text (an input's `value`) was converted; now it is ignored: pass `Number(value)`.
 - **A click on the waveform while stopped** whose release is a few pixels from the press (under 0.1 s) is a click where it was pressed: the cursor goes there and no range stays selected. Before, the cursor went to the left one of the two places, and a range under 0.1 s could stay highlighted.
-- **A selection drag while a play waits** moves that play with its release, not with each move. Before, a play that started during the drag (an engine rebuilt meanwhile) played the range drawn so far.
+- **A selection drag while a play waits** moves that play with its release, not with each move. Before, a play that started during the drag (an engine rebuilt meanwhile, or the player of `MediaElementProvider` arriving) played the range drawn so far.
 - **A selection drag that ends without a release** (the window loses the focus, the release never reaches the page, the view is removed) changes nothing, under both providers: the selection, the cursor and a paused or waiting play are as they were before the press. Before, while stopped, the range drawn so far stayed the selection, with the cursor at its start.
 - **Ctrl+click on an annotation box or on a row of the annotation list** on a Mac opens the context menu and plays nothing. Before, it also selected and played the annotation in Safari and Firefox.
 
 **Find:**
 
 ```bash
-grep -rnE "setSelection\([^)]*Infinity|seekTo\(" src
+grep -rnE "setSelection\(|seekTo\(" src
 ```
 
-**Replace with:** the end of the audio for an infinite end: `setSelection(3, duration)`. A `seekTo` that followed a `play()` and was meant for the cursor alone goes before the `play()`.
+**Replace with:** the end of the audio for an infinite end: `setSelection(3, duration)`. `Number(value)` for a time read from an input. A `seekTo` that followed a `play()` and was meant for the cursor alone goes before the `play()`.
 
 ## The clip methods take a clip id, and no track id
 
