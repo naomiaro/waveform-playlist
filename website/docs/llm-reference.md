@@ -5026,6 +5026,9 @@ const CLIP_BOUNDARY_DRAG_LINE_WIDTH = 4; // px, while dragged
 const SELECTED_TRACK_BAR_WIDTH = 4; // px, the bar at the start of the track's controls
 const FORCED_SELECTED_TRACK_BAR_WIDTH = 6; // px, the bar in forced colours
 const SELECTED_TRACK_LINE_WIDTH = 2; // px, the lines along the top and the bottom of the track
+/** Whether an event's target is a checkbox or a radio button, whose click is also the change of
+ * its value (toggleInput.ts). Both editors select a track after such a click. */
+function isToggleInput(target: unknown): boolean;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
 

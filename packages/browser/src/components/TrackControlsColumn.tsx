@@ -227,9 +227,10 @@ function TrackControlsSlotImpl({
   // writes the old value back into a controlled input it renders, and the
   // change is lost. So it is `onChangeCapture`, which runs in one batch with
   // the control's `onChange` (`onInputCapture` runs and renders before it). The
-  // click of a checkbox or a radio button is also its change, so that selects
-  // when the event is over, as on `<daw-editor>`. Not in a transition: an
-  // async action of the app that is pending holds every transition back.
+  // click of a checkbox or a radio button is also its change, so it does not
+  // select here: its change does, in `onChangeCapture`, or, when nothing
+  // changed, a timer after the event. Not a transition: an async action of the
+  // app that is pending holds every transition back.
   const trackUse = useTrackUse();
   const select = () => trackUse.select(trackId);
 
