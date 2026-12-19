@@ -52,6 +52,8 @@ export const TRACK_CONTROLS_PARTS: readonly string[] = [
   'move-down-control',
 ];
 
+type SliderName = 'volume' | 'pan';
+
 /** The editor's selection, as the strip asks for it (a narrow view of `<daw-editor>`). */
 interface SelectingEditor {
   selectedTrackId: string | null;
@@ -80,13 +82,11 @@ export class DawTrackControlsElement extends LitElement {
   @property({ type: Boolean, attribute: false }) reorderable = false;
 
   /**
-   * The slider whose press is not released yet. Not read from the focus or
-   * `:active`: WebKit gives a pressed range input no focus, and ends its
-   * `:active` when the page moves under the pointer.
+   * The slider each pointer pressed and has not released yet. Not read from
+   * the focus or `:active`: WebKit gives a pressed range input no focus, and
+   * ends its `:active` when the page moves under the pointer.
    */
-  @state() private _held: 'volume' | 'pan' | null = null;
-  /** Ends the wait for the release. */
-  private _release: AbortController | null = null;
+  @state() private _presses: ReadonlyMap<number, SliderName> = new Map();
 
   static styles = css`
     /* The hidden attribute hides the element: :host sets display (modern-web-guidance custom-elements). */
@@ -177,13 +177,18 @@ export class DawTrackControlsElement extends LitElement {
     super.connectedCallback();
     this.addEventListener('pointerdown', this._select);
     this.addEventListener('focusin', this._select);
+    // A drag can end anywhere on the page.
+    this.ownerDocument.addEventListener('pointerup', this._letGo);
+    this.ownerDocument.addEventListener('pointercancel', this._letGo);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.removeEventListener('pointerdown', this._select);
     this.removeEventListener('focusin', this._select);
-    this._letGo();
+    this.ownerDocument.removeEventListener('pointerup', this._letGo);
+    this.ownerDocument.removeEventListener('pointercancel', this._letGo);
+    this._presses = new Map();
   }
 
   protected firstUpdated(): void {
@@ -209,26 +214,19 @@ export class DawTrackControlsElement extends LitElement {
     (host as unknown as SelectingEditor).selectedTrackId = this.trackId;
   };
 
-  private _hold(slider: 'volume' | 'pan') {
-    this._letGo();
-    this._held = slider;
-    this._release = new AbortController();
-    const { signal } = this._release;
-    // A drag can end anywhere on the page.
-    for (const end of ['pointerup', 'pointercancel']) {
-      this.ownerDocument.addEventListener(end, this._letGo, { signal });
-    }
+  private _hold(slider: SliderName, event: PointerEvent) {
+    this._presses = new Map([...this._presses, [event.pointerId, slider]]);
   }
 
-  private _letGo = () => {
-    this._release?.abort();
-    this._release = null;
-    this._held = null;
+  private _letGo = (event: PointerEvent) => {
+    if (!this._presses.has(event.pointerId)) return;
+    this._presses = new Map([...this._presses].filter(([id]) => id !== event.pointerId));
   };
 
   render() {
     const trackId = this.trackId;
     const editor = this.editor;
+    const held = [...this._presses.values()];
     return html`
       <div class="header">
         ${this.reorderable
@@ -276,15 +274,15 @@ export class DawTrackControlsElement extends LitElement {
           : ''}
       </div>
       <daw-volume-slider
-        class="vol-row ${this._held === 'volume' ? 'held' : ''}"
-        @pointerdown=${() => this._hold('volume')}
+        class="vol-row ${held.includes('volume') ? 'held' : ''}"
+        @pointerdown=${(event: PointerEvent) => this._hold('volume', event)}
         exportparts=${VOLUME_PARTS}
         .trackId=${trackId}
         .editor=${editor}
       ></daw-volume-slider>
       <daw-pan-slider
-        class="pan-row ${this._held === 'pan' ? 'held' : ''}"
-        @pointerdown=${() => this._hold('pan')}
+        class="pan-row ${held.includes('pan') ? 'held' : ''}"
+        @pointerdown=${(event: PointerEvent) => this._hold('pan', event)}
         exportparts=${PAN_PARTS}
         .trackId=${trackId}
         .editor=${editor}

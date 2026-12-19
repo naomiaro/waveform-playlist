@@ -292,7 +292,7 @@ Each control of a track is a pointer target of at least 24 × 24 CSS px (WCAG 2.
 | `ReorderRail` (`<TrackReorderGrip />`)                   | 16 × 52 px, three buttons | 24 × 72 px, 24 each |
 | `Slider` (`<TrackVolumeSlider />`, `<TrackPanSlider />`) | an input 5 px high        | an input 24 px high |
 
-The slider still draws a 5 px line; its thumb is 14 px with its ring (12 px with no ring in v18). The line is the input's track pseudo-element, and the input itself is transparent. `ButtonGroup` and `SliderWrapper` have no bottom margin (they had 0.3rem and 0.2rem) and take no height from the page's `line-height`. `SliderWrapper` and `Header` set `box-sizing: border-box`, so on a page without that rule the slider icons and the L and R no longer touch the panel's edges. The browser's focus ring of the sliders, the remove button, the track menu's button and the reorder buttons is drawn inside the control (core's `INSET_FOCUS_RING_OFFSET`), and a move button under the pointer changes the colour of its arrow, not its fill. Beside a `<TrackReorderGrip />` the panel keeps 24 px free on both sides (it was 18), so its sliders are 9 px shorter in a 200 px column; in a column under 148 px the left side gives way. The reorder buttons need a track 72 px high to be drawn whole (52 px before).
+The slider still draws a 5 px line; its thumb is 14 px with its ring (12 px with no ring in v18). The line is the input's track pseudo-element, and the input itself is transparent. `ButtonGroup` and `SliderWrapper` have no bottom margin (they had 0.3rem and 0.2rem) and take no height from the page's `line-height`. `SliderWrapper` and `Header` set `box-sizing: border-box`, so on a page without that rule the slider icons and the L and R no longer touch the panel's edges: the sliders are 124 px wide in a 200 px panel, where they were 148 px and their row stuck out of the panel by about 15 px on each side. The browser's focus ring of the sliders, the remove button, the track menu's button and the reorder buttons is drawn inside the control (core's `INSET_FOCUS_RING_OFFSET`), and a move button under the pointer changes the colour of its arrow, not its fill. Beside a `<TrackReorderGrip />` the panel keeps 24 px free on both sides (it was 18), so its sliders are 9 px shorter in a 200 px column; in a column under 148 px the left side gives way. The reorder buttons need a track 72 px high to be drawn whole (52 px before).
 
 **Find:** a panel of your own built from these parts, CSS for them, and screenshots or tests that read their sizes:
 
@@ -317,6 +317,8 @@ The default panel (`<DefaultTrackControls />`, which `<WaveformTrackControls />`
 | 50 to 73 px         | the name and the buttons              |
 
 The height of a track is `waveHeight` times its channels, plus 24 px with `<WaveformClipHeaders />`. Buttons that grow with the page's text size need more. The children of `<DefaultTrackControls>` need their own height as well: at 100 px a child takes the place of the pan slider. A slider that has the focus, or is being dragged, stays until that ends. A slider that is left out is not in the page: the track's volume and pan keep their values, and the mixer actions still change them.
+
+The panel is as high as its track, so an app that sets a lower height, or adds a control of its own, sizes or designs its controls for that height, with [a panel of its own](/docs/react/guides/track-management#composing-a-panel-from-the-pieces).
 
 **Find:** a view that gives no height, a lower one, a layout that counts 80 px, and a child in the default panel:
 

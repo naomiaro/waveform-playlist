@@ -88,9 +88,13 @@ const shown = (container: HTMLElement) =>
   [...container.querySelectorAll('input')]
     .map((input) => input.getAttribute('aria-label'))
     .join(' ');
-const press = (type: string, target: EventTarget) =>
+const press = (type: string, target: EventTarget, pointerId = 1) =>
   act(async () => {
-    target.dispatchEvent(new Event(type, { bubbles: true }));
+    target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { pointerId }));
+  });
+const nextFrame = () =>
+  act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
   });
 const resize = (next: Heights) =>
   act(async () => {
@@ -156,11 +160,13 @@ describe('useSlidersThatFit', () => {
     expect(document.activeElement).toBe(slider(container, 'pan'));
     // To the volume slider, which fits: it keeps the focus, and pan goes.
     await act(async () => slider(container, 'volume')!.focus());
+    await nextFrame();
     expect(shown(container)).toBe('volume');
     expect(document.activeElement).toBe(slider(container, 'volume'));
     await resize({ panel: 58, buttons: 24 });
     expect(shown(container)).toBe('volume');
     await act(async () => slider(container, 'volume')!.blur());
+    await nextFrame();
     expect(shown(container)).toBe('');
   });
 
@@ -173,12 +179,43 @@ describe('useSlidersThatFit', () => {
       await resize({ panel: 78, buttons: 24 });
       expect(shown(container)).toBe('volume pan');
       await press(end, document.body);
+      await nextFrame();
       expect(shown(container)).toBe('volume');
       // The press over, it holds nothing in a row that shrinks later.
       await resize({ panel: 58, buttons: 24 });
       expect(shown(container)).toBe('');
     }
   );
+
+  it('a second finger ends no hold of the first', async () => {
+    heights = { panel: 98, buttons: 24 };
+    const { container } = render(<Panel />);
+    await press('pointerdown', slider(container, 'pan')!, 1);
+    await press('pointerdown', container.querySelector('[data-part="buttons"]')!, 2);
+    await resize({ panel: 78, buttons: 24 });
+    await press('pointerup', document.body, 2);
+    await nextFrame();
+    expect(shown(container)).toBe('volume pan');
+    await press('pointerup', document.body, 1);
+    await nextFrame();
+    expect(shown(container)).toBe('volume');
+  });
+
+  it('a press that takes the focus from a slider moves nothing until its click', async () => {
+    heights = { panel: 98, buttons: 24 };
+    const { container } = render(<Panel withChildren />);
+    slider(container, 'pan')!.focus();
+    await resize({ panel: 78, buttons: 24 });
+    const button = container.querySelector('button')!;
+    await press('pointerdown', button);
+    await act(async () => button.focus());
+    await nextFrame();
+    expect(shown(container)).toBe('volume pan');
+    await press('pointerup', button);
+    expect(shown(container)).toBe('volume pan');
+    await nextFrame();
+    expect(shown(container)).toBe('volume');
+  });
 
   it('a press elsewhere in the panel holds no slider', async () => {
     heights = { panel: 98, buttons: 24 };

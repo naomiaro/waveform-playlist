@@ -387,6 +387,77 @@ describe('DawTrackControlsElement', () => {
       expect(el.shadowRoot!.querySelector('daw-pan-slider.pan-row')).not.toBeNull();
     });
 
+    describe('a slider is held from the press to the release', () => {
+      const SLIDERS = [
+        ['daw-volume-slider', 'volume'],
+        ['daw-pan-slider', 'pan'],
+      ] as const;
+      const send = (type: string, target: EventTarget, pointerId = 1) =>
+        target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { pointerId }));
+      const mountStrip = async () => {
+        const el = document.createElement('daw-track-controls') as Any;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+      };
+      const held = async (el: Any): Promise<string[]> => {
+        await el.updateComplete;
+        return SLIDERS.filter(([tag]) => inStrip(el, tag).classList.contains('held')).map(
+          ([, name]) => name
+        );
+      };
+
+      it.each(SLIDERS)('%s, until the pointer ends anywhere on the page', async (tag, name) => {
+        const el = await mountStrip();
+        for (const end of ['pointerup', 'pointercancel']) {
+          expect(await held(el)).toEqual([]);
+          send('pointerdown', inStrip(el, tag));
+          expect(await held(el)).toEqual([name]);
+          send(end, document.body);
+          expect(await held(el)).toEqual([]);
+        }
+      });
+
+      it('a second finger ends no hold of the first', async () => {
+        const el = await mountStrip();
+        send('pointerdown', inStrip(el, 'daw-pan-slider'), 1);
+        send('pointerdown', inStrip(el, 'daw-volume-slider'), 2);
+        expect(await held(el)).toEqual(['volume', 'pan']);
+        send('pointerup', document.body, 2);
+        expect(await held(el)).toEqual(['pan']);
+        send('pointerup', document.body, 1);
+        expect(await held(el)).toEqual([]);
+      });
+
+      it('a release of a press that began elsewhere draws nothing', async () => {
+        const el = await mountStrip();
+        send('pointerup', document.body);
+        expect(el.isUpdatePending).toBe(false);
+      });
+
+      it('a strip taken out of the page holds nothing and listens to nothing', async () => {
+        const added = vi.spyOn(document, 'addEventListener');
+        const removed = vi.spyOn(document, 'removeEventListener');
+        const ends = (spy: Any) =>
+          spy.mock.calls.filter(([type]: [string]) => /^pointer(up|cancel)$/.test(type));
+        const el = await mountStrip();
+        send('pointerdown', inStrip(el, 'daw-pan-slider'));
+        expect(await held(el)).toEqual(['pan']);
+        el.remove();
+        expect(ends(added)).toHaveLength(2);
+        expect(ends(removed)).toEqual(ends(added));
+        document.body.appendChild(el);
+        expect(await held(el)).toEqual([]);
+      });
+
+      it('the compact rules leave out a held slider and one with the focus', () => {
+        const cssText = String((customElements.get('daw-track-controls') as Any).styles.cssText);
+        for (const row of ['vol-row', 'pan-row']) {
+          expect(cssText).toContain(`.${row}:not(:focus-within, .held)`);
+        }
+      });
+    });
+
     it('declares size containment and container-query compact rules', () => {
       const ctor = customElements.get('daw-track-controls') as Any;
       const cssText = Array.isArray(ctor.styles)

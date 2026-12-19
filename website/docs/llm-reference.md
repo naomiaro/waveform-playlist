@@ -3731,7 +3731,8 @@ function useTrack(): TrackContextValue;
 
 /** The default panel: name, track menu, mute, solo, volume, pan. No remove
  *  button and no reorder grip. Pan is left out in a track under 98 px, Volume too under
- *  74 px (core's trackSliderMinHeights), unless the slider has the focus. */
+ *  74 px (core's trackSliderMinHeights), unless the slider has
+ *  the focus or is being dragged. */
 interface DefaultTrackControlsProps {
   /** Drawn inside the panel, below the sliders. Takes its own height from the sliders' room. */
   children?: ReactNode;

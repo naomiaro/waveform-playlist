@@ -159,20 +159,22 @@ async function cutNames(page: Page): Promise<string[]> {
 }
 
 /**
- * Presses the middle of `mute`, in a row that has just become `height` px high
+ * Presses the middle of `button`, in a row that has just become `height` px high
  * while a slider that no longer fits has the focus. The press moves the focus,
  * so the slider goes between the press and the release.
  */
-async function expectPressLands(page: Page, mute: Locator, height: number) {
+async function expectPressLands(page: Page, button: Locator, height: number) {
   // Let the controls measure the new height.
   await page.waitForTimeout(200);
-  const box = (await mute.boundingBox())!;
-  const pressed = await mute.getAttribute('aria-pressed');
+  // page.mouse does not scroll.
+  await button.scrollIntoViewIfNeeded();
+  const box = (await button.boundingBox())!;
+  const pressed = await button.getAttribute('aria-pressed');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(100);
   await page.mouse.up();
-  await expect(mute, `in a row of ${height} px`).toHaveAttribute(
+  await expect(button, `in a row of ${height} px`).toHaveAttribute(
     'aria-pressed',
     pressed === 'true' ? 'false' : 'true'
   );
@@ -382,6 +384,41 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
       await expectPressLands(page, mute, height);
       await expect(slider).toHaveCount(0);
       expect(await cutNames(page)).toEqual([]);
+    }
+  });
+
+  test.describe("an app's own control below the sliders", () => {
+    test.use({ hasTouch: true });
+    for (const press of ['mouse', 'tap'] as const) {
+      test(`a press on it lands too, by ${press}`, async ({ page, baseURL }) => {
+        await openStems(page, baseURL);
+        // The last one: the slots grow here, not the rows, so the next covers the others.
+        const panel = page.locator('[data-track-controls]').last();
+        const pan = panel.getByRole('slider', { name: /^Pan, / });
+        // The panel measures its last row, the app's: a button put there is a child.
+        await panel.evaluate((slot) => {
+          const own = document.createElement('button');
+          own.textContent = 'Own';
+          own.style.cssText = 'height: 24px; flex: none';
+          own.setAttribute('aria-pressed', 'false');
+          own.addEventListener('click', () => own.setAttribute('aria-pressed', 'true'));
+          slot.querySelector('header')!.parentElement!.lastElementChild!.append(own);
+        });
+        await setSlots(page, '126px', 'normal');
+        await expect(pan).toBeVisible();
+        await pan.focus();
+        await setSlots(page, '115px', 'normal');
+        const own = panel.getByRole('button', { name: 'Own', exact: true });
+        if (press === 'mouse') {
+          await expectPressLands(page, own, 115);
+        } else {
+          // A tap takes the focus after its release, just before the click.
+          await page.waitForTimeout(200);
+          await own.tap();
+          await expect(own).toHaveAttribute('aria-pressed', 'true');
+        }
+        await expect(pan).toHaveCount(0);
+      });
     }
   });
 

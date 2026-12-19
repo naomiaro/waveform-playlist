@@ -68,12 +68,13 @@ const PANEL_LINES = 2;
  * whole in its controls, with `otherRows` the height of everything else in
  * them (the row with the name, the buttons, an app's own content) and 2 px
  * for lines: a track of one height shows the same sliders in both editors
- * (`<daw-editor>` draws one line, and the other pixel stays free). Each slider is one {@link MIN_TARGET_SIZE} high, and the pan
- * slider is the lower one, so it is the first that does not fit. In a lower
- * panel both editors leave the slider out instead of cutting a control or
- * the track's name; a slider that has the focus stays until the focus leaves
- * it. Count a line as 1 CSS px: a browser zoomed out draws it thicker, which
- * is not a reason to leave a slider out.
+ * (`<daw-editor>` draws one line, and the other pixel stays free). Each slider
+ * is one {@link MIN_TARGET_SIZE} high, and the pan slider is the lower one, so
+ * it is the first that does not fit. In a lower panel both editors leave the
+ * slider out instead of cutting a control or the track's name; a slider that
+ * has the focus, or is being dragged, stays until that ends. Count a line as
+ * 1 CSS px: a browser zoomed out draws it thicker, which is not a reason to
+ * leave a slider out.
  */
 export function trackSliderMinHeights(otherRows: number): TrackSliderMinHeights {
   const volume = otherRows + PANEL_LINES + MIN_TARGET_SIZE;

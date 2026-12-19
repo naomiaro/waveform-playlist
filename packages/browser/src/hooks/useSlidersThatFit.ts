@@ -50,12 +50,14 @@ export function useSlidersThatFit() {
     const panel = panelRef.current;
     if (!panel) return;
     const rows = [buttonsRef.current, childrenRef.current].filter((row) => row !== null);
-    // Where a press in the panel that is not released yet began. Not read from
-    // the focus or `:active`: WebKit gives a pressed range input no focus, and
-    // ends its `:active` when the page moves under the pointer.
-    let pressed: Node | null = null;
+    // Where each press in the panel that is not released yet began, by pointer
+    // (a second finger is one of its own). Not read from the focus or
+    // `:active`: WebKit gives a pressed range input no focus, and ends its
+    // `:active` when the page moves under the pointer.
+    const presses = new Map<number, Node>();
     const inUse = (slider: HTMLElement | null) =>
-      slider !== null && (hasFocus(slider) || slider.contains(pressed));
+      slider !== null &&
+      (hasFocus(slider) || [...presses.values()].some((node) => slider.contains(node)));
     const measure = () => {
       if (panel.offsetHeight === 0) return;
       const height = heightOf(panel);
@@ -69,18 +71,23 @@ export function useSlidersThatFit() {
 
     const listeners = new AbortController();
     const { signal } = listeners;
-    panel.addEventListener('focusout', measure, { signal });
+    // Not between a press and its click, which would miss a control that moved:
+    // a mouse takes the focus away while it is held, a tap after its release,
+    // in the task that ends with the click.
+    const measureAfterClick = () =>
+      requestAnimationFrame(() => {
+        if (presses.size === 0) measure();
+      });
+    panel.addEventListener('focusout', measureAfterClick, { signal });
     const onPointerDown = (event: PointerEvent) => {
-      pressed = event.target as Node;
+      presses.set(event.pointerId, event.target as Node);
     };
-    const onPointerEnd = () => {
-      if (pressed === null) return;
-      pressed = null;
-      measure();
+    const onPointerEnd = (event: PointerEvent) => {
+      if (presses.delete(event.pointerId)) measureAfterClick();
     };
     panel.addEventListener('pointerdown', onPointerDown, { signal });
     // A drag can end anywhere on the page.
-    for (const end of ['pointerup', 'pointercancel']) {
+    for (const end of ['pointerup', 'pointercancel'] as const) {
       panel.ownerDocument.addEventListener(end, onPointerEnd, { signal });
     }
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
