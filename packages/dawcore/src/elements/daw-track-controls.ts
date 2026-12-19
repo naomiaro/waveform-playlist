@@ -1,5 +1,5 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { trackControlHostOf } from '../interactions/track-control-host';
 import './daw-track-name';
 import './daw-remove-track-button';
@@ -79,6 +79,15 @@ export class DawTrackControlsElement extends LitElement {
    *  its track-reordering attribute). */
   @property({ type: Boolean, attribute: false }) reorderable = false;
 
+  /**
+   * The slider whose press is not released yet. Not read from the focus or
+   * `:active`: WebKit gives a pressed range input no focus, and ends its
+   * `:active` when the page moves under the pointer.
+   */
+  @state() private _held: 'volume' | 'pan' | null = null;
+  /** Ends the wait for the release. */
+  private _release: AbortController | null = null;
+
   static styles = css`
     /* The hidden attribute hides the element: :host sets display (modern-web-guidance custom-elements). */
     :host([hidden]) {
@@ -148,16 +157,17 @@ export class DawTrackControlsElement extends LitElement {
        box (the row has the 1px border, the strip none), so a row of height H
        enters compact mode at H < 98px (Pan hidden) and H < 74px (Volume also
        hidden). A slider that has the focus stays until the focus leaves it:
-       hiding it would drop the focus to the page's body. NOTE: container-type: size requires an explicit height on
+       hiding it would drop the focus to the page's body; and one being dragged
+       stays until the release (.held). NOTE: container-type: size requires an explicit height on
        the host — the editor always provides one; standalone consumers must
        too (see the firstUpdated guard). */
     @container (height < ${below(SLIDER_MIN_HEIGHTS.pan)}) {
-      .pan-row:not(:focus-within) {
+      .pan-row:not(:focus-within, .held) {
         display: none;
       }
     }
     @container (height < ${below(SLIDER_MIN_HEIGHTS.volume)}) {
-      .vol-row:not(:focus-within) {
+      .vol-row:not(:focus-within, .held) {
         display: none;
       }
     }
@@ -173,6 +183,7 @@ export class DawTrackControlsElement extends LitElement {
     super.disconnectedCallback();
     this.removeEventListener('pointerdown', this._select);
     this.removeEventListener('focusin', this._select);
+    this._letGo();
   }
 
   protected firstUpdated(): void {
@@ -196,6 +207,23 @@ export class DawTrackControlsElement extends LitElement {
     if (!this.trackId || !host || host === 'undefined-yet') return;
     // The setter changes nothing (no event) for the id already selected.
     (host as unknown as SelectingEditor).selectedTrackId = this.trackId;
+  };
+
+  private _hold(slider: 'volume' | 'pan') {
+    this._letGo();
+    this._held = slider;
+    this._release = new AbortController();
+    const { signal } = this._release;
+    // A drag can end anywhere on the page.
+    for (const end of ['pointerup', 'pointercancel']) {
+      this.ownerDocument.addEventListener(end, this._letGo, { signal });
+    }
+  }
+
+  private _letGo = () => {
+    this._release?.abort();
+    this._release = null;
+    this._held = null;
   };
 
   render() {
@@ -248,13 +276,15 @@ export class DawTrackControlsElement extends LitElement {
           : ''}
       </div>
       <daw-volume-slider
-        class="vol-row"
+        class="vol-row ${this._held === 'volume' ? 'held' : ''}"
+        @pointerdown=${() => this._hold('volume')}
         exportparts=${VOLUME_PARTS}
         .trackId=${trackId}
         .editor=${editor}
       ></daw-volume-slider>
       <daw-pan-slider
-        class="pan-row"
+        class="pan-row ${this._held === 'pan' ? 'held' : ''}"
+        @pointerdown=${() => this._hold('pan')}
         exportparts=${PAN_PARTS}
         .trackId=${trackId}
         .editor=${editor}

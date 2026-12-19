@@ -103,6 +103,16 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect((waveform as HTMLElement).style.top).toBe(`${DEFAULT_CLIP_HEADER_HEIGHT}px`);
   });
 
+  it("the header has the height of clip-header-height, as a clip's", async () => {
+    await setup(true);
+    editor.setAttribute('clip-header-height', '30');
+    stubSession(fakeSession(trackId));
+    editor.requestUpdate();
+    await editor.updateComplete;
+    const header = editor.shadowRoot!.querySelector<HTMLElement>('.recording-preview .clip-header');
+    expect(header!.style.height).toBe('30px');
+  });
+
   it('uses RecordingOptions.clipName as the header label when provided', async () => {
     await setup(true);
     stubSession(fakeSession(trackId, { clipName: 'Take 1' }));

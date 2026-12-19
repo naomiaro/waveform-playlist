@@ -16,7 +16,7 @@
  * that much higher, its controls too. Not covered: the clip trim handles and
  * the annotation boxes' edge handles, which are still smaller.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 const TAGS = { tag: ['@react', '@accessibility'] };
 const WEBCOMPONENTS_TAGS = { tag: ['@webcomponents', '@accessibility'] };
@@ -156,6 +156,54 @@ async function cutNames(page: Page): Promise<string[]> {
       return whole ? [] : [`${text.toString()}: ${name.height} px in a ${box.height} px header`];
     })
   );
+}
+
+/**
+ * Presses the middle of `mute`, in a row that has just become `height` px high
+ * while a slider that no longer fits has the focus. The press moves the focus,
+ * so the slider goes between the press and the release.
+ */
+async function expectPressLands(page: Page, mute: Locator, height: number) {
+  // Let the controls measure the new height.
+  await page.waitForTimeout(200);
+  const box = (await mute.boundingBox())!;
+  const pressed = await mute.getAttribute('aria-pressed');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+  await expect(mute, `in a row of ${height} px`).toHaveAttribute(
+    'aria-pressed',
+    pressed === 'true' ? 'false' : 'true'
+  );
+}
+
+/**
+ * Drags `slider` while `shrink` makes its row too low for it. WebKit gives a
+ * pressed range input no focus, so the drag alone has to keep it.
+ */
+async function expectDragKeeps(page: Page, slider: Locator, shrink: () => Promise<unknown>) {
+  const box = (await slider.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 10, y);
+  const before = await slider.inputValue();
+  await shrink();
+  // WebKit ends `:active` about 200 ms after the page moved under the pointer.
+  await page.waitForTimeout(500);
+  await expect(slider).toBeVisible();
+  await page.mouse.move(box.x + box.width / 4, y);
+  expect(await slider.inputValue()).not.toBe(before);
+  // Released outside the controls. The focus the press gave keeps it, if any.
+  await page.mouse.move(box.x + 600, y);
+  await page.mouse.up();
+  await page.evaluate(() => {
+    let focused = document.activeElement;
+    while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+    (focused as HTMLElement | null)?.blur();
+  });
+  await expect(slider).toBeHidden();
 }
 
 const MIX = ['Mute, ', 'Solo, ', 'Volume, ', 'Pan, '];
@@ -317,6 +365,38 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
     }
   });
 
+  test('a press on Mute lands after a focused slider stopped fitting', async ({
+    page,
+    baseURL,
+  }) => {
+    const { volume, pan, panel } = await openStems(page, baseURL);
+    const mute = panel.getByRole('button', { name: /^Mute, / });
+    for (const [slider, height] of [
+      [pan, 80],
+      [volume, 60],
+    ] as const) {
+      await setSlots(page, '100px', 'normal');
+      await expect(slider).toBeVisible();
+      await slider.focus();
+      await setSlots(page, `${height}px`, 'normal');
+      await expectPressLands(page, mute, height);
+      await expect(slider).toHaveCount(0);
+      expect(await cutNames(page)).toEqual([]);
+    }
+  });
+
+  test('a slider being dragged stays when its row gets too short', async ({ page, baseURL }) => {
+    const { volume, pan } = await openStems(page, baseURL);
+    for (const [slider, height] of [
+      [pan, 80],
+      [volume, 60],
+    ] as const) {
+      await setSlots(page, '100px', 'normal');
+      await expect(slider).toBeVisible();
+      await expectDragKeeps(page, slider, () => setSlots(page, `${height}px`, 'normal'));
+    }
+  });
+
   test('a slider that has the focus keeps it when its row gets too short', async ({
     page,
     baseURL,
@@ -331,6 +411,9 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
     await page.keyboard.press('Shift+Tab');
     await expect(volume).toBeFocused();
     await expect(pan).toHaveCount(0);
+    await setSlots(page, '60px', 'normal');
+    await page.waitForTimeout(200);
+    await expect(volume).toBeFocused();
   });
 });
 
@@ -384,6 +467,43 @@ test.describe("Pointer target sizes of dawcore's track controls", WEBCOMPONENTS_
     await expectTargetSizes(page, [...MIX, 'Remove track']);
   });
 
+  test('a press on Mute lands after a focused slider stopped fitting', async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/basic.html`);
+    const mute = page.getByRole('button', { name: 'Mute, Kick', exact: true });
+    const editor = page.locator('daw-editor');
+    await expect(mute).toBeVisible({ timeout: 30_000 });
+    await editor.evaluate((el) => el.removeAttribute('clip-headers'));
+    for (const [name, height] of [
+      ['Pan, Kick', 80],
+      ['Volume, Kick', 60],
+    ] as const) {
+      await editor.evaluate((el) => el.setAttribute('wave-height', '100'));
+      const slider = page.getByRole('slider', { name, exact: true });
+      await expect(slider).toBeVisible();
+      await slider.focus();
+      await editor.evaluate((el, h) => el.setAttribute('wave-height', String(h)), height);
+      await expectPressLands(page, mute, height);
+      await expect(slider).toBeHidden();
+    }
+  });
+
+  test('a slider being dragged stays when its row gets too short', async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/basic.html`);
+    const editor = page.locator('daw-editor');
+    await editor.evaluate((el) => el.removeAttribute('clip-headers'));
+    for (const [name, height] of [
+      ['Pan, Kick', 80],
+      ['Volume, Kick', 60],
+    ] as const) {
+      await editor.evaluate((el) => el.setAttribute('wave-height', '100'));
+      const slider = page.getByRole('slider', { name, exact: true });
+      await expect(slider).toBeVisible({ timeout: 30_000 });
+      await expectDragKeeps(page, slider, () =>
+        editor.evaluate((el, h) => el.setAttribute('wave-height', String(h)), height)
+      );
+    }
+  });
+
   test('a slider that has the focus keeps it when its row gets too short', async ({ page }) => {
     await page.goto(`${DAWCORE_BASE}/basic.html`);
     const volume = page.getByRole('slider', { name: 'Volume, Kick', exact: true });
@@ -402,6 +522,9 @@ test.describe("Pointer target sizes of dawcore's track controls", WEBCOMPONENTS_
     await page.keyboard.press('Shift+Tab');
     await expect(volume).toBeFocused();
     await expect(pan).toBeHidden();
+    await page.locator('daw-editor').evaluate((el) => el.setAttribute('wave-height', '60'));
+    await page.waitForTimeout(200);
+    await expect(volume).toBeFocused();
   });
 
   test('a line drawn thicker than 1 px, as a browser zoomed out draws it, hides no slider', async ({

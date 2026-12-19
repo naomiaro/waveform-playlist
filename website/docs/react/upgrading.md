@@ -316,7 +316,7 @@ The default panel (`<DefaultTrackControls />`, which `<WaveformTrackControls />`
 | 74 to 97 px         | the name, the buttons and volume      |
 | 50 to 73 px         | the name and the buttons              |
 
-The height of a track is `waveHeight` times its channels, plus 24 px with `<WaveformClipHeaders />`. Buttons that grow with the page's text size need more. The children of `<DefaultTrackControls>` need their own height as well: at 100 px a child takes the place of the pan slider. A slider that has the focus stays until the focus leaves it. A slider that is left out is not in the page: the track's volume and pan keep their values, and the mixer actions still change them.
+The height of a track is `waveHeight` times its channels, plus 24 px with `<WaveformClipHeaders />`. Buttons that grow with the page's text size need more. The children of `<DefaultTrackControls>` need their own height as well: at 100 px a child takes the place of the pan slider. A slider that has the focus, or is being dragged, stays until that ends. A slider that is left out is not in the page: the track's volume and pan keep their values, and the mixer actions still change them.
 
 **Find:** a view that gives no height, a lower one, a layout that counts 80 px, and a child in the default panel:
 

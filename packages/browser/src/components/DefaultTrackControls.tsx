@@ -34,7 +34,7 @@ const SliderRow = styled.div`
   display: contents;
 `;
 
-/** The app's content, measured as one row. */
+/** The app's content, measured as one row (0 px high without any). */
 const ChildrenRow = styled.div`
   width: 100%;
   display: flex;
@@ -42,7 +42,17 @@ const ChildrenRow = styled.div`
   align-items: center;
 `;
 
-const HEADER_STYLE = { justifyContent: 'center', position: 'relative' } as const;
+/**
+ * The row with the name keeps the height the slider limits count it with. A
+ * slider kept for its focus in a row too low for it is cut, not the name, and
+ * the buttons hardly move when it goes: a press that takes the focus away
+ * still ends on the button it began on.
+ */
+const HEADER_STYLE = {
+  justifyContent: 'center',
+  position: 'relative',
+  minHeight: MIN_TARGET_SIZE,
+} as const;
 const MENU_ANCHOR_STYLE = { position: 'absolute', right: 0, top: 0 } as const;
 
 /**
@@ -73,9 +83,7 @@ export interface DefaultTrackControlsProps {
 }
 
 function DefaultTrackControlsImpl({ children }: DefaultTrackControlsProps) {
-  const hasChildren = children != null && typeof children !== 'boolean';
-  const { fit, panelRef, buttonsRef, volumeRef, panRef, childrenRef } =
-    useSlidersThatFit(hasChildren);
+  const { fit, panelRef, buttonsRef, volumeRef, panRef, childrenRef } = useSlidersThatFit();
   return (
     <Frame ref={panelRef}>
       <Header style={HEADER_STYLE}>
@@ -98,7 +106,7 @@ function DefaultTrackControlsImpl({ children }: DefaultTrackControlsProps) {
           <TrackPanSlider />
         </SliderRow>
       )}
-      {hasChildren && <ChildrenRow ref={childrenRef}>{children}</ChildrenRow>}
+      <ChildrenRow ref={childrenRef}>{children}</ChildrenRow>
     </Frame>
   );
 }

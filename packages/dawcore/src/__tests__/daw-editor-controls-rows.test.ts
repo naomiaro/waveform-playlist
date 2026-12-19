@@ -2,13 +2,12 @@
  * The editor's controls column (#484 PR 2): every track row is a
  * `.controls-row` wrapper holding the built-in strip, or a `<slot>` the editor
  * assigns a live `<daw-track>` with `slot="controls"` content to. The editor's
- * shadow root uses manual slot assignment, redone after every render.
+ * shadow root uses manual slot assignment, checked after every render.
  *
  * happy-dom 21's `assign()` only appends (a slot's earlier nodes are never
- * cleared) and does not throw for a Comment, so no test reads
- * `assignedNodes()` to prove a node is NOT assigned: the tests spy on
+ * cleared) and does not throw for a Comment, so the tests spy on
  * `HTMLSlotElement.prototype.assign` and read the arguments of the LAST call
- * per slot. "Not drawn" is checked in Chromium (e2e). happy-dom also does not
+ * per slot, and `assignedNodes()` answers from them too, for the editor. "Not drawn" is checked in Chromium (e2e). happy-dom also does not
  * route events from a manually slotted node through its slot, so the
  * selection tests dispatch on the `.controls-row` itself.
  */
@@ -40,6 +39,16 @@ beforeEach(() => {
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('fetch should not be called')));
   assignSpy = vi.spyOn(HTMLSlotElement.prototype, 'assign');
+  const ofHappyDom = HTMLSlotElement.prototype.assignedNodes;
+  vi.spyOn(HTMLSlotElement.prototype, 'assignedNodes').mockImplementation(function (
+    this: HTMLSlotElement,
+    options
+  ) {
+    const [last] = callsOf(this).slice(-1);
+    if (!last) return ofHappyDom.call(this, options);
+    const { host } = this.getRootNode() as ShadowRoot;
+    return last.filter((node) => node.parentNode === host);
+  });
 });
 
 afterEach(() => {
@@ -138,7 +147,7 @@ describe('assignEditorSlots', () => {
     assignEditorSlots(editor, rest, hide, [[row, track]], new Set());
     expect(lastAssign(row)).toEqual([track]);
     expect(lastAssign(rest)).toEqual([other, text]);
-    expect(lastAssign(hide)).toEqual([]);
+    expect(callsOf(hide)).toEqual([]);
   });
 
   it('assignEditorSlots: no Comment among the trailing arguments', () => {
@@ -249,6 +258,19 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(rowSlot(editor, B)).toBeNull();
     expect(stripOf(editor, B)).not.toBeNull();
     expect(lastAssign(trailing(editor))).toContain(b);
+  });
+
+  it('a render that changes no assignment calls no assign(): in WebKit one ends a slider drag', async () => {
+    const { editor } = await mounted();
+    const before = assignSpy.mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    editor.waveHeight = 120;
+    await drawn(editor);
+    expect(assignSpy.mock.calls.length).toBe(before);
+    editor.append(document.createElement('span'));
+    editor.requestUpdate();
+    await drawn(editor);
+    expect(lastAssign(trailing(editor))).toContain(editor.lastElementChild);
   });
 
   it('a row that switches kind keeps its wrapper element', async () => {

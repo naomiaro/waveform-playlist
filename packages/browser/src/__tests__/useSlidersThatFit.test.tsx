@@ -61,8 +61,7 @@ afterEach(() => {
 });
 
 function Panel({ withChildren = false }: { withChildren?: boolean }) {
-  const { fit, panelRef, buttonsRef, volumeRef, panRef, childrenRef } =
-    useSlidersThatFit(withChildren);
+  const { fit, panelRef, buttonsRef, volumeRef, panRef, childrenRef } = useSlidersThatFit();
   return (
     <div ref={panelRef} data-part="panel">
       <div ref={buttonsRef} data-part="buttons" />
@@ -76,7 +75,9 @@ function Panel({ withChildren = false }: { withChildren?: boolean }) {
           <input type="range" aria-label="pan" />
         </div>
       )}
-      {withChildren && <div ref={childrenRef} data-part="children" />}
+      <div ref={childrenRef} data-part="children">
+        {withChildren && <button>FX</button>}
+      </div>
     </div>
   );
 }
@@ -87,9 +88,9 @@ const shown = (container: HTMLElement) =>
   [...container.querySelectorAll('input')]
     .map((input) => input.getAttribute('aria-label'))
     .join(' ');
-const nextFrame = () =>
+const press = (type: string, target: EventTarget) =>
   act(async () => {
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    target.dispatchEvent(new Event(type, { bubbles: true }));
   });
 const resize = (next: Heights) =>
   act(async () => {
@@ -124,8 +125,8 @@ describe('useSlidersThatFit', () => {
     expect(shown(container)).toBe('volume');
     await resize({ panel: 198, buttons: 24 });
     expect(shown(container)).toBe('volume pan');
-    heights = { panel: 98, buttons: 24, children: 48 };
     rerender(<Panel withChildren />);
+    await resize({ panel: 98, buttons: 24, children: 48 });
     expect(shown(container)).toBe('');
     const live = observers.filter((o) => o.connected);
     expect(live).toHaveLength(1);
@@ -154,15 +155,57 @@ describe('useSlidersThatFit', () => {
     expect(shown(container)).toBe('volume pan');
     expect(document.activeElement).toBe(slider(container, 'pan'));
     // To the volume slider, which fits: it keeps the focus, and pan goes.
-    slider(container, 'volume')!.focus();
-    await nextFrame();
+    await act(async () => slider(container, 'volume')!.focus());
     expect(shown(container)).toBe('volume');
     expect(document.activeElement).toBe(slider(container, 'volume'));
     await resize({ panel: 58, buttons: 24 });
     expect(shown(container)).toBe('volume');
-    slider(container, 'volume')!.blur();
-    await nextFrame();
+    await act(async () => slider(container, 'volume')!.blur());
     expect(shown(container)).toBe('');
+  });
+
+  it.each(['pointerup', 'pointercancel'])(
+    'a pressed slider without the focus (WebKit) stays until the %s, anywhere on the page',
+    async (end) => {
+      heights = { panel: 98, buttons: 24 };
+      const { container } = render(<Panel />);
+      await press('pointerdown', slider(container, 'pan')!);
+      await resize({ panel: 78, buttons: 24 });
+      expect(shown(container)).toBe('volume pan');
+      await press(end, document.body);
+      expect(shown(container)).toBe('volume');
+      // The press over, it holds nothing in a row that shrinks later.
+      await resize({ panel: 58, buttons: 24 });
+      expect(shown(container)).toBe('');
+    }
+  );
+
+  it('a press elsewhere in the panel holds no slider', async () => {
+    heights = { panel: 98, buttons: 24 };
+    const { container } = render(<Panel />);
+    await press('pointerdown', container.querySelector('[data-part="buttons"]')!);
+    await resize({ panel: 78, buttons: 24 });
+    expect(shown(container)).toBe('volume');
+  });
+
+  it('an unmounted panel leaves no observer and no listener behind', () => {
+    heights = { panel: 98, buttons: 24 };
+    const added = vi.spyOn(document, 'addEventListener');
+    const { container, unmount } = render(
+      <React.StrictMode>
+        <Panel />
+      </React.StrictMode>
+    );
+    const signals = added.mock.calls
+      .filter(([type]) => type === 'pointerup' || type === 'pointercancel')
+      .map(([, , options]) => (options as AddEventListenerOptions | undefined)?.signal);
+    // Two effects under StrictMode, two listeners each: the first is cleaned up.
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, false, false]);
+    expect(observers.filter((o) => o.connected)).toHaveLength(1);
+    expect(shown(container)).toBe('volume pan');
+    unmount();
+    expect(signals.every((signal) => signal?.aborted)).toBe(true);
+    expect(observers.some((o) => o.connected)).toBe(false);
   });
 
   it('a panel that is not laid out keeps its sliders as they are', async () => {
