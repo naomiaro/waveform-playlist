@@ -84,7 +84,8 @@ export const THEME_DEFAULTS = Object.freeze({
    * The mark of the selected track: a bar at the start of its controls and a
    * line above and below the whole track. By default the trim handle's
    * colour, 3:1 against what the track draws beside it (a stripe of the grid
-   * included, which the mark crosses).
+   * included, which the mark crosses), except a fade or a spectrogram that a
+   * line crosses.
    */
   '--daw-selected-track-indicator-color': 'var(--daw-clip-boundary-color, #ad6020)',
 });

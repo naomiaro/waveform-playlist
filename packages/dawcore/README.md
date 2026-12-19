@@ -2730,7 +2730,7 @@ editor.selectedTrackId = trackId;
 | Sliders                       | no name                                                                                   | `Volume, <track name>`, `Pan, <track name>`; the value spoken in words (`Left 30`)                                              |
 | Remove, move and grip buttons | `×` (tooltip `Remove track`), `Move track up`, `Move track down`, `Drag to reorder track` | `Remove track <track name>`, `Move track up <track name>`, `Move track down <track name>`, `Drag to reorder track <track name>` |
 
-The label column is wider and the sliders narrower. A click or a focus anywhere in a strip selects its track (`daw-track-select`), also on its remove, grip and move buttons and with Tab; in 0.0.38 only a change of the mix selected it. A click on a slider's word or readout focuses the slider.
+The label column is wider and the sliders narrower. A pointerdown or a focus anywhere in a strip selects its track (`daw-track-select`), also on its remove, grip and move buttons and with Tab; in 0.0.38 only a change of the mix selected it. A click on a slider's word or readout focuses the slider.
 
 **Find:** tests and scripts that find the strip's controls by their old names or words:
 

@@ -76,7 +76,7 @@ export interface WaveformTheme {
    * line above and below the whole track. Default: `defaultTheme`'s dark blue.
    * Keep it 3:1 against `selectedTrackControlsBackground`,
    * `selectedTrackBackground`, `selectedWaveOutlineColor`,
-   * `selectedClipHeaderBackgroundColor` and
+   * `selectedWaveFillColor`, `selectedClipHeaderBackgroundColor` and
    * `pianoRollSelectedBackgroundColor`: it is drawn over them.
    * `transparent` turns the mark off, except in forced colours.
    */
