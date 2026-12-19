@@ -65,7 +65,7 @@ describe('the focus ring in forced colours', () => {
     const block = classes.map((name) =>
       css.match(
         new RegExp(
-          `@media ${FORCED_COLORS_QUERY.replace(/[()]/g, '\\$&')}\\{\\.${name}:focus-visible\\{([^}]*)\\}`
+          `@media ${FORCED_COLORS_QUERY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{\\.${name}:focus-visible\\{([^}]*)\\}`
         )
       )
     );
