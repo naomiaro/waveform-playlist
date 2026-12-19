@@ -263,6 +263,9 @@ describe('<daw-annotation-list>', () => {
     const span = spanOf();
     span.dispatchEvent(new FocusEvent('focus'));
     span.textContent = '日本語';
+    // None leaves the field: an app's modal would close on the Escape.
+    const reachedCell = vi.fn();
+    span.parentElement!.addEventListener('keydown', reachedCell);
 
     const enter = new KeyboardEvent('keydown', {
       key: 'Enter',
@@ -292,6 +295,7 @@ describe('<daw-annotation-list>', () => {
     Object.defineProperty(key229, 'keyCode', { value: 229 });
     span.dispatchEvent(key229);
     expect(key229.defaultPrevented).toBe(false);
+    expect(reachedCell).not.toHaveBeenCalled();
     expect(track.annotations[0].lines).toEqual(['First line']);
   });
 

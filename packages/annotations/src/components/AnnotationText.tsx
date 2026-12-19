@@ -645,6 +645,12 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       const cell = cellOf(target);
       if (!cell) return;
       const inside = cell !== target;
+      // A key of an input method's composition stays in its field: an Escape
+      // that reached the page could close the app's modal (#1292).
+      if (inside && isComposingKey(event.nativeEvent)) {
+        event.stopPropagation();
+        return;
+      }
       const rowKey = annotationRowKey(event.nativeEvent, inside);
       if (rowKey === 'enter') {
         // A shortcut that goes before the annotation keys keeps F2, as in

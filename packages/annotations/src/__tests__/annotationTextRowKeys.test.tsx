@@ -204,12 +204,18 @@ describe('AnnotationText row keys', () => {
     let enterNotPrevented = false;
     let escapeNotPrevented = false;
     let safariEnterNotPrevented = false;
+    // None reaches the page either: an app's modal would close on the Escape.
+    const reachedPage: string[] = [];
+    const onPageKey = (e: KeyboardEvent) => reachedPage.push(e.key);
+    window.addEventListener('keydown', onPageKey);
     act(() => {
       enterNotPrevented = fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
       escapeNotPrevented = fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
       safariEnterNotPrevented = fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
     });
+    window.removeEventListener('keydown', onPageKey);
 
+    expect(reachedPage).toEqual([]);
     expect(enterNotPrevented).toBe(true);
     expect(escapeNotPrevented).toBe(true);
     expect(safariEnterNotPrevented).toBe(true);
