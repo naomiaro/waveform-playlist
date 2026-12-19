@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 
 // Bundle the hook and the live track classes together so they share Tone's
@@ -6,28 +6,50 @@ import { createRequire } from 'node:module';
 const browserDir = process.cwd() + '/packages/browser';
 const { build } = createRequire(browserDir + '/package.json')('esbuild');
 
-test(
-  'MIDI WAV levels match the live track chain',
-  { tag: ['@react', '@midi'] },
-  async ({ page, baseURL }) => {
-    const bundle = await build({
-      stdin: {
-        resolveDir: browserDir,
-        contents: `
+const TAGS = { tag: ['@react', '@midi', '@export'] };
+
+/** An empty page of the site running `contents`, bundled from the packages' source. */
+async function openProbe(page: Page, baseURL: string | undefined, contents: string) {
+  const bundle = await build({
+    stdin: { resolveDir: browserDir, contents, loader: 'tsx' },
+    alias: { '@waveform-playlist/playout': browserDir + '/../playout/src/index.ts' },
+    define: { 'process.env.NODE_ENV': '"development"' },
+    bundle: true,
+    // The worklets' URLs are made from `import.meta.url`.
+    format: 'esm',
+    write: false,
+  });
+  await page.route('**/midi-export-probe.html', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' })
+  );
+  await page.goto(`${baseURL}/midi-export-probe.html`);
+  await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0].text });
+}
+
+test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL }) => {
+  await openProbe(
+    page,
+    baseURL,
+    `
         import React from 'react';
         import { createRoot } from 'react-dom/client';
         import { flushSync } from 'react-dom';
+        import { PlayoutAdapterContext } from './src/contexts/providerContexts';
         import { useExportWav } from './src/hooks/useExportWav';
         import { renderToneOffline } from './src/utils/renderToneOffline';
         import { MidiToneTrack, SoundFontToneTrack } from '@waveform-playlist/playout';
 
+        // The SoundFont is the playback adapter's.
+        const adapter = { current: { setSoundFontCache() {} } };
         let exportWav;
         function Probe() {
           exportWav = useExportWav().exportWav;
           return null;
         }
         const root = createRoot(document.body);
-        flushSync(() => root.render(React.createElement(Probe)));
+        flushSync(() => root.render(
+          React.createElement(PlayoutAdapterContext, { value: adapter }, React.createElement(Probe))
+        ));
 
         window.measure = async (sampled) => {
           const buffer = new AudioBuffer({ numberOfChannels: 1, sampleRate: 48000, length: 48000 });
@@ -39,13 +61,14 @@ test(
               decayVolEnv: 0.01, sustainVolEnv: 1, releaseVolEnv: 0.01
             })
           } : undefined;
+          adapter.current.soundFontCache = soundFontCache;
           const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 1, channel: 0 }];
           const track = {
             id: 'M', name: 'M', kind: 'midi', volume: 0.5, pan: 0, muted: false, soloed: false,
             clips: [{ id: 'c', start: 0, duration: 1, offset: 0, midiNotes: notes }]
           };
           const { blob, audioBuffer } = await exportWav([track], [], {
-            autoDownload: false, bitDepth: 32, soundFontCache
+            autoDownload: false, bitDepth: 32
           });
           const wav = new Float32Array(await blob.arrayBuffer(), 44);
           const rate = audioBuffer.sampleRate;
@@ -75,29 +98,129 @@ test(
             live: rms(i => reference.getChannelData(ch)[i])
           }));
         };
-      `,
-      },
-      alias: { '@waveform-playlist/playout': browserDir + '/../playout/src/index.ts' },
-      bundle: true,
-      write: false,
-    });
-    await page.route('**/midi-export-probe.html', (route) =>
-      route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' })
-    );
-    await page.goto(`${baseURL}/midi-export-probe.html`);
-    await page.addScriptTag({ content: bundle.outputFiles[0].text });
-    for (const sampled of [false, true]) {
-      const levels = await page.evaluate((sampled) => {
-        const probe = window as Window & {
-          measure: (sampled: boolean) => Promise<{ exported: number; live: number }[]>;
-        };
-        return probe.measure(sampled);
-      }, sampled);
-      for (const { exported, live } of levels) {
-        expect(exported).toBeGreaterThan(0.001);
-        expect(exported).toBeCloseTo(live, 5);
-        if (sampled) expect(exported).toBeCloseTo(0.5 * 0.5 * Math.SQRT1_2, 5);
-      }
+      `
+  );
+  await page.waitForFunction(() => 'measure' in window);
+  for (const sampled of [false, true]) {
+    const levels = await page.evaluate((sampled) => {
+      const probe = window as Window & {
+        measure: (sampled: boolean) => Promise<{ exported: number; live: number }[]>;
+      };
+      return probe.measure(sampled);
+    }, sampled);
+    for (const { exported, live } of levels) {
+      expect(exported).toBeGreaterThan(0.001);
+      expect(exported).toBeCloseTo(live, 5);
+      if (sampled) expect(exported).toBeCloseTo(0.5 * 0.5 * Math.SQRT1_2, 5);
     }
   }
-);
+});
+
+// An app with an export button of its own: the SoundFont is given to
+// `useToneAdapter` alone. Notes start on whole seconds at 48 kHz, where Tone
+// 15.1 fires them twice in an offline render, in a clip that is moved and
+// trimmed, and the last one ends with the clip.
+for (const voice of ['synth', 'SoundFont']) {
+  test(
+    `an app's own export button renders MIDI with the ${voice} that plays it`,
+    TAGS,
+    async ({ page, baseURL }) => {
+      await page.addInitScript(() => {
+        const Native = window.AudioContext;
+        window.AudioContext = class extends Native {
+          constructor(options?: AudioContextOptions) {
+            super({ ...options, sampleRate: 48000 });
+          }
+        };
+      });
+      await openProbe(
+        page,
+        baseURL,
+        `
+        import React from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { useCreateArrangement } from './src/hooks/useCreateArrangement';
+        import { WebAudioProvider } from './src/WebAudioProvider';
+        import { useMixer, useTimeline } from './src/contexts/providerContexts';
+        import { useToneAdapter } from './src/playout/useToneAdapter';
+        import { useExportWav } from './src/hooks/useExportWav';
+
+        const buffer = new AudioBuffer({ numberOfChannels: 1, sampleRate: 48000, length: 24000 });
+        buffer.getChannelData(0).fill(0.5);
+        const soundFontCache = {
+          isLoaded: true,
+          getAudioBuffer: () => ({
+            buffer, playbackRate: 1, loopMode: 0, attackVolEnv: 0.01, holdVolEnv: 0,
+            decayVolEnv: 0.01, sustainVolEnv: 1, releaseVolEnv: 0.5
+          })
+        };
+        const note = (time) => ({ midi: 60, name: 'C4', time, duration: 0.2, velocity: 1 });
+        const track = {
+          id: 'M', name: 'M', kind: 'midi', volume: 1, pan: 0, muted: false, soloed: false,
+          clips: [{
+            id: 'c', start: 1, duration: 3.2, offset: 0.5, sourceDuration: 5, gain: 1,
+            midiNotes: [note(0), note(0.5), note(2), note(3.5)]
+          }]
+        };
+
+        function MyExportButton() {
+          const { tracks, isReady } = useTimeline();
+          const { trackStates } = useMixer();
+          const { exportWav } = useExportWav();
+          const onClick = async () => {
+            const { audioBuffer } = await exportWav(tracks, trackStates, { autoDownload: false });
+            window.exported = audioBuffer;
+          };
+          return <button disabled={!isReady} onClick={onClick}>My export</button>;
+        }
+        function App() {
+          const arrangement = useCreateArrangement(() => [track]);
+          const createAdapter = useToneAdapter(
+            ${voice === 'SoundFont'} ? { soundFontCache } : {}
+          );
+          return (
+            <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+              <MyExportButton />
+            </WebAudioProvider>
+          );
+        }
+        const host = document.body.appendChild(document.createElement('div'));
+        createRoot(host).render(<App />);
+      `
+      );
+      await page.getByRole('button', { name: 'My export' }).click();
+      await page.waitForFunction(() => 'exported' in window);
+      const file = await page.evaluate(() => {
+        const { exported } = window as unknown as { exported: AudioBuffer };
+        const samples = exported.getChannelData(0);
+        const rms = (from: number, to: number) => {
+          const part = samples.slice(from * exported.sampleRate, to * exported.sampleRate);
+          return Math.sqrt(part.reduce((sum, value) => sum + value * value, 0) / part.length);
+        };
+        return {
+          rate: exported.sampleRate,
+          duration: exported.duration,
+          before: rms(0, 0.99),
+          notes: [1, 2.5, 4].map((start) => rms(start + 0.05, start + 0.15)),
+          fading: rms(4.21, 4.25),
+          end: rms(exported.duration - 0.05, exported.duration),
+        };
+      });
+
+      expect(file.rate).toBe(48000);
+      expect(file.before).toBe(0);
+      // The same note three times, as loud each time: a note fired twice is not.
+      const [first, ...others] = file.notes;
+      for (const level of others) expect(level / first).toBeCloseTo(1, 1);
+      // A constant sample at 0.5, through the mono pan law, is the SoundFont's.
+      const sampled = 0.5 * Math.SQRT1_2;
+      if (voice === 'SoundFont') expect(first).toBeCloseTo(sampled, 3);
+      else expect(Math.abs(first - sampled)).toBeGreaterThan(0.05);
+      // The last note starts at 4 s and its clip ends at 4.2 s: the SoundFont's
+      // sample plays on for its 0.5 s, the synth fades out for 1 s after it.
+      expect(file.duration).toBeCloseTo((voice === 'SoundFont' ? 4.5 : 5.2) + 0.1, 3);
+      expect(file.fading).toBeGreaterThan(0.01);
+      expect(file.end).toBeLessThan(0.0005);
+    }
+  );
+}

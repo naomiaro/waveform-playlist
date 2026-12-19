@@ -888,20 +888,28 @@ describe('exportAudioImpl with MIDI clips (#759)', () => {
     midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9 }],
   };
 
-  it.each([
-    { id: 'multiple-midi-clips', clips: [clip, { ...clip, start: 2 }] },
-    { id: 'empty-midi-clip', clips: [{ ...clip, midiNotes: [] }] },
-  ])('warns once for $id and schedules no audio sources', async ({ id, clips }) => {
+  const exportTrack = async (fields: object, options = {}) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const host = makeHost({
-      tracks: [{ id, volume: 1, pan: 0, muted: false, soloed: false, clips }],
-    });
-
-    await exportAudioImpl(host);
-
+    const track = { id: 'midi-1', volume: 1, pan: 0, muted: false, soloed: false, clips: [clip] };
+    await exportAudioImpl(makeHost({ tracks: [{ ...track, ...fields }] }), options);
     const warnings = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('MIDI'));
+    warn.mockRestore();
+    return warnings;
+  };
+
+  it('warns once for a track with several clips, and schedules no audio', async () => {
+    const warnings = await exportTrack({ clips: [clip, { ...clip, start: 2 }] });
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain(id);
+    expect(warnings[0]).toContain('"midi-1"');
     expect(offlineInstances[0].sources).toHaveLength(0);
+  });
+
+  it.each([
+    ['a muted track', { muted: true }, {}],
+    ['a clip with no notes', { clips: [{ ...clip, midiNotes: [] }] }, {}],
+    ['a clip before the window', {}, { startTime: 2, duration: 1 }],
+    ['a clip after the window', { clips: [{ ...clip, start: 1 }] }, { duration: 1 }],
+  ])('does not warn for %s: nothing is missing', async (_name, fields, options) => {
+    expect(await exportTrack(fields, options)).toEqual([]);
   });
 });

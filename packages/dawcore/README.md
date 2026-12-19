@@ -354,7 +354,7 @@ const buffer = await editor.exportAudio();
 const intro = await editor.exportAudio({ startTime: 0, duration: 8, channels: 1 });
 ```
 
-The buffer has two channels, also when every track is mono. `channels: 1` gives the mix of both sides, (left + right) / 2; a `channels` that is not 1 or 2 rejects with a `TypeError`. MIDI tracks and clips are not rendered by `exportAudio()` — it has no MIDI synthesis — and a warning is logged once for each MIDI track in the export.
+The buffer has two channels, also when every track is mono. `channels: 1` gives the mix of both sides, (left + right) / 2; a `channels` that is not 1 or 2 rejects with a `TypeError`. MIDI tracks and clips are not rendered by `exportAudio()` — it has no MIDI synthesis — and a warning is logged once for each audible MIDI track with notes in the exported range.
 
 Chains rebuild from their persisted form: `native-*` effects via the registry, WAM plugins re-instantiated on the offline context with their saved state (worklets are bound to one context), and Faust entries recompiled from their persisted DSP source. Bypass behavior matches live playback; all offline plugin instances are destroyed after rendering.
 

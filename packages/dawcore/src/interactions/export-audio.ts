@@ -133,12 +133,16 @@ export async function exportAudioImpl(
       if (track.muted || (anySoloed && !track.soloed)) {
         continue;
       }
-      // dawcore has no MIDI synthesis: a MIDI clip is not rendered. Say so
-      // once per track, rather than leaving the export silently short.
-      // Same definition as core's clipKind (`midiNotes != null`, an empty
-      // array included); ExportClip types midiNotes as `readonly unknown[]`,
-      // so do not call clipKind on it.
-      if (track.clips.some((clip) => clip.midiNotes != null && !clip.audioBuffer)) {
+      // exportAudio has no MIDI voices (#759): say so once per track, rather
+      // than leaving the export silently short.
+      const missing = track.clips.some(
+        (clip) =>
+          clip.midiNotes != null &&
+          clip.midiNotes.length > 0 &&
+          clip.start < startTime + duration &&
+          clip.start + clip.duration > startTime
+      );
+      if (missing) {
         console.warn(
           PREFIX +
             'exportAudio: track "' +

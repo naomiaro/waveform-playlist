@@ -111,6 +111,17 @@ describe('createToneAdapter', () => {
     vi.clearAllMocks();
   });
 
+  it('gives back the SoundFont it was given last, for the WAV export (#759)', () => {
+    expect(createToneAdapter().soundFontCache).toBeUndefined();
+    const adapter = createToneAdapter({ soundFontCache: loadedCache });
+    expect(adapter.soundFontCache).toBe(loadedCache);
+    const other = { isLoaded: true } as unknown as SoundFontCache;
+    adapter.setSoundFontCache(other);
+    expect(adapter.soundFontCache).toBe(other);
+    adapter.setSoundFontCache(undefined);
+    expect(adapter.soundFontCache).toBeUndefined();
+  });
+
   describe('init', () => {
     it('calls playout.init()', async () => {
       const adapter = createToneAdapter();

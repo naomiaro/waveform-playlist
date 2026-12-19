@@ -1,8 +1,10 @@
-import { Volume, Gain, Part, ToneAudioNode, connect, getDestination, getContext } from 'tone';
+import { Volume, Gain, ToneAudioNode, connect, getDestination, getContext } from 'tone';
+import type { Part } from 'tone';
 import { Track, gainToDb, createPanStage, type PanStage } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
 import type { PlayableTrack, MidiClipInfo } from './MidiToneTrack';
-import type { SoundFontCache } from './SoundFontCache';
+import type { SoundFontCache, SoundFontSample } from './SoundFontCache';
+import { scheduleClipNotes } from './midiPart';
 import { noteInWindow } from './midiWindow';
 
 export interface SoundFontToneTrackOptions {
@@ -29,6 +31,49 @@ export interface SoundFontToneTrackOptions {
 interface ScheduledMidiClip {
   clipInfo: MidiClipInfo;
   part: Part;
+}
+
+/**
+ * The SoundFont bank and preset a note plays: drums on channel 9 (bank 128,
+ * preset 0), else the track's instrument.
+ */
+export function soundFontPreset(
+  instrument: { programNumber: number; isPercussion: boolean },
+  channel?: number
+): { bank: number; preset: number } {
+  if (channel === 9) return { bank: 128, preset: 0 };
+  return { bank: instrument.isPercussion ? 128 : 0, preset: instrument.programNumber };
+}
+
+/**
+ * How long a note sounds before its release, in seconds. A sample that does not
+ * loop (percussion, one-shots) plays to its natural end, so cymbals and drums
+ * ring out; a looping one (sustained instruments) stops with the note.
+ */
+export function soundFontNoteSeconds(
+  sample: Pick<SoundFontSample, 'buffer' | 'playbackRate' | 'loopMode'>,
+  noteSeconds: number
+): number {
+  if (sample.loopMode !== 0) return noteSeconds;
+  return Math.max(noteSeconds, sample.buffer.duration / sample.playbackRate);
+}
+
+/** Whether the SoundFont loops the sample while its note is held. */
+function loops(sample: Pick<SoundFontSample, 'loopMode'>): boolean {
+  return sample.loopMode === 1 || sample.loopMode === 3;
+}
+
+/**
+ * How long a note is heard, its release included, in seconds. A sample that
+ * does not loop is never heard past its own end.
+ */
+export function soundFontRingSeconds(
+  sample: Pick<SoundFontSample, 'buffer' | 'playbackRate' | 'loopMode' | 'releaseVolEnv'>,
+  noteSeconds: number
+): number {
+  const released = soundFontNoteSeconds(sample, noteSeconds) + sample.releaseVolEnv;
+  if (loops(sample)) return released;
+  return Math.min(released, sample.buffer.duration / sample.playbackRate);
 }
 
 /**
@@ -81,8 +126,7 @@ export class SoundFontToneTrack implements PlayableTrack {
   private scheduledClips: ScheduledMidiClip[];
   private activeSources: Set<AudioBufferSourceNode> = new Set();
   private soundFontCache: SoundFontCache;
-  private programNumber: number;
-  private bankNumber: number;
+  private instrument: { programNumber: number; isPercussion: boolean };
   /** The raw context this track was built on — notes keep to it (#759). */
   private rawContext: BaseAudioContext;
   /** Pre-fader summing point: voices → inputGain → [effects] → volume. */
@@ -96,9 +140,10 @@ export class SoundFontToneTrack implements PlayableTrack {
   constructor(options: SoundFontToneTrackOptions) {
     this.track = options.track;
     this.soundFontCache = options.soundFontCache;
-    this.programNumber = options.programNumber ?? 0;
-    // Bank 128 for percussion (channel 9), bank 0 for melodic
-    this.bankNumber = options.isPercussion ? 128 : 0;
+    this.instrument = {
+      programNumber: options.programNumber ?? 0,
+      isPercussion: options.isPercussion ?? false,
+    };
     // Captured now: an offline render restores the live global context before
     // its Transport fires the Parts, so reading getContext() in triggerNote
     // would build the notes on the wrong context (silence, #759).
@@ -128,42 +173,18 @@ export class SoundFontToneTrack implements PlayableTrack {
       this.inputGain.connect(faderInput);
     }
 
-    // Create a Tone.Part for each clip, scheduling notes relative to Transport
-    this.scheduledClips = options.clips.map((clipInfo) => {
-      // Filter notes within the clip's visible window (after trim offset)
-      const visibleNotes = clipInfo.notes.filter((note) => {
-        const noteEnd = note.time + note.duration;
-        return note.time < clipInfo.offset + clipInfo.duration && noteEnd > clipInfo.offset;
-      });
-
-      const absClipStart = this.track.startTime + clipInfo.startTime;
-
-      const partEvents = visibleNotes.map((note) => {
-        const adjustedTime = note.time - clipInfo.offset;
-        const clampedStart = Math.max(0, adjustedTime);
-        const clampedDuration = Math.min(
-          note.duration - Math.max(0, clipInfo.offset - note.time),
-          clipInfo.duration - clampedStart
-        );
-
-        return {
-          time: absClipStart + clampedStart,
-          note: note.name,
-          midi: note.midi,
-          duration: Math.max(0, clampedDuration),
-          velocity: note.velocity,
-          channel: note.channel,
-        };
-      });
-
-      const part = new Part((time, event) => {
-        if (event.duration > 0) {
+    this.scheduledClips = options.clips.map((clipInfo) => ({
+      clipInfo,
+      part: scheduleClipNotes(
+        clipInfo,
+        this.track.startTime + clipInfo.startTime,
+        ({ midi, duration, velocity, channel }, time) => {
           // Contain failures: nothing in Tone.js catches a throw from a Part
           // callback (ToneEvent._tick → Transport._processTick → Clock._loop
           // are all unguarded) — an escape aborts every other same-tick event
           // across ALL tracks. Same guard as startMidClipSources below.
           try {
-            this.triggerNote(event.midi, event.duration, time, event.velocity, event.channel);
+            this.triggerNote(midi, duration, time, velocity, channel);
           } catch (err) {
             console.warn(
               `[waveform-playlist] Failed to trigger SoundFont note on track "${this.id}": ` +
@@ -171,12 +192,8 @@ export class SoundFontToneTrack implements PlayableTrack {
             );
           }
         }
-      }, partEvents);
-
-      part.start(0);
-
-      return { clipInfo, part };
-    });
+      ),
+    }));
   }
 
   /**
@@ -191,8 +208,7 @@ export class SoundFontToneTrack implements PlayableTrack {
     velocity: number,
     channel?: number
   ): void {
-    const bank = channel === 9 ? 128 : this.bankNumber;
-    const preset = channel === 9 ? 0 : this.programNumber;
+    const { bank, preset } = soundFontPreset(this.instrument, channel);
 
     const sfSample = this.soundFontCache.getAudioBuffer(midiNote, bank, preset);
     if (!sfSample) {
@@ -214,18 +230,13 @@ export class SoundFontToneTrack implements PlayableTrack {
     source.playbackRate.value = sfSample.playbackRate;
 
     // Enable sample looping if SF2 zone defines loop mode
-    if (sfSample.loopMode === 1 || sfSample.loopMode === 3) {
+    if (loops(sfSample)) {
       source.loop = true;
       source.loopStart = sfSample.loopStart;
       source.loopEnd = sfSample.loopEnd;
     }
 
-    // For non-looping samples (percussion, one-shots), use the sample's natural
-    // buffer duration so cymbals/drums ring out fully. For looping samples
-    // (sustained instruments), use the MIDI note duration for note-off timing.
-    const sampleDuration = sfSample.buffer.duration / sfSample.playbackRate;
-    const effectiveDuration =
-      sfSample.loopMode === 0 ? Math.max(duration, sampleDuration) : duration;
+    const effectiveDuration = soundFontNoteSeconds(sfSample, duration);
 
     // Per-note gain with SF2 volume ADSR envelope
     const peakGain = velocity * velocity;

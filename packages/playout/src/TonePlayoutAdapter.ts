@@ -4,7 +4,7 @@ import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
 import type { EffectsFunction } from './TonePlayout';
 import type { ClipInfo, ToneTrack, TrackEffectsFunction } from './ToneTrack';
-import type { MidiClipInfo } from './MidiToneTrack';
+import { midiTrackParts } from './midiTrackParts';
 import type { SoundFontCache } from './SoundFontCache';
 import { now } from 'tone';
 import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from './audioContext';
@@ -51,6 +51,12 @@ export interface ToneAdapter extends PlayoutAdapter {
    * Pass undefined to revert MIDI tracks to PolySynth synthesis.
    */
   setSoundFontCache(cache: SoundFontCache | undefined): void;
+  /**
+   * The SoundFont given last, loaded or not; `undefined` for none. The WAV
+   * export reads it, so it renders MIDI with the voices that play. Optional:
+   * an adapter that only has `setSoundFontCache` passes `isToneAdapter` too.
+   */
+  readonly soundFontCache?: SoundFontCache;
   /** Effects wiring hooks (dawcore EffectsManager). Requires native-context mode. */
   readonly transport: ToneEffectsTransport;
 }
@@ -157,11 +163,9 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   }
 
   function addMidiTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {
-    const midiClips = track.clips.filter((c) => c.midiNotes && c.midiNotes.length > 0);
-    if (midiClips.length === 0) return;
-
-    const startTime = Math.min(...midiClips.map((clip) => clip.start));
-    const endTime = Math.max(...midiClips.map((clip) => clip.start + clip.duration));
+    const parts = midiTrackParts(track, _soundFontCache);
+    if (!parts) return;
+    const { clips, startTime, endTime, soundFont } = parts;
 
     const trackId = track.id;
 
@@ -180,41 +184,12 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
     const effects = options?.trackEffects?.(track.id);
 
-    const midiClipInfos: MidiClipInfo[] = midiClips.map((clip) => ({
-      notes: clip.midiNotes!,
-      startTime: clip.start - startTime,
-      duration: clip.duration,
-      offset: clip.offset,
-    }));
-
-    if (_soundFontCache?.isLoaded) {
-      const firstClip = midiClips[0];
-      const midiChannel = firstClip.midiChannel;
-      const isPercussion = midiChannel === 9;
-      const programNumber = firstClip.midiProgram ?? 0;
-
-      p.addSoundFontTrack({
-        clips: midiClipInfos,
-        track: trackObj,
-        soundFontCache: _soundFontCache,
-        programNumber,
-        isPercussion,
-        effects,
-      });
-      _midiTrackBuild.set(trackId, _soundFontCache);
+    if (soundFont) {
+      p.addSoundFontTrack({ clips, track: trackObj, ...soundFont, effects });
     } else {
-      if (_soundFontCache) {
-        console.warn(
-          `[waveform-playlist] SoundFont not loaded for track "${track.id}" — falling back to PolySynth.`
-        );
-      }
-      p.addMidiTrack({
-        clips: midiClipInfos,
-        track: trackObj,
-        effects,
-      });
-      _midiTrackBuild.set(trackId, null);
+      p.addMidiTrack({ clips, track: trackObj, effects });
     }
+    _midiTrackBuild.set(trackId, soundFont?.soundFontCache ?? null);
   }
 
   // Add a single PlayoutTrack to the playout (shared by buildPlayout and addTrack)
@@ -582,6 +557,9 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       return effectsTransport;
     },
 
+    get soundFontCache(): SoundFontCache | undefined {
+      return _soundFontCache;
+    },
     setSoundFontCache(cache: SoundFontCache | undefined): void {
       _soundFontCache = cache;
       if (cache && !cache.isLoaded) {

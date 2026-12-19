@@ -203,6 +203,29 @@ For non-React consumers (e.g. `<daw-editor>` web components), the same
 capability is `adapter.setSoundFontCache(cache)` on the adapter returned by
 `createToneAdapter()`.
 
+### Exporting MIDI to WAV
+
+`useExportWav()` and `ExportWavButton` render MIDI tracks with the voices that play them. Give the SoundFont to `useToneAdapter` and nothing else: the export reads it from the provider's adapter, also when the button is your own.
+
+```tsx
+import { useMixer, useTimeline } from '@waveform-playlist/browser/web-audio';
+import { useExportWav } from '@waveform-playlist/browser/tone';
+
+function MyExportButton() {
+  const { tracks, isReady } = useTimeline();
+  const { trackStates } = useMixer();
+  const { exportWav, isExporting } = useExportWav();
+
+  return (
+    <button disabled={!isReady || isExporting} onClick={() => exportWav(tracks, trackStates)}>
+      Export
+    </button>
+  );
+}
+```
+
+The file runs on after the last clip until its last note has faded out. `<daw-editor>`'s `exportAudio()` does not render MIDI tracks: it leaves them out and logs a warning for each.
+
 ### Mixing MIDI and Audio Tracks
 
 MIDI and audio tracks can be played together: they are tracks of one arrangement. Declare the audio in the initializer and add the MIDI tracks once they have loaded:

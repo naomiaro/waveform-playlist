@@ -127,6 +127,7 @@ vi.mock('tone', () => ({
   }),
 }));
 
+import { getContext } from 'tone';
 import { MidiToneTrack } from '../MidiToneTrack';
 import type { MidiClipInfo, MidiToneTrackOptions } from '../MidiToneTrack';
 import type { Track } from '@waveform-playlist/core';
@@ -574,6 +575,14 @@ describe('MidiToneTrack', () => {
   });
 
   describe('stopAllSources resilience', () => {
+    it('releases at the time of the context it was built on, not of the current one', () => {
+      const track = createTrack();
+      const reads = vi.mocked(getContext).mock.calls.length;
+      track.stopAllSources();
+      expect(mockReleaseAll).toHaveBeenLastCalledWith(0);
+      expect(vi.mocked(getContext).mock.calls.length).toBe(reads);
+    });
+
     it('releases percussion synths even when the melodic releaseAll throws', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const track = createTrack();

@@ -18,7 +18,12 @@ import type {
   AnnotationStore,
   DecidedPanLaw,
 } from '@waveform-playlist/core';
-import type { Arrangement, MixerChangeOptions, EditorEngine } from '@waveform-playlist/engine';
+import type {
+  Arrangement,
+  MixerChangeOptions,
+  EditorEngine,
+  PlayoutAdapter,
+} from '@waveform-playlist/engine';
 import type {
   MediaElementTrackContextValue,
   PlaybackRateContextValue,
@@ -565,6 +570,12 @@ export const SelectedRowContext = slot<SelectedTrackIdContextValue>();
 export const ArrangementContext = slot<Arrangement>();
 export const EditorControlsContext = slot<EditorControlsContextValue>();
 export const EngineRefsContext = slot<EngineRefsContextValue>();
+/**
+ * INTERNAL (not exported from the package, #759): the playout adapter of the
+ * current engine, `null` while there is none. The WAV export reads the
+ * adapter's SoundFont through it. Never changes for a mount.
+ */
+export const PlayoutAdapterContext = slot<{ readonly current: PlayoutAdapter | null }>();
 export const LoopContext = slot<LoopContextValue>();
 export const SelectedTrackIdContext = slot<SelectedTrackIdContextValue>();
 export const UndoRedoContext = slot<UndoRedoContextValue>();
@@ -801,6 +812,15 @@ export const useAudioEnd = (): number => {
  * render with it.
  */
 export const useUnderMediaElementProvider = (): boolean => use(EngineRefsContext) === BLOCKED;
+
+/**
+ * INTERNAL (not exported from the package): the playout adapter's ref under
+ * `WebAudioProvider`, `null` outside it or inside a `MediaElementProvider`.
+ */
+export const usePlayoutAdapterRef = (): { readonly current: PlayoutAdapter | null } | null => {
+  const ref = use(PlayoutAdapterContext);
+  return ref === BLOCKED ? null : ref;
+};
 
 /**
  * INTERNAL (not exported from the package): how far an annotation's end may

@@ -12,15 +12,19 @@ import {
   type DecidedPanLaw,
   type ExportChannels,
   type PanLaw,
-  type Track,
 } from '@waveform-playlist/core';
+import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import {
   getGlobalAudioContext,
+  isToneAdapter,
+  midiRingEnd,
+  midiTrackParts,
   MidiToneTrack,
   SoundFontToneTrack,
 } from '@waveform-playlist/playout';
-import type { MidiClipInfo, SoundFontCache } from '@waveform-playlist/playout';
+import type { SoundFontCache } from '@waveform-playlist/playout';
 import type { Volume, Gain, ToneAudioNode } from 'tone';
+import { usePlayoutAdapterRef } from '../contexts/providerContexts';
 import { renderToneOffline } from '../utils/renderToneOffline';
 import { encodeWav, downloadBlob, type WavEncoderOptions } from '../utils/wavEncoder';
 import { timelineDuration } from '../utils/timelineDuration';
@@ -88,11 +92,6 @@ export interface ExportOptions extends WavEncoderOptions {
    * The live chain cannot be used: its nodes belong to the live AudioContext.
    */
   createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;
-  /**
-   * The cache of the live SoundFont playback. When it is loaded, MIDI tracks
-   * are exported with SoundFont samples instead of the built-in synths.
-   */
-  soundFontCache?: SoundFontCache;
   /**
    * Reports milestones before the offline render (0.1), after it (0.9),
    * and after WAV encoding (1). No updates within the offline render.
@@ -175,7 +174,9 @@ function exportRequest(
 /**
  * Hook for exporting the waveform playlist to WAV format.
  * Uses a Tone offline render (native OfflineAudioContext in native-context mode),
- * mirroring the live playback graph.
+ * mirroring the live playback graph. MIDI tracks are rendered with the voices
+ * that play them: under `WebAudioProvider`, the SoundFont its Tone adapter has
+ * (`useToneAdapter({ soundFontCache })`), else the built-in synths.
  */
 export function useExportWav(): UseExportWavReturn {
   const [isExporting, setIsExporting] = useState(false);
@@ -186,6 +187,7 @@ export function useExportWav(): UseExportWavReturn {
   // export started last writes `progress`.
   const runningRef = useRef(0);
   const startedRef = useRef(0);
+  const adapterRef = usePlayoutAdapterRef();
 
   const exportWav = useCallback(
     async (
@@ -198,7 +200,6 @@ export function useExportWav(): UseExportWavReturn {
         autoDownload = true,
         effectsFunction,
         createOfflineTrackEffects,
-        soundFontCache,
         bitDepth = 16,
         onProgress,
       } = options;
@@ -225,9 +226,19 @@ export function useExportWav(): UseExportWavReturn {
         // Use AudioContext sample rate — the single source of truth for all audio
         const sampleRate = getGlobalAudioContext().sampleRate;
 
-        // The end of the last clip, plus a small buffer (0.1 seconds) to
-        // avoid cutting off
-        const duration = timelineDuration(tracks) + Math.round(sampleRate * 0.1) / sampleRate;
+        const midiTracks = tracks.filter((track) => trackKind(track) === 'midi');
+        const soundFontCache =
+          midiTracks.length > 0 && adapterRef ? playbackSoundFont(adapterRef.current) : undefined;
+
+        // The end of the last clip, or of the last MIDI note still fading out
+        // after it, plus a small buffer (0.1 seconds) to avoid cutting off.
+        // Every track counts, also one that is not rendered, so the files of
+        // tracks exported one by one have one length.
+        const contentEnd = Math.max(
+          timelineDuration(tracks),
+          ...midiTracks.map((track) => midiRingEnd(track, soundFontCache))
+        );
+        const duration = contentEnd + Math.round(sampleRate * 0.1) / sampleRate;
 
         // Determine which tracks to render. `trackStates[i]` is the mix of
         // `tracks[i]`; under the provider both have one entry per track. A
@@ -301,7 +312,7 @@ export function useExportWav(): UseExportWavReturn {
         if (runningRef.current === 0) setIsExporting(false);
       }
     },
-    []
+    [adapterRef]
   );
 
   return {
@@ -310,6 +321,21 @@ export function useExportWav(): UseExportWavReturn {
     progress,
     error,
   };
+}
+
+/**
+ * The SoundFont the provider's adapter plays MIDI with. With no adapter (the
+ * engine is being built) it cannot be known, so the export says what it does.
+ */
+function playbackSoundFont(adapter: PlayoutAdapter | null): SoundFontCache | undefined {
+  if (!adapter) {
+    console.warn(
+      '[waveform-playlist] WAV export started before the playback engine was ready: ' +
+        'MIDI tracks are exported with the built-in synths.'
+    );
+    return undefined;
+  }
+  return isToneAdapter(adapter) ? adapter.soundFontCache : undefined;
 }
 
 /**
@@ -409,49 +435,38 @@ async function renderOffline(
           connect(trackPan.output, trackMute); // native → Tone edge
           trackVolume.connect(trackPan.input);
 
-          // Feed unpanned voices into the same pre-fader chain as audio.
-          // Even a centred mono pan inside playout would cost another 3 dB.
-          const midiClips = track.clips.filter(
-            (clip) => clip.midiNotes && clip.midiNotes.length > 0
-          );
-          if (midiClips.length > 0) {
-            const trackStart = Math.min(...midiClips.map((clip) => clip.start));
-            const endTime = Math.max(...midiClips.map((clip) => clip.start + clip.duration));
-            const midiTrack: Track = {
-              id: track.id,
-              name: track.name,
-              gain: 1,
-              muted: false,
-              soloed: false,
-              stereoPan: 0,
-              startTime: trackStart,
-              endTime,
-            };
-            const midiClipInfos: MidiClipInfo[] = midiClips.map((clip) => ({
-              notes: clip.midiNotes!,
-              startTime: clip.start - trackStart,
-              duration: clip.duration,
-              offset: clip.offset,
-            }));
-            const firstClip = midiClips[0];
-            const midiOptions = {
-              clips: midiClipInfos,
-              track: midiTrack,
-              destination: trackInput,
-              preFaderDestination: true,
-            };
-            const midiPlayout = soundFontCache?.isLoaded
-              ? new SoundFontToneTrack({
-                  ...midiOptions,
-                  soundFontCache,
-                  programNumber: firstClip.midiProgram ?? 0,
-                  isPercussion: firstClip.midiChannel === 9,
-                })
-              : new MidiToneTrack(midiOptions);
-            cleanups.push(() => midiPlayout.dispose());
+          // A MIDI track: the voices that play it live, feeding the same
+          // pre-fader chain as audio. Even a centred mono pan inside playout
+          // would cost another 3 dB.
+          if (trackKind(track) === 'midi') {
+            const parts = midiTrackParts(track, soundFontCache);
+            if (parts) {
+              const { clips, startTime, endTime, soundFont } = parts;
+              const voices = {
+                clips,
+                // The mix is this graph's: the voices are at unity.
+                track: {
+                  id: track.id,
+                  name: track.name,
+                  gain: 1,
+                  muted: false,
+                  soloed: false,
+                  stereoPan: 0,
+                  startTime,
+                  endTime,
+                },
+                destination: trackInput,
+                preFaderDestination: true,
+              };
+              const midiPlayout = soundFont
+                ? new SoundFontToneTrack({ ...voices, ...soundFont })
+                : new MidiToneTrack(voices);
+              cleanups.push(() => midiPlayout.dispose());
+            }
+            continue;
           }
 
-          // Schedule each clip
+          // Schedule each audio clip
           for (const clip of track.clips) {
             const {
               audioBuffer: clipBuffer,
@@ -464,12 +479,19 @@ async function renderOffline(
               fadeOut,
             } = clip;
 
-            // A MIDI clip is rendered by its track's MIDI track above.
+            // Not exportable: a clip without audio (peaks only), and, from a
+            // direct caller, a MIDI clip on an audio track, which playback
+            // leaves out too.
             if (clipKind(clip) === 'midi') {
+              console.warn(
+                '[waveform-playlist] Skipping MIDI clip "' +
+                  (clip.name || clip.id) +
+                  '" on audio track "' +
+                  (track.name || track.id) +
+                  '"'
+              );
               continue;
             }
-
-            // Skip clips without audioBuffer (peaks-only clips can't be exported)
             if (!clipBuffer) {
               console.warn(
                 '[waveform-playlist] Skipping clip "' +
