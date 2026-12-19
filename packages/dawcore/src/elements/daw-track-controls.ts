@@ -116,6 +116,8 @@ export class DawTrackControlsElement extends LitElement {
       font-size: 11px;
       overflow: hidden;
       container-type: size;
+      /* Keeps the grip's and the remove button's z-index (below) in the strip. */
+      isolation: isolate;
     }
     .header,
     .buttons {
@@ -149,7 +151,8 @@ export class DawTrackControlsElement extends LitElement {
       margin-inline-end: -6px;
     }
     /* They meet the row's top edge: above the selected track's mark (2 in the
-       editor), whose line would cover the top of their focus ring. */
+       editor, whose own strips are not isolated), whose line would cover the
+       top of their focus ring. */
     daw-track-grip,
     daw-remove-track-button {
       position: relative;

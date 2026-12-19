@@ -2,8 +2,8 @@ import styled from 'styled-components';
 
 export const ButtonGroup = styled.div`
   /* As high as its buttons, whatever the page's line-height: the default
-     panel's 26 px header and three rows of 24 px fill a 100 px track inside
-     its border. */
+     panel's header, three rows of 24 px and 1 px below them fill a 100 px
+     track inside its border. */
   line-height: 0;
 
   :where(& > *) {

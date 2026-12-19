@@ -1938,10 +1938,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         background: ${themeVar('--daw-controls-background')};
         overflow: hidden;
       }
-      /* The row has the border and background; these beat the strip's :host. */
+      /* The row has the border and background; these beat the strip's :host.
+         Not isolated: its grip and remove button go above the mark. */
       .controls-row > daw-track-controls {
         border-bottom: 0;
         background: none;
+        isolation: auto;
       }
       .controls-row ::slotted(daw-track) {
         display: block;

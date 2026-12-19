@@ -387,6 +387,39 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
     }
   });
 
+  // The row with the name gives its 2 px first, so that Pan, the last row, ends
+  // above the 2 px line of the selected track's mark. At 98 px it has none left.
+  test("the pan slider ends above the selected track's line from 99 px", async ({
+    page,
+    baseURL,
+  }) => {
+    const { pan, volume, panel } = await openStems(page, baseURL);
+    for (const [height, top] of [
+      [98, 73],
+      [99, 73],
+      [100, 74],
+      [101, 75],
+      [130, 75],
+    ]) {
+      await setSlots(page, `${height}px`, 'normal');
+      await expect(pan).toBeVisible();
+      const [slot, box] = [(await panel.boundingBox())!, (await pan.boundingBox())!];
+      expect([slot.height, box.y - slot.y, box.height], `${height} px`).toEqual([height, top, 24]);
+    }
+    // Only the pan slider gets the room: nothing moves where another row is last.
+    for (const [height, top] of [
+      [74, 49],
+      [75, 50],
+      [76, 51],
+      [97, 51],
+    ]) {
+      await setSlots(page, `${height}px`, 'normal');
+      await expect(pan).toHaveCount(0);
+      const [slot, box] = [(await panel.boundingBox())!, (await volume.boundingBox())!];
+      expect([slot.height, box.y - slot.y], `${height} px, volume`).toEqual([height, top]);
+    }
+  });
+
   test.describe("an app's own control below the sliders", () => {
     test.use({ hasTouch: true });
     for (const press of ['mouse', 'tap'] as const) {

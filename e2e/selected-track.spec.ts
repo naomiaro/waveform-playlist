@@ -320,6 +320,27 @@ test.describe(
       }
     });
 
+    test("a strip of the page's own stays under an element that covers it", async ({ page }) => {
+      const hit = await page.evaluate(async () => {
+        const holder = document.createElement('div');
+        holder.style.cssText = 'position: relative; width: 180px; height: 100px';
+        const strip = document.createElement('daw-track-controls');
+        strip.style.height = '100%';
+        Object.assign(strip, { reorderable: true });
+        const cover = document.createElement('div');
+        cover.id = 'cover';
+        cover.style.cssText = 'position: absolute; inset: 0; z-index: 1';
+        holder.append(strip, cover);
+        document.body.prepend(holder);
+        await (strip as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        return ['daw-remove-track-button', 'daw-track-grip'].map((tag) => {
+          const box = strip.shadowRoot!.querySelector(tag)!.getBoundingClientRect();
+          return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.id;
+        });
+      });
+      expect(hit).toEqual(['cover', 'cover']);
+    });
+
     test('a press selects at its release where a pressed button takes no focus', async ({
       page,
     }) => {

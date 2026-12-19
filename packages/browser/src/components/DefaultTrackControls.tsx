@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react';
 import styled from 'styled-components';
-import { MIN_TARGET_SIZE } from '@waveform-playlist/core';
+import { MIN_TARGET_SIZE, SELECTED_TRACK_LINE_WIDTH } from '@waveform-playlist/core';
 import { ButtonGroup, Controls, Header } from '@waveform-playlist/ui-components';
 import { useSlidersThatFit } from '../hooks/useSlidersThatFit';
 import {
@@ -35,12 +35,26 @@ const SliderRow = styled.div`
   display: contents;
 `;
 
-/** The app's content, measured as one row (0 px high without any). */
-const ChildrenRow = styled.div`
+/** The line of the frame, in CSS pixels (`Controls`). */
+const FRAME_LINE_WIDTH = 1;
+
+/**
+ * The app's content, measured as one row (0 px high without any). Empty and
+ * below the pan slider, it keeps that slider's focus ring off the selected
+ * track's line, which is wider than the frame's own. The row with the name
+ * gives the room (it is the only one that shrinks); with none left to give, the
+ * margin is cut. It is a margin, so the limits of the sliders do not count it.
+ */
+const ChildrenRow = styled.div<{ $belowPan: boolean }>`
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
+
+  &:empty {
+    margin-bottom: ${({ $belowPan }) =>
+      $belowPan ? SELECTED_TRACK_LINE_WIDTH - FRAME_LINE_WIDTH : 0}px;
+  }
 `;
 
 /**
@@ -113,7 +127,9 @@ function DefaultTrackControlsImpl({ children }: DefaultTrackControlsProps) {
           <TrackPanSlider />
         </SliderRow>
       )}
-      <ChildrenRow ref={childrenRef}>{children}</ChildrenRow>
+      <ChildrenRow ref={childrenRef} $belowPan={fit.pan}>
+        {children}
+      </ChildrenRow>
     </Frame>
   );
 }
