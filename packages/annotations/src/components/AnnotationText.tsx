@@ -284,10 +284,15 @@ const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
   }
 };
 
+/** Ticks too: the seconds of a tick-based list can all be the same. */
+const isAtTimesOf = (a: AnnotationData, b: AnnotationData) =>
+  a.start === b.start && a.end === b.end && a.startTick === b.startTick && a.endTick === b.endTick;
+
 /**
  * The id `edited` has after an edit of its id: the typed one, else the new id
  * at the same times (a store whose `beforeChange` stores another form of the
- * typed id: an edit of the id leaves the times, and a list has no overlaps),
+ * typed id: an edit of the id leaves the times, which no other annotation
+ * has, zero-length ones aside),
  * else its own (the edit was refused).
  */
 function idAfterEdit(
@@ -298,9 +303,7 @@ function idAfterEdit(
 ): string {
   const idsBefore = new Set(before.map((a) => a.id));
   const added = after.filter((a) => !idsBefore.has(a.id));
-  const stored =
-    added.find((a) => a.id === typedId) ??
-    added.find((a) => a.start === edited.start && a.end === edited.end);
+  const stored = added.find((a) => a.id === typedId) ?? added.find((a) => isAtTimesOf(a, edited));
   return stored?.id ?? edited.id;
 }
 

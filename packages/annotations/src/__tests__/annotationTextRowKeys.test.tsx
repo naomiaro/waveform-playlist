@@ -423,6 +423,47 @@ describe('AnnotationText: an id edit keeps the row', () => {
     }
   );
 
+  it('a tick-based list: the edited annotation is found by its ticks', () => {
+    // The seconds of a tick-based list can be the same for every annotation.
+    const ticks = (id: string, startTick: number): AnnotationData => ({
+      id,
+      start: 0,
+      end: 0,
+      startTick,
+      endTick: startTick + 10,
+      lines: [id],
+    });
+    const store = createAnnotationStore([ticks('A', 0), ticks('B', 10), ticks('c', 20)], {
+      beforeChange: (next) => next.map(lower),
+    });
+    const { container } = render(<StoredList store={store} />);
+    const cell = cellsOf(container)[2];
+    const label = cell.querySelector<HTMLElement>('[contenteditable="true"]')!;
+    act(() => label.focus());
+    label.textContent = 'XX';
+    act(() => {
+      fireEvent.keyDown(label, { key: 'Enter' });
+    });
+    expect(ids(store)).toEqual(['a', 'b', 'xx']);
+    expect(cellsOf(container)[2]).toBe(cell);
+    expect(document.activeElement).toBe(cell);
+  });
+
+  it('an id edit of an annotation removed before the list drew it changes nothing', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(<StoredList store={store} />);
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'renamed';
+    act(() => {
+      store.update((current) => current.filter((a) => a.id !== 'a'));
+      label.blur(); // the page still shows the row
+      expect(label.textContent).toBe('a');
+    });
+    expect(ids(store)).toEqual(['b']);
+    expect(cellsOf(container)).toHaveLength(1);
+  });
+
   it('an annotation put in place of the edited one gets a row of its own', () => {
     const store = createAnnotationStore(list(), {
       beforeChange: (next) => [...next.filter((a) => a.id !== 'x'), extra],
