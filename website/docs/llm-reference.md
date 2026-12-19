@@ -445,8 +445,8 @@ interface PlaybackControlsContextValue {
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementProvider also at the length of the audio. A call with a time that is
-   *  NaN changes nothing. During playback, playback
+   *  MediaElementProvider also at the length of the audio. A call is ignored with a
+   *  warning unless both times are finite numbers. During playback, playback
    *  restarts: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
@@ -1248,7 +1248,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1443,11 +1443,11 @@ function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T
  * Whether a play carries on with a paused play of an annotation (#1080,
  * #1082). One rule for both editors.
  *
- * A play OF an annotation (Enter on a box or a list row, `playActive()`, and
- * in the React editor a click on a box; with continuous play off) ends at the
- * annotation's end. After a Pause, the next play keeps that end when it is
- * the same play going on: open-ended, from the cursor, with continuous play
- * still off, and the cursor still inside the annotation as it is now
+ * A play OF an annotation (a click or Enter on a box or a list row,
+ * `playActive()`; with continuous play off) ends at the annotation's end. After
+ * a Pause, the next play keeps that end when it is the same play going on:
+ * open-ended, from the cursor, with continuous play still off, and the cursor
+ * still inside the annotation as it is now
  * (`start <= cursor < end`). A Stop, a seek, a cursor move or a new selection
  * while paused ends the paused play: the editor forgets the annotation, and
  * passes `undefined` here; so does a play while a take records (a recording
@@ -1486,6 +1486,36 @@ interface SelectionPlayRequest {
   readonly selectionEnd: number;
 }
 function isSelectionPlay(request: SelectionPlayRequest): boolean;
+
+/** A selection as the editors keep it, in seconds: start <= end, both 0 or later. */
+interface StoredSelection {
+  readonly start: number;
+  readonly end: number;
+}
+/** The selection two requested times give: in order, held at 0 or later. null (nothing
+ *  changes) unless both are finite numbers. */
+function storedSelection(start: number, end: number): StoredSelection | null;
+/** The range of a pointer drag is too short (under 0.1 s) to be a selection: a click. */
+function isClickRange(range: StoredSelection): boolean;
+/** A click with Ctrl on a Mac, which opens the context menu (Safari and Firefox send it). */
+function isContextMenuClick(event: { readonly ctrlKey: boolean }): boolean;
+/** Where a play that is running, or waiting to start, ends once the selection is set (it
+ *  starts again at the selection's start): a range at its end, open-ended while looping;
+ *  a collapsed selection has no end (undefined). */
+function newSelectionPlayEnd(selection: StoredSelection, isLooping: boolean): number | undefined;
+
+// What the Play button and Space play, in both editors: a highlighted range to its
+// end (from the cursor when that is inside it) with looping off, else from the cursor.
+interface SelectionOrCursorRequest {
+  readonly selectionStart: number;
+  readonly selectionEnd: number; // not above selectionStart: no range is highlighted
+  readonly cursor: number;
+  readonly isLooping: boolean;
+}
+function selectionOrCursorPlay(request: SelectionOrCursorRequest): {
+  readonly start: number;
+  readonly end: number | undefined; // undefined: no end
+};
 
 /** One store per component instance; the same store on every render. `init`
  *  is read once, on the first render (a throw goes to the nearest error

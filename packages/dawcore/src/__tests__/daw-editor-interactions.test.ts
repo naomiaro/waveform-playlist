@@ -90,7 +90,7 @@ describe('seekTo', () => {
     el._engine = { seek: vi.fn() };
     el._isPlaying = false;
     const spy = vi.spyOn(el, '_stopPlayhead').mockImplementation(() => {});
-    el.seekTo(0);
+    el.seekTo(4);
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });
@@ -113,7 +113,7 @@ describe('seekTo', () => {
     const publicPlaySpy = vi.spyOn(el, 'play');
     el.seekTo(3.0);
     expect(el._engine.stop).toHaveBeenCalled();
-    expect(el._engine.play).toHaveBeenCalledWith(3.0);
+    expect(el._engine.play).toHaveBeenCalledWith(3.0, undefined);
     expect(publicStopSpy).not.toHaveBeenCalled();
     expect(publicPlaySpy).not.toHaveBeenCalled();
     publicStopSpy.mockRestore();

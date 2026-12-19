@@ -18,6 +18,7 @@ import {
   useTimeline,
   useAnnotationOptions,
   useIsPlaying,
+  useEngineRefs,
 } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip, AnnotationData } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
@@ -120,6 +121,8 @@ interface Probe {
   setSelection: (start: number, end: number) => void;
   setRecordingActive: (active: boolean, trackId?: string | null) => void;
   stop: () => void;
+  /** Where the provider counts the running audio from. */
+  audioStart: () => number;
 }
 let probe: Probe;
 
@@ -131,6 +134,7 @@ const ProbeChild: React.FC = () => {
   const { isReady, duration } = useTimeline();
   const { setCurrentTime, setRecordingActive } = useEditorControls();
   const { continuousPlay } = useAnnotationOptions();
+  const { audioStartPositionRef } = useEngineRefs();
   const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
   probe = {
     isReady,
@@ -149,6 +153,7 @@ const ProbeChild: React.FC = () => {
     setSelection,
     setRecordingActive,
     stop,
+    audioStart: () => audioStartPositionRef.current,
   };
   return null;
 };
@@ -429,6 +434,61 @@ describe('continuous play and audio rescheduling', () => {
     await wait(60);
 
     expect(log).toEqual(['stop', 'play(1,2)']);
+  });
+
+  it.each([
+    ['a range is played to its end', 3, 5, 'play(3,5)'],
+    ['a collapsed one is played on from', 4, 4, 'play(4,)'],
+  ])(
+    'a new selection while the first play waits: %s (#1270)',
+    async (_name, start, end, played) => {
+      const { adapter, log, setNow } = await mount(false);
+      let resume = () => {};
+      adapter.init = () => new Promise<void>((resolve) => (resume = resolve));
+      await act(async () => {
+        void probe.play(1, 1);
+      });
+      await act(async () => {
+        probe.setSelection(start, end);
+      });
+      await act(async () => {
+        resume();
+      });
+      await wait(60);
+
+      expect(log.filter((call) => call.startsWith('play'))).toEqual([played]);
+      expect(probe.audioStart()).toBe(start);
+      setNow(4.5);
+      await wait(40);
+      expect(probe.isPlaying).toBe(true);
+      await act(async () => {
+        probe.stop();
+      });
+      expect(probe.currentTime).toBe(start);
+    }
+  );
+
+  it('a new selection after a Stop of the waiting play starts nothing (#1270)', async () => {
+    const { adapter, log } = await mount(false);
+    let resume = () => {};
+    adapter.init = () => new Promise<void>((resolve) => (resume = resolve));
+    await act(async () => {
+      void probe.play(1, 1);
+    });
+    await act(async () => {
+      probe.stop();
+    });
+    await act(async () => {
+      probe.setSelection(3, 5);
+    });
+    await act(async () => {
+      resume();
+    });
+    await wait(60);
+
+    expect(log.filter((call) => call.startsWith('play'))).toEqual([]);
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(3);
   });
 
   it('a reschedule that fails stops playback and nothing is left shown as playing', async () => {

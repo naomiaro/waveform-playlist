@@ -46,6 +46,7 @@ export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './annotations/resume';
 export * from './selectionPlay';
+export * from './contextMenuClick';
 export * from './panStage';
 export * from './panLaw';
 export * from './valueSource';

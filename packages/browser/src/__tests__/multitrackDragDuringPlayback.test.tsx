@@ -201,13 +201,14 @@ describe('a press on the tracks of the multitrack view', () => {
     expect(probe.currentTime).toBe(5);
   });
 
-  it('while stopped, released a little to the left: the cursor goes to the release, the collapsed selection stays', async () => {
+  it('while stopped, moved and released a little to the left: a click where it was pressed', async () => {
     const { overlay } = await mount();
 
     // 50 px per second: 3 px are 0.06 s, under the 0.1 s that makes a drag.
     await press(overlay, 250, 10);
+    await move(247);
     await release(247);
-    expect(probe.currentTime).toBeCloseTo(4.94, 5);
+    expect(probe.currentTime).toBe(5);
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 5 });
   });
 
