@@ -654,6 +654,51 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     return audioCtx && 'outputLatency' in audioCtx ? (audioCtx as AudioContext).outputLatency : 0;
   }, [adapterRef]);
 
+  /**
+   * Nothing is playing: a Stop leaves the cursor at `position`, and whatever
+   * play ended earlier no longer says anything about it. Without this, Stop
+   * (Escape) pressed while stopped sent the cursor back to an old play's
+   * start. A paused play of an annotation is over too: the next Play is plain.
+   */
+  const restAtPosition = useCallback(
+    (position: number) => {
+      isSelectionPlayRef.current = false;
+      playStartPositionRef.current = position;
+      annotationPlayPausedRef.current = false;
+    },
+    [annotationPlayPausedRef]
+  );
+
+  // What a selection drag draws while nothing plays; its release is a
+  // `setSelection`.
+  const {
+    target: selectionDragTarget,
+    releaseCursor: releaseDragCursor,
+    settleCursor: settleDragCursor,
+    endHold: endDragHold,
+  } = useSelectionDragTarget({
+    isPlaying,
+    draw: (start, end) => {
+      const stored = setSelectionEngine(start, end);
+      if (stored === null) return;
+      setCurrentTimeRefs(stored.start);
+      setCurrentTime(stored.start);
+    },
+    holdSelection: () => {
+      const start = selectionStartRef.current;
+      const end = selectionEndRef.current;
+      return () => setSelectionEngine(start, end);
+    },
+    holdCursor: () => {
+      const cursor = currentTimeRef.current;
+      return () => {
+        setCurrentTimeRefs(cursor);
+        setCurrentTime(cursor);
+      };
+    },
+    restAtCursor: () => restAtPosition(currentTimeRef.current),
+  });
+
   // Engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up).
   // EditorEngine self-stops when a bounded play(start, end) completes on
   // an adapter that reports onPlaybackEnded (Tone) — see engine CLAUDE.md
@@ -693,9 +738,17 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       engine.seek(stoppedAt);
       setCurrentTimeRefs(stoppedAt);
       setCurrentTime(stoppedAt);
+      // A drag that is cancelled after this leaves the cursor here.
+      releaseDragCursor();
       annotationPlaybackStopped();
     },
-    [setIsPlaying, stopAnimationFrameLoop, setCurrentTimeRefs, annotationPlaybackStopped]
+    [
+      setIsPlaying,
+      stopAnimationFrameLoop,
+      setCurrentTimeRefs,
+      releaseDragCursor,
+      annotationPlaybackStopped,
+    ]
   );
 
   // What a new engine is given and how the provider follows it. The hooks
@@ -1029,51 +1082,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     audioInitializedRef,
     endRefusedPlay,
   ]);
-
-  /**
-   * Nothing is playing: a Stop leaves the cursor at `position`, and whatever
-   * play ended earlier no longer says anything about it. Without this, Stop
-   * (Escape) pressed while stopped sent the cursor back to an old play's
-   * start. A paused play of an annotation is over too: the next Play is plain.
-   */
-  const restAtPosition = useCallback(
-    (position: number) => {
-      isSelectionPlayRef.current = false;
-      playStartPositionRef.current = position;
-      annotationPlayPausedRef.current = false;
-    },
-    [annotationPlayPausedRef]
-  );
-
-  // What a selection drag draws while nothing plays; its release is a
-  // `setSelection`.
-  const {
-    target: selectionDragTarget,
-    releaseCursor: releaseDragCursor,
-    settleCursor: settleDragCursor,
-    endHold: endDragHold,
-  } = useSelectionDragTarget({
-    isPlaying,
-    draw: (start, end) => {
-      const stored = setSelectionEngine(start, end);
-      if (stored === null) return;
-      setCurrentTimeRefs(stored.start);
-      setCurrentTime(stored.start);
-    },
-    holdSelection: () => {
-      const start = selectionStartRef.current;
-      const end = selectionEndRef.current;
-      return () => setSelectionEngine(start, end);
-    },
-    holdCursor: () => {
-      const cursor = currentTimeRef.current;
-      return () => {
-        setCurrentTimeRefs(cursor);
-        setCurrentTime(cursor);
-      };
-    },
-    restAtCursor: () => restAtPosition(currentTimeRef.current),
-  });
 
   // Playback controls
   // `endsWithAnnotationId`: the annotation this play is a play OF, which

@@ -17,6 +17,7 @@ import { TestProvider } from './helpers/arrangementProvider';
 import {
   useCurrentTime,
   useEditorControls,
+  useEngineRefs,
   useIsPlaying,
   usePlaybackControls,
   useSelection,
@@ -63,8 +64,12 @@ const Page: React.FC = () => {
 
 /** WebAudioProvider only. */
 let setCurrentTime: (time: number) => void;
+/** The page stops the engine itself, as an adapter that reports a play's end does. */
+let stopEngine: () => void;
 const EditorProbe: React.FC = () => {
+  const { playoutRef } = useEngineRefs();
   setCurrentTime = useEditorControls().setCurrentTime;
+  stopEngine = () => playoutRef.current!.stop();
   return null;
 };
 
@@ -415,6 +420,52 @@ it('WebAudioProvider: a setCurrentTime() during the drag keeps its place', async
   await step(() => setCurrentTime(7));
   await step(() => fireEvent.blur(window));
   expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 7 });
+});
+
+describe('WebAudioProvider: the engine stops during the drag', () => {
+  const release = () => step(() => fireEvent.mouseUp(window, { button: 0, clientX: 200 }));
+
+  it.each([
+    ['a drag without a release keeps the place of the stop', 'blur', 1, 0, 0],
+    ['a release sets the range', 'mouseup', 2, 2, 4],
+  ])('a paused play: %s', async (_name, end, currentTime, selectionStart, selectionEnd) => {
+    const { at, position } = await mountWebAudio(false);
+    await step(() => probe.play(1));
+    at(6);
+    await step(() => probe.pause());
+    await press(100);
+    await move(200);
+    await step(() => stopEngine());
+    expect(probe.currentTime).toBe(1);
+
+    await (end === 'blur' ? step(() => fireEvent.blur(window)) : release());
+    expect(probe).toMatchObject({ isPlaying: false, currentTime, selectionStart, selectionEnd });
+    await step(() => probe.stop());
+    expect(probe.currentTime).toBe(currentTime);
+    expect(position()).toBe(currentTime);
+  });
+
+  it.each([
+    ['begun before the press', false],
+    ['begun under the drag', true],
+  ])('a range that plays to its end, %s', async (_name, pressFirst) => {
+    const { plays, at } = await mountWebAudio(false);
+    await step(() => probe.setSelection(7, 9));
+    const start = () => step(() => probe.play(7, 2));
+    if (!pressFirst) await start();
+    await press(100);
+    await move(200);
+    if (pressFirst) await start();
+    expect(plays).toEqual([[7, 9]]);
+    at(8.9);
+    await step(() => stopEngine());
+    expect(probe).toMatchObject({ isPlaying: false, currentTime: 7 });
+    // From here it is an ordinary drag.
+    await move(250);
+    expect(probe).toMatchObject({ selectionStart: 2, selectionEnd: 5, currentTime: 2 });
+    await step(() => fireEvent.blur(window));
+    expect(probe).toMatchObject({ selectionStart: 7, selectionEnd: 9, currentTime: 7 });
+  });
 });
 
 it('MediaElementProvider: the element goes back with the cursor', async () => {
