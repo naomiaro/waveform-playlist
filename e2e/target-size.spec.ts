@@ -214,6 +214,12 @@ test.describe("Pointer target sizes of React's track controls", TAGS, () => {
         // One channel: the row of a mono track.
         await setSlots(page, '100px', lineHeight);
         await expectTargetSizes(page, MIX);
+        // As high as its slider, not as a line of the page's.
+        const rows = page.locator('[data-track-controls] label');
+        const heights = await rows.evaluateAll((all) =>
+          all.map((row) => row.getBoundingClientRect().height)
+        );
+        expect(new Set(heights)).toEqual(new Set([24]));
         expect(await cutNames(page)).toEqual([]);
       });
     }
