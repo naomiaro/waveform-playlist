@@ -392,8 +392,19 @@ describe('DawTrackControlsElement', () => {
         ['daw-volume-slider', 'volume'],
         ['daw-pan-slider', 'pan'],
       ] as const;
-      const send = (type: string, target: EventTarget, pointerId = 1) =>
-        target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { pointerId }));
+      /** Pointer 1 is the primary one, as the first finger or the mouse is. */
+      const send = (
+        type: string,
+        target: EventTarget,
+        pointerId = 1,
+        isPrimary = pointerId === 1
+      ) =>
+        target.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, composed: true }), {
+            pointerId,
+            isPrimary,
+          })
+        );
       const mountStrip = async () => {
         const el = document.createElement('daw-track-controls') as Any;
         document.body.appendChild(el);
@@ -429,8 +440,50 @@ describe('DawTrackControlsElement', () => {
         expect(await held(el)).toEqual([]);
       });
 
-      it('a release of a press that began elsewhere draws nothing', async () => {
+      it('a release the page stops ends the hold', async () => {
         const el = await mountStrip();
+        const stop = (event: Event) => event.stopPropagation();
+        for (const end of ['pointerup', 'pointercancel']) {
+          document.body.addEventListener(end, stop, { once: true });
+          send('pointerdown', inStrip(el, 'daw-pan-slider'));
+          expect(await held(el)).toEqual(['pan']);
+          send(end, document.body);
+          expect(await held(el)).toEqual([]);
+        }
+      });
+
+      it.each([
+        ['daw-volume-slider', ['volume']],
+        ['daw-mute-button', []],
+      ])('a press whose release never came ends at the next one, on %s', async (tag, expected) => {
+        const el = await mountStrip();
+        send('pointerdown', inStrip(el, 'daw-pan-slider'), 1);
+        expect(await held(el)).toEqual(['pan']);
+        // A finger gets a new id with each press, so the first is never released.
+        send('pointerdown', inStrip(el, tag), 3, true);
+        expect(await held(el)).toEqual(expected);
+      });
+
+      it('a strip moved into another document follows the releases there, not here', async () => {
+        const el = await mountStrip();
+        const other = document.implementation.createHTMLDocument();
+        // Browsers change `ownerDocument`, then disconnect, then connect again;
+        // happy-dom disconnects first and does not connect again.
+        Object.defineProperty(el, 'ownerDocument', { value: other });
+        el.remove();
+        document.body.appendChild(el);
+        for (const end of ['pointerup', 'pointercancel']) {
+          send('pointerdown', inStrip(el, 'daw-pan-slider'));
+          send(end, document.body);
+          expect(await held(el)).toEqual(['pan']);
+          send(end, other.body);
+          expect(await held(el)).toEqual([]);
+        }
+      });
+
+      it('a press with no slider held, and its release, draw nothing', async () => {
+        const el = await mountStrip();
+        send('pointerdown', inStrip(el, 'daw-mute-button'));
         send('pointerup', document.body);
         expect(el.isUpdatePending).toBe(false);
       });

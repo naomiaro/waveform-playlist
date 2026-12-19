@@ -88,9 +88,12 @@ const shown = (container: HTMLElement) =>
   [...container.querySelectorAll('input')]
     .map((input) => input.getAttribute('aria-label'))
     .join(' ');
+/** Pointer 1 is the primary one, as the first finger or the mouse is. */
 const press = (type: string, target: EventTarget, pointerId = 1) =>
   act(async () => {
-    target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { pointerId }));
+    target.dispatchEvent(
+      Object.assign(new Event(type, { bubbles: true }), { pointerId, isPrimary: pointerId === 1 })
+    );
   });
 const nextFrame = () =>
   act(async () => {
@@ -186,6 +189,43 @@ describe('useSlidersThatFit', () => {
       expect(shown(container)).toBe('');
     }
   );
+
+  it('a release the page stops ends the hold', async () => {
+    heights = { panel: 98, buttons: 24 };
+    const { container } = render(<Panel />);
+    const stop = (event: Event) => event.stopPropagation();
+    for (const end of ['pointerup', 'pointercancel']) {
+      document.body.addEventListener(end, stop, { once: true });
+      await press('pointerdown', slider(container, 'pan')!);
+      await resize({ panel: 78, buttons: 24 });
+      expect(shown(container)).toBe('volume pan');
+      await press(end, document.body);
+      await nextFrame();
+      expect(shown(container)).toBe('volume');
+      await resize({ panel: 98, buttons: 24 });
+    }
+  });
+
+  it('a press whose release never came holds nothing after the next one', async () => {
+    heights = { panel: 98, buttons: 24 };
+    const { container } = render(<Panel />);
+    await press('pointerdown', slider(container, 'pan')!, 1);
+    await press('pointerdown', slider(container, 'volume')!, 2);
+    await resize({ panel: 58, buttons: 24 });
+    expect(shown(container)).toBe('volume pan');
+    // A finger gets a new id with each press, so neither id is released again.
+    const buttons = container.querySelector('[data-part="buttons"]')!;
+    const next = (type: string) =>
+      act(async () => {
+        buttons.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true }), { pointerId: 3, isPrimary: true })
+        );
+      });
+    await next('pointerdown');
+    await next('pointerup');
+    await nextFrame();
+    expect(shown(container)).toBe('');
+  });
 
   it('a second finger ends no hold of the first', async () => {
     heights = { panel: 98, buttons: 24 };

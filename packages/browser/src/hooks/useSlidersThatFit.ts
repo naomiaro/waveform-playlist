@@ -80,15 +80,18 @@ export function useSlidersThatFit() {
       });
     panel.addEventListener('focusout', measureAfterClick, { signal });
     const onPointerDown = (event: PointerEvent) => {
+      // A release can be lost: a new first finger or mouse press means that the
+      // presses before it are over.
+      if (event.isPrimary) presses.clear();
       presses.set(event.pointerId, event.target as Node);
     };
     const onPointerEnd = (event: PointerEvent) => {
       if (presses.delete(event.pointerId)) measureAfterClick();
     };
     panel.addEventListener('pointerdown', onPointerDown, { signal });
-    // A drag can end anywhere on the page.
+    // A drag can end anywhere on the page, and the page can stop its event.
     for (const end of ['pointerup', 'pointercancel'] as const) {
-      panel.ownerDocument.addEventListener(end, onPointerEnd, { signal });
+      panel.ownerDocument.addEventListener(end, onPointerEnd, { signal, capture: true });
     }
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     for (const element of [panel, ...rows]) observer?.observe(element);

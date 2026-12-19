@@ -88,6 +88,9 @@ export class DawTrackControlsElement extends LitElement {
    */
   @state() private _presses: ReadonlyMap<number, SliderName> = new Map();
 
+  /** The document whose releases it follows: a move into another one changes `ownerDocument` first. */
+  private _document: Document = this.ownerDocument;
+
   static styles = css`
     /* The hidden attribute hides the element: :host sets display (modern-web-guidance custom-elements). */
     :host([hidden]) {
@@ -173,21 +176,28 @@ export class DawTrackControlsElement extends LitElement {
     }
   `;
 
+  constructor() {
+    super();
+    // Capture: before a slider's own handler holds it.
+    this.addEventListener('pointerdown', this._endLostPresses, true);
+  }
+
   connectedCallback(): void {
     super.connectedCallback();
     this.addEventListener('pointerdown', this._select);
     this.addEventListener('focusin', this._select);
-    // A drag can end anywhere on the page.
-    this.ownerDocument.addEventListener('pointerup', this._letGo);
-    this.ownerDocument.addEventListener('pointercancel', this._letGo);
+    // A drag can end anywhere on the page, and the page can stop its event.
+    this._document = this.ownerDocument;
+    this._document.addEventListener('pointerup', this._letGo, true);
+    this._document.addEventListener('pointercancel', this._letGo, true);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.removeEventListener('pointerdown', this._select);
     this.removeEventListener('focusin', this._select);
-    this.ownerDocument.removeEventListener('pointerup', this._letGo);
-    this.ownerDocument.removeEventListener('pointercancel', this._letGo);
+    this._document.removeEventListener('pointerup', this._letGo, true);
+    this._document.removeEventListener('pointercancel', this._letGo, true);
     this._presses = new Map();
   }
 
@@ -212,6 +222,11 @@ export class DawTrackControlsElement extends LitElement {
     if (!this.trackId || !host || host === 'undefined-yet') return;
     // The setter changes nothing (no event) for the id already selected.
     (host as unknown as SelectingEditor).selectedTrackId = this.trackId;
+  };
+
+  /** A release can be lost: a new first finger or mouse press means that the presses before it are over. */
+  private _endLostPresses = (event: PointerEvent) => {
+    if (event.isPrimary && this._presses.size > 0) this._presses = new Map();
   };
 
   private _hold(slider: SliderName, event: PointerEvent) {
