@@ -42,16 +42,24 @@ export interface StoredSelection {
 
 /**
  * The selection two requested times give: in order, each held at 0 or later.
- * `null` for a pair that is none, which changes nothing: a time that is NaN
- * (or, from plain JavaScript, does not convert to a number), or a start that
- * is not finite, which is no place for the cursor. One rule for both editors.
+ * `null`, which changes nothing, unless both are finite numbers. One rule for
+ * both editors.
  */
 export function storedSelection(start: number, end: number): StoredSelection | null {
-  // The result is checked, not the arguments: a NaN in either makes it NaN,
-  // and so does a value that does not convert.
-  const from = Math.max(0, Math.min(start, end));
-  if (!Number.isFinite(from)) return null;
-  return { start: from, end: Math.max(0, start, end) };
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return { start: Math.max(0, Math.min(start, end)), end: Math.max(0, start, end) };
+}
+
+/** A drag's range shorter than this, in seconds, is a click. */
+const MIN_DRAG_RANGE_SECONDS = 0.1;
+
+/**
+ * Whether the range a pointer drag has drawn is too short to be a selection:
+ * the gesture is then a click at the time it was pressed, and during playback
+ * its range is not shown. One rule for both editors.
+ */
+export function isClickRange(range: StoredSelection): boolean {
+  return range.end - range.start < MIN_DRAG_RANGE_SECONDS;
 }
 
 /**
@@ -67,4 +75,31 @@ export function newSelectionPlayEnd(
   isLooping: boolean
 ): number | undefined {
   return selection.end > selection.start && !isLooping ? selection.end : undefined;
+}
+
+/** The highlighted selection and the cursor, in seconds, when Play is pressed. */
+export interface SelectionOrCursorRequest {
+  readonly selectionStart: number;
+  /** Not above `selectionStart`: no range is highlighted. */
+  readonly selectionEnd: number;
+  readonly cursor: number;
+  /** Looping is on. */
+  readonly isLooping: boolean;
+}
+
+/**
+ * What the Play button and Space play. A highlighted range, with looping off,
+ * plays to its end: from the cursor when that is inside the range (playback
+ * was paused there), else from its start. Otherwise the play starts at the
+ * cursor and has no end (`undefined`); with looping on, the loop holds the
+ * bounds. One rule for both editors.
+ */
+export function selectionOrCursorPlay(request: SelectionOrCursorRequest): {
+  readonly start: number;
+  readonly end: number | undefined;
+} {
+  const { selectionStart, selectionEnd, cursor, isLooping } = request;
+  if (!(selectionEnd > selectionStart) || isLooping) return { start: cursor, end: undefined };
+  const inside = cursor > selectionStart && cursor < selectionEnd;
+  return { start: inside ? cursor : selectionStart, end: selectionEnd };
 }

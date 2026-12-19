@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { MIN_CLIP_DURATION_SECONDS, clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
-import { calculateSplitPoint, canSplitAt } from '@waveform-playlist/engine';
+import { calculateSplitPoint, callPastAdapter, canSplitAt } from '@waveform-playlist/engine';
 import {
   useArrangement,
   useAudioSettings,
@@ -45,9 +45,10 @@ export const useClipSplitting = (): UseClipSplittingResult => {
    *
    * @param clipId - Id of the clip, on whichever track holds it
    * @param splitTime - Timeline position where to split (in seconds)
-   * @returns true if pre-validation passed and the arrangement was called, false otherwise
-   * (also for a clip id no track holds, or a clip still loading: nothing changes). Note: splitClip() returns void so a true here assumes the
-   * arrangement accepted the split (it performs its own canSplitAt check).
+   * @returns true if the arrangement took the split, also when the playout adapter threw on
+   * the split (the provider reports it, `onAdapterError`); false otherwise
+   * (an invalid split point, a split the arrangement refused, a clip id no track
+   * holds, or a clip still loading: nothing changes).
    */
   const splitClipAt = useCallback(
     (clipId: string, splitTime: number): boolean => {
@@ -70,7 +71,14 @@ export const useClipSplitting = (): UseClipSplittingResult => {
         return false;
       }
 
-      arrangement.splitClip(clip.id, snappedSplit);
+      try {
+        // A split the playout adapter threw on stands: the provider reports the
+        // error (`onAdapterError`).
+        callPastAdapter(arrangement, () => arrangement.splitClip(clip.id, snappedSplit));
+      } catch (error) {
+        console.warn('[waveform-playlist] The split was refused: ' + String(error));
+        return false;
+      }
       return true;
     },
     [arrangement, samplesPerPixel, sampleRate]

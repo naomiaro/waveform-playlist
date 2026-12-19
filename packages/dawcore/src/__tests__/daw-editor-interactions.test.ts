@@ -90,7 +90,7 @@ describe('seekTo', () => {
     el._engine = { seek: vi.fn() };
     el._isPlaying = false;
     const spy = vi.spyOn(el, '_stopPlayhead').mockImplementation(() => {});
-    el.seekTo(0);
+    el.seekTo(4);
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });

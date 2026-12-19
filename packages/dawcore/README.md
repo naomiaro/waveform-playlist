@@ -351,8 +351,10 @@ The GUI is created lazily on first open and only destroyed (`destroyGui`) when t
 ```javascript
 const buffer = await editor.exportAudio();
 // options: { sampleRate?, startTime?, duration?, channels? }
-const intro = await editor.exportAudio({ startTime: 0, duration: 8, channels: 2 });
+const intro = await editor.exportAudio({ startTime: 0, duration: 8, channels: 1 });
 ```
+
+The buffer has two channels, also when every track is mono. `channels: 1` gives the mix of both sides, (left + right) / 2; a `channels` that is not 1 or 2 rejects with a `TypeError`.
 
 Chains rebuild from their persisted form: `native-*` effects via the registry, WAM plugins re-instantiated on the offline context with their saved state (worklets are bound to one context), and Faust entries recompiled from their persisted DSP source. Bypass behavior matches live playback; all offline plugin instances are destroyed after rendering.
 
@@ -444,11 +446,11 @@ Add `<daw-keyboard-shortcuts>` as a child of `<daw-editor>`:
 </daw-editor>
 ```
 
-| Attribute   | Shortcuts                                                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `playback`  | Space (play/pause), Escape (stop; with focus in an annotation lane or list, while not playing it first deselects a selected annotation), 0 (rewind to start) |
-| `splitting` | S (split at playhead)                                                                                                                                        |
-| `undo`      | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)                                                                                                                   |
+| Attribute   | Shortcuts                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `playback`  | Space (play/pause; plays the highlighted selection, else from the cursor), Escape (stop; with focus in an annotation lane or list, while not playing it first deselects a selected annotation), 0 (rewind to start) |
+| `splitting` | S (split at playhead)                                                                                                                                                                                               |
+| `undo`      | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)                                                                                                                                                                          |
 
 During a clip move or trim, or a track-reorder drag, undo and redo do nothing (the keys and `editor.undo()` / `redo()`), and Escape only cancels the drag: it does not also stop playback.
 
@@ -551,7 +553,7 @@ JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrange
 
 Methods:
 
-- Playback: `play(startTime?, endTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`)
+- Playback: `play(startTime?, endTime?)`, `pause()`, `stop()`, `togglePlayPause()` (the Play button and Space: plays the highlighted selection, else from the cursor), `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`)
 - Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
@@ -839,7 +841,7 @@ editor.arrangement.updateTrack(trackId, (t) => ({
 
 ### Install `@waveform-playlist/core` 15
 
-`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.11 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and it stores a new selection and decides what plays after it with `storedSelection` and `newSelectionPlayEnd`, which core has from 15.0.0-next.10; and it hands `registerShortcutsFirst` and `takenBeforeAnnotationKeys` its editor, which core takes from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 the editor cannot import `storedSelection`; with 15.0.0-next.10 a key pressed on an annotation throws when the page has a `<daw-keyboard-shortcuts>`, in that editor or not.
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.12 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and `exportAudio()` checks its `channels` with `exportChannelCount`, which core has from 15.0.0-next.10; and it stores a new selection and decides what plays after it with `storedSelection` and `newSelectionPlayEnd`, and what Play plays with `selectionOrCursorPlay`, and tells a click from a drag or a context menu with `isClickRange` and `isContextMenuClick`, all of which core has from 15.0.0-next.11; and it hands `registerShortcutsFirst` and `takenBeforeAnnotationKeys` its editor, which core takes from the version the range starts at. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 it cannot import `exportChannelCount`; with 15.0.0-next.10 the editor cannot import `storedSelection`; with 15.0.0-next.11 a key pressed on an annotation throws when the page has a `<daw-keyboard-shortcuts>`, in that editor or not.
 
 **Find:**
 
@@ -873,7 +875,7 @@ npm install @waveform-playlist/playout@^15.0.0
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-0 <17.0.0-0`, and engine 15 is outside it. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.4 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine with the `adaptererror` event, which `daw-error` (`operation: 'adapter'`) is sent from when audio arrives late; with an earlier 16.0.0 prerelease such a failure is only logged. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -897,11 +899,27 @@ grep -rnE "<daw-editor|getByRole\(['\"]region|keyboard\.press\(['\"](Shift\+)?Ta
 
 **Replace with:** `<daw-editor timeline-label="Takes">` on each editor of such a page, and, in tests that run in Chromium (on an editor whose timeline holds focusable content) or in WebKit, one more Tab stop in the counts.
 
+### A new `start` of a loaded clip moves its place in the music too
+
+`editor.updateClip(id, { start })` and a `start` set on a live `<daw-clip>` (the property or the attribute) now write the clip's `startTick` with its start, as `editor.arrangement.moveClip()` does. Before, a loaded clip kept its old tick: `NativePlayoutAdapter` played it at its old place, `scale-mode="beats"` drew it there, and the next `bpm` change put its `start` back there.
+
+**Find:** code that moved a clip another way because of it (a `moveClip()` after the set, a set repeated after a tempo change):
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.updateClip\(|\.moveClip\(|\.bpm\s*=([^=]|$)" .
+```
+
+**Replace with:** the one set:
+
+```js
+editor.updateClip(clipId, { start: 2 });
+```
+
 ### A playout adapter that throws after the arrangement made a change is reported with `daw-error`
 
 When the adapter's `addTrack` or `updateTrack` threw as a track entered the arrangement, the arrangement had already made the change, but the editor reported the entry as failed: it warned `Failed to add track` and sent `daw-track-error`; for a track whose audio loaded after it entered, the track's `daw-clip-ready` and `daw-track-ready` followed, and for one whose audio was loaded already, nothing more; `editor.addTrack()` rejected; `loadFiles()` listed the file in `failed` and left its track in; `loadMidi()` rejected after taking out the call's other tracks, and left in the one the adapter threw on. A `<daw-clip>` the page had moved into the entering track stayed on its old track, or, when `updateTrack` threw, ended on neither track. A `<daw-clip>` the page moved between tracks that had entered logged the adapter's error and sent nothing. A split by `editor.splitAtPlayhead()` (or the S shortcut of `<daw-keyboard-shortcuts splitting>`) was made, but the editor warned `splitAtPlayhead failed`, sent no `daw-clip-split` and returned `false`. A clip move or trim the user dropped was made, but its `daw-clip-move` or `daw-clip-trim` was not sent and the error left the pointer listener. `editor.updateTrack()` (and a `<daw-track>` mix property set, and the track controls) threw at the first field the adapter threw on, so the fields after it were not applied. `editor.addClip()` of a clip whose audio was loaded already sent `daw-clip-error` and rejected, while the clip stayed in the arrangement. `editor.updateClip()` and a `<daw-clip>` property set sent `daw-clip-error` for a change that stood. `editor.removeTrack()`, `editor.removeClip()` and the page removing a `<daw-track>` or a `<daw-clip>` made the removal, but the adapter's error was thrown, with nothing sent (no `daw-track-removed`): for a track or clip with an element, from the editor's observer of its children, uncaught; for one with no element, from the `removeTrack()` or `removeClip()` call. `editor.undo()` and `editor.redo()` threw with nothing sent; the Undo and Redo keys of `<daw-keyboard-shortcuts undo>` did the Undo or Redo and sent `daw-error` with `operation: 'keyboard-shortcut'`. A take the adapter threw on was saved, but the editor sent `daw-recording-error` and dropped its peaks; an adapter that threw on a take's mute ended the take with `daw-recording-error` as it started, and lost the take, with `daw-recording-error`, as it stopped.
 
-Now every such failure sends `daw-error` with `operation: 'adapter'` (and logs it), and none sends `daw-track-error`, `daw-clip-error` or `daw-recording-error`: the track entered or left, the clip moved, was split, trimmed, changed, added or removed, the mix changed, the Undo or Redo ran, the take was saved and its track muted and unmuted. A split sends `daw-error`, then `daw-clip-split`, resumes playback if it was playing, and `splitAtPlayhead()` returns `true`; a split the arrangement refuses still warns, sends nothing and returns `false`. A dropped move or trim sends `daw-error`, then `daw-clip-move` or `daw-clip-trim`. A track's removal sends `daw-error`, then `daw-track-removed`. Every editor method that is not a load returns normally after `daw-error` (`updateTrack()` applies every field given first), as `splitAtPlayhead()` does, so a keyboard Undo sends one `daw-error` (`operation: 'adapter'`). A take goes on past its mute and is saved, with `daw-recording-clip-add`. A change the arrangement refuses is still thrown, or sent as `daw-clip-error` for a clip, with no `daw-error`. The adapter throwing when audio arrives after a load is still only logged by the engine (#1237). `editor.addClip()` rejects with the adapter's error and the clip stays, as `editor.addTrack()` does; the clip is announced with `daw-clip-ready`, as any clip whose audio is loaded, before `daw-error`. In the same way a track `editor.addTrack()` adds with its audio loaded already is announced with `daw-track-ready` (and its clips with `daw-clip-ready`) before `daw-error`, and the call still rejects. The editor draws the change that stands: its track rows, the clips, the timeline's length and the waveforms follow the arrangement, as the React editor's do. Before, a change the adapter threw on was not drawn until the engine's next `statechange` (any change that worked, a track selection included): a moved clip stayed where it was, an added track had no row and a removed track kept its row, a clip moved past the end left the timeline at its old length, and a track added with its audio drew no waveform. `editor.addTrack()` still rejects with the adapter's error and the track stays; `loadFiles()` lists the file in `failed` and takes its track out, as for a file that cannot be loaded; `loadMidi()` takes out every track of the call and rejects with the adapter's error. The moved clip arrives on the new track.
+Now every such failure sends `daw-error` with `operation: 'adapter'` (and logs it), and none sends `daw-track-error`, `daw-clip-error` or `daw-recording-error`: the track entered or left, the clip moved, was split, trimmed, changed, added or removed, the mix changed, the Undo or Redo ran, the take was saved and its track muted and unmuted. A split sends `daw-error`, then `daw-clip-split`, resumes playback if it was playing, and `splitAtPlayhead()` returns `true`; a split the arrangement refuses still warns, sends nothing and returns `false`. A dropped move or trim sends `daw-error`, then `daw-clip-move` or `daw-clip-trim`. A track's removal sends `daw-error`, then `daw-track-removed` (not when a listener of that `daw-error` brought the track back with an Undo, or swapped out the arrangement the track was taken from). Every editor method that is not a load returns normally after `daw-error` (`updateTrack()` applies every field given first, then sends one for each field the adapter threw on), as `splitAtPlayhead()` does, so a keyboard Undo sends one `daw-error` (`operation: 'adapter'`). A take goes on past its mute and is saved, with `daw-recording-clip-add`. A change the arrangement refuses is still thrown, or sent as `daw-clip-error` for a clip, with no `daw-error`. There is one `daw-error` for each change the adapter threw on, in the order it threw, and an editor method sends its own before it returns (called from inside a listener of the arrangement, its change reaches the adapter later, and so does the report). The adapter throwing when audio arrives after a load, on a call your page makes on the arrangement itself (which still throws), or on a change made from inside a listener sends `daw-error` too, in a microtask (it was only logged, only thrown, or, after an earlier failure of the same delivery, lost). A tempo change (`editor.bpm = x`) the adapter throws on stands and sends `daw-error`; the editor went back to its old tempo, with a warning, while the engine and the clips were at the new one. Of two editors on one arrangement, only the one whose adapter threw sends `daw-error`, and its loads alone reject. `editor.addClip()` rejects with the adapter's error and the clip stays, as `editor.addTrack()` does; the clip is announced with `daw-clip-ready`, as any clip whose audio is loaded, before `daw-error`. In the same way a track `editor.addTrack()` adds with its audio loaded already is announced with `daw-track-ready` (and its clips with `daw-clip-ready`) before `daw-error`, and the call still rejects. The editor draws the change that stands: its track rows, the clips, the timeline's length and the waveforms follow the arrangement, as the React editor's do. Before, a change the adapter threw on was not drawn until the engine's next `statechange` (any change that worked, a track selection included): a moved clip stayed where it was, an added track had no row and a removed track kept its row, a clip moved past the end left the timeline at its old length, and a track added with its audio drew no waveform. `editor.addTrack()` still rejects with the adapter's error and the track stays; `loadFiles()` lists the file in `failed` and takes its track out, as for a file that cannot be loaded; `loadMidi()` takes out every track of the call and rejects with the adapter's error. The moved clip arrives on the new track.
 
 The adapter may not hold a track it threw on. To start again, remove the editor from the document (which disposes the engine and its adapter), insert it again and set a fresh `editor.adapter`: the new engine is sent every track.
 
@@ -1063,6 +1081,40 @@ grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\b(canUndo|canRedo)\b *([,:}]|$)|\{[^
 
 **Replace with:** nothing to change for a page that reads `canUndo` / `canRedo` when it draws its buttons: they are now enabled whenever the arrangement has a step, also before the adapter is set. A page that read `editor.arrangement.canUndo` to work around the difference can read `editor.canUndo`.
 
+### `loadFiles()` settles when an Undo takes a track out while it loads (#997)
+
+`editor.loadFiles()` (and a file drop) did not settle while a file's track was out of the arrangement before its audio had loaded: an Undo, the app's `abortTransaction()`, `editor.removeTrack()`. Now the file is listed in `failed`, and `daw-files-load-error` fires for it when its track leaves. After an Undo a Redo brings the track back, after a removal an Undo does: its audio loads and `daw-track-ready` fires. After an `abortTransaction()` it is gone. A file whose track a Redo brought back was listed in `loaded` before; it is now in `failed`, also when the Undo and the Redo are in one task. A track that came back and whose audio then fails to load stays in the editor, drawn failed, like a `<daw-track>`'s (`editor.retryTrack()` loads it again).
+
+With several files, `daw-files-load-error` now fires for each failed file as soon as its own result is known, no longer after the files before it. `loaded` and `failed` are in the order the files were given. An abort of the call's `signal` from a listener of that event, the last file's included, rejects the call with the signal's `reason` and removes every track it added; from the last file's event it changed nothing before. From the event of a file refused by its type it also ends the call at once: the files after it are not added and send no event; a later file refused by its type still sent one.
+
+A listener of `daw-files-load-error` that sets another `editor.arrangement` while audio files of the call are still to be added: those files fail with an `AbortError`, as files still waiting to enter do at a swap. They entered the new arrangement before.
+
+`editor.addClip()` on a track still waiting to enter never settled when that track did not enter after all: the `signal` of its `addTrack()` was aborted, the editor was removed from the document or moved in it, the engine could not be built, or the arrangement refused the track. It now rejects, with the same reason as the `addTrack()`.
+
+**Find:** a page that tells the user about every entry of `failed`, or about every `daw-files-load-error`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "loadFiles\(|daw-files-load-error" .
+```
+
+**Replace with:** nothing to change when an undone drop may be reported as a file that did not load. A list of tracks built from `loaded` misses one that a Redo brings back: read `editor.tracks`.
+
+### A `<daw-track>` moved while the editor is out of the page is reordered (#992)
+
+A `<daw-track>` the page moved to another place among its siblings while the `<daw-editor>` was out of the document, or in the same task just before the editor was moved or removed, kept its old place in the arrangement. It is now a reorder as in the page, one undo step: made while the editor is out of the document, or, for a move in the same task just before the editor is moved, when it is connected again.
+
+While an arrangement of the app is set (`editor.arrangement`), a page move of a `<daw-track>`, in the page or out of it, reorders the editor's own arrangement and never the app's. Before, a move in the page reordered the app's arrangement when it held a track with the same id; any other move did nothing.
+
+A `<daw-clip>` that `editor.removeClip()` took out and the page put back, just before the editor is moved or while it is out of the document, is the page's again: removing it later is no undo step.
+
+**Find:** a page that moves `<daw-track>` elements, and one that corrects the order afterwards with `editor.reorderTrack()`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "insertBefore\(|moveBefore\(|reorderTrack\(" .
+```
+
+**Replace with:** with the editor's own arrangement, remove the correction. With an arrangement of yours set, a move of an element no longer reorders it: call `editor.reorderTrack(trackId, toIndex)`, which acts on the arrangement played.
+
 ### Audio at another sample rate than the context fills its clip's box (#1263)
 
 A clip whose `AudioBuffer` is at another sample rate than the adapter's `AudioContext` (a buffer the page decoded itself and put in an arrangement; a file the editor loads is decoded at the context's rate) plays at the right times, but its waveform and spectrogram were drawn too short or too long for the clip's box: at 44.1 kHz in a 48 kHz context, about 8% short, so a sound 20 s into the clip was drawn under 18.4 s of the ruler. Now both are drawn at the buffer's own rate, under the time they play at, as in the React editor. (Peaks are cut at a whole number of samples, so on a long clip at a fine zoom the waveform can still be up to 0.4% off.) When a new adapter brings a context at another rate, the waveforms are cut again for it.
@@ -1077,9 +1129,21 @@ grep -rnE "OfflineAudioContext|createBuffer\(|new AudioBuffer\(" src
 
 **Replace with:** nothing to change; a correction made only for the drawing can go.
 
+### `exportAudio()` refuses a `channels` that is not 1 or 2 (#942)
+
+`editor.exportAudio({ channels })` rejects with a `TypeError` for anything but `1` and `2`, as the React export does. Before, `3` rendered a buffer with a third, silent channel, the strings `'1'` and `'2'` (the `value` of a `<select>`, say) were read as 1 and 2, and `0` was refused by the browser with a `NotSupportedError`. Left out, `undefined` or `null`, it is two channels, as before.
+
+**Find:**
+
+```bash
+grep -rnE "exportAudio\(|channels:" src
+```
+
+**Replace with:** `channels: 1` or `channels: 2`, as a number (`Number(select.value)` for the value of a form control).
+
 ### A Play after a Pause carries on a play of an annotation to its end
 
-A play of an annotation (`playActive()`, or a click or Enter on a box or a list row, with the track's `continuous-play` off) ends at the annotation's end. Before, a Pause and a Play from the cursor (the Play button, Space, `editor.play()`, `editor.play(editor.currentTime)`) played on past that end until Stop. Now that Play carries the same play on: it stops at the annotation's end (the end as the annotation is now, when it was moved while paused), and then, as after a Stop, the cursor returns to where the play of the annotation began, not to where it was resumed. This is what the React editor does.
+A play of an annotation (`playActive()`, or a click or Enter on a box or a list row, with the track's `continuous-play` off) ends at the annotation's end. Before, a Pause and a Play from the cursor (the Play button, Space, `editor.play()`, `editor.play(editor.currentTime)`) played on past that end until Stop. Now that Play carries the same play on: it stops at the annotation's end (the end as the annotation is now, when it was moved while paused), and then, as after a Stop, the cursor returns to where the play of the annotation began, not to where it was resumed. This is what the React editor does. While a range is highlighted and looping is off, the Play button and Space play that range instead ("The Play button and Space play the highlighted selection", below).
 
 It holds only while the cursor is still inside the annotation, the track's `continuous-play` is off and the track is in the editor (a move inside the editor keeps it). A Stop, a `seekTo()`, a click on the timeline, a new selection (a drag or `setSelection()`) or the removal of the last track (the cursor goes to 0) while paused end it, and so does a play from another position or with an end of its own, a play of another annotation, and a play while a take records (a recording's overdub starting or resuming): those plays are plain. A pause while paused changes nothing. Other bounded plays are unchanged: a `play(start, end)` that is paused and resumed with `play()` plays on past its end, as before.
 
@@ -1110,13 +1174,13 @@ grep -rnE "continuousPlay|continuous-play" src
 `setSelection()` and the release of a selection drag on the timeline now do what they do in the React editor:
 
 - The cursor (`currentTime`) moves to the selection's start. Before, it stayed where it was.
-- **During playback** the play starts again there: a range plays to its end (with no end while the engine loops), and two equal times go on with no end. Whatever end the running play had (a `play(start, end)`, an annotation's) is gone, and a Stop, or the end of the range, returns the cursor to the selection's start. The page gets `daw-selection` and no `daw-stop`, `daw-play` or `daw-seek`. Before, playback went on untouched.
+- **During playback** the play starts again there: a range plays to its end (with no end while the engine loops), and two equal times go on with no end. Whatever end the running play had (a `play(start, end)`, an annotation's) is gone, and a Stop, or the end of the range, returns the cursor to the selection's start. The page gets `daw-selection` and no `daw-stop`, `daw-play` or `daw-seek`, unless the adapter refuses to play there (`daw-stop` and `daw-error` with `operation: 'play'` come first). Before, playback went on untouched.
 - **A play that is still starting** (the audio context) starts over the new selection.
 - **While nothing plays**, nothing starts, and a paused editor stays paused (`isPaused`): the next Play starts at the selection's start.
 
-During playback a drag only draws its range: `editor.selection` is the old selection until the release. While nothing plays it is the range drawn so far, as before, and the cursor and `daw-timeupdate` follow its start. A drag that is cancelled puts both back.
+During playback a drag only draws its range: `editor.selection` is the old selection until the release. While nothing plays it is the range drawn so far, as before, and the cursor and `daw-timeupdate` follow its start. `pause()` meanwhile leaves the cursor where it is drawn. A drag that is cancelled (`pointercancel`, and now also the window losing the focus, after which the release does nothing) changes nothing: both go back, and a paused play goes on as before it. A selection the page sets during the drag stays; before, the cancel took it back to the one from before the press. Past the start of the timeline the range is drawn from 0; before, `editor.selection.start` was negative, also after the release. A drag whose range is shorter than 0.1 s is a click where it was pressed, as in the React editor: during playback its range is not drawn, and the release seeks there, with `daw-seek` and no `daw-selection`. Before, every drag past 3 px set a selection.
 
-`setSelection()` also holds its times at 0 or later, and ignores a time that is not a number, with a warning. Before, it stored them.
+`setSelection()` also holds its times at 0 or later, and a call is ignored with a warning unless both times are finite numbers. Before, it stored them. A number given as text (an input's `value`) was converted; now it is ignored: pass `Number(value)`.
 
 **Find:** a page that sets the selection and relies on the cursor or the playback staying as they are:
 
@@ -1136,9 +1200,42 @@ editor.setSelection(2, 6);
 editor.seekTo(cursor);
 ```
 
+This holds for `editor.setSelection(0, 0)`, which clears the selection, too: the cursor goes to 0, and a running play starts again there. To take the highlight away and stay where you are:
+
+```js
+// Before
+editor.setSelection(0, 0);
+
+// After, while nothing plays: clear, then put the cursor back
+const cursor = editor.currentTime;
+editor.setSelection(0, 0);
+editor.seekTo(cursor);
+
+// After, while playing: a selection of no length, where the playhead is
+editor.setSelection(editor.currentTime, editor.currentTime);
+```
+
+After the last one `editor.selection` is an object with two equal times, not `null`.
+
+### The Play button and Space play the highlighted selection
+
+With a range highlighted and looping off, `<daw-play-pause-button>`, Space (`<daw-keyboard-shortcuts playback>`) and `editor.togglePlayPause()` now play that range and stop at its end, as in the React editor. They start at the cursor when it is inside the range (after a Pause there, for example), else at the range's start; a Stop, or the end, returns the cursor to the range's start. This comes before carrying on a paused play of an annotation. Before, they played from the cursor with no end.
+
+With no range highlighted, or with looping on, they play from the cursor as before. `editor.play()` with no arguments still plays from the cursor with no end, also while a range is highlighted. During a take they pause and resume the take, as before.
+
+`<daw-play-pause-button>` does this by calling its target's `togglePlayPause()`; a target without that method gets `play()`, as before.
+
+**Find:** a page that sets a selection, or lets the user drag one, and has a Play button or Space:
+
+```bash
+grep -rnE "\.setSelection\(|togglePlayPause|daw-play-pause-button|daw-keyboard-shortcuts" src
+```
+
+**Replace with:** to play from the cursor while a range is highlighted, call `editor.play()` from a button of your own. To clear the highlight, collapse it: `editor.setSelection(time, time)`.
+
 ### A click on an annotation plays it
 
-A click on an annotation's box, or on its row in `<daw-annotation-list>`, selects and plays it, as Enter does and as in the React editor: to the annotation's end, or past it with the track's `continuous-play`. It sends `daw-play`. Before, it selected the annotation and sought to its start (`daw-seek`), and playback started only if it was running already. A press on an edge handle of an `editable` track does not play. Before the editor can play (`canPlay`), a click or Enter on an annotation does nothing, the selection included.
+A click on an annotation's box, or on its row in `<daw-annotation-list>`, selects and plays it, as Enter does and as in the React editor: to the annotation's end, or past it with the track's `continuous-play`. It sends `daw-play`. Before, it selected the annotation and sought to its start (`daw-seek`), and playback started only if it was running already. The browser decides what a click is: a press and a release of the main button on the same box. A right or middle press, a second finger, and a release outside the box play nothing, and neither does Ctrl+click on a Mac, which opens the context menu. A press on an edge handle of an `editable` track does not play. Before the editor can play (`canPlay`), a click or Enter on an annotation does nothing, the selection included.
 
 In the list of an `editable` track, a click in a row's text only places the caret: it neither selects nor plays. Before, the first one selected the row and sought.
 
@@ -1148,7 +1245,7 @@ In the list of an `editable` track, a click in a row's text only places the care
 grep -rnE "daw-annotation-track|daw-annotation-list|daw-seek" src
 ```
 
-**Replace with:** listen for `daw-annotation-select` to learn which annotation was clicked. To select one without playing it, set `track.activeAnnotationId = id`, and call `editor.seekTo(time)` to move the cursor.
+**Replace with:** `daw-annotation-select` (on the track) says which annotation became the selected one. It fires on a change only, for the keys and `activeAnnotationId` too. A click on the annotation already selected sends `daw-play` alone: read `track.activeAnnotationId` there. To select one without playing it, set `track.activeAnnotationId = id`, and call `editor.seekTo(time)` to move the cursor. A test that dispatches `pointerdown` and `pointerup` on a box itself must now dispatch a `click` too (`box.click()`); a real browser and Playwright's `click()` send it.
 
 ### Where Stop returns the cursor: the start of the selection
 
@@ -1164,11 +1261,13 @@ grep -rnE "daw-stop|\.play\([^)]+," src
 
 ### A Stop or a Pause cancels a play that is still starting
 
-`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: the cancelled play starts nothing, sends no `daw-play`, and its promise resolves. During another play, a `seekTo()` or a click on the timeline cancels it too. Before, it started all the same, after the Stop. While nothing is playing, the cursor (`currentTime`) is at the play's start as soon as the play is asked for, not only once the audio starts: a Pause leaves it there, a Stop returns it to where a Stop during the play would, and a newer `play()` with no start of its own goes on from there. A play that is refused leaves it there too, also one asked for during another play, which ends. `play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing; before, it reached the adapter.
+`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: the cancelled play starts nothing, sends no `daw-play`, and its promise resolves. During another play, a `seekTo()`, a click on the timeline or a new selection cancels it too, and the running play starts again there. While nothing else plays, those three move the play that is starting: it starts at the new place (with no end after a seek or a click). Before, it started all the same, after the Stop and at the old place. While nothing is playing, the cursor (`currentTime`) is at the play's start as soon as the play is asked for, not only once the audio starts: a Pause leaves it there, a Stop returns it to where a Stop during the play would, and a newer `play()` with no start of its own goes on from there. A play that is refused leaves it there too, also one asked for during another play, which ends. `play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing; before, it reached the adapter.
+
+`play()` with no arguments while the editor plays goes on from the playhead, with no end, as in the React editor. Before, it started again where the running play had begun.
 
 The playing annotation's `aria-current` (and its row's) moves only while the editor plays: a Pause keeps it, a Stop or a refused play removes it. Before, a seek while nothing played set it too.
 
-When the adapter refuses to play again after a seek or after `splitAtPlayhead()`, playback ends like any refused play: `daw-stop`, then `daw-error` (`operation: 'seek'` or `'play'`), with the cursor where the play was to go on. A paused play whose resume is refused sends `daw-stop` too, and `isPaused` is then `false`. Before, a refused click on the timeline sent neither, a refused `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()` threw. The split itself is made, also when the adapter refuses to stop for it (before, it was not).
+When the adapter refuses to play again after a seek, a new selection or `splitAtPlayhead()`, playback ends like any refused play: `daw-stop`, then `daw-error` (`operation: 'seek'` after a seek, else `'play'`), with the cursor where the play was to go on; a new selection then sends its `daw-selection`. A paused play whose resume is refused sends `daw-stop` too, and `isPaused` is then `false`. Before, a refused click on the timeline sent neither, a refused `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()` threw. The split itself is made, also when the adapter refuses to stop for it (before, it was not).
 
 **Find:** a page that calls `stop()`, `pause()` or a second `play()` right after `play()` without waiting for it:
 
@@ -2717,7 +2816,7 @@ The package exported parts of `<daw-editor>`'s own wiring: the handlers and cont
 | `RecordingController`, `RecordingSession`                                                           | `editor.startRecording()` / `stopRecording()` and the `daw-recording-*` events                                                                                                                                                                                                               |
 | `SpectrogramController`                                                                             | `render-mode="spectrogram"` on a `<daw-track>`, and the editor's spectrogram properties                                                                                                                                                                                                      |
 | `ExportAudioHost`                                                                                   | `editor.exportAudio(options)`                                                                                                                                                                                                                                                                |
-| `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `play()`, `pause()`, `stop()`                                                                                                             |
+| `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `togglePlayPause()`, `play()`, `pause()`, `stop()`                                                                                        |
 | `TIME_DISPLAY_FORMATS`, `isTimeDisplayFormat`, `formatDisplayTime`                                  | `<daw-time-display>` and `<daw-time-format>`, or `editor.timeFormat` (the type `TimeDisplayFormat` stays exported)                                                                                                                                                                           |
 | `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@waveform-playlist/ui-components` reads text by the same rule, with `'hh:mm:ss.uuu'` for dawcore's `'hh:mm:ss.sss'` (that package needs `react`, `react-dom` and `styled-components`)                                                  |
 | `isDomClip`                                                                                         | `clip.kind === 'dom'` on an entry of `editor.tracks[i].clips`                                                                                                                                                                                                                                |

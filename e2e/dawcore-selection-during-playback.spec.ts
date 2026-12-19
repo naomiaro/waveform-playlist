@@ -129,6 +129,68 @@ test.describe(
       expect(selection!.start).toBeGreaterThan(0);
       expect(currentTime).toBe(selection!.start);
     });
+
+    test('a drag of 4 px, under 0.1 s, is a click where it was pressed', async ({ page }) => {
+      await openAnnotationsPage(page);
+      const box = await firstRowBox(page);
+      const y = box.y + box.height / 2;
+      await page.mouse.click(box.x + 150, y);
+      const clicked = (await editorState(page)).currentTime;
+      expect(clicked).toBeGreaterThan(0);
+      await page.mouse.click(box.x + 300, y);
+
+      await page.mouse.move(box.x + 150, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 146, y);
+      await page.mouse.up();
+
+      expect(await editorState(page)).toEqual({
+        isPlaying: false,
+        currentTime: clicked,
+        selection: null,
+      });
+    });
+  }
+);
+
+test.describe(
+  'dawcore: Play with a range highlighted',
+  { tag: ['@webcomponents', '@annotations'] },
+  () => {
+    for (const control of ['the Play button', 'Space'] as const) {
+      test(`${control} plays the range to its end and returns to its start`, async ({ page }) => {
+        await openAnnotationsPage(page);
+        await page.evaluate(() => {
+          const editor = document.getElementById('editor') as EditorProbe & {
+            setSelection(start: number, end: number): void;
+            seekTo(time: number): void;
+          };
+          editor.setSelection(5, 6);
+          editor.seekTo(1);
+          const ended = window as unknown as { stops: number };
+          ended.stops = 0;
+          editor.addEventListener('daw-stop', () => (ended.stops += 1));
+        });
+
+        if (control === 'Space') await page.keyboard.press('Space');
+        else await page.getByRole('button', { name: 'Play', exact: true }).click();
+
+        await expect(async () => {
+          const { isPlaying, currentTime } = await editorState(page);
+          expect(isPlaying).toBe(true);
+          expect(currentTime).toBeGreaterThan(5);
+        }).toPass({ timeout: 10000 });
+        // The range ends by itself.
+        await expect
+          .poll(() => page.evaluate(() => (window as unknown as { stops: number }).stops), {
+            timeout: 10000,
+          })
+          .toBe(1);
+        const after = await editorState(page);
+        expect(after.isPlaying).toBe(false);
+        expect(after.currentTime).toBe(5);
+      });
+    }
   }
 );
 
@@ -152,6 +214,37 @@ test.describe(
         expect((await editorState(page)).currentTime).toBe(4);
       });
     }
+
+    test('on its box is a press and a release of the main button in the box', async ({ page }) => {
+      await openAnnotationsPage(page);
+      const annotation = page.locator('#editor .annotation-box').nth(1);
+      await annotation.scrollIntoViewIfNeeded();
+      const box = (await annotation.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.evaluate(() => {
+        const counted = window as unknown as { plays: number };
+        counted.plays = 0;
+        document.getElementById('editor')!.addEventListener('daw-play', () => (counted.plays += 1));
+      });
+      const plays = () => page.evaluate(() => (window as unknown as { plays: number }).plays);
+      const dragBy = async (dx: number, dy: number) => {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + dx, y + dy, { steps: 4 });
+        await page.mouse.up();
+      };
+
+      await page.mouse.click(x, y, { button: 'right' });
+      await page.mouse.click(x, y, { button: 'middle' });
+      await dragBy(0, 250);
+      // Long enough for a play to have started.
+      await page.waitForTimeout(500);
+      expect(await plays()).toBe(0);
+
+      await dragBy(30, 0);
+      await expect.poll(plays, { timeout: 10000 }).toBe(1);
+    });
 
     test('in a text that can be edited it only places the caret', async ({ page }) => {
       await openAnnotationsPage(page);

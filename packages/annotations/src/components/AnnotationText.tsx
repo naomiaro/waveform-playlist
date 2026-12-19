@@ -7,6 +7,7 @@ import {
   annotationRowKey,
   changedTickBasedAnnotation,
   formatAnnotationTime,
+  isContextMenuClick,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import styled from 'styled-components';
@@ -329,6 +330,7 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
   const handleRowClick = (event: React.MouseEvent<HTMLElement>) => {
     const target = event.target as Element | null;
     if (target?.closest?.('[contenteditable="true"]')) return;
+    if (isContextMenuClick(event)) return;
     handleClick();
   };
 

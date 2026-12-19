@@ -109,6 +109,15 @@ interface WebAudioProviderProps {
    *  isPlaying turns false with the next render. play() itself resolves. Not for a play
    *  a newer request replaced; never onError. A throw from it is logged. Read when called. */
   onPlayRefused?: (error: Error) => void;
+  /** Called when the playout adapter throws on a change of the arrangement (an edit, the mix,
+   *  an undo or redo, a recorded take and its mute) or on audio that arrives after its clip was
+   *  added. The change stands; the sound may be out of step with it. Once for each change the
+   *  adapter threw on, in order, before the call that made it returns. The library's own controls,
+   *  drags, shortcuts and hooks then return normally; an `arrangement` method the app calls also
+   *  throws the error. A change made from inside a listener of the arrangement: its call does not
+   *  throw, and the report comes before the outer call returns. Not for a refused change (it throws and changes nothing); never onError. Logged
+   *  by the provider. A throw from it is logged. Read when called. */
+  onAdapterError?: (error: Error) => void;
   /** The rate the view uses until the first adapter exists (default 48000):
    *  pre-computed peaks are drawn at once when it matches their rate, and
    *  placeholders are drawn at it; without it no placeholder is drawn until an
@@ -436,8 +445,8 @@ interface PlaybackControlsContextValue {
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementProvider also at the length of the audio. A call with a time that is
-   *  NaN changes nothing. During playback, playback
+   *  MediaElementProvider also at the length of the audio. A call is ignored with a
+   *  warning unless both times are finite numbers. During playback, playback
    *  restarts: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
@@ -1239,7 +1248,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1435,9 +1444,10 @@ function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T
  * #1082). One rule for both editors.
  *
  * A play OF an annotation (a click or Enter on a box or a list row,
- * `playActive()`; with continuous play off) ends at the annotation's end. After a Pause, the next play keeps that end when it is
- * the same play going on: open-ended, from the cursor, with continuous play
- * still off, and the cursor still inside the annotation as it is now
+ * `playActive()`; with continuous play off) ends at the annotation's end. After
+ * a Pause, the next play keeps that end when it is the same play going on:
+ * open-ended, from the cursor, with continuous play still off, and the cursor
+ * still inside the annotation as it is now
  * (`start <= cursor < end`). A Stop, a seek, a cursor move or a new selection
  * while paused ends the paused play: the editor forgets the annotation, and
  * passes `undefined` here; so does a play while a take records (a recording
@@ -1483,12 +1493,29 @@ interface StoredSelection {
   readonly end: number;
 }
 /** The selection two requested times give: in order, held at 0 or later. null (nothing
- *  changes) for a NaN time or a start that is not finite. */
+ *  changes) unless both are finite numbers. */
 function storedSelection(start: number, end: number): StoredSelection | null;
+/** The range of a pointer drag is too short (under 0.1 s) to be a selection: a click. */
+function isClickRange(range: StoredSelection): boolean;
+/** A click with Ctrl on a Mac, which opens the context menu (Safari and Firefox send it). */
+function isContextMenuClick(event: { readonly ctrlKey: boolean }): boolean;
 /** Where a play that is running, or waiting to start, ends once the selection is set (it
  *  starts again at the selection's start): a range at its end, open-ended while looping;
  *  a collapsed selection has no end (undefined). */
 function newSelectionPlayEnd(selection: StoredSelection, isLooping: boolean): number | undefined;
+
+// What the Play button and Space play, in both editors: a highlighted range to its
+// end (from the cursor when that is inside it) with looping off, else from the cursor.
+interface SelectionOrCursorRequest {
+  readonly selectionStart: number;
+  readonly selectionEnd: number; // not above selectionStart: no range is highlighted
+  readonly cursor: number;
+  readonly isLooping: boolean;
+}
+function selectionOrCursorPlay(request: SelectionOrCursorRequest): {
+  readonly start: number;
+  readonly end: number | undefined; // undefined: no end
+};
 
 /** One store per component instance; the same store on every render. `init`
  *  is read once, on the first render (a throw goes to the nearest error
@@ -2316,7 +2343,7 @@ interface UseClipSplittingResult {
 }
 ```
 
-Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), snapped at the provider's zoom level (`useZoom()`): an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes the clip's id (the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine. It throws, changing nothing, in the rare case that the id generated for the new right half is already a clip's (the arrangement refuses a duplicate clip id).
+Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), snapped at the provider's zoom level (`useZoom()`): an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes the clip's id (the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine, and also when the playout adapter threw on the split (the split stands; `onAdapterError`). In the rare case that the id generated for the new right half is already a clip's, the arrangement refuses the split: a console warning, and `false`.
 
 ---
 
@@ -2786,7 +2813,11 @@ interface EngineState {
 //   engine's, when its playout adapter throws) after the change is made: then it returns
 //   { error } (interface AdapterFailure { readonly error: unknown }) and the change stands. A throw
 //   that moved neither tracksVersion nor mixerVersion is a refusal and is rethrown; no throw, null.
-//   <daw-editor> reports such an error with daw-error (operation: 'adapter').
+//   <daw-editor> reports such an error with daw-error (operation: 'adapter'), WebAudioProvider
+//   with onAdapterError.
+// Event 'adaptererror' (error: unknown): the adapter threw on a change of the arrangement, once for
+//   each change: an edit (the call also throws, unless made from inside a listener), and audio that
+//   arrived by itself (no caller; logged with console.error only when nothing listens).
 // Lifecycle: dispose(options?: { keepAdapter?: boolean }) — keepAdapter: stop playback, let go of the
 //   arrangement and onPlaybackEnded, empty the adapter (setTracks([])) and leave it undisposed for a
 //   new engine on another arrangement
@@ -3347,6 +3378,9 @@ interface ExportOptions {
    *  ignored; the master chain applies when effectsFunction is given). Left out
    *  (undefined), the mix. Any other value that is not a track's id rejects. */
   trackId?: string;
+  /** Channels of the file, default 2; 1 is the mix of both sides, (left + right) / 2.
+   *  null is not given; any other value rejects the export with a TypeError. */
+  channels?: ExportChannels; // 1 | 2, from @waveform-playlist/core
   autoDownload?: boolean;
   /** Fades are always rendered; each chain is rendered when its function is given. */
   effectsFunction?: OfflineEffectsFunction;
@@ -4150,7 +4184,7 @@ WebAudioProvider only (from @waveform-playlist/browser/web-audio):
          LoopButton, SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
 WebAudioProvider only (from @waveform-playlist/browser/tone):
          ExportWavButton
-           props { label?, exportingLabel?, filename?, trackId?, bitDepth?, effectsFunction?,
+           props { label?, exportingLabel?, filename?, trackId?, channels?, bitDepth?, effectsFunction?,
            createOfflineTrackEffects?, className?, onExportComplete?, onExportError? }
            (trackId = one track alone, else the mix; fades always, each effects chain when
            its function is given; without onExportError a failure goes to console.error
@@ -4899,6 +4933,12 @@ interface DrawnChannels {
   readonly peaksChannels?: number;
 }
 function drawnChannelCount(channels: DrawnChannels): number;
+
+/** The channels both editors export with (exportWav, <daw-editor>.exportAudio()): given when it is
+ *  1 or 2, DEFAULT_EXPORT_CHANNELS for undefined or null; anything else throws a TypeError. */
+type ExportChannels = 1 | 2;
+const DEFAULT_EXPORT_CHANNELS: ExportChannels; // 2
+function exportChannelCount(given: unknown): ExportChannels;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
 // Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,
@@ -5661,7 +5701,6 @@ const PAN_LAW_RAMP_SECONDS: number; // 0.01
 // panMatrix, createPanStage and PanStage.setPanLaw throw a TypeError for a panLaw that is not 'mono' or 'stereo'
 panMatrix(pan: number, panLaw: DecidedPanLaw): PanMatrix;
 createPanStage(context: PanStageContext, pan: number, panLaw: DecidedPanLaw): PanStage;
-trackChannelCount(track: { clips: ReadonlyArray<{ audioBuffer?: { numberOfChannels: number } }> }): number;
 
 // Keyboard: the `KeyboardShortcut` type and `handleKeyboardEvent` are from
 // `@waveform-playlist/core` (not exported by `@waveform-playlist/browser`).

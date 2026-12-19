@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic). `spectrogram` has no breaking change of its own: it gets a major because it peers on `browser`. Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`). `spectrogram` has no breaking change of its own: it gets a major because it peers on `browser`. Upgrade all `@waveform-playlist/*` packages together.
 
 ## A recording's playback no longer carries on a paused play of an annotation
 
@@ -94,6 +94,25 @@ const taken = takenBeforeAnnotationKeys(currentTimeRef, event);
   takesKeyFirst={(event) => takenBeforeAnnotationKeys(currentTimeRef, event)}
 />;
 ```
+
+## A seek moves a play that is still waiting; a selection needs two finite times; a drag without a release changes nothing; Ctrl+click on a Mac plays no annotation
+
+**Packages:** `@waveform-playlist/browser`, `annotations`. `<daw-editor>` does the same in each case.
+
+- **`seekTo` and `setSelection` while a play waits** (the first play, for the audio context; any play, for an engine being rebuilt), under `WebAudioProvider`: the play starts at the new place. After a `seekTo` it has no end; a new range is played to its end. Before, the cursor moved and the audio started at the old place (a play waiting for an engine was already moved by `setSelection`, and by `seekTo` when playback was running as the rebuild began).
+- **`setSelection(start, end)`**, under both providers, is ignored with a warning unless both times are finite numbers. Before, a `NaN` was ignored with no warning, `WebAudioProvider` stored an infinite time, and `MediaElementProvider` held one at an end of the audio. A number given as text (an input's `value`) was converted; now it is ignored: pass `Number(value)`.
+- **A click on the waveform while stopped** whose release is a few pixels from the press (under 0.1 s) is a click where it was pressed: the cursor goes there and no range stays selected. Before, the cursor went to the left one of the two places, and a range under 0.1 s could stay highlighted.
+- **A selection drag while a play waits** moves that play with its release, not with each move. Before, a play that started during the drag (an engine rebuilt meanwhile, or the player of `MediaElementProvider` arriving) played the range drawn so far.
+- **A selection drag that ends without a release** (the window loses the focus, the release never reaches the page, the view is removed) changes nothing, under both providers: the selection, the cursor and a paused or waiting play are as they were before the press. Before, while stopped, the range drawn so far stayed the selection, with the cursor at its start.
+- **Ctrl+click on an annotation box or on a row of the annotation list** on a Mac opens the context menu and plays nothing. Before, it also selected and played the annotation in Safari and Firefox.
+
+**Find:**
+
+```bash
+grep -rnE "setSelection\(|seekTo\(" src
+```
+
+**Replace with:** the end of the audio for an infinite end: `setSelection(3, duration)`. `Number(value)` for a time read from an input. A `seekTo` that followed a `play()` and was meant for the cursor alone goes before the `play()`.
 
 ## The clip methods take a clip id, and no track id
 
@@ -276,6 +295,50 @@ const clip = createClipFromSeconds({
 applyFadeOut(gain.gain, start, 1, 'linear');
 ```
 
+## A WAV export has two channels, also when every track is mono
+
+**Packages:** `@waveform-playlist/browser`, `core`.
+
+`exportWav()` and `<ExportWavButton>` now write two channels unless you ask for one with the new `channels` option, for the mix and for one track (`trackId`). In v18 the file had one channel when every audible track was mono (the mono pan law and mono clips). One channel is the mix of both sides, (left + right) / 2, so the built-in Tremolo on a centred mono track came out as a fixed gain and a panned track lost its place. The file of an all-mono project is now twice as large. A centred mono track has the same level as before on each side, and a panned one has the level of live playback. An export that had two channels does not change.
+
+A `channels` that is not `1` or `2` rejects the export with a `TypeError`.
+
+**Find:** exports of mono tracks whose file is uploaded, measured or read by code that expects one channel:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton" src
+```
+
+**Replace with:** nothing, to take the stereo file; or `channels: 1` for a file of one channel. It mixes stereo tracks down too.
+
+```tsx
+// Before: one channel when every audible track is mono
+await exportWav(tracks, trackStates, { filename: 'voice' });
+<ExportWavButton filename="voice" />;
+
+// After: one channel, whatever the tracks are
+await exportWav(tracks, trackStates, { filename: 'voice', channels: 1 });
+<ExportWavButton filename="voice" channels={1} />;
+```
+
+`trackChannelCount` and its type `TrackChannelSource`, which only this export's old rule read, are removed from `@waveform-playlist/core`.
+
+**Find:**
+
+```bash
+grep -rnwE "trackChannelCount|TrackChannelSource" src
+```
+
+**Replace with:** the count from the clips' buffers.
+
+```ts
+// Before
+const channels = trackChannelCount(track);
+
+// After
+const channels = Math.max(1, ...track.clips.map((clip) => clip.audioBuffer?.numberOfChannels ?? 1));
+```
+
 ## Fades are drawn with a line along the curve, and at the lengths they play
 
 **Packages:** `@waveform-playlist/ui-components` (through `<WaveformFades />` in `@waveform-playlist/browser`).
@@ -300,6 +363,48 @@ const theme = {
   fadeOverlayColor: 'rgba(255, 136, 0, 0.4)',
   fadeCurveColor: '#ffcc00',
 };
+```
+
+## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
+
+**Packages:** `@waveform-playlist/browser` (new prop `onAdapterError` of `WebAudioProvider`), `engine` (new event `adaptererror`), `recording`, `spectrogram`.
+
+The arrangement makes a change before the playout adapter hears of it, so an adapter that throws leaves the change made. `WebAudioProvider` now calls `onAdapterError?: (error: Error) => void`, once for each such change, and logs the error; it does so also for audio that arrives after its clip was added, which was only logged.
+
+The library's own edits no longer throw the adapter's error:
+
+- a dropped clip move or trim, and the undo, redo and split shortcuts: the error was uncaught;
+- the mixer setters, `undo()`, `redo()` and `setRecordingActive()` of `useEditorControls()`, the track controls, and the spectrogram settings: they return as for a change that worked;
+- `splitClipAt()` and `splitClipAtPlayhead()` of `useClipSplitting()` return `true`. A split the arrangement refuses, which they threw, is a console warning and `false`;
+- the take's mute of `useRecordingSession()`: the error was thrown from the hook's effect, and without an error boundary React unmounted the whole tree. Now the tree stays;
+- a recorded take is saved and `useIntegratedRecording()`'s `error` stays `null`. It said that the take could not be saved, while the take was on its track.
+
+An `arrangement` method your app calls itself still throws the error, after `onAdapterError`. A change the arrangement refuses still throws, with no `onAdapterError`, from the mixer setters too.
+
+**Find:** a `try` around one of those hook functions, or a `window` error handler, that was there for the adapter's error:
+
+```bash
+grep -rnwE "splitClipAt|splitClipAtPlayhead|setTrackVolume|setTrackMute|setTrackSolo|setTrackPan|setTrackPanLaw|setTrackRenderMode|setTrackSpectrogramConfig|setRecordingActive|useRecordingSession|useIntegratedRecording|undo|redo" src
+grep -rnE "addEventListener\(['\"]error|onerror" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { undo } = useEditorControls();
+try {
+  undo();
+} catch (error) {
+  showProblem('The sound may be out of step with the tracks');
+}
+
+// After
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  onAdapterError={() => showProblem('The sound may be out of step with the tracks')}
+>
 ```
 
 ## From v17 to v18

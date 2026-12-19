@@ -124,6 +124,21 @@ describe('<daw-annotation-list>', () => {
     editor.remove();
   });
 
+  it('a click that plays a row goes no further, and Ctrl+click on a Mac plays nothing', async () => {
+    const { editor, row, playAnnotation } = await clickable();
+    const heard = vi.fn();
+    list.addEventListener('click', heard);
+    row.click();
+    expect(playAnnotation).toHaveBeenCalledTimes(1);
+    expect(heard).not.toHaveBeenCalled();
+
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, ctrlKey: true }));
+    expect(playAnnotation).toHaveBeenCalledTimes(1);
+    platform.mockRestore();
+    editor.remove();
+  });
+
   it('highlights the active row on daw-annotation-select', async () => {
     track.activeAnnotationId = 'a';
     await list.updateComplete;

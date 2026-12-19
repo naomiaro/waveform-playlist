@@ -318,7 +318,7 @@ class EditorEngine {
   // State & events
   getState(): EngineState;
   on<K extends keyof EngineEvents>(event: K, listener: EngineEvents[K]): void;
-  off<K extends keyof EngineEvents>(event: K, listener: EngineEvents[K]): void; // 'statechange' | 'play' | 'pause' | 'stop'
+  off<K extends keyof EngineEvents>(event: K, listener: EngineEvents[K]): void; // 'statechange' | 'play' | 'pause' | 'stop' | 'adaptererror'
 
   dispose(options?: { keepAdapter?: boolean }): void; // keepAdapter: stop, leave the adapter undisposed
 }

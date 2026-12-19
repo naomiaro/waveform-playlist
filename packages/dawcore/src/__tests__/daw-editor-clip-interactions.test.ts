@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { splitAtPlayhead } from '../interactions/split-handler';
 import type { SplitHost } from '../interactions/split-handler';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import { editPastAdapter } from './helpers/edit-past-adapter';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -44,8 +45,7 @@ function createMockHost(overrides: Partial<SplitHost> = {}): SplitHost & { event
     currentTime: 0,
     isPlaying: false,
     engine: null,
-    arrangement: { tracksVersion: 0, mixerVersion: 0 },
-    reportAdapterError: vi.fn(),
+    editPastAdapter: (edit) => edit(),
     stop: vi.fn(),
     play: vi.fn(),
     endRefusedPlayback: vi.fn(),
@@ -321,7 +321,12 @@ describe('splitAtPlayhead', () => {
      * run, and the arrangement's tracks version moves when `after` is
      * another track (a refusal changes nothing).
      */
-    function throwingEngine(track: ClipTrack, after: ClipTrack, error: Error) {
+    function throwingEngine(
+      track: ClipTrack,
+      after: ClipTrack,
+      error: Error,
+      report: (error: unknown) => void
+    ) {
       let split = false;
       const arrangement = { tracksVersion: 0, mixerVersion: 0 };
       const engine = {
@@ -332,7 +337,7 @@ describe('splitAtPlayhead', () => {
           throw error;
         }),
       };
-      return { engine, arrangement };
+      return { engine, editPastAdapter: editPastAdapter(arrangement, report) };
     }
 
     it('after the track changed: reports the error, then dispatches daw-clip-split, returns true', () => {
@@ -344,9 +349,10 @@ describe('splitAtPlayhead', () => {
       const adapterError = new Error('adapter down');
       const calls: unknown[][] = [];
       const host = createMockHost({
-        ...throwingEngine(track, trackAfter, adapterError),
+        ...throwingEngine(track, trackAfter, adapterError, (error) =>
+          calls.push(['reported', error])
+        ),
         currentTime: 1.0,
-        reportAdapterError: (error) => calls.push(['reportAdapterError', error]),
         dispatchEvent: (event) => {
           calls.push([event.type, (event as CustomEvent).detail]);
           return true;
@@ -355,7 +361,7 @@ describe('splitAtPlayhead', () => {
 
       expect(splitAtPlayhead(host)).toBe(true);
       expect(calls).toEqual([
-        ['reportAdapterError', adapterError],
+        ['reported', adapterError],
         [
           'daw-clip-split',
           {
@@ -373,27 +379,29 @@ describe('splitAtPlayhead', () => {
       // A changed track object with no new clip: not a split this handler can name.
       const trackAfter = makeTrack('track-1', [makeClip('clip-1', 0, 96000)]);
       const adapterError = new Error('adapter down');
+      const report = vi.fn();
       const host = createMockHost({
-        ...throwingEngine(track, trackAfter, adapterError),
+        ...throwingEngine(track, trackAfter, adapterError, report),
         currentTime: 1.0,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
-      expect(host.reportAdapterError).toHaveBeenCalledWith(adapterError);
+      expect(report).toHaveBeenCalledWith(adapterError);
       expect(host.events).toHaveLength(0);
     });
 
     it('with the track unchanged (a refusal): warns, reports nothing, returns false', () => {
       const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const track = makeTrack('track-1', [makeClip('clip-1', 0, 96000)]);
+      const report = vi.fn();
       const host = createMockHost({
-        ...throwingEngine(track, track, new Error('refused')),
+        ...throwingEngine(track, track, new Error('refused'), report),
         currentTime: 1.0,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
       expect(consoleWarn).toHaveBeenCalledWith('[dawcore] splitAtPlayhead failed: Error: refused');
-      expect(host.reportAdapterError).not.toHaveBeenCalled();
+      expect(report).not.toHaveBeenCalled();
       expect(host.events).toHaveLength(0);
       consoleWarn.mockRestore();
     });
@@ -412,8 +420,7 @@ describe('splitAtPlayhead', () => {
       currentTime: 0.5,
       isPlaying: false,
       engine: null,
-      arrangement: { tracksVersion: 0, mixerVersion: 0 },
-      reportAdapterError: vi.fn(),
+      editPastAdapter: (edit) => edit(),
       stop: vi.fn(),
       play: vi.fn(),
       endRefusedPlayback: vi.fn(),

@@ -198,6 +198,16 @@ Called when the engine refuses to start a play: a `play()` or a click on an anno
 
 `onError` is not called for a refused play.
 
+#### `onAdapterError`
+
+**Type:** `(error: Error) => void`
+
+Called when the playout adapter throws on a change of the arrangement: an edit (a track or clip added, changed, moved, trimmed, split or removed, the mix, an undo or redo, a recorded take and its mute), or audio that arrives after its clip was added. The change stands, the view shows it and the editor goes on, but the sound may be out of step with it. When it threw on a change of a track or a clip, the next such change sends it every track again; to start the audio over, pass a new `createAdapter` function, which builds a new engine.
+
+It is called once for each change the adapter threw on, in order, before the call that made the change returns. The library's own drags, track controls, shortcuts and hooks (`useEditorControls()`, `useClipSplitting()`, `useIntegratedRecording()`) then return normally. An `arrangement` method your app calls itself (`arrangement.moveClip()`, `addTrack()`) also throws the error: to tell it from a refusal in your `catch`, run the call through the engine's [`callPastAdapter`](/docs/framework-agnostic/engine). A change you make from inside a listener of the arrangement reaches the adapter after its own call returned, so that call does not throw; the report comes before the outer call returns. A change the arrangement refuses (it throws and changes nothing) is not reported here.
+
+The provider already logs the error. A throw from `onAdapterError` is written to the console and goes no further. Like `onError`, it is read when it is called. `onError` is not called for an adapter that throws on a change. `<daw-editor>` reports the same failures with `daw-error` (`operation: 'adapter'`).
+
 ### Other options
 
 #### `mono`
@@ -427,8 +437,8 @@ interface PlaybackControlsContextValue {
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementProvider also at the length of the audio. A call with a time that is
-   *  NaN changes nothing. During playback, playback
+   *  MediaElementProvider also at the length of the audio. A call is ignored with a
+   *  warning unless both times are finite numbers. During playback, playback
    *  restarts: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
@@ -652,6 +662,9 @@ interface WebAudioProviderProps {
   onError?: (err: Error) => void;
   /** The engine refused to start a play, after that play has ended; play() resolves. */
   onPlayRefused?: (error: Error) => void;
+  /** The playout adapter threw on a change of the arrangement, or on audio that arrived later.
+   *  The change stands; the sound may be out of step. The provider already logs the error. */
+  onAdapterError?: (error: Error) => void;
 
   // Advanced
   /** The sample rate to draw with until the first adapter exists. Pre-computed peaks (.dat) render

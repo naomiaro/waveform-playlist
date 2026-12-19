@@ -1,4 +1,4 @@
-import { pixelsToSeconds } from '@waveform-playlist/core';
+import { isClickRange, pixelsToSeconds, storedSelection } from '@waveform-playlist/core';
 import type { SnapTo, MeterEntry, StoredSelection } from '@waveform-playlist/core';
 import { snapSecondsAt } from './snap-position';
 import { DRAG_THRESHOLD } from './constants';
@@ -6,9 +6,6 @@ import { DRAG_THRESHOLD } from './constants';
 /** Narrow engine contract for pointer interactions. */
 export interface PointerEngineContract {
   setSelection(start: number, end: number): void;
-  stop(): void;
-  play(time: number): void;
-  seek(time: number): void;
   selectTrack(trackId: string | null): void;
 }
 
@@ -20,31 +17,25 @@ export interface PointerHandlerHost {
   readonly _inPage: boolean;
   readonly _isPlaying: boolean;
   readonly effectiveSampleRate: number;
-  _currentTime: number;
   _selectionStartTime: number;
   _selectionEndTime: number;
   /** The range drawn by a drag during playback, not the selection yet (#1270). */
   _selectionPreview: StoredSelection | null;
+  /** The selection a drag at rest has drawn over: a cancel puts it back. Null
+   *  when none has, or when a new selection has been set since. */
+  _selectionBeforeDrag: StoredSelection | null;
   /** The editor's own method: stores the selection, moves the cursor and what
    *  plays to it, and sends `daw-selection`. */
   setSelection(start: number, end: number): void;
   _dragOver: boolean;
-  /** Suppresses the transient settle daw-timeupdate during stop+play seeks. */
-  _inSeekTransition: boolean;
   _setSelectedTrackId(trackId: string | null): void;
-  /** A cursor move ends a play of an annotation: the next Play is plain (#1082). */
-  _endAnnotationPlay(): void;
-  _startPlayhead(): void;
-  _stopPlayhead(): void;
-  /** A play asked for and still starting does not start: the click is the newer request. */
-  _cancelStartingPlay(): void;
-  /** The engine refused the seek's restart: playback ends at `position`, `daw-error` is sent. */
-  _endRefusedPlayback(
-    operation: 'seek',
-    position: number,
-    err: unknown,
-    stoppedQuietly: boolean
-  ): void;
+  /** The editor's `seekTo()` without its checks: moves the cursor and what
+   *  plays, and sends `daw-seek`. */
+  _seek(time: number): void;
+  /** The cursor follows a drag while nothing plays. */
+  _dragRestingCursor(position: number): void;
+  /** That drag is cancelled: the cursor goes back. */
+  _cancelRestingDrag(): void;
   dispatchEvent(event: Event): boolean;
   shadowRoot: ShadowRoot | null;
   requestUpdate(): void;
@@ -78,13 +69,6 @@ export class PointerHandler {
   private _activePointerId: number | null = null;
   /** The range the drag has drawn. */
   private _dragRange: StoredSelection | null = null;
-  // Selection values at pointerdown — restored on cancel so an interrupted
-  // drag doesn't destroy a previously committed selection (which the engine
-  // still holds; zeroing only the host would desync the two).
-  private _preDragSelectionStart = 0;
-  private _preDragSelectionEnd = 0;
-  /** The cursor before the first move of a stopped drag took it along, or null. */
-  private _preDragCursor: number | null = null;
 
   constructor(host: PointerHandlerHost) {
     this._host = host;
@@ -284,8 +268,6 @@ export class PointerHandler {
       cancel: () =>
         this._onPointerCancel(new PointerEvent('pointercancel', { pointerId: seekPointerId })),
     };
-    this._preDragSelectionStart = this._host._selectionStartTime;
-    this._preDragSelectionEnd = this._host._selectionEndTime;
 
     try {
       this._timeline.setPointerCapture(e.pointerId);
@@ -304,6 +286,11 @@ export class PointerHandler {
       this._onPointerCancel,
       signal
     );
+    // The window loses the focus under the press: it is cancelled, as in the
+    // React editor, also when a release follows.
+    this._timeline.ownerDocument.defaultView?.addEventListener('blur', this._gesture.cancel, {
+      signal,
+    });
   };
 
   /**
@@ -347,11 +334,9 @@ export class PointerHandler {
     }
 
     if (this._isDragging) {
-      const endTime = this._pxToTime(currentPx);
-      this._drawRange({
-        start: Math.min(this._dragStartTime, endTime),
-        end: Math.max(this._dragStartTime, endTime),
-      });
+      // In order, and at 0 for a pointer left of the timeline's start.
+      const range = storedSelection(this._dragStartTime, this._pxToTime(currentPx));
+      if (range) this._drawRange(range);
     }
   };
 
@@ -359,34 +344,25 @@ export class PointerHandler {
    * The range of the drag so far. While nothing plays it is the selection
    * already, and the cursor follows its start. During playback it is only
    * shown: a new selection restarts the play, so the release sets it, once
-   * (the React editor's rule, #1270). Host fields are written directly (not
-   * @state) and <daw-selection> imperatively: no Lit render per move.
+   * (the React editor's rule, #1270), and a range too short to be one is not
+   * shown. Host fields are written directly (not @state) and <daw-selection>
+   * imperatively: no Lit render per move.
    */
   private _drawRange(range: StoredSelection) {
     const h = this._host;
     this._dragRange = range;
-    this._showRange(range);
     if (h._isPlaying) {
-      h._selectionPreview = range;
-      return;
+      h._selectionPreview = isClickRange(range) ? null : range;
+    } else {
+      h._selectionPreview = null;
+      h._selectionBeforeDrag ??= { start: h._selectionStartTime, end: h._selectionEndTime };
+      h._selectionStartTime = range.start;
+      h._selectionEndTime = range.end;
+      h._dragRestingCursor(range.start);
     }
-    h._selectionPreview = null;
-    h._selectionStartTime = range.start;
-    h._selectionEndTime = range.end;
-    if (this._preDragCursor === null) {
-      this._preDragCursor = h._currentTime;
-      // As at any new selection: a Play pressed during the drag is plain.
-      h._endAnnotationPlay();
-    }
-    this._restCursorAt(range.start);
-  }
-
-  private _restCursorAt(time: number) {
-    const h = this._host;
-    if (h._currentTime === time) return;
-    h._currentTime = time;
-    h._engine?.seek(time);
-    h._stopPlayhead();
+    this._showRange(
+      h._selectionPreview ?? { start: h._selectionStartTime, end: h._selectionEndTime }
+    );
   }
 
   private _showRange(range: StoredSelection) {
@@ -418,7 +394,7 @@ export class PointerHandler {
 
   private _resetInteractionState() {
     this._isDragging = false;
-    this._preDragCursor = null;
+    this._dragRange = null;
     this._host._selectionPreview = null;
     this._timeline = null;
     this._timelineRect = null;
@@ -431,11 +407,11 @@ export class PointerHandler {
     this._detachTimeline(e);
 
     try {
-      if (this._isDragging) {
-        this._commitRange();
-      } else {
-        this._handleSeekClick(e);
-      }
+      const range = this._dragRange;
+      // A range too short to be a selection is a click where it was pressed,
+      // as in the React editor.
+      if (range && !isClickRange(range)) this._host.setSelection(range.start, range.end);
+      else this._handleSeekClick(e);
     } catch (err) {
       console.warn('[dawcore] Pointer interaction failed: ' + String(err));
     } finally {
@@ -456,35 +432,30 @@ export class PointerHandler {
     this._detachTimeline(e);
 
     if (this._isDragging) {
-      // Cancel = as if the drag never happened: restore the pre-drag
-      // selection (the engine still holds it — zeroing only the host would
-      // desync the two and destroy a committed selection).
+      // As if the drag never happened: the selection it drew over, which the
+      // engine holds all along (also one built during the drag), goes back. A
+      // selection the page has set during the drag is the editor's and stays.
       const h = this._host;
-      h._selectionStartTime = this._preDragSelectionStart;
-      h._selectionEndTime = this._preDragSelectionEnd;
-      this._showRange({ start: this._preDragSelectionStart, end: this._preDragSelectionEnd });
-      // A play started during the drag has a cursor of its own.
-      if (this._preDragCursor !== null && !h._isPlaying) this._restCursorAt(this._preDragCursor);
+      const held = h._selectionBeforeDrag;
+      h._selectionBeforeDrag = null;
+      if (held) {
+        h._selectionStartTime = held.start;
+        h._selectionEndTime = held.end;
+      }
+      this._showRange({ start: h._selectionStartTime, end: h._selectionEndTime });
+      h._cancelRestingDrag();
       h.requestUpdate();
     }
 
     this._resetInteractionState();
   };
 
-  /** The release: the range is the selection, as `editor.setSelection` sets it. */
-  private _commitRange() {
-    const h = this._host;
-    const range = this._dragRange;
-    if (!range) return;
-    h.setSelection(range.start, range.end);
-  }
-
   private _handleSeekClick(e: PointerEvent) {
     const h = this._host;
-    const px = this._pxFromPointer(e);
-    const time = this._pxToTime(px);
+    const time = this._pxToTime(this._dragStartPx);
 
     // Clear selection
+    h._selectionBeforeDrag = null;
     h._selectionStartTime = 0;
     h._selectionEndTime = 0;
 
@@ -503,51 +474,8 @@ export class PointerHandler {
       }
     }
 
-    // Capture playing state before engine calls (stop emits statechange
-    // which synchronously flips _isPlaying — use wasPlaying for all guards)
-    const wasPlaying = h._isPlaying;
-
-    if (h._engine) {
-      h._engine.setSelection(0, 0);
-      if (wasPlaying) {
-        h._cancelStartingPlay();
-        // Tone.js needs stop + play to reschedule audio sources.
-        // Suppress the transient settle dispatch — engine.stop() rewinds to
-        // the play-start position and the editor's engine-'stop' handler would
-        // leak a backward-jumping daw-timeupdate before frames resume at the
-        // seek target.
-        try {
-          h._inSeekTransition = true;
-          try {
-            h._engine.stop();
-          } finally {
-            h._inSeekTransition = false;
-          }
-          h._engine.play(time);
-        } catch (err) {
-          h._endRefusedPlayback('seek', time, err, true);
-          h.requestUpdate();
-          return;
-        }
-        h._startPlayhead();
-      } else {
-        h._engine.seek(time);
-      }
-      h._endAnnotationPlay();
-    }
-
-    h._currentTime = time;
-    if (!wasPlaying) {
-      h._stopPlayhead();
-    }
-
-    h.dispatchEvent(
-      new CustomEvent('daw-seek', {
-        bubbles: true,
-        composed: true,
-        detail: { time },
-      })
-    );
+    h._engine?.setSelection(0, 0);
+    h._seek(time);
     h.requestUpdate();
   }
 

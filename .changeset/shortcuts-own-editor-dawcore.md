@@ -6,4 +6,4 @@ The shortcuts of a `<daw-keyboard-shortcuts>` (its `customShortcuts`, and Stop w
 
 Escape in the text field of a `<daw-annotation-list>` row, which cancels the edit, now has its default prevented, as in the React list; before, only its propagation was stopped. In an open modal `<dialog>` that Escape no longer closes the dialog; the next one does.
 
-The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.11 <16.0.0-0`, the first core whose `registerShortcutsFirst` and `takenBeforeAnnotationKeys` take the editor.
+The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.12 <16.0.0-0`, the first core whose `registerShortcutsFirst` and `takenBeforeAnnotationKeys` take the editor.

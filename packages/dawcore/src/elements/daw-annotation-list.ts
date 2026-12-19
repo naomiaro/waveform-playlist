@@ -6,6 +6,7 @@ import {
   annotationRowKey,
   createAnnotationLookup,
   formatAnnotationTime,
+  isContextMenuClick,
   readableText,
   takenBeforeAnnotationKeys,
   ticksToBarBeat,
@@ -569,13 +570,14 @@ export class DawAnnotationListElement extends LitElement {
             class="annotation-row ${a.id === activeId ? 'active' : ''} ${a.id === this._playingId
               ? 'playing'
               : ''}"
-            @click=${(e: Event) => {
+            @click=${(e: MouseEvent) => {
               // A click in a text that can be edited places the caret: it
               // neither selects nor plays the annotation, as in the React
               // list (#686, #1272). Anywhere else in the row it focuses the
               // row's cell, and selects and plays the annotation.
               if (editable && this._inField(e)) return;
               e.stopPropagation();
+              if (isContextMenuClick(e)) return;
               const cell = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
                 '.annotation-cell'
               );

@@ -27,7 +27,7 @@ Rules when changing these files:
 - The provider itself still renders per move (selection is its React state); its `children` are stable, so only context consumers follow.
 - The drag (`useSelectionDrag`) takes the anchor from `pressTimeRef` (set at mouse-down), never from `selectionStart`. `selectionStart` is `min(anchor, pointer)`, so it stops being the anchor once the pointer passes left of it: with it as the anchor, a leftward drag selects only the last pointer movement.
 - `MediaElementProvider` renders the same `SelectionContext`, so `useSelection()` works under it; its view uses the same hook, which stores the range ordered. Both views render the same `WaveformSelection`.
-- `setSelection` also sets `currentTime`, so a LEFTWARD drag changes the resting cursor position per move; that has its own context (next section).
+- A drag at rest draws the cursor at the range's start (`SelectionDragContext`), so a LEFTWARD drag changes the resting cursor position per move; that has its own context (next section).
 
 Guarded by `contextValueStability.test.tsx` (identities and render counts) and the drag-direction tests in `e2e/multi-clip.spec.ts`.
 

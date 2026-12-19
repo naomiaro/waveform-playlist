@@ -209,7 +209,7 @@ describe('the removal mark and a disconnect (review of #995)', () => {
     const editor = await mount(makeFakeAdapter(), MIDI_TRACK);
     const parent = editor.parentElement;
     editor.removeTrack(editor.querySelector('daw-track').trackId);
-    // A disconnect in the same task drops the observer's records: the
+    // After a disconnect in the same task the observer takes only moves: the
     // reconnect sweep removes the track, and must keep it the user's edit.
     editor.remove();
     parent.appendChild(editor);

@@ -761,7 +761,7 @@ function SelectionReadout() {
   return (
     <span>
       {selectionStart.toFixed(2)}s to {selectionEnd.toFixed(2)}s{' '}
-      <button onClick={() => setSelection(0, 0)}>Clear</button>
+      <button onClick={() => setSelection(selectionStart, selectionStart)}>Clear</button>
     </span>
   );
 }
@@ -907,8 +907,8 @@ interface PlaybackControlsContextValue {
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementProvider also at the length of the audio. A call with a time that is
-   *  NaN changes nothing. During playback, playback
+   *  MediaElementProvider also at the length of the audio. A call is ignored with a
+   *  warning unless both times are finite numbers. During playback, playback
    *  restarts: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
@@ -1716,7 +1716,7 @@ interface UseClipSplittingResult {
 }
 ```
 
-`splitClipAt` takes the clip's id (it finds the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to one of its edges (with a console warning). Otherwise it returns `true`, also with no engine attached. `splitClipAtPlayhead()` splits the loaded clip under the playhead on the selected track.
+`splitClipAt` takes the clip's id (it finds the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to one of its edges (with a console warning). Otherwise it returns `true`, also with no engine attached, and also when the playout adapter threw on the split: the split stands, and the provider's [`onAdapterError`](/docs/react/api/providers/web-audio-provider#onadaptererror) is called. A split the arrangement refuses warns and returns `false`. `splitClipAtPlayhead()` splits the loaded clip under the playhead on the selected track.
 
 #### Example
 
@@ -2326,7 +2326,7 @@ function useExportWav(): {
 };
 ```
 
-`trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks, an unknown `trackId`) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
+`trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks, an unknown `trackId`, a `channels` that is not 1 or 2) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
 
 `progress` is a milestone, not a measured fraction of rendering. It resets to 0 on start. The `onProgress` callback reports 0.1 before offline rendering, 0.9 after it, and 1 after WAV encoding. It does not run during the offline render, so show an indeterminate state if you draw your own export button.
 
@@ -2336,6 +2336,7 @@ function useExportWav(): {
 interface ExportOptions {
   filename?: string; // Filename for download (default: 'export'); one track: '<filename>_<track name>', control characters and / \ : * ? " < > | in the name replaced by _
   trackId?: string; // The one track to export; left out or undefined, the mix
+  channels?: 1 | 2; // Channels of the file (default: 2)
   bitDepth?: 16 | 32; // WAV bit depth (default: 16)
   effectsFunction?: OfflineEffectsFunction; // Master effects chain for export (native + WAM)
   createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined; // Each track's chain
@@ -2344,8 +2345,9 @@ interface ExportOptions {
 }
 ```
 
-- **The mix** (no `trackId`): every audible track. A muted track is left out, soloed or not; when a track is soloed, only soloed tracks are audible. Two channels when any audible track is stereo (a stereo clip or the stereo pan law), else one.
+- **The mix** (no `trackId`): every audible track. A muted track is left out, soloed or not; when a track is soloed, only soloed tracks are audible.
 - **One track** (`trackId`): that track as it sounds on its own, with its volume, pan and track effects, through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix (to the end of the last clip on any track, plus 0.1 s), so stems exported one by one line up (when each is exported after loading has finished: `tracks` hold loaded clips only). Any value that is not the id of one of `tracks` (`null` included; only a left-out or `undefined` `trackId` means the mix) rejects with `No track with id "<id>" to export`.
+- **Channels**: two by default, for the mix and for one track, also when every track is mono: effects and pan can differ between the sides. `channels: 1` writes the mix of both sides, (left + right) / 2; the built-in Tremolo on a centred mono track is then a fixed gain, since it moves the two sides in opposite directions. Any other value rejects with a `TypeError`.
 - **Fades** are always rendered. **Effects** are rendered when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
 
 ### Effects Function

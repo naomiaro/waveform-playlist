@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, type RefObject } from 'react';
-import { storedSelection, type StoredSelection } from '@waveform-playlist/core';
+import type { StoredSelection } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
+import { requestedSelection } from '../utils/requestedSelection';
 
 export interface UseSelectionStateProps {
   engineRef: RefObject<EditorEngine | null>;
@@ -11,9 +12,9 @@ export interface SelectionControls {
   selectionEnd: number;
   /** Stores the two times in order, each held at 0 or later, and returns
    *  what it stored. Not held to the end of the audio (#825): a view that
-   *  fills its container is drawn, and selected, past it. A pair that is no
-   *  selection (a NaN time; core's `storedSelection`, `<daw-editor>`'s rule
-   *  too) is refused: nothing changes, and the setter returns `null`. */
+   *  fills its container is drawn, and selected, past it. Ignored with a
+   *  warning unless both times are finite numbers (`requestedSelection`):
+   *  nothing changes, and the setter returns `null`. */
   setSelection: (start: number, end: number) => StoredSelection | null;
   selectionStartRef: React.RefObject<number>;
   selectionEndRef: React.RefObject<number>;
@@ -41,7 +42,7 @@ export function useSelectionState({ engineRef }: UseSelectionStateProps): Select
     (start: number, end: number): StoredSelection | null => {
       // Refused, as a typed non-time is (#951): it would reach the
       // highlight, the cursor and the engine's play.
-      const stored = storedSelection(start, end);
+      const stored = requestedSelection(start, end);
       if (stored === null) return null;
       selectionStartRef.current = stored.start;
       selectionEndRef.current = stored.end;

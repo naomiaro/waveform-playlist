@@ -10,9 +10,6 @@ import { probeListeners } from './helpers/listener-probe';
 function createMockEngine(): PointerEngineContract {
   return {
     setSelection: vi.fn(),
-    stop: vi.fn(),
-    play: vi.fn(),
-    seek: vi.fn(),
     selectTrack: vi.fn(),
   };
 }
@@ -70,21 +67,20 @@ function createMockHost(
     _engine: null as PointerHandlerHost['_engine'],
     _isPlaying: false,
     effectiveSampleRate: 48000,
-    _currentTime: 0,
     _selectionStartTime: 0,
     _selectionEndTime: 0,
     _selectionPreview: null,
     setSelection: vi.fn(),
     _dragOver: false,
-    _inSeekTransition: false,
     _inPage: true,
     _selectedTrackId: null as string | null,
     _setSelectedTrackId: vi.fn(),
-    _endAnnotationPlay: vi.fn(),
-    _startPlayhead: vi.fn(),
-    _stopPlayhead: vi.fn(),
-    _endRefusedPlayback: vi.fn(),
-    _cancelStartingPlay: vi.fn(),
+    _seek: (time: number) => {
+      host.dispatchEvent(new CustomEvent('daw-seek', { detail: { time } }));
+    },
+    _selectionBeforeDrag: null,
+    _dragRestingCursor: vi.fn(),
+    _cancelRestingDrag: vi.fn(),
     dispatchEvent: vi.fn((event: Event) => {
       events.push(event);
       return true;
@@ -207,43 +203,17 @@ describe('PointerHandler', () => {
       expect(host._selectionEndTime).toBe(0);
     });
 
-    it('calls engine.seek when not playing', () => {
+    it('clears the selection of the engine too, before the seek', () => {
       const engine = createMockEngine();
-      host = createMockHost({ _engine: engine, _isPlaying: false });
+      const seek = vi.fn(() => expect(engine.setSelection).toHaveBeenCalledWith(0, 0));
+      host = createMockHost({ _engine: engine, _seek: seek });
       handler = new PointerHandler(host);
 
       handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
       timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
 
-      expect(engine.seek).toHaveBeenCalledOnce();
-      expect(engine.stop).not.toHaveBeenCalled();
-    });
-
-    it('a click while paused ends a paused play of an annotation (#1082)', () => {
-      const engine = createMockEngine();
-      host = createMockHost({ _engine: engine, _isPlaying: false });
-      handler = new PointerHandler(host);
-
-      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
-      const timeline = host.shadowRoot!.querySelector('.timeline')!;
-      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
-
-      expect(host._endAnnotationPlay).toHaveBeenCalledOnce();
-    });
-
-    it('calls engine.stop then play when playing', () => {
-      const engine = createMockEngine();
-      host = createMockHost({ _engine: engine, _isPlaying: true });
-      handler = new PointerHandler(host);
-
-      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
-      const timeline = host.shadowRoot!.querySelector('.timeline')!;
-      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
-
-      expect(engine.stop).toHaveBeenCalledOnce();
-      expect(engine.play).toHaveBeenCalledOnce();
-      expect(host._startPlayhead).toHaveBeenCalledOnce();
+      expect(seek).toHaveBeenCalledOnce();
     });
   });
 
@@ -311,9 +281,6 @@ describe('PointerHandler', () => {
     const timeAt = (px: number) => (px * 1024) / 48000;
 
     it('while nothing plays, the selection and the cursor follow the drag (#1270)', () => {
-      const engine = createMockEngine();
-      host = createMockHost({ _engine: engine, _currentTime: 9 });
-      handler = new PointerHandler(host);
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
 
       handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
@@ -322,23 +289,12 @@ describe('PointerHandler', () => {
       expect(host._selectionStartTime).toBeCloseTo(timeAt(100), 9);
       expect(host._selectionEndTime).toBeCloseTo(timeAt(200), 9);
       expect(host._selectionPreview).toBeNull();
-      expect(host._currentTime).toBeCloseTo(timeAt(100), 9);
-      expect(engine.seek).toHaveBeenLastCalledWith(host._currentTime);
-      expect(host._stopPlayhead).toHaveBeenCalledTimes(1);
-      // A Play pressed now does not carry on a paused annotation.
-      expect(host._endAnnotationPlay).toHaveBeenCalledTimes(1);
+      expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(timeAt(100));
       expect(host.setSelection).not.toHaveBeenCalled();
     });
 
     it('while playing, the drag only shows its range; the release sets it once (#1270)', () => {
-      const engine = createMockEngine();
-      host = createMockHost({
-        _engine: engine,
-        _isPlaying: true,
-        _currentTime: 9,
-        _selectionStartTime: 1,
-        _selectionEndTime: 2,
-      });
+      host = createMockHost({ _isPlaying: true, _selectionStartTime: 1, _selectionEndTime: 2 });
       handler = new PointerHandler(host);
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
 
@@ -349,9 +305,7 @@ describe('PointerHandler', () => {
       expect([host._selectionStartTime, host._selectionEndTime]).toEqual([1, 2]);
       expect(host._selectionPreview!.start).toBeCloseTo(timeAt(100), 9);
       expect(host._selectionPreview!.end).toBeCloseTo(timeAt(200), 9);
-      expect(host._currentTime).toBe(9);
-      expect(host._endAnnotationPlay).not.toHaveBeenCalled();
-      expect(engine.seek).not.toHaveBeenCalled();
+      expect(host._dragRestingCursor).not.toHaveBeenCalled();
 
       timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 200 }));
 
@@ -362,7 +316,7 @@ describe('PointerHandler', () => {
     });
 
     it('playback that stops under the drag: the next move is the selection (#1270)', () => {
-      host = createMockHost({ _isPlaying: true, _currentTime: 9 });
+      host = createMockHost({ _isPlaying: true });
       handler = new PointerHandler(host);
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
       handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
@@ -373,42 +327,58 @@ describe('PointerHandler', () => {
 
       expect(host._selectionPreview).toBeNull();
       expect(host._selectionEndTime).toBeCloseTo(timeAt(200), 9);
-      expect(host._currentTime).toBeCloseTo(timeAt(100), 9);
+      expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(timeAt(100));
     });
 
-    it('a cancelled drag puts the cursor back, and leaves one that is playing', () => {
-      for (const playing of [false, true]) {
-        const engine = createMockEngine();
-        host = createMockHost({ _engine: engine, _currentTime: 9 });
+    it.each([false, true])(
+      'a range under 0.1 s is a click where it was pressed (playing: %s)',
+      (playing) => {
+        // 4 px at 1024 samples per pixel: 0.085 s.
+        host = createMockHost({
+          _isPlaying: playing,
+          _selectionStartTime: 1,
+          _selectionEndTime: 2,
+        });
         handler = new PointerHandler(host);
         const timeline = host.shadowRoot!.querySelector('.timeline')!;
         handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
-        timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
-        const dragged = host._currentTime;
-        (host as { _isPlaying: boolean })._isPlaying = playing;
+        timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 96 }));
+        expect(host._selectionPreview).toBeNull();
+        timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 96 }));
 
-        timeline.dispatchEvent(pointerEvent('pointercancel', { clientX: 200 }));
-
-        expect(host._currentTime).toBe(playing ? dragged : 9);
-        expect(engine.seek).toHaveBeenLastCalledWith(playing ? dragged : 9);
         expect(host.setSelection).not.toHaveBeenCalled();
+        expect([host._selectionStartTime, host._selectionEndTime]).toEqual([0, 0]);
+        const seeks = host.events.filter((e) => e.type === 'daw-seek') as CustomEvent[];
+        expect(seeks.map((e) => e.detail.time)).toEqual([timeAt(100)]);
+        expect(host._selectedTrackId).toBe('track-1');
       }
-    });
+    );
 
-    it('a cancelled second drag puts back the cursor it found', () => {
-      host = createMockHost({ _currentTime: 9 });
+    it('a drag that comes back to a range under 0.1 s shows none', () => {
+      host = createMockHost({ _isPlaying: true });
       handler = new PointerHandler(host);
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
-      for (const [cursor, end] of [
-        [9, 'pointerup'],
-        [5, 'pointercancel'],
-      ] as const) {
-        host._currentTime = cursor;
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
+      expect(host._selectionPreview).not.toBeNull();
+      timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 101 }));
+      expect(host._selectionPreview).toBeNull();
+    });
+
+    it('a cancelled drag puts the cursor back; a click after a drag is not that drag', () => {
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+      for (const end of ['pointerup', 'pointercancel']) {
         handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
         timeline.dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
         timeline.dispatchEvent(pointerEvent(end, { clientX: 200 }));
+        expect(host._cancelRestingDrag).toHaveBeenCalledTimes(end === 'pointerup' ? 0 : 1);
       }
-      expect(host._currentTime).toBe(5);
+      expect(host.setSelection).toHaveBeenCalledTimes(1);
+
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 50 }));
+      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 50 }));
+      expect(host.setSelection).toHaveBeenCalledTimes(1);
+      expect(host.events.filter((e) => e.type === 'daw-seek')).toHaveLength(1);
     });
 
     it('a drag during playback that is cancelled leaves the selection and no preview', () => {
@@ -1015,7 +985,7 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
     const { handler, timeline, probe } = seekSetup();
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
     expect(probe.live()).toBe(4); // move, up, cancel, lostpointercapture
-    expect(windowProbe.live()).toBe(2); // up, cancel
+    expect(windowProbe.live()).toBe(3); // up, cancel, blur
     timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 100 }));
     expect(probe.live()).toBe(0);
     expect(windowProbe.live()).toBe(0);
@@ -1034,7 +1004,7 @@ describe('PointerHandler: the timeline listeners of a press (D8, #848)', () => {
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 120 }));
     expect(probe.live()).toBe(4);
-    expect(windowProbe.live()).toBe(2);
+    expect(windowProbe.live()).toBe(3); // up, cancel, blur
     timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 120 }));
     expect(probe.live()).toBe(0);
     expect(windowProbe.live()).toBe(0);
