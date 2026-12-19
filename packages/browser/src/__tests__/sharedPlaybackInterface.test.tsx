@@ -1525,7 +1525,8 @@ describe('review fixes', () => {
 
     // #825: `Math.max(0, NaN)` is NaN, so a NaN time reached the highlight
     // and the cursor.
-    it('refuses a NaN time: the selection and the cursor stay as they were', async () => {
+    it('refuses a time that is not finite, with a warning: nothing changes', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const readers = makeReaders({
         controls: usePlaybackControls,
         selection: useSelection,
@@ -1535,9 +1536,13 @@ describe('review fixes', () => {
       act(() => readers.values.controls.setSelection(1, 2));
       act(() => readers.values.controls.setSelection(3, NaN));
       act(() => readers.values.controls.setSelection(NaN, 3));
+      act(() => readers.values.controls.setSelection(3, Infinity));
+      act(() => readers.values.controls.setSelection(-Infinity, 3));
       // From plain JavaScript: values that do not convert to a number.
       act(() => readers.values.controls.setSelection(3, undefined as unknown as number));
       act(() => readers.values.controls.setSelection('abc' as unknown as number, 3));
+      const refusals = warn.mock.calls.filter(([text]) => String(text).includes('setSelection('));
+      expect(refusals).toHaveLength(6);
       expect(readers.values.selection).toEqual({ selectionStart: 1, selectionEnd: 2 });
       expect(readers.values.currentTime.currentTime).toBe(1);
     });

@@ -162,14 +162,20 @@ describe('setSelection under WebAudioProvider uses the ordered pair (#825)', () 
     expect(probe.currentTime).toBe(0);
   });
 
-  it('a NaN time is refused: the selection, the cursor and playback stay as they were', async () => {
+  it('a time that is not finite is refused with a warning: nothing changes', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const view = await mountReady();
     act(() => probe.controls.setSelection(1, 2));
     act(() => probe.controls.setSelection(3, NaN));
     act(() => probe.controls.setSelection(NaN, 3));
+    act(() => probe.controls.setSelection(3, Infinity));
+    act(() => probe.controls.setSelection(-Infinity, 3));
     // From plain JavaScript: values that do not convert to a number.
     act(() => probe.controls.setSelection(3, undefined as unknown as number));
     act(() => probe.controls.setSelection('abc' as unknown as number, 3));
+    const refusals = warn.mock.calls.filter(([text]) => String(text).includes('setSelection('));
+    expect(refusals).toHaveLength(6);
+    expect(refusals[2][0]).toContain('setSelection(3, Infinity): not two finite numbers');
     expect(probe.selection).toEqual({ selectionStart: 1, selectionEnd: 2 });
     expect(probe.currentTime).toBe(1);
     expect(probe.engine()!.getState()).toMatchObject({ selectionStart: 1, selectionEnd: 2 });

@@ -66,6 +66,8 @@
     "media-element-fade-types",
     "media-element-provider-fade-view",
     "nested-editor-refused-dawcore",
+    "new-selection-and-annotation-click-dawcore",
+    "new-selection-while-starting-browser",
     "peak-worker-url-browser",
     "peak-worker-url-core",
     "peak-worker-url-dawcore",

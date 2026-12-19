@@ -297,36 +297,7 @@ describe('daw-editor: continuous-play switched on while a play is starting (#127
   });
 });
 
-describe('daw-editor: a new selection during a play of an annotation keeps where Stop returns', () => {
-  it.each([
-    ['after continuous-play went on', true],
-    ['after a Pause and a Play', false],
-  ])('%s', async (_name, switchOn) => {
-    const { editor, track, adapter } = await playingInAnnotation();
-    if (switchOn) track.continuousPlay = true;
-    else {
-      editor.pause();
-      await editor.play();
-    }
-    (adapter.seek as (time: number) => void)(5);
-
-    editor.setSelection(0, 1);
-    editor.stop();
-
-    expect(editor.currentTime).toBe(2);
-  });
-
-  it('a plain play after a Pause and a new selection forgets it', async () => {
-    const { editor } = await playingInAnnotation();
-    editor.pause();
-    editor.setSelection(0, 1);
-
-    await editor.play();
-    editor.stop();
-
-    expect(editor.currentTime).toBe(4);
-  });
-
+describe('daw-editor: where Stop returns after continuous-play went on (#1271)', () => {
   it('a seek after the switch is where the next Stop returns', async () => {
     const { editor, track } = await playingInAnnotation();
     track.continuousPlay = true;

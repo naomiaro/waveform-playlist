@@ -439,9 +439,8 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.isPlaying).toBe(true);
   });
 
-  // #726: a seek while not playing moves where Stop returns, except while a
-  // play waits for the rebuilt engine: that play keeps its own start.
-  it('seekTo while a play waits for the rebuilt engine: Stop returns to where that play began', async () => {
+  // As a new selection does: one mechanism (#1270).
+  it('seekTo while a play waits for the rebuilt engine: it starts there, and Stop returns there', async () => {
     const view = await mountReady();
     const finishBuild = startGatedRebuild(view);
     await act(async () => {
@@ -451,13 +450,13 @@ describe('play() while the engine is being rebuilt (#675)', () => {
       await settle();
     });
     expect(adapters[1].playCalls).toHaveLength(1);
-    expect(adapters[1].playCalls[0].startTime).toBe(1);
+    expect(adapters[1].playCalls[0].startTime).toBe(3);
     expect(probe.isPlaying).toBe(true);
     await act(async () => {
       probe.stop();
       await settle();
     });
-    expect(probe.currentTime).toBe(1);
+    expect(probe.currentTime).toBe(3);
   });
 
   it('seekTo while stopped during a rebuild starts nothing', async () => {
@@ -862,15 +861,15 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     });
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(0.7);
-    // One each: the resume play(2.5) replaced, play(2.5), which the play
-    // seekTo(0.7) started made obsolete, and that play, which the pause did.
+    // One each: the resume play(2.5) replaced, and play(2.5), which seekTo(0.7)
+    // moved and the pause made obsolete.
     const replaced = vi
       .mocked(console.warn)
       .mock.calls.filter(
         ([message]) =>
           message === '[waveform-playlist] Playback failed to start on a replaced request:'
       );
-    expect(replaced).toHaveLength(3);
+    expect(replaced).toHaveLength(2);
     // No play was refused that still mattered: nothing for the app.
     expect(onPlayRefused).not.toHaveBeenCalled();
     expect(console.warn).not.toHaveBeenCalledWith(

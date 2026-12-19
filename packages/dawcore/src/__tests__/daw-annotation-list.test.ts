@@ -66,48 +66,76 @@ describe('<daw-annotation-list>', () => {
     expect(list.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(2);
   });
 
-  it('clicking a row selects it and seeks the host editor', async () => {
+  /** The list in an editor of which only what a click calls is there. */
+  async function clickable() {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
     editor.appendChild(track);
-    const seekTo = vi.fn();
-    (editor as unknown as { seekTo: unknown }).seekTo = seekTo;
+    const playAnnotation = vi.fn((_track: unknown, _annotation: { id: string }) => {});
+    const refusePlay = vi.fn(() => false);
+    Object.assign(editor, {
+      _playAnnotation: playAnnotation,
+      _refusePlayBeforeReady: refusePlay,
+    });
     await flush();
     await list.updateComplete;
     const row = list.shadowRoot!.querySelectorAll('.annotation-row')[1] as HTMLElement;
+    const text = row.querySelector('.annotation-row-text') as HTMLElement;
+    return { editor, row, text, playAnnotation, refusePlay };
+  }
+
+  it('clicking a row selects it and plays it (#1272)', async () => {
+    const { editor, row, playAnnotation } = await clickable();
     row.click();
     expect(track.activeAnnotationId).toBe('b');
-    expect(seekTo).toHaveBeenCalledWith(2.5);
+    expect(playAnnotation.mock.calls.map(([, a]) => a.id)).toEqual(['b']);
     editor.remove();
   });
 
-  it('clicking directly on an editable row text still selects and seeks (real-browser focus-before-click order)', async () => {
-    // Real browsers dispatch `focus` on the contenteditable text span BEFORE
-    // the `click` event bubbles to the row — `row.click()` (used by the test
-    // above) skips that native sequence entirely. Reproduce it explicitly:
-    // a naive "skip while _editingId===a.id" guard would treat this focus as
-    // proof editing was already underway and swallow the click, silently
-    // breaking select+seek for the very first click into a row's text.
+  it('a click before the editor can play does nothing, the selection included (#1272)', async () => {
+    const { editor, row, playAnnotation, refusePlay } = await clickable();
+    refusePlay.mockReturnValue(true);
+    row.click();
+    expect(track.activeAnnotationId).toBeNull();
+    expect(playAnnotation).not.toHaveBeenCalled();
+    editor.remove();
+  });
+
+  it('a click in a text plays its row, unless the text can be edited: it places the caret (#1272)', async () => {
+    const { editor, row, text, playAnnotation } = await clickable();
+    text.click();
+    expect(playAnnotation).toHaveBeenCalledTimes(1);
+    track.activeAnnotationId = null;
+
     track.editable = true;
     await track.updateComplete;
     await flush();
     await list.updateComplete;
+    // A browser focuses the field before the click.
+    text.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+    text.click();
+    expect(track.activeAnnotationId).toBeNull();
+    expect(playAnnotation).toHaveBeenCalledTimes(1);
 
-    const editor = document.createElement('daw-editor');
-    document.body.appendChild(editor);
-    editor.appendChild(track);
-    const seekTo = vi.fn();
-    (editor as unknown as { seekTo: unknown }).seekTo = seekTo;
-    await flush();
-    await list.updateComplete;
-
-    const row = list.shadowRoot!.querySelectorAll('.annotation-row')[1] as HTMLElement;
-    const span = row.querySelector('.annotation-row-text') as HTMLElement;
-    span.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+    // Beside the text the row of an editable track still plays.
     row.click();
-
     expect(track.activeAnnotationId).toBe('b');
-    expect(seekTo).toHaveBeenCalledWith(2.5);
+    expect(playAnnotation).toHaveBeenCalledTimes(2);
+    editor.remove();
+  });
+
+  it('a click that plays a row goes no further, and Ctrl+click on a Mac plays nothing', async () => {
+    const { editor, row, playAnnotation } = await clickable();
+    const heard = vi.fn();
+    list.addEventListener('click', heard);
+    row.click();
+    expect(playAnnotation).toHaveBeenCalledTimes(1);
+    expect(heard).not.toHaveBeenCalled();
+
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, ctrlKey: true }));
+    expect(playAnnotation).toHaveBeenCalledTimes(1);
+    platform.mockRestore();
     editor.remove();
   });
 
