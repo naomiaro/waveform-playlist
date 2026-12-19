@@ -63,6 +63,8 @@ interface Mounted {
   open: () => void;
   /** WebAudioProvider: replaces the engine, which `open` then lets arrive. */
   rebuild?: () => Promise<void>;
+  /** MediaElementProvider: gives the track another audio of this length. */
+  changeAudio?: (seconds: number) => Promise<void>;
 }
 
 async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
@@ -160,18 +162,21 @@ async function mountMediaElement(holdFirstPlay: boolean): Promise<Mounted> {
     holdFirstPlay
       ? new Promise<MediaElementPlayout>((resolve) => (open = () => resolve(player)))
       : player) as () => MediaElementPlayout;
-  const waveformData = WaveformData.create({
-    version: 2,
-    channels: 1,
-    sample_rate: RATE,
-    samples_per_pixel: 480,
-    bits: 8,
-    length: 2000,
-    data: Array.from({ length: 4000 }, (_, i) => (i % 2 === 0 ? -10 : 10)),
+  const audio = (source: string, seconds: number) => ({
+    source,
+    name: source,
+    waveformData: WaveformData.create({
+      version: 2,
+      channels: 1,
+      sample_rate: RATE,
+      samples_per_pixel: 480,
+      bits: 8,
+      length: seconds * 100,
+      data: Array.from({ length: seconds * 200 }, (_, i) => (i % 2 === 0 ? -10 : 10)),
+    }),
   });
-  const track = { source: 'a.mp3', waveformData, name: 'a' };
   const annotationStore = createAnnotationStore([ANNOTATION]);
-  render(
+  const tree = (track: ReturnType<typeof audio>) => (
     <MediaElementProvider
       track={track}
       samplesPerPixel={SAMPLES_PER_PIXEL}
@@ -181,6 +186,7 @@ async function mountMediaElement(holdFirstPlay: boolean): Promise<Mounted> {
       <Page />
     </MediaElementProvider>
   );
+  const view = render(tree(audio('a.mp3', 20)));
   await act(async () => {});
   return {
     plays,
@@ -188,6 +194,7 @@ async function mountMediaElement(holdFirstPlay: boolean): Promise<Mounted> {
       now = time;
     },
     open: () => open(),
+    changeAudio: (seconds) => step(() => view.rerender(tree(audio('b.mp3', seconds)))),
   };
 }
 
@@ -303,6 +310,30 @@ describe.each([
     expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: 2 });
   });
 
+  it('a Play during the drag, with a play of an annotation paused, is a plain play', async () => {
+    const { plays, at } = await mount();
+    await step(() => probe.playAnnotation(ANNOTATION));
+    at(4);
+    await step(() => probe.pause());
+    await press(150);
+    await move(250);
+    await step(() => probe.play());
+    expect(plays[plays.length - 1]).toEqual([3, undefined]);
+    await step(() => probe.stop());
+    expect(probe.currentTime).toBe(3);
+  });
+
+  it('the drag after a released one goes back to what that one set', async () => {
+    await mount();
+    await press(100);
+    await move(200);
+    await step(() => fireEvent.mouseUp(window, { button: 0, clientX: 200 }));
+    await press(300);
+    await move(400);
+    await step(() => fireEvent.blur(window));
+    expect(probe).toMatchObject({ selectionStart: 2, selectionEnd: 4, currentTime: 2 });
+  });
+
   it('a seekTo() during the drag keeps its place', async () => {
     await mount();
     await press(100);
@@ -322,6 +353,18 @@ describe.each([
     await step(() => removeView());
     expect(probe).toMatchObject({ selectionStart: 2, selectionEnd: 4 });
   });
+});
+
+it('MediaElementProvider: another audio during the drag: the old range is not put back', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { changeAudio } = await mountMediaElement(false);
+  await step(() => probe.setSelection(12, 15));
+  await press(100);
+  await move(200);
+  await changeAudio!(5);
+  await step(() => fireEvent.blur(window));
+  expect(probe.selectionEnd).toBeLessThanOrEqual(5);
+  expect(probe.currentTime).toBeLessThanOrEqual(5);
 });
 
 describe('a selection drag while a play waits', () => {
@@ -387,15 +430,16 @@ describe('a selection drag while a play waits', () => {
     });
 
     it('started under the drag and paused: a drag without a release leaves the cursor', async () => {
-      const { open } = await mountWaiting();
+      const { open, at } = await mountWaiting();
       await step(() => void probe.play(8));
       await press(100);
       await move(200);
       await step(open);
       await settled();
+      at(8.5);
       await step(() => probe.pause());
       const paused = probe.currentTime;
-      expect(paused).toBeGreaterThanOrEqual(8);
+      expect(paused).toBeGreaterThanOrEqual(8.5);
       await step(() => fireEvent.blur(window));
       expect(probe).toMatchObject({ selectionStart: 0, selectionEnd: 0, currentTime: paused });
     });
