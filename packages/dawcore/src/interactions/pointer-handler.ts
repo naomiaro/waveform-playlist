@@ -433,8 +433,8 @@ export class PointerHandler {
 
     if (this._isDragging) {
       // As if the drag never happened: the selection it drew over, which the
-      // engine still holds, goes back. A selection the page has set during the
-      // drag is the editor's and stays.
+      // engine holds all along (also one built during the drag), goes back. A
+      // selection the page has set during the drag is the editor's and stays.
       const h = this._host;
       const held = h._selectionBeforeDrag;
       h._selectionBeforeDrag = null;

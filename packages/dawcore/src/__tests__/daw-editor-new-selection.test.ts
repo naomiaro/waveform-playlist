@@ -1,6 +1,7 @@
 // What a new selection (#1270) and a click on an annotation (#1272) do in
 // <daw-editor>, at the adapter: the React editor's behaviour.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { createArrangement } from '@waveform-playlist/engine';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
@@ -648,6 +649,27 @@ describe('daw-editor: a selection drag that is cancelled', () => {
     expect(editor.selection).toEqual({ start: 7, end: 9 });
     if (playing) expect(lastPlay()).toEqual([7, 9]);
     else expect(editor.currentTime).toBe(7);
+  });
+
+  it('an engine built during the drag holds what the cancel puts back', async () => {
+    const { editor, plays, recordEvents, events } = await setup();
+    editor.setSelection(1, 2);
+    editor.seekTo(9);
+    recordEvents();
+    const before = editor.engine;
+    drag(editor);
+    editor.arrangement = createArrangement();
+    expect(editor.engine).not.toBe(before);
+    send(editor, 'pointercancel', 300);
+
+    expect(editor.selection).toEqual({ start: 1, end: 2 });
+    expect(editor.engine!.getState()).toMatchObject({ selectionStart: 1, selectionEnd: 2 });
+    expect(editor.currentTime).toBe(9);
+    expect(plays()).toEqual([]);
+    expect(events).toEqual([]);
+    // The engine's own place, where a Stop returns.
+    editor.stop();
+    expect(editor.currentTime).toBe(9);
   });
 
   it('a cancel after several moves puts back the selection from before the press', async () => {

@@ -5207,13 +5207,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     engine.on('stop', () => this._onEngineStop(engine));
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
-    // A new engine (a swap, a fresh adapter) plays the selection the editor shows.
-    if (this._selectionStartTime !== 0 || this._selectionEndTime !== 0) {
-      engine.setSelection(this._selectionStartTime, this._selectionEndTime);
+    // A new engine (a swap, a fresh adapter) plays the selection of the editor:
+    // under a drag at rest the one it drew over, until the release sets another.
+    const selection = this._selectionBeforeDrag ?? {
+      start: this._selectionStartTime,
+      end: this._selectionEndTime,
+    };
+    if (selection.start !== 0 || selection.end !== 0) {
+      engine.setSelection(selection.start, selection.end);
     }
     // ...and starts where the editor's cursor is: a new engine is at 0, and
     // Play (no start time) and Stop would use that, not the cursor shown (#1120).
-    if (this._currentTime !== 0) engine.seek(this._currentTime);
+    // Under a drag at rest that is the cursor from before it, as above.
+    const cursor = this._cursorBeforeDrag ?? this._currentTime;
+    if (cursor !== 0) engine.seek(cursor);
     // The playback state of the new engine. The tracks are drawn already
     // (they follow the arrangement), their spectrogram audio included (the
     // connect's draw registers it again after a disconnect).
