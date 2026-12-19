@@ -48,6 +48,13 @@ export interface CanvasRegistration {
   readonly globalPixelOffset: number;
   readonly widthPx: number;
   readonly heightPx: number;
+  /**
+   * The clip is drawn with one channel, so the FFT is the mono mix of every
+   * channel rather than this canvas's channel alone: the view is mono, or
+   * the clip's audio or peaks have one channel (core's `drawnChannelCount`).
+   * Defaults to false.
+   */
+  readonly mono?: boolean;
 }
 
 export interface ViewportState extends ViewportBounds {
@@ -74,6 +81,7 @@ interface CanvasEntry extends CanvasMeta {
   channelIndex: number;
   chunkIndex: number;
   heightPx: number;
+  mono: boolean;
 }
 
 export class SpectrogramOrchestrator extends EventTarget {
@@ -169,6 +177,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       trackId: reg.trackId,
       channelIndex: reg.channelIndex,
       chunkIndex: reg.chunkIndex,
+      mono: reg.mono ?? false,
     });
     const originPx = reg.globalPixelOffset - reg.chunkIndex * MAX_CANVAS_WIDTH;
     const origin = this.clipOrigins.get(reg.clipId);
@@ -488,7 +497,7 @@ export class SpectrogramOrchestrator extends EventTarget {
         sampleRate: clip.sampleRate,
         offsetSamples: clip.offsetSamples,
         durationSamples: clip.durationSamples,
-        mono: false,
+        mono: first.mono,
         sampleRange: { start: paddedStart, end: paddedEnd },
       },
       generation

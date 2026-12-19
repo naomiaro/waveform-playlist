@@ -660,6 +660,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     globalPixelOffset: number;
     widthPx: number;
     heightPx: number;
+    mono?: boolean;
   }): void {
     this._ensureSpectrogramController().registerCanvas(reg);
   }
@@ -7677,6 +7678,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     .clipId=${clip.id}
                                     .trackId=${t.trackId}
                                     .channelIndex=${chIdx}
+                                    .mono=${channels.length === 1}
                                     .length=${width}
                                     .waveHeight=${chH}
                                     .samplesPerPixel=${this._renderSpp}
