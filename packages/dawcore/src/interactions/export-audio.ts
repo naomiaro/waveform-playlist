@@ -42,6 +42,8 @@ interface ExportClip {
   fadeIn?: Fade | null;
   fadeOut?: Fade | null;
   audioBuffer?: AudioBuffer;
+  /** Present on a MIDI clip (a ClipTrack at runtime); exportAudio does not render it. */
+  midiNotes?: readonly unknown[];
 }
 
 interface ExportTrack {
@@ -130,6 +132,23 @@ export async function exportAudioImpl(
     for (const track of host.tracks) {
       if (track.muted || (anySoloed && !track.soloed)) {
         continue;
+      }
+      // exportAudio has no MIDI voices (#759): say so once per track, rather
+      // than leaving the export silently short.
+      const missing = track.clips.some(
+        (clip) =>
+          clip.midiNotes != null &&
+          clip.midiNotes.length > 0 &&
+          clip.start < startTime + duration &&
+          clip.start + clip.duration > startTime
+      );
+      if (missing) {
+        console.warn(
+          PREFIX +
+            'exportAudio: track "' +
+            track.id +
+            '" has MIDI clips, which exportAudio does not render — the exported audio will not include them'
+        );
       }
       const chain = await buildOfflineChain(ctx, await host.getTrackEffectsState(track.id));
       cleanups.push(chain.dispose);

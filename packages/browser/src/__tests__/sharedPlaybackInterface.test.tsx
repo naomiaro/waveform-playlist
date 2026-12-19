@@ -39,6 +39,7 @@ import {
   useLoopOptional,
   useTrimPreviewOptional,
   useDragGuardOptional,
+  usePlayoutAdapterRef,
   useTrackUse,
   useTrimPreviewPeaksOptional,
 } from '../contexts/providerContexts';
@@ -629,6 +630,22 @@ describe('what only one provider has throws under the other', () => {
     );
     expect(outer.values.guard).not.toBeNull();
     expect(inner.values.guard).toBeNull();
+  });
+
+  // The WAV export reads the SoundFont through it (#759).
+  it('the playout adapter ref is null under MediaElementProvider, also inside a WebAudio provider', () => {
+    const outer = makeReaders({ adapter: usePlayoutAdapterRef });
+    const inner = makeReaders({ adapter: usePlayoutAdapterRef });
+    render(
+      webAudio(
+        <>
+          {outer.children}
+          {mediaElement(inner.children)}
+        </>
+      )
+    );
+    expect(outer.values.adapter).not.toBeNull();
+    expect(inner.values.adapter).toBeNull();
   });
 
   it('the track use is refused under MediaElementProvider, also inside a WebAudio provider', () => {

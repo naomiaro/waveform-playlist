@@ -2045,6 +2045,8 @@ interface ToneEffectsTransport {
 
 // On ToneAdapter (createToneAdapter() return type):
 //   readonly transport: ToneEffectsTransport;
+//   setSoundFontCache(cache: SoundFontCache | undefined): void;
+//   readonly soundFontCache?: SoundFontCache; // the one given last; the WAV export reads it
 
 interface ToneAdapterOptions {
   effects?: EffectsFunction; // master chain
@@ -2056,6 +2058,27 @@ interface ToneAdapterOptions {
   ppqn?: number;
 }
 function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter;
+
+/** How a MIDI track is voiced, for playback and for an offline render; null with no notes. */
+interface MidiTrackParts {
+  clips: MidiClipInfo[]; // clips with notes, placed relative to startTime
+  startTime: number; // seconds
+  endTime: number;
+  soundFont: {
+    soundFontCache: SoundFontCache;
+    programNumber: number;
+    isPercussion: boolean;
+  } | null; // null: the built-in synths
+}
+function midiTrackParts(
+  track: Pick<ClipTrack, 'id' | 'clips'>,
+  soundFontCache: SoundFontCache | undefined
+): MidiTrackParts | null;
+/** When the last note has faded out, in seconds on the timeline; 0 with no notes. */
+function midiRingEnd(
+  track: Pick<ClipTrack, 'id' | 'clips'>,
+  soundFontCache: SoundFontCache | undefined
+): number;
 ```
 
 ```typescript

@@ -6,13 +6,12 @@ import {
   MembraneSynth,
   MetalSynth,
   NoiseSynth,
-  Part,
   ToneAudioNode,
   connect,
   getDestination,
   getContext,
 } from 'tone';
-import type { SynthOptions } from 'tone';
+import type { Part, SynthOptions } from 'tone';
 import {
   Track,
   gainToDb,
@@ -21,6 +20,7 @@ import {
   type PanStage,
 } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
+import { scheduleClipNotes } from './midiPart';
 import { noteInWindow } from './midiWindow';
 
 /**
@@ -58,6 +58,14 @@ export interface MidiToneTrackOptions {
   effects?: TrackEffectsFunction;
   destination?: ToneAudioNode;
   synthOptions?: Partial<SynthOptions>;
+  /**
+   * The destination is the pre-fader input of a caller-owned mix chain
+   * (offline export): voices feed it directly from the summing input,
+   * skipping this track's own volume, pan and mute stages — the caller's
+   * chain applies them once, in the live order. An effects function, when
+   * given, is still inserted between the summing input and the destination.
+   */
+  preFaderDestination?: boolean;
 }
 
 /**
@@ -83,6 +91,31 @@ function getDrumCategory(midiNote: number): DrumCategory {
     return 'tom';
   // Hi-hats, cymbals, bells, tambourine, cowbell, etc.
   return 'cymbal';
+}
+
+/** The snare's release after its note ends, in seconds. */
+const SNARE_RELEASE_SECONDS = 0.05;
+
+/**
+ * How long a synth voice rings after its note ends, in seconds. For a track
+ * made without `synthOptions`.
+ *
+ * Kick, tom and cymbal have the release of Tone's defaults, not the one written
+ * in the constructor below: their settings are nested one level too deep there
+ * and never reach the voice (#1306). `e2e/midi-export.spec.ts` compares this with
+ * real voices.
+ */
+export function synthReleaseSeconds(midiNote: number, channel?: number): number {
+  if (channel !== 9) return Number(Synth.getDefaults().envelope.release);
+  switch (getDrumCategory(midiNote)) {
+    case 'snare':
+      return SNARE_RELEASE_SECONDS;
+    case 'cymbal':
+      return Number(MetalSynth.getDefaults().envelope.release);
+    case 'kick':
+    case 'tom':
+      return Number(MembraneSynth.getDefaults().envelope.release);
+  }
 }
 
 /** Per-clip scheduling info */
@@ -112,23 +145,24 @@ export class MidiToneTrack implements PlayableTrack {
   private panStage: PanStage;
   private muteGain: Gain;
   private track: Track;
+  /** The raw context this track was built on, whatever the global one is later. */
+  private rawContext: BaseAudioContext;
   private effectsCleanup?: () => void;
 
   constructor(options: MidiToneTrackOptions) {
     this.track = options.track;
+    this.rawContext = getContext().rawContext as BaseAudioContext;
 
     // Create shared track-level Tone.js nodes (same chain as ToneTrack)
     this.inputGain = new Gain({ gain: 1 });
     this.volumeNode = new Volume(gainToDb(options.track.gain));
     // Synth voices are mono: the balance stage keeps a stereo effect stereo.
-    this.panStage = createPanStage(
-      getContext().rawContext as BaseAudioContext,
-      options.track.stereoPan,
-      'mono'
-    );
+    this.panStage = createPanStage(this.rawContext, options.track.stereoPan, 'mono');
     this.muteGain = new Gain(options.track.muted ? 0 : 1);
-    this.volumeNode.connect(this.panStage.input);
-    connect(this.panStage.output, this.muteGain);
+    if (!options.preFaderDestination) {
+      this.volumeNode.connect(this.panStage.input);
+      connect(this.panStage.output, this.muteGain);
+    }
 
     // Melodic: PolySynth with basic Synth voice
     this.synth = new PolySynth(Synth, options.synthOptions);
@@ -140,12 +174,22 @@ export class MidiToneTrack implements PlayableTrack {
       options: {
         pitchDecay: 0.05,
         octaves: 6,
-        envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.1 },
+        envelope: {
+          attack: 0.001,
+          decay: 0.4,
+          sustain: 0,
+          release: 0.1,
+        },
       },
     } as never);
     this.snareSynth = new NoiseSynth({
       noise: { type: 'white' },
-      envelope: { attack: 0.001, decay: 0.15, sustain: 0, release: 0.05 },
+      envelope: {
+        attack: 0.001,
+        decay: 0.15,
+        sustain: 0,
+        release: SNARE_RELEASE_SECONDS,
+      },
     });
     this.cymbalSynth = new PolySynth(MetalSynth, {
       voice: MetalSynth,
@@ -171,69 +215,28 @@ export class MidiToneTrack implements PlayableTrack {
     this.cymbalSynth.connect(this.inputGain);
     this.tomSynth.connect(this.inputGain);
 
-    // Connect to destination; effects (if any) are inserted pre-fader
-    const destination = options.destination || getDestination();
-    this.muteGain.connect(destination);
-    // Pre-fader insert (#660): inputGain → [effects] → Volume → Pan → Mute.
+    // Insert effects before whichever fader owns this mix.
+    const destination = options.destination ?? getDestination();
+    const faderInput = options.preFaderDestination ? destination : this.volumeNode;
+    if (!options.preFaderDestination) {
+      this.muteGain.connect(destination);
+    }
     if (options.effects) {
-      const cleanup = options.effects(this.inputGain, this.volumeNode, false);
-      if (cleanup) {
-        this.effectsCleanup = cleanup;
-      }
+      const cleanup = options.effects(this.inputGain, faderInput, false);
+      if (cleanup) this.effectsCleanup = cleanup;
     } else {
-      this.inputGain.connect(this.volumeNode);
+      this.inputGain.connect(faderInput);
     }
 
-    // Create a Tone.Part for each clip, scheduling notes relative to Transport
-    this.scheduledClips = options.clips.map((clipInfo) => {
-      // Filter notes within the clip's visible window (after trim offset)
-      const visibleNotes = clipInfo.notes.filter((note) => {
-        const noteEnd = note.time + note.duration;
-        // Note must start before clip ends and end after clip's trim offset
-        return note.time < clipInfo.offset + clipInfo.duration && noteEnd > clipInfo.offset;
-      });
-
-      // Create Part events with absolute Transport times
-      const absClipStart = this.track.startTime + clipInfo.startTime;
-
-      const partEvents = visibleNotes.map((note) => {
-        // Adjust note timing relative to clip's trim offset
-        const adjustedTime = note.time - clipInfo.offset;
-        // Clamp to clip boundaries
-        const clampedStart = Math.max(0, adjustedTime);
-        const clampedDuration = Math.min(
-          note.duration - Math.max(0, clipInfo.offset - note.time),
-          clipInfo.duration - clampedStart
-        );
-
-        return {
-          time: absClipStart + clampedStart,
-          note: note.name,
-          midi: note.midi,
-          duration: Math.max(0, clampedDuration),
-          velocity: note.velocity,
-          channel: note.channel,
-        };
-      });
-
-      const part = new Part((time, event) => {
-        if (event.duration > 0) {
-          this.triggerNote(
-            event.midi,
-            event.note,
-            event.duration,
-            time,
-            event.velocity,
-            event.channel
-          );
-        }
-      }, partEvents);
-
-      // Part starts automatically with Transport
-      part.start(0);
-
-      return { clipInfo, part };
-    });
+    this.scheduledClips = options.clips.map((clipInfo) => ({
+      clipInfo,
+      part: scheduleClipNotes(
+        clipInfo,
+        this.track.startTime + clipInfo.startTime,
+        ({ midi, note, duration, velocity, channel }, time) =>
+          this.triggerNote(midi, note, duration, time, velocity, channel)
+      ),
+    }));
   }
 
   /**
@@ -347,7 +350,7 @@ export class MidiToneTrack implements PlayableTrack {
    * Stop all sounding notes and cancel scheduled Part events.
    */
   stopAllSources(): void {
-    const now = getContext().rawContext.currentTime;
+    const now = this.rawContext.currentTime;
     // Per-synth guard: one failing releaseAll must not skip the others —
     // this runs on every stop() and loop boundary, and a skipped percussion
     // release leaves voices ringing/stuck.
