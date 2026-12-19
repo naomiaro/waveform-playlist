@@ -323,9 +323,12 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
 
     // Bass's strip grip up past Pad: Pad's custom row (its content) shifts down.
     const bass = await trackIdOf(page, '#bass');
+    const bassGrip = rowOf(page, bass).locator('daw-track-grip');
+    // As dragToRow scrolls: the page is a few pixels higher than the viewport.
+    await bassGrip.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const padBefore = (await rectOf(page, '#pad > [slot="controls"]'))!;
     const bassRow = await boxOf(rowOf(page, bass));
-    await dragToRow(page, rowOf(page, bass).locator('daw-track-grip'), 3, 2);
+    await dragToRow(page, bassGrip, 3, 2);
     await expect
       .poll(async () => (await rectOf(page, '#pad > [slot="controls"]'))!.y - padBefore.y)
       .toBeCloseTo(bassRow.height, 0);
