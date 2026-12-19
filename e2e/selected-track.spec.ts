@@ -37,6 +37,52 @@ async function pressAndGiveUp(page: Page, control: Locator): Promise<void> {
   await page.mouse.up();
 }
 
+/** Focus events reach no listener: a press on a slider in Safari gives it no focus. */
+async function withoutFocusEvents(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.addEventListener('focusin', (e) => e.stopImmediatePropagation(), { capture: true })
+  );
+}
+
+/** A finger on `slider` at `from` of its width, moved by `dx`, `dy` and lifted. */
+async function touchDrag(
+  page: Page,
+  slider: Locator,
+  dx: number,
+  dy: number,
+  from = 0.2
+): Promise<void> {
+  await slider.scrollIntoViewIfNeeded();
+  const box = (await slider.boundingBox())!;
+  const [x, y] = [box.x + box.width * from, box.y + box.height / 2];
+  const client = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: object[]) =>
+    client.send('Input.dispatchTouchEvent', { type, touchPoints: points as never });
+  await send('touchStart', [{ x, y }]);
+  for (let i = 1; i <= 8; i++) {
+    await send('touchMove', [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }]);
+  }
+  await send('touchEnd', []);
+}
+
+/** A tap at a fifth of `slider`. */
+async function tapSlider(page: Page, slider: Locator): Promise<void> {
+  await slider.scrollIntoViewIfNeeded();
+  const box = (await slider.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width * 0.2, box.y + box.height / 2);
+}
+
+/** A mouse drag that starts on `slider` and is released over `end`. */
+async function dragReleasedOver(page: Page, slider: Locator, end: Locator): Promise<void> {
+  await slider.scrollIntoViewIfNeeded();
+  const from = (await slider.boundingBox())!;
+  const to = (await end.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 5, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
+
 /**
  * The mark is drawn where its track is: the one in the controls has the box of
  * the group, the one in the timeline the box of the row, and the two are level,
@@ -63,6 +109,43 @@ async function marksAreOnTheTrack(group: Locator, row: Locator, mark: string): P
     expect(Math.abs(tops[0] - tops[2])).toBeLessThan(0.5);
     expect(Math.abs(tops[1] - tops[3])).toBeLessThan(0.5);
   }).toPass({ timeout: 5000 });
+}
+
+/**
+ * A slider used by a finger gives no click and no focus, and a mouse drag
+ * released outside it no click (Safari gives no focus either): the change of
+ * its value selects the track, once. A scroll that starts on it changes no
+ * value and selects nothing.
+ */
+async function sliderUseSelects(
+  page: Page,
+  groupAt: (index: number) => Locator,
+  selections: () => Promise<number>
+): Promise<void> {
+  const volume = (index: number) => groupAt(index).getByRole('slider', { name: /^Volume/ });
+  const pan = (index: number) => groupAt(index).getByRole('slider', { name: /^Pan/ });
+  await withoutFocusEvents(page);
+
+  // Up from the thumb of a centred Pan: the page scrolls.
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  const top = await scrolled();
+  await touchDrag(page, pan(1), 0, -90, 0.5);
+  await expect.poll(scrolled).toBeGreaterThan(top);
+  await expect(pan(1)).toHaveValue('0');
+  await expect(groupAt(1)).not.toHaveAttribute('aria-current');
+  expect(await selections()).toBe(0);
+
+  // The first change is the one that selects, and it is kept.
+  await tapSlider(page, pan(1));
+  await expect(groupAt(1)).toHaveAttribute('aria-current', 'true');
+  await expect.poll(async () => Number(await pan(1).inputValue())).toBeLessThan(-0.3);
+  await touchDrag(page, pan(2), 40, 0);
+  await expect(groupAt(2)).toHaveAttribute('aria-current', 'true');
+  await expect(pan(2)).not.toHaveValue('0');
+  await dragReleasedOver(page, volume(0), groupAt(1));
+  await expect(groupAt(0)).toHaveAttribute('aria-current', 'true');
+  await expect(groupAt(1)).not.toHaveAttribute('aria-current');
+  expect(await selections()).toBe(3);
 }
 
 test.describe('The selected track in React', { tag: ['@react', '@accessibility'] }, () => {
@@ -123,6 +206,28 @@ test.describe('The selected track in React', { tag: ['@react', '@accessibility']
     await expect(async () => {
       expect(await handleIsHitUnderTheMark(handle)).toBe(true);
     }).toPass({ timeout: 5000 });
+  });
+
+  test.describe('by touch', () => {
+    test.use({ hasTouch: true });
+
+    test('using a slider selects its track once, a scroll on it does not', async ({ page }) => {
+      const groups = page.locator('[role="group"]:has([data-track-controls])');
+      await page.evaluate(() => {
+        const counted = window as unknown as { selections: number };
+        counted.selections = 0;
+        new MutationObserver((records) => {
+          for (const { target } of records) {
+            if ((target as Element).hasAttribute('aria-current')) counted.selections++;
+          }
+        }).observe(document.body, { subtree: true, attributeFilter: ['aria-current'] });
+      });
+      await sliderUseSelects(
+        page,
+        (index) => groups.nth(index),
+        () => page.evaluate(() => (window as unknown as { selections: number }).selections)
+      );
+    });
   });
 
   // The mark takes no pointer events, so a hit test cannot see it over a ring.
@@ -233,6 +338,206 @@ test.describe(
       await expect(async () => {
         expect(await handleIsHitUnderTheMark(handle)).toBe(true);
       }).toPass({ timeout: 5000 });
+    });
+
+    test.describe('by touch', () => {
+      test.use({ hasTouch: true });
+
+      test('using a slider selects its track once, a scroll on it does not', async ({ page }) => {
+        const rows = page.locator('daw-editor .controls-row');
+        await countSelections(page);
+        await sliderUseSelects(
+          page,
+          (index) => rows.nth(index),
+          () => selectionsOf(page)
+        );
+      });
+    });
+  }
+);
+
+/** Counts the editor's `daw-track-select` events from now on. */
+async function countSelections(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const counted = window as unknown as { selections: number };
+    counted.selections = 0;
+    document
+      .querySelector('daw-editor')!
+      .addEventListener('daw-track-select', () => counted.selections++);
+  });
+}
+const selectionsOf = (page: Page): Promise<number> =>
+  page.evaluate(() => (window as unknown as { selections: number }).selections);
+
+/** Where focus is, through every open shadow root: its name, id or tag. */
+const focused = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el?.ariaLabel || el?.id || el?.localName || 'none';
+  });
+
+interface ReorderingEditor {
+  readonly canPlay: boolean;
+  readonly tracks: ReadonlyArray<{ trackId: string; name: string }>;
+  selectedTrackId: string | null;
+  reorderTrack(trackId: string, toIndex: number): void;
+}
+const namesInOrder = (page: Page): Promise<string[]> =>
+  page
+    .locator('daw-editor .controls-row')
+    .evaluateAll((rows) => rows.map((row) => row.ariaLabel ?? ''));
+
+// Lit moves the row in the DOM, which takes the focus out of it.
+test.describe(
+  'Focus when <daw-editor> reorders its tracks',
+  { tag: ['@webcomponents', '@accessibility'] },
+  () => {
+    const open = async (page: Page, file: string) => {
+      await page.goto(`${DAWCORE_BASE}/${file}`);
+      await page.waitForFunction(
+        () => (document.querySelector('daw-editor') as unknown as { canPlay: boolean })?.canPlay
+      );
+    };
+
+    test('Move down pressed several times with Enter keeps it, and selects once', async ({
+      page,
+    }) => {
+      await open(page, 'multiclip.html');
+      const [first, second, third, fourth] = await namesInOrder(page);
+      await countSelections(page);
+      await page
+        .locator('daw-editor')
+        .getByRole('button', { name: `Move track down ${first}` })
+        .focus();
+      for (const order of [
+        [second, first, third],
+        [second, third, first],
+        [second, third, fourth],
+      ]) {
+        await page.keyboard.press('Enter');
+        await expect.poll(async () => (await namesInOrder(page)).slice(0, 3)).toEqual(order);
+        expect(await focused(page)).toBe(`Move track down ${first}`);
+      }
+      expect(await selectionsOf(page)).toBe(1);
+    });
+
+    test('an Undo of a move, with another track selected, keeps it and selects nothing', async ({
+      page,
+    }) => {
+      await open(page, 'multiclip.html');
+      const before = await namesInOrder(page);
+      await page
+        .locator('daw-editor')
+        .getByRole('button', { name: `Mute, ${before[0]}`, exact: true })
+        .focus();
+      await countSelections(page);
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as ReorderingEditor;
+        editor.reorderTrack(editor.tracks[0].trackId, 3);
+        editor.selectedTrackId = editor.tracks[1].trackId;
+      });
+      await expect.poll(() => namesInOrder(page)).not.toEqual(before);
+      expect(await focused(page)).toBe(`Mute, ${before[0]}`);
+      for (const step of ['undo', 'redo'] as const) {
+        const was = await namesInOrder(page);
+        await page.evaluate((name) => {
+          const editor = document.querySelector('daw-editor') as unknown as {
+            arrangement: Record<string, () => void>;
+          };
+          editor.arrangement[name]();
+        }, step);
+        await expect.poll(() => namesInOrder(page)).not.toEqual(was);
+        expect(await focused(page)).toBe(`Mute, ${before[0]}`);
+      }
+      // The page's own selection, and no other.
+      expect(await selectionsOf(page)).toBe(1);
+      await expect(
+        page.locator('daw-editor .controls-row[aria-current="true"]')
+      ).not.toHaveAttribute('aria-label', before[0]);
+    });
+
+    test('a grip drag of the row that holds it keeps it', async ({ page }) => {
+      await open(page, 'multiclip.html');
+      const before = await namesInOrder(page);
+      const rows = page.locator('daw-editor .controls-row');
+      await rows.nth(0).getByRole('button', { name: /^Mute/ }).focus();
+      const grip = (await rows.nth(0).locator('daw-track-grip').boundingBox())!;
+      const { height } = (await rows.nth(0).boundingBox())!;
+      const x = grip.x + grip.width / 2;
+      const y = grip.y + grip.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + height * 1.5, { steps: 8 });
+      await page.mouse.up();
+      await expect.poll(() => namesInOrder(page)).not.toEqual(before);
+      expect(await focused(page)).toBe(`Mute, ${before[0]}`);
+    });
+
+    test('a page button outside keeps it, also when the page moves it there before the redraw', async ({
+      page,
+    }) => {
+      await open(page, 'multiclip.html');
+      const before = await namesInOrder(page);
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as ReorderingEditor;
+        const button = document.createElement('button');
+        button.id = 'outside';
+        button.textContent = 'Down';
+        button.onclick = () => editor.reorderTrack(editor.tracks[0].trackId, 1);
+        document.body.prepend(button);
+      });
+      await page.locator('#outside').focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => namesInOrder(page)).not.toEqual(before);
+      expect(await focused(page)).toBe('outside');
+
+      const now = await namesInOrder(page);
+      await page
+        .locator('daw-editor .controls-row')
+        .nth(0)
+        .getByRole('button', { name: /^Mute/ })
+        .focus();
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as ReorderingEditor;
+        editor.reorderTrack(editor.tracks[0].trackId, 1);
+        document.querySelector<HTMLElement>('#outside')!.focus();
+      });
+      await expect.poll(() => namesInOrder(page)).not.toEqual(now);
+      expect(await focused(page)).toBe('outside');
+    });
+
+    test("in a custom row it stays, also on a button in an app's shadow root", async ({ page }) => {
+      await open(page, 'controls-slot.html');
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as ReorderingEditor;
+        const places: Array<[string, ParentNode & Node]> = [
+          ['drums', document.querySelector('#drums app-row')!.shadowRoot!],
+          ['pad', document.querySelector('#pad .strip-plus')!],
+        ];
+        for (const [track, place] of places) {
+          const button = document.createElement('button');
+          button.id = `${track}-down`;
+          button.textContent = 'Down';
+          button.onclick = () => {
+            const { trackId } = document.getElementById(track) as unknown as { trackId: string };
+            const at = editor.tracks.findIndex((t) => t.trackId === trackId);
+            editor.reorderTrack(trackId, at + 1);
+          };
+          place.append(button);
+        }
+      });
+      for (const id of ['drums-down', 'pad-down']) {
+        const before = await namesInOrder(page);
+        await page.locator(`#${id}`).focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(() => namesInOrder(page)).not.toEqual(before);
+        // Chromium takes focus from an element with no box at a later frame.
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+        );
+        expect(await focused(page)).toBe(id);
+      }
     });
   }
 );

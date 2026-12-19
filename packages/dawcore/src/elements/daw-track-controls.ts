@@ -42,6 +42,8 @@ export const TRACK_CONTROLS_PARTS: readonly string[] = [
 /** The editor's selection, as the strip asks for it (a narrow view of `<daw-editor>`). */
 interface SelectingEditor {
   selectedTrackId: string | null;
+  /** It is putting the focus back on a control (not a use of it). */
+  readonly _returningFocus?: boolean;
 }
 
 /**
@@ -52,8 +54,8 @@ interface SelectingEditor {
  * `reorderable` `<daw-track-grip>` and two `<daw-move-track-button>`s. The
  * elements read the track's name, position and the reorder flag from the
  * editor and act through it; their words come from the editor's
- * `trackControlStrings`. The strip keeps no copy of any of it. A click or a
- * focus anywhere in the strip selects its track
+ * `trackControlStrings`. The strip keeps no copy of any of it. A click, a
+ * focus or a slider's change anywhere in the strip selects its track
  * (`editor.selectedTrackId`).
  */
 @customElement('daw-track-controls')
@@ -145,12 +147,14 @@ export class DawTrackControlsElement extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this.addEventListener('click', this._select, { capture: true });
+    this.addEventListener('input', this._select, { capture: true });
     this.addEventListener('focusin', this._select);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.removeEventListener('click', this._select, { capture: true });
+    this.removeEventListener('input', this._select, { capture: true });
     this.removeEventListener('focusin', this._select);
   }
 
@@ -171,16 +175,20 @@ export class DawTrackControlsElement extends LitElement {
 
   /**
    * The strip selects its track (the editor fires daw-track-select; nothing
-   * when it is selected) on a click and on focus, not on `pointerdown`: a
-   * press can be given up before the release (WCAG 2.5.2). WebKit gives a
+   * when it is selected) on a click, on focus and when a slider's value
+   * changes, not on `pointerdown`: a press can be given up before the release
+   * (WCAG 2.5.2), and a scroll can start on a slider. A finger on a slider
+   * gives no click and no focus. WebKit gives a
    * pressed button no focus, so the click has to select there, and it is
    * caught on its way down (capture): an unavailable button stops its click.
    */
   private _select = () => {
     const host = trackControlHostOf(this.editor);
     if (!this.trackId || !host || host === 'undefined-yet') return;
+    const editor = host as unknown as SelectingEditor;
+    if (editor._returningFocus) return;
     // The setter changes nothing (no event) for the id already selected.
-    (host as unknown as SelectingEditor).selectedTrackId = this.trackId;
+    editor.selectedTrackId = this.trackId;
   };
 
   render() {

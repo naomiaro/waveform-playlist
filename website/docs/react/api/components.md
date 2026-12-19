@@ -203,7 +203,7 @@ The strip exists when a root has a `WaveformTimescale` or a `WaveformLoopRegion`
 </WaveformTrackControls>
 ```
 
-Each track has a slot in the column: as wide as the column and as tall as the track's row, with `overflow: hidden`. A click anywhere in a slot selects the track, on any control in it, and so does focus on a control. The slot is a `role="group"` named after the track, with `aria-current="true"` on the selected one, which also has [a mark](/docs/react/guides/theming#the-selected-track). Inside the slot, the element that holds the panel has `data-track-controls="<track id>"`.
+Each track has a slot in the column: as wide as the column and as tall as the track's row, with `overflow: hidden`. A click anywhere in a slot selects the track, on any control in it, and so does focus on a control or a change of its value. The slot is a `role="group"` named after the track, with `aria-current="true"` on the selected one, which also has [a mark](/docs/react/guides/theming#the-selected-track). Inside the slot, the element that holds the panel has `data-track-controls="<track id>"`.
 
 The part compares its children with the ones of the previous render (element types, keys and props; `children` recursively, `style` one level deep) and keeps the previous ones while they are equal. Children written inline therefore do not render the panels when the composing component renders, as long as their props keep their identity. A function or an object written inline as a prop (other than `style`) makes every panel render each time.
 

@@ -219,6 +219,7 @@ import { installCommand } from '../utils/install-command';
 import { warnOnce } from '../utils/transport-capability';
 import { enclosingEditorOf } from '../utils/host-editor';
 import { assignEditorSlots, hasControlsContent } from '../interactions/controls-rows';
+import { holdControlsFocus } from '../interactions/focus-across-reorder';
 import type { TrackControlHost, TrackControlState } from '../interactions/track-control-host';
 import {
   resolveTrackControlStrings,
@@ -3160,6 +3161,25 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     spp: number;
     sr: number;
   } | null = null;
+
+  /**
+   * @internal True while the editor puts the focus back on a control whose row
+   * the redraw moved. That `focusin` is no use of the control, so neither the
+   * row nor the strip selects on it.
+   */
+  _returningFocus = false;
+
+  protected update(changed: Map<string, unknown>): void {
+    const returnFocus = this.shadowRoot ? holdControlsFocus(this.shadowRoot) : null;
+    super.update(changed);
+    if (!returnFocus) return;
+    this._returningFocus = true;
+    try {
+      returnFocus();
+    } finally {
+      this._returningFocus = false;
+    }
+  }
 
   protected updated(_changed: Map<string, unknown>): void {
     // First: the spectrogram code below returns early (#484).
@@ -7102,7 +7122,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       aria-current=${selected ? 'true' : nothing}
       data-track-id=${t.trackId}
       style="height: ${t.trackHeight}px;"
-      @click=${this._rowClick}
+      @click=${this._rowCapture}
+      @input=${this._rowCapture}
       @focusin=${this._onRowSelect}
       @pointermove=${this._onRowDrag}
     >
@@ -7118,20 +7139,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     </div>`;
   }
   /**
-   * A row selects its track, on a click and on focus. The strip also selects by
-   * itself (for when it is used alone); the setter changes nothing for the id
-   * already selected.
+   * A row selects its track, on a click, on focus and when a control's value
+   * changes. The strip also selects by itself (for when it is used alone); the
+   * setter changes nothing for the id already selected.
    */
   private _onRowSelect = (e: Event): void => {
+    if (this._returningFocus) return;
     const trackId = (e.currentTarget as HTMLElement).dataset.trackId;
     if (trackId) this.selectedTrackId = trackId;
   };
   /**
-   * The click is caught on its way down: an unavailable button, or a button of
+   * Caught on the way down. The click: an unavailable button, or a button of
    * the page's in a custom row, may stop it on its way up, and in WebKit a
-   * pressed button takes no focus that would have selected.
+   * pressed button takes no focus that would have selected. The `input`: a
+   * finger on a slider gives no click and no focus, and a mouse drag released
+   * outside it no click.
    */
-  private _rowClick = { handleEvent: this._onRowSelect, capture: true };
+  private _rowCapture = { handleEvent: this._onRowSelect, capture: true };
   /**
    * A reorder drag selects its track when it starts to move, as in React, also
    * when it is then cancelled (no click follows on the grip). The grip holds

@@ -11,6 +11,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TestProvider } from './helpers/arrangementProvider';
 import { render, act, waitFor, cleanup, screen, fireEvent, within } from '@testing-library/react';
 import React from 'react';
+import { flushSync } from 'react-dom';
 import WaveformData from 'waveform-data';
 import type { ArrangementTrack, ClipTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
@@ -748,6 +749,88 @@ describe('a click in a panel', () => {
     fireEvent.click(mute);
     expect(probe.selectedTrackId).toBe('b');
     expect(select.mock.calls).toEqual([['b']]);
+  });
+
+  // A finger on a slider gives no click and no focus; a mouse drag released
+  // outside it gives no click.
+  it('a slider whose value changes selects its track, once', async () => {
+    mount({ tracks: [A, B], controls: WITH_PANEL });
+    await ready();
+    const select = vi.spyOn(EditorEngine.prototype, 'selectTrack');
+    const pan = within(slotOf('b')).getByRole('slider', { name: /^Pan/ });
+    for (const value of ['0.2', '0.4']) {
+      await act(async () => {
+        fireEvent.input(pan, { target: { value } });
+      });
+    }
+    expect(probe.selectedTrackId).toBe('b');
+    expect(select.mock.calls).toEqual([['b']]);
+  });
+
+  // React writes the old value back into a controlled input it renders, so a
+  // selection rendered before the control's `onChange` would lose the change.
+  // A browser runs that render between the capturing and the bubbling
+  // listeners; here a listener of the test's on the control does.
+  it('the click or change that selects the track keeps the new value of the control', async () => {
+    const Panel = () => {
+      const { name, muted, setMuted, volume, setVolume } = useTrack();
+      return (
+        <>
+          <input
+            type="checkbox"
+            aria-label={`Mute ${name}`}
+            checked={muted}
+            onChange={(e) => setMuted(e.target.checked)}
+          />
+          <input
+            type="range"
+            aria-label={`Level ${name}`}
+            min="0"
+            max="1"
+            step="0.1"
+            value={volume}
+            onChange={(e) => setVolume(Number(e.target.value))}
+          />
+        </>
+      );
+    };
+    mount({
+      tracks: [A, B],
+      controls: (
+        <WaveformTrackControls>
+          <Panel />
+        </WaveformTrackControls>
+      ),
+    });
+    const boxes = (await screen.findAllByRole('checkbox')) as HTMLInputElement[];
+    const levels = screen.getAllByRole('slider') as HTMLInputElement[];
+    // React's capturing listener has run when the event is at its target.
+    const renderNow = () => flushSync(() => {});
+    boxes[1].addEventListener('click', renderNow);
+    levels[0].addEventListener('input', renderNow);
+
+    await act(async () => boxes[1].click());
+    expect(probe.selectedTrackId).toBe('b');
+    expect(boxes[1].checked).toBe(true);
+    await act(async () => {
+      fireEvent.input(levels[0], { target: { value: '0.3' } });
+    });
+    expect(probe.selectedTrackId).toBe('a');
+    expect(levels[0].value).toBe('0.3');
+  });
+
+  it('a click on a radio button that is checked already selects, though nothing changes', async () => {
+    mount({
+      tracks: [A, B],
+      controls: (
+        <WaveformTrackControls>
+          <input type="radio" checked readOnly />
+        </WaveformTrackControls>
+      ),
+    });
+    const radios = await screen.findAllByRole('radio');
+    await act(async () => radios[1].click());
+    expect(probe.selectedTrackId).toBe('b');
   });
 
   // WebKit gives a pressed button no focus, so the click alone has to select,

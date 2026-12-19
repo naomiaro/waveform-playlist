@@ -3809,9 +3809,9 @@ function useTrackReorderHandle(): TrackReorderHandle;
 //   moves the slot around it. No reorder remounts a slot, so state inside a panel survives.
 // - The slot is a role="group" named with the track's shown name; the selected track's has
 //   aria-current="true", and a mark over the slot and the row ([data-selected-track-mark]).
-// - A click anywhere in a slot selects the track, and so does focus on a control in it: every
-//   control, unavailable ones, TrackRemoveButton and your own included. stopPropagation() in a
-//   control's click handler does not prevent it. A choice in the open track menu selects too.
+// - A click anywhere in a slot selects the track, and so does focus on a control in it, or a change
+//   of its value: every control, unavailable ones, TrackRemoveButton and your own included.
+//   stopPropagation() in a control's click handler does not prevent it. A choice in the open track menu selects too.
 // - Children that are false, 0 or '' draw empty panels; only null and undefined mean
 //   "the default panel". One reorder handle per panel.
 // - TrackRemoveButton places itself at the slot's top left, TrackReorderGrip at its right

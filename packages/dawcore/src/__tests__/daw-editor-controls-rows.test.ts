@@ -434,7 +434,7 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(lastAssign(trailing(editor))).toContain(p);
   });
 
-  it('a click on a custom row selects its track, a focusin too, a pointerdown not', async () => {
+  it('a click on a custom row selects its track, a focusin and an input too, a pointerdown not', async () => {
     const { editor, A, B } = await mounted();
     const row = rowOf(editor, A)!;
     editor.selectedTrackId = B;
@@ -451,6 +451,13 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(editor.selectedTrackId).toBe(A);
     editor.selectedTrackId = B;
     row.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+    expect(editor.selectedTrackId).toBe(A);
+    // A slider of the page's that stops its event.
+    editor.selectedTrackId = B;
+    const slider = row.appendChild(document.createElement('input'));
+    slider.addEventListener('input', (e) => e.stopPropagation());
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    slider.remove();
     expect(editor.selectedTrackId).toBe(A);
   });
 });

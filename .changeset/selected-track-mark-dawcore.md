@@ -6,7 +6,9 @@ The selected track has a mark beside its faint tint (#1116), the same as the Rea
 
 Each track's row in the controls column, a custom `slot="controls"` row included, is a `role="group"` named with the track's shown name, and the selected track's has `aria-current="true"`. The strip has 12 px of padding at its start (8 px before), so a focus ring does not run into the bar; leave as much in a custom row.
 
-A press in a track's controls selects the track on a click or on focus, as in the React editor, and no longer on `pointerdown`: `daw-track-select` comes later, and a press released elsewhere selects nothing unless it gave the control focus. A reorder drag by the grip selects its track when it starts to move. There is one event per press, as before.
+Using a track's controls selects the track on a click, on focus or at a slider's first new value, as in the React editor, and no longer on `pointerdown`: `daw-track-select` comes later, and a press released elsewhere selects nothing unless it gave the control focus. A reorder drag by the grip selects its track when it starts to move. There is one event per use. A control of the page's in a custom row can no longer keep its press from selecting by stopping an event.
+
+When the tracks are reordered, the focus stays on the control it is on in the controls column: a track moved with its own Move down button, or by an Undo, left it on the page's `<body>`. The page is not scrolled, and no `daw-track-select` is sent for it.
 
 A MIDI clip on the selected track changes its background, to the new `--daw-piano-roll-selected-background` (default `#202832`), and its notes keep their colour (#1191): 9.52:1 against it. `--daw-piano-roll-selected-note-color` is removed.
 

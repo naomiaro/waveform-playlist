@@ -233,6 +233,13 @@ describe('DawTrackControlsElement', () => {
     expect(unavailable(up(alone))).toBe(true);
     up(alone).click();
     expect(editor.selectedTrackId).toBe(editor.tracks[0].trackId);
+    // Focus and a slider's change too, with no editor row around the strip.
+    const pan = control(inStrip(alone, 'daw-pan-slider'));
+    for (const type of ['focusin', 'input']) {
+      editor.selectedTrackId = null;
+      pan.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+      expect(editor.selectedTrackId, type).toBe(editor.tracks[0].trackId);
+    }
     alone.remove();
   });
 

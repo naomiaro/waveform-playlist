@@ -10,3 +10,5 @@ A selected MIDI clip changes its background, and its notes keep their colour (#1
 New optional theme key `selectedTrackIndicatorColor` (light `#00357a`, dark `#c4530f`): the mark of the selected track (#1116). In both themes it is 3:1 or more against what it covers of the selected track: the backgrounds of the controls, the row, a waveform clip and a MIDI clip, the clip header and the waveform's bars. Where the lines along the timeline cross a MIDI note (1.75:1 light, 2.55:1 dark), a fade (1.65:1 light, over the bars; 1.79:1 dark, over a MIDI clip's background) or a spectrogram (its colours run from dark to light, so down to about 1:1) they can be under it; the bar on the controls is not.
 
 A theme without one of the two new keys gets `defaultTheme`'s value, so a custom dark theme sets both.
+
+In forced colours the focus ring of `CloseButton` and of `TrackMenu`'s button is `CanvasText` and drawn inside the button: the browser's ring has the colour of the selected track's mark beside it, and ran into it.

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, type ReactNode } from 
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
 import { defaultTheme } from '../wfpl-theme';
+import { forcedInsetFocusRing } from '../styled/forcedInsetFocusRing';
 import { DotsIcon } from './TrackControls/DotsIcon';
 
 export interface TrackMenuItem {
@@ -34,6 +35,8 @@ const MenuButton = styled.button`
   &:focus-visible {
     opacity: 1;
   }
+
+  ${forcedInsetFocusRing}
 `;
 
 const DROPDOWN_MIN_WIDTH = 180;

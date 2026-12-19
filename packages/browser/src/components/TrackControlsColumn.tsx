@@ -52,6 +52,10 @@ const DEFAULT_TEMPLATE = <DefaultTrackControls />;
 /** Fills the slot and holds the panel (`data-track-controls`). */
 const SLOT_BODY_STYLE = { height: '100%' } as const;
 
+/** A checkbox or a radio button: its click is the change of its value. */
+const isToggle = (target: EventTarget): boolean =>
+  target instanceof HTMLInputElement && (target.type === 'checkbox' || target.type === 'radio');
+
 interface TrackControlsSlotProps {
   trackId: string;
   index: number;
@@ -77,7 +81,8 @@ interface TrackControlsSlotProps {
 
 /**
  * One track's slot in the controls column: the height-synced box, the track's
- * context around the template, and the click or focus that selects the track.
+ * context around the template, and the click, focus or change of a slider that
+ * selects the track.
  * It is a group named after the track, `aria-current` while it is selected.
  *
  * Memoized, and every prop is a primitive or the template: the column renders
@@ -212,7 +217,17 @@ function TrackControlsSlotImpl({
   // the track selected, so one press selects once. WebKit gives a pressed
   // button no focus, so the click has to select there, and it is caught on its
   // way down (capture): Remove, the grip, the move buttons, the menu button and
-  // an unavailable button stop their click on its way up.
+  // an unavailable button stop their click on its way up. A finger on a slider
+  // gives neither, and a mouse drag released outside it no click: the change of
+  // its value selects there. Not `pointerdown`: a press can be given up, and a
+  // scroll can start on a slider.
+  //
+  // A control's new value must reach its `onChange` before this renders: React
+  // writes the old value back into a controlled input it renders, and the
+  // change is lost. So it is `onChangeCapture`, which runs in one batch with
+  // the control's `onChange` (`onInputCapture` runs and renders before it), and
+  // the click of a checkbox or a radio button, which is also its change,
+  // selects on its way up.
   const selectIfNot = () => {
     if (!isSelected) actions.select();
   };
@@ -228,7 +243,13 @@ function TrackControlsSlotImpl({
       $animate={animate}
       $isSelected={isSelected}
       $isDragSource={isDragSource}
-      onClickCapture={selectIfNot}
+      onClickCapture={(e) => {
+        if (!isToggle(e.target)) selectIfNot();
+      }}
+      onClick={(e) => {
+        if (isToggle(e.target)) selectIfNot();
+      }}
+      onChangeCapture={selectIfNot}
       onFocus={selectIfNot}
     >
       <div data-track-controls={trackId} style={SLOT_BODY_STYLE}>
