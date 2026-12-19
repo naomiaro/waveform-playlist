@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`). `annotations` and `spectrogram` have no breaking change of their own: they get a major because they peer on `browser`. Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout` and `recording` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`). `spectrogram` has no breaking change of its own: it gets a major because it peers on `browser`. Upgrade all `@waveform-playlist/*` packages together.
 
 ## A recording's playback no longer carries on a paused play of an annotation
 
@@ -26,6 +26,93 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 ```
 
 **Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
+
+## The shortcuts of an editor go before the annotation keys of that editor only
+
+**Packages:** `@waveform-playlist/core`, `browser`, `annotations`.
+
+The app's own shortcuts (`additionalShortcuts`) and Stop while playing go before the keys of a focused annotation box or list row. In v18 that held for every annotation on the page; now it holds for the annotations under the same provider as the `<KeyboardShortcuts>` or `usePlaybackShortcuts()`. With one provider, nothing changes for `<AnnotationList>` and the boxes drawn under it. With several:
+
+- one editor plays and focus is on a selected annotation of another: Escape deselects the annotation and the first editor goes on playing; the next Escape stops it. In v18 the first Escape stopped the playing editor and the annotation stayed selected;
+- a shortcut of one editor on a key that a focused annotation of another uses (an arrow, Enter) does not run; in v18 it ran in place of the annotation key.
+
+The shortcuts still listen on the whole window for every other key press. A shortcut that should go before the annotation keys of several providers therefore stays in one `<KeyboardShortcuts>` (under two providers it runs twice), and each other provider reserves its key:
+
+```tsx
+import { useEffect } from 'react';
+import { matchesKeyBinding, registerShortcutsFirst } from '@waveform-playlist/core';
+import { KeyboardShortcuts, usePlaybackRefs } from '@waveform-playlist/browser';
+
+const shortcut = { key: 'ArrowDown', action: nextScene };
+
+// Under the first provider
+<KeyboardShortcuts additionalShortcuts={[shortcut]} />;
+
+// Under each other provider: its annotations leave the key alone
+function ReserveShortcut() {
+  const { currentTimeRef } = usePlaybackRefs();
+  useEffect(
+    () => registerShortcutsFirst(currentTimeRef, (event) => matchesKeyBinding(event, shortcut)),
+    [currentTimeRef]
+  );
+  return null;
+}
+```
+
+Core's two functions take the editor as a new first argument, so a call written for v18 must change. The editor is the provider's `usePlaybackRefs().currentTimeRef`, or a `<daw-editor>` element. With `null` nothing is registered, and nothing goes first. TypeScript reports each old call; in plain JavaScript an old call throws nothing and has no effect: the check is never asked, and `takenBeforeAnnotationKeys(event)` is `false`.
+
+Also with one provider, three uses change:
+
+- a widget of your own built with `useAnnotationKeyboardControls` outside any provider asks no shortcuts: list their combinations in its `reservedBindings`;
+- `<AnnotationText>` used on its own no longer asks core by itself whether a shortcut takes F2: give it `takesKeyFirst`, as `<AnnotationList>` does;
+- a component of your own given as `AnnotationText` to `AnnotationIntegrationContext` gets `takesKeyFirst` as a prop: one that picks the props it hands to `<AnnotationText>` passes this one on too.
+
+**Find:**
+
+```bash
+grep -rnwE "registerShortcutsFirst|takenBeforeAnnotationKeys|AnnotationText|useAnnotationKeyboardControls" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+useEffect(() => registerShortcutsFirst((event) => event.key === 'F2'), []);
+const taken = takenBeforeAnnotationKeys(event);
+<AnnotationText annotations={annotations} store={store} />;
+
+// After
+const { currentTimeRef } = usePlaybackRefs();
+useEffect(
+  () => registerShortcutsFirst(currentTimeRef, (event) => event.key === 'F2'),
+  [currentTimeRef]
+);
+const taken = takenBeforeAnnotationKeys(currentTimeRef, event);
+<AnnotationText
+  annotations={annotations}
+  store={store}
+  takesKeyFirst={(event) => takenBeforeAnnotationKeys(currentTimeRef, event)}
+/>;
+```
+
+## A seek moves a play that is still waiting; a selection needs two finite times; a drag without a release changes nothing; Ctrl+click on a Mac plays no annotation
+
+**Packages:** `@waveform-playlist/browser`, `annotations`. `<daw-editor>` does the same in each case.
+
+- **`seekTo` and `setSelection` while a play waits** (the first play, for the audio context; any play, for an engine being rebuilt), under `WebAudioProvider`: the play starts at the new place. After a `seekTo` it has no end; a new range is played to its end. Before, the cursor moved and the audio started at the old place (a play waiting for an engine was already moved by `setSelection`, and by `seekTo` when playback was running as the rebuild began).
+- **`setSelection(start, end)`**, under both providers, is ignored with a warning unless both times are finite numbers. Before, a `NaN` was ignored with no warning, `WebAudioProvider` stored an infinite time, and `MediaElementProvider` held one at an end of the audio. A number given as text (an input's `value`) was converted; now it is ignored: pass `Number(value)`.
+- **A click on the waveform while stopped** whose release is a few pixels from the press (under 0.1 s) is a click where it was pressed: the cursor goes there and no range stays selected. Before, the cursor went to the left one of the two places, and a range under 0.1 s could stay highlighted.
+- **A selection drag while a play waits** moves that play with its release, not with each move. Before, a play that started during the drag (an engine rebuilt meanwhile, or the player of `MediaElementProvider` arriving) played the range drawn so far.
+- **A selection drag that ends without a release** (the window loses the focus, the release never reaches the page, the view is removed) changes nothing, under both providers: the selection, the cursor and a paused or waiting play are as they were before the press. Before, while stopped, the range drawn so far stayed the selection, with the cursor at its start.
+- **Ctrl+click on an annotation box or on a row of the annotation list** on a Mac opens the context menu and plays nothing. Before, it also selected and played the annotation in Safari and Firefox.
+
+**Find:**
+
+```bash
+grep -rnE "setSelection\(|seekTo\(" src
+```
+
+**Replace with:** the end of the audio for an infinite end: `setSelection(3, duration)`. `Number(value)` for a time read from an input. A `seekTo` that followed a `play()` and was meant for the cursor alone goes before the `play()`.
 
 ## The clip methods take a clip id, and no track id
 

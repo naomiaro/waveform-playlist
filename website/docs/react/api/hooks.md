@@ -761,7 +761,7 @@ function SelectionReadout() {
   return (
     <span>
       {selectionStart.toFixed(2)}s to {selectionEnd.toFixed(2)}s{' '}
-      <button onClick={() => setSelection(0, 0)}>Clear</button>
+      <button onClick={() => setSelection(selectionStart, selectionStart)}>Clear</button>
     </span>
   );
 }
@@ -907,8 +907,8 @@ interface PlaybackControlsContextValue {
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementProvider also at the length of the audio. A call with a time that is
-   *  NaN changes nothing. During playback, playback
+   *  MediaElementProvider also at the length of the audio. A call is ignored with a
+   *  warning unless both times are finite numbers. During playback, playback
    *  restarts: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
@@ -2410,7 +2410,7 @@ function ExportButton() {
 
 ### usePlaybackShortcuts
 
-Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. While `enabled`, the hook's keys go before the keys of a focused annotation box or list row, as `<KeyboardShortcuts playback />`'s do: its `additionalShortcuts` and Stop while playing; given a `shortcuts` list in place of the built-in keys, the keys of that list only (Stop goes first only if the list holds it). The first Escape of a playing editor there stops it and keeps the selection; the next one deselects.
+Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. While `enabled`, the hook's keys go before the keys of a focused annotation box or list row of the same provider, as `<KeyboardShortcuts playback />`'s do: its `additionalShortcuts` and Stop while playing; given a `shortcuts` list in place of the built-in keys, the keys of that list only (Stop goes first only if the list holds it). The first Escape of a playing editor there stops it and keeps the selection; the next one deselects.
 
 #### Default Shortcuts
 

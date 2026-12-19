@@ -5,7 +5,7 @@
 // returned `onKeyDown`, as a lane or a list does.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
-import { createAnnotationStore, registerShortcutsFirst } from '@waveform-playlist/core';
+import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 
@@ -126,17 +126,6 @@ describe('useAnnotationKeyboardControls: the keys that apply now', () => {
     expect(onActiveAnnotationChange).not.toHaveBeenCalled();
     expect(press('ArrowDown').defaultPrevented).toBe(true);
     expect(onActiveAnnotationChange).toHaveBeenCalledWith('b');
-  });
-
-  it('a key a registered <KeyboardShortcuts> check takes first is left alone', () => {
-    const off = registerShortcutsFirst((event) => event.key === 'ArrowDown');
-    try {
-      const { onActiveAnnotationChange } = setup();
-      expect(press('ArrowDown').defaultPrevented).toBe(false);
-      expect(onActiveAnnotationChange).not.toHaveBeenCalled();
-    } finally {
-      off();
-    }
   });
 });
 

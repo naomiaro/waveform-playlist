@@ -3,13 +3,13 @@
 // The list's row keys (the grid pattern, #723): F2 moves focus into a row's
 // fields and buttons, Escape in a field cancels its edit and gives focus back
 // to the row, Enter in a text field keeps the edit and gives focus back. A key
-// pressed in a field is the field's. A shortcut the page registered ahead of
-// the annotation keys keeps F2.
+// pressed in a field is the field's. A shortcut that goes before the
+// annotation keys (`takesKeyFirst`) keeps F2.
 import './jsdom-polyfills'; // must be first
 import { render, cleanup, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createAnnotationStore, registerShortcutsFirst } from '@waveform-playlist/core';
-import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
+import { createAnnotationStore } from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationStore, TakesKeyFirst } from '@waveform-playlist/core';
 import { AnnotationText } from '../components/AnnotationText';
 
 const list = (): AnnotationData[] => [
@@ -19,13 +19,19 @@ const list = (): AnnotationData[] => [
 
 afterEach(() => cleanup());
 
-function mount(store: AnnotationStore, onGridKey = vi.fn(), onGridFocus = vi.fn()) {
+function mount(
+  store: AnnotationStore,
+  onGridKey = vi.fn(),
+  onGridFocus = vi.fn(),
+  takesKeyFirst?: TakesKeyFirst
+) {
   const view = render(
     <AnnotationText
       annotations={store.getAnnotations()}
       editable
       store={store}
       tabStopId="a"
+      takesKeyFirst={takesKeyFirst}
       gridProps={{
         role: 'grid',
         'aria-label': 'Annotations',
@@ -48,18 +54,36 @@ describe('AnnotationText row keys', () => {
     expect(document.activeElement).toBe(getByText('a'));
   });
 
-  it('F2 is left to a shortcut the page registered ahead of the annotation keys', () => {
-    const off = registerShortcutsFirst((e) => e.key === 'F2');
-    try {
-      const { cells } = mount(createAnnotationStore(list()));
-      const cell = cells()[0];
-      act(() => cell.focus());
-      const event = fireEvent.keyDown(cell, { key: 'F2' });
-      expect(event).toBe(true); // not prevented
-      expect(document.activeElement).toBe(cell);
-    } finally {
-      off();
-    }
+  it('F2 is left to a shortcut that goes first (`takesKeyFirst`)', () => {
+    const takesKeyFirst = vi.fn((e: KeyboardEvent) => e.key === 'F2');
+    const { cells } = mount(createAnnotationStore(list()), vi.fn(), vi.fn(), takesKeyFirst);
+    const cell = cells()[0];
+    act(() => cell.focus());
+    const event = fireEvent.keyDown(cell, { key: 'F2' });
+    expect(takesKeyFirst).toHaveBeenCalledTimes(1);
+    expect(event).toBe(true); // not prevented
+    expect(document.activeElement).toBe(cell);
+  });
+
+  it('asks the `takesKeyFirst` of the last render', () => {
+    const store = createAnnotationStore(list());
+    const gridProps = { role: 'grid' as const, 'aria-label': 'Annotations', onKeyDown: vi.fn() };
+    const annotations = store.getAnnotations();
+    const text = (taken: boolean) => (
+      <AnnotationText
+        annotations={annotations}
+        editable
+        store={store}
+        gridProps={gridProps}
+        takesKeyFirst={() => taken}
+      />
+    );
+    const { container, rerender } = render(text(false));
+    rerender(text(true));
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    act(() => cell.focus());
+    expect(fireEvent.keyDown(cell, { key: 'F2' })).toBe(true); // not prevented
+    expect(document.activeElement).toBe(cell);
   });
 
   it('Escape in a text field puts its stored text back and gives focus to the row', () => {
@@ -70,9 +94,11 @@ describe('AnnotationText row keys', () => {
     const field = getByText('first');
     act(() => field.focus());
     field.textContent = 'EDITED';
+    let notPrevented = true;
     act(() => {
-      fireEvent.keyDown(field, { key: 'Escape' });
+      notPrevented = fireEvent.keyDown(field, { key: 'Escape' });
     });
+    expect(notPrevented).toBe(false); // the field used the key, as in dawcore
     expect(document.activeElement).toBe(cells()[0]);
     expect(field.textContent).toBe('first');
     expect(store.getAnnotations()[0].lines).toEqual(['first']);

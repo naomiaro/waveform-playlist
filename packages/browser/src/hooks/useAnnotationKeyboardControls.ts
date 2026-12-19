@@ -32,6 +32,7 @@ import type {
 import {
   useAnnotationTabStopOptional,
   useAudioSettingsOptional,
+  useShortcutsEditor,
   useZoomOptional,
 } from '../contexts/providerContexts';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
@@ -80,8 +81,9 @@ interface UseAnnotationKeyboardControlsOptions {
    * Key combinations the app's own shortcuts use. An annotation key leaves a
    * key press that matches one of them alone (it does nothing and does not
    * prevent the default), so the app's shortcut runs in its place. The
-   * shortcuts of a mounted `<KeyboardShortcuts>` (its `additionalShortcuts`,
-   * and Stop while playing) go first without being listed here.
+   * shortcuts of a `<KeyboardShortcuts>` mounted under the same provider (its
+   * `additionalShortcuts`, and Stop while playing) go first without being
+   * listed here.
    */
   reservedBindings?: readonly KeyBinding[];
   /**
@@ -520,14 +522,15 @@ export function useAnnotationKeyboardControls({
     ]
   );
 
-  // The widget's key handler. The app's shortcuts (`reservedBindings`, a
-  // mounted <KeyboardShortcuts>'s own) and Stop while playing go first; an
-  // Escape that cancelled a drag does nothing else.
+  // The widget's key handler. The app's shortcuts (`reservedBindings`, those
+  // of a <KeyboardShortcuts> under the same provider, #1170) and Stop while
+  // playing go first; an Escape that cancelled a drag does nothing else.
+  const editor = useShortcutsEditor();
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => {
       const native = 'nativeEvent' in event ? event.nativeEvent : event;
       if (native.key === 'Escape' && native.defaultPrevented) return;
-      if (takenBeforeAnnotationKeys(native)) return;
+      if (takenBeforeAnnotationKeys(editor, native)) return;
       if (reservedBindings.some((binding) => matchesKeyBinding(native, binding))) return;
       // The key acts from the item it was pressed on, as in dawcore: that is
       // the Tab stop, except for a box focused by a press on its edge handle.
@@ -553,6 +556,7 @@ export function useAnnotationKeyboardControls({
       runWidgetAction(action, widget, index, selected);
     },
     [
+      editor,
       reservedBindings,
       bindings,
       annotations,

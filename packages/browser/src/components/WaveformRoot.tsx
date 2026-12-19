@@ -68,7 +68,7 @@ export interface WaveformRootProps {
  * across a render that did not change it.
  */
 export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children }) => {
-  const { setSelectedTrackId, setCurrentTime } = useEditorControls();
+  const { setSelectedTrackId } = useEditorControls();
   const { sampleRate, mono } = useAudioSettings();
   const viewOptions = useResolvedViewOptions();
   const { waveHeight } = viewOptions;
@@ -250,8 +250,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
   );
 
   // The frame, with the multitrack extras of the selection drag: a press
-  // selects the row under the pointer, and a click while stopped moves the
-  // cursor only (the selection the press collapsed stays).
+  // selects the row under the pointer.
   const annotationEdgeEnd = useAnnotationEdgeEnd();
   const frame = useWaveformFrame({
     className,
@@ -275,7 +274,6 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
         setSelectedTrackId(clickedTrackId);
       }
     },
-    onClickWhileStopped: setCurrentTime,
   });
 
   const settingsTrack =

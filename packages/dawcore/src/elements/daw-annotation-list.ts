@@ -6,6 +6,7 @@ import {
   annotationRowKey,
   createAnnotationLookup,
   formatAnnotationTime,
+  isContextMenuClick,
   readableText,
   takenBeforeAnnotationKeys,
   ticksToBarBeat,
@@ -391,14 +392,6 @@ export class DawAnnotationListElement extends LitElement {
     this.requestUpdate();
   };
 
-  private _onRowClick(a: AnnotationData): void {
-    const track = this.track;
-    if (!track) return;
-    track.activeAnnotationId = a.id;
-    const editor = track.closest('daw-editor') as { seekTo?: (t: number) => void } | null;
-    editor?.seekTo?.(a.start);
-  }
-
   /** Formats a row's times span per `timeDisplay`. `'bars'` resolves the
    *  host editor once (shared across all rows in a render) and falls back
    *  to time display, warning once, when no editor is found; without the
@@ -507,7 +500,9 @@ export class DawAnnotationListElement extends LitElement {
     const track = this.track;
     if (!track) return;
     if (annotationRowKey(e, false) === 'enter') {
-      if (!track.editable || takenBeforeAnnotationKeys(e)) return;
+      if (!track.editable) return;
+      // The list's editor is its track's, wherever the list is on the page.
+      if (takenBeforeAnnotationKeys(track.closest('daw-editor'), e)) return;
       e.preventDefault();
       e.stopPropagation();
       this._enterRow(a.id);
@@ -533,7 +528,8 @@ export class DawAnnotationListElement extends LitElement {
 
   /**
    * A key in a row's text field: Enter commits the edit, Escape cancels it,
-   * and both return focus to the row's cell. Every key stays in the field.
+   * and both return focus to the row's cell, their default prevented, as in
+   * the React list. Every key stays in the field.
    */
   private _onFieldKeyDown(e: KeyboardEvent, a: AnnotationData, editable: boolean): void {
     if (!editable) return;
@@ -544,6 +540,7 @@ export class DawAnnotationListElement extends LitElement {
       e.preventDefault();
       span.blur(); // blur commits
     } else if (annotationRowKey(e, true) === 'leave') {
+      e.preventDefault();
       this._cancelEdit(a, span);
     } else return;
     // Both blur the field first, which leaves the row (the row's focusout).
@@ -573,28 +570,19 @@ export class DawAnnotationListElement extends LitElement {
             class="annotation-row ${a.id === activeId ? 'active' : ''} ${a.id === this._playingId
               ? 'playing'
               : ''}"
-            @click=${(e: Event) => {
-              // Ignore clicks that land on the text span while this row is
-              // ALREADY the active/selected one and mid-edit — avoids
-              // re-seeking (jumping the playhead back to the row's start)
-              // on every cursor-repositioning click while typing.
-              //
-              // Must NOT also fire on the very first click into an unselected
-              // row's contenteditable text: browsers dispatch `focus` before
-              // `click`, so `_editingId` is already `a.id` by the time this
-              // handler runs even though `_onRowClick` (which sets it) never
-              // ran yet. Gating on the active id too lets that first
-              // click through. (Not reproducible via `row.click()` in tests —
-              // the DOM method skips the native focus-then-click sequence.)
-              if (this._editingId === a.id && activeId === a.id) return;
+            @click=${(e: MouseEvent) => {
+              // A click in a text that can be edited places the caret: it
+              // neither selects nor plays the annotation, as in the React
+              // list (#686, #1272). Anywhere else in the row it focuses the
+              // row's cell, and selects and plays the annotation.
+              if (editable && this._inField(e)) return;
               e.stopPropagation();
-              // A click on the text field focuses the field (an edit); a
-              // click anywhere else in the row focuses its cell.
+              if (isContextMenuClick(e)) return;
               const cell = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
                 '.annotation-cell'
               );
-              if (!this._inField(e)) cell?.focus();
-              this._onRowClick(a);
+              cell?.focus();
+              track?._selectAndPlay(a.id);
             }}
             @focusout=${(e: FocusEvent) => {
               // Focus leaving the row exits it (the grid pattern).

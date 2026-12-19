@@ -445,8 +445,8 @@ interface PlaybackControlsContextValue {
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementProvider also at the length of the audio. A call with a time that is
-   *  NaN changes nothing. During playback, playback
+   *  MediaElementProvider also at the length of the audio. A call is ignored with a
+   *  warning unless both times are finite numbers. During playback, playback
    *  restarts: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
@@ -1248,7 +1248,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1443,11 +1443,11 @@ function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T
  * Whether a play carries on with a paused play of an annotation (#1080,
  * #1082). One rule for both editors.
  *
- * A play OF an annotation (Enter on a box or a list row, `playActive()`, and
- * in the React editor a click on a box; with continuous play off) ends at the
- * annotation's end. After a Pause, the next play keeps that end when it is
- * the same play going on: open-ended, from the cursor, with continuous play
- * still off, and the cursor still inside the annotation as it is now
+ * A play OF an annotation (a click or Enter on a box or a list row,
+ * `playActive()`; with continuous play off) ends at the annotation's end. After
+ * a Pause, the next play keeps that end when it is the same play going on:
+ * open-ended, from the cursor, with continuous play still off, and the cursor
+ * still inside the annotation as it is now
  * (`start <= cursor < end`). A Stop, a seek, a cursor move or a new selection
  * while paused ends the paused play: the editor forgets the annotation, and
  * passes `undefined` here; so does a play while a take records (a recording
@@ -1486,6 +1486,36 @@ interface SelectionPlayRequest {
   readonly selectionEnd: number;
 }
 function isSelectionPlay(request: SelectionPlayRequest): boolean;
+
+/** A selection as the editors keep it, in seconds: start <= end, both 0 or later. */
+interface StoredSelection {
+  readonly start: number;
+  readonly end: number;
+}
+/** The selection two requested times give: in order, held at 0 or later. null (nothing
+ *  changes) unless both are finite numbers. */
+function storedSelection(start: number, end: number): StoredSelection | null;
+/** The range of a pointer drag is too short (under 0.1 s) to be a selection: a click. */
+function isClickRange(range: StoredSelection): boolean;
+/** A click with Ctrl on a Mac, which opens the context menu (Safari and Firefox send it). */
+function isContextMenuClick(event: { readonly ctrlKey: boolean }): boolean;
+/** Where a play that is running, or waiting to start, ends once the selection is set (it
+ *  starts again at the selection's start): a range at its end, open-ended while looping;
+ *  a collapsed selection has no end (undefined). */
+function newSelectionPlayEnd(selection: StoredSelection, isLooping: boolean): number | undefined;
+
+// What the Play button and Space play, in both editors: a highlighted range to its
+// end (from the cursor when that is inside it) with looping off, else from the cursor.
+interface SelectionOrCursorRequest {
+  readonly selectionStart: number;
+  readonly selectionEnd: number; // not above selectionStart: no range is highlighted
+  readonly cursor: number;
+  readonly isLooping: boolean;
+}
+function selectionOrCursorPlay(request: SelectionOrCursorRequest): {
+  readonly start: number;
+  readonly end: number | undefined; // undefined: no end
+};
 
 /** One store per component instance; the same store on every render. `init`
  *  is read once, on the first render (a throw goes to the nearest error
@@ -1580,6 +1610,8 @@ interface AnnotationTextProps {
   };
   /** The annotation whose row is the list's Tab stop. Default: the first. */
   tabStopId?: string | null;
+  /** Asked before F2 enters a row: true leaves the key to a shortcut that goes first. */
+  takesKeyFirst?: TakesKeyFirst;
 }
 // Removed (#867): onAnnotationUpdate. The id field refuses an empty id and an id another
 // annotation has (nothing written; the stored id is shown again).
@@ -1604,7 +1636,7 @@ interface AnnotationTextProps {
 //   AnnotationBoxesWrapperIntegrationProps: widgetProps?: { role: 'listbox';
 //     'aria-orientation': 'horizontal'; 'aria-label': string; onKeyDown; onFocus }, spread onto
 //     the element that holds the boxes.
-//   AnnotationTextIntegrationProps: gridProps and tabStopId, as AnnotationTextProps above.
+//   AnnotationTextIntegrationProps: gridProps, tabStopId and takesKeyFirst, as AnnotationTextProps above.
 // AnnotationBox (annotations package) takes the same tabIndex (default -1) and
 // accessibleName; its edge handles are out of the Tab order and the accessibility tree
 // (tabIndex -1, role="none", aria-hidden). AnnotationBoxesWrapper takes widgetProps. <AnnotationProvider> provides
@@ -2134,8 +2166,8 @@ function useAnnotationKeyboardControls(options: {
   /** Whether the boundary keys ([ ] { }) move the selected annotation's edges. Default false. */
   editable?: boolean;
   /** Key combinations the app's own shortcuts use: an annotation key leaves a matching key
-   *  press alone. The shortcuts of a mounted <KeyboardShortcuts> (its additionalShortcuts,
-   *  and Stop while playing) go first without being listed here. */
+   *  press alone. The shortcuts of a <KeyboardShortcuts> mounted under the same provider (its
+   *  additionalShortcuts, and Stop while playing) go first without being listed here. */
   reservedBindings?: readonly KeyBinding[];
   /** Another key per annotation action; a remapped action loses its default keys. */
   shortcuts?: AnnotationShortcutMap | null;
@@ -3503,11 +3535,13 @@ function annotationFocusAfterChange(
 ): AnnotationFocusTarget | null;
 // Who takes a key press before the annotation keys: a mounted <KeyboardShortcuts> (its
 // additionalShortcuts, and with playback Stop while playing), usePlaybackShortcuts while
-// enabled, and <daw-keyboard-shortcuts> register a check.
+// enabled, and <daw-keyboard-shortcuts> register a check for their own editor, and an annotation
+// widget asks the checks of its own editor only. `editor` is the <daw-editor> element, or in React
+// the provider's usePlaybackRefs().currentTimeRef; null: nothing is registered, nothing goes first.
 // The registry is on globalThis under a versioned key, so two copies of core share it.
 type TakesKeyFirst = (event: KeyboardEvent) => boolean;
-function registerShortcutsFirst(takes: TakesKeyFirst): () => void; // returns the unregister function
-function takenBeforeAnnotationKeys(event: KeyboardEvent): boolean;
+function registerShortcutsFirst(editor: object | null, takes: TakesKeyFirst): () => void; // returns the unregister function
+function takenBeforeAnnotationKeys(editor: object | null, event: KeyboardEvent): boolean;
 
 interface UsePlaybackShortcutsOptions {
   enabled?: boolean; // Default: true
@@ -4305,10 +4339,11 @@ interface KeyboardShortcutsProps {
   playback?: boolean; // Default: false — Space (play/pause), Escape (stop), 0 (rewind)
   clipSplitting?: boolean; // Default: false — 's' key splits clip at playhead; WebAudioProvider only (nothing under MediaElementProvider)
   undo?: boolean; // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo); WebAudioProvider only (nothing under MediaElementProvider)
-  additionalShortcuts?: KeyboardShortcut[]; // Matched BEFORE every built-in key (playback, split, undo), and before the keys of a focused annotation lane or list: one on the same combination runs in its place
+  additionalShortcuts?: KeyboardShortcut[]; // Matched BEFORE every built-in key (playback, split, undo), and before the keys of a focused annotation lane or list of the same provider: one on the same combination runs in its place
   // One list, one action per key press, first match: additionalShortcuts, playback, splitting, undo.
   // While mounted it registers in core's registerShortcutsFirst: its additionalShortcuts and, with
-  // `playback`, Stop while playing go before the annotation keys of a focused lane or list. Escape:
+  // `playback`, Stop while playing go before the annotation keys of a focused lane or list of this
+  // provider (not of another one on the page). Escape:
   // playing, it stops and the selected annotation stays selected; then, stopped, with focus in the lane
   // or the list and an annotation selected, it deselects; elsewhere it is Stop's. The same as <daw-editor>.
   playbackShortcuts?: PlaybackShortcutMap | null; // Another key per action; a remapped action loses its default key

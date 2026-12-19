@@ -29,7 +29,6 @@ function boxLabelText(mode: string, a: AnnotationData, index: number): string {
 export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLElement {
   readonly isPlaying: boolean;
   effectiveSampleRate: number;
-  seekTo(time: number): void;
   /** Tick→seconds conversion (fixed BPM or variable-tempo callbacks) —
    * the editor owns tempo; the controller derives annotation seconds caches. */
   _ticksToSeconds(ticks: number): number;
@@ -46,6 +45,12 @@ function removedTracks(node: Node): DawAnnotationTrackElement[] {
   return node.localName === 'daw-annotation-track'
     ? [node as DawAnnotationTrackElement, ...nested]
     : nested;
+}
+
+/** What the lanes do with the pointer (`AnnotationDragHandler`). */
+export interface AnnotationLanePointer {
+  onPointerDown(e: PointerEvent, track: DawAnnotationTrackElement): void;
+  onClick(e: MouseEvent, track: DawAnnotationTrackElement): void;
 }
 
 /**
@@ -406,7 +411,7 @@ export class AnnotationController implements ReactiveController {
   }
 
   /**
-   * Lane templates for the editor's .timeline. onPointerDown is supplied by
+   * Lane templates for the editor's .timeline. The pointer's handlers are supplied by
    * the editor and dispatches into the drag interaction. Lanes are keyed by
    * track and boxes by annotation id, so a focused box stays with its
    * annotation when others are added or removed.
@@ -414,7 +419,7 @@ export class AnnotationController implements ReactiveController {
   renderLanes(
     spp: number,
     sampleRate: number,
-    onPointerDown: (e: PointerEvent, track: DawAnnotationTrackElement) => void = () => {},
+    pointer: AnnotationLanePointer,
     ticksPerPixel: number | null = null
   ): ReturnType<typeof repeat> {
     return repeat(
@@ -432,7 +437,8 @@ export class AnnotationController implements ReactiveController {
             aria-orientation="horizontal"
             aria-label=${readableText(track.name) ?? DEFAULT_ANNOTATION_WIDGET_LABEL}
             style="height: ${this.laneHeight(track)}px;"
-            @pointerdown=${(e: PointerEvent) => onPointerDown(e, track)}
+            @pointerdown=${(e: PointerEvent) => pointer.onPointerDown(e, track)}
+            @click=${(e: MouseEvent) => pointer.onClick(e, track)}
             @keydown=${(e: KeyboardEvent) => this._onLaneKeyDown(e, track)}
             @focusin=${(e: FocusEvent) => this._laneTracks.set(e.currentTarget as Element, track)}
           >

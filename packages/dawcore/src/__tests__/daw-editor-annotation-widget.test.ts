@@ -245,21 +245,15 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
   });
 
   it("the page's own shortcut on the key runs in its place", () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const shortcuts = document.createElement('daw-keyboard-shortcuts') as HTMLElement & {
       customShortcuts: unknown[];
     };
     const action = vi.fn();
     shortcuts.customShortcuts = [{ key: 'ArrowRight', action }];
-    document.body.appendChild(shortcuts);
-    try {
-      box(0).dispatchEvent(key('ArrowRight'));
-      expect(action).toHaveBeenCalledTimes(1);
-      expect(track.activeAnnotationId).toBeNull();
-    } finally {
-      // Its check is in core's page-wide set while connected.
-      shortcuts.remove();
-    }
+    editor.appendChild(shortcuts);
+    box(0).dispatchEvent(key('ArrowRight'));
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(track.activeAnnotationId).toBeNull();
   });
 
   describe('the focused annotation removed (the boxes are keyed by id)', () => {

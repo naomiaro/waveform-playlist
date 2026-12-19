@@ -1,6 +1,7 @@
 import {
   ANNOTATION_LINK_THRESHOLD_TICKS,
   annotationMinDurationTicks,
+  isContextMenuClick,
   updateAnnotationBoundaries,
   isTickBasedAnnotation as isTickBased,
 } from '@waveform-playlist/core';
@@ -22,7 +23,6 @@ export interface AnnotationDragHost {
   _renderSpp: number;
   /** The time ruler's zoom, for `'smart'` in time mode. */
   samplesPerPixel: number;
-  seekTo(time: number): void;
   scaleMode: 'temporal' | 'beats';
   ticksPerPixel: number;
   snapTo: SnapTo;
@@ -43,8 +43,7 @@ interface DragState {
   pointerId: number;
   startClientX: number;
   moved: boolean;
-  /** Boundary drag only (null = box click candidate). */
-  edge: 'start' | 'end' | null;
+  edge: 'start' | 'end';
   /** The dragged annotation's id (a rename cancels the drag). */
   annotationId: string;
   /** The store's list at drag start (store units): edges put back from here. */
@@ -54,7 +53,7 @@ interface DragState {
   /** A refused write of this drag has warned: the drag warns once, not on every move. */
   warned: boolean;
   /** The dragged edge at drag start: its seconds, and its tick when the
-   *  annotation was tick-based (boundary drags). */
+   *  annotation was tick-based. */
   edgeStart: { seconds: number; tick: number | null };
 }
 
@@ -107,12 +106,12 @@ function rekeyed(drag: DragState, renamed: ReadonlyMap<string, string>): DragSta
 }
 
 /**
- * Pointer interaction for annotation lanes: boundary drag, box
- * click-to-select+seek, cancel-restores. Every move is one write to the
+ * Pointer interaction for annotation lanes: boundary drag, cancel-restores,
+ * and a click on a box, which selects and plays its annotation. Every move is one write to the
  * track's store (#983): core boundary math over the store's current list,
  * merged into it by `mergeBoundaryEdges`, so a page's request during the
  * drag is kept and an annotation it added stops the edge (as in React).
- * Wired by <daw-editor> as the renderLanes pointerdown callback.
+ * Wired by <daw-editor> as the renderLanes pointerdown and click callbacks.
  */
 export class AnnotationDragHandler {
   private _host: AnnotationDragHost;
@@ -134,6 +133,8 @@ export class AnnotationDragHandler {
     if (!box) return; // empty lane space — fall through to timeline seek
     // Boundary handles are only rendered when editable, but guard anyway.
     if (boundary !== null && !track.editable) return;
+    // Only a primary pointer's main button presses, as on the timeline.
+    if (!e.isPrimary || e.button !== 0) return;
 
     e.stopPropagation();
     e.preventDefault();
@@ -141,14 +142,16 @@ export class AnnotationDragHandler {
     // press no focus: a press on a box focuses it, as a click on an option
     // does (#723; the box is an option of the lane's listbox).
     box.focus({ preventScroll: true });
+    // A press on the box itself is the browser's to judge (`onClick`).
+    if (boundary === null) return;
 
     const annotationId = box.getAttribute('data-annotation-id') ?? '';
     // The store's list (flushed) at drag start: any annotation can be dragged.
     const origin = trackOwner(track).list();
     const index = origin.findIndex((a) => a.id === annotationId);
     if (index === -1) return;
-    const edge = boundary ? (boundary.getAttribute('data-edge') as 'start' | 'end') : null;
-    const captureEl = boundary ?? box;
+    const edge = boundary.getAttribute('data-edge') as 'start' | 'end';
+    const captureEl = boundary;
 
     // A press while another drag is in progress (a second touch) replaces
     // it: its listeners go, as they did when the same element was pressed.
@@ -166,7 +169,7 @@ export class AnnotationDragHandler {
       origin,
       touched: new Set(),
       warned: false,
-      edgeStart: edgeAtStart(origin[index], edge ?? 'start'),
+      edgeStart: edgeAtStart(origin[index], edge),
     };
     drag.unsubscribe = this._watchIds(drag);
     this._drag = drag;
@@ -180,6 +183,20 @@ export class AnnotationDragHandler {
     captureEl.addEventListener('pointermove', this._onPointerMove as EventListener, { signal });
     captureEl.addEventListener('pointerup', this._onPointerUp as EventListener, { signal });
     captureEl.addEventListener('pointercancel', this._onPointerCancel as EventListener, { signal });
+  };
+
+  /**
+   * A click on a box selects and plays its annotation. The browser decides
+   * what a click is, as it does for React's box: a press and a release of the
+   * main button on the same box, wherever the pointer went between them.
+   */
+  onClick = (e: MouseEvent, track: DawAnnotationTrackElement): void => {
+    const target = e.target as HTMLElement;
+    const id = target.closest<HTMLElement>('.annotation-box')?.dataset.annotationId;
+    // A click on an edge, which a drag of it ends with, is not one on the box.
+    if (id === undefined || target.closest('.annotation-boundary') !== null) return;
+    if (isContextMenuClick(e)) return;
+    if (track.annotations.some((a) => a.id === id)) track._selectAndPlay(id);
   };
 
   /**
@@ -218,7 +235,7 @@ export class AnnotationDragHandler {
     if (this._drag !== drag) return;
     const deltaPx = e.clientX - drag.startClientX;
     if (Math.abs(deltaPx) >= DRAG_THRESHOLD) drag.moved = true;
-    if (drag.edge === null || !drag.moved) return;
+    if (!drag.moved) return;
 
     this._move(drag, drag.edge, deltaPx);
   };
@@ -346,14 +363,6 @@ export class AnnotationDragHandler {
   _onPointerUp = (e: PointerEvent): void => {
     const drag = this._drag;
     if (!drag || e.pointerId !== drag.pointerId) return;
-    if (!drag.moved && drag.edge === null) {
-      // Click: select + seek to the annotation start.
-      const data = drag.track.annotations.find((a) => a.id === drag.annotationId);
-      if (data) {
-        drag.track.activeAnnotationId = drag.annotationId;
-        this._host.seekTo(data.start);
-      }
-    }
     this._teardown();
   };
 
@@ -363,14 +372,13 @@ export class AnnotationDragHandler {
     this._restoreAndTeardown(drag);
   };
 
-  /** True from pointerdown on an annotation until the drag ends or is cancelled. */
+  /** True from pointerdown on an edge until the drag ends or is cancelled. */
   get isActive(): boolean {
     return this._drag !== null;
   }
 
-  /** True once the pointer has moved at least `DRAG_THRESHOLD` px (an edge
-   *  drag, or a box press that moved): a press that has not moved (a click on
-   *  the box) is not a drag (#848). */
+  /** True once the pointer has moved at least `DRAG_THRESHOLD` px: a press
+   *  that has not moved is not a drag (#848). */
   get isDragging(): boolean {
     return this._drag?.moved ?? false;
   }

@@ -77,7 +77,7 @@ test.describe(
 
       // Enter on the Intro row (0 to 4 s) plays the annotation.
       const intro = page.getByRole('gridcell', { name: /Intro/ }).first();
-      await intro.click();
+      await intro.focus();
       await intro.press('Enter');
       await expect(async () => {
         const s = await editorState(page);

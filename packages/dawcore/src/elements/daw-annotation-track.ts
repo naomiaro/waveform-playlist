@@ -38,7 +38,8 @@ interface AnnotationHostEditor extends HTMLElement {
   /** Switching continuous play on while playing an annotation from `track`
    *  drops its end and ends that annotation play (#1271). */
   _onAnnotationContinuousPlay(track: DawAnnotationTrackElement): void;
-  seekTo(time: number): void;
+  /** Before the first ready a play does nothing: true then. */
+  _refusePlayBeforeReady(): boolean;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
   ppqn: number;
@@ -266,6 +267,17 @@ export class DawAnnotationTrackElement extends LitElement {
     void editor._playAnnotation(this, active);
   }
 
+  /**
+   * @internal A click on an annotation (its box, its list row) or Enter on it:
+   * select it and play it, as the React editor's `playAnnotation` (#1272).
+   * Before the editor's first ready it does nothing, the selection included.
+   */
+  _selectAndPlay(id: string): void {
+    if (this._hostEditor('_refusePlayBeforeReady')?._refusePlayBeforeReady()) return;
+    this.activeAnnotationId = id;
+    this.playActive();
+  }
+
   // --- Boundary editing (spec API) ---
 
   moveStartBoundary(deltaMs: number): void {
@@ -367,12 +379,13 @@ export class DawAnnotationTrackElement extends LitElement {
    * (the widget's Tab stop). Returns the action it ran, or null when the key is
    * not an annotation key there; an action it ran has its default prevented
    * and its propagation stopped. The page's own shortcuts and Stop while
-   * playing come first (`takenBeforeAnnotationKeys`), and an Escape that a
-   * drag cancel already prevented does nothing else (#848).
+   * playing come first, those of the editor around this track only
+   * (`takenBeforeAnnotationKeys`, #1170), and an Escape that a drag cancel
+   * already prevented does nothing else (#848).
    */
   _handleWidgetKey(e: KeyboardEvent, id: string): AnnotationShortcutAction | null {
     if (e.key === 'Escape' && e.defaultPrevented) return null;
-    if (takenBeforeAnnotationKeys(e)) return null;
+    if (takenBeforeAnnotationKeys(this.closest('daw-editor'), e)) return null;
     const list = this._owner.list();
     const index = list.findIndex((a) => a.id === id);
     const selected = index >= 0 && list[index].id === this._owner.selectedId;
@@ -428,9 +441,7 @@ export class DawAnnotationTrackElement extends LitElement {
         this.moveEndBoundary(10);
         break;
       case 'playActive':
-        // Enter plays the focused annotation, selecting it first.
-        if (!selected) this.activeAnnotationId = list[index].id;
-        this.playActive();
+        this._selectAndPlay(list[index].id);
         break;
     }
   }

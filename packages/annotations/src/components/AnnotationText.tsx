@@ -7,7 +7,7 @@ import {
   annotationRowKey,
   changedTickBasedAnnotation,
   formatAnnotationTime,
-  takenBeforeAnnotationKeys,
+  isContextMenuClick,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import styled from 'styled-components';
@@ -18,6 +18,7 @@ import type {
   AnnotationActionOptions,
   RenderAnnotationItemProps,
   AnnotationStore,
+  TakesKeyFirst,
 } from '@waveform-playlist/core';
 
 interface ContainerProps {
@@ -245,6 +246,15 @@ export interface AnnotationTextProps {
   };
   /** The annotation whose row is the list's Tab stop. Default: the first. */
   tabStopId?: string | null;
+  /**
+   * Asked before F2 enters a row: `true` leaves the key to a shortcut that
+   * goes first. `<AnnotationList>` gives the check of its own provider (the
+   * app's shortcuts, #1170); a list of your own can give
+   * `(event) => takenBeforeAnnotationKeys(editor, event)`, with core's function
+   * and the provider's `currentTimeRef` as `editor`. Without it F2 always
+   * enters the row.
+   */
+  takesKeyFirst?: TakesKeyFirst;
 }
 
 const NO_CONTROLS: AnnotationAction[] = [];
@@ -320,6 +330,7 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
   const handleRowClick = (event: React.MouseEvent<HTMLElement>) => {
     const target = event.target as Element | null;
     if (target?.closest?.('[contenteditable="true"]')) return;
+    if (isContextMenuClick(event)) return;
     handleClick();
   };
 
@@ -427,6 +438,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   renderAnnotationItem,
   gridProps,
   tabStopId,
+  takesKeyFirst,
 }) => {
   // Nowhere to write: the list is read-only.
   const writable = store !== undefined;
@@ -632,9 +644,9 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       const inside = cell !== target;
       const rowKey = annotationRowKey(event.nativeEvent, inside);
       if (rowKey === 'enter') {
-        // A shortcut the page registered ahead of the annotation keys keeps
-        // F2, as in <daw-annotation-list>.
-        if (takenBeforeAnnotationKeys(event.nativeEvent)) return;
+        // A shortcut that goes before the annotation keys keeps F2, as in
+        // <daw-annotation-list>.
+        if (takesKeyFirst?.(event.nativeEvent)) return;
         const first = cell.querySelector<HTMLElement>('[contenteditable="true"], button');
         if (!first) return;
         event.preventDefault();
@@ -656,7 +668,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       if (inside) return;
       gridKeyDown?.(event);
     },
-    [gridKeyDown]
+    [gridKeyDown, takesKeyFirst]
   );
 
   // Without a Tab stop given, the first row is one: the list stays reachable.

@@ -123,6 +123,31 @@ const label = (el: Element) => {
     .trim();
 };
 
+describe('Play button: what a press calls', () => {
+  it("is the target's togglePlayPause() while it would play", async () => {
+    const { editor, toggleBtn } = createTransport();
+    const togglePlayPause = vi.fn();
+    Object.assign(editor, { togglePlayPause });
+    await settle();
+
+    inner(toggleBtn).click();
+    expect(togglePlayPause).toHaveBeenCalledTimes(1);
+    expect(editor.play).not.toHaveBeenCalled();
+
+    fire(editor, 'daw-play');
+    inner(toggleBtn).click();
+    expect(editor.pause).toHaveBeenCalledTimes(1);
+    expect(togglePlayPause).toHaveBeenCalledTimes(1);
+  });
+
+  it('is play() for a target without that method', async () => {
+    const { editor, toggleBtn } = createTransport();
+    await settle();
+    inner(toggleBtn).click();
+    expect(editor.play).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Record button', () => {
   it('calls startRecording on click', async () => {
     const { editor, transport, recordBtn } = createTransport();
