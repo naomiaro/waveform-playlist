@@ -286,8 +286,8 @@ const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
 
 /**
  * What F2 can move focus to in a row, the default one or an app's own. One
- * `:is()`, since jsdom gives the matches of a selector list one selector after
- * the other, not in the order of the row.
+ * `:is()`: jsdom gives the matches of a list with `:enabled` in it one selector
+ * after the other, not in the order of the row.
  */
 const ROW_FIELDS =
   ':is([contenteditable="true"], button:enabled, input:enabled, select:enabled, textarea:enabled, a[href])';

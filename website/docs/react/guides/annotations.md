@@ -445,7 +445,7 @@ The annotation text list. Render it anywhere under the provider: below the view,
 
 The list draws nothing while there are no annotations.
 
-The list is a `grid`: each annotation is a `row` holding one `gridcell`, and the cell is what takes focus, with `aria-selected` and `data-annotation-id`. The list is one Tab stop; the [keys](#keyboard) act while a row has focus, and a focused row shows an outline inside its edges (`Highlight` in forced-colours mode). The fields and buttons of a row are out of the Tab order until F2 moves focus into the row; Escape (or Enter in a text field) brings it back to the row.
+The list is a `grid`: each annotation is a `row` holding one `gridcell`, and the cell is what takes focus, with `aria-selected` and `data-annotation-id`. The list is one Tab stop; the [keys](#keyboard) act while a row has focus, and a focused row shows an outline inside its edges (`Highlight` in forced-colours mode). The fields, buttons and links of a row are out of the Tab order until F2 moves focus into the row; Escape (or Enter in a text field of the default row) brings it back to the row.
 
 A click on a row selects the annotation and plays it from its start, as a click on its box does. The cell of the playing annotation's row has `aria-current="true"`. In the default row, a click in a field that is being edited places the caret, and a click on an action button runs the action; neither plays the annotation.
 
@@ -578,7 +578,7 @@ The row of boxes (`<WaveformAnnotationBoxes />`) and the list (`<AnnotationList 
 | `[` / `]`             | Move the start of the selected annotation 10 ms earlier / later, while `editable` is on                                                                    |
 | `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later, while `editable` is on                                                                      |
 
-In the list, two more keys follow the grid pattern and cannot be remapped: `F2` on a row moves focus to the first field, button or link in it that can take focus (they are out of the Tab order until then), and `Escape` inside the row (or `Enter` in one of its text fields) moves focus back to the row.
+In the list, two more keys follow the grid pattern and cannot be remapped: `F2` on a row moves focus to the first field, button or link in it that can take focus (they are out of the Tab order until then), and `Escape` inside the row (or `Enter` in a text field of the default row) moves focus back to the row.
 
 With nothing selected, the first arrow key selects the focused annotation, as the first arrow key in a native list box selects the focused option; from a selected annotation the selection moves one, and wraps around at both ends. Escape needs a selected annotation; with nothing selected it reaches the page's shortcuts (Stop, with `<KeyboardShortcuts playback />`). A held key does not repeat an action. A boundary key that cannot move the edge (a start at 0, an end at the end of the audio under `MediaElementProvider`, an annotation already at its shortest) changes nothing and tells no subscriber.
 

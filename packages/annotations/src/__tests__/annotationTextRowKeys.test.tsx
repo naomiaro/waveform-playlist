@@ -574,6 +574,8 @@ describe('AnnotationText: the Tab order of rows an app draws', () => {
       <>
         <input type="hidden" />
         <input disabled tabIndex={fieldTabIndex} />
+        {/* Not a link: it has no href. */}
+        <a tabIndex={fieldTabIndex}>plain</a>
         {field(fieldTabIndex)}
         <button tabIndex={fieldTabIndex}>later</button>
       </>

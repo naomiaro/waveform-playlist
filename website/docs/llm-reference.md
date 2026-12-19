@@ -3988,7 +3988,8 @@ interface AnnotationListProps {
 }
 // The list is a grid, one Tab stop: a row per annotation, holding one gridcell that takes focus
 // (see AnnotationTextProps). The keys are the lane's, while a row has focus; F2 moves focus
-// into the row's fields and buttons, Escape (or Enter in a text field) back to the row.
+// into the row's fields, buttons and links, Escape (or Enter in a text field of the default row)
+// back to the row.
 
 // From @waveform-playlist/core:
 interface AnnotationActionOptions {
