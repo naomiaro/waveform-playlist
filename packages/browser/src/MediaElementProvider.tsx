@@ -480,6 +480,74 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     latestAudioRef.current = { source: track.source, waveformData: track.waveformData };
   }, [track.source, track.waveformData]);
 
+  /**
+   * The range two requested times give: ordered and inside the audio, whoever
+   * asks. The highlight, the cursor and what Play plays must be one range
+   * (typed times can be reversed or past the end). The multitrack provider
+   * orders its pair too, and holds it at 0 only: its view can be drawn past
+   * the audio (#825). Refused under both (null) unless the two are finite
+   * numbers: nothing changes, playback included.
+   */
+  const heldSelection = useCallback((requestedStart: number, requestedEnd: number) => {
+    const length = latestAudioRef.current.waveformData.duration;
+    const stored = requestedSelection(requestedStart, requestedEnd);
+    return stored && { start: Math.min(stored.start, length), end: Math.min(stored.end, length) };
+  }, []);
+
+  /** Stores a range and moves the cursor to its start. */
+  const showSelection = useCallback((start: number, end: number) => {
+    const previous = selectionRef.current;
+    if (previous.selectionStart !== start || previous.selectionEnd !== end) {
+      selectionRef.current = { selectionStart: start, selectionEnd: end };
+      setSelectionState(selectionRef.current);
+    }
+    const cursorMoved = currentTimeRef.current !== start;
+    currentTimeRef.current = start;
+    setCurrentTime(start);
+    return cursorMoved;
+  }, []);
+
+  // What a selection drag draws while nothing plays; its release is a
+  // `setSelection`.
+  const {
+    target: selectionDragTarget,
+    releaseCursor: releaseDragCursor,
+    settleCursor: settleDragCursor,
+    endHold: endDragHold,
+  } = useSelectionDragTarget({
+    isPlaying,
+    draw: (start, end) => {
+      const stored = heldSelection(start, end);
+      if (stored === null) return;
+      // Only when the start moved: a rightward drag keeps its start, and must
+      // not seek the media element on every pointer move.
+      if (showSelection(stored.start, stored.end)) playoutRef.current?.seekTo(stored.start);
+    },
+    holdSelection: () => {
+      const held = selectionRef.current;
+      const { waveformData } = latestAudioRef.current;
+      return () => {
+        // Another audio since: what there was is not its own.
+        if (latestAudioRef.current.waveformData !== waveformData) return;
+        selectionRef.current = held;
+        setSelectionState(held);
+      };
+    },
+    holdCursor: () => {
+      const cursor = currentTimeRef.current;
+      return () => {
+        if (currentTimeRef.current === cursor) return;
+        currentTimeRef.current = cursor;
+        setCurrentTime(cursor);
+        playoutRef.current?.seekTo(cursor);
+      };
+    },
+    restAtCursor: () => {
+      playStartPositionRef.current = currentTimeRef.current;
+      annotationPlayPausedRef.current = false;
+    },
+  });
+
   // Ends playback with the cursor resting at `cursor`. The player is paused
   // and moved there too (not `stop()`, which rewinds the element to 0): its
   // own time must agree with the cursor, because the element reports its
@@ -689,6 +757,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         setIsPlaying(false);
         currentTimeRef.current = 0;
         setCurrentTime(0);
+        // A selection drag in progress does not bring the old position back.
+        releaseDragCursor();
         setActiveAnnotationId(null);
         annotationPlaybackStopped();
         // A play queued for the old audio, and where a Stop would return to
@@ -740,6 +810,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     endPlayKeepingPause,
     restAt,
     createPlayout,
+    releaseDragCursor,
   ]);
 
   // The step that follows the annotations and ends playback when it is due.
@@ -832,76 +903,6 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   }, [startAnimationLoop, endPlaybackIfDue]);
 
   const stopAnimationLoop = stopAnimationFrameLoop;
-
-  /**
-   * The range two requested times give: ordered and inside the audio, whoever
-   * asks. The highlight, the cursor and what Play plays must be one range
-   * (typed times can be reversed or past the end). The multitrack provider
-   * orders its pair too, and holds it at 0 only: its view can be drawn past
-   * the audio (#825). Refused under both (null) unless the two are finite
-   * numbers: nothing changes, playback included.
-   */
-  const heldSelection = useCallback((requestedStart: number, requestedEnd: number) => {
-    const length = latestAudioRef.current.waveformData.duration;
-    const stored = requestedSelection(requestedStart, requestedEnd);
-    return stored && { start: Math.min(stored.start, length), end: Math.min(stored.end, length) };
-  }, []);
-
-  /** Stores a range and moves the cursor to its start. */
-  const showSelection = useCallback((start: number, end: number) => {
-    const previous = selectionRef.current;
-    if (previous.selectionStart !== start || previous.selectionEnd !== end) {
-      selectionRef.current = { selectionStart: start, selectionEnd: end };
-      setSelectionState(selectionRef.current);
-    }
-    const cursorMoved = currentTimeRef.current !== start;
-    currentTimeRef.current = start;
-    setCurrentTime(start);
-    return cursorMoved;
-  }, []);
-
-  // What a selection drag draws while nothing plays; its release is a
-  // `setSelection`.
-  const {
-    target: selectionDragTarget,
-    releaseCursor: releaseDragCursor,
-    settleCursor: settleDragCursor,
-    endHold: endDragHold,
-  } = useSelectionDragTarget({
-    isPlaying,
-    draw: (start, end) => {
-      const stored = heldSelection(start, end);
-      if (stored === null) return;
-      // Only when the start moved: a rightward drag keeps its start, and must
-      // not seek the media element on every pointer move.
-      if (showSelection(stored.start, stored.end)) playoutRef.current?.seekTo(stored.start);
-    },
-    holdSelection: () => {
-      const held = selectionRef.current;
-      const { waveformData } = latestAudioRef.current;
-      return () => {
-        // Another audio since: what there was is not its own.
-        if (latestAudioRef.current.waveformData !== waveformData) return;
-        selectionRef.current = held;
-        setSelectionState(held);
-      };
-    },
-    holdCursor: () => {
-      const cursor = currentTimeRef.current;
-      const { waveformData } = latestAudioRef.current;
-      return () => {
-        if (latestAudioRef.current.waveformData !== waveformData) return;
-        if (currentTimeRef.current === cursor) return;
-        currentTimeRef.current = cursor;
-        setCurrentTime(cursor);
-        playoutRef.current?.seekTo(cursor);
-      };
-    },
-    restAtCursor: () => {
-      playStartPositionRef.current = currentTimeRef.current;
-      annotationPlayPausedRef.current = false;
-    },
-  });
 
   // Playback controls. The rules are the WebAudio provider's (#688), so that
   // one Play, Stop or seek control means the same under either provider.

@@ -85,6 +85,8 @@ interface Mounted {
   position: () => number;
   /** MediaElementProvider: gives the track another audio of this length. */
   changeAudio?: (seconds: number) => Promise<void>;
+  /** MediaElementProvider: gives the track another source with the same waveform data. */
+  changeSource?: () => Promise<void>;
 }
 
 async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
@@ -208,7 +210,8 @@ async function mountMediaElement(holdFirstPlay: boolean): Promise<Mounted> {
       <Page />
     </MediaElementProvider>
   );
-  const view = render(tree(audio('a.mp3', 20)));
+  const first = audio('a.mp3', 20);
+  const view = render(tree(first));
   await act(async () => {});
   return {
     plays,
@@ -218,6 +221,7 @@ async function mountMediaElement(holdFirstPlay: boolean): Promise<Mounted> {
     open: () => open(),
     position: () => now,
     changeAudio: (seconds) => step(() => view.rerender(tree(audio('b.mp3', seconds)))),
+    changeSource: () => step(() => view.rerender(tree({ ...first, source: 'b.mp3' }))),
   };
 }
 
@@ -487,6 +491,56 @@ it('MediaElementProvider: another audio during the drag: the old range is not pu
   await step(() => fireEvent.blur(window));
   expect(probe.selectionEnd).toBeLessThanOrEqual(5);
   expect(probe.currentTime).toBeLessThanOrEqual(5);
+});
+
+describe('MediaElementProvider: new audio during the drag puts the cursor at 0', () => {
+  const STARTS: [string, (mounted: Mounted) => Promise<void>][] = [
+    ['at rest', () => step(() => probe.seekTo(9))],
+    [
+      'with a play paused',
+      async ({ at }) => {
+        await step(() => probe.play(4));
+        at(5);
+        await step(() => probe.pause());
+        expect(probe.currentTime).toBe(5);
+      },
+    ],
+  ];
+  const CHANGES: [string, (mounted: Mounted) => Promise<void>][] = [
+    ['another source, the same waveform data', ({ changeSource }) => changeSource!()],
+    ['another source and waveform data', ({ changeAudio }) => changeAudio!(20)],
+  ];
+  const CASES = STARTS.flatMap(([from, start]) =>
+    CHANGES.map(([to, change]) => [from, to, start, change] as const)
+  );
+
+  it.each(CASES)('%s, %s: a drag without a release leaves it there', async (...args) => {
+    const [, , start, change] = args;
+    for (const moves of [[], [300]]) {
+      const mounted = await mountMediaElement(false);
+      await start(mounted);
+      await press(200);
+      await move(250);
+      await change(mounted);
+      for (const x of moves) await move(x);
+      await step(() => fireEvent.blur(window));
+      expect(probe.currentTime).toBe(0);
+      mounted.plays.length = 0;
+      await step(() => probe.play());
+      expect(mounted.plays).toEqual([[0, undefined]]);
+      await act(async () => cleanup());
+    }
+  });
+
+  it.each(STARTS)('%s: a release sets a range inside the new audio', async (_from, start) => {
+    const mounted = await mountMediaElement(false);
+    await start(mounted);
+    await press(200);
+    await move(250);
+    await mounted.changeAudio!(4.5);
+    await step(() => fireEvent.mouseUp(window, { button: 0, clientX: 250 }));
+    expect(probe).toMatchObject({ selectionStart: 4, selectionEnd: 4.5, currentTime: 4 });
+  });
 });
 
 describe('a selection drag while a play waits', () => {
