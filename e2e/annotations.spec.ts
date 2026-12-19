@@ -639,5 +639,59 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       await expect(cells.nth(1)).toBeFocused();
       await expect(field).toHaveAttribute('tabindex', '-1');
     });
+
+    test('the list: an edited id keeps focus in its row, after Enter and after Tab', async ({
+      page,
+    }) => {
+      const cells = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      // The second row, selected: the first is the Tab stop when none is.
+      const cell = cells.nth(1);
+      const idField = cell.locator('[contenteditable="true"]').first();
+      await cell.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(cell).toHaveAttribute('aria-selected', 'true');
+      await page.keyboard.press('F2');
+      await expect(idField).toBeFocused();
+      // F2 puts the caret at the start of the id.
+      await page.keyboard.type('x');
+      await page.keyboard.press('Enter');
+      await expect(cell).toHaveAttribute('data-annotation-id', 'xf000002');
+      await expect(cell).toBeFocused();
+      await expect(cell).toHaveAttribute('aria-selected', 'true');
+      await expect(cell).toHaveAttribute('tabindex', '0');
+
+      await page.keyboard.press('F2');
+      await page.keyboard.type('y');
+      await page.keyboard.press('Tab');
+      await expect(cell).toHaveAttribute('data-annotation-id', 'yxf000002');
+      const buttons = cell.getByRole('button');
+      await expect(buttons.first()).toBeFocused();
+      // The row is still entered: the next Tab goes on through it.
+      await expect(buttons.first()).toHaveAttribute('tabindex', '0');
+      await page.keyboard.press('Tab');
+      await expect(buttons.nth(1)).toBeFocused();
+
+      await cell.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(cells.nth(2)).toBeFocused();
+    });
+
+    test('the list: an action button clicked straight from an edited id runs its action', async ({
+      page,
+    }) => {
+      const cells = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      const cell = cells.first();
+      const count = await cells.count();
+      await cell.focus();
+      await page.keyboard.press('F2');
+      await page.keyboard.type('x');
+      await cell.getByRole('button', { name: '✂' }).click();
+      await expect(cell).toHaveAttribute('data-annotation-id', /^xf000001/);
+      await expect(cells).toHaveCount(count + 1);
+    });
   });
 });

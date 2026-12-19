@@ -7,9 +7,16 @@
 // annotation keys (`takesKeyFirst`) keeps F2.
 import './jsdom-polyfills'; // must be first
 import { render, cleanup, fireEvent, act } from '@testing-library/react';
+import { useSyncExternalStore } from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createAnnotationStore } from '@waveform-playlist/core';
-import type { AnnotationData, AnnotationStore, TakesKeyFirst } from '@waveform-playlist/core';
+import type {
+  AnnotationData,
+  AnnotationStore,
+  RenderAnnotationItemProps,
+  TakesKeyFirst,
+} from '@waveform-playlist/core';
+import { useAnnotationKeyboardControls } from '@waveform-playlist/browser';
 import { AnnotationText } from '../components/AnnotationText';
 
 const list = (): AnnotationData[] => [
@@ -84,6 +91,21 @@ describe('AnnotationText row keys', () => {
     act(() => cell.focus());
     expect(fireEvent.keyDown(cell, { key: 'F2' })).toBe(true); // not prevented
     expect(document.activeElement).toBe(cell);
+  });
+
+  it('F2 passes over a field that is not shown', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(
+      <AnnotationText annotations={store.getAnnotations()} editable store={store} />
+    );
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    // jsdom has no layout: a browser's focus() does nothing on a hidden element.
+    getByText('a').focus = () => {};
+    act(() => cell.focus());
+    act(() => {
+      fireEvent.keyDown(cell, { key: 'F2' });
+    });
+    expect(document.activeElement).toBe(getByText('first'));
   });
 
   it('Escape in a text field puts its stored text back and gives focus to the row', () => {
@@ -222,5 +244,312 @@ describe('AnnotationText row keys', () => {
     expect(document.activeElement).toBe(field);
     expect(field.textContent).toBe('日本語');
     expect(store.getAnnotations()[0].lines).toEqual(['first']);
+  });
+});
+
+/** The list as a provider draws it: it renders again when the store changes. */
+function StoredList({ store }: { store: AnnotationStore }) {
+  const annotations = useSyncExternalStore(store.subscribe, store.getAnnotations);
+  return <AnnotationText annotations={annotations} editable store={store} />;
+}
+
+describe('AnnotationText: an id edit keeps the row', () => {
+  const ids = (store: AnnotationStore) => store.getAnnotations().map((a) => a.id);
+  const cellsOf = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLElement>('[role="gridcell"]'));
+
+  /** A store of the app's own may have no `rename`: the edit is an `update` then. */
+  const withoutRename = (store: AnnotationStore): AnnotationStore => ({
+    getAnnotations: store.getAnnotations,
+    subscribe: store.subscribe,
+    set: store.set,
+    update: store.update,
+  });
+
+  it.each([
+    ['a store with `rename`', (s: AnnotationStore) => s],
+    ['a store without `rename`', withoutRename],
+  ])('Enter gives focus to the renamed row (%s)', (_name, wrap) => {
+    const store = wrap(createAnnotationStore(list()));
+    const { container, getByText } = render(<StoredList store={store} />);
+    const cell = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'renamed';
+    act(() => {
+      fireEvent.keyDown(label, { key: 'Enter' });
+    });
+    expect(ids(store)).toEqual(['renamed', 'b']);
+    expect(cellsOf(container)[0]).toBe(cell);
+    expect(cell.dataset.annotationId).toBe('renamed');
+    expect(label.textContent).toBe('renamed');
+    expect(document.activeElement).toBe(cell);
+  });
+
+  it('focus that moves from the id to the text of the row stays there', () => {
+    const store = createAnnotationStore(list());
+    const { getByText } = render(<StoredList store={store} />);
+    const label = getByText('a');
+    const text = getByText('first');
+    act(() => label.focus());
+    label.textContent = 'renamed';
+    act(() => text.focus());
+    expect(ids(store)).toEqual(['renamed', 'b']);
+    expect(document.activeElement).toBe(text);
+    // Still entered: the next Tab goes on through the row (Firefox renders
+    // nothing between the blur that renames and the focus, as here).
+    expect(text.tabIndex).toBe(0);
+    expect(label.tabIndex).toBe(0);
+  });
+
+  it('an id typed with spaces around it: every row stays the same row', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(<StoredList store={store} />);
+    const rows = cellsOf(container);
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = ' renamed ';
+    act(() => label.blur());
+    expect(ids(store)).toEqual(['renamed', 'b']);
+    const after = cellsOf(container);
+    expect(after[0]).toBe(rows[0]);
+    expect(after[1]).toBe(rows[1]);
+  });
+
+  it('a refused id keeps the row and gives it focus after Enter', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(<StoredList store={store} />);
+    const cell = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'b'; // the other annotation's
+    act(() => {
+      fireEvent.keyDown(label, { key: 'Enter' });
+    });
+    // A render after the refusal: a key moved by mistake shows here.
+    act(() => {
+      store.update((current) => current.map((a) => ({ ...a, lines: ['changed'] })));
+    });
+    expect(ids(store)).toEqual(['a', 'b']);
+    expect(cellsOf(container)[0]).toBe(cell);
+    expect(document.activeElement).toBe(cell);
+  });
+
+  it('an id `beforeChange` stores in another form keeps the row and its focus', () => {
+    const store = createAnnotationStore(list(), {
+      beforeChange: (next) => next.map((a) => ({ ...a, id: a.id.toLowerCase() })),
+    });
+    // With the list's own keyboard hook, which moves focus when an annotation goes.
+    const KeyboardList = () => {
+      const annotations = useSyncExternalStore(store.subscribe, store.getAnnotations);
+      const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
+        store,
+        activeAnnotationId: null,
+        duration: 10,
+        linkEndpoints: false,
+      });
+      return (
+        <AnnotationText
+          annotations={annotations}
+          editable
+          store={store}
+          tabStopId={tabStopId}
+          gridProps={{ role: 'grid', 'aria-label': 'Annotations', onKeyDown, onFocus }}
+        />
+      );
+    };
+    const { container, getByText } = render(<KeyboardList />);
+    const cell = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'RENAMED';
+    act(() => {
+      fireEvent.keyDown(label, { key: 'Enter' });
+    });
+    expect(ids(store)).toEqual(['renamed', 'b']);
+    expect(cellsOf(container)[0]).toBe(cell);
+    expect(label.textContent).toBe('renamed');
+    expect(document.activeElement).toBe(cell);
+  });
+
+  const lower = (a: AnnotationData) => ({ ...a, id: a.id.toLowerCase() });
+  const extra: AnnotationData = { id: 'extra', start: 5, end: 6, lines: ['extra'] };
+  const withExtra = (all: readonly AnnotationData[]) =>
+    all.some((a) => a.id === 'extra') ? all : [...all, extra];
+  const upperB = () => list().map((a) => (a.id === 'b' ? { ...a, id: 'B' } : a));
+
+  it.each<
+    [
+      string,
+      () => AnnotationData[],
+      (n: readonly AnnotationData[]) => readonly AnnotationData[],
+      string,
+      string,
+    ]
+  >([
+    ['adds an annotation', list, withExtra, 'x', 'x'],
+    [
+      'changes the times as well',
+      list,
+      (n) => n.map((a) => (a.id === 'x' ? { ...a, end: 0.5 } : a)),
+      'x',
+      'x',
+    ],
+    ['stores another form and adds one', list, (n) => withExtra(n.map(lower)), 'X', 'x'],
+    ['stores another form of every id', upperB, (n) => n.map(lower), 'X', 'x'],
+    [
+      'refuses the id and adds one',
+      list,
+      (n) => withExtra(n.map((a) => (a.id === 'x' ? { ...a, id: 'a' } : a))),
+      'x',
+      'a',
+    ],
+  ])(
+    'the row keeps focus when `beforeChange` %s',
+    (_name, initial, beforeChange, typed, stored) => {
+      const store = createAnnotationStore(initial(), { beforeChange });
+      const { container, getByText } = render(<StoredList store={store} />);
+      const cell = cellsOf(container)[0];
+      const label = getByText('a');
+      act(() => label.focus());
+      label.textContent = typed;
+      act(() => {
+        fireEvent.keyDown(label, { key: 'Enter' });
+      });
+      expect(ids(store)[0]).toBe(stored);
+      expect(cellsOf(container)[0]).toBe(cell);
+      expect(label.textContent).toBe(stored);
+      expect(document.activeElement).toBe(cell);
+    }
+  );
+
+  it('a tick-based list: the edited annotation is found by its ticks', () => {
+    // The seconds of a tick-based list can be the same for every annotation.
+    const ticks = (id: string, startTick: number): AnnotationData => ({
+      id,
+      start: 0,
+      end: 0,
+      startTick,
+      endTick: startTick + 10,
+      lines: [id],
+    });
+    const store = createAnnotationStore([ticks('A', 0), ticks('B', 10), ticks('c', 20)], {
+      beforeChange: (next) => next.map(lower),
+    });
+    const { container } = render(<StoredList store={store} />);
+    const cell = cellsOf(container)[2];
+    const label = cell.querySelector<HTMLElement>('[contenteditable="true"]')!;
+    act(() => label.focus());
+    label.textContent = 'XX';
+    act(() => {
+      fireEvent.keyDown(label, { key: 'Enter' });
+    });
+    expect(ids(store)).toEqual(['a', 'b', 'xx']);
+    expect(cellsOf(container)[2]).toBe(cell);
+    expect(document.activeElement).toBe(cell);
+  });
+
+  it('an id edit of an annotation removed before the list drew it changes nothing', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(<StoredList store={store} />);
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'renamed';
+    act(() => {
+      store.update((current) => current.filter((a) => a.id !== 'a'));
+      label.blur(); // the page still shows the row
+      expect(label.textContent).toBe('a');
+    });
+    expect(ids(store)).toEqual(['b']);
+    expect(cellsOf(container)).toHaveLength(1);
+  });
+
+  it('an annotation put in place of the edited one gets a row of its own', () => {
+    const store = createAnnotationStore(list(), {
+      beforeChange: (next) => [...next.filter((a) => a.id !== 'x'), extra],
+    });
+    const { container, getByText } = render(<StoredList store={store} />);
+    const cell = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'x';
+    act(() => label.blur());
+    expect(ids(store)).toEqual(['b', 'extra']);
+    expect(cellsOf(container)).not.toContain(cell);
+  });
+
+  it('a row stays the same row when the one before it is removed', () => {
+    const store = createAnnotationStore(list());
+    const { container } = render(<StoredList store={store} />);
+    const second = cellsOf(container)[1];
+    act(() => store.update((current) => current.filter((a) => a.id !== 'a')));
+    expect(cellsOf(container)).toHaveLength(1);
+    expect(cellsOf(container)[0]).toBe(second);
+  });
+
+  it('an annotation added later under the old id gets a row of its own', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(<StoredList store={store} />);
+    const row = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'renamed';
+    act(() => label.blur());
+    act(() => {
+      store.update((current) => [...current, { id: 'a', start: 2, end: 3, lines: ['third'] }]);
+    });
+    const cells = cellsOf(container);
+    expect(cells.map((c) => c.dataset.annotationId)).toEqual(['renamed', 'b', 'a']);
+    expect(cells[0]).toBe(row);
+    expect(error).not.toHaveBeenCalled(); // React reports two rows with one key
+    error.mockRestore();
+  });
+});
+
+describe('AnnotationText: the Tab order of rows an app draws', () => {
+  const Row = ({ annotation, fieldTabIndex }: RenderAnnotationItemProps) => (
+    <>
+      <button disabled tabIndex={fieldTabIndex}>{`previous ${annotation.id}`}</button>
+      <button tabIndex={fieldTabIndex}>{`next ${annotation.id}`}</button>
+    </>
+  );
+  const renderItem = (props: RenderAnnotationItemProps) => <Row {...props} />;
+
+  it('F2 passes over a disabled button; only that row is in the Tab order, until focus leaves', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(
+      <AnnotationText
+        annotations={store.getAnnotations()}
+        store={store}
+        renderAnnotationItem={renderItem}
+      />
+    );
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    act(() => cell.focus());
+    act(() => {
+      fireEvent.keyDown(cell, { key: 'F2' });
+    });
+    const next = getByText('next a');
+    expect(document.activeElement).toBe(next);
+    expect(next.tabIndex).toBe(0);
+    expect(getByText('next b').tabIndex).toBe(-1);
+    act(() => next.blur());
+    expect(next.tabIndex).toBe(-1);
+  });
+
+  it('F2 in a row with nothing to enter is left to the page', () => {
+    const store = createAnnotationStore(list());
+    const { container } = render(
+      <AnnotationText
+        annotations={store.getAnnotations()}
+        store={store}
+        renderAnnotationItem={({ annotation }) => annotation.id}
+      />
+    );
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    act(() => cell.focus());
+    expect(fireEvent.keyDown(cell, { key: 'F2' })).toBe(true); // not prevented
+    expect(document.activeElement).toBe(cell);
   });
 });
