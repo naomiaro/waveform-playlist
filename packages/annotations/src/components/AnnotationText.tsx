@@ -284,6 +284,22 @@ const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
   }
 };
 
+/**
+ * The id the annotation `id` has after an edit of its id: `id` itself when
+ * the edit was refused, else the one id that is new in the list. Not always
+ * the id typed: the store's `beforeChange` can store another form of it.
+ */
+function idAfterEdit(
+  id: string,
+  before: readonly AnnotationData[],
+  after: readonly AnnotationData[]
+): string {
+  if (after.some((a) => a.id === id)) return id;
+  const idsBefore = new Set(before.map((a) => a.id));
+  const added = after.filter((a) => !idsBefore.has(a.id));
+  return added.length === 1 ? added[0].id : id;
+}
+
 interface AnnotationListItemProps {
   annotation: AnnotationData;
   /** The row's React key: it stays the same through an edit of the id. */
@@ -562,6 +578,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       const trimmedId = newId.trim();
       if (store) {
         if (id === undefined) return;
+        const before = store.getAnnotations();
         // An empty id and one another annotation has are refused (#867).
         // `rename` tells the store's subscribers it was a rename, so the
         // selection follows the annotation (#1083); a store of the app's own
@@ -577,11 +594,10 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
             return next;
           });
         }
-        const list = store.getAnnotations();
-        const renamed = !list.some((a) => a.id === id) && list.some((a) => a.id === trimmedId);
+        const storedId = idAfterEdit(id, before, store.getAnnotations());
         // The row stays the same row, with the focus moving to or in it.
-        if (renamed) renameKey(id, trimmedId);
-        showStored(field, renamed ? trimmedId : id);
+        if (storedId !== id) renameKey(id, storedId);
+        showStored(field, storedId);
       }
     },
     [editable, store, renameKey]
@@ -663,11 +679,18 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
         // A shortcut that goes before the annotation keys keeps F2, as in
         // <daw-annotation-list>.
         if (takesKeyFirst?.(event.nativeEvent)) return;
-        const first = cell.querySelector<HTMLElement>('[contenteditable="true"], button');
-        if (!first) return;
+        const fields = Array.from(
+          cell.querySelectorAll<HTMLElement>('[contenteditable="true"], button:enabled')
+        );
+        if (fields.length === 0) return;
         event.preventDefault();
         event.stopPropagation();
-        first.focus(); // enters the row (`handleRowFocus`)
+        // The first that takes focus: a hidden one does not.
+        // Its focus enters the row (`handleRowFocus`).
+        fields.some((field) => {
+          field.focus();
+          return field.matches(':focus');
+        });
         return;
       }
       if (rowKey === 'leave') {

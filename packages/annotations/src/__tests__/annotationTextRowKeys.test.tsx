@@ -10,7 +10,13 @@ import { render, cleanup, fireEvent, act } from '@testing-library/react';
 import { useSyncExternalStore } from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createAnnotationStore } from '@waveform-playlist/core';
-import type { AnnotationData, AnnotationStore, TakesKeyFirst } from '@waveform-playlist/core';
+import type {
+  AnnotationData,
+  AnnotationStore,
+  RenderAnnotationItemProps,
+  TakesKeyFirst,
+} from '@waveform-playlist/core';
+import { useAnnotationKeyboardControls } from '@waveform-playlist/browser';
 import { AnnotationText } from '../components/AnnotationText';
 
 const list = (): AnnotationData[] => [
@@ -314,6 +320,43 @@ describe('AnnotationText: an id edit keeps the row', () => {
     expect(document.activeElement).toBe(cell);
   });
 
+  it('an id `beforeChange` stores in another form keeps the row and its focus', () => {
+    const store = createAnnotationStore(list(), {
+      beforeChange: (next) => next.map((a) => ({ ...a, id: a.id.toLowerCase() })),
+    });
+    // With the list's own keyboard hook, which moves focus when an annotation goes.
+    const KeyboardList = () => {
+      const annotations = useSyncExternalStore(store.subscribe, store.getAnnotations);
+      const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
+        store,
+        activeAnnotationId: null,
+        duration: 10,
+        linkEndpoints: false,
+      });
+      return (
+        <AnnotationText
+          annotations={annotations}
+          editable
+          store={store}
+          tabStopId={tabStopId}
+          gridProps={{ role: 'grid', 'aria-label': 'Annotations', onKeyDown, onFocus }}
+        />
+      );
+    };
+    const { container, getByText } = render(<KeyboardList />);
+    const cell = cellsOf(container)[0];
+    const label = getByText('a');
+    act(() => label.focus());
+    label.textContent = 'RENAMED';
+    act(() => {
+      fireEvent.keyDown(label, { key: 'Enter' });
+    });
+    expect(ids(store)).toEqual(['renamed', 'b']);
+    expect(cellsOf(container)[0]).toBe(cell);
+    expect(label.textContent).toBe('renamed');
+    expect(document.activeElement).toBe(cell);
+  });
+
   it('a row stays the same row when the one before it is removed', () => {
     const store = createAnnotationStore(list());
     const { container } = render(<StoredList store={store} />);
@@ -340,5 +383,52 @@ describe('AnnotationText: an id edit keeps the row', () => {
     expect(cells[0]).toBe(row);
     expect(error).not.toHaveBeenCalled(); // React reports two rows with one key
     error.mockRestore();
+  });
+});
+
+describe('AnnotationText: the Tab order of rows an app draws', () => {
+  const Row = ({ annotation, fieldTabIndex }: RenderAnnotationItemProps) => (
+    <>
+      <button disabled tabIndex={fieldTabIndex}>{`previous ${annotation.id}`}</button>
+      <button tabIndex={fieldTabIndex}>{`next ${annotation.id}`}</button>
+    </>
+  );
+  const renderItem = (props: RenderAnnotationItemProps) => <Row {...props} />;
+
+  it('F2 passes over a button that is not shown', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(
+      <AnnotationText annotations={store.getAnnotations()} editable store={store} />
+    );
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    // jsdom has no layout: a browser's focus() does nothing on a hidden element.
+    getByText('a').focus = () => {};
+    act(() => cell.focus());
+    act(() => {
+      fireEvent.keyDown(cell, { key: 'F2' });
+    });
+    expect(document.activeElement).toBe(getByText('first'));
+  });
+
+  it('F2 passes over a disabled button; only that row is in the Tab order, until focus leaves', () => {
+    const store = createAnnotationStore(list());
+    const { container, getByText } = render(
+      <AnnotationText
+        annotations={store.getAnnotations()}
+        store={store}
+        renderAnnotationItem={renderItem}
+      />
+    );
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"]')!;
+    act(() => cell.focus());
+    act(() => {
+      fireEvent.keyDown(cell, { key: 'F2' });
+    });
+    const next = getByText('next a');
+    expect(document.activeElement).toBe(next);
+    expect(next.tabIndex).toBe(0);
+    expect(getByText('next b').tabIndex).toBe(-1);
+    act(() => next.blur());
+    expect(next.tabIndex).toBe(-1);
   });
 });

@@ -27,9 +27,9 @@ export type KeyBinding = Pick<
 /**
  * True when a keyboard event belongs to an active input-method (IME)
  * composition: `isComposing` is set, the key is `'Process'`, or the legacy
- * `keyCode` is `229`. Browsers report 229 for every key of a composition.
- * Safari also does for the Enter or Escape that ends it, which arrives after
- * `compositionend` with `isComposing` false.
+ * `keyCode` is `229`. Browsers report 229 on the `keydown` of every key of a
+ * composition. Safari also does for the Enter or Escape that ends it, which
+ * arrives after `compositionend` with `isComposing` false.
  *
  * Ask it before acting on Enter or Escape in a text field: there Enter
  * confirms the text being composed and Escape cancels it. In a React handler

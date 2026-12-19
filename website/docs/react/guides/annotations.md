@@ -519,7 +519,7 @@ const renderRow = ({
 <AnnotationList height={200}>{renderRow}</AnnotationList>;
 ```
 
-A custom row has no editable fields and no action buttons of the library's: those belong to the default row. F2 moves focus to the first `button` or `[contenteditable="true"]` element in a custom row (it does nothing in a row without one); give your own buttons `tabIndex={fieldTabIndex}`.
+A custom row has no editable fields and no action buttons of the library's: those belong to the default row. F2 moves focus to the first `button` or `[contenteditable="true"]` element in a custom row that can take focus, so a disabled button is passed over (it does nothing in a row without such an element); give your own buttons `tabIndex={fieldTabIndex}`.
 
 ### Option Checkboxes
 
