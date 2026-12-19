@@ -56,9 +56,18 @@ export class DawPlayerElement extends LitElement {
     const old = this._src;
     this._src = given;
     this._srcGiven = true;
+    this._srcSets++;
     this.requestUpdate('src', old);
   }
   private _src = '';
+  /**
+   * Counts the `src` sets, and the ones a load has covered. Every set reaches
+   * `updated()` as a load, the same value too (#1124); a reconnect in the
+   * task of a set loads it in `connectedCallback`, and marks it covered so
+   * `updated()` does not load it again (#1276).
+   */
+  private _srcSets = 0;
+  private _srcSetsCovered = 0;
   /**
    * The page has set `src` (the attribute or the property), ever. Lit's first
    * `changed` lists `src` without any set, so it alone cannot tell the
@@ -209,6 +218,11 @@ export class DawPlayerElement extends LitElement {
       // daw-ready after a reparent (it IS a new load cycle; position/metadata
       // reset).
       this._loadSource(reload);
+      // That load is the one a src set in this task asked for (#1276): mark
+      // it covered, so updated() does not load it a second time. A null
+      // reload (a failed source) covers nothing: updated() clears the
+      // failure and loads the set.
+      if (reload != null) this._srcSetsCovered = this._srcSets;
     }
   }
 
@@ -250,12 +264,16 @@ export class DawPlayerElement extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     if (changed.has('src') && this._srcGiven) {
-      // A src set (the same value too, and also while out of the page) is a
-      // new source, as on `<audio>`, where setting src starts a new load: an
-      // earlier failure no longer holds. A removal (null or undefined) keeps
-      // it (#1124).
-      if (this.src != null) this._sourceFailed = false;
-      this._loadSource();
+      // A move in the task of the set already loaded it (connectedCallback, #1276).
+      if (this._srcSets > this._srcSetsCovered) {
+        // A src set (the same value too, and also while out of the page) is a
+        // new source, as on `<audio>`, where setting src starts a new load: an
+        // earlier failure no longer holds. A removal (null or undefined) keeps
+        // it (#1124).
+        if (this.src != null) this._sourceFailed = false;
+        this._loadSource();
+      }
+      this._srcSetsCovered = this._srcSets;
     }
     if (changed.has('peaksSrc')) this._loadPeaks();
     // Only `mono` changes the derived peaks; `wave-height` only affects display

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from 'vitest';
 import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
+import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { DawPlayerElement } from '../elements/daw-player';
 import * as peaksLoader from '../interactions/peaks-loader';
 import * as waveformDataUtils from '../workers/waveformDataUtils';
@@ -438,6 +439,18 @@ describe('DawPlayerElement — playback wiring', () => {
     el.play();
     moved!.dispatchEvent(new Event('play'));
     expect(el.isPlaying).toBe(true);
+  });
+
+  it('a src set and a move in the same task load the source once (#1276)', async () => {
+    const el = makePlayer();
+    await el.updateComplete;
+    const setSource = vi.spyOn(MediaElementPlayout.prototype, 'setSource');
+    el.src = 'episode.mp3';
+    el.remove();
+    document.body.appendChild(el); // a move, before the src set's update runs
+    await el.updateComplete;
+    expect(setSource).toHaveBeenCalledTimes(1);
+    expect((el.audioElement as unknown as MockAudio).src).toBe('episode.mp3');
   });
 
   describe('after a failed load, a move does not load or report again, as on <audio> (#1124)', () => {
