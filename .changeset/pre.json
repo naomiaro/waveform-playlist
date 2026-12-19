@@ -54,6 +54,7 @@
     "dawcore-spectrogram-render-rules",
     "editor-follows-arrangement-dawcore",
     "export-two-channels",
+    "export-wav-button-start",
     "fade-curve-no-room",
     "fade-default-logarithmic",
     "fade-drawing-core",
