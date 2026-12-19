@@ -7,6 +7,7 @@ import {
   annotationRowKey,
   changedTickBasedAnnotation,
   formatAnnotationTime,
+  isComposingKey,
   isContextMenuClick,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
@@ -270,9 +271,11 @@ const cellOf = (element: Element | null): HTMLElement | null =>
 /**
  * Enter in a text field keeps its edit: focus goes back to the row, and the
  * field's blur stores the edit. Escape (the list's `handleKeyDown`) puts the
- * stored text back first, so its blur stores nothing.
+ * stored text back first, so its blur stores nothing. An Enter that confirms
+ * an input method's text is left to the input method (#1292).
  */
 const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
+  if (isComposingKey(e.nativeEvent)) return;
   if (e.key === 'Enter') {
     e.preventDefault();
     e.stopPropagation();
@@ -642,6 +645,12 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       const cell = cellOf(target);
       if (!cell) return;
       const inside = cell !== target;
+      // A key of an input method's composition stays in its field: an Escape
+      // that reached the page could close the app's modal (#1292).
+      if (inside && isComposingKey(event.nativeEvent)) {
+        event.stopPropagation();
+        return;
+      }
       const rowKey = annotationRowKey(event.nativeEvent, inside);
       if (rowKey === 'enter') {
         // A shortcut that goes before the annotation keys keeps F2, as in

@@ -1499,6 +1499,10 @@ function storedSelection(start: number, end: number): StoredSelection | null;
 function isClickRange(range: StoredSelection): boolean;
 /** A click with Ctrl on a Mac, which opens the context menu (Safari and Firefox send it). */
 function isContextMenuClick(event: { readonly ctrlKey: boolean }): boolean;
+/** A key of an input method's composition (`isComposing`, the key 'Process' or keyCode 229):
+ *  Enter confirms the text being composed and Escape cancels it. The shortcuts, the annotation
+ *  keys and the text fields of both editors ignore such a key. In React pass `event.nativeEvent`. */
+function isComposingKey(event: Pick<KeyboardEvent, 'isComposing' | 'key' | 'keyCode'>): boolean;
 /** Where a play that is running, or waiting to start, ends once the selection is set (it
  *  starts again at the selection's start): a range at its end, open-ended while looping;
  *  a collapsed selection has no end (undefined). */
@@ -3486,7 +3490,8 @@ interface AnnotationWidgetState {
   editable: boolean; // the boundaries can be edited
 }
 // The action a key press in a widget means, or null: a held key (repeat), a key the focused
-// field owns (keyBelongsToFocusedControl), a key bound to nothing, or an action that does not
+// field owns (keyBelongsToFocusedControl), a key of an input method's composition
+// (isComposingKey), a key bound to nothing, or an action that does not
 // apply (selection keys need annotations, clearSelection a selected annotation, the boundary
 // keys a selected annotation and `editable`, playActive a Tab stop). First match in `bindings` order.
 function annotationWidgetAction(
@@ -3508,7 +3513,8 @@ function annotationIndexAfter(
 // the range alone for a blank label.
 function annotationBoxName(label: string, start: number, end: number): string;
 // The list's row keys (the grid pattern, not remappable): F2 on a row → 'enter' (focus into its
-// fields and buttons), Escape inside an entered row → 'leave'. Any modifier held: null.
+// fields and buttons), Escape inside an entered row → 'leave'. Any modifier held, or a key of an
+// input method's composition (isComposingKey): null.
 function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'leave' | null;
 // The id a holder of `id` has after a change, in both editors (the selection, the Tab stop memory,
 // focus, <daw-annotation-list>'s row being edited): its own while `after` holds it, a swap included, else the id

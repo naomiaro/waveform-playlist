@@ -1,4 +1,4 @@
-import { keyBelongsToFocusedControl, matchesKeyBinding } from '../keyboard';
+import { isComposingKey, keyBelongsToFocusedControl, matchesKeyBinding } from '../keyboard';
 import type { ShortcutBindings } from '../shortcutBindings';
 import type { AnnotationShortcutAction } from './shortcuts';
 import { formatAnnotationTime } from './formatTime';
@@ -60,6 +60,7 @@ export function annotationWidgetAction(
   state: AnnotationWidgetState
 ): AnnotationShortcutAction | null {
   if (event.repeat) return null;
+  if (isComposingKey(event)) return null;
   if (keyBelongsToFocusedControl(event)) return null;
   for (const action of Object.keys(bindings) as AnnotationShortcutAction[]) {
     if (!bindings[action].some((binding) => matchesKeyBinding(event, binding))) continue;
@@ -118,6 +119,7 @@ export function annotationBoxName(label: string, start: number, end: number): st
  * to the row (`'leave'`). These two are the pattern's, not remappable.
  */
 export function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'leave' | null {
+  if (isComposingKey(event)) return null;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null;
   if (!entered && event.key === 'F2') return 'enter';
   if (entered && event.key === 'Escape') return 'leave';

@@ -25,6 +25,22 @@ export type KeyBinding = Pick<
 >;
 
 /**
+ * True when a keyboard event belongs to an active input-method (IME)
+ * composition: `isComposing` is set, the key is `'Process'`, or the legacy
+ * `keyCode` is `229` (reported around composition boundaries, including
+ * Safari's post-`compositionend` Enter).
+ *
+ * Ask it before acting on Enter or Escape in a text field: there Enter
+ * confirms the text being composed and Escape cancels it. In a React handler
+ * pass `event.nativeEvent`.
+ */
+export function isComposingKey(
+  event: Pick<KeyboardEvent, 'isComposing' | 'key' | 'keyCode'>
+): boolean {
+  return event.isComposing === true || event.key === 'Process' || event.keyCode === 229;
+}
+
+/**
  * Does a keyboard event match a key binding?
  *
  * Ctrl, Meta (Cmd) and Alt match exactly: `true` must be pressed, and unset or
@@ -223,7 +239,8 @@ const preventedByShortcut = new WeakSet<Event>();
  * Shortcuts do not fire for a key the focused control uses itself; see
  * `keyBelongsToFocusedControl`. Nor for an Escape whose default something
  * other than a shortcut already prevented (a drag cancelled it): an Escape that
- * cancelled a drag does nothing else.
+ * cancelled a drag does nothing else. Nor for a key of an input method's
+ * composition (`isComposingKey`).
  */
 export function handleKeyboardEvent(
   event: KeyboardEvent,
@@ -235,6 +252,9 @@ export function handleKeyboardEvent(
   // Ignore key repeat events — holding a key fires keydown repeatedly.
   // Without this guard, holding Space rapidly toggles play/pause.
   if (event.repeat) return;
+
+  // Ignore keys that belong to an active IME composition.
+  if (isComposingKey(event)) return;
 
   // A drag that took the key (dnd-kit's pointer sensor, <daw-editor>'s drag
   // cancel) has already prevented its default: an Escape that cancelled a

@@ -258,6 +258,47 @@ describe('<daw-annotation-list>', () => {
     expect(track.annotations.map((x) => x.lines)).toEqual([['Second line']]);
   });
 
+  it('ignores Enter and Escape in a text field during an IME composition (#1292)', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = '日本語';
+    // None leaves the field: an app's modal would close on the Escape.
+    const reachedCell = vi.fn();
+    span.parentElement!.addEventListener('keydown', reachedCell);
+
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    span.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(false);
+    expect(track.annotations[0].lines).toEqual(['First line']);
+
+    const escape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    span.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(false);
+    expect(span.textContent).toBe('日本語');
+
+    const key229 = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(key229, 'keyCode', { value: 229 });
+    span.dispatchEvent(key229);
+    expect(key229.defaultPrevented).toBe(false);
+    expect(reachedCell).not.toHaveBeenCalled();
+    expect(track.annotations[0].lines).toEqual(['First line']);
+  });
+
   it('an edit whose annotation is removed holds no id subscription after the removal', async () => {
     await makeEditable();
     const owner = trackOwner(track);
