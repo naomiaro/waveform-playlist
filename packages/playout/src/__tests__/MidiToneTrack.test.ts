@@ -38,6 +38,8 @@ const mockConnect = vi.fn();
 
 // Track which PolySynth gets which voice class to differentiate melodic vs percussion
 let polySynthCallCount = 0;
+// The (voice, options) pairs PolySynth was constructed with, in call order.
+const polySynthCtorArgs: Array<[unknown, unknown]> = [];
 
 // The pan stage has its own unit tests in core (panStage.test.ts) and is
 // verified against the real Tone graph in a browser; here it is a stub.
@@ -56,7 +58,8 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 vi.mock('tone', () => ({
   // Tone's connect(src, dst) helper — used for the native → Tone edge.
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
-  PolySynth: vi.fn().mockImplementation(function () {
+  PolySynth: vi.fn().mockImplementation(function (voice: unknown, options: unknown) {
+    polySynthCtorArgs.push([voice, options]);
     polySynthCallCount++;
     // First call = melodic synth, subsequent = percussion PolySynth wrappers
     if (polySynthCallCount === 1) {
@@ -74,9 +77,15 @@ vi.mock('tone', () => ({
       dispose: mockPercDispose,
     };
   }),
-  Synth: vi.fn(),
-  MembraneSynth: vi.fn(),
-  MetalSynth: vi.fn(),
+  Synth: Object.assign(vi.fn(), {
+    getDefaults: () => ({ envelope: { release: 0.1 } }),
+  }),
+  MembraneSynth: Object.assign(vi.fn(), {
+    getDefaults: () => ({ envelope: { release: 1.4 } }),
+  }),
+  MetalSynth: Object.assign(vi.fn(), {
+    getDefaults: () => ({ envelope: { release: 0.2 } }),
+  }),
   NoiseSynth: vi.fn().mockImplementation(function () {
     return {
       connect: mockNoiseConnect,
@@ -128,7 +137,7 @@ vi.mock('tone', () => ({
 }));
 
 import { getContext } from 'tone';
-import { MidiToneTrack } from '../MidiToneTrack';
+import { MidiToneTrack, synthReleaseSeconds } from '../MidiToneTrack';
 import type { MidiClipInfo, MidiToneTrackOptions } from '../MidiToneTrack';
 import type { Track } from '@waveform-playlist/core';
 
@@ -173,6 +182,7 @@ describe('MidiToneTrack', () => {
     mockPartInstances.length = 0;
     mockMuteGainGain.value = 1;
     polySynthCallCount = 0;
+    polySynthCtorArgs.length = 0;
   });
 
   describe('construction', () => {
@@ -187,6 +197,36 @@ describe('MidiToneTrack', () => {
       // Volume → pan stage → mute
       expect(mockVolumeConnect).toHaveBeenCalledWith(mockPanStage.input);
       expect(mockPanStage.output.connect).toHaveBeenCalled();
+    });
+
+    it('gives the percussion voices the settings written in the constructor (#1306)', () => {
+      createTrack();
+
+      // PolySynth order: melodic, kick, cymbal, tom.
+      expect(polySynthCtorArgs[1][1]).toEqual({
+        pitchDecay: 0.05,
+        octaves: 6,
+        envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.1 },
+      });
+      expect(polySynthCtorArgs[2][1]).toEqual({
+        envelope: { attack: 0.001, decay: 0.3, release: 0.1 },
+        harmonicity: 5.1,
+        modulationIndex: 32,
+        resonance: 4000,
+        octaves: 1.5,
+      });
+      expect(polySynthCtorArgs[3][1]).toEqual({
+        pitchDecay: 0.08,
+        octaves: 4,
+        envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.1 },
+      });
+    });
+
+    it('counts the drum release the voices are built with (#1306)', () => {
+      expect(synthReleaseSeconds(36, 9)).toBe(0.1); // kick
+      expect(synthReleaseSeconds(42, 9)).toBe(0.1); // cymbal
+      expect(synthReleaseSeconds(45, 9)).toBe(0.1); // tom
+      expect(synthReleaseSeconds(38, 9)).toBe(0.05); // snare
     });
 
     it('creates a Part for each clip', () => {
