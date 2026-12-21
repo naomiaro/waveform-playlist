@@ -9,6 +9,7 @@ import {
 import type { AudioClip, LoadingClip, PeakData } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import { editPastAdapter } from './helpers/edit-past-adapter';
+import { makePipelineStub } from './helpers/editor-harness';
 
 /** An arrangement holding track 't1' with these clips (#848: the take goes into it). */
 function arrangementWith(clips: (AudioClip | LoadingClip)[] = []) {
@@ -32,10 +33,10 @@ function makeHost(overrides: Partial<RecordingClipHost> = {}): RecordingClipHost
     _peaksData: new Map(),
     _clipBuffers: new Map(),
     _clipOffsets: new Map(),
-    _peakPipeline: {
+    _peakPipeline: makePipelineStub({
       generatePeaks: vi.fn(async () => ({ data: [], length: 0, bits: 16 }) as unknown as PeakData),
       getCachedScale: vi.fn(() => 0),
-    } as unknown as RecordingClipHost['_peakPipeline'],
+    }) as unknown as RecordingClipHost['_peakPipeline'],
     _raiseZoomFloor: vi.fn(),
     _editPastAdapter: (_during: string, edit: () => void) => edit(),
     dispatchEvent: vi.fn(() => true),
@@ -559,10 +560,10 @@ describe("a take whose peaks the editor's own disconnect cut off (#683)", () => 
   function abortedHost(overrides: Partial<RecordingClipHost> = {}) {
     return makeHost({
       _arrangement: arrangementWith(),
-      _peakPipeline: {
+      _peakPipeline: makePipelineStub({
         generatePeaks: vi.fn(() => Promise.reject(new DOMException('cancelled', 'AbortError'))),
         getCachedScale: vi.fn(() => 0),
-      } as unknown as RecordingClipHost['_peakPipeline'],
+      }) as unknown as RecordingClipHost['_peakPipeline'],
       ...overrides,
     });
   }
@@ -590,11 +591,11 @@ describe("a take whose peaks the editor's own disconnect cut off (#683)", () => 
   it('a real failure of its peaks keeps the take with no waveform, warned once, as any clip (#683)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const host = abortedHost({
-      _peakPipeline: {
+      _peakPipeline: makePipelineStub({
         generatePeaks: vi.fn(() => Promise.reject(new Error('worker error'))),
         getCachedScale: vi.fn(() => 0),
         failedAttempts: vi.fn(() => 1),
-      } as unknown as RecordingClipHost['_peakPipeline'],
+      }) as unknown as RecordingClipHost['_peakPipeline'],
     });
 
     addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0, 'Take 1');
