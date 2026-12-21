@@ -48,6 +48,13 @@ export interface CanvasRegistration {
   readonly globalPixelOffset: number;
   readonly widthPx: number;
   readonly heightPx: number;
+  /**
+   * Set when the caller draws the clip with one channel: the FFT is then the
+   * mono mix of every channel of the clip's audio, not this canvas's channel
+   * alone. `<daw-editor>` sets it from core's `drawnChannelCount`. Defaults to
+   * false.
+   */
+  readonly mono?: boolean;
 }
 
 export interface ViewportState extends ViewportBounds {
@@ -74,6 +81,7 @@ interface CanvasEntry extends CanvasMeta {
   channelIndex: number;
   chunkIndex: number;
   heightPx: number;
+  mono: boolean;
 }
 
 export class SpectrogramOrchestrator extends EventTarget {
@@ -169,6 +177,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       trackId: reg.trackId,
       channelIndex: reg.channelIndex,
       chunkIndex: reg.chunkIndex,
+      mono: reg.mono ?? false,
     });
     const originPx = reg.globalPixelOffset - reg.chunkIndex * MAX_CANVAS_WIDTH;
     const origin = this.clipOrigins.get(reg.clipId);
@@ -488,7 +497,7 @@ export class SpectrogramOrchestrator extends EventTarget {
         sampleRate: clip.sampleRate,
         offsetSamples: clip.offsetSamples,
         durationSamples: clip.durationSamples,
-        mono: false,
+        mono: first.mono,
         sampleRange: { start: paddedStart, end: paddedEnd },
       },
       generation

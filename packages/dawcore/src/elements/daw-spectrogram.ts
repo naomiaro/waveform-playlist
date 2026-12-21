@@ -28,6 +28,7 @@ interface SpectrogramHost extends HTMLElement {
     globalPixelOffset: number;
     widthPx: number;
     heightPx: number;
+    mono?: boolean;
   }) => void;
   _spectrogramUnregisterCanvas?: (canvasId: string) => void;
 }
@@ -39,6 +40,13 @@ export class DawSpectrogramElement extends LitElement {
   @property({ attribute: false }) clipId = '';
   @property({ attribute: false }) trackId = '';
   @property({ type: Number, attribute: false }) channelIndex = 0;
+  /**
+   * The clip is drawn with one channel (core's `drawnChannelCount`): the FFT
+   * is the mono mix, not this canvas's channel alone. A property only, set by
+   * the editor from the number of channels it draws the clip with; a change
+   * registers the canvases again.
+   */
+  @property({ type: Boolean, attribute: false }) mono = false;
   @property({ type: Number, attribute: false }) length = 0;
   @property({ type: Number, attribute: false }) waveHeight = DEFAULT_WAVE_HEIGHT;
 
@@ -126,6 +134,8 @@ export class DawSpectrogramElement extends LitElement {
       changed.has('samplesPerPixel') ||
       changed.has('clipId') ||
       changed.has('channelIndex') ||
+      // The orchestrator reads mono at registration (new canvases: an OffscreenCanvas transfers once).
+      changed.has('mono') ||
       // Reported by DevicePixelRatioController: canvases at the new ratio.
       changed.has('devicePixelRatio');
     if (layoutChanged) {
@@ -206,6 +216,7 @@ export class DawSpectrogramElement extends LitElement {
         globalPixelOffset: this.originX + i * MAX_CANVAS_WIDTH,
         widthPx: parseFloat(canvas.style.width),
         heightPx: this.waveHeight,
+        mono: this.mono,
       });
       this._registeredCanvasIds.push(canvasId);
       this._registeredHost = editor;

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import '../elements/daw-spectrogram';
+import type { DawSpectrogramElement } from '../elements/daw-spectrogram';
 
 describe('<daw-spectrogram>', () => {
   beforeEach(() => {
@@ -75,5 +76,57 @@ describe('<daw-spectrogram>', () => {
     el.sampleRate = 44100;
     expect(el.sampleRate).toBe(44100);
     warn.mockRestore();
+  });
+
+  it('registers its canvases with the mono flag, and again when mono changes (#1281)', async () => {
+    const rafCallbacks: Array<(time: number) => void> = [];
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((cb: (time: number) => void) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      })
+    );
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    // happy-dom has no OffscreenCanvas; a canvas can be transferred once.
+    const transferred = new WeakSet<HTMLCanvasElement>();
+    vi.spyOn(HTMLCanvasElement.prototype, 'transferControlToOffscreen').mockImplementation(
+      function (this: HTMLCanvasElement) {
+        if (transferred.has(this))
+          throw new DOMException('already transferred', 'InvalidStateError');
+        transferred.add(this);
+        return {} as OffscreenCanvas;
+      }
+    );
+
+    const registrations: Array<{ canvasId: string; mono?: boolean }> = [];
+    const editor = document.createElement('daw-editor') as unknown as HTMLElement & {
+      _spectrogramRegisterCanvas: (reg: { canvasId: string; mono?: boolean }) => void;
+      _spectrogramUnregisterCanvas: (canvasId: string) => void;
+    };
+    editor._spectrogramRegisterCanvas = vi.fn((reg) => registrations.push(reg));
+    editor._spectrogramUnregisterCanvas = vi.fn();
+    const shadow = editor.attachShadow({ mode: 'open' });
+    document.body.appendChild(editor);
+
+    const el = document.createElement('daw-spectrogram') as DawSpectrogramElement;
+    el.clipId = 'c1';
+    el.length = 1500;
+    el.waveHeight = 50;
+    shadow.appendChild(el);
+    await el.updateComplete;
+    rafCallbacks.splice(0).forEach((cb) => cb(0));
+    expect(registrations).toHaveLength(2);
+    expect(registrations.every((reg) => reg.mono === false)).toBe(true);
+
+    registrations.length = 0;
+    el.mono = true;
+    await el.updateComplete;
+    rafCallbacks.splice(0).forEach((cb) => cb(0));
+    expect(registrations).toHaveLength(2);
+    expect(registrations.every((reg) => reg.mono === true)).toBe(true);
+
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 });

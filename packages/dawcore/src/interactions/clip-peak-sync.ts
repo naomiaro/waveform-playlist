@@ -40,9 +40,12 @@ const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
  * The peaks of a generation, at the current scale. When the zoom (or mono)
  * changed while they were being made, the re-extraction the change made could
  * not reach a buffer whose data was not made yet, so they are cut again from
- * that data, now cached. Undefined when there is nothing to cut them from: the
- * real pipeline caches the data before the generation resolves, so only a
- * pipeline that keeps no data gives it, and the caller treats it as a failure.
+ * that data, now cached. So are peaks cut with other channels than the clip is
+ * drawn with now: a `.dat` that arrived after the audio counted meanwhile, and
+ * its re-cut came before them. Undefined when there is nothing to cut them
+ * from: the real pipeline caches the data before the generation resolves, so
+ * only a pipeline that keeps no data gives it, and the caller treats it as a
+ * failure.
  */
 function atCurrentScale(
   host: ClipPeakSyncHost,
@@ -50,7 +53,11 @@ function atCurrentScale(
   job: PeaksJob,
   generated: { peaks: PeakData; samplesPerPixel: number; mono: boolean }
 ): PeakData | undefined {
-  if (host.renderSamplesPerPixel === generated.samplesPerPixel && host.mono === generated.mono) {
+  if (
+    host.renderSamplesPerPixel === generated.samplesPerPixel &&
+    host.mono === generated.mono &&
+    generated.peaks.data.length === host._peakPipeline.drawnChannels(job.buffer, host.mono)
+  ) {
     return generated.peaks;
   }
   return host._peakPipeline

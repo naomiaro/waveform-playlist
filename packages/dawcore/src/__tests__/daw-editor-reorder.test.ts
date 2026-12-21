@@ -8,6 +8,7 @@ import {
   restoreFetch,
   settle,
   stubFetch,
+  stubPeakPipeline,
 } from './helpers/editor-harness';
 
 beforeAll(async () => {
@@ -37,7 +38,7 @@ function loadingEditor() {
   const editor = document.createElement('daw-editor') as any;
   editor.adapter = fake.adapter;
   document.body.appendChild(editor);
-  editor._peakPipeline = makeMockPeakPipeline();
+  stubPeakPipeline(editor);
   return { editor, fake };
 }
 
@@ -78,22 +79,6 @@ async function makeEditor(trackCount: number) {
   }
   await editor.updateComplete;
   return editor;
-}
-
-function makePeakData() {
-  return { data: [new Int16Array(0)], length: 0, bits: 16 };
-}
-
-function makeMockPeakPipeline() {
-  return {
-    generatePeaks: vi.fn().mockResolvedValue(makePeakData()),
-    cacheWaveformData: vi.fn(),
-    getMaxCachedScale: vi.fn().mockReturnValue(0),
-    getCachedScale: vi.fn().mockReturnValue(0),
-    reextractPeaks: vi.fn().mockReturnValue(new Map()),
-    failedAttempts: vi.fn().mockReturnValue(0),
-    terminate: vi.fn(),
-  };
 }
 
 describe('<daw-editor> track reordering (#612)', () => {
@@ -533,7 +518,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
   it("a <daw-track> taken out of a removed wrapper takes another track's clip element in it (#991, #848)", async () => {
     const editor = document.createElement('daw-editor') as any;
     editor.adapter = makeFakeAdapter().adapter;
-    editor._peakPipeline = makeMockPeakPipeline();
+    stubPeakPipeline(editor);
     editor.innerHTML =
       '<div><daw-track name="B" kind="midi"><daw-clip start="0" duration="1"></daw-clip></daw-track></div>' +
       '<daw-track name="A" kind="midi"><daw-clip start="5" duration="1"></daw-clip></daw-track>';
@@ -594,7 +579,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
   it('a <daw-clip> removed while the editor was detached is removed from its track at reconnect', async () => {
     const editor = document.createElement('daw-editor') as any;
     editor.adapter = makeFakeAdapter().adapter;
-    editor._peakPipeline = makeMockPeakPipeline();
+    stubPeakPipeline(editor);
     editor.innerHTML =
       '<daw-track name="M" kind="midi"><daw-clip duration="1"></daw-clip></daw-track>';
     document.body.appendChild(editor);
@@ -610,7 +595,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
       const editor = document.createElement('daw-editor') as any;
       editor.adapter = makeFakeAdapter().adapter;
-      editor._peakPipeline = makeMockPeakPipeline();
+      stubPeakPipeline(editor);
       editor.innerHTML =
         '<daw-track name="S" src="/a.wav"></daw-track>' +
         '<daw-track name="B"><daw-clip src="/b.wav" start="5"></daw-clip></daw-track>';
@@ -703,7 +688,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       stubFetch({ '/a.wav': 'ok' });
       const editor = document.createElement('daw-editor') as any;
       editor.adapter = makeFakeAdapter().adapter;
-      editor._peakPipeline = makeMockPeakPipeline();
+      stubPeakPipeline(editor);
       editor.innerHTML =
         '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>' +
         '<daw-track name="Y"></daw-track>';
@@ -778,7 +763,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       stubFetch({ '/a.wav': 'ok' });
       const editor = document.createElement('daw-editor') as any;
       editor.adapter = makeFakeAdapter().adapter;
-      editor._peakPipeline = makeMockPeakPipeline();
+      stubPeakPipeline(editor);
       document.body.appendChild(editor);
       const track = document.createElement('daw-track') as DawTrackElement;
       track.setAttribute('name', 'P');
@@ -811,7 +796,7 @@ describe('editor.removeClip of a <daw-clip> the page has already removed: the pa
     stubFetch({ '/a.wav': 'ok' });
     const editor = document.createElement('daw-editor') as DawEditorElement;
     editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
-    (editor as unknown as { _peakPipeline: unknown })._peakPipeline = makeMockPeakPipeline();
+    stubPeakPipeline(editor);
     editor.innerHTML = '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>';
     document.body.appendChild(editor);
     await settle(editor);
@@ -899,7 +884,7 @@ describe('a <daw-clip> the page removes after a move to another track is gone fo
     stubFetch({ '/a.wav': 'ok' });
     const editor = document.createElement('daw-editor') as DawEditorElement;
     editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
-    (editor as unknown as { _peakPipeline: unknown })._peakPipeline = makeMockPeakPipeline();
+    stubPeakPipeline(editor);
     editor.innerHTML =
       '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>' +
       '<daw-track name="Y"></daw-track>';

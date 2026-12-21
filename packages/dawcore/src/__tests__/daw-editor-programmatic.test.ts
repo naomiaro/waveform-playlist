@@ -10,6 +10,7 @@ import {
   restoreFetch,
   settle,
   stubFetch,
+  stubDrawnChannels,
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
@@ -54,6 +55,8 @@ function stubAudioPipeline(editor: any) {
     getCachedScale: vi.fn().mockReturnValue(0),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
     failedAttempts: vi.fn().mockReturnValue(0),
+    drawnChannels: vi.fn(stubDrawnChannels),
+    notePeaksFile: vi.fn(),
     terminate: vi.fn(),
   };
   // Mock the engine so _ensureEngine resolves without building one.

@@ -9,7 +9,7 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before changing th
 1. **Live preview** — `RecordingPreviewClip` (`components/TrackRows.tsx`) subscribes to `recordingState.progress` and renders its peaks directly, one `ChannelWithProgress` per channel. Bypasses the provider's peak pipeline (`useArrangementView` → `derivePeaks`) entirely.
 2. **Post-recording** — clips go through `derivePeaks` (Path A/B/C), which applies `mono` merge via `extractPeaksFromWaveformDataFull`.
 
-Both paths must respect `mono` flag consistently. Live preview slices to first channel when `mono` is true. `recordingState.bits` flows through to the renderer (not hardcoded).
+Both paths must respect `mono` flag consistently. Under `mono` the live preview of a take with more than one channel draws their mix (core's `mixPeaksToMono`), as the finished clip and `<daw-editor mono>`'s preview do. `recordingState.bits` flows through to the renderer (not hardcoded).
 
 **Live preview must strip latency** — Playhead uses audible time (raw − `outputLatency` − `lookAhead`); preview peaks must drop the leading-silence portion to match. Compute `latencyOffsetSamples = (outputLatency + lookAhead) * sampleRate`, slice each channel via `subarray(latencyPixels * 2)` (each pixel is min/max), and reduce the preview clip's `durationSamples` by `latencyOffsetSamples`. Container `startSample` stays raw — only the audio data shifts. Mirrors `useIntegratedRecording`'s finalization compensation.
 

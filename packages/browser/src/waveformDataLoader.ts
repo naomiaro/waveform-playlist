@@ -8,6 +8,7 @@
 import WaveformData from 'waveform-data';
 import {
   fetchPeaksFile,
+  mixPeaksToMono,
   refuseSignalAsOptions,
   type FetchArrayBufferOptions,
   type PeakData,
@@ -290,27 +291,11 @@ export function extractPeaksFromWaveformDataFull(
     channelPeaks.push(peaks);
   }
 
-  // Handle mono merging (same algorithm as makeMono in webaudio-peaks)
+  // The mono mix is core's, the one every view draws.
   if (isMono && channelPeaks.length > 1) {
-    const weight = 1 / channelPeaks.length;
-    const numPeaks = channelPeaks[0].length / 2;
-    const monoPeaks: Peaks =
-      bits === 8 ? new Int8Array(numPeaks * 2) : new Int16Array(numPeaks * 2);
-
-    for (let i = 0; i < numPeaks; i++) {
-      let min = 0;
-      let max = 0;
-      for (let c = 0; c < channelPeaks.length; c++) {
-        min += weight * channelPeaks[c][i * 2];
-        max += weight * channelPeaks[c][i * 2 + 1];
-      }
-      monoPeaks[i * 2] = min;
-      monoPeaks[i * 2 + 1] = max;
-    }
-
     return {
-      length: numPeaks,
-      data: [monoPeaks],
+      length: channelPeaks[0].length / 2,
+      data: [mixPeaksToMono(channelPeaks, bits)],
       bits,
     };
   }

@@ -11,7 +11,7 @@
  */
 
 import type WaveformData from 'waveform-data';
-import { finestZoomOfPeaks, peaksScaleAtZoom } from '@waveform-playlist/core';
+import { drawnChannelCount, finestZoomOfPeaks, peaksScaleAtZoom } from '@waveform-playlist/core';
 import type { PeakData } from '@waveform-playlist/core';
 import { createPeaksWorker, type PeaksWorkerApi } from './peaksWorker';
 import { extractPeaks } from './waveformDataUtils';
@@ -19,6 +19,8 @@ import { extractPeaks } from './waveformDataUtils';
 export class PeakPipeline {
   private _worker: PeaksWorkerApi | null = null;
   private _cache = new WeakMap<AudioBuffer, WaveformData>();
+  /** The channels of a buffer's peaks file (`cacheWaveformData`, `notePeaksFile`). */
+  private _peaksFileChannels = new WeakMap<AudioBuffer, number>();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
   private _failures = new WeakMap<AudioBuffer, number>();
   /** Workers this pipeline ended: what they were doing was cancelled, not failed. */
@@ -68,24 +70,61 @@ export class PeakPipeline {
    */
   cacheWaveformData(audioBuffer: AudioBuffer, waveformData: WaveformData): void {
     this._cache.set(audioBuffer, waveformData);
+    this.notePeaksFile(audioBuffer, waveformData.channels);
+  }
+
+  /**
+   * The channels of the buffer's peaks file, also one that is not drawn from
+   * (at another rate than the buffer): they count in `drawnChannels`, as in
+   * the React editor, which counts a file at any rate.
+   */
+  notePeaksFile(audioBuffer: AudioBuffer, channels: number): void {
+    this._peaksFileChannels.set(audioBuffer, channels);
+  }
+
+  /**
+   * How many channels a clip of this buffer is drawn with (core's
+   * `drawnChannelCount`, the React editor's rule): one when the view is mono,
+   * or when the audio or its peaks file (at any rate) has one; else the
+   * audio's. Known from the buffer alone, before its peaks are made. The
+   * peaks below are cut with that many channels: the mono mix when it is one.
+   */
+  drawnChannels(audioBuffer: AudioBuffer, viewMono: boolean): number {
+    return drawnChannelCount({
+      mono: viewMono,
+      audioChannels: audioBuffer.numberOfChannels,
+      peaksChannels: this._peaksFileChannels.get(audioBuffer),
+    });
+  }
+
+  /** Whether the peaks of this buffer are cut as the mono mix. */
+  private _cutsMono(audioBuffer: AudioBuffer, viewMono: boolean): boolean {
+    return this.drawnChannels(audioBuffer, viewMono) === 1;
   }
 
   /**
    * Generate PeakData for a clip from its AudioBuffer.
    * Uses cached WaveformData when available; otherwise generates via worker.
    * Worker generates at baseScale (default 128); extractPeaks resamples to the requested zoom.
+   * `viewMono` is the view's `mono`; the channels cut are `drawnChannels`'.
    */
   async generatePeaks(
     audioBuffer: AudioBuffer,
     samplesPerPixel: number,
-    isMono: boolean,
+    viewMono: boolean,
     offsetSamples?: number,
     durationSamples?: number
   ): Promise<PeakData> {
     const waveformData = await this._getWaveformData(audioBuffer);
     const effectiveScale = this._clampScale(waveformData, samplesPerPixel);
     try {
-      return extractPeaks(waveformData, effectiveScale, isMono, offsetSamples, durationSamples);
+      return extractPeaks(
+        waveformData,
+        effectiveScale,
+        this._cutsMono(audioBuffer, viewMono),
+        offsetSamples,
+        durationSamples
+      );
     } catch (err) {
       console.warn('[dawcore] extractPeaks failed: ' + String(err));
       throw err;
@@ -101,7 +140,7 @@ export class PeakPipeline {
   reextractPeaks(
     clipBuffers: ReadonlyMap<string, AudioBuffer>,
     samplesPerPixel: number,
-    isMono: boolean,
+    viewMono: boolean,
     clipOffsets?: ReadonlyMap<string, { offsetSamples: number; durationSamples: number }>
   ): Map<string, PeakData> {
     const result = new Map<string, PeakData>();
@@ -122,7 +161,7 @@ export class PeakPipeline {
             extractPeaks(
               cached,
               effectiveScale,
-              isMono,
+              this._cutsMono(audioBuffer, viewMono),
               offsets?.offsetSamples,
               offsets?.durationSamples
             )
@@ -176,14 +215,20 @@ export class PeakPipeline {
    */
   getBaseScalePeaks(
     audioBuffer: AudioBuffer,
-    isMono: boolean,
+    viewMono: boolean,
     offsetSamples?: number,
     durationSamples?: number
   ): { peaks: PeakData; scale: number } | null {
     const cached = this._cache.get(audioBuffer);
     if (!cached) return null;
     return {
-      peaks: extractPeaks(cached, cached.scale, isMono, offsetSamples, durationSamples),
+      peaks: extractPeaks(
+        cached,
+        cached.scale,
+        this._cutsMono(audioBuffer, viewMono),
+        offsetSamples,
+        durationSamples
+      ),
       scale: cached.scale,
     };
   }

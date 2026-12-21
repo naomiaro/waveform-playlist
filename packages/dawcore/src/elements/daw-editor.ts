@@ -94,6 +94,8 @@ import {
   DEFAULT_TIMELINE_LABEL,
   DEFAULT_FADE_TYPE,
   isToggleInput,
+  drawnChannelCount,
+  mixPeaksToMono,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -660,6 +662,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     globalPixelOffset: number;
     widthPx: number;
     heightPx: number;
+    mono?: boolean;
   }): void {
     this._ensureSpectrogramController().registerCanvas(reg);
   }
@@ -1320,7 +1323,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** `.dat` peaks drawn for a clip still loading, by clip id (an editor-only render cache). */
   @state() _previewPeaks: Map<string, PeakData> = new Map();
   /** The `.dat` data of those clips, handed to the peak pipeline when the audio arrives. */
-  private _previewWaveforms = new Map<string, import('waveform-data').default>();
+  private _previewWaveforms = new Map<string, WaveformDataOf>();
+  /**
+   * The channels of the `.dat` of a clip still loading, at any rate (a file at
+   * another rate than the context is not drawn, but counts, as in the React
+   * editor): its rows while it loads, handed to the peak pipeline with its audio.
+   * A `.dat` that arrives after the audio goes to the pipeline at once
+   * (`_countLatePeaksFile`), so both arrival orders count it.
+   */
+  private _peaksFileChannels = new Map<string, number>();
   /**
    * Tracks registered and not in the arrangement yet, with their declaration
    * (#848): a `<daw-track>` is read when it enters (its clips and attributes
@@ -3238,6 +3249,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       changedProperties.has('scaleMode') ||
       changedProperties.has('secondsToTicks') ||
       changedProperties.has('mono');
+    if (peaksInputChanged && this._previewWaveforms.size > 0) this._reextractPreviews();
     if (peaksInputChanged && this._clipBuffers.size > 0) {
       const re = this._peakPipeline.reextractPeaks(
         this._clipBuffers,
@@ -3554,7 +3566,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       for (const id of clipIds) nextPreview.delete(id);
       this._previewPeaks = nextPreview;
     }
-    for (const id of clipIds) this._previewWaveforms.delete(id);
+    for (const id of clipIds) this._forgetPeaksFile(id);
     if (!keepPageTrack) this._trackElements.delete(trackId);
     if (!keptElsewhere) this._effectsManager?.disposeTrackChain(trackId);
     // Clean up per-clip data before removing the track
@@ -3592,7 +3604,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       history.removeTrack(trackId, { undoable: false });
       for (const id of detachedClipIds) {
         this._purgeClipCaches(id);
-        this._previewWaveforms.delete(id);
+        this._forgetPeaksFile(id);
       }
     }
     // A waiting track's removal is reported by no delivery (nor one on a
@@ -4034,11 +4046,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *
    * Used by `_requestPreview` for a clip that is still loading.
    */
-  private async _resolvePeaks(peaksSrc: string): Promise<import('waveform-data').default | null> {
+  private async _resolvePeaks(
+    peaksSrc: string
+  ): Promise<{ waveformData: WaveformDataOf; drawable: boolean } | null> {
     try {
       const wd = await this._fetchPeaks(peaksSrc);
       const contextRate = this.audioContext.sampleRate;
-      if (wd.sample_rate === contextRate) return wd;
+      if (wd.sample_rate === contextRate) return { waveformData: wd, drawable: true };
       console.warn(
         '[dawcore] Pre-computed peaks at ' +
           wd.sample_rate +
@@ -4048,7 +4062,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           sourceLabel(peaksSrc) +
           ', generating from audio'
       );
-      return null;
+      // Not drawn, but its channels count (`_peaksFileChannels`).
+      return { waveformData: wd, drawable: false };
     } catch (err) {
       if (isAbortError(err)) return null; // a swap: nothing failed
       console.warn(
@@ -4382,7 +4397,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       playedKeepsIt || (arrangement !== this._ownArrangement && holdsClip(this._ownArrangement));
     if (!keptElsewhere) {
       this._purgeClipCaches(clipId);
-      this._previewWaveforms.delete(clipId);
+      this._forgetPeaksFile(clipId);
       if (this._previewPeaks.has(clipId)) {
         const nextPreview = new Map(this._previewPeaks);
         nextPreview.delete(clipId);
@@ -4427,7 +4442,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _dropUnheldClip(trackId: string, clipId: string): void {
     this._historyOf(trackId).removeClip(clipId, { undoable: false });
     this._purgeClipCaches(clipId);
-    this._previewWaveforms.delete(clipId);
+    this._forgetPeaksFile(clipId);
     this._forgetClip(trackId, clipId);
   }
   /** The editor no longer holds anything for a clip, under any track. */
@@ -4790,28 +4805,92 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * after it entered would be an undo step).
    */
   private async _requestPreview(clipId: string, peaksSrc: string): Promise<void> {
-    const waveformData = await this._resolvePeaks(peaksSrc);
-    if (!waveformData) return;
+    const resolved = await this._resolvePeaks(peaksSrc);
+    if (!resolved) return;
+    const { waveformData, drawable } = resolved;
     const clip = this._arrangement
       .getTracks()
       .flatMap((t) => t.clips)
       .find((c) => c.id === clipId);
-    // Loaded first (the worker draws it), or gone.
-    if (!clip || !isLoadingClip(clip)) return;
+    if (!clip) return;
+    // Loaded first: the worker draws it, but the file's channels still count
+    // (at any rate, as in the React editor), so its peaks are cut again.
+    if (!isLoadingClip(clip)) {
+      if (clip.audioBuffer) this._countLatePeaksFile(clip.audioBuffer, waveformData.channels);
+      return;
+    }
+    // Its channels give the clip's rows while it loads, at any rate.
+    this._peaksFileChannels.set(clipId, waveformData.channels);
+    if (!drawable) {
+      this.requestUpdate();
+      return;
+    }
+    const peakData = this._previewPeakData(clip, waveformData);
+    this._previewPeaks = new Map(this._previewPeaks).set(clipId, peakData);
+    this._previewWaveforms.set(clipId, waveformData);
+    this._raiseZoomFloor(waveformData.scale);
+    this._recomputeDuration();
+  }
+  /**
+   * A `.dat` that arrived after its clip's audio: its channels count for the
+   * buffer, and the peaks of every clip drawn from that buffer are cut again
+   * with the rows they now have. Its data is not drawn: the worker's is.
+   */
+  private _countLatePeaksFile(buffer: AudioBuffer, channels: number): void {
+    this._peakPipeline.notePeaksFile(buffer, channels);
+    const clips = new Map([...this._clipBuffers].filter(([, b]) => b === buffer));
+    const re = this._peakPipeline.reextractPeaks(
+      clips,
+      this._renderSpp,
+      this.mono,
+      this._clipOffsets
+    );
+    if (re.size > 0) {
+      const next = new Map(this._peaksData);
+      for (const [id, pd] of re) next.set(id, pd);
+      this._peaksData = next;
+    }
+    this.requestUpdate();
+  }
+  /** What the editor holds of a clip's `.dat`: its data to draw, its channels. */
+  private _forgetPeaksFile(clipId: string): void {
+    this._previewWaveforms.delete(clipId);
+    this._peaksFileChannels.delete(clipId);
+  }
+  /** A loading clip's preview at the current zoom and `mono`, from its `.dat` peaks. */
+  private _previewPeakData(
+    clip: { readonly offset?: number; readonly duration?: number },
+    waveformData: WaveformDataOf
+  ): PeakData {
     const rate = waveformData.sample_rate;
     const offset = clip.offset ?? 0;
     const seconds = clip.duration ?? Math.max(0, waveformData.duration - offset);
-    const peakData = extractPeaks(
+    return extractPeaks(
       waveformData,
       Math.max(this._renderSpp, waveformData.scale),
       this.mono,
       Math.round(offset * rate),
       Math.round(seconds * rate)
     );
-    this._previewPeaks = new Map(this._previewPeaks).set(clipId, peakData);
-    this._previewWaveforms.set(clipId, waveformData);
-    this._raiseZoomFloor(waveformData.scale);
-    this._recomputeDuration();
+  }
+  /**
+   * Cut the previews again after a change of zoom or `mono`, as a loaded
+   * clip's peaks are: drawn at the old scale, or with the old channels, they
+   * would not fill the box or match the rows the clip is drawn with.
+   */
+  private _reextractPreviews(): void {
+    const next = new Map(this._previewPeaks);
+    let changed = false;
+    for (const track of this._arrangement.getTracks()) {
+      for (const clip of track.clips) {
+        // Only a loading clip has one: its arrival takes it (`_adoptLoadedClips`).
+        const waveformData = this._previewWaveforms.get(clip.id);
+        if (!waveformData) continue;
+        next.set(clip.id, this._previewPeakData(clip, waveformData));
+        changed = true;
+      }
+    }
+    if (changed) this._previewPeaks = next;
   }
   /** The peak sync made a clip's peaks: its zoom floor holds, its preview goes. */
   _clipPeaksReady(clipId: string, audioBuffer: AudioBuffer): void {
@@ -5333,13 +5412,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _adoptLoadedClips(tracks: readonly ClipTrack[]): void {
     for (const track of tracks) {
       for (const clip of track.clips) {
+        const buffer = clip.audioBuffer;
+        if (!buffer) continue;
+        // The file's channels count at any rate, as in the React editor; its
+        // data is drawn only at the buffer's rate (an adapter swapped while
+        // the clip loaded leaves audio decoded at the old context's rate).
+        const channels = this._peaksFileChannels.get(clip.id);
+        if (channels !== undefined) this._peakPipeline.notePeaksFile(buffer, channels);
         const waveformData = this._previewWaveforms.get(clip.id);
-        if (waveformData && clip.audioBuffer) {
-          if (waveformData.sample_rate === clip.audioBuffer.sampleRate) {
-            this._peakPipeline.cacheWaveformData(clip.audioBuffer, waveformData);
-          }
-          this._previewWaveforms.delete(clip.id);
+        if (waveformData && waveformData.sample_rate === buffer.sampleRate) {
+          this._peakPipeline.cacheWaveformData(buffer, waveformData);
         }
+        this._forgetPeaksFile(clip.id);
       }
     }
     this._syncSpectrogramAudio(tracks);
@@ -6995,7 +7079,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // requestUpdate() whenever the preview grows a pixel (overflow:hidden on
     // .clip-container would otherwise clip the live canvas growth).
     const hdrH = this.clipHeaders ? this.clipHeaderHeight : 0;
-    const height = hdrH + chH * rs.peaks.length;
+    // Under mono the mix of the take's channels (core's), as it is drawn once
+    // it is a clip, and as the React editor's preview draws it.
+    const shown = this.mono && rs.peaks.length > 1 ? [mixPeaksToMono(rs.peaks, rs.bits)] : rs.peaks;
+    const height = hdrH + chH * shown.length;
     return html`<div
       class="clip-container recording-preview"
       style="left:${left}px;top:0;width:${w}px;height:${height}px;"
@@ -7005,7 +7092,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
             <span>${recordingPreviewName(rs.clipName)}</span>
           </div>`
         : ''}
-      ${rs.peaks.map((chPeaks, ch) => {
+      ${shown.map((chPeaks, ch) => {
         // Slice peaks to skip latency prefix (2 entries per pixel: min/max)
         const slicedPeaks = latencyPixels > 0 ? chPeaks.slice(latencyPixels * 2) : chPeaks;
         return html`
@@ -7167,6 +7254,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return rows;
   }
   /**
+   * How many channels a clip is drawn with (core's `drawnChannelCount`, as in
+   * the React editor): its waveform's and its spectrogram's rows and the
+   * spectrogram's mono mix. A loaded clip's from its audio and the peaks file
+   * the pipeline holds for it, known before its peaks are made; a loading
+   * clip's from its `.dat` preview.
+   */
+  private _drawnChannels(clip: { readonly id: string; readonly audioBuffer?: AudioBuffer }) {
+    if (clip.audioBuffer) return this._peakPipeline.drawnChannels(clip.audioBuffer, this.mono);
+    return drawnChannelCount({
+      mono: this.mono,
+      peaksChannels: this._peaksFileChannels.get(clip.id),
+    });
+  }
+  /**
    * A clip still loading: a placeholder box where its length is known, with
    * its `.dat` peaks when they came, drawn failed when its source failed. Its
    * header carries no clip id, so it cannot be dragged. Only the body below
@@ -7214,7 +7315,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           </div>`
         : ''}
       <div class="placeholder-body" style="top:${hdrH}px;">
-        ${(peakData?.data ?? []).map(
+        ${(peakData ? drawnRows(this._drawnChannels(clip), peakData.data) : []).map(
           (chPeaks, chIdx) =>
             html`<daw-waveform
               style="position:absolute;left:0;top:${chIdx * chH}px;"
@@ -7407,22 +7508,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         kind: trackKind(track),
         renderMode: this._renderModeOf(trackId),
       };
-      const firstPeaks = [...track.clips, ...loading]
-        .map((c) => this._peaksData.get(c.id) ?? this._previewPeaks.get(c.id))
-        .find((p) => p && p.data.length > 0);
-      // Use recording session channel count if no finalized clips yet
+      // As tall as the clip drawn with the most channels, or the take being
+      // recorded into it (the React editor's `getTrackChannelCount`).
       const recSession = this._recordingController.getSession(trackId);
-      const numChannels = firstPeaks
-        ? firstPeaks.data.length
-        : recSession
-          ? recSession.channelCount
-          : 1;
+      const numChannels = Math.max(
+        1,
+        ...[...track.clips, ...loading].map((c) => this._drawnChannels(c)),
+        recSession ? (this.mono ? 1 : recSession.channelCount) : 0
+      );
       return {
         trackId,
         track,
         loading,
         descriptor,
-        numChannels,
         trackHeight: this.waveHeight * numChannels + (this.clipHeaders ? this.clipHeaderHeight : 0),
       };
     });
@@ -7632,8 +7730,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                           }
                         }
                       }
-                      const channels: Peaks[] = segmentChannels ??
-                        peakData?.data ?? [new Int16Array(0)];
+                      // One row per channel the clip is drawn with, also
+                      // before its peaks are there (#1281).
+                      const channels = drawnRows(
+                        this._drawnChannels(clip),
+                        segmentChannels ?? peakData?.data
+                      );
                       const hdrH = this.clipHeaders ? this.clipHeaderHeight : 0;
                       const chH = this.waveHeight;
                       return html` <div
@@ -7677,6 +7779,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     .clipId=${clip.id}
                                     .trackId=${t.trackId}
                                     .channelIndex=${chIdx}
+                                    .mono=${channels.length === 1}
                                     .length=${width}
                                     .waveHeight=${chH}
                                     .samplesPerPixel=${this._renderSpp}
@@ -7751,6 +7854,17 @@ declare global {
   interface HTMLElementTagNameMap {
     'daw-editor': DawEditorElement;
   }
+}
+
+/** The `.dat` peaks data the editor fetches. */
+type WaveformDataOf = import('waveform-data').default;
+
+/**
+ * The rows of a clip drawn with `count` channels: its peaks' channels, an
+ * empty row for each one not there yet.
+ */
+function drawnRows(count: number, peaks: readonly Peaks[] | undefined): Peaks[] {
+  return Array.from({ length: count }, (_, i) => peaks?.[i] ?? new Int16Array(0));
 }
 
 /** The error of a clip the arrangement removed because nothing of its audio was left (#859). */

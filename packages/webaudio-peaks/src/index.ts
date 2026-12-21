@@ -1,4 +1,4 @@
-import { DEFAULT_SAMPLES_PER_PIXEL } from '@waveform-playlist/core';
+import { DEFAULT_SAMPLES_PER_PIXEL, mixPeaksToMono } from '@waveform-playlist/core';
 import type { Peaks, Bits, PeakData } from '@waveform-playlist/core';
 
 /**
@@ -72,26 +72,8 @@ export function extractPeaks(channel: Float32Array, samplesPerPixel: number, bit
  * Merge multiple channel peaks into a mono peak array
  */
 export function makeMono(channelPeaks: Peaks[], bits: Bits): Peaks[] {
-  const numChan = channelPeaks.length;
-  const weight = 1 / numChan;
-  const numPeaks = channelPeaks[0].length / 2;
-  const peaks = makeTypedArray(bits, numPeaks * 2);
-
-  for (let i = 0; i < numPeaks; i++) {
-    let min = 0;
-    let max = 0;
-
-    for (let c = 0; c < numChan; c++) {
-      min += weight * channelPeaks[c][i * 2];
-      max += weight * channelPeaks[c][i * 2 + 1];
-    }
-
-    peaks[i * 2] = min;
-    peaks[i * 2 + 1] = max;
-  }
-
-  // Return in array so channel number counts still work
-  return [peaks];
+  // Core's mix, in an array so channel number counts still work.
+  return [mixPeaksToMono(channelPeaks, bits)];
 }
 
 /**

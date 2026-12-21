@@ -23,6 +23,7 @@ import {
 } from '@waveform-playlist/ui-components';
 import {
   isGridDrawn,
+  mixPeaksToMono,
   recordingPreviewName,
   resolveRecordingOffsetSamples,
   shownClipName,
@@ -259,11 +260,15 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   const latencyPixels = Math.floor(latencyOffsetSamples / samplesPerPixel);
   const skipPeakElements = latencyPixels * 2; // each pixel is a min/max pair
   const previewDuration = Math.max(0, durationSamples - latencyOffsetSamples);
-  const previewChannels = (mono ? progress.peaks.slice(0, 1) : progress.peaks).map(
-    (channelPeaks) =>
-      skipPeakElements > 0 && skipPeakElements < channelPeaks.length
-        ? channelPeaks.subarray(skipPeakElements)
-        : channelPeaks
+  // Under mono the mix of the take's channels, as it is drawn once it is a clip.
+  const shownPeaks =
+    mono && progress.peaks.length > 1
+      ? [mixPeaksToMono(progress.peaks, recordingState.bits)]
+      : progress.peaks;
+  const previewChannels = shownPeaks.map((channelPeaks) =>
+    skipPeakElements > 0 && skipPeakElements < channelPeaks.length
+      ? channelPeaks.subarray(skipPeakElements)
+      : channelPeaks
   );
 
   // Nothing to draw until the first peaks arrive.
