@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import {
   appendTrackElement,
+  makeAudioFile,
   makeFakeAdapter,
   mountEditor,
   restoreFetch,
@@ -217,3 +218,39 @@ describe('a track removed whose take record names a clip another track holds', (
     expect(holder()).toBeUndefined();
   });
 });
+
+describe.each([
+  ['the own arrangement', false],
+  ['an arrangement handed in', true],
+])(
+  '%s: a file track removed whose take record names a clip the app moved to another track',
+  (_, handIn) => {
+    it('keeps that clip its audio and peaks', async () => {
+      const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+      if (handIn) {
+        editor.arrangement = createArrangement();
+        await tick(2);
+      }
+      const played = editor.arrangement;
+      const [t1] = (await editor.loadFiles([makeAudioFile('one.wav')])).loaded;
+      const [t2] = (await editor.loadFiles([makeAudioFile('two.wav')])).loaded;
+      const clip = played.getTracks().find((t: Any) => t.id === t2).clips[0];
+      await vi.waitFor(() => expect(editor._peaksData.has(clip.id)).toBe(true), { timeout: 3000 });
+      // The app moves t2's clip into t1: the record of the take stays with t2.
+      played.updateTrack(t2, (t: Any) => ({ ...t, clips: [] }));
+      played.updateTrack(t1, (t: Any) => ({ ...t, clips: [...t.clips, { ...clip, start: 10 }] }));
+      played.removeTrack(t2);
+      await tick(2);
+      // Fixture guards: t1 holds it; t2's record names it.
+      expect(played.getTracks().map((t: Any) => t.id)).toEqual([t1]);
+      expect(played.getTracks()[0].clips.map((c: Any) => c.id)).toContain(clip.id);
+      expect(editor._extras.get(t2).peaksSrc.has(clip.id)).toBe(true);
+
+      editor.removeTrack(t2);
+      await tick(2);
+
+      expect(editor._clipBuffers.has(clip.id)).toBe(true);
+      expect(editor._peaksData.has(clip.id)).toBe(true);
+    });
+  }
+);

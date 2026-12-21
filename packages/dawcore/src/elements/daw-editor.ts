@@ -3584,12 +3584,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       history.removeTrack(trackId, { undoable: false });
       // What the editor keeps for the clips its record of the take names goes,
       // also on an editor out of the page, whose draws wait for a reconnect;
-      // except a clip the own arrangement still holds (an Undo of a move put
-      // it in another track, while its element stayed with this one). A page
-      // track's clips are the own arrangement's: an arrangement handed in
-      // holds none of their ids (refused when it is set).
+      // except a clip the arrangement the track was in still holds (an Undo
+      // of a move put it in another track while its element stayed with this
+      // one, or the app moved it with updateTrack): the own one for a page
+      // track, else the one it entered (`history`).
       const held = (id: string) =>
-        this._ownArrangement.getTracks().some((t) => t.clips.some((c) => c.id === id));
+        history.getTracks().some((t) => t.clips.some((c) => c.id === id));
       const unheld = detachedClipIds.filter((id) => !held(id));
       for (const id of unheld) this._purgeClipCaches(id);
       this._peaksFiles.forget(unheld);

@@ -282,6 +282,25 @@ describe('the ids the page holds outside the own arrangement are refused too', (
   });
 });
 
+describe('ids the app’s arrangements share with each other are not the page’s', () => {
+  it('two arrangements of file tracks with the same ids: A, then B, then A again', async () => {
+    const editor: Any = await mountEditor();
+    const a = createArrangement();
+    editor.arrangement = a;
+    await tick(2);
+    const fileTrack = await loadOneFile(editor, 'one');
+    // Fixture guard: the editor's record of the take names the file's clip.
+    const clipId = a.getTracks()[0].clips[0].id;
+    expect(editor._extras.get(fileTrack).peaksSrc.has(clipId)).toBe(true);
+    const b = createArrangement({ tracks: a.getTracks() });
+
+    expect(() => (editor.arrangement = b)).not.toThrow();
+    expect(editor.arrangement).toBe(b);
+    expect(() => (editor.arrangement = a)).not.toThrow();
+    expect(editor.arrangement).toBe(a);
+  });
+});
+
 describe('where the shared id is', () => {
   /**
    * A page track, Kick, then a track with no element (`addTrack`), whose ids
