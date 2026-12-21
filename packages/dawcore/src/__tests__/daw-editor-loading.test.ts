@@ -306,12 +306,12 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
     })) as any;
     await tick(2);
     const clipId = editor.querySelector('daw-clip').clipId;
-    expect(editor._previewPeaks.has(clipId)).toBe(true);
+    expect(editor._peaksFiles.hasPreview(clipId)).toBe(true);
     held.resolve();
     await settle(editor);
     expect(pipeline!.cacheWaveformData).toHaveBeenCalledWith(buffer, waveformData);
     expect(editor._peaksData.has(clipId)).toBe(true);
-    expect(editor._previewPeaks.has(clipId)).toBe(false);
+    expect(editor._peaksFiles.hasPreview(clipId)).toBe(false);
   });
 
   it('a wrong-kind clip is refused and reported; a track with none left enters empty and reports daw-track-error', async () => {

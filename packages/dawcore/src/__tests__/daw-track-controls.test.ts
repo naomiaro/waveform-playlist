@@ -317,10 +317,16 @@ describe('DawTrackControlsElement', () => {
     }
   });
 
-  it('the strip of a handed-in track that shares a page track id is enabled', async () => {
+  it('the strip of a track of a copy with new ids handed in is enabled', async () => {
     const { editor } = await editorWithStrips();
     const { createArrangement } = await import('@waveform-playlist/engine');
-    editor.arrangement = createArrangement({ tracks: editor.arrangement.getTracks() });
+    editor.arrangement = createArrangement({
+      tracks: editor.arrangement.getTracks().map((t: Any) => ({
+        ...t,
+        id: crypto.randomUUID(),
+        clips: t.clips.map((c: Any) => ({ ...c, id: crypto.randomUUID() })),
+      })),
+    });
     await editor.updateComplete;
     const strips = [...editor.shadowRoot.querySelectorAll('daw-track-controls')] as Any[];
     await settleStrips(strips);

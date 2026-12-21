@@ -753,6 +753,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
   - `takenBeforeAnnotationKeys` (core's `shortcutsFirst.ts`) — each connected `<daw-keyboard-shortcuts>` registers a check there for the `<daw-editor>` it is in (a custom shortcut, or Stop while playing), asked by the `<daw-annotation-track>`s of that editor and their `<daw-annotation-list>`s before they take a key
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`
+  - `peaks-files.ts` — `PeaksFiles`, the one owner of what the editor knows about its clips' peaks files (`peaks-src`): the data and preview of a clip still loading, the file's channels by clip while it loads and by audio buffer after (read by `PeakPipeline` for the cut)
   - `abort.ts` — cancellation: `AbortError`s that name their cause, one `AbortController` per arrangement while it is played (`PlaySignals`; a swap aborts the waits of the one leaving), `untilAborted` (#848)
   - `adapter-error-inbox.ts` — the errors the engine's `adaptererror` tells of, each sent once as `daw-error` (`operation: 'adapter'`), in order: where an edit of the editor's own flushes them, else in a microtask
   - `clip-rehome.ts` — A `<daw-clip>` the page moved into another `<daw-track>`: its clip moves there in one undo step (joining an app's open transaction, #995); a track of the other kind (#848) or a clip it would overlap (#859) refuses it

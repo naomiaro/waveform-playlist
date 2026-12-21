@@ -19,8 +19,6 @@ import { extractPeaks } from './waveformDataUtils';
 export class PeakPipeline {
   private _worker: PeaksWorkerApi | null = null;
   private _cache = new WeakMap<AudioBuffer, WaveformData>();
-  /** The channels of a buffer's peaks file (`cacheWaveformData`, `notePeaksFile`). */
-  private _peaksFileChannels = new WeakMap<AudioBuffer, number>();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
   private _failures = new WeakMap<AudioBuffer, number>();
   /** Workers this pipeline ended: what they were doing was cancelled, not failed. */
@@ -28,6 +26,7 @@ export class PeakPipeline {
   private _baseScale: number;
   private _bits: 8 | 16;
   private _viewRate: () => number | undefined;
+  private _fileChannelsOf: (audioBuffer: AudioBuffer) => number | undefined;
 
   /**
    * `viewRate` gives the rate the `samplesPerPixel` of the calls below counts
@@ -35,15 +34,21 @@ export class PeakPipeline {
    * rate are cut at the scale that fills the clip's box (core's
    * `peaksScaleAtZoom`, the React editor's rule too). Without it, the zoom is
    * taken to be in the buffer's own samples.
+   *
+   * `peaksFileChannels` gives the channels of the peaks file of a buffer's
+   * clips, at any rate, read at each call (the editor's `PeaksFiles` owns
+   * them); undefined when it has none.
    */
   constructor(
     baseScale = 128,
     bits: 8 | 16 = 16,
-    viewRate: () => number | undefined = () => undefined
+    viewRate: () => number | undefined = () => undefined,
+    peaksFileChannels: (audioBuffer: AudioBuffer) => number | undefined = () => undefined
   ) {
     this._baseScale = baseScale;
     this._bits = bits;
     this._viewRate = viewRate;
+    this._fileChannelsOf = peaksFileChannels;
   }
 
   /** The scale to cut this data at for a zoom of the view. */
@@ -70,30 +75,21 @@ export class PeakPipeline {
    */
   cacheWaveformData(audioBuffer: AudioBuffer, waveformData: WaveformData): void {
     this._cache.set(audioBuffer, waveformData);
-    this.notePeaksFile(audioBuffer, waveformData.channels);
-  }
-
-  /**
-   * The channels of the buffer's peaks file, also one that is not drawn from
-   * (at another rate than the buffer): they count in `drawnChannels`, as in
-   * the React editor, which counts a file at any rate.
-   */
-  notePeaksFile(audioBuffer: AudioBuffer, channels: number): void {
-    this._peaksFileChannels.set(audioBuffer, channels);
   }
 
   /**
    * How many channels a clip of this buffer is drawn with (core's
    * `drawnChannelCount`, the React editor's rule): one when the view is mono,
-   * or when the audio or its peaks file (at any rate) has one; else the
-   * audio's. Known from the buffer alone, before its peaks are made. The
-   * peaks below are cut with that many channels: the mono mix when it is one.
+   * or when the audio or its peaks file (at any rate, `peaksFileChannels`)
+   * has one; else the audio's. Known from the buffer alone, before its peaks
+   * are made. The peaks below are cut with that many channels: the mono mix
+   * when it is one.
    */
   drawnChannels(audioBuffer: AudioBuffer, viewMono: boolean): number {
     return drawnChannelCount({
       mono: viewMono,
       audioChannels: audioBuffer.numberOfChannels,
-      peaksChannels: this._peaksFileChannels.get(audioBuffer),
+      peaksChannels: this._fileChannelsOf(audioBuffer),
     });
   }
 

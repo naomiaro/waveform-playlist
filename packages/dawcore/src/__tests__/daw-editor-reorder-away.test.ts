@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
+import type { Arrangement } from '@waveform-playlist/engine';
 import {
   appendTrackElement,
   makeFakeAdapter,
@@ -350,20 +351,27 @@ describe('<daw-editor>: a <daw-track> moved while the editor is out of the page 
     });
   });
 
-  describe('while the app’s arrangement is played (#966: the elements declare the own one)', () => {
+  describe('while the app’s arrangement is played (the elements declare the own one)', () => {
     const tracksOf = (arrangement: any): string =>
       arrangement
         .getTracks()
         .map((t: { name: string }) => t.name)
         .join('');
+    /** The own tracks under new ids: one sharing an id is refused. */
+    const copyOf = (own: Arrangement) =>
+      own.getTracks().map((t) => ({
+        ...t,
+        id: crypto.randomUUID(),
+        clips: t.clips.map((c) => ({ ...c, id: crypto.randomUUID() })),
+      }));
 
     it.each([
-      ['with the same track ids', true],
+      ['with a copy of the tracks', true],
       ['with none of them', false],
-    ])('%s: a move in the page reorders the own arrangement only', async (_, shared) => {
+    ])('%s: a move in the page reorders the own arrangement only', async (_, copied) => {
       const { editor, els } = await mount();
       const own = editor.arrangement;
-      const handedIn = createArrangement({ tracks: shared ? own.getTracks() : [] });
+      const handedIn = createArrangement({ tracks: copied ? copyOf(own) : [] });
       const before = tracksOf(handedIn);
       editor.arrangement = handedIn;
       editor.insertBefore(els.C, els.A);
@@ -380,7 +388,7 @@ describe('<daw-editor>: a <daw-track> moved while the editor is out of the page 
     it('a swap before the move’s record is delivered', async () => {
       const { editor, els } = await mount();
       const own = editor.arrangement;
-      const handedIn = createArrangement({ tracks: own.getTracks() });
+      const handedIn = createArrangement({ tracks: copyOf(own) });
       editor.insertBefore(els.C, els.A);
       editor.arrangement = handedIn;
       await tick();
@@ -391,7 +399,7 @@ describe('<daw-editor>: a <daw-track> moved while the editor is out of the page 
     it('a move while the editor is out of the page too', async () => {
       const { editor, els } = await mount();
       const own = editor.arrangement;
-      const handedIn = createArrangement({ tracks: own.getTracks() });
+      const handedIn = createArrangement({ tracks: copyOf(own) });
       editor.arrangement = handedIn;
       editor.remove();
       editor.insertBefore(els.C, els.A);

@@ -340,14 +340,24 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(lastAssign(hiddenSlot(editor))).toEqual([late]);
   });
 
-  it('a handed-in arrangement holding a page track id: strip row; the track in the hidden slot only', async () => {
+  it('a copy with new ids handed in: its track has a strip row; the page track is in the hidden slot only', async () => {
     const { editor, a, A } = await mounted();
     expect(rowSlot(editor, A)).not.toBeNull();
-    editor.arrangement = createArrangement({ tracks: editor.arrangement.getTracks() });
+    const copy = createArrangement({
+      tracks: editor.arrangement.getTracks().map((t: Any) => ({
+        ...t,
+        id: crypto.randomUUID(),
+        clips: t.clips.map((c: Any) => ({ ...c, id: crypto.randomUUID() })),
+      })),
+    });
+    const played =
+      copy.getTracks()[editor.arrangement.getTracks().findIndex((t: Any) => t.id === A)].id;
+    editor.arrangement = copy;
     await drawn(editor);
     expect(editor._trackLinkState(A)).toBe('detached');
     expect(rowSlot(editor, A)).toBeNull();
-    expect(stripOf(editor, A)).not.toBeNull();
+    expect(rowSlot(editor, played)).toBeNull();
+    expect(stripOf(editor, played)).not.toBeNull();
     expect(lastAssign(trailing(editor))).not.toContain(a);
     expect(lastAssign(hiddenSlot(editor))).toEqual([a]);
   });

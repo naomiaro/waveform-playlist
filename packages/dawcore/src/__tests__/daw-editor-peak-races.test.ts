@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { createClipFromSeconds, createTrack, type ArrangementTrack } from '@waveform-playlist/core';
-import { makeAudioBuffer, mountEditor, stubDrawnChannels, tick } from './helpers/editor-harness';
+import { makeAudioBuffer, makePipelineStub, mountEditor, tick } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
 
 beforeAll(async () => {
@@ -51,7 +51,7 @@ function heldPipeline(options: { abortOnTerminate?: boolean } = {}) {
   const made = new WeakSet<object>();
   const pending: Held[] = [];
   let calls = 0;
-  return {
+  return makePipelineStub({
     pending,
     get calls() {
       return calls;
@@ -91,16 +91,12 @@ function heldPipeline(options: { abortOnTerminate?: boolean } = {}) {
     cacheWaveformData(buffer: AudioBuffer) {
       made.add(buffer);
     },
-    getCachedScale: () => 0,
-    getMaxCachedScale: () => 0,
-    drawnChannels: stubDrawnChannels,
-    notePeaksFile: () => {},
     /** As the real pipeline: what runs rejects with an AbortError (the editor ended it). */
     terminate() {
       if (!options.abortOnTerminate) return;
       for (const held of pending.splice(0)) held.abort();
     },
-  };
+  });
 }
 type Pipeline = ReturnType<typeof heldPipeline>;
 

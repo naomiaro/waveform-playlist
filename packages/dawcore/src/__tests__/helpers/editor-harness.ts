@@ -294,12 +294,22 @@ export function stubDrawnChannels(audioBuffer: AudioBuffer, mono: boolean): numb
   return drawnChannelCount({ mono, audioChannels: audioBuffer.numberOfChannels });
 }
 
-/**
- * Replace the editor's peak pipeline (its Web Worker does not run under
- * happy-dom) with stubs that resolve empty peaks at once.
- */
-export function stubPeakPipeline(editor: DawEditorElement): Record<string, Mock> {
-  const pipeline = {
+/** Every method of `PeakPipeline` the editor and its parts call, as a stub. */
+export type PipelineStub = Record<
+  | 'generatePeaks'
+  | 'cacheWaveformData'
+  | 'getMaxCachedScale'
+  | 'getCachedScale'
+  | 'reextractPeaks'
+  | 'getBaseScalePeaks'
+  | 'failedAttempts'
+  | 'drawnChannels'
+  | 'terminate',
+  Mock
+>;
+
+function pipelineStubMethods(): PipelineStub {
+  return {
     // Cut with the channels the clip is drawn with, as the real pipeline does:
     // a cut with other channels is cut again and, with no data here, dropped.
     generatePeaks: vi.fn((buffer: AudioBuffer, _spp: number, viewMono: boolean) =>
@@ -312,9 +322,28 @@ export function stubPeakPipeline(editor: DawEditorElement): Record<string, Mock>
     getBaseScalePeaks: vi.fn().mockReturnValue(null),
     failedAttempts: vi.fn().mockReturnValue(0),
     drawnChannels: vi.fn(stubDrawnChannels),
-    notePeaksFile: vi.fn(),
     terminate: vi.fn(),
   };
+}
+
+/**
+ * The one fake `PeakPipeline` of the tests (its Web Worker does not run under
+ * happy-dom): every method stubbed, resolving empty peaks at once, with the
+ * test's own methods in `overrides`. A new pipeline method is added here.
+ */
+export function makePipelineStub<
+  T extends Partial<Record<keyof PipelineStub, unknown>> = Record<never, never>,
+>(overrides?: T): Omit<PipelineStub, keyof T> & T {
+  // Descriptors, not a spread: an override can be a getter (a call count).
+  return Object.defineProperties(
+    pipelineStubMethods(),
+    Object.getOwnPropertyDescriptors(overrides ?? {})
+  ) as unknown as Omit<PipelineStub, keyof T> & T;
+}
+
+/** Replace the editor's peak pipeline with `makePipelineStub()`. */
+export function stubPeakPipeline(editor: DawEditorElement): PipelineStub {
+  const pipeline = makePipelineStub();
   (editor as unknown as { _peakPipeline: unknown })._peakPipeline = pipeline;
   return pipeline;
 }

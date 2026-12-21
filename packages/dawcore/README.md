@@ -653,7 +653,7 @@ Content marked `slot="controls"` inside a `<daw-track>` replaces that track's st
 </daw-editor>
 ```
 
-The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is not drawn (the editor assigns its `<daw-track>` to a hidden slot), and while a handed-in arrangement holds the track's id the row is the strip and the content is not drawn either. The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A click, a focus or a slider's change in the row selects the track, and the reorder drag moves the row; the focus stays on its control when the row moves. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
+The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is not drawn (the editor assigns its `<daw-track>` to a hidden slot), and every page track is detached while an arrangement handed in is played (one that holds a page track's id is refused). The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A click, a focus or a slider's change in the row selects the track, and the reorder drag moves the row; the focus stays on its control when the row moves. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
 
 ### `<daw-keyboard-shortcuts>`
 
@@ -1262,6 +1262,53 @@ grep -rnE 'track-row|clip-container|placeholder-body|controls-row|slot=.controls
 ```
 
 **Replace with:** nothing to change; a correction made for the old row count can go.
+
+### `editor.arrangement` refuses an arrangement that shares a track id or a clip id with the editor's own
+
+Setting `editor.arrangement` to an arrangement that holds a track id or a clip id the editor's own arrangement holds, or one of its `<daw-track>` and `<daw-clip>` elements declares (a `<daw-track>` still waiting for an adapter, or one the own arrangement let go of while it is still in the page, included) throws an `Error` that names the id: `[dawcore] editor.arrangement was not changed: the arrangement holds track id "…", which the editor's own arrangement or its <daw-track> and <daw-clip> elements hold too. Hand in a copy with new ids (COMPONENTS.md, "The Arrangement").`, or `clip id "…" (in track "…")` in place of `track id "…"`. Nothing changes: the editor keeps playing the arrangement it had, and no `daw-arrangement-change` fires. A copy made straight from the editor's tracks, `createArrangement({ tracks: editor.arrangement.getTracks() })`, is such an arrangement. Before, it was accepted (the docs advised against it), and a page removal, `removeTrack()` and `removeClip()` each had rules for which of the two arrangements they acted on.
+
+**Find:** a page that hands in an arrangement built from the editor's tracks:
+
+```bash
+grep -rnE "\.arrangement *=|createArrangement\(|getTracks\(\)" src
+```
+
+**Replace with:** a copy with a new id for every track and clip, and the mix carried over (COMPONENTS.md, "The Arrangement"):
+
+```js
+// Before
+editor.arrangement = createArrangement({ tracks: editor.arrangement.getTracks() });
+
+// After
+const own = editor.arrangement;
+const mix = own.getMixer();
+editor.arrangement = createArrangement({
+  tracks: own.getTracks().map((track) => ({
+    ...track,
+    ...mix.get(track.id),
+    id: crypto.randomUUID(),
+    clips: track.clips.map((clip) => ({ ...clip, id: crypto.randomUUID() })),
+  })),
+});
+```
+
+What the editor keeps by a track's id (its render mode, its spectrogram config, its effects chain) does not carry over to the copy's new ids: COMPONENTS.md, "What a copy with new ids does not carry", says how to keep the effects.
+
+### A clip removed after its arrangement let it go leaves no loading preview
+
+A clip removed while the arrangement no longer held it (a `<daw-track>` removed from the page after `removeTrack` on the editor's arrangement, or a `<daw-clip>` removed after `removeClip`) no longer leaves its loading preview behind. Before, a clip of the same id that came back was drawn from that stale preview (cut at the old zoom, with one row) until its peaks file arrived again, and when that fetch was cut off by a disconnect, a reconnect did not ask for the file again.
+
+**Find:** nothing to search for; the preview is drawn by the editor.
+
+**Replace with:** nothing to change.
+
+### A `<daw-track>` removed while the editor is out of the page takes its `<daw-clip>` children's clips with it (#1314)
+
+A `<daw-track>` removed while the `<daw-editor>` is out of the document, by the page or by `editor.removeTrack()`, now ends as the same removal in the page: the clips its `<daw-clip>` children declared go with it, also a clip that sits in another track (an Undo of a page move of the `<daw-clip>` put it back there, or the app moved it with `updateTrack` on the arrangement) while its element stayed in the removed `<daw-track>`. The page's removal is for good, with no undo step: the clip is taken out of the undo and redo states, and no earlier step brings it back. `editor.removeTrack()` is one undo step for the track and those clips, and an Undo brings them back with no element.
+
+Before, such a clip stayed in the arrangement: after a removal by the page, in the document or out of it, and after `editor.removeTrack()` on an editor out of the document.
+
+No page code changes.
 
 ### `exportAudio()` refuses a `channels` that is not 1 or 2 (#942)
 

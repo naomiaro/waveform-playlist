@@ -10,7 +10,7 @@ import {
   restoreFetch,
   settle,
   stubFetch,
-  stubDrawnChannels,
+  makePipelineStub,
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
@@ -48,17 +48,7 @@ function makePeakData() {
 // AudioContext. Mirrors what _loadTrack / _loadAndAppendClip would do.
 function stubAudioPipeline(editor: any) {
   editor._fetchAndDecode = vi.fn().mockResolvedValue(makeAudioBuffer());
-  editor._peakPipeline = {
-    generatePeaks: vi.fn().mockResolvedValue(makePeakData()),
-    cacheWaveformData: vi.fn(),
-    getMaxCachedScale: vi.fn().mockReturnValue(0),
-    getCachedScale: vi.fn().mockReturnValue(0),
-    reextractPeaks: vi.fn().mockReturnValue(new Map()),
-    failedAttempts: vi.fn().mockReturnValue(0),
-    drawnChannels: vi.fn(stubDrawnChannels),
-    notePeaksFile: vi.fn(),
-    terminate: vi.fn(),
-  };
+  editor._peakPipeline = makePipelineStub();
   // Mock the engine so _ensureEngine resolves without building one.
   editor._engine = {
     recordingTrackIds: new Set<string>(),
@@ -692,7 +682,7 @@ describe('Phase 1 regression fixes', () => {
   });
 });
 
-describe('Phase 3 refactor: _resolvePeaks + .dat preview', () => {
+describe('peaks-src: the .dat preview and its fallbacks', () => {
   function makeWaveformData(sampleRate: number, scale = 256, durationSec = 2) {
     return {
       sample_rate: sampleRate,
@@ -719,7 +709,7 @@ describe('Phase 3 refactor: _resolvePeaks + .dat preview', () => {
       .filter((m) => m.includes('Pre-computed peaks'));
     expect(mismatchWarns.length).toBeGreaterThanOrEqual(1);
     // Fell back to peaks from the audio — no preview drawn, cacheWaveformData NOT called
-    expect(editor._previewPeaks.size).toBe(0);
+    expect(editor._peaksFiles._previews.size).toBe(0);
     expect(pipeline.cacheWaveformData).not.toHaveBeenCalled();
     warnSpy.mockRestore();
     editor.remove();
@@ -738,7 +728,7 @@ describe('Phase 3 refactor: _resolvePeaks + .dat preview', () => {
       .map((args) => String(args[0]))
       .filter((m) => m.includes('Failed to load peaks'));
     expect(fetchWarns.length).toBeGreaterThanOrEqual(1);
-    expect(editor._previewPeaks.size).toBe(0);
+    expect(editor._peaksFiles._previews.size).toBe(0);
     expect(pipeline.cacheWaveformData).not.toHaveBeenCalled();
     warnSpy.mockRestore();
     editor.remove();
@@ -802,7 +792,7 @@ describe('Phase 3 refactor: _resolvePeaks + .dat preview', () => {
         .map((args) => String(args[0]))
         .filter((m) => m.includes('Failed to load peaks') && m.includes('TimeoutError'));
       expect(fetchWarns).toHaveLength(1);
-      expect(editor._previewPeaks.size).toBe(0);
+      expect(editor._peaksFiles._previews.size).toBe(0);
       expect(pipeline.cacheWaveformData).not.toHaveBeenCalled();
       // The stalled fetch left the cache: the next request for the file fetches again.
       await editor._fetchPeaks('/stalled.dat').catch(() => {});
