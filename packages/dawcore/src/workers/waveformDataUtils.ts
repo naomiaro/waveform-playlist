@@ -4,6 +4,7 @@
  */
 
 import WaveformData from 'waveform-data';
+import { mixPeaksToMono } from '@waveform-playlist/core';
 import type { PeakData, Peaks } from '@waveform-playlist/core';
 
 /**
@@ -96,23 +97,7 @@ export function extractPeaks(
   }
 
   if (isMono && channelPeaks.length > 1) {
-    const weight = 1 / channelPeaks.length;
-    const numPeaks = channelPeaks[0].length / 2;
-    const monoPeaks: Peaks =
-      bits === 8 ? new Int8Array(numPeaks * 2) : new Int16Array(numPeaks * 2);
-
-    for (let i = 0; i < numPeaks; i++) {
-      let min = 0;
-      let max = 0;
-      for (let c = 0; c < channelPeaks.length; c++) {
-        min += weight * channelPeaks[c][i * 2];
-        max += weight * channelPeaks[c][i * 2 + 1];
-      }
-      monoPeaks[i * 2] = min;
-      monoPeaks[i * 2 + 1] = max;
-    }
-
-    return { length: numPeaks, data: [monoPeaks], bits };
+    return { length: channelPeaks[0].length / 2, data: [mixPeaksToMono(channelPeaks, bits)], bits };
   }
 
   const peakLength = channelPeaks.length > 0 ? channelPeaks[0].length / 2 : 0;

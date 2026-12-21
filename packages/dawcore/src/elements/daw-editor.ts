@@ -95,6 +95,7 @@ import {
   DEFAULT_FADE_TYPE,
   isToggleInput,
   drawnChannelCount,
+  mixPeaksToMono,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import {
@@ -1327,6 +1328,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * The channels of the `.dat` of a clip still loading, at any rate (a file at
    * another rate than the context is not drawn, but counts, as in the React
    * editor): its rows while it loads, handed to the peak pipeline with its audio.
+   * A `.dat` that arrives after the audio goes to the pipeline at once
+   * (`_countLatePeaksFile`), so both arrival orders count it.
    */
   private _peaksFileChannels = new Map<string, number>();
   /**
@@ -4809,8 +4812,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       .getTracks()
       .flatMap((t) => t.clips)
       .find((c) => c.id === clipId);
-    // Loaded first (the worker draws it), or gone.
-    if (!clip || !isLoadingClip(clip)) return;
+    if (!clip) return;
+    // Loaded first: the worker draws it, but the file's channels still count
+    // (at any rate, as in the React editor), so its peaks are cut again.
+    if (!isLoadingClip(clip)) {
+      if (clip.audioBuffer) this._countLatePeaksFile(clip.audioBuffer, waveformData.channels);
+      return;
+    }
     // Its channels give the clip's rows while it loads, at any rate.
     this._peaksFileChannels.set(clipId, waveformData.channels);
     if (!drawable) {
@@ -4822,6 +4830,27 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._previewWaveforms.set(clipId, waveformData);
     this._raiseZoomFloor(waveformData.scale);
     this._recomputeDuration();
+  }
+  /**
+   * A `.dat` that arrived after its clip's audio: its channels count for the
+   * buffer, and the peaks of every clip drawn from that buffer are cut again
+   * with the rows they now have. Its data is not drawn: the worker's is.
+   */
+  private _countLatePeaksFile(buffer: AudioBuffer, channels: number): void {
+    this._peakPipeline.notePeaksFile(buffer, channels);
+    const clips = new Map([...this._clipBuffers].filter(([, b]) => b === buffer));
+    const re = this._peakPipeline.reextractPeaks(
+      clips,
+      this._renderSpp,
+      this.mono,
+      this._clipOffsets
+    );
+    if (re.size > 0) {
+      const next = new Map(this._peaksData);
+      for (const [id, pd] of re) next.set(id, pd);
+      this._peaksData = next;
+    }
+    this.requestUpdate();
   }
   /** What the editor holds of a clip's `.dat`: its data to draw, its channels. */
   private _forgetPeaksFile(clipId: string): void {
@@ -5386,7 +5415,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         const buffer = clip.audioBuffer;
         if (!buffer) continue;
         // The file's channels count at any rate, as in the React editor; its
-        // data is drawn only at the buffer's rate.
+        // data is drawn only at the buffer's rate (an adapter swapped while
+        // the clip loaded leaves audio decoded at the old context's rate).
         const channels = this._peaksFileChannels.get(clip.id);
         if (channels !== undefined) this._peakPipeline.notePeaksFile(buffer, channels);
         const waveformData = this._previewWaveforms.get(clip.id);
@@ -7049,8 +7079,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // requestUpdate() whenever the preview grows a pixel (overflow:hidden on
     // .clip-container would otherwise clip the live canvas growth).
     const hdrH = this.clipHeaders ? this.clipHeaderHeight : 0;
-    // Under mono the take's first channel, as the React editor's preview draws.
-    const shown = this.mono ? rs.peaks.slice(0, 1) : rs.peaks;
+    // Under mono the mix of the take's channels (core's), as it is drawn once
+    // it is a clip, and as the React editor's preview draws it.
+    const shown = this.mono && rs.peaks.length > 1 ? [mixPeaksToMono(rs.peaks, rs.bits)] : rs.peaks;
     const height = hdrH + chH * shown.length;
     return html`<div
       class="clip-container recording-preview"

@@ -4990,6 +4990,11 @@ interface DrawnChannels {
 }
 function drawnChannelCount(channels: DrawnChannels): number;
 
+/** The mono mix of a clip's channel peaks, in a new array of `bits`: per pixel the mean of the
+ *  channels' mins and of their maxes (the fraction dropped). What both editors draw for a clip
+ *  drawn with one channel, the live preview of a take under `mono` included. */
+function mixPeaksToMono(channelPeaks: readonly Peaks[], bits: Bits): Peaks;
+
 /** The channels both editors export with (exportWav, <daw-editor>.exportAudio()): given when it is
  *  1 or 2, DEFAULT_EXPORT_CHANNELS for undefined or null; anything else throws a TypeError. */
 type ExportChannels = 1 | 2;
