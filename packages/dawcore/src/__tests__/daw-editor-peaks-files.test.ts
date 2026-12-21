@@ -150,6 +150,37 @@ describe('<daw-editor>: a clip that leaves takes its peaks file and preview with
       expect(holdsFile(editor, clipId)).toEqual(kept);
     });
 
+    it('a track element removed after the own arrangement let go of its track', async () => {
+      const { editor, trackEl, clipId, kept, clipsOfTrack } = await handedIn();
+      editor._ownArrangement.removeTrack(trackEl.trackId);
+
+      trackEl.remove();
+      await tick(2);
+
+      expect(clipsOfTrack()).toEqual([clipId]);
+      expect(holdsFile(editor, clipId)).toEqual(kept);
+    });
+
+    it('a track element removed while the played arrangement holds its clip under another track id', async () => {
+      const { editor, trackEl, clipId } = await withPreview();
+      const own: ReturnType<typeof createArrangement> = editor.arrangement;
+      const handed = createArrangement({
+        tracks: own.getTracks().map((t) => ({ ...t, id: 'played' })),
+      });
+      editor.arrangement = handed;
+      await tick(2);
+      await editor.updateComplete;
+      const kept = holdsFile(editor, clipId);
+      // Fixture guard: handing in the arrangement kept the clip's file.
+      expect(kept.preview).toBe(true);
+
+      trackEl.remove();
+      await tick(2);
+
+      expect(handed.getTracks()[0].clips.map((c) => c.id)).toEqual([clipId]);
+      expect(holdsFile(editor, clipId)).toEqual(kept);
+    });
+
     it('a clip element removed after the own arrangement let go of its clip', async () => {
       const { editor, clipEl, clipId, kept, clipsOfTrack } = await handedIn(
         '<daw-clip src="/b.wav" duration="1"></daw-clip>'

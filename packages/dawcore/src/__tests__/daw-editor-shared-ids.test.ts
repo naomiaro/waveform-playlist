@@ -165,6 +165,77 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     expect(editor._clipBuffers.has(clipId)).toBe(true);
   });
 
+  describe('by clip id: the played arrangement holds the clip under another track id', () => {
+    /** The own tracks handed in under the id `played`, their clips' ids kept. */
+    const underOtherId = (own: Any) =>
+      createArrangement({
+        tracks: own.getTracks().map((t: Any) => ({ ...t, id: 'played' })),
+      });
+
+    it('a page <daw-track> removal leaves a loaded audio clip its buffer and peaks, with no warning', async () => {
+      const warn = vi.spyOn(console, 'warn');
+      stubFetch({ '/a.wav': 'ok' });
+      const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+      const ready: string[] = [];
+      editor.addEventListener('daw-clip-ready', (e: CustomEvent) => ready.push(e.detail.clipId));
+      const vox = await appendTrackElement(editor, { name: 'Vox', clips: [{ src: '/a.wav' }] });
+      const clipId = vox.querySelector('daw-clip').clipId;
+      await vi.waitFor(() => expect(ready).toEqual([clipId]), { timeout: 3000 });
+      const own = editor.arrangement;
+      const handed = underOtherId(own);
+      editor.arrangement = handed;
+      await tick(2);
+      await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true));
+      // Fixture guard: the clip is loaded, its audio held.
+      expect(editor._clipBuffers.has(clipId)).toBe(true);
+      vox.remove();
+      await vi.waitFor(() => expect(ids(own)).not.toContain(vox.trackId));
+      await tick(2);
+      expect(clipIdsOf(handed, 'played')).toEqual([clipId]);
+      expect(editor._clipBuffers.has(clipId)).toBe(true);
+      expect(editor._clipOffsets.has(clipId)).toBe(true);
+      expect(editor._peaksData.has(clipId)).toBe(true);
+      expect(warn.mock.calls.some((c) => /orphaned cache entries/.test(String(c[0])))).toBe(false);
+    });
+
+    it('a page <daw-track> removal leaves a loading audio clip its load announcement', async () => {
+      const fake = makeFakeAdapter();
+      stubFetch({ '/a.wav': 'ok' });
+      const held = fake.holdDecode('/a.wav');
+      const editor: Any = await mountEditor({
+        adapter: fake.adapter,
+        before: (e) => stubPeakPipeline(e),
+      });
+      const ready: string[] = [];
+      editor.addEventListener('daw-clip-ready', (e: CustomEvent) => ready.push(e.detail.clipId));
+      const vox = await appendTrackElement(editor, { name: 'Vox', clips: [{ src: '/a.wav' }] });
+      const clipId = vox.querySelector('daw-clip').clipId;
+      await tick(2);
+      const handed = underOtherId(editor.arrangement);
+      editor.arrangement = handed;
+      await tick(2);
+      vox.remove();
+      await tick(3);
+      held.resolve();
+      await vi.waitFor(() => expect(ready).toEqual([clipId]), { timeout: 3000 });
+      expect(clipIdsOf(handed, 'played')).toEqual([clipId]);
+    });
+
+    it('a page <daw-track> removal leaves a MIDI clip in the played track', async () => {
+      const editor: Any = await mountEditor();
+      const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+      const clipId = kick.querySelector('daw-clip').clipId;
+      const own = editor.arrangement;
+      const handed = underOtherId(own);
+      editor.arrangement = handed;
+      await editor.updateComplete;
+      kick.remove();
+      await vi.waitFor(() => expect(ids(own)).not.toContain(kick.trackId));
+      await tick(2);
+      expect(clipIdsOf(handed, 'played')).toEqual([clipId]);
+    });
+  });
+
   it('a page <daw-track> removal takes the record of a clip the played track does not hold', async () => {
     const editor: Any = await mountEditor();
     const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });

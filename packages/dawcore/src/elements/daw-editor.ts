@@ -3538,7 +3538,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // shared id, #966): its loads and the addClip() calls waiting on it go on.
     const playedKeepsIt = holder !== this._arrangement && holds(this._arrangement);
     // Another arrangement keeps a track of that id (played, or the own one
-    // whose page element stays): what the editor keeps by id is left alone.
+    // whose page element stays): what the editor keeps by the track's id
+    // (its effects chain, its extras entry) is left alone.
     const keptElsewhere =
       playedKeepsIt || (holder !== this._ownArrangement && holds(this._ownArrangement));
     if (!playedKeepsIt) {
@@ -3555,21 +3556,31 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         new Error('track "' + trackId + '" was removed before it entered')
       );
     }
-    const clipIds = keptElsewhere ? [] : (arrangementTrack?.clips.map((c) => c.id) ?? []);
+    // What the editor keeps for a clip goes by the clip's id: it stays while
+    // another arrangement holds a clip of that id, under whichever track
+    // (maintainer, 2026-12-21). What is per track goes by the track's id.
+    const trackClipIds = arrangementTrack?.clips.map((c) => c.id) ?? [];
+    const clipIds = trackClipIds.filter((id) => !this._clipKeptElsewhere(holder, id));
     if (!playedKeepsIt) {
-      this._announcer.forget(trackId, arrangementTrack?.clips.map((c) => c.id) ?? []);
+      // A clip the arrangement played holds keeps its load announcement.
+      this._announcer.forget(
+        trackId,
+        trackClipIds.filter(
+          (id) => holder === this._arrangement || !holdsClip(this._arrangement, id)
+        )
+      );
     }
     this._peaksFiles.forget(clipIds);
     if (!keepPageTrack) this._trackElements.delete(trackId);
     if (!keptElsewhere) this._effectsManager?.disposeTrackChain(trackId);
     // Clean up per-clip data before removing the track
-    if (arrangementTrack && !keptElsewhere) {
+    if (clipIds.length > 0) {
       const nextPeaks = new Map(this._peaksData);
-      for (const clip of arrangementTrack.clips) {
-        this._clipBuffers.delete(clip.id);
-        this._clipOffsets.delete(clip.id);
-        nextPeaks.delete(clip.id);
-        this._spectrogramController?.unregisterClipAudio(clip.id);
+      for (const id of clipIds) {
+        this._clipBuffers.delete(id);
+        this._clipOffsets.delete(id);
+        nextPeaks.delete(id);
+        this._spectrogramController?.unregisterClipAudio(id);
       }
       this._peaksData = nextPeaks;
     }
@@ -3595,8 +3606,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } else if (detached) {
       // Out of the undo and redo states only: the adapter does not hear of it.
       history.removeTrack(trackId, { undoable: false });
-      for (const id of detachedClipIds) this._purgeClipCaches(id);
-      this._peaksFiles.forget(detachedClipIds);
+      const unheld = detachedClipIds.filter((id) => !this._clipKeptElsewhere(history, id));
+      for (const id of unheld) this._purgeClipCaches(id);
+      this._peaksFiles.forget(unheld);
     }
     // A waiting track's removal is reported by no delivery (nor one on a
     // detached editor, which follows nothing): the selection goes with it,
@@ -3958,6 +3970,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       (id) => id === clipId,
       new Error('the clip was removed before it loaded')
     );
+    // The arrangement played holds a clip of that id (its page track just
+    // went, #966): what the editor holds for it stays.
+    if (this._clipKeptElsewhere(this._ownArrangement, clipId)) return;
     // No matching engine clip. May be benign (clip was removed before its load
     // completed), but it can also indicate a DOM/engine id mismatch — purge any
     // orphan cache entries and warn so the leak is visible.
