@@ -163,8 +163,25 @@ describe('<daw-editor>: a clip whose audio is replaced under the same id', () =>
 
   it('an arrangement swap that keeps the clips and their audio hands nothing over again', async () => {
     const { editor, registered } = await drawnSpectrogramClip();
+    // An arrangement of the app with the clip under new ids (one that shares
+    // the own arrangement's ids is refused), drawn; then another with its ids.
+    const first = createArrangement({
+      tracks: editor._arrangement.getTracks().map((t: { clips: object[] }) => ({
+        ...t,
+        id: 'app-track',
+        clips: t.clips.map((c) => ({ ...c, id: 'app-clip' })),
+      })),
+    });
+    editor.arrangement = first;
+    // Its track has no extras of the page's: drawn as a spectrogram too.
+    editor.updateTrack('app-track', { renderMode: 'spectrogram' });
+    await settle(editor);
+    await tick(5);
+    // Fixture guard: the app's clip was handed over.
+    expect(registered.map((r) => r.clipId)).toEqual(['app-clip']);
+    registered.length = 0;
 
-    editor.arrangement = createArrangement({ tracks: editor._arrangement.getTracks() });
+    editor.arrangement = createArrangement({ tracks: first.getTracks() });
     await settle(editor);
     await tick(5);
 

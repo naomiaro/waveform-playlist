@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
+import type { Arrangement } from '@waveform-playlist/engine';
 import {
   makeAudioFile,
   makeFakeAdapter,
@@ -96,6 +97,15 @@ function onFirstError(editor: any, act: () => void) {
 const tracks = (editor: any): Array<{ id: string; name: string }> => editor.arrangement.getTracks();
 const names = (editor: any): string[] => tracks(editor).map((t) => t.name);
 const failedNames = (result?: Outcome) => result?.failed.map((f) => f.file.name);
+
+/** The own tracks under new ids: an arrangement sharing an id is refused. */
+function copyOf(own: Arrangement) {
+  return own.getTracks().map((t) => ({
+    ...t,
+    id: crypto.randomUUID(),
+    clips: t.clips.map((c) => ({ ...c, id: crypto.randomUUID() })),
+  }));
+}
 
 describe('loadFiles(): a file’s track leaves while the adapter throws on the removal', () => {
   it.each([
@@ -196,8 +206,8 @@ describe('loadFiles(): a file that failed is taken out while the adapter throws'
   it('a swap from that daw-error: the call settles, and the new arrangement keeps its tracks', async () => {
     const { editor, one, thrown, settled, adapterDown } = await dropTwo();
     const own = editor.arrangement;
-    // The app's new arrangement holds tracks of the same ids.
-    const next = createArrangement({ tracks: own.getTracks() });
+    // The app's new arrangement holds a copy of the tracks, with new ids.
+    const next = createArrangement({ tracks: copyOf(own) });
     onFirstError(editor, () => (editor.arrangement = next));
     const removed = vi.fn();
     editor.addEventListener('daw-track-removed', removed);
@@ -256,12 +266,12 @@ describe('loadFiles(): the caller’s abort while the adapter throws', () => {
 });
 
 describe('a listener of the entry’s daw-error acts on the arrangement', () => {
-  it('a swap to tracks of the same ids: the file is taken out of the arrangement it entered only', async () => {
+  it('a swap to a copy of the tracks: the file is taken out of the arrangement it entered only', async () => {
     const { editor, settled, load } = await dropTwo({ downAtEntry: true });
     const own = editor.arrangement;
     let next: any;
     onFirstError(editor, () => {
-      next = createArrangement({ tracks: own.getTracks() });
+      next = createArrangement({ tracks: copyOf(own) });
       editor.arrangement = next;
     });
 

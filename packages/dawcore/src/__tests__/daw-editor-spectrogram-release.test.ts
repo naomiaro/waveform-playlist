@@ -451,14 +451,30 @@ describe('<daw-editor>: a clip that changes track or part', () => {
 
 describe('<daw-editor>: the spectrogram audio over a swap and a reconnect', () => {
   it('an arrangement swap keeps what the orchestrator holds', async () => {
-    const { editor, clip } = await drawnSpectrogramClip();
-    const before = orchestrator.held.get(clip.id);
+    const { editor } = await drawnSpectrogramClip();
+    // An arrangement of the app with the clip under new ids (one that shares
+    // the own arrangement's ids is refused), drawn; then another with its ids.
+    const first = createArrangement({
+      tracks: editor._arrangement.getTracks().map((t: { clips: object[] }) => ({
+        ...t,
+        id: 'app-track',
+        clips: t.clips.map((c) => ({ ...c, id: 'app-clip' })),
+      })),
+    });
+    editor.arrangement = first;
+    // Its track has no extras of the page's: drawn as a spectrogram too.
+    editor.updateTrack('app-track', { renderMode: 'spectrogram' });
+    await settle(editor);
+    await tick(5);
+    const before = orchestrator.held.get('app-clip');
+    // Fixture guard: the app's clip is held.
+    expect(before).toBeDefined();
 
-    editor.arrangement = createArrangement({ tracks: editor._arrangement.getTracks() });
+    editor.arrangement = createArrangement({ tracks: first.getTracks() });
     await settle(editor);
     await tick(5);
 
-    expect(orchestrator.held.get(clip.id)).toBe(before);
+    expect(orchestrator.held.get('app-clip')).toBe(before);
     expect(orchestrator.unknown).toEqual([]);
   });
 

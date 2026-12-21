@@ -31,7 +31,11 @@ export interface ArrangementSwapHost {
 /**
  * The value to play: `null` for the editor's own arrangement (given `null`,
  * `undefined` or the own arrangement itself). Throws a `TypeError` for a
- * value that is not an arrangement.
+ * value that is not an arrangement, and an `Error` for one that holds a
+ * track id or a clip id the own arrangement holds (maintainer, 2026-12-21):
+ * the page's elements declare the own arrangement, and what the editor
+ * keeps by id would belong to two tracks or two clips. Nothing has changed
+ * when it throws.
  */
 export function normalizeHandedIn(value: unknown, own: Arrangement): Arrangement | null {
   if (value === null || value === undefined || value === own) return null;
@@ -41,7 +45,30 @@ export function normalizeHandedIn(value: unknown, own: Arrangement): Arrangement
         "(@waveform-playlist/engine), or null for the editor's own."
     );
   }
+  const shared = sharedIdOf(value as Arrangement, own);
+  if (shared !== null) {
+    throw new Error(
+      '[dawcore] editor.arrangement was not changed: the arrangement holds ' +
+        shared +
+        ", which the editor's own arrangement (its <daw-track> and <daw-clip> elements) " +
+        'holds too. Hand in a copy with new ids (COMPONENTS.md, "The Arrangement").'
+    );
+  }
   return value as Arrangement;
+}
+
+/** The first track id or clip id `next` shares with `own`, named for the error; null when none. */
+function sharedIdOf(next: Arrangement, own: Arrangement): string | null {
+  const ownTracks = own.getTracks();
+  const trackIds = new Set(ownTracks.map((t) => t.id));
+  const clipIds = new Set(ownTracks.flatMap((t) => t.clips.map((c) => c.id)));
+  for (const track of next.getTracks()) {
+    if (trackIds.has(track.id)) return 'track id "' + track.id + '"';
+    for (const clip of track.clips) {
+      if (clipIds.has(clip.id)) return 'clip id "' + clip.id + '" (in track "' + track.id + '")';
+    }
+  }
+  return null;
 }
 
 /**

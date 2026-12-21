@@ -154,14 +154,6 @@ describe('the track-control channel', () => {
     expect(hostOf(editor)._trackControlState(id)?.mix.volume).toBe(0.4);
   });
 
-  it('a handed-in arrangement that holds a page track id: the state is the track played', async () => {
-    const { editor, id } = await editorWithTrack();
-    const handed = createArrangement({ tracks: editor.arrangement.getTracks() });
-    handed.setTrackVolume(id, 0.2);
-    editor.arrangement = handed;
-    expect(hostOf(editor)._trackControlState(id)?.mix.volume).toBe(0.2);
-  });
-
   it('notifies on a detached editor', async () => {
     const { editor, id } = await editorWithTrack();
     const listener = listen(editor);

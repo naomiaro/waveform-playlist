@@ -388,10 +388,11 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
     await expect.poll(async () => notDrawn(await rectOf(page, '#bass-content'))).toBe(true);
   });
 
-  test('a handed-in arrangement holding a page id: the strip; the content not drawn', async ({
+  test('a handed-in arrangement: its track has a strip; the content not drawn', async ({
     page,
   }) => {
-    const lead = await trackIdOf(page, '#lead');
+    // A new id: an arrangement sharing an id with the page is refused.
+    const handed = 'handed-1';
     const enginePath = `${process.cwd()}/packages/engine/src/index.ts`;
     await page.evaluate(
       async ({ path, id }) => {
@@ -412,10 +413,10 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
           ],
         });
       },
-      { path: enginePath, id: lead }
+      { path: enginePath, id: handed }
     );
     await expect.poll(() => trackNames(page)).toEqual(['Handed']);
-    await expect.poll(() => rowKind(page, lead)).toBe('strip');
+    await expect.poll(() => rowKind(page, handed)).toBe('strip');
     await expect(rows(page)).toHaveCount(1);
     for (const track of CUSTOM) {
       await expect
@@ -714,12 +715,12 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
   });
 
   test(
-    'focus in a custom row goes to <body> when the row goes (a handed-in arrangement holding its id)',
+    'focus in a custom row goes to <body> when the row goes (an arrangement handed in)',
     ACCESSIBILITY,
     async ({ page }) => {
       await page.evaluate(() => (document.querySelector('#lead .fx') as HTMLElement).focus());
       expect(await page.evaluate(() => document.activeElement?.className)).toBe('fx');
-      await handIn(page, await trackIdOf(page, '#lead'));
+      await handIn(page, 'handed-1');
       const after = await page.evaluate(async () => {
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const r = document.querySelector('#lead .fx')!.getBoundingClientRect();
@@ -729,47 +730,6 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
       expect(notDrawn(after.box)).toBe(true);
     }
   );
-
-  test('a nested control acts on the handed-in track holding its id; the own track is untouched', async ({
-    page,
-  }) => {
-    const lead = await trackIdOf(page, '#lead');
-    await handIn(page, lead);
-    await expect.poll(() => trackNames(page)).toEqual(['Handed']);
-    // Not drawn while handed in (the editor's hidden slot): only script reaches its button.
-    await page.evaluate(() =>
-      document.querySelector('#lead daw-mute-button')!.shadowRoot!.querySelector('button')!.click()
-    );
-    const handedMuted = (id: string) =>
-      page.evaluate(
-        (i) =>
-          (
-            document.querySelector('#editor') as unknown as {
-              arrangement: { getMixer(): ReadonlyMap<string, { muted: boolean }> };
-            }
-          ).arrangement
-            .getMixer()
-            .get(i)?.muted,
-        id
-      );
-    await expect.poll(() => handedMuted(lead)).toBe(true);
-    await page.evaluate(() => {
-      (document.querySelector('#editor') as unknown as Editor).arrangement = null;
-    });
-    await expect
-      .poll(() =>
-        page.evaluate(
-          (id) =>
-            (
-              document.querySelector('#editor') as unknown as {
-                tracks: Array<{ trackId: string; muted: boolean }>;
-              }
-            ).tracks.find((t) => t.trackId === id)?.muted,
-          lead
-        )
-      )
-      .toBe(false);
-  });
 });
 
 test.describe('dawcore: a custom row is a size container (#484)', { tag: '@webcomponents' }, () => {
