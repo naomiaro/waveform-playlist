@@ -9,6 +9,7 @@ import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import {
   appendTrackElement,
+  makeFakeAdapter,
   mountEditor,
   restoreFetch,
   stubFetch,
@@ -222,6 +223,48 @@ const scenarios: Record<string, (where: Where) => Promise<string[]>> = {
   // A <daw-clip> the page moved out of the removed track into another one
   // stays: after an Undo of a page move (c in A, its element and the record
   // of the take in B), the page moves the element back into A and removes B.
+  'the page moving c into B and removing A': async (where) => {
+    const f = await twoTracks();
+    await removeWhere(where, f, () => {
+      f.b.appendChild(f.clipEl);
+      f.a.remove();
+    });
+    // In both, c's clip went with A and its <daw-clip> enters its new track
+    // as a new arrival, whose audio loads again. An editor put back loads
+    // it once the page sets an adapter: the disconnect let go of the old one.
+    if (where === 'out of the page') f.editor.adapter = makeFakeAdapter().adapter;
+    await vi.waitFor(() => expect(f.editor._peaksData.has(f.clipId)).toBe(true), {
+      timeout: 3000,
+    });
+    f.snap('removed');
+    f.own.undo();
+    await tick(4);
+    f.snap('own.undo()');
+    return f.trace;
+  },
+  'the page adding track N, moving c into it and removing A': async (where) => {
+    const f = await twoTracks();
+    const n: Any = document.createElement('daw-track');
+    n.setAttribute('name', 'N');
+    f.names.set(n.trackId, 'N');
+    await removeWhere(where, f, () => {
+      f.editor.appendChild(n);
+      n.appendChild(f.clipEl);
+      f.a.remove();
+    });
+    // In both, c's clip went with A and its <daw-clip> enters its new track
+    // as a new arrival, whose audio loads again. An editor put back loads
+    // it once the page sets an adapter: the disconnect let go of the old one.
+    if (where === 'out of the page') f.editor.adapter = makeFakeAdapter().adapter;
+    await vi.waitFor(() => expect(f.editor._peaksData.has(f.clipId)).toBe(true), {
+      timeout: 3000,
+    });
+    f.snap('removed');
+    f.own.undo();
+    await tick(4);
+    f.snap('own.undo()');
+    return f.trace;
+  },
   'an Undo of a page move, the page moving c back into A and removing B': async (where) => {
     const f = await twoTracks();
     f.b.appendChild(f.clipEl);
