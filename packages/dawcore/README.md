@@ -1263,20 +1263,44 @@ grep -rnE 'track-row|clip-container|placeholder-body|controls-row|slot=.controls
 
 **Replace with:** nothing to change; a correction made for the old row count can go.
 
-### A `<daw-track>` or `<daw-clip>` the page removes takes nothing from the arrangement played, and leaves no loading preview
+### `editor.arrangement` refuses an arrangement that shares a track id or a clip id with the editor's own
 
-Two fixes of what a page removal of a `<daw-track>` or a `<daw-clip>` leaves behind:
+Setting `editor.arrangement` to an arrangement that holds a track id or a clip id the editor's own arrangement holds (the tracks and clips of its `<daw-track>` and `<daw-clip>` elements) throws an `Error` that names the id: `[dawcore] editor.arrangement was not changed: the arrangement holds track id "…", which the editor's own arrangement (its <daw-track> and <daw-clip> elements) holds too.` Nothing changes: the editor keeps playing the arrangement it had, and no `daw-arrangement-change` fires. A copy made straight from the editor's tracks, `createArrangement({ tracks: editor.arrangement.getTracks() })`, is such an arrangement. Before, it was accepted (the docs advised against it), and a page removal, `removeTrack()` and `removeClip()` each had rules for which of the two arrangements they acted on.
 
-- While an arrangement of yours is set (`editor.arrangement`) that holds a track with the id of a `<daw-track>` the page removes (one built from the editor's own, `createArrangement({ tracks: own.getTracks() })`), your arrangement keeps the track, as before, and now also its clips. They were taken out of it, with no undo step, and the editor dropped what it held for them (a loaded clip's audio, a loading clip's `.dat` preview). A `<daw-clip>` the page removes after the editor's own arrangement let go of its clip, while yours holds a clip of that id, leaves that clip its preview and the editor's record of it; they were dropped. What the editor holds for a clip goes by the clip's id: while your arrangement holds a clip with the id of one the page removes, under any track, its audio, its peaks and `.dat` preview stay and its load is still announced (`daw-clip-ready`). Before, a clip your arrangement held under another track id than the removed `<daw-track>`'s lost them, and a loading one sent no `daw-clip-ready`.
-- A clip removed while the arrangement no longer held it (a `<daw-track>` removed from the page after `removeTrack` on the editor's arrangement, or a `<daw-clip>` removed after `removeClip`) no longer leaves its loading preview behind. Before, a clip of the same id that came back was drawn from that stale preview (cut at the old zoom, with one row) until its peaks file arrived again, and when that fetch was cut off by a disconnect, a reconnect did not ask for the file again.
-
-**Find:** a page that sets an arrangement of its own built from the editor's tracks:
+**Find:** a page that hands in an arrangement built from the editor's tracks:
 
 ```bash
 grep -rnE "\.arrangement *=|createArrangement\(|getTracks\(\)" src
 ```
 
-**Replace with:** nothing to change; code that put the clips back into your arrangement after a page removal can go.
+**Replace with:** a copy with a new id for every track and clip, and the mix carried over (COMPONENTS.md, "The Arrangement"):
+
+```js
+// Before
+editor.arrangement = createArrangement({ tracks: editor.arrangement.getTracks() });
+
+// After
+const own = editor.arrangement;
+const mix = own.getMixer();
+editor.arrangement = createArrangement({
+  tracks: own.getTracks().map((track) => ({
+    ...track,
+    ...mix.get(track.id),
+    id: crypto.randomUUID(),
+    clips: track.clips.map((clip) => ({ ...clip, id: crypto.randomUUID() })),
+  })),
+});
+```
+
+What the editor keeps by a track's id (its render mode, its spectrogram config, its effects chain) does not carry over to the copy's new ids: COMPONENTS.md, "What a copy with new ids does not carry", says how to keep the effects.
+
+### A clip removed after its arrangement let it go leaves no loading preview
+
+A clip removed while the arrangement no longer held it (a `<daw-track>` removed from the page after `removeTrack` on the editor's arrangement, or a `<daw-clip>` removed after `removeClip`) no longer leaves its loading preview behind. Before, a clip of the same id that came back was drawn from that stale preview (cut at the old zoom, with one row) until its peaks file arrived again, and when that fetch was cut off by a disconnect, a reconnect did not ask for the file again.
+
+**Find:** nothing to search for; the preview is drawn by the editor.
+
+**Replace with:** nothing to change.
 
 ### `exportAudio()` refuses a `channels` that is not 1 or 2 (#942)
 
