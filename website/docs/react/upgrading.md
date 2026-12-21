@@ -27,6 +27,20 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 
 **Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
 
+## Under `mono`, a take's live preview draws the mix of its channels
+
+**Packages:** `@waveform-playlist/browser`.
+
+With `mono` set, the live recording preview of a stereo take draws one row, the mix of its channels (core's new `mixPeaksToMono`), as the take is drawn once recording stops. In v18 it drew the take's first (left) channel, so the waveform changed shape when the take became a clip. `<daw-editor mono>` draws its preview the same way.
+
+**Find:** tests and snapshots that check a recording preview's peaks with `mono`:
+
+```bash
+grep -rlE --include='*.test.*' --include='*.snap' "recordingState|useIntegratedRecording|useRecordingSession" src | xargs grep -lw mono
+```
+
+**Replace with:** nothing to change in the app; a test that expected the first channel expects the mix.
+
 ## The shortcuts of an editor go before the annotation keys of that editor only
 
 **Packages:** `@waveform-playlist/core`, `browser`, `annotations`.

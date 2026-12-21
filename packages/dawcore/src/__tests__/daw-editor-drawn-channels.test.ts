@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import WaveformData from 'waveform-data';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import type { PeakData } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import {
@@ -490,6 +491,52 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       resolveFile(peaksFile(makeAudioBuffer(SECONDS, RATE, 1), 1));
       await tick(2);
       await editor.updateComplete;
+      expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
+    });
+
+    it('a stereo cut that lands after the file re-cut the clip is cut again as the mix', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const fake = makeFakeAdapter({ sampleRate: RATE });
+      stubFetch({ '/a.wav': 'ok' });
+      const heldAudio = fake.holdDecode('/a.wav');
+      const audio = makeAudioBuffer(SECONDS, RATE, 2);
+      fake.setDecoded('/a.wav', audio);
+      let resolveFile!: (wd: WaveformData) => void;
+      let resolveCut!: (peaks: PeakData) => void;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const editor: any = await mountEditor({
+        adapter: fake.adapter,
+        html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+        before: (e) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const host = e as any;
+          host._fetchPeaks = vi.fn(
+            () => new Promise<WaveformData>((resolve) => (resolveFile = resolve))
+          );
+          // The worker's data for the audio, there for the re-cut.
+          host._peakPipeline._cache.set(audio, peaksFile(audio, 2));
+          // The generation's cut, made before the file counted: stereo.
+          vi.spyOn(host._peakPipeline, 'generatePeaks').mockReturnValue(
+            new Promise<PeakData>((resolve) => (resolveCut = resolve))
+          );
+        },
+      });
+      const clipId = editor.querySelector('daw-clip').clipId;
+      heldAudio.resolve();
+      for (let i = 0; i < 50 && !editor._clipBuffers.has(clipId); i++) await tick();
+      // The file lands: the clip is re-cut as the mix.
+      resolveFile(peaksFile(makeAudioBuffer(SECONDS, RATE, 1), 1));
+      await tick(2);
+      // Fixture guard: the re-cut stored one channel.
+      expect(editor._peaksData.get(clipId).data).toHaveLength(1);
+      // Then the earlier stereo cut lands.
+      const half = new Int16Array(8);
+      resolveCut({ length: 4, data: [half.fill(100), new Int16Array(8).fill(300)], bits: 16 });
+      await tick(2);
+      await editor.updateComplete;
+      const peaks = editor._peaksData.get(clipId);
+      expect(peaks.data).toHaveLength(1);
+      expect(peaks.data[0][1]).toBe((LEVELS[0] + LEVELS[1]) / 2);
       expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
     });
 

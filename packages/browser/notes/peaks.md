@@ -63,7 +63,7 @@ const sourceEnd = Math.min(waveformData.length, Math.ceil(targetEnd * ratio));
 
 **Why floor/ceil, not round:** `Math.round` can exclude a partial source bin at either boundary, underrepresenting peaks. `Math.floor` (start) and `Math.ceil` (end) are consistently inclusive — they may include one extra source bin, but the resampler's min/max aggregation makes this the safe direction for waveform visualization. The ratio is not a whole number whenever `samplesPerPixel` is not a multiple of the `.dat` scale (`samplesPerPixel` 1000 over a scale of 256 gives 3.90625); the default `samplesPerPixel` (1024) and the default zoom levels are multiples of 256.
 
-**Mono merge:** core's `mixPeaksToMono` (weighted averaging), the one mix that `waveformDataLoader`, the recording preview, dawcore's `extractPeaks` and webaudio-peaks' `makeMono` call. Change it there, not in a copy.
+**Mono merge:** core's `mixPeaksToMono` (weighted averaging), the one mix that `waveformDataLoader`, the recording preview (`TrackRows`), dawcore's `extractPeaks` and recording preview (`_renderRecordingPreview`) and webaudio-peaks' `makeMono` call. Change it there, not in a copy.
 
 ## AudioBuffer Deduplication in Peak Generation
 
