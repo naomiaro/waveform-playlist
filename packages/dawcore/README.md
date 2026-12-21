@@ -1302,6 +1302,14 @@ A clip removed while the arrangement no longer held it (a `<daw-track>` removed 
 
 **Replace with:** nothing to change.
 
+### A `<daw-track>` removed while the editor is out of the page takes its `<daw-clip>` children's clips with it (#1314)
+
+A `<daw-track>` removed while the `<daw-editor>` is out of the document, by the page or by `editor.removeTrack()`, now ends as the same removal in the page: the clips its `<daw-clip>` children declared go with it, also a clip that sits in another track (an Undo of a page move of the `<daw-clip>` put it back there, or the app moved it with `updateTrack` on the arrangement) while its element stayed in the removed `<daw-track>`. The page's removal is for good, with no undo step: the clip is taken out of the undo and redo states, and no earlier step brings it back. `editor.removeTrack()` is one undo step for the track and those clips, and an Undo brings them back with no element.
+
+Before, such a clip stayed in the arrangement when the editor was back in the document.
+
+No page code changes.
+
 ### `exportAudio()` refuses a `channels` that is not 1 or 2 (#942)
 
 `editor.exportAudio({ channels })` rejects with a `TypeError` for anything but `1` and `2`, as the React export does. Before, `3` rendered a buffer with a third, silent channel, the strings `'1'` and `'2'` (the `value` of a `<select>`, say) were read as 1 and 2, and `0` was refused by the browser with a `NotSupportedError`. Left out, `undefined` or `null`, it is two channels, as before.

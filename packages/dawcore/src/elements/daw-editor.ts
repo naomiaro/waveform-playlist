@@ -3532,6 +3532,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       for (const clipId of declared) {
         // One the editor's removeClip() removed before is the user's edit too.
         const clipAsEdit = this._editRemovedClipIds.delete(clipId) || asEdit;
+        // Its audio and peaks go first: an editor out of the page follows
+        // nothing, so they are still here for a clip the app took out of
+        // every track, which the removal below, with the record of the take
+        // gone with the track, would report as a mismatch. A clip a track
+        // holds loses them in the removal anyway.
+        this._purgeClipCaches(clipId);
         this._removeClipOfElement(clipId, clipAsEdit);
         this._releaseElementClipId(clipId);
       }

@@ -86,6 +86,7 @@ async function twoTracks({ shorthand = false } = {}) {
           ]),
           elementClipIds: [...editor._elementClipIds].map(name),
           trackElements: [...editor._trackElements.keys()].map(name),
+          editMarks: [...editor._editRemovedClipIds].map(name),
           warns: warns
             .splice(0)
             .map((w) => [...names].reduce((s, [id, n]) => s.split(id).join(n), w)),
@@ -100,12 +101,12 @@ async function twoTracks({ shorthand = false } = {}) {
 type Fixture = Awaited<ReturnType<typeof twoTracks>>;
 
 /** Runs `remove` in the page, or with the editor out of it and then a reconnect. */
-async function removeWhere(where: Where, f: Fixture, remove: () => void) {
+async function removeWhere(where: Where, f: Fixture, remove: () => void | Promise<void>) {
   if (where === 'out of the page') {
     f.editor.remove();
     await tick(2);
   }
-  remove();
+  await remove();
   await tick(2);
   if (where === 'out of the page') {
     document.body.appendChild(f.editor);
@@ -125,6 +126,24 @@ async function handBackRemoveClipUndo(f: Fixture) {
   f.own.undo();
   await tick(2);
   f.snap('own.undo()');
+}
+
+/** Every Undo the own arrangement has, one at a time. */
+async function undoAll(f: Fixture) {
+  for (let i = 0; i < 8 && f.own.canUndo; i++) {
+    f.own.undo();
+    await tick(3);
+    f.snap('own.undo()');
+  }
+}
+
+/** The page moves c's element into B, then an Undo puts c back in A (its element stays in B). */
+async function undoOfMove(f: Fixture) {
+  f.b.appendChild(f.clipEl);
+  await vi.waitFor(() => expect(f.holder()).toBe(f.b.trackId));
+  f.own.undo();
+  await tick(2);
+  expect(f.holder()).toBe(f.a.trackId);
 }
 
 /** The app moves c from A into B with updateTrack: B holds it, A's record of the take names it. */
@@ -281,6 +300,94 @@ const scenarios: Record<string, (where: Where) => Promise<string[]>> = {
     f.own.undo();
     await tick(2);
     f.snap('own.undo()');
+    return f.trace;
+  },
+  // The app empties A (out of the page too): c's clip is in no track, and
+  // an editor in the page dropped its audio and peaks with the draw. The
+  // removal warns of nothing.
+  ...Object.fromEntries(
+    (
+      [
+        ['editor.removeTrack(A)', (f: Fixture) => f.editor.removeTrack(f.a.trackId)],
+        ['the page removing A', (f: Fixture) => f.a.remove()],
+      ] as const
+    ).map(([how, remove]) => [
+      'the app emptying A, then ' + how,
+      async (where: Where) => {
+        const f = await twoTracks();
+        await removeWhere(where, f, async () => {
+          f.own.updateTrack(f.a.trackId, (t: Any) => ({ ...t, clips: [] }));
+          await tick(2);
+          remove(f);
+        });
+        f.snap('removed');
+        await undoAll(f);
+        return f.trace;
+      },
+    ])
+  ),
+  // An Undo of a page move, then editor.removeTrack(B), the editor leaving and
+  // a hand-in in one task: B and c are one step of the own arrangement.
+  'an Undo of a page move, then removeTrack(B), leaving and a hand-in in one task': async (
+    where
+  ) => {
+    const f = await twoTracks();
+    f.own.updateTrack(f.b.trackId, (t: Any) => ({ ...t, name: 'B2' }));
+    await undoOfMove(f);
+    f.editor.removeTrack(f.b.trackId);
+    if (where === 'out of the page') f.editor.remove();
+    f.editor.arrangement = createArrangement();
+    await tick(2);
+    if (where === 'out of the page') document.body.appendChild(f.editor);
+    await tick(4);
+    f.snap('removed');
+    f.editor.arrangement = null;
+    await tick(4);
+    f.snap('handed back');
+    await undoAll(f);
+    return f.trace;
+  },
+  // The app moves c into B; then the page moves c's element into B and
+  // editor.removeTrack(A) runs, in one task: c stays in B.
+  'an app move into B, then the page moving the element into B and removeTrack(A)': async (
+    where
+  ) => {
+    const f = await twoTracks();
+    appMovesToB(f);
+    await removeWhere(where, f, () => {
+      f.b.appendChild(f.clipEl);
+      f.editor.removeTrack(f.a.trackId);
+    });
+    if (where === 'out of the page') f.editor.adapter = makeFakeAdapter().adapter;
+    await tick(8);
+    f.snap('removed');
+    await undoAll(f);
+    return f.trace;
+  },
+  // removeClip(c) and the page removing A in one task: the mark is read once,
+  // so a later page removal of c's element, back in the editor, is no step.
+  'removeClip(c) and the page removing A in one task, A back, the page removing c': async (
+    where
+  ) => {
+    const f = await twoTracks();
+    f.editor.removeClip(f.clipId);
+    if (where === 'out of the page') f.editor.remove();
+    f.a.remove();
+    await tick(2);
+    if (where === 'out of the page') {
+      document.body.appendChild(f.editor);
+      await tick(4);
+      f.editor.adapter = makeFakeAdapter().adapter;
+    }
+    f.snap('removed');
+    f.a.appendChild(f.clipEl);
+    f.editor.appendChild(f.a);
+    await tick(10);
+    f.snap('A again');
+    f.clipEl.remove();
+    await tick(3);
+    f.snap('the page removed c');
+    await undoAll(f);
     return f.trace;
   },
   // X5: the move and the let-go on the own arrangement during the hand-in,
