@@ -295,4 +295,111 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     await editor.updateComplete;
     expect(trackHeight(editor)).toBe(2 * editor.waveHeight + 'px');
   });
+
+  it('a mono editor recording a stereo take draws it with one row', async () => {
+    const { editor, trackId } = await drawClip({ audioChannels: 1, fileChannels: 1, mono: true });
+    const left = new Int16Array(200).fill(100);
+    const right = new Int16Array(200).fill(300);
+    vi.spyOn(editor._recordingController, 'getSession').mockImplementation((id: unknown) =>
+      id === trackId
+        ? {
+            channelCount: 2,
+            peaks: [left, right],
+            totalSamples: RATE,
+            latencySamples: 0,
+            start: 0,
+            clipName: 'take',
+          }
+        : undefined
+    );
+    editor.requestUpdate();
+    await editor.updateComplete;
+
+    expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
+    const rows = [
+      ...editor.shadowRoot.querySelectorAll('.recording-preview daw-waveform'),
+    ] as Array<HTMLElement & { peaks: Int16Array }>;
+    // As the React editor's preview under mono: the take's first channel.
+    expect(rows).toHaveLength(1);
+    expect(rows[0].peaks).toBe(left);
+    const box = editor.shadowRoot.querySelector('.recording-preview') as HTMLElement;
+    expect(box.style.height).toBe(editor.waveHeight + 'px');
+  });
+
+  it('a track with no clips and no take is one row tall', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const editor: any = await mountEditor({
+      adapter: makeFakeAdapter({ sampleRate: RATE }).adapter,
+    });
+    editor.arrangement = createArrangement({ tracks: [createTrack({ name: 't', clips: [] })] });
+    await tick(2);
+    await editor.updateComplete;
+
+    expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
+  });
+
+  it('a mono peaks file at another rate counts for a stereo clip, before and after its audio', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fake = makeFakeAdapter({ sampleRate: RATE });
+    stubFetch({ '/a.wav': 'ok' });
+    const held = fake.holdDecode('/a.wav');
+    const audio = makeAudioBuffer(SECONDS, RATE, 2);
+    fake.setDecoded('/a.wav', audio);
+    // A mono file at 44100 Hz: not drawn (dawcore draws from the audio at
+    // another rate), but its channels count, as in the React editor.
+    const file = peaksFile(makeAudioBuffer(SECONDS, 44100, 1), 1);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const editor: any = await mountEditor({
+      adapter: fake.adapter,
+      html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+      before: (e) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const host = e as any;
+        host._fetchPeaks = vi.fn().mockResolvedValue(file);
+        vi.spyOn(host._peakPipeline, 'generatePeaks').mockReturnValue(new Promise(() => {}));
+      },
+    });
+    await tick(2);
+    await editor.updateComplete;
+    const clipId = editor.querySelector('daw-clip').clipId;
+    // Fixture guard: no preview drawn from a file at another rate.
+    expect(editor._previewPeaks.has(clipId)).toBe(false);
+    expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
+
+    held.resolve();
+    for (let i = 0; i < 50 && !editor._clipBuffers.has(clipId); i++) await tick();
+    await editor.updateComplete;
+    expect(editor._clipBuffers.get(clipId)).toBe(audio);
+    expect(editor._peakPipeline.drawnChannels(audio, false)).toBe(1);
+    expect(waveforms(editor)).toHaveLength(1);
+    expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
+  });
+
+  it('a stereo peaks file at another rate makes a loading clip two rows tall', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fake = makeFakeAdapter({ sampleRate: RATE });
+    stubFetch({ '/a.wav': 'ok' });
+    fake.holdDecode('/a.wav');
+    const file = peaksFile(makeAudioBuffer(SECONDS, 44100, 2), 2);
+    let resolveFile!: (wd: WaveformData) => void;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const editor: any = await mountEditor({
+      adapter: fake.adapter,
+      html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+      before: (e) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (e as any)._fetchPeaks = vi.fn(
+          () => new Promise<WaveformData>((resolve) => (resolveFile = resolve))
+        );
+      },
+    });
+    await editor.updateComplete;
+    expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
+
+    // The file arrives with nothing else to draw: the editor draws again for it.
+    resolveFile(file);
+    await tick(2);
+    await editor.updateComplete;
+    expect(trackHeight(editor)).toBe(2 * editor.waveHeight + 'px');
+  });
 });

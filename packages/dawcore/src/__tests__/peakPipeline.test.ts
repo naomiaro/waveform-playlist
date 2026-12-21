@@ -399,6 +399,19 @@ describe('PeakPipeline', () => {
       }
     });
 
+    it('counts a peaks file it does not draw (another rate), as the React editor', () => {
+      const pipeline = new PeakPipeline();
+      const stereo = buffer(2);
+      pipeline.notePeaksFile(stereo, 1);
+      expect(pipeline.drawnChannels(stereo, false)).toBe(1);
+      // Its data is not cached: the audio's peaks are made by the worker.
+      expect(pipeline.getCachedScale(stereo)).toBe(0);
+      // A stereo file over mono audio: one, from the audio.
+      const mono = buffer(1);
+      pipeline.notePeaksFile(mono, 2);
+      expect(pipeline.drawnChannels(mono, false)).toBe(1);
+    });
+
     it('stereo audio with a stereo peaks file keeps both channels', async () => {
       const pipeline = new PeakPipeline();
       const buf = buffer(2);

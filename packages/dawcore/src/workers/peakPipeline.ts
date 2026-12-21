@@ -19,7 +19,7 @@ import { extractPeaks } from './waveformDataUtils';
 export class PeakPipeline {
   private _worker: PeaksWorkerApi | null = null;
   private _cache = new WeakMap<AudioBuffer, WaveformData>();
-  /** The channels of the peaks file injected for a buffer (`cacheWaveformData`). */
+  /** The channels of a buffer's peaks file (`cacheWaveformData`, `notePeaksFile`). */
   private _peaksFileChannels = new WeakMap<AudioBuffer, number>();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
   private _failures = new WeakMap<AudioBuffer, number>();
@@ -70,13 +70,22 @@ export class PeakPipeline {
    */
   cacheWaveformData(audioBuffer: AudioBuffer, waveformData: WaveformData): void {
     this._cache.set(audioBuffer, waveformData);
-    this._peaksFileChannels.set(audioBuffer, waveformData.channels);
+    this.notePeaksFile(audioBuffer, waveformData.channels);
+  }
+
+  /**
+   * The channels of the buffer's peaks file, also one that is not drawn from
+   * (at another rate than the buffer): they count in `drawnChannels`, as in
+   * the React editor, which counts a file at any rate.
+   */
+  notePeaksFile(audioBuffer: AudioBuffer, channels: number): void {
+    this._peaksFileChannels.set(audioBuffer, channels);
   }
 
   /**
    * How many channels a clip of this buffer is drawn with (core's
    * `drawnChannelCount`, the React editor's rule): one when the view is mono,
-   * or when the audio or the peaks file injected for it has one; else the
+   * or when the audio or its peaks file (at any rate) has one; else the
    * audio's. Known from the buffer alone, before its peaks are made. The
    * peaks below are cut with that many channels: the mono mix when it is one.
    */

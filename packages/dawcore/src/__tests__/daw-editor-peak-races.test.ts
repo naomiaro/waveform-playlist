@@ -94,6 +94,7 @@ function heldPipeline(options: { abortOnTerminate?: boolean } = {}) {
     getCachedScale: () => 0,
     getMaxCachedScale: () => 0,
     drawnChannels: stubDrawnChannels,
+    notePeaksFile: () => {},
     /** As the real pipeline: what runs rejects with an AbortError (the editor ended it). */
     terminate() {
       if (!options.abortOnTerminate) return;

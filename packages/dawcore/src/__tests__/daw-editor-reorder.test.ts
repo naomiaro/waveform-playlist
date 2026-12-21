@@ -94,6 +94,7 @@ function makeMockPeakPipeline() {
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
     failedAttempts: vi.fn().mockReturnValue(0),
     drawnChannels: vi.fn(stubDrawnChannels),
+    notePeaksFile: vi.fn(),
     terminate: vi.fn(),
   };
 }
