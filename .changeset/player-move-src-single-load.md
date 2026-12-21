@@ -2,4 +2,4 @@
 '@dawcore/components': patch
 ---
 
-`<daw-player>`: a `src` set in the same task as a move loads the source once, not twice (#1276).
+`<daw-player>`: a `src` set and then a move of the player in the same task load the source once, not twice (#1276).

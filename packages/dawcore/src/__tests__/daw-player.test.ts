@@ -453,6 +453,26 @@ describe('DawPlayerElement — playback wiring', () => {
     expect((el.audioElement as unknown as MockAudio).src).toBe('episode.mp3');
   });
 
+  it.each([
+    ['a new value', 'episode.mp3'],
+    ['the failed value again', 'missing.mp3'],
+  ])(
+    'after a failed load, a src set of %s and a move in the same task load it once (#1276)',
+    async (_label, next) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = makePlayer();
+      el.src = 'missing.mp3';
+      await el.updateComplete;
+      (el.audioElement as unknown as MockAudio).dispatchEvent(new Event('error')); // the 404
+      const setSource = vi.spyOn(MediaElementPlayout.prototype, 'setSource');
+      el.src = next;
+      document.body.appendChild(el); // a move: the rebuild loads nothing for a failed source
+      await el.updateComplete;
+      expect(setSource).toHaveBeenCalledTimes(1);
+      expect((el.audioElement as unknown as MockAudio).src).toBe(next);
+    }
+  );
+
   describe('after a failed load, a move does not load or report again, as on <audio> (#1124)', () => {
     async function failed(removeAttribute: boolean) {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
