@@ -82,6 +82,7 @@
     "peak-worker-url-transport",
     "peak-worker-url-worklets",
     "peaks-scale-mixed-rate",
+    "player-move-src-single-load",
     "react-on-adapter-error",
     "reorder-out-of-page-dawcore",
     "selected-track-mark-browser",

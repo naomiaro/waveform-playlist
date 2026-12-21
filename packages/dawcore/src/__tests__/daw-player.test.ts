@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from 'vitest';
 import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
+import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { DawPlayerElement } from '../elements/daw-player';
 import * as peaksLoader from '../interactions/peaks-loader';
 import * as waveformDataUtils from '../workers/waveformDataUtils';
@@ -438,6 +439,53 @@ describe('DawPlayerElement — playback wiring', () => {
     el.play();
     moved!.dispatchEvent(new Event('play'));
     expect(el.isPlaying).toBe(true);
+  });
+
+  it('a src set and a move in the same task load the source once (#1276)', async () => {
+    const el = makePlayer();
+    await el.updateComplete;
+    const setSource = vi.spyOn(MediaElementPlayout.prototype, 'setSource');
+    el.src = 'episode.mp3';
+    el.remove();
+    document.body.appendChild(el); // a move, before the src set's update runs
+    await el.updateComplete;
+    expect(setSource).toHaveBeenCalledTimes(1);
+    expect((el.audioElement as unknown as MockAudio).src).toBe('episode.mp3');
+  });
+
+  it.each([
+    ['a new value', 'episode.mp3'],
+    ['the failed value again', 'missing.mp3'],
+  ])(
+    'after a failed load, a src set of %s and a move in the same task load it once (#1276)',
+    async (_label, next) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = makePlayer();
+      el.src = 'missing.mp3';
+      await el.updateComplete;
+      (el.audioElement as unknown as MockAudio).dispatchEvent(new Event('error')); // the 404
+      const setSource = vi.spyOn(MediaElementPlayout.prototype, 'setSource');
+      el.src = next;
+      document.body.appendChild(el); // a move: the rebuild loads nothing for a failed source
+      await el.updateComplete;
+      expect(setSource).toHaveBeenCalledTimes(1);
+      expect((el.audioElement as unknown as MockAudio).src).toBe(next);
+    }
+  );
+
+  it('a src set by a daw-stop listener while a new src stops the play is loaded after it (#1276)', async () => {
+    const el = loaded();
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    el.play();
+    audio.dispatchEvent(new Event('play'));
+    el.addEventListener('daw-stop', () => (el.src = 'x.mp3'), { once: true });
+    const setSource = vi.spyOn(MediaElementPlayout.prototype, 'setSource');
+    el.src = 'b.mp3';
+    await el.updateComplete;
+    await el.updateComplete; // the listener's set schedules a second update
+    expect(setSource.mock.calls.map(([arg]) => arg.source)).toEqual(['b.mp3', 'x.mp3']);
+    expect((el.audioElement as unknown as MockAudio).src).toBe('x.mp3');
   });
 
   describe('after a failed load, a move does not load or report again, as on <audio> (#1124)', () => {
