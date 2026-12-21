@@ -33,10 +33,11 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 
 With `mono` set, the live recording preview of a stereo take draws one row, the mix of its channels (core's new `mixPeaksToMono`), as the take is drawn once recording stops. In v18 it drew the take's first (left) channel, so the waveform changed shape when the take became a clip. `<daw-editor mono>` draws its preview the same way.
 
-**Find:** tests and snapshots that check a recording preview's peaks with `mono`:
+**Find:** tests that check a recording preview's peaks with `mono` (the first line), and snapshot files with `mono` in them (the second):
 
 ```bash
-grep -rlE --include='*.test.*' --include='*.snap' "recordingState|useIntegratedRecording|useRecordingSession" src | xargs grep -lw mono
+grep -rlE --null --include='*.test.*' --include='*.spec.*' "recordingState|useIntegratedRecording|useRecordingSession|WaveformRecordingPreview" src | xargs -0 grep -lw mono
+grep -rlw mono --include='*.snap' src
 ```
 
 **Replace with:** nothing to change in the app; a test that expected the first channel expects the mix.

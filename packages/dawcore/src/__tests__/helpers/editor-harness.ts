@@ -278,8 +278,12 @@ export async function settle(editor: DawEditorElement, maxTicks = 50): Promise<v
 }
 
 /** Peak data with no samples: enough for the editor to draw a clip. */
-export function makePeakData() {
-  return { data: [new Int16Array(0)], length: 0, bits: 16 as const };
+export function makePeakData(channels = 1) {
+  return {
+    data: Array.from({ length: channels }, () => new Int16Array(0)),
+    length: 0,
+    bits: 16 as const,
+  };
 }
 
 /**
@@ -296,7 +300,11 @@ export function stubDrawnChannels(audioBuffer: AudioBuffer, mono: boolean): numb
  */
 export function stubPeakPipeline(editor: DawEditorElement): Record<string, Mock> {
   const pipeline = {
-    generatePeaks: vi.fn().mockResolvedValue(makePeakData()),
+    // Cut with the channels the clip is drawn with, as the real pipeline does:
+    // a cut with other channels is cut again and, with no data here, dropped.
+    generatePeaks: vi.fn((buffer: AudioBuffer, _spp: number, viewMono: boolean) =>
+      Promise.resolve(makePeakData(stubDrawnChannels(buffer, viewMono)))
+    ),
     cacheWaveformData: vi.fn(),
     getMaxCachedScale: vi.fn().mockReturnValue(0),
     getCachedScale: vi.fn().mockReturnValue(0),
