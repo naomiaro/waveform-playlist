@@ -473,6 +473,21 @@ describe('DawPlayerElement — playback wiring', () => {
     }
   );
 
+  it('a src set by a daw-stop listener while a new src stops the play is loaded after it (#1276)', async () => {
+    const el = loaded();
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    el.play();
+    audio.dispatchEvent(new Event('play'));
+    el.addEventListener('daw-stop', () => (el.src = 'x.mp3'), { once: true });
+    const setSource = vi.spyOn(MediaElementPlayout.prototype, 'setSource');
+    el.src = 'b.mp3';
+    await el.updateComplete;
+    await el.updateComplete; // the listener's set schedules a second update
+    expect(setSource.mock.calls.map(([arg]) => arg.source)).toEqual(['b.mp3', 'x.mp3']);
+    expect((el.audioElement as unknown as MockAudio).src).toBe('x.mp3');
+  });
+
   describe('after a failed load, a move does not load or report again, as on <audio> (#1124)', () => {
     async function failed(removeAttribute: boolean) {
       vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -265,6 +265,8 @@ export class DawPlayerElement extends LitElement {
     if (changed.has('src') && this._srcGiven) {
       // A move after the set, in its task, already loaded it (connectedCallback, #1276).
       if (this._srcLoadPending) {
+        // Cleared before the load: a set made during it (a daw-stop listener)
+        // raises it again and is loaded by the next update.
         this._srcLoadPending = false;
         // A src set (the same value too, and also while out of the page) is a
         // new source, as on `<audio>`, where setting src starts a new load: an
