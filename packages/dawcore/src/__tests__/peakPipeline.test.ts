@@ -377,16 +377,30 @@ describe('PeakPipeline', () => {
       expect(pipeline.drawnChannels(buffer(1), false)).toBe(1);
     });
 
+    /** A pipeline told the channels of each buffer's peaks file (the editor's `PeaksFiles`). */
+    function withFiles(files: Map<AudioBuffer, number>): PeakPipeline {
+      return new PeakPipeline(128, 16, undefined, (buf) => files.get(buf));
+    }
+
     it('is one for stereo audio with a mono peaks file', () => {
-      const pipeline = new PeakPipeline();
       const buf = buffer(2);
+      const pipeline = withFiles(new Map([[buf, 1]]));
       pipeline.cacheWaveformData(buf, file(1));
       expect(pipeline.drawnChannels(buf, false)).toBe(1);
     });
 
+    it("asks for the peaks file's channels at each call", () => {
+      const buf = buffer(2);
+      const files = new Map<AudioBuffer, number>();
+      const pipeline = withFiles(files);
+      expect(pipeline.drawnChannels(buf, false)).toBe(2);
+      files.set(buf, 1);
+      expect(pipeline.drawnChannels(buf, false)).toBe(1);
+    });
+
     it('mono audio with a stereo peaks file is cut as the mix of the file, at every call', async () => {
-      const pipeline = new PeakPipeline();
       const buf = buffer(1);
+      const pipeline = withFiles(new Map([[buf, 2]]));
       pipeline.cacheWaveformData(buf, file(2));
       expect(pipeline.drawnChannels(buf, false)).toBe(1);
 
@@ -400,21 +414,24 @@ describe('PeakPipeline', () => {
     });
 
     it('counts a peaks file it does not draw (another rate), as the React editor', () => {
-      const pipeline = new PeakPipeline();
       const stereo = buffer(2);
-      pipeline.notePeaksFile(stereo, 1);
+      const mono = buffer(1);
+      const pipeline = withFiles(
+        new Map([
+          [stereo, 1],
+          [mono, 2],
+        ])
+      );
       expect(pipeline.drawnChannels(stereo, false)).toBe(1);
       // Its data is not cached: the audio's peaks are made by the worker.
       expect(pipeline.getCachedScale(stereo)).toBe(0);
       // A stereo file over mono audio: one, from the audio.
-      const mono = buffer(1);
-      pipeline.notePeaksFile(mono, 2);
       expect(pipeline.drawnChannels(mono, false)).toBe(1);
     });
 
     it('stereo audio with a stereo peaks file keeps both channels', async () => {
-      const pipeline = new PeakPipeline();
       const buf = buffer(2);
+      const pipeline = withFiles(new Map([[buf, 2]]));
       pipeline.cacheWaveformData(buf, file(2));
       const peaks = await pipeline.generatePeaks(buf, 1024, false);
       expect(peaks.data.map((ch) => ch[1])).toEqual([100, 300]);

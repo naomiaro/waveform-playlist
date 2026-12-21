@@ -53,6 +53,17 @@ function peaksFile(buffer: AudioBuffer, channels: number): WaveformData {
   });
 }
 
+/**
+ * What a `.dat` of `channels` channels gives a buffer once its clip has its
+ * audio: its channels count in the editor's `PeaksFiles`, its data is cut from.
+ */
+function givePeaksFile(editor: HTMLElement, buffer: AudioBuffer, channels: number): void {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const host = editor as any;
+  host._peaksFiles._channelsByBuffer.set(buffer, channels);
+  host._peakPipeline.cacheWaveformData(buffer, peaksFile(buffer, channels));
+}
+
 interface Drawn {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   editor: any;
@@ -85,10 +96,7 @@ async function drawClip(options: {
       const host = e as any;
       if (options.mono) host.mono = true;
       if (options.fileChannels !== undefined) {
-        host._peakPipeline.cacheWaveformData(
-          audioBuffer,
-          peaksFile(audioBuffer, options.fileChannels)
-        );
+        givePeaksFile(host, audioBuffer, options.fileChannels);
       }
       if (options.holdPeaks) {
         vi.spyOn(host._peakPipeline, 'generatePeaks').mockReturnValue(new Promise(() => {}));
@@ -222,10 +230,8 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     const editor: any = await mountEditor({
       adapter: makeFakeAdapter({ sampleRate: RATE }).adapter,
       before: (e) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const pipeline = (e as any)._peakPipeline;
-        pipeline.cacheWaveformData(monoBuffer, peaksFile(monoBuffer, 1));
-        pipeline.cacheWaveformData(stereoBuffer, peaksFile(stereoBuffer, 2));
+        givePeaksFile(e, monoBuffer, 1);
+        givePeaksFile(e, stereoBuffer, 2);
       },
     });
     // The first clip is the mono one.
@@ -258,7 +264,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     await editor.updateComplete;
     const clipId = editor.querySelector('daw-clip').clipId;
     // Fixture guard: the clip is loading and drawn from its preview.
-    expect(editor._previewPeaks.get(clipId).data).toHaveLength(2);
+    expect(editor._peaksFiles.preview(clipId).data).toHaveLength(2);
     expect(editor.shadowRoot.querySelector('.clip-container:not(.placeholder)')).toBeNull();
     const rows = () =>
       [...editor.shadowRoot.querySelectorAll('.placeholder daw-waveform')] as Array<
@@ -275,11 +281,11 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
 
     // A zoom cuts the preview again too, at the new scale.
-    const before = editor._previewPeaks.get(clipId).length;
+    const before = editor._peaksFiles.preview(clipId).length;
     editor.samplesPerPixel = 2048;
     await editor.updateComplete;
     await editor.updateComplete;
-    expect(editor._previewPeaks.get(clipId).length).toBe(Math.ceil(before / 2));
+    expect(editor._peaksFiles.preview(clipId).length).toBe(Math.ceil(before / 2));
   });
 
   it('a track recorded into in stereo is two rows tall, also over a mono clip', async () => {
@@ -377,7 +383,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     await editor.updateComplete;
     const clipId = editor.querySelector('daw-clip').clipId;
     // Fixture guard: no preview drawn from a file at another rate.
-    expect(editor._previewPeaks.has(clipId)).toBe(false);
+    expect(editor._peaksFiles.hasPreview(clipId)).toBe(false);
     expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
 
     held.resolve();
@@ -540,6 +546,24 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
     });
 
+    for (const order of ['file first', 'audio first'] as const) {
+      it(`${order}: both halves of a split keep one row, the halves sharing the buffer`, async () => {
+        const { editor, clipId } = await load(order, RATE);
+        editor._arrangement.splitClip(clipId, 1);
+        const ids = () => editor._arrangement.getTracks()[0].clips.map((c: { id: string }) => c.id);
+        for (let i = 0; i < 50 && !ids().every((id: string) => editor._peaksData.has(id)); i++) {
+          await tick();
+        }
+        await editor.updateComplete;
+        // Fixture guard: two halves, the right one a new id.
+        expect(ids()).toHaveLength(2);
+        expect(ids()).toContain(clipId);
+        for (const id of ids()) expect(editor._peaksData.get(id).data).toHaveLength(1);
+        expect(waveforms(editor)).toHaveLength(2);
+        expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
+      });
+    }
+
     for (const fileRate of [RATE, 44100]) {
       for (const order of ['file first', 'audio first'] as const) {
         it(`${order}, the file at ${fileRate} Hz`, async () => {
@@ -585,7 +609,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     resolveFile(file);
     await tick(2);
     // Fixture guard: the file was drawn while the clip loaded.
-    expect(editor._previewWaveforms.has(clipId)).toBe(true);
+    expect(editor._peaksFiles.loadingData(clipId)).toBeDefined();
     heldAudio.resolve();
     for (let i = 0; i < 50 && !editor._peaksData.has(clipId); i++) await tick();
     await editor.updateComplete;

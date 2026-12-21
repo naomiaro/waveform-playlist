@@ -157,8 +157,10 @@ describe('<daw-editor> peaks-src fetches (#1151)', () => {
     );
     return requested;
   }
+  /** The previews the editor's `PeaksFiles` holds, by clip id. */
   const previewsOf = (editor: HTMLElement) =>
-    (editor as unknown as { _previewPeaks: Map<string, unknown> })._previewPeaks;
+    (editor as unknown as { _peaksFiles: { _previews: ReadonlyMap<string, unknown> } })._peaksFiles
+      ._previews;
   const track = (name: string, peaksSrc?: string) =>
     `<daw-track name="${name}"><daw-clip src="/${name}.wav"` +
     (peaksSrc ? ` peaks-src="${peaksSrc}"` : '') +
@@ -261,7 +263,9 @@ describe('<daw-editor> peaks-src fetches (#1151)', () => {
     )._arrangement;
     expect(arrangement.getTracks()[0].clips.some((c) => !isLoadingClip(c as never))).toBe(true);
     // The real peaks drop the preview: the clip has none now.
-    previewsOf(editor).clear();
+    (
+      editor as unknown as { _peaksFiles: { dropPreviews(ids: Iterable<string>): void } }
+    )._peaksFiles.dropPreviews([...previewsOf(editor).keys()]);
     await reattach(editor as never, second.adapter);
     expect(requested).toHaveLength(1);
   });

@@ -1,0 +1,241 @@
+/**
+ * What `<daw-editor>` knows about the peaks files (`.dat`, `peaks-src`) of its
+ * clips: the one owner of a file's data, of its channel count and of the
+ * preview drawn from it while the clip loads. `PeakPipeline` makes and cuts
+ * the audio's peaks and asks this owner for a buffer's file channels.
+ *
+ * A file's record is kept by clip id while its clip loads (the data, drawn in
+ * the placeholder box, and the channels, which give the clip's rows at any
+ * rate), and by audio buffer once the clip has its audio: the channels then
+ * count for every clip of that buffer (a split's halves), as long as the
+ * buffer lives. The arrival of the audio moves the record (`adopt`), and so
+ * does a file that arrives after the audio (`request`), so both orders count.
+ */
+import { drawnChannelCount, isLoadingClip, sourceLabel } from '@waveform-playlist/core';
+import type { PeakData, Peaks } from '@waveform-playlist/core';
+import type { Arrangement } from '@waveform-playlist/engine';
+import type WaveformData from 'waveform-data';
+import { extractPeaks } from '../workers/waveformDataUtils';
+import { isAbortError } from './abort';
+
+/** The editor's side of the owner. */
+export interface PeaksFilesHost {
+  readonly mono: boolean;
+  /** The zoom a preview is cut at (tick-derived in beats mode). */
+  readonly renderSamplesPerPixel: number;
+  /** The context the files' rate is checked against (throws without an adapter). */
+  readonly audioContext: { readonly sampleRate: number };
+  /** The arrangement played now, whose clips the files belong to. */
+  readonly _arrangement: Pick<Arrangement, 'getTracks'>;
+  /** Fetch a peaks file (deduplicated, aborted by a swap or a disconnect). */
+  _fetchPeaks(src: string): Promise<WaveformData>;
+  _raiseZoomFloor(scale: number): void;
+  _recomputeDuration(): void;
+  /**
+   * A file arrived after its clip's audio and now counts for `buffer`: the
+   * peaks of every clip drawn from it are cut again with the rows they have.
+   */
+  _peaksFileCountedLate(buffer: AudioBuffer): void;
+  requestUpdate(): void;
+}
+
+/** The file of a clip still loading: its channels, and its data when drawable. */
+interface LoadingFile {
+  readonly channels: number;
+  readonly data?: WaveformData;
+}
+
+/**
+ * The rows of a clip drawn with `count` channels: its peaks' channels, an
+ * empty row for each one not there yet.
+ */
+export function drawnRows(count: number, peaks: readonly Peaks[] | undefined): Peaks[] {
+  return Array.from({ length: count }, (_, i) => peaks?.[i] ?? new Int16Array(0));
+}
+
+export class PeaksFiles {
+  private readonly _host: PeaksFilesHost;
+  /** The files of clips still loading, by clip id. */
+  private _loading = new Map<string, LoadingFile>();
+  /** The channels of the file of a loaded clip's audio, by buffer. */
+  private _channelsByBuffer = new WeakMap<AudioBuffer, number>();
+  /**
+   * The peaks drawn for a clip still loading, by clip id: a cut of its file's
+   * data at the current zoom and `mono`. Kept after the audio arrives until
+   * the clip's own peaks are made (`dropPreview`).
+   */
+  private _previews: ReadonlyMap<string, PeakData> = new Map();
+
+  constructor(host: PeaksFilesHost) {
+    this._host = host;
+  }
+
+  /** The preview drawn for a clip, undefined when it has none. */
+  preview(clipId: string): PeakData | undefined {
+    return this._previews.get(clipId);
+  }
+
+  hasPreview(clipId: string): boolean {
+    return this._previews.has(clipId);
+  }
+
+  /** The drawable data of a loading clip's file (what its length is read from). */
+  loadingData(clipId: string): WaveformData | undefined {
+    return this._loading.get(clipId)?.data;
+  }
+
+  /** The channels of the file of a buffer's clips, at any rate; undefined when none. */
+  channelsOf(buffer: AudioBuffer): number | undefined {
+    return this._channelsByBuffer.get(buffer);
+  }
+
+  /** How many channels a clip still loading is drawn with (core's `drawnChannelCount`). */
+  loadingDrawnChannels(clipId: string, mono: boolean): number {
+    return drawnChannelCount({ mono, peaksChannels: this._loading.get(clipId)?.channels });
+  }
+
+  /**
+   * Fetch a clip's file. While the clip loads, its channels give its rows
+   * and, at the context's rate, its data is drawn until the audio arrives (an
+   * editor-only cache, not the arrangement: writing the clip after it entered
+   * would be an undo step). After the audio, its channels count for the
+   * buffer and the buffer's clips are cut again; its data is not drawn: the
+   * worker's is.
+   */
+  async request(clipId: string, peaksSrc: string): Promise<void> {
+    const resolved = await this._resolve(peaksSrc);
+    if (!resolved) return;
+    const { waveformData, drawable } = resolved;
+    const clip = this._host._arrangement
+      .getTracks()
+      .flatMap((t) => t.clips)
+      .find((c) => c.id === clipId);
+    if (!clip) return;
+    if (!isLoadingClip(clip)) {
+      if (clip.audioBuffer) {
+        this._channelsByBuffer.set(clip.audioBuffer, waveformData.channels);
+        this._host._peaksFileCountedLate(clip.audioBuffer);
+      }
+      return;
+    }
+    // A file at another rate keeps the data an earlier request drew.
+    this._loading.set(clipId, { ...this._loading.get(clipId), channels: waveformData.channels });
+    if (!drawable) {
+      this._host.requestUpdate();
+      return;
+    }
+    const peakData = this._cut(clip, waveformData);
+    this._setPreviews(new Map(this._previews).set(clipId, peakData));
+    this._loading.set(clipId, { channels: waveformData.channels, data: waveformData });
+    this._host._raiseZoomFloor(waveformData.scale);
+    this._host._recomputeDuration();
+  }
+
+  /**
+   * The clip's audio arrived: its file's channels now count for the buffer,
+   * and the file's data is returned for the peak pipeline to cut from (no
+   * worker run) when it is at the buffer's rate (an adapter swapped while the
+   * clip loaded leaves audio decoded at the old context's rate). The preview
+   * stays until the clip's peaks are made.
+   */
+  adopt(clipId: string, buffer: AudioBuffer): WaveformData | undefined {
+    const file = this._loading.get(clipId);
+    if (!file) return undefined;
+    this._loading.delete(clipId);
+    this._channelsByBuffer.set(buffer, file.channels);
+    return file.data && file.data.sample_rate === buffer.sampleRate ? file.data : undefined;
+  }
+
+  /** The editor no longer holds the clip: its loading file goes (not its preview). */
+  forgetFile(clipId: string): void {
+    this._loading.delete(clipId);
+  }
+
+  /** The previews of these clips go: their peaks are made, or the clips are gone. */
+  dropPreviews(clipIds: Iterable<string>): void {
+    const ids = [...clipIds].filter((id) => this._previews.has(id));
+    if (ids.length === 0) return;
+    const next = new Map(this._previews);
+    for (const id of ids) next.delete(id);
+    this._setPreviews(next);
+  }
+
+  /**
+   * Cut the previews again after a change of zoom or `mono`, as a loaded
+   * clip's peaks are: drawn at the old scale, or with the old channels, they
+   * would not fill the box or match the rows the clip is drawn with. Only a
+   * loading clip's file has data: its audio's arrival takes it (`adopt`).
+   */
+  recut(): void {
+    if (this._loading.size === 0) return;
+    const next = new Map(this._previews);
+    let changed = false;
+    for (const track of this._host._arrangement.getTracks()) {
+      for (const clip of track.clips) {
+        const data = this._loading.get(clip.id)?.data;
+        if (!data) continue;
+        next.set(clip.id, this._cut(clip, data));
+        changed = true;
+      }
+    }
+    if (changed) this._setPreviews(next);
+  }
+
+  private _setPreviews(next: ReadonlyMap<string, PeakData>): void {
+    this._previews = next;
+    this._host.requestUpdate();
+  }
+
+  /** A loading clip's preview at the current zoom and `mono`, from its file's data. */
+  private _cut(
+    clip: { readonly offset?: number; readonly duration?: number },
+    waveformData: WaveformData
+  ): PeakData {
+    const rate = waveformData.sample_rate;
+    const offset = clip.offset ?? 0;
+    const seconds = clip.duration ?? Math.max(0, waveformData.duration - offset);
+    return extractPeaks(
+      waveformData,
+      Math.max(this._host.renderSamplesPerPixel, waveformData.scale),
+      this._host.mono,
+      Math.round(offset * rate),
+      Math.round(seconds * rate)
+    );
+  }
+
+  /**
+   * Fetch a file and check its rate against the context: drawable at the
+   * context's rate; at another, warned and not drawn, but its channels count
+   * (as in the React editor). Null when the fetch failed (warned) or was
+   * aborted (a swap: nothing failed).
+   */
+  private async _resolve(
+    peaksSrc: string
+  ): Promise<{ waveformData: WaveformData; drawable: boolean } | null> {
+    try {
+      const wd = await this._host._fetchPeaks(peaksSrc);
+      const contextRate = this._host.audioContext.sampleRate;
+      if (wd.sample_rate === contextRate) return { waveformData: wd, drawable: true };
+      console.warn(
+        '[dawcore] Pre-computed peaks at ' +
+          wd.sample_rate +
+          ' Hz do not match AudioContext at ' +
+          contextRate +
+          ' Hz — ignoring ' +
+          sourceLabel(peaksSrc) +
+          ', generating from audio'
+      );
+      return { waveformData: wd, drawable: false };
+    } catch (err) {
+      if (isAbortError(err)) return null;
+      console.warn(
+        '[dawcore] Failed to load peaks from ' +
+          sourceLabel(peaksSrc) +
+          ': ' +
+          String(err) +
+          ' — falling back to AudioBuffer generation'
+      );
+      return null;
+    }
+  }
+}
