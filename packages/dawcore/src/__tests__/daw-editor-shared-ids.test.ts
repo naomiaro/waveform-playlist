@@ -219,6 +219,29 @@ describe('the ids the page holds outside the own arrangement are refused too', (
     expect(editor.arrangement).toBe(own);
   });
 
+  it('a <daw-track src> the own arrangement let go of: the clip id of its shorthand', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const editor: Any = await mountEditor({
+      before: (e) => stubPeakPipeline(e),
+      html: '<daw-track name="S" src="/a.wav"></daw-track>',
+    });
+    const trackEl = editor.querySelector('daw-track');
+    const own = editor.arrangement;
+    await vi.waitFor(() => expect(own.getTracks()[0]?.clips).toHaveLength(1));
+    const clipId = own.getTracks()[0].clips[0].id;
+    const saved = own.getTracks().map((t: Any) => ({ ...t, id: crypto.randomUUID() }));
+    own.removeTrack(trackEl.trackId);
+    await tick(2);
+    // Fixture guard: no <daw-clip> declared it; the editor's record of the take names it.
+    expect(editor.querySelector('daw-clip')).toBeNull();
+    expect(editor._extras.get(trackEl.trackId).peaksSrc.has(clipId)).toBe(true);
+
+    expect(() => (editor.arrangement = createArrangement({ tracks: saved }))).toThrow(
+      'clip id "' + clipId + '"'
+    );
+    expect(editor.arrangement).toBe(own);
+  });
+
   it('a page track waiting for an adapter: its track id', async () => {
     const editor: Any = await mountEditor({
       adapter: null,

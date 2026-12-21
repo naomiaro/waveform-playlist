@@ -1031,12 +1031,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * The ids the page holds outside the own arrangement's tracks, which an
    * arrangement handed in may not hold (`normalizeHandedIn`): every
    * registered `<daw-track>` (waiting, live, or detached after the own
-   * arrangement let go of it), and every clip a `<daw-clip>` declared that
-   * the editor still keeps (`_elementClipIds`, which keeps an id while a take
-   * record names it, so the take records add none).
+   * arrangement let go of it), every clip a `<daw-clip>` declared that the
+   * editor still keeps (`_elementClipIds`), and the clips the editor took for
+   * those tracks (their take records: a `<daw-track src>` shorthand's clip
+   * has no element, so only its track's record names it).
    */
   _pageHeldIds(): { trackIds: ReadonlySet<string>; clipIds: ReadonlySet<string> } {
-    return { trackIds: new Set(this._trackElements.keys()), clipIds: this._elementClipIds };
+    const trackIds = new Set(this._trackElements.keys());
+    const clipIds = new Set(this._elementClipIds);
+    for (const id of trackIds) {
+      for (const clipId of this._extras.get(id)?.peaksSrc.keys() ?? []) clipIds.add(clipId);
+    }
+    return { trackIds, clipIds };
   }
   /** Sends the load events, read from the arrangement played (#848; a new one per swap). */
   private _announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
@@ -3576,10 +3582,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } else if (detached) {
       // Out of the undo and redo states only: the adapter does not hear of it.
       history.removeTrack(trackId, { undoable: false });
-      // No audio or peaks to drop: those follow the arrangement played, whose
-      // last draw (at the removal, a reconnect or a swap) left this track's
-      // clips out.
-      this._peaksFiles.forget(detachedClipIds);
+      // What the editor keeps for the clips its record of the take names goes,
+      // also on an editor out of the page, whose draws wait for a reconnect;
+      // except a clip the own arrangement still holds (an Undo of a move put
+      // it in another track, while its element stayed with this one). A page
+      // track's clips are the own arrangement's: an arrangement handed in
+      // holds none of their ids (refused when it is set).
+      const held = (id: string) =>
+        this._ownArrangement.getTracks().some((t) => t.clips.some((c) => c.id === id));
+      const unheld = detachedClipIds.filter((id) => !held(id));
+      for (const id of unheld) this._purgeClipCaches(id);
+      this._peaksFiles.forget(unheld);
+      // Its record of the take went with its extras: a clip no arrangement
+      // holds, and no other track's record names, is no longer one a page
+      // element declares. A held one stays one: a reconnect takes it out
+      // with its element (#848, #990).
+      for (const id of unheld) this._releaseElementClipId(id);
     }
     // A waiting track's removal is reported by no delivery (nor one on a
     // detached editor, which follows nothing): the selection goes with it,

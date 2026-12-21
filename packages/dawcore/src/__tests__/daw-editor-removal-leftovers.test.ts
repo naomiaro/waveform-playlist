@@ -4,6 +4,7 @@
  * peaks. Each test fails with one of those clean-ups left out.
  */
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { createArrangement } from '@waveform-playlist/engine';
 import {
   appendTrackElement,
   makeFakeAdapter,
@@ -106,5 +107,113 @@ describe('what a removal leaves behind', () => {
 
     expect(editor._clipBuffers.has(clipId)).toBe(false);
     expect(editor._peaksData.has(clipId)).toBe(false);
+  });
+});
+
+describe('a page track the arrangement let go of, removed while the editor is out of the page', () => {
+  /** `loadedClip`, its tracks saved, out of the page, the arrangement letting go of the track. */
+  async function letGoOutOfPage() {
+    const fixture = await loadedClip();
+    const { editor, trackEl } = fixture;
+    const own = editor.arrangement;
+    const saved = own.getTracks();
+    editor.remove();
+    await tick(2);
+    own.removeTrack(trackEl.trackId);
+    await tick(2);
+    return { ...fixture, own, saved };
+  }
+
+  it('removeTrack() lets go of its audio and peaks at once', async () => {
+    const { editor, trackEl, clipId } = await letGoOutOfPage();
+    // Fixture guard: out of the page the editor follows nothing.
+    expect(editor._clipBuffers.has(clipId)).toBe(true);
+
+    editor.removeTrack(trackEl.trackId);
+
+    expect(editor._clipBuffers.has(clipId)).toBe(false);
+    expect(editor._peaksData.has(clipId)).toBe(false);
+  });
+
+  it.each([
+    ['removeTrack()', (_trackEl: Any, editor: Any) => editor.removeTrack(_trackEl.trackId)],
+    ['the page removing the <daw-track>', (trackEl: Any) => trackEl.remove()],
+  ])('%s, then a reconnect: its ids are no longer the page’s', async (_, removeIt) => {
+    const { editor, trackEl, clipId, saved } = await letGoOutOfPage();
+    removeIt(trackEl, editor);
+    await tick(2);
+    document.body.appendChild(editor);
+    await tick(4);
+    // Fixture guard: nothing is left of the track.
+    expect(editor.querySelector('daw-track')).toBeNull();
+    expect(editor.arrangement.getTracks()).toEqual([]);
+
+    const underNewTrack = createArrangement({
+      tracks: saved.map((t: Any) => ({ ...t, id: crypto.randomUUID() })),
+    });
+    expect(() => (editor.arrangement = underNewTrack)).not.toThrow();
+    expect(editor.arrangement.getTracks()[0].clips[0].id).toBe(clipId);
+    editor.arrangement = null;
+    expect(() => (editor.arrangement = createArrangement({ tracks: saved }))).not.toThrow();
+  });
+
+  it('in the page: the page removing the <daw-track>, then its ids are no longer the page’s', async () => {
+    const { editor, trackEl } = await loadedClip();
+    const own = editor.arrangement;
+    const saved = own.getTracks();
+    own.removeTrack(trackEl.trackId);
+    await tick(2);
+    trackEl.remove();
+    await tick(2);
+
+    expect(() => (editor.arrangement = createArrangement({ tracks: saved }))).not.toThrow();
+  });
+});
+
+describe('a track removed whose take record names a clip another track holds', () => {
+  it('keeps that clip its audio and peaks, and its id as one a <daw-clip> declared', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    const a = await appendTrackElement(editor, { name: 'A', clips: [{ src: '/a.wav' }] });
+    const b = await appendTrackElement(editor, { name: 'B' });
+    const clipEl = a.querySelector('daw-clip');
+    const clipId: string = clipEl.clipId;
+    await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true), { timeout: 3000 });
+    const own = editor.arrangement;
+    const holder = () =>
+      own.getTracks().find((t: Any) => t.clips.some((c: Any) => c.id === clipId))?.id;
+    // The page moves the clip's element into B (its clip follows), and an
+    // Undo puts the clip back in A: the element, and the record of the
+    // take, stay with B.
+    b.appendChild(clipEl);
+    await vi.waitFor(() => expect(holder()).toBe(b.trackId));
+    own.undo();
+    await tick(2);
+    expect(holder()).toBe(a.trackId);
+    expect(editor._extras.get(b.trackId).peaksSrc.has(clipId)).toBe(true);
+    // B is let go of, then removed while the editor is out of the page (no
+    // child of it is handled then).
+    own.removeTrack(b.trackId);
+    await tick(2);
+    editor.remove();
+    await tick(2);
+
+    editor.removeTrack(b.trackId);
+
+    expect(holder()).toBe(a.trackId);
+    expect(editor._clipBuffers.has(clipId)).toBe(true);
+    expect(editor._peaksData.has(clipId)).toBe(true);
+
+    // Its element went with B, and the editor still counts it as a clip a
+    // <daw-clip> declared: removeClip() takes it out as the page's removal,
+    // for good, so no Undo brings it back.
+    document.body.appendChild(editor);
+    await tick(4);
+    editor.removeClip(clipId);
+    await tick(2);
+    expect(holder()).toBeUndefined();
+    while (own.canUndo) own.undo();
+    await tick(2);
+    expect(holder()).toBeUndefined();
   });
 });
