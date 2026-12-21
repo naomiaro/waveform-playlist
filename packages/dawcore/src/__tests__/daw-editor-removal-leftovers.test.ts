@@ -171,54 +171,6 @@ describe('a page track the arrangement let go of, removed while the editor is ou
   });
 });
 
-describe('a track removed whose take record names a clip another track holds', () => {
-  it('keeps that clip its audio and peaks, and its id as one a <daw-clip> declared', async () => {
-    stubFetch({ '/a.wav': 'ok' });
-    const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
-    const a = await appendTrackElement(editor, { name: 'A', clips: [{ src: '/a.wav' }] });
-    const b = await appendTrackElement(editor, { name: 'B' });
-    const clipEl = a.querySelector('daw-clip');
-    const clipId: string = clipEl.clipId;
-    await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true), { timeout: 3000 });
-    const own = editor.arrangement;
-    const holder = () =>
-      own.getTracks().find((t: Any) => t.clips.some((c: Any) => c.id === clipId))?.id;
-    // The page moves the clip's element into B (its clip follows), and an
-    // Undo puts the clip back in A: the element, and the record of the
-    // take, stay with B.
-    b.appendChild(clipEl);
-    await vi.waitFor(() => expect(holder()).toBe(b.trackId));
-    own.undo();
-    await tick(2);
-    expect(holder()).toBe(a.trackId);
-    expect(editor._extras.get(b.trackId).peaksSrc.has(clipId)).toBe(true);
-    // B is let go of, then removed while the editor is out of the page (no
-    // child of it is handled then).
-    own.removeTrack(b.trackId);
-    await tick(2);
-    editor.remove();
-    await tick(2);
-
-    editor.removeTrack(b.trackId);
-
-    expect(holder()).toBe(a.trackId);
-    expect(editor._clipBuffers.has(clipId)).toBe(true);
-    expect(editor._peaksData.has(clipId)).toBe(true);
-
-    // Its element went with B, and the editor still counts it as a clip a
-    // <daw-clip> declared: removeClip() takes it out as the page's removal,
-    // for good, so no Undo brings it back.
-    document.body.appendChild(editor);
-    await tick(4);
-    editor.removeClip(clipId);
-    await tick(2);
-    expect(holder()).toBeUndefined();
-    while (own.canUndo) own.undo();
-    await tick(2);
-    expect(holder()).toBeUndefined();
-  });
-});
-
 describe.each([
   ['the own arrangement', false],
   ['an arrangement handed in', true],

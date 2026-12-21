@@ -3063,17 +3063,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // A <daw-track> the page removed while the editor was detached (the
     // observer takes only moves then): its track goes now, as the observer
     // would have done (#917; `_trackElements` is kept across a disconnect).
+    // Present anywhere in the editor: an element may sit in another track's
+    // element than the one holding its clip (an Undo of a move, #848).
+    const present = this._presentClipIds();
     for (const [trackId, el] of [...this._trackElements]) {
       // An editor.removeTrack() the observer had not handled at the disconnect
       // is still the user's edit.
-      if (!this._ownsChild(el)) this._onTrackRemoved(trackId, this._editRemovals.delete(el));
+      if (!this._ownsChild(el)) {
+        this._removeTrackOfPage(trackId, this._editRemovals.delete(el), present);
+      }
     }
     // ... and a <daw-clip> the page removed meanwhile: its clip goes (#848).
-    // Present anywhere in the editor: an element may sit in another track's
-    // element than the one holding its clip (an Undo of a move, #848).
-    const present = new Set(
-      this._ownChildren('daw-clip').map((c) => (c as DawClipElement).clipId as string)
-    );
     for (const [trackId] of this._trackElements) {
       for (const clipId of this._extras.get(trackId)?.peaksSrc.keys() ?? []) {
         if (present.has(clipId)) continue;
@@ -3514,6 +3514,35 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
   }
 
+  /**
+   * A `<daw-track>` that left while the editor was out of the page (its
+   * observer takes only moves then): it ends where the same removal in the
+   * page ends (`_removeLeftTrack`, #1314). The clips its record of the take
+   * names that a `<daw-clip>` declared, and whose element is not in the editor
+   * (`present`), went with it: they are taken out wherever the own arrangement
+   * holds them (an Undo of a move, or the app's updateTrack, may have put one
+   * in another track), in the same step.
+   */
+  private _removeTrackOfPage(trackId: string, asEdit: boolean, present: ReadonlySet<string>): void {
+    const declared = [...(this._extras.get(trackId)?.peaksSrc.keys() ?? [])].filter(
+      (id) => this._elementClipIds.has(id) && !present.has(id)
+    );
+    this._inOneStep([this._historyOf(trackId)], () => {
+      this._onTrackRemoved(trackId, asEdit);
+      for (const clipId of declared) {
+        // One the editor's removeClip() removed before is the user's edit too.
+        const clipAsEdit = this._editRemovedClipIds.delete(clipId) || asEdit;
+        this._removeClipOfElement(clipId, clipAsEdit);
+        this._releaseElementClipId(clipId);
+      }
+    });
+  }
+  /** The ids of the `<daw-clip>` elements in the editor. */
+  private _presentClipIds(): Set<string> {
+    return new Set(
+      this._ownChildren('daw-clip').map((c) => (c as DawClipElement).clipId as string)
+    );
+  }
   /**
    * A track leaves: its `<daw-track>` went, or `removeTrack()` / the strip's
    * remove button asked for it. A page track is the own arrangement's, also
@@ -5666,7 +5695,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (this._inPage) this._editRemovals.add(trackEl);
       trackEl.remove();
       // Detached or refused, the MutationObserver takes no removal: remove the track here (#917).
-      if (!this._inPage) this._onTrackRemoved(trackId, true);
+      if (!this._inPage) this._removeTrackOfPage(trackId, true, this._presentClipIds());
     } else if (
       !this._pending.has(trackId) &&
       !this._isEntered(trackId) &&
