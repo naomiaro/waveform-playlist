@@ -1306,7 +1306,7 @@ A clip removed while the arrangement no longer held it (a `<daw-track>` removed 
 
 A `<daw-track>` removed while the `<daw-editor>` is out of the document, by the page or by `editor.removeTrack()`, now ends as the same removal in the page: the clips its `<daw-clip>` children declared go with it, also a clip that sits in another track (an Undo of a page move of the `<daw-clip>` put it back there, or the app moved it with `updateTrack` on the arrangement) while its element stayed in the removed `<daw-track>`. The page's removal is for good, with no undo step: the clip is taken out of the undo and redo states, and no earlier step brings it back. `editor.removeTrack()` is one undo step for the track and those clips, and an Undo brings them back with no element.
 
-Before, such a clip stayed in the arrangement when the editor was back in the document.
+Before, such a clip stayed in the arrangement: after a removal by the page, in the document or out of it, and after `editor.removeTrack()` on an editor out of the document.
 
 No page code changes.
 
