@@ -84,6 +84,7 @@
     "peak-worker-url-dawcore",
     "peak-worker-url-transport",
     "peak-worker-url-worklets",
+    "peaks-file-owner",
     "peaks-scale-mixed-rate",
     "player-move-src-single-load",
     "react-on-adapter-error",
