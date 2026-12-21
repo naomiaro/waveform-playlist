@@ -120,6 +120,25 @@ describe('<daw-editor>: a clip that leaves takes its peaks file and preview with
     expect(holdsFile(editor, clipId)).toEqual(NOTHING);
   });
 
+  it('a track element removed after the own arrangement let go of its track, its ids refused for an arrangement handed in meanwhile', async () => {
+    const { editor, trackEl, clipId } = await withPreview();
+    const own: ReturnType<typeof createArrangement> = editor.arrangement;
+    const saved = own.getTracks();
+    own.removeTrack(trackEl.trackId);
+    await tick(2);
+    // The page's ids are refused (maintainer, 2026-12-21), also those of a
+    // track the own arrangement let go of: the element is still in the page.
+    expect(() => (editor.arrangement = createArrangement({ tracks: saved }))).toThrow(
+      'track id "' + trackEl.trackId + '"'
+    );
+
+    trackEl.remove();
+    await tick(2);
+
+    expect(editor.arrangement).toBe(own);
+    expect(holdsFile(editor, clipId)).toEqual(NOTHING);
+  });
+
   it('a clip element removed from its track', async () => {
     const { editor, clipEl, clipId } = await withPreview(
       '<daw-clip src="/b.wav" duration="1"></daw-clip>'

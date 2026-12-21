@@ -1025,7 +1025,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._arrangement;
   }
   set arrangement(value: Arrangement | null) {
-    swapArrangement(this, normalizeHandedIn(value, this._ownArrangement));
+    swapArrangement(this, normalizeHandedIn(value, this));
+  }
+  /**
+   * The ids the page holds outside the own arrangement's tracks, which an
+   * arrangement handed in may not hold (`normalizeHandedIn`): every
+   * registered `<daw-track>` (waiting, live, or detached after the own
+   * arrangement let go of it), and every clip a `<daw-clip>` declared that
+   * the editor still keeps (`_elementClipIds`, which keeps an id while a take
+   * record names it, so the take records add none).
+   */
+  _pageHeldIds(): { trackIds: ReadonlySet<string>; clipIds: ReadonlySet<string> } {
+    return { trackIds: new Set(this._trackElements.keys()), clipIds: this._elementClipIds };
   }
   /** Sends the load events, read from the arrangement played (#848; a new one per swap). */
   private _announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
@@ -3565,7 +3576,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } else if (detached) {
       // Out of the undo and redo states only: the adapter does not hear of it.
       history.removeTrack(trackId, { undoable: false });
-      for (const id of detachedClipIds) this._purgeClipCaches(id);
+      // No audio or peaks to drop: those follow the arrangement played, whose
+      // last draw (at the removal, a reconnect or a swap) left this track's
+      // clips out.
       this._peaksFiles.forget(detachedClipIds);
     }
     // A waiting track's removal is reported by no delivery (nor one on a

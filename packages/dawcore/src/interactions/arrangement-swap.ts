@@ -14,6 +14,13 @@ export interface ArrangementSwapHost {
   readonly isPaused: boolean;
   /** The arrangement played now (handed-in ?? own). */
   readonly _arrangement: Arrangement;
+  /**
+   * The ids the page's elements declare or the editor keeps for them outside
+   * the own arrangement's tracks: every registered `<daw-track>` (waiting,
+   * live or detached), and the clips `<daw-clip>` elements declared that it
+   * still keeps.
+   */
+  _pageHeldIds(): { readonly trackIds: ReadonlySet<string>; readonly clipIds: ReadonlySet<string> };
   _cancelDrags(): boolean;
   stop(): void;
   /** Let the engine go without disposing the adapter (`dispose({ keepAdapter: true })`). */
@@ -28,40 +35,54 @@ export interface ArrangementSwapHost {
   _announceArrangementChange(): void;
 }
 
+/** What `normalizeHandedIn` reads from `<daw-editor>`. */
+export type HandedInHost = Pick<
+  ArrangementSwapHost,
+  '_ownArrangement' | '_handedIn' | '_pageHeldIds'
+>;
+
 /**
  * The value to play: `null` for the editor's own arrangement (given `null`,
- * `undefined` or the own arrangement itself). Throws a `TypeError` for a
- * value that is not an arrangement, and an `Error` for one that holds a
- * track id or a clip id the own arrangement holds (maintainer, 2026-12-21):
- * the page's elements declare the own arrangement, and what the editor
- * keeps by id would belong to two tracks or two clips. Nothing has changed
- * when it throws.
+ * `undefined` or the own arrangement itself), the arrangement handed in now
+ * when given it again (no check: setting it again changes nothing). Throws a
+ * `TypeError` for a value that is not an arrangement, and an `Error` for one
+ * that holds a track id or a clip id the page holds (maintainer,
+ * 2026-12-21): the own arrangement's, or one a page element declares or the
+ * editor keeps for one (`_pageHeldIds`). What the editor keeps by id would
+ * otherwise belong to two tracks or two clips. Nothing has changed when it
+ * throws.
  */
-export function normalizeHandedIn(value: unknown, own: Arrangement): Arrangement | null {
+export function normalizeHandedIn(value: unknown, host: HandedInHost): Arrangement | null {
+  const own = host._ownArrangement;
   if (value === null || value === undefined || value === own) return null;
+  if (value === host._handedIn) return host._handedIn;
   if (!isArrangement(value)) {
     throw new TypeError(
       '[dawcore] editor.arrangement must be an arrangement made by createArrangement() ' +
         "(@waveform-playlist/engine), or null for the editor's own."
     );
   }
-  const shared = sharedIdOf(value as Arrangement, own);
+  const shared = sharedIdOf(value as Arrangement, own, host._pageHeldIds());
   if (shared !== null) {
     throw new Error(
       '[dawcore] editor.arrangement was not changed: the arrangement holds ' +
         shared +
-        ", which the editor's own arrangement (its <daw-track> and <daw-clip> elements) " +
-        'holds too. Hand in a copy with new ids (COMPONENTS.md, "The Arrangement").'
+        ", which the editor's own arrangement or its <daw-track> and <daw-clip> elements " +
+        'hold too. Hand in a copy with new ids (COMPONENTS.md, "The Arrangement").'
     );
   }
   return value as Arrangement;
 }
 
-/** The first track id or clip id `next` shares with `own`, named for the error; null when none. */
-function sharedIdOf(next: Arrangement, own: Arrangement): string | null {
+/** The first track id or clip id `next` shares with the page, named for the error; null when none. */
+function sharedIdOf(
+  next: Arrangement,
+  own: Arrangement,
+  page: { readonly trackIds: ReadonlySet<string>; readonly clipIds: ReadonlySet<string> }
+): string | null {
   const ownTracks = own.getTracks();
-  const trackIds = new Set(ownTracks.map((t) => t.id));
-  const clipIds = new Set(ownTracks.flatMap((t) => t.clips.map((c) => c.id)));
+  const trackIds = new Set([...page.trackIds, ...ownTracks.map((t) => t.id)]);
+  const clipIds = new Set([...page.clipIds, ...ownTracks.flatMap((t) => t.clips.map((c) => c.id))]);
   for (const track of next.getTracks()) {
     if (trackIds.has(track.id)) return 'track id "' + track.id + '"';
     for (const clip of track.clips) {

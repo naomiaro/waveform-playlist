@@ -9,6 +9,7 @@
  * played alone (maintainer, 2026-11-29, #966).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { createTrack } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { ClipRegistration } from '@dawcore/spectrogram';
 import { resetOrchestratorRecord } from './helpers/stand-in-orchestrator';
@@ -183,6 +184,180 @@ describe('an arrangement that shares an id with the own one is refused', () => {
     expect(() => (editor.arrangement = createArrangement({ tracks: own.getTracks() }))).toThrow(
       /^\[dawcore\] editor\.arrangement was not changed: .*Hand in a copy with new ids/
     );
+  });
+});
+
+describe('the ids the page holds outside the own arrangement are refused too', () => {
+  it('a page track the own arrangement let go of: its track id', async () => {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    const own = editor.arrangement;
+    const saved = own.getTracks();
+    own.removeTrack(kick.trackId);
+    await tick(2);
+    // Fixture guard: the element stays, detached.
+    expect(editor._trackLinkState(kick.trackId)).toBe('detached');
+
+    expect(() => (editor.arrangement = createArrangement({ tracks: saved }))).toThrow(
+      'track id "' + kick.trackId + '"'
+    );
+    expect(editor.arrangement).toBe(own);
+  });
+
+  it('a page track the own arrangement let go of: its clip id', async () => {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    const clipId = kick.querySelector('daw-clip').clipId;
+    const own = editor.arrangement;
+    const saved = own.getTracks().map((t: Any) => ({ ...t, id: crypto.randomUUID() }));
+    own.removeTrack(kick.trackId);
+    await tick(2);
+
+    expect(() => (editor.arrangement = createArrangement({ tracks: saved }))).toThrow(
+      'clip id "' + clipId + '"'
+    );
+    expect(editor.arrangement).toBe(own);
+  });
+
+  it('a page track waiting for an adapter: its track id', async () => {
+    const editor: Any = await mountEditor({
+      adapter: null,
+      html: '<daw-track name="A" kind="midi"></daw-track>',
+    });
+    const trackEl = editor.querySelector('daw-track');
+    const own = editor.arrangement;
+    // Fixture guard: listed, not in the own arrangement yet.
+    expect(editor.tracks.map((t: Any) => t.trackId)).toEqual([trackEl.trackId]);
+    expect(ids(own)).toEqual([]);
+    const handed = createArrangement({
+      tracks: [{ ...createTrack({ name: 'X', kind: 'midi', clips: [] }), id: trackEl.trackId }],
+    });
+
+    expect(() => (editor.arrangement = handed)).toThrow('track id "' + trackEl.trackId + '"');
+    expect(editor.arrangement).toBe(own);
+  });
+
+  it('a <daw-clip> of a page track waiting for an adapter: its clip id', async () => {
+    const editor: Any = await mountEditor({
+      adapter: null,
+      html: '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>',
+    });
+    const clipId = editor.querySelector('daw-clip').clipId;
+    const own = editor.arrangement;
+    const handed = createArrangement({
+      tracks: [
+        {
+          ...createTrack({ name: 'X', kind: 'audio', clips: [] }),
+          id: 'handed-1',
+          clips: [{ id: clipId, src: '/a.wav', start: 0, duration: 1 }],
+        },
+      ],
+    });
+
+    expect(() => (editor.arrangement = handed)).toThrow('clip id "' + clipId + '"');
+    expect(editor.arrangement).toBe(own);
+  });
+});
+
+describe('where the shared id is', () => {
+  /**
+   * A page track, Kick, then a track with no element (`addTrack`), whose ids
+   * only the own arrangement holds; one MIDI clip each.
+   */
+  async function twoTracks() {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    const added: string = await editor.addTrack({ name: 'Added', midi: { notes: NOTES } });
+    const own = editor.arrangement;
+    // Fixture guard: the second track of the own arrangement, no element.
+    expect(ids(own)).toEqual([kick.trackId, added]);
+    return { editor, own, kick, added };
+  }
+  const fresh = (id: string, clips: Any[] = []) => ({
+    ...createTrack({ name: 'X', kind: 'audio', clips: [] }),
+    id,
+    clips,
+  });
+
+  it("the own arrangement's second track", async () => {
+    const { editor, own, added } = await twoTracks();
+    const handed = createArrangement({ tracks: [{ ...own.getTracks()[1], clips: [] }] });
+    expect(() => (editor.arrangement = handed)).toThrow('track id "' + added + '"');
+  });
+
+  it("the handed-in arrangement's second track", async () => {
+    const { editor, own, kick } = await twoTracks();
+    const handed = createArrangement({
+      tracks: [fresh('handed-1'), { ...own.getTracks()[0], clips: [] }],
+    });
+    expect(() => (editor.arrangement = handed)).toThrow('track id "' + kick.trackId + '"');
+  });
+
+  it("a clip of the own arrangement's second track, second in its handed-in track", async () => {
+    const { editor, own } = await twoTracks();
+    const clipId = own.getTracks()[1].clips[0].id;
+    const handed = createArrangement({
+      tracks: [
+        fresh('handed-1', [
+          { id: 'handed-clip', src: '/a.wav', start: 0, duration: 1 },
+          { id: clipId, src: '/a.wav', start: 2, duration: 1 },
+        ]),
+      ],
+    });
+    expect(() => (editor.arrangement = handed)).toThrow('clip id "' + clipId + '"');
+  });
+});
+
+describe('setting the arrangement played again', () => {
+  it('changes nothing, also after the app made an id shared', async () => {
+    const { editor, own, copy } = await copyPlayed();
+    // The app's to avoid: an id of the own arrangement added to the copy.
+    copy.addTrack(own.getTracks()[0]);
+    await tick(2);
+    const changed = vi.fn();
+    editor.addEventListener('daw-arrangement-change', changed);
+    const engine = editor._engine;
+
+    expect(() => (editor.arrangement = copy)).not.toThrow();
+    await tick(2);
+
+    expect(editor.arrangement).toBe(copy);
+    expect(editor._engine).toBe(engine);
+    expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+describe('an id the app makes shared after hand-in (the app’s to avoid)', () => {
+  it('a page <daw-track> removal acts on the own arrangement; the copy keeps its track', async () => {
+    const { editor, own, copy, kick } = await copyPlayed();
+    const kickTrack = own.getTracks().find((t: Any) => t.id === kick.trackId);
+    copy.addTrack(kickTrack);
+    await tick(2);
+
+    kick.remove();
+    await tick(3);
+
+    expect(ids(own)).not.toContain(kick.trackId);
+    expect(ids(copy)).toContain(kick.trackId);
+    expect(editor.arrangement).toBe(copy);
+  });
+
+  it('a page track the own arrangement let go of goes from its undo states, not the copy', async () => {
+    const { editor, own, copy, kick } = await copyPlayed();
+    const kickTrack = own.getTracks().find((t: Any) => t.id === kick.trackId);
+    own.removeTrack(kick.trackId);
+    copy.addTrack(kickTrack);
+    await tick(2);
+
+    kick.remove();
+    await tick(3);
+    editor.arrangement = null;
+    await tick(2);
+    own.undo();
+    await tick(2);
+
+    expect(ids(own)).not.toContain(kick.trackId);
+    expect(ids(copy)).toContain(kick.trackId);
   });
 });
 
