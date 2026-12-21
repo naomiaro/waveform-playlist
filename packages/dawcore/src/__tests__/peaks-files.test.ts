@@ -171,23 +171,92 @@ describe('PeaksFiles', () => {
     }
   });
 
-  it('forgetFile drops the file but not the preview; dropPreviews drops only previews held', async () => {
+  it('forget drops the file and the preview of the clips named, and only theirs', async () => {
+    const { files } = hostWith([loading('a'), loading('b'), loading('c')], peaksFile(2));
+    for (const id of ['a', 'b', 'c']) await files.request(id, '/a.dat');
+
+    files.forget(['a', 'b', 'x']);
+
+    for (const id of ['a', 'b']) {
+      expect(files.loadingData(id)).toBeUndefined();
+      expect(files.loadingDrawnChannels(id, false)).toBe(1);
+      expect(files.hasPreview(id)).toBe(false);
+    }
+    expect(files.loadingData('c')).toBeDefined();
+    expect(files.hasPreview('c')).toBe(true);
+  });
+
+  it('dropPreviews drops only the previews, and draws again only when one was held', async () => {
     const { host, files } = hostWith([loading('a'), loading('b')], peaksFile(2));
     await files.request('a', '/a.dat');
     await files.request('b', '/a.dat');
-
-    files.forgetFile('a');
-    expect(files.loadingData('a')).toBeUndefined();
-    expect(files.loadingDrawnChannels('a', false)).toBe(1);
-    expect(files.hasPreview('a')).toBe(true);
 
     host.requestUpdate.mockClear();
     files.dropPreviews(['x']);
     expect(host.requestUpdate).not.toHaveBeenCalled();
     files.dropPreviews(['a', 'x']);
     expect(files.hasPreview('a')).toBe(false);
+    expect(files.loadingData('a')).toBeDefined();
     expect(files.hasPreview('b')).toBe(true);
     expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('a file for a clip no longer there records nothing', async () => {
+    const { host, files } = hostWith([loading('c')], peaksFile(2));
+
+    await files.request('gone', '/a.dat');
+
+    expect(files.loadingDrawnChannels('gone', false)).toBe(1);
+    expect(files.loadingData('gone')).toBeUndefined();
+    expect(files.hasPreview('gone')).toBe(false);
+    expect(host.requestUpdate).not.toHaveBeenCalled();
+    expect(host._raiseZoomFloor).not.toHaveBeenCalled();
+  });
+
+  describe("the preview is the clip's part of the file", () => {
+    /** A mono file of 1 s whose pixel `i` peaks at `i`: a cut's first peak is its first pixel. */
+    function rampFile(): WaveformData {
+      const length = Math.ceil(RATE / SCALE);
+      const data: number[] = [];
+      for (let i = 0; i < length; i++) data.push(-i, i);
+      return WaveformData.create({
+        version: 2,
+        channels: 1,
+        sample_rate: RATE,
+        samples_per_pixel: SCALE,
+        bits: 16,
+        length,
+        data,
+      });
+    }
+
+    async function cut(clip: Record<string, number | undefined>, renderSamplesPerPixel = SCALE) {
+      const c = { id: 'c', src: '/a.wav', start: 0, ...clip } as unknown as Clip;
+      const { host, files } = hostWith([c], rampFile());
+      host.renderSamplesPerPixel = renderSamplesPerPixel;
+      await files.request('c', '/a.dat');
+      const preview = files.preview('c')!;
+      return { length: preview.length, first: preview.data[0][1] };
+    }
+
+    it('at a zoom finer than the file, at the file scale', async () => {
+      expect(await cut({ offset: 0, duration: 1 }, SCALE / 2)).toEqual({
+        length: Math.ceil(RATE / SCALE),
+        first: 0,
+      });
+    });
+
+    it('from the clip offset, for the clip duration', async () => {
+      // 0.5 s in is pixel 187.5; 0.25 s more ends in pixel 281.25.
+      expect(await cut({ offset: 0.5, duration: 0.25 })).toEqual({ length: 282 - 187, first: 187 });
+    });
+
+    it('without a duration, from the offset to the end of the file', async () => {
+      expect(await cut({ offset: 0.5 })).toEqual({
+        length: Math.ceil(RATE / SCALE) - 187,
+        first: 187,
+      });
+    });
   });
 
   it('recut cuts the previews of loading clips again at the zoom and mono, and only theirs', async () => {

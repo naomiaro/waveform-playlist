@@ -8,8 +8,10 @@
  * the placeholder box, and the channels, which give the clip's rows at any
  * rate), and by audio buffer once the clip has its audio: the channels then
  * count for every clip of that buffer (a split's halves), as long as the
- * buffer lives. The arrival of the audio moves the record (`adopt`), and so
- * does a file that arrives after the audio (`request`), so both orders count.
+ * buffer lives. The arrival of the audio moves the record (`adopt`), and a
+ * file that arrives after the audio is recorded by buffer at once (`request`),
+ * so both orders count. A clip the editor no longer holds takes both its file
+ * and its preview with it (`forget`).
  */
 import { drawnChannelCount, isLoadingClip, sourceLabel } from '@waveform-playlist/core';
 import type { PeakData, Peaks } from '@waveform-playlist/core';
@@ -62,7 +64,7 @@ export class PeaksFiles {
   /**
    * The peaks drawn for a clip still loading, by clip id: a cut of its file's
    * data at the current zoom and `mono`. Kept after the audio arrives until
-   * the clip's own peaks are made (`dropPreview`).
+   * the clip's own peaks are made (`dropPreviews`).
    */
   private _previews: ReadonlyMap<string, PeakData> = new Map();
 
@@ -96,7 +98,8 @@ export class PeaksFiles {
 
   /**
    * Fetch a clip's file. While the clip loads, its channels give its rows
-   * and, at the context's rate, its data is drawn until the audio arrives (an
+   * and, at the context's rate, its data is cut into the preview, which is
+   * drawn until the clip's own peaks are made, after its audio arrived (an
    * editor-only cache, not the arrangement: writing the clip after it entered
    * would be an undo step). After the audio, its channels count for the
    * buffer and the buffer's clips are cut again; its data is not drawn: the
@@ -118,15 +121,15 @@ export class PeaksFiles {
       }
       return;
     }
-    // A file at another rate keeps the data an earlier request drew.
-    this._loading.set(clipId, { ...this._loading.get(clipId), channels: waveformData.channels });
+    const channels = waveformData.channels;
     if (!drawable) {
+      // A file at another rate keeps the data an earlier request drew.
+      this._loading.set(clipId, { ...this._loading.get(clipId), channels });
       this._host.requestUpdate();
       return;
     }
-    const peakData = this._cut(clip, waveformData);
-    this._setPreviews(new Map(this._previews).set(clipId, peakData));
-    this._loading.set(clipId, { channels: waveformData.channels, data: waveformData });
+    this._loading.set(clipId, { channels, data: waveformData });
+    this._setPreviews(new Map(this._previews).set(clipId, this._cut(clip, waveformData)));
     this._host._raiseZoomFloor(waveformData.scale);
     this._host._recomputeDuration();
   }
@@ -146,12 +149,19 @@ export class PeaksFiles {
     return file.data && file.data.sample_rate === buffer.sampleRate ? file.data : undefined;
   }
 
-  /** The editor no longer holds the clip: its loading file goes (not its preview). */
-  forgetFile(clipId: string): void {
-    this._loading.delete(clipId);
+  /**
+   * The editor no longer holds these clips: their files and previews go. A
+   * clip of the same id that comes back fetches its file again (a preview left
+   * here would be drawn for it at once, cut at the old zoom, and would stop
+   * the fetch a reconnect asks for).
+   */
+  forget(clipIds: Iterable<string>): void {
+    const ids = [...clipIds];
+    for (const id of ids) this._loading.delete(id);
+    this.dropPreviews(ids);
   }
 
-  /** The previews of these clips go: their peaks are made, or the clips are gone. */
+  /** The previews of these clips go: their own peaks are made. */
   dropPreviews(clipIds: Iterable<string>): void {
     const ids = [...clipIds].filter((id) => this._previews.has(id));
     if (ids.length === 0) return;
@@ -167,7 +177,6 @@ export class PeaksFiles {
    * loading clip's file has data: its audio's arrival takes it (`adopt`).
    */
   recut(): void {
-    if (this._loading.size === 0) return;
     const next = new Map(this._previews);
     let changed = false;
     for (const track of this._host._arrangement.getTracks()) {

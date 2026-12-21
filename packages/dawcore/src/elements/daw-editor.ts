@@ -3554,8 +3554,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (!playedKeepsIt) {
       this._announcer.forget(trackId, arrangementTrack?.clips.map((c) => c.id) ?? []);
     }
-    this._peaksFiles.dropPreviews(clipIds);
-    for (const id of clipIds) this._peaksFiles.forgetFile(id);
+    this._peaksFiles.forget(clipIds);
     if (!keepPageTrack) this._trackElements.delete(trackId);
     if (!keptElsewhere) this._effectsManager?.disposeTrackChain(trackId);
     // Clean up per-clip data before removing the track
@@ -3591,10 +3590,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } else if (detached) {
       // Out of the undo and redo states only: the adapter does not hear of it.
       history.removeTrack(trackId, { undoable: false });
-      for (const id of detachedClipIds) {
-        this._purgeClipCaches(id);
-        this._peaksFiles.forgetFile(id);
-      }
+      for (const id of detachedClipIds) this._purgeClipCaches(id);
+      this._peaksFiles.forget(detachedClipIds);
     }
     // A waiting track's removal is reported by no delivery (nor one on a
     // detached editor, which follows nothing): the selection goes with it,
@@ -4351,8 +4348,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       playedKeepsIt || (arrangement !== this._ownArrangement && holdsClip(this._ownArrangement));
     if (!keptElsewhere) {
       this._purgeClipCaches(clipId);
-      this._peaksFiles.forgetFile(clipId);
-      this._peaksFiles.dropPreviews([clipId]);
+      this._peaksFiles.forget([clipId]);
       // From every track the editor took it under: after an Undo of a move
       // its <daw-clip> sits in another track's element than the one holding
       // the clip, and a record left there would make a reconnect read the
@@ -4392,7 +4388,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _dropUnheldClip(trackId: string, clipId: string): void {
     this._historyOf(trackId).removeClip(clipId, { undoable: false });
     this._purgeClipCaches(clipId);
-    this._peaksFiles.forgetFile(clipId);
+    this._peaksFiles.forget([clipId]);
     this._forgetClip(trackId, clipId);
   }
   /** The editor no longer holds anything for a clip, under any track. */
