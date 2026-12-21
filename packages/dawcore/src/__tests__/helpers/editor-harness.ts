@@ -10,6 +10,7 @@
  */
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
+import { drawnChannelCount } from '@waveform-playlist/core';
 import type { DawEditorElement } from '../../elements/daw-editor';
 
 /** The minimal AudioBuffer the editor and the arrangement read. */
@@ -282,6 +283,14 @@ export function makePeakData() {
 }
 
 /**
+ * A stub pipeline's `drawnChannels`: the real rule (core's `drawnChannelCount`)
+ * for a buffer with no peaks file.
+ */
+export function stubDrawnChannels(audioBuffer: AudioBuffer, mono: boolean): number {
+  return drawnChannelCount({ mono, audioChannels: audioBuffer.numberOfChannels });
+}
+
+/**
  * Replace the editor's peak pipeline (its Web Worker does not run under
  * happy-dom) with stubs that resolve empty peaks at once.
  */
@@ -294,6 +303,7 @@ export function stubPeakPipeline(editor: DawEditorElement): Record<string, Mock>
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
     getBaseScalePeaks: vi.fn().mockReturnValue(null),
     failedAttempts: vi.fn().mockReturnValue(0),
+    drawnChannels: vi.fn(stubDrawnChannels),
     terminate: vi.fn(),
   };
   (editor as unknown as { _peakPipeline: unknown })._peakPipeline = pipeline;

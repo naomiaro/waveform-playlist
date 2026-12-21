@@ -53,6 +53,7 @@ vi.mock('../workers/peaksWorker', () => ({
   })),
 }));
 
+import WaveformData from 'waveform-data';
 import { PeakPipeline } from '../workers/peakPipeline';
 
 function makeBuffer(length = 48000): AudioBuffer {
@@ -345,6 +346,66 @@ describe('PeakPipeline', () => {
     expect(result.size).toBe(1);
     expect(warnSpy).not.toHaveBeenCalled();
     warnSpy.mockRestore();
+  });
+
+  describe('the channels a clip is drawn with (#1281)', () => {
+    function buffer(channels: number): AudioBuffer {
+      return { ...makeBuffer(), numberOfChannels: channels } as AudioBuffer;
+    }
+    /** A real peaks file of scale 128: channel 0 at 100, channel 1 at 300. */
+    function file(channels: number): WaveformData {
+      const length = 375;
+      const data: number[] = [];
+      for (let i = 0; i < length; i++) {
+        for (let c = 0; c < channels; c++) data.push(-(100 + 200 * c), 100 + 200 * c);
+      }
+      return WaveformData.create({
+        version: 2,
+        channels,
+        sample_rate: 48000,
+        samples_per_pixel: 128,
+        bits: 16,
+        length,
+        data,
+      });
+    }
+
+    it("is the audio's count, or one for a mono view, before any peaks", () => {
+      const pipeline = new PeakPipeline();
+      expect(pipeline.drawnChannels(buffer(2), false)).toBe(2);
+      expect(pipeline.drawnChannels(buffer(2), true)).toBe(1);
+      expect(pipeline.drawnChannels(buffer(1), false)).toBe(1);
+    });
+
+    it('is one for stereo audio with a mono peaks file', () => {
+      const pipeline = new PeakPipeline();
+      const buf = buffer(2);
+      pipeline.cacheWaveformData(buf, file(1));
+      expect(pipeline.drawnChannels(buf, false)).toBe(1);
+    });
+
+    it('mono audio with a stereo peaks file is cut as the mix of the file, at every call', async () => {
+      const pipeline = new PeakPipeline();
+      const buf = buffer(1);
+      pipeline.cacheWaveformData(buf, file(2));
+      expect(pipeline.drawnChannels(buf, false)).toBe(1);
+
+      const generated = await pipeline.generatePeaks(buf, 1024, false);
+      const [reextracted] = pipeline.reextractPeaks(new Map([['c', buf]]), 1024, false).values();
+      const base = pipeline.getBaseScalePeaks(buf, false)!.peaks;
+      for (const peaks of [generated, reextracted, base]) {
+        expect(peaks.data).toHaveLength(1);
+        expect(peaks.data[0][1]).toBe(200);
+      }
+    });
+
+    it('stereo audio with a stereo peaks file keeps both channels', async () => {
+      const pipeline = new PeakPipeline();
+      const buf = buffer(2);
+      pipeline.cacheWaveformData(buf, file(2));
+      const peaks = await pipeline.generatePeaks(buf, 1024, false);
+      expect(peaks.data.map((ch) => ch[1])).toEqual([100, 300]);
+    });
   });
 
   it('terminate cleans up worker', async () => {

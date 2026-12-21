@@ -49,10 +49,10 @@ export interface CanvasRegistration {
   readonly widthPx: number;
   readonly heightPx: number;
   /**
-   * The clip is drawn with one channel, so the FFT is the mono mix of every
-   * channel rather than this canvas's channel alone: the view is mono, or
-   * the clip's audio or peaks have one channel (core's `drawnChannelCount`).
-   * Defaults to false.
+   * Set when the caller draws the clip with one channel: the FFT is then the
+   * mono mix of every channel of the clip's audio, not this canvas's channel
+   * alone. `<daw-editor>` sets it from core's `drawnChannelCount`. Defaults to
+   * false.
    */
   readonly mono?: boolean;
 }

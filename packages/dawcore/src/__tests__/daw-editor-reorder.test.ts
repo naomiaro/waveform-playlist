@@ -7,6 +7,7 @@ import {
   makeFakeAdapter,
   restoreFetch,
   settle,
+  stubDrawnChannels,
   stubFetch,
 } from './helpers/editor-harness';
 
@@ -92,6 +93,7 @@ function makeMockPeakPipeline() {
     getCachedScale: vi.fn().mockReturnValue(0),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
     failedAttempts: vi.fn().mockReturnValue(0),
+    drawnChannels: vi.fn(stubDrawnChannels),
     terminate: vi.fn(),
   };
 }

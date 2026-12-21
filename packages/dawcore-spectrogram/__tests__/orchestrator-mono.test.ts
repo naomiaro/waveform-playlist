@@ -1,6 +1,7 @@
-// #1281: a clip drawn with one channel (the view is mono, or its audio or its
-// peaks have one channel) draws the mono mix. The canvas says so, and the
-// orchestrator asks the worker for the mixed-down FFT instead of channel 0.
+// #1281: a canvas registered with `mono` (its caller draws the clip with one
+// channel) draws the mono mix: the orchestrator asks the worker for the
+// mixed-down FFT instead of channel 0's alone. Without `mono` it asks for the
+// canvas's channel.
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { SpectrogramOrchestrator } from '../src/orchestrator/SpectrogramOrchestrator';
 import type { SpectrogramConfig } from '@waveform-playlist/core';

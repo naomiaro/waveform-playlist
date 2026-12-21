@@ -42,8 +42,9 @@ export class DawSpectrogramElement extends LitElement {
   @property({ type: Number, attribute: false }) channelIndex = 0;
   /**
    * The clip is drawn with one channel (core's `drawnChannelCount`): the FFT
-   * is the mono mix, not this canvas's channel alone. Set by the editor from
-   * the channel list it draws.
+   * is the mono mix, not this canvas's channel alone. A property only, set by
+   * the editor from the number of channels it draws the clip with; a change
+   * registers the canvases again.
    */
   @property({ type: Boolean, attribute: false }) mono = false;
   @property({ type: Number, attribute: false }) length = 0;
@@ -133,7 +134,7 @@ export class DawSpectrogramElement extends LitElement {
       changed.has('samplesPerPixel') ||
       changed.has('clipId') ||
       changed.has('channelIndex') ||
-      // Switching mono requires re-registering (OffscreenCanvas transfers once).
+      // The orchestrator reads mono at registration (new canvases: an OffscreenCanvas transfers once).
       changed.has('mono') ||
       // Reported by DevicePixelRatioController: canvases at the new ratio.
       changed.has('devicePixelRatio');
