@@ -59,6 +59,11 @@ afterEach(() => {
 type Any = any;
 const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
 const ids = (a: Any) => a.getTracks().map((t: Any) => t.id);
+const clipIdsOf = (a: Any, trackId: string) =>
+  a
+    .getTracks()
+    .find((t: Any) => t.id === trackId)
+    ?.clips.map((c: Any) => c.id);
 /**
  * A track the editor adds as one undo step, on the arrangement played: one
  * file through `loadFiles()`. #994: `editor.addTrack()` is no longer an undo
@@ -125,6 +130,106 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     expect(own.canUndo).toBe(false);
     // What the editor keeps by id stays with the track played.
     expect(editor._extras.has(id)).toBe(true);
+  });
+
+  it('a page <daw-track> removal leaves the played track its clips, and what the editor keeps for them', async () => {
+    const { editor, own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    const clipId = kick.querySelector('daw-clip').clipId;
+    kick.remove();
+    await vi.waitFor(() => expect(ids(own)).not.toContain(id));
+    await tick(2);
+    expect(clipIdsOf(handed, id)).toEqual([clipId]);
+    expect(editor._extras.get(id).peaksSrc.has(clipId)).toBe(true);
+  });
+
+  it('a page <daw-track> removal leaves a loaded audio clip of the played track its buffer', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    const ready: string[] = [];
+    editor.addEventListener('daw-clip-ready', (e: CustomEvent) => ready.push(e.detail.clipId));
+    const vox = await appendTrackElement(editor, { name: 'Vox', clips: [{ src: '/a.wav' }] });
+    const id = vox.trackId;
+    const clipId = vox.querySelector('daw-clip').clipId;
+    await vi.waitFor(() => expect(ready).toEqual([clipId]), { timeout: 3000 });
+    const own = editor.arrangement;
+    const handed = createArrangement({ tracks: own.getTracks() });
+    editor.arrangement = handed;
+    await tick(2);
+    // Fixture guard: the clip is loaded, its audio held.
+    expect(editor._clipBuffers.has(clipId)).toBe(true);
+    vox.remove();
+    await vi.waitFor(() => expect(ids(own)).not.toContain(id));
+    await tick(2);
+    expect(clipIdsOf(handed, id)).toEqual([clipId]);
+    expect(editor._clipBuffers.has(clipId)).toBe(true);
+  });
+
+  it('a page <daw-track> removal takes the record of a clip the played track does not hold', async () => {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    const id = kick.trackId;
+    const clipId = kick.querySelector('daw-clip').clipId;
+    const own = editor.arrangement;
+    // The played track has the page track's id and none of its clips.
+    const handed = createArrangement({
+      tracks: own.getTracks().map((t: Any) => ({ ...t, clips: [] })),
+    });
+    editor.arrangement = handed;
+    await editor.updateComplete;
+    kick.remove();
+    await vi.waitFor(() => expect(ids(own)).not.toContain(id));
+    await tick(2);
+    expect(ids(handed)).toContain(id);
+    expect(editor._extras.get(id).peaksSrc.has(clipId)).toBe(false);
+  });
+
+  it('a page <daw-clip> removal after the own arrangement let go of the clip leaves the played clip and its record', async () => {
+    const { editor, own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    const clipEl = kick.querySelector('daw-clip');
+    const clipId = clipEl.clipId;
+    own.removeClip(clipId);
+    clipEl.remove();
+    await tick(3);
+    expect(clipIdsOf(handed, id)).toEqual([clipId]);
+    expect(editor._extras.get(id).peaksSrc.has(clipId)).toBe(true);
+    // The own arrangement's clip is gone for good (#848).
+    own.undo();
+    expect(clipIdsOf(own, id)).not.toContain(clipId);
+  });
+
+  it('a page <daw-clip> removal after the own arrangement let go of a clip the played one does not hold: gone for good', async () => {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    const id = kick.trackId;
+    const clipEl = kick.querySelector('daw-clip');
+    const clipId = clipEl.clipId;
+    const own = editor.arrangement;
+    editor.arrangement = createArrangement({
+      tracks: own.getTracks().map((t: Any) => ({ ...t, clips: [] })),
+    });
+    await editor.updateComplete;
+    own.removeClip(clipId);
+    clipEl.remove();
+    await tick(3);
+    expect(editor._extras.get(id).peaksSrc.has(clipId)).toBe(false);
+    own.undo();
+    expect(clipIdsOf(own, id)).not.toContain(clipId);
+  });
+
+  it('a <daw-clip> the page removed while the editor was out leaves the played clip its record', async () => {
+    const { editor, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    const clipEl = kick.querySelector('daw-clip');
+    const clipId = clipEl.clipId;
+    editor.remove();
+    clipEl.remove();
+    document.body.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter;
+    await tick(3);
+    expect(clipIdsOf(handed, id)).toEqual([clipId]);
+    expect(editor._extras.get(id).peaksSrc.has(clipId)).toBe(true);
   });
 
   it('removeTrack of a shared id removes the played track and leaves the page element', async () => {

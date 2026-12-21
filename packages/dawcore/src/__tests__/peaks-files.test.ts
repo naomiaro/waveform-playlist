@@ -105,6 +105,18 @@ describe('PeaksFiles', () => {
     expect(files.loadingDrawnChannels('c', false)).toBe(1);
   });
 
+  it('a later drawable file counts its own channels, not an earlier file at another rate', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { host, files } = hostWith([loading('c')], peaksFile(1, 44100));
+    await files.request('c', '/a.dat');
+    host._fetchPeaks.mockImplementation(() => Promise.resolve(peaksFile(2)));
+
+    await files.request('c', '/b.dat');
+
+    expect(files.loadingData('c')!.channels).toBe(2);
+    expect(files.loadingDrawnChannels('c', false)).toBe(2);
+  });
+
   it('the audio arriving moves the channels to the buffer, and hands over data at its rate', async () => {
     const { files } = hostWith([loading('c')], peaksFile(1));
     await files.request('c', '/a.dat');

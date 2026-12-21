@@ -333,6 +333,10 @@ function bothOnAudioTrack(trackEl: DawTrackElement): boolean {
 function storedTrackName(name: unknown): string {
   return typeof name === 'string' ? name : '';
 }
+/** Whether a track of the arrangement holds a clip of that id. */
+function holdsClip(arrangement: Arrangement, clipId: string): boolean {
+  return arrangement.getTracks().some((t) => t.clips.some((c) => c.id === clipId));
+}
 
 // Built when thrown, so a bundler can drop it with the code that throws it.
 const noAdapterError = (): string =>
@@ -3069,14 +3073,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           // The page's removal: not an undo step (#994); an editor.removeClip()
           // the observer had not handled at the disconnect is the user's edit.
           const asEdit = this._editRemovedClipIds.delete(clipId);
+          // What the editor holds by the clip's id goes there, unless the
+          // arrangement played keeps a clip of that id (#966).
           this._removeClipFromTrack(holder.id, clipId, {
             arrangement: history,
             undoable: asEdit ? undefined : false,
           });
-          this._forgetClip(trackId, clipId);
           this._releaseElementClipId(clipId);
         } else {
-          this._dropUnheldClip(trackId, clipId);
+          this._dropUnheldClip(trackId, clipId, history);
           this._releaseElementClipId(clipId);
         }
       }
@@ -3937,10 +3942,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         return;
       }
     }
-    // A clip the arrangement refused (its kind): it goes from what the editor took.
+    // A clip the own arrangement does not hold (refused for its kind, its
+    // track or its arrival undone, or let go): it goes from what the editor
+    // took, and from the own arrangement's undo and redo states, never from
+    // a handed-in one (#966).
     for (const [trackId, extras] of this._extras) {
       if (!extras.peaksSrc.has(clipId)) continue;
-      this._dropUnheldClip(trackId, clipId);
+      this._dropUnheldClip(trackId, clipId, this._ownArrangement);
       return;
     }
     // Removed before its deferred connect, or from a track that has not
@@ -4336,17 +4344,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       );
       return;
     }
-    // Another arrangement keeps a clip of that id (#966: a handed-in one that
-    // shares the page's ids, or the own one): what the editor holds by its
-    // id stays.
-    const holdsClip = (a: Arrangement) =>
-      a.getTracks().some((t) => t.clips.some((c) => c.id === clipId));
     // The arrangement played keeps a clip of that id: its load announcement
     // stays (the announcer speaks for the arrangement played).
-    const playedKeepsIt = arrangement !== this._arrangement && holdsClip(this._arrangement);
-    const keptElsewhere =
-      playedKeepsIt || (arrangement !== this._ownArrangement && holdsClip(this._ownArrangement));
-    if (!keptElsewhere) {
+    const playedKeepsIt = arrangement !== this._arrangement && holdsClip(this._arrangement, clipId);
+    if (!this._clipKeptElsewhere(arrangement, clipId)) {
       this._purgeClipCaches(clipId);
       this._peaksFiles.forget([clipId]);
       // From every track the editor took it under: after an Undo of a move
@@ -4383,13 +4384,28 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * A `<daw-clip>` the editor took is removed while the arrangement does not
    * hold its clip (its track or its own arrival undone, or refused): it is
    * gone for good, also from the undo and redo states, so no Redo brings it
-   * back (maintainer's choice, #848).
+   * back (maintainer's choice, #848). `history` is the arrangement the
+   * element declared: the own one (P7). What the editor holds by the clip's
+   * id stays while another arrangement keeps a clip of that id (#966).
    */
-  private _dropUnheldClip(trackId: string, clipId: string): void {
-    this._historyOf(trackId).removeClip(clipId, { undoable: false });
+  private _dropUnheldClip(trackId: string, clipId: string, history: Arrangement): void {
+    history.removeClip(clipId, { undoable: false });
+    if (this._clipKeptElsewhere(history, clipId)) return;
     this._purgeClipCaches(clipId);
     this._peaksFiles.forget([clipId]);
     this._forgetClip(trackId, clipId);
+  }
+  /**
+   * Another arrangement than `arrangement` keeps a clip of that id (#966: a
+   * handed-in one that shares the page's ids, or the own one): what the
+   * editor holds by the id (caches, peaks file, the record of its take)
+   * stays with it.
+   */
+  private _clipKeptElsewhere(arrangement: Arrangement, clipId: string): boolean {
+    return (
+      (arrangement !== this._arrangement && holdsClip(this._arrangement, clipId)) ||
+      (arrangement !== this._ownArrangement && holdsClip(this._ownArrangement, clipId))
+    );
   }
   /** The editor no longer holds anything for a clip, under any track. */
   private _forgetClipEverywhere(clipId: string): void {

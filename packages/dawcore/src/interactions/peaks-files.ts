@@ -128,8 +128,9 @@ export class PeaksFiles {
       this._host.requestUpdate();
       return;
     }
+    const preview = this._cut(clip, waveformData);
     this._loading.set(clipId, { channels, data: waveformData });
-    this._setPreviews(new Map(this._previews).set(clipId, this._cut(clip, waveformData)));
+    this._setPreviews(new Map(this._previews).set(clipId, preview));
     this._host._raiseZoomFloor(waveformData.scale);
     this._host._recomputeDuration();
   }

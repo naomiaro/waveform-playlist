@@ -1263,6 +1263,21 @@ grep -rnE 'track-row|clip-container|placeholder-body|controls-row|slot=.controls
 
 **Replace with:** nothing to change; a correction made for the old row count can go.
 
+### A `<daw-track>` or `<daw-clip>` the page removes takes nothing from the arrangement played, and leaves no loading preview
+
+Two fixes of what a page removal of a `<daw-track>` or a `<daw-clip>` leaves behind:
+
+- While an arrangement of yours is set (`editor.arrangement`) that holds a track with the id of a `<daw-track>` the page removes (one built from the editor's own, `createArrangement({ tracks: own.getTracks() })`), your arrangement keeps the track, as before, and now also its clips. They were taken out of it, with no undo step, and the editor dropped what it held for them (a loaded clip's audio, a loading clip's `.dat` preview). A `<daw-clip>` the page removes after the editor's own arrangement let go of its clip, while yours holds a clip of that id, leaves that clip its preview and the editor's record of it; they were dropped.
+- A clip removed while the arrangement no longer held it (a `<daw-track>` removed from the page after `removeTrack` on the editor's arrangement, or a `<daw-clip>` removed after `removeClip`) no longer leaves its loading preview behind. Before, a clip of the same id that came back was drawn from that stale preview (cut at the old zoom, with one row) until its peaks file arrived again, and when that fetch was cut off by a disconnect, a reconnect did not ask for the file again.
+
+**Find:** a page that sets an arrangement of its own built from the editor's tracks:
+
+```bash
+grep -rnE "\.arrangement *=|createArrangement\(|getTracks\(\)" src
+```
+
+**Replace with:** nothing to change; code that put the clips back into your arrangement after a page removal can go.
+
 ### `exportAudio()` refuses a `channels` that is not 1 or 2 (#942)
 
 `editor.exportAudio({ channels })` rejects with a `TypeError` for anything but `1` and `2`, as the React export does. Before, `3` rendered a buffer with a third, silent channel, the strings `'1'` and `'2'` (the `value` of a `<select>`, say) were read as 1 and 2, and `0` was refused by the browser with a `NotSupportedError`. Left out, `undefined` or `null`, it is two channels, as before.
