@@ -1452,6 +1452,24 @@ grep -rnE "daw-stop|\.play\([^)]+," src
 
 **Replace with:** to rest the cursor elsewhere, call `editor.seekTo(time)` after the stop.
 
+### `play()`, `pause()` and `stop()` of `editor.engine` play, pause and stop the editor (#1297)
+
+A page that called them on the engine changed the audio and `isPlaying` only: `pause()` and `play()` sent no event, the playhead went on after a pause and stood still after a play, and `isPaused` stayed `true` after a `stop()`. They now do what the editor's own methods do from there, with one `daw-play`, `daw-pause` or `daw-stop`. Remove code that made up for it, or call the editor's methods.
+
+**Find:** `grep -rnE "engine[!?]?\.(play|pause|stop)\("`
+
+**Replace with:**
+
+```javascript
+// Before
+editor.engine.pause();
+updateMyButton(editor.isPlaying); // no daw-pause came
+
+// After
+editor.addEventListener('daw-pause', () => updateMyButton(false));
+editor.pause();
+```
+
 ### A Stop or a Pause cancels a play that is still starting
 
 `play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: the cancelled play starts nothing, sends no `daw-play`, and its promise resolves. During another play, a `seekTo()`, a click on the timeline or a new selection cancels it too, and the running play starts again there. While nothing else plays, those three move the play that is starting: it starts at the new place (with no end after a seek or a click). Before, it started all the same, after the Stop and at the old place. While nothing is playing, the cursor (`currentTime`) is at the play's start as soon as the play is asked for, not only once the audio starts: a Pause leaves it there, a Stop returns it to where a Stop during the play would, and a newer `play()` with no start of its own goes on from there. A play that is refused leaves it there too, also one asked for during another play, which ends. `play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing; before, it reached the adapter.

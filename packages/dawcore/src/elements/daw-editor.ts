@@ -1362,12 +1362,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   @state() _isPlaying = false;
   /**
    * A running play was paused and has not been stopped since (#726): read by
-   * `isPaused`. Set by `pause()` only while the engine plays; cleared by a
-   * play, `stop()` and an engine that goes away. The engine's own stops (a
-   * bounded play's end, a seek's restart) happen only while it plays, when
-   * the flag is already clear.
+   * `isPaused`. Set when the engine pauses while it plays: `pause()`, or the
+   * page on the engine itself (#1297). Cleared by a play, by every stop of the
+   * engine (the page's own included) and by an engine that goes away.
    */
   private _paused = false;
+  /** Set around the editor's own `engine.play()` calls: see `_playEngine`. */
+  private _inOwnEnginePlay = false;
   @state() _duration = 0;
   @state() _selectedTrackId: string | null = null;
   @state() _dragOver = false;
@@ -5284,11 +5285,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
     this._lastTracksVersion = -1;
     engine.on('statechange', (engineState) => this._onEngineState(engineState));
-    engine.on('pause', () => {
-      // While nothing plays the cursor stays, as in the React editor: a
-      // selection drag may have drawn it elsewhere.
-      if (this._isPlaying) this._currentTime = engine.getCurrentTime();
-    });
+    engine.on('pause', () => this._onEnginePause(engine));
+    engine.on('play', () => this._onEnginePlay(engine));
     engine.on('stop', () => this._onEngineStop(engine));
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
@@ -5401,6 +5399,59 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._annotations.deriveSecondsCaches();
     }
   }
+  /**
+   * The engine paused a running play: `pause()` asked it to, or the page
+   * paused the engine itself (#1297). The one place that pauses the editor.
+   */
+  private _onEnginePause(engine: EditorEngine): void {
+    // While nothing plays the cursor stays, as in the React editor: a
+    // selection drag may have drawn it elsewhere.
+    if (!this._isPlaying) return;
+    this._currentTime = engine.getCurrentTime();
+    // Not left to the engine's statechange, which comes after its 'pause': a
+    // listener of the events below reads the new state.
+    this._isPlaying = false;
+    this._paused = true;
+    // A running play of an annotation is paused: Play from the cursor
+    // carries it on. A pause while paused changes nothing.
+    if (this._annotationPlay !== null) this._annotationPlayPaused = true;
+    this._stopPlayhead();
+    this.dispatchEvent(new CustomEvent('daw-pause', { bubbles: true, composed: true }));
+  }
+  /** A play of the editor's own: the caller writes the editor's state, not
+   *  `_onEnginePlay`. */
+  private _playEngine(engine: EditorEngine, start: number, end?: number): void {
+    this._inOwnEnginePlay = true;
+    try {
+      engine.play(start, end);
+    } finally {
+      this._inOwnEnginePlay = false;
+    }
+  }
+  /**
+   * The page started the engine itself (#1297), after its own pause for
+   * example: the editor plays then too, as after `play()` from there. An end
+   * given to the engine is the engine's to keep: its stop is followed.
+   */
+  private _onEnginePlay(engine: EditorEngine): void {
+    if (this._inOwnEnginePlay) return;
+    // Exactly where it starts: the adapter's clock may have moved on.
+    const start = engine.getState().currentTime;
+    const plan = this._planPlay(start, undefined, this._currentTime, null, true);
+    // A play that waits for the engine or the audio context is replaced.
+    this._cancelStartingPlay();
+    this._startingPlay = null;
+    this._cursorBeforeDrag = null;
+    this._activePlayEndTime = plan.end ?? null;
+    this._annotationPlay = plan.annotationPlay;
+    this._stopReturnPosition = plan.stopReturn;
+    this._currentTime = start;
+    // Before the event, as in `_onEnginePause`.
+    this._isPlaying = true;
+    this._paused = false;
+    this._startPlayhead();
+    this.dispatchEvent(new CustomEvent('daw-play', { bubbles: true, composed: true }));
+  }
   private _onEngineStop(engine: EditorEngine): void {
     // Fires synchronously from EditorEngine.stop() (see engine CLAUDE.md
     // "Bounded playback" / #608) — reached via EITHER a consumer-initiated
@@ -5426,6 +5477,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (stopTarget !== null) engine.seek(stopTarget);
     this._currentTime = engine.getCurrentTime();
     this._cursorBeforeDrag = null;
+    // Before the events, as in `_onEnginePause`. The page can also stop an
+    // engine that is paused (#1297).
+    this._isPlaying = false;
+    this._paused = false;
     this._stopPlayhead();
     this._activePlayEndTime = null;
     if (!this._inConsumerStop && !this._inSeekTransition && this.isConnected) {
@@ -5445,7 +5500,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // handler must send nothing here: a move of a connected element in one
     // call (append, insertBefore, moveBefore) runs disconnectedCallback after
     // the insertion, with isConnected true, and its event would be a second
-    // daw-stop that still reads isPlaying (or isPaused) true.
+    // daw-stop.
     const wasActive = this._isPlaying || this._paused;
     let failure: unknown = undefined;
     if (wasActive) {
@@ -6322,7 +6377,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         // same-task pause() sees the backward jump.
         engine.seek(currentPos);
       });
-      engine.play(currentPos);
+      this._playEngine(engine, currentPos);
     } catch (err) {
       this._endRefusedPlayback('play', currentPos, err, true);
       return;
@@ -6432,30 +6487,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     return true;
   }
-  private async _startPlay(
-    startTime: number | undefined,
+  /**
+   * What a play from `start` is: a play of an annotation (`annotationPlay`, or
+   * a paused one carried on), the selection's, or a plain one. Its end, and
+   * where a Stop returns.
+   */
+  private _planPlay(
+    start: number,
     endTime: number | undefined,
+    cursor: number,
     annotationPlay: AnnotationPlay | null,
     mayResume: boolean
-  ) {
-    // Before the first ready a play does nothing and queues nothing, as in
-    // the React provider (#1203; `canPlay`). With neither an adapter nor an
-    // engine it goes on to the no-adapter error below.
-    if (this._refusePlayBeforeReady()) return;
-    this._settleRestingDrag();
-    const cursor = this.currentTime;
-    const start = startTime ?? cursor;
-    // A start that is not a finite time, or an end that is NaN, plays nothing
-    // and changes nothing, as in the React provider (#954).
-    if (!Number.isFinite(start) || (endTime !== undefined && Number.isNaN(endTime))) {
-      console.warn(
-        '[dawcore] play: ignoring a start or an end that is not a time: ' +
-          shownValue(startTime) +
-          ', ' +
-          shownValue(endTime)
-      );
-      return;
-    }
+  ): Pick<StartingPlay, 'end' | 'annotationPlay' | 'stopReturn'> {
     // A play from the cursor with no end of its own, while a play of an
     // annotation is paused, carries that play on to the annotation's end
     // (#1082; the rule is core's, the React providers' too). Any other play
@@ -6498,15 +6541,44 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       playsSelection,
       startPosition: playsSelection ? selectionStart : asked.startPosition,
     };
+    return {
+      end: playEnd,
+      annotationPlay: nextAnnotationPlay,
+      stopReturn: nextAnnotationPlay?.startPosition ?? (playsSelection ? selectionStart : null),
+    };
+  }
+  private async _startPlay(
+    startTime: number | undefined,
+    endTime: number | undefined,
+    annotationPlay: AnnotationPlay | null,
+    mayResume: boolean
+  ) {
+    // Before the first ready a play does nothing and queues nothing, as in
+    // the React provider (#1203; `canPlay`). With neither an adapter nor an
+    // engine it goes on to the no-adapter error below.
+    if (this._refusePlayBeforeReady()) return;
+    this._settleRestingDrag();
+    const cursor = this.currentTime;
+    const start = startTime ?? cursor;
+    // A start that is not a finite time, or an end that is NaN, plays nothing
+    // and changes nothing, as in the React provider (#954).
+    if (!Number.isFinite(start) || (endTime !== undefined && Number.isNaN(endTime))) {
+      console.warn(
+        '[dawcore] play: ignoring a start or an end that is not a time: ' +
+          shownValue(startTime) +
+          ', ' +
+          shownValue(endTime)
+      );
+      return;
+    }
+    const plan = this._planPlay(start, endTime, cursor, annotationPlay, mayResume);
     const request = ++this._playRequest;
     // What is started once the engine and the audio context are there. A new
     // selection or a seek meanwhile changes it in place (`_placeCursor`).
     const starting: StartingPlay = {
       request,
       from: start,
-      end: playEnd,
-      annotationPlay: nextAnnotationPlay,
-      stopReturn: nextAnnotationPlay?.startPosition ?? (playsSelection ? selectionStart : null),
+      ...plan,
     };
     this._startingPlay = starting;
     // This play stops one that is running: if it is refused, that stop is announced.
@@ -6548,7 +6620,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       stopsAnother = this._isPlaying;
       // Suppressed: a refused play stops the running one inside this call, and
       // its `daw-stop` is due once the editor has settled, from the catch below.
-      this._withSeekSuppression(() => engine.play(starting.from, end));
+      this._withSeekSuppression(() => this._playEngine(engine, starting.from, end));
       this._paused = false;
       this.dispatchEvent(new CustomEvent('daw-play', { bubbles: true, composed: true }));
     } catch (err) {
@@ -6564,13 +6636,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   pause() {
     this._cancelStartingPlay();
     if (!this._engine) return;
-    if (this._engine.getState().isPlaying) {
-      this._paused = true;
-      // A running play of an annotation is paused: Play from the cursor
-      // carries it on. A pause while paused changes nothing.
-      if (this._annotationPlay !== null) this._annotationPlayPaused = true;
-    }
+    const wasPlaying = this._isPlaying;
     this._engine.pause();
+    // The engine's 'pause' handler has paused a running play and announced it.
+    // A pause while nothing plays is announced here.
+    if (wasPlaying) return;
     this._stopPlayhead();
     this.dispatchEvent(new CustomEvent('daw-pause', { bubbles: true, composed: true }));
   }
@@ -6654,7 +6724,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (!engine) return false;
     try {
       this._withSeekSuppression(() => engine.stop());
-      engine.play(position, end);
+      this._playEngine(engine, position, end);
     } catch (err) {
       this._endRefusedPlayback(operation, position, err, true);
       return false;
@@ -6822,7 +6892,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // which yields to microtask queue via await engine.init(). Engine is
       // already initialized at split time; the async gap causes audio desync.
       play: (time: number) => {
-        this._engine?.play(time);
+        if (this._engine) this._playEngine(this._engine, time);
         this._startPlayhead();
       },
       endRefusedPlayback: (time: number, err: unknown) =>
