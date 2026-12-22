@@ -32,6 +32,9 @@ export class CountInPlayer implements SchedulerListener<CountInEvent> {
   private _accentBuffer: AudioBuffer | null = null;
   private _normalBuffer: AudioBuffer | null = null;
   private _meterMap: MeterMap | null = null;
+  /** The beats of the last window, and those a cancel took back from it. */
+  private _generated: readonly CountInEvent[] = [];
+  private _cancelled = new WeakSet<CountInEvent>();
   private _onBeat: ((beat: number, totalBeats: number) => void) | null = null;
 
   constructor(
@@ -95,10 +98,12 @@ export class CountInPlayer implements SchedulerListener<CountInEvent> {
       tick += beatSize;
     }
 
+    this._generated = events;
     return events;
   }
 
   consume(event: CountInEvent): void {
+    if (this._cancelled.has(event)) return;
     // Scheduling failures propagate to the scheduler, which reports them
     // through the transport `error` event (or its deduped console fallback);
     // the beat callback still fires so the count-in UI keeps counting.
@@ -129,6 +134,13 @@ export class CountInPlayer implements SchedulerListener<CountInEvent> {
 
   onPositionJump(_newTick: Tick): void {
     // No-op — clicks are short one-shots that finish naturally.
+  }
+
+  /** Ends the count-in. A beat's listener may ask for it while the scheduler
+   *  still holds later beats of the same window: those are dropped. */
+  cancel(): void {
+    for (const event of this._generated) this._cancelled.add(event);
+    this.silence();
   }
 
   silence(): void {

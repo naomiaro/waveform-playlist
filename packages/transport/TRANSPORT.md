@@ -300,12 +300,12 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
 3. Timer tick: advance count-in scheduler, check `time >= _countInDuration`
 4. When bar duration reached (`_finishCountIn()`):
    - Remove CountInPlayer from scheduler (don't silence — clicks finish naturally)
-   - Set `_countingIn = false`, emit `countInEnd`
    - Seek clock back to `_countInStartPosition`
+   - Set `_countingIn = false`, emit `countInEnd`; a listener that pauses or stops ends it here
    - Reset main scheduler, create mid-clip sources, emit `play`
    - Timer continues — next tick falls through to main scheduler branch
 
-**Cancel:** `stop()`, `pause()`, and `seek()` during count-in call `_cancelCountIn()` which silences clicks, removes the listener, and resets state. No `countInEnd` event.
+**Cancel:** `stop()`, `pause()`, and `seek()` during count-in call `_cancelCountIn()` which silences clicks, drops the beats still to come, removes the listener, and resets state. No `countInEnd` event. `pause()` then puts the clock back at `_countInStartPosition`; `stop()` and `seek()` set it themselves.
 
 **Events:**
 

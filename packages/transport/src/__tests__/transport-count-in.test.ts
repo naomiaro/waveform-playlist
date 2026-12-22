@@ -220,6 +220,93 @@ describe('Transport Count-In', () => {
       transport.stop();
     });
 
+    it('from a countInEnd listener, and playback does not begin', () => {
+      const ctx = mockAudioContext();
+      const adapter = new NativePlayoutAdapter(ctx);
+      const { transport } = adapter;
+      transport.setCountIn(true);
+      transport.setCountInMode('always');
+      const engine = new EditorEngine({ adapter });
+      const onPlay = vi.fn();
+      const read: number[] = [];
+      transport.on('play', onPlay);
+      transport.on('countInEnd', () => {
+        read.push(transport.getCurrentTime());
+        engine.pause();
+      });
+      engine.play(5);
+      advance(ctx, 2.1); // past the 2 s bar at 120 bpm
+
+      expect(read).toEqual([5]);
+      expect(engine.getState().currentTime).toBe(5);
+      expect(transport.getCurrentTime()).toBe(5);
+      expect(transport.isPlaying()).toBe(false);
+      expect(onPlay).not.toHaveBeenCalled();
+      engine.dispose();
+    });
+
+    it('from a countIn listener on a tick later than the bar: no more beats, no end', () => {
+      const ctx = mockAudioContext();
+      const transport = withCountIn(ctx);
+      const beats: number[] = [];
+      const others = vi.fn();
+      transport.on('countIn', ({ beat }) => {
+        beats.push(beat);
+        if (beat === 2) transport.pause();
+      });
+      transport.on('countInEnd', others);
+      transport.on('play', others);
+      transport.play(5);
+      advance(ctx, 0.05);
+      expect(beats).toEqual([1]);
+      // The next tick is late: beats 2 to 4 and the end of the bar are all due.
+      (ctx as unknown as { currentTime: number }).currentTime = 3;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+
+      expect(beats).toEqual([1, 2]);
+      expect(ctx.createBufferSource).toHaveBeenCalledTimes(2);
+      expect(others).not.toHaveBeenCalled();
+      expect(transport.getCurrentTime()).toBe(5);
+    });
+
+    it('and a count-in started again from a countIn listener runs its full bar', () => {
+      const ctx = mockAudioContext();
+      const transport = withCountIn(ctx);
+      const beats: number[] = [];
+      transport.on('countIn', ({ beat }) => {
+        beats.push(beat);
+        if (beats.length === 2) {
+          transport.pause();
+          transport.play();
+        }
+      });
+      transport.play(5);
+      advance(ctx, 0.05);
+      (ctx as unknown as { currentTime: number }).currentTime = 3;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      expect(beats).toEqual([1, 2]);
+      expect(transport.isCountingIn()).toBe(true);
+
+      advance(ctx, 1.9);
+      expect(beats).toEqual([1, 2, 1, 2, 3, 4]);
+      expect(transport.isCountingIn()).toBe(true);
+      advance(ctx, 0.2);
+      expect(transport.isCountingIn()).toBe(false);
+      transport.stop();
+    });
+
+    it('while a seek from a countInEnd listener is where playback begins', () => {
+      const ctx = mockAudioContext();
+      const transport = withCountIn(ctx);
+      transport.on('countInEnd', () => transport.seek(8));
+      transport.play(5);
+      advance(ctx, 2.1);
+      expect(transport.isPlaying()).toBe(true);
+      expect(transport.getCurrentTime()).toBeGreaterThanOrEqual(8);
+      expect(transport.getCurrentTime()).toBeLessThan(8.2);
+      transport.stop();
+    });
+
     it('for the engine, which takes its own position from the adapter', () => {
       const ctx = mockAudioContext();
       const adapter = new NativePlayoutAdapter(ctx);

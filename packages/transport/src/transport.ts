@@ -218,7 +218,10 @@ export class Transport {
         this._resyncAfterDiscontinuity(time);
       }
       if (this._countingIn) {
-        this._countInScheduler?.advance(time);
+        const countIn = this._countInScheduler;
+        countIn?.advance(time);
+        // A countIn listener may have cancelled this count-in, or begun another.
+        if (this._countInScheduler !== countIn) return;
         // Transition when the full bar duration has elapsed — not when the
         // last beat is consumed. This gives the last beat its full ring-out
         // and places the transition exactly at the bar boundary.
@@ -1117,14 +1120,18 @@ export class Transport {
     this._countInScheduler?.removeListener(this._countInPlayer);
     this._countInScheduler = null;
     // Don't silence — clicks are short one-shots (~40ms) that finish naturally.
+    // The clock goes back before anyone is told: a listener reads the position,
+    // and may pause, stop or seek.
+    this._clock.seekTo(this._countInStartPosition);
     this._countingIn = false;
     this._emit('countInEnd');
+    if (!this._playing || this._countingIn) return;
 
-    // Transition to normal playback at original position.
+    // Transition to normal playback, at the original position or where a
+    // listener moved it.
     // The timer is already running (driving the count-in scheduler via the
     // _countingIn branch). Setting _countingIn=false above makes the next
     // tick fall through to the main scheduler branch — no stop/restart needed.
-    this._clock.seekTo(this._countInStartPosition);
     const currentTime = this._clock.getTime();
     this._scheduler.reset(currentTime);
     const currentTick = this._tempoMap.secondsToTicks(currentTime);
@@ -1133,7 +1140,7 @@ export class Transport {
   }
 
   private _cancelCountIn(): void {
-    this._countInPlayer.silence();
+    this._countInPlayer.cancel();
     this._countInScheduler?.removeListener(this._countInPlayer);
     this._countInScheduler = null;
     this._countingIn = false;
