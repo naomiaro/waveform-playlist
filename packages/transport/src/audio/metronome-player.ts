@@ -87,6 +87,11 @@ export class MetronomePlayer implements SchedulerListener<MetronomeEvent> {
   }
 
   consume(event: MetronomeEvent): void {
+    const when = this._toAudioTime(this._tempoMap.ticksToSeconds(event.tick));
+    // A click whose time is over (the timer was held up) is dropped: the ones
+    // missed would all sound together now.
+    if (when + event.buffer.duration <= this._audioContext.currentTime) return;
+
     const source = this._audioContext.createBufferSource();
     source.buffer = event.buffer;
     source.connect(this._destination);
@@ -104,8 +109,7 @@ export class MetronomePlayer implements SchedulerListener<MetronomeEvent> {
       }
     });
 
-    const transportTime = this._tempoMap.ticksToSeconds(event.tick);
-    source.start(this._toAudioTime(transportTime));
+    source.start(when);
   }
 
   onPositionJump(_newTick: Tick): void {

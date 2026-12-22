@@ -1,7 +1,6 @@
 import { clipEndUnits, clipTimeUnits, scheduleLiveClipFades } from '@waveform-playlist/core';
 import type { PlayoutTrack, AudioClip, FadeType } from '@waveform-playlist/core';
-import type { Tick, Sample, SchedulerEvent, SchedulerListener } from '../types';
-import type { SampleTimeline } from '../timeline/sample-timeline';
+import type { Tick, SchedulerEvent, SchedulerListener } from '../types';
 import type { TempoMap } from '../timeline/tempo-map';
 import type { TrackNode } from './track-node';
 
@@ -45,24 +44,24 @@ interface TrackClipState {
 
 export class ClipPlayer implements SchedulerListener<ClipEvent> {
   private _audioContext: AudioContext;
-  private _sampleTimeline: SampleTimeline;
   private _tempoMap: TempoMap;
   private _toAudioTime: (transportTime: number) => number;
   private _tracks: Map<string, TrackClipState> = new Map();
   private _trackNodes: Map<string, TrackNode> = new Map();
-  private _activeSources: Map<AudioBufferSourceNode, { trackId: string; gainNode: GainNode }> =
-    new Map();
-  private _loopEnabled = false;
-  private _loopEndSamples = 0;
+  /** `stopsAt`: the context time a position jump has told the source to stop at. */
+  private _activeSources: Map<
+    AudioBufferSourceNode,
+    { trackId: string; gainNode: GainNode; stopsAt?: number }
+  > = new Map();
+
+  private _playEnd: number | null = null;
 
   constructor(
     audioContext: AudioContext,
-    sampleTimeline: SampleTimeline,
     tempoMap: TempoMap,
     toAudioTime: (transportTime: number) => number
   ) {
     this._audioContext = audioContext;
-    this._sampleTimeline = sampleTimeline;
     this._tempoMap = tempoMap;
     this._toAudioTime = toAudioTime;
   }
@@ -72,30 +71,22 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     this._tempoMap = tempoMap;
   }
 
+  /** Where playback ends, in seconds (a bounded play): sources stop there, not
+   *  at the timer tick that finds the end passed. Null: nowhere. */
+  setPlayEnd(endSeconds: number | null): void {
+    this._playEnd = endSeconds;
+  }
+
   setTracks(tracks: readonly PlayoutTrack[], trackNodes: Map<string, TrackNode>): void {
     this._tracks.clear();
     this._trackNodes = trackNodes;
     for (const track of tracks) {
       this._tracks.set(track.id, { track, clips: track.clips });
     }
-  }
-
-  /** Set loop region using ticks. startTick is unused — loop clamping only needs
-   *  the end boundary; mid-clip restart at loopStart is handled by onPositionJump. */
-  setLoop(enabled: boolean, _startTick: Tick, endTick: Tick): void {
-    this._loopEnabled = enabled;
-    this._loopEndSamples = this._sampleTimeline.ticksToSamples(endTick);
-  }
-
-  /** Set loop region using samples directly */
-  setLoopSamples(enabled: boolean, _startSample: Sample, endSample: Sample): void {
-    this._loopEnabled = enabled;
-    this._loopEndSamples = endSample;
-  }
-
-  /** The loop end on the timeline, in seconds. */
-  private _loopEndSeconds(): number {
-    return this._loopEndSamples / this._sampleTimeline.sampleRate;
+    const playing = new Set([...this._activeSources.values()].map(({ trackId }) => trackId));
+    for (const trackId of playing) {
+      if (!this._tracks.has(trackId)) this._silenceTrack(trackId);
+    }
   }
 
   updateTrack(trackId: string, track: PlayoutTrack): void {
@@ -126,15 +117,10 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         if (clipTick >= (toTick as number)) continue;
 
         // A clip's times are seconds: the same place on a timeline and in
-        // a buffer of any sample rate, so nothing is converted here.
-        // Clamp the duration at loopEnd so the source stops exactly at the
-        // loop boundary.
-        let duration = clip.duration;
-        if (this._loopEnabled) {
-          const allowed = this._loopEndSeconds() - clip.start;
-          if (duration > allowed) duration = allowed;
-        }
-
+        // a buffer of any sample rate, so nothing is converted here. A clip
+        // that runs past a loop's end is given its whole length: the jump at
+        // the wrap stops it there, and it plays on when the loop is switched
+        // off or moved before then.
         events.push({
           trackId,
           clipId: clip.id,
@@ -142,7 +128,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
           tick: clipTick as Tick,
           start: clip.start,
           offset: clip.offset,
-          duration,
+          duration: clip.duration,
           gain: clip.gain,
           fadeInDuration: clip.fadeIn?.duration ?? 0,
           fadeOutDuration: clip.fadeOut?.duration ?? 0,
@@ -169,8 +155,16 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
       return;
     }
 
-    const offsetSeconds = event.offset;
-    const durationSeconds = event.duration;
+    // A source whose time has passed (the timer was held up) starts now, as far
+    // in as it would be: it keeps its place against what plays on time.
+    const transportSeconds = this._tempoMap.ticksToSeconds(event.tick);
+    const due = this._toAudioTime(transportSeconds);
+    const late = Math.max(0, this._audioContext.currentTime - due);
+    const when = due + late;
+    const offsetSeconds = event.offset + late;
+    const untilPlayEnd = (this._playEnd ?? Infinity) - transportSeconds;
+    const durationSeconds = Math.min(event.duration, untilPlayEnd) - late;
+    if (!(durationSeconds > 0)) return;
 
     // Guard against invalid offset
     if (offsetSeconds >= event.audioBuffer.duration) {
@@ -189,10 +183,6 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     const source = this._audioContext.createBufferSource();
     source.buffer = event.audioBuffer;
 
-    // Convert tick → seconds → AudioContext.currentTime for scheduling
-    const transportSeconds = this._tempoMap.ticksToSeconds(event.tick);
-    const when = this._toAudioTime(transportSeconds);
-
     // Create a gain node for per-clip gain and fades
     const gainNode = this._audioContext.createGain();
     gainNode.gain.value = event.gain;
@@ -200,10 +190,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     // The fades (AudioParam scheduling uses AudioContext time), by the same
     // function every other player and export uses. The fades are placed against the WHOLE clip, so a
     // source that starts mid-clip continues them, and one cut at the loop
-    // end keeps its fade-out at the clip's own end. `now`: a `when` already
-    // past (a play or seek lands up to half a tick back) starts now, source
-    // and envelope alike.
-    const elapsedSeconds = event.clipElapsed ?? 0;
+    // end keeps its fade-out at the clip's own end.
+    const elapsedSeconds = (event.clipElapsed ?? 0) + late;
     // A schedule the browser refuses is tried once more, and a clip whose
     // fades cannot be scheduled plays at its gain without them, so one clip
     // cannot stop `play()` or the rest of a pass (`scheduleLiveClipFades`).
@@ -212,7 +200,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
       this._audioContext,
       {
         startTime: when,
-        clipDuration: event.clipDuration ?? elapsedSeconds + durationSeconds,
+        clipDuration: event.clipDuration ?? (event.clipElapsed ?? 0) + event.duration,
         gain: event.gain,
         elapsed: elapsedSeconds,
         fadeIn: { duration: event.fadeInDuration, type: event.fadeInType },
@@ -223,11 +211,6 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
 
     source.connect(gainNode);
     gainNode.connect(trackNode.input);
-
-    this._activeSources.set(source, {
-      trackId: event.trackId,
-      gainNode,
-    });
 
     // Clean up when source finishes
     source.addEventListener('ended', () => {
@@ -240,16 +223,37 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     });
 
     source.start(when, offsetSeconds, durationSeconds);
+    // Known only once it plays: a source the browser refused has no end to wait for.
+    this._activeSources.set(source, { trackId: event.trackId, gainNode });
   }
 
   onPositionJump(newTick: Tick): void {
-    this.silence();
+    const now = this._tempoMap.ticksToSeconds(newTick);
+    this._stopSourcesAt(this._toAudioTime(now));
+    this._startSpanning(newTick);
+  }
 
+  /**
+   * Plays tracks that changed during playback as they are now: what they had
+   * scheduled stops, and the clips that span `fromTick` (the position) or start
+   * before `toTick` (how far the scheduler has got) are started.
+   */
+  restartTracks(trackIds: ReadonlySet<string>, fromTick: Tick, toTick: Tick): void {
+    for (const trackId of trackIds) this._silenceTrack(trackId);
+    this._startSpanning(fromTick, trackIds);
+    for (const event of this.generate(fromTick, toTick)) {
+      if (trackIds.has(event.trackId)) this.consume(event);
+    }
+  }
+
+  /** Starts, mid-clip, each clip that began before `newTick` and is not over. */
+  private _startSpanning(newTick: Tick, only?: ReadonlySet<string>): void {
     const now = this._tempoMap.ticksToSeconds(newTick);
     const nowUnits = clipTimeUnits(now);
 
     // Re-schedule mid-clip sources for clips that span the new position
     for (const [trackId, state] of this._tracks) {
+      if (only && !only.has(trackId)) continue;
       for (const clip of state.clips) {
         if (!(clip.duration > 0)) continue;
         // A MIDI clip's source is its notes, not a buffer (#1096), as in the Tone adapter.
@@ -271,12 +275,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         // The tick says the clip has started; a `start` that the tick is
         // ahead of by a rounding plays from the clip's beginning.
         const elapsed = Math.max(0, now - clip.start);
-        let remaining = clip.duration - elapsed;
-
-        // Clamp at loop boundary (same as generate)
-        if (this._loopEnabled && now + remaining > this._loopEndSeconds()) {
-          remaining = this._loopEndSeconds() - now;
-        }
+        const remaining = clip.duration - elapsed;
         if (!(remaining > 0)) continue;
 
         this.consume({
@@ -295,6 +294,28 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
           clipElapsed: elapsed,
           clipDuration: clip.duration,
         });
+      }
+    }
+  }
+
+  /**
+   * Stops what plays when the new position is heard: at once for a seek, and at
+   * the loop's end for a wrap, which is scheduled up to the lookahead before it.
+   * The sources stay in the map until they have ended, so `silence()` reaches
+   * them meanwhile. One that already has a time to stop keeps it: a second
+   * `stop()` replaces the first, and a short loop wraps again before then.
+   */
+  private _stopSourcesAt(when: number): void {
+    for (const [source, info] of this._activeSources) {
+      if (info.stopsAt !== undefined && info.stopsAt <= when) continue;
+      try {
+        source.stop(Math.max(0, when));
+        this._activeSources.set(source, { ...info, stopsAt: when });
+      } catch (err) {
+        console.warn(
+          '[waveform-playlist] ClipPlayer.onPositionJump: error stopping source:',
+          String(err)
+        );
       }
     }
   }

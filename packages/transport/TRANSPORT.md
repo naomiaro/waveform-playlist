@@ -103,9 +103,9 @@ interface SchedulerListener<T extends SchedulerEvent> {
 
 `Tick` and `Sample` are branded types that prevent accidentally passing seconds where ticks or samples are expected. They are plain `number` at runtime — the brand exists only at compile time. Conversion functions are the canonical producers: `secondsToTicks()` returns `Tick`, `secondsToSamples()` returns `Sample`. Tests use `as Tick` / `as Sample` casts for literal values.
 
-- **`generate()`** — Produce events for a tick window `[fromTick, toTick)`. Called by the scheduler when the window expands. Each listener converts ticks to its native unit internally (MetronomePlayer stays in ticks, ClipPlayer converts to samples).
+- **`generate()`** — Produce events for a tick window `[fromTick, toTick)`. Called by the scheduler when the window expands. Each listener converts ticks to its native unit internally (MetronomePlayer stays in ticks, ClipPlayer converts to seconds).
 - **`consume()`** — Realize an event — create `AudioBufferSourceNode`, connect to audio graph, call `source.start()`. Each listener converts `event.tick` → seconds → audio time internally.
-- **`onPositionJump()`** — Position discontinuity (seek, loop wrap, resume from pause). ClipPlayer stops active sources and creates mid-clip sources for clips spanning the new position. MetronomePlayer is a no-op (clicks are short one-shots that finish naturally).
+- **`onPositionJump()`** — Position discontinuity (seek, loop wrap, resume from pause). ClipPlayer stops active sources at the context time the new position is heard (now for a seek, the loop's end for a wrap) and creates mid-clip sources for clips spanning the new position. MetronomePlayer is a no-op (clicks are short one-shots that finish naturally).
 - **`silence()`** — Emergency stop. Kill all active audio immediately.
 
 ### Generate-Once Scheduling
@@ -142,7 +142,7 @@ Audio clips and music events live in different coordinate spaces:
 - **TempoMap** — Converts between ticks and seconds. `secondsToTicks()` returns branded `Tick`; `ticksToSeconds()` accepts `Tick`. Supports tempo changes at arbitrary tick positions with cached cumulative seconds for O(log n) lookups.
 - **MeterMap** — Time signature entries at tick positions. Determines beat unit (from denominator) and bar length (from numerator). See Meter Map section below.
 
-The scheduler works in integer ticks — `advance()` converts Clock seconds → ticks via TempoMap at entry. MetronomePlayer receives ticks directly; ClipPlayer converts ticks to samples via SampleTimeline.
+The scheduler works in integer ticks — `advance()` converts Clock seconds → ticks via TempoMap at entry. MetronomePlayer receives ticks directly; ClipPlayer converts ticks to seconds via TempoMap.
 
 ## Tempo Automation
 
@@ -236,9 +236,9 @@ Key design choices:
 ### Play
 
 1. Seek clock to `startTime` (if provided)
-2. Reset scheduler to current position
-3. Start clock (captures the snapped context frame as the anchor)
-4. Call `clipPlayer.onPositionJump()` to create mid-clip sources
+2. Start clock (captures the snapped context frame as the anchor)
+3. Reset scheduler to current position
+4. Call `clipPlayer.onPositionJump()` to create mid-clip sources, and advance the scheduler once for what starts right here
 5. Start the Worker timer loop
 
 ### Pause
@@ -260,21 +260,23 @@ Key design choices:
 1. Stop timer
 2. Silence all listeners
 3. Seek clock to new position
-4. Reset scheduler to new position
-5. Start clock
-6. Call `clipPlayer.onPositionJump()` for mid-clip sources
+4. Start clock
+5. Reset scheduler to new position
+6. Call `clipPlayer.onPositionJump()` for mid-clip sources, and advance the scheduler once
 7. Restart timer
 
 ### Loop
 
 The scheduler detects when the lookahead window (in ticks) crosses `loopEnd`:
 
-1. Generate events up to `loopEnd` (clip durations clamped at boundary in samples)
-2. Call `onPositionJump(loopStart)` on all listeners — ClipPlayer stops sources and creates mid-clip sources; MetronomePlayer is a no-op (clicks finish naturally)
-3. Seek clock to `loopStart - timeToBoundary` where `timeToBoundary = loopEnd - clockTime` in seconds. This offset ensures post-wrap events schedule at the boundary's audio time, not at "now" (the advance runs ahead of real time by the lookahead)
+1. Generate events up to `loopEnd` (a clip that runs past it keeps its whole length: the jump in step 3 stops it at the boundary, and it plays on if the loop is switched off or moved first)
+2. Move the clock (`Clock.shift()`, which keeps the anchor) to `loopStart - timeToBoundary` where `timeToBoundary = loopEnd - clockTime` in seconds. This offset ensures post-wrap events schedule at the boundary's audio time, not at "now" (the advance runs ahead of real time by the lookahead)
+3. Call `onPositionJump(loopStart)` on all listeners, after the clock has moved, so that what they do is timed for the boundary — ClipPlayer tells its sources to stop there and creates mid-clip sources that start there; MetronomePlayer is a no-op (clicks finish naturally)
 4. Continue generating from `loopStart` to fill remaining lookahead — events use the adjusted clock so `toAudioTime()` maps correctly
 5. Handles multiple wraps per advance for loop regions shorter than the lookahead
-6. `getCurrentTime()` clamps to `loopStart` during the brief window after wrap when the clock is behind (the lookahead offset)
+6. `getCurrentTime()` stays in the pass that is heard until the wrap is: it reads the clock through the wraps not heard yet
+
+Playback that is at or past `loopEnd` goes on without looping.
 
 ## Count-In (Pre-Roll)
 
@@ -297,22 +299,23 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
    - Create dedicated TempoMap + MeterMap + Scheduler for the count-in
    - Configure `CountInPlayer` with beat count, click sounds, `onBeat` callback
    - Seek clock to 0, start timer — count-in scheduler generates beat events
-3. Timer tick: advance count-in scheduler, check `time >= _countInDuration`
-4. When bar duration reached (`_finishCountIn()`):
+3. Timer tick: advance count-in scheduler, check whether the bar ends within two timer intervals
+4. Then (`_finishCountIn()`):
    - Remove CountInPlayer from scheduler (don't silence — clicks finish naturally)
-   - Seek clock back to `_countInStartPosition`
-   - Set `_countingIn = false`, emit `countInEnd`; a listener that pauses, stops or restarts ends it here
-   - Reset main scheduler, create mid-clip sources, emit `play`
-   - Timer continues — next tick falls through to main scheduler branch
+   - Move the clock to `_countInStartPosition` less the time left until the bar ends, so that playback sounds on the bar; the position is held until then
+   - Set `_countingIn = false` and `_awaitingBar = true`, reset the main scheduler, create mid-clip sources
+5. First tick at or after the bar: emit `countInEnd` (a listener that pauses, stops or restarts ends it here), then `play`
+
+A tick that comes only after the bar does both at once, and playback begins there.
 
 **Cancel:** `stop()`, `pause()`, and `seek()` during count-in call `_cancelCountIn()` which silences clicks, drops the beats still to come, removes the listener, and resets state. No `countInEnd` event. `pause()` then puts the clock back at `_countInStartPosition`; `stop()` and `seek()` set it themselves.
 
 **Events:**
 
 - `countIn` — fires per beat with `{ beat: number, totalBeats: number }` for UI countdown
-- `countInEnd` — fires when count-in completes; playback begins after it, unless a listener pauses or stops
+- `countInEnd` — fires at the first timer tick at or after the bar that ends the count-in; playback has begun on the bar, unless that tick came too late to schedule it there
 - `ended` — a bounded `play(start, end)` reached `end`; the transport stops itself (`stop` then `ended`, so an `ended` handler may restart playback). Consumer stops emit only `stop`. `NativePlayoutAdapter` forwards `ended` to the engine's `onPlaybackEnded` hook.
-- `discontinuity` — `{ seconds, shiftSeconds }`: the AudioContext's `currentTime` was read lower than before while playing. The clock held the position (`seconds` is what `getCurrentTime()` reports); outside a count-in the transport re-created every scheduled source from it, clamped to the loop start (sources armed through the old anchor hold absolute context times and would have fired late by `shiftSeconds`), during a count-in it dropped the already-armed clicks. Defensive path; nothing for a consumer to do. With no subscriber the first occurrence is warned to the console, and `transport.rebaseCount` keeps the tally.
+- `discontinuity` — `{ seconds, shiftSeconds }`: the AudioContext's `currentTime` was read lower than before while playing. The clock held the position (`seconds` is what `getCurrentTime()` reports); outside a count-in the transport re-created every scheduled source from it (sources armed through the old anchor hold absolute context times and would have fired late by `shiftSeconds`), during a count-in it dropped the already-armed clicks. Defensive path; nothing for a consumer to do. With no subscriber the first occurrence is warned to the console, and `transport.rebaseCount` keeps the tally.
 
 **Error surfacing (#636):** both schedulers are constructed with an `onError` handler that forwards `SchedulerListenerError` (a union on `phase`: `generate` with `fromTick`/`toTick`, `consume` with `event`, `positionJump` with `tick`; all with `listener` and `error`) to the transport `error` event, delivered on a microtask after the window completes (the subscriber check happens at delivery, so an unsubscribe or dispose in between falls back to the console). A failing `generate()` skips that listener for the window; a failing `consume()` skips that one event; a failing `onPositionJump()` skips that listener's jump without aborting the loop wrap. Nothing is retried. With no `error` subscriber the transport falls back to `console.warn`, once per listener and phase, so the failure is never silent. Invalid loop points (`setLoop`/`setLoopSeconds`/`setLoopSamples` with `enabled` and a non-finite, empty or inverted range) throw instead of warning — `NativePlayoutAdapter.setLoop` translates the engine's empty default region (`loopStart = loopEnd = 0`) to a disabled loop before it gets there.
 
