@@ -17,6 +17,7 @@ import {
   usePlaybackControls,
   useEditorControls,
   useTimeline,
+  useEngineRefs,
   usePlaybackRefs,
   useIsPlaying,
   useCurrentTime,
@@ -111,6 +112,7 @@ let probe: {
   controls: ReturnType<typeof usePlaybackControls>;
   editor: ReturnType<typeof useEditorControls>;
   refs: ReturnType<typeof usePlaybackRefs>;
+  engineRefs: ReturnType<typeof useEngineRefs>;
 };
 
 const ProbeChild: React.FC = () => {
@@ -123,6 +125,7 @@ const ProbeChild: React.FC = () => {
     controls: usePlaybackControls(),
     editor: useEditorControls(),
     refs: usePlaybackRefs(),
+    engineRefs: useEngineRefs(),
   };
   return null;
 };
@@ -167,7 +170,9 @@ describe('WebAudioProvider loop, shared steps', () => {
       const adapter = await mount();
       act(() => moveCursor[move]());
       expect(probe.currentTime).toBe(4);
-      expect(adapter.getCurrentTime()).toBe(0);
+      // The engine stands elsewhere: the app moved it itself.
+      act(() => probe.engineRefs.playoutRef.current!.seek(1));
+      expect(adapter.getCurrentTime()).toBe(1);
 
       act(() => probe.controls.pause());
 
@@ -186,7 +191,8 @@ describe('WebAudioProvider loop, shared steps', () => {
     act(() => probe.controls.pause());
     expect(probe.isPlaying).toBe(false);
     act(() => probe.controls.seekTo(4));
-    expect(adapter.getCurrentTime()).toBe(0);
+    act(() => probe.engineRefs.playoutRef.current!.seek(1));
+    expect(adapter.getCurrentTime()).toBe(1);
 
     act(() => probe.controls.pause());
 

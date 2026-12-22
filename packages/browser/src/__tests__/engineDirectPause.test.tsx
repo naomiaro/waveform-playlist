@@ -6,12 +6,12 @@
 // `<daw-editor>` does (daw-editor-engine-direct.test.ts).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, waitFor, cleanup } from '@testing-library/react';
+import { act, render, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationStore, ClipTrack } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
-import { renderWithArrangement } from './helpers/arrangementProvider';
+import { TestProvider, adapterFactory, renderWithArrangement } from './helpers/arrangementProvider';
 import type { RecordingAdapter } from './helpers/arrangementProvider';
 import {
   useCurrentTime,
@@ -32,6 +32,7 @@ const TRACK = {
   volume: 1,
   pan: 0,
 } as unknown as ClipTrack;
+const TRACKS = [TRACK];
 
 type Seen = ReturnType<typeof usePlaybackControls> & {
   phase: ReturnType<typeof usePlaybackPhaseContext>['phase'];
@@ -161,6 +162,65 @@ describe('the app pauses or stops the engine itself (#1297)', () => {
     expect(seen.phase).toBe('paused');
     act(() => seen.stop());
     expect(seen.currentTime).toBe(5); // as after the provider's own Play from there
+  });
+
+  it.each([
+    ['a seek while stopped', () => seen.seekTo(8), 8],
+    ['a selection while stopped', () => seen.setSelection(3, 6), 3],
+  ])('play after %s starts at the cursor', async (_label, move, position) => {
+    const adapter = await mount();
+    act(move);
+    act(() => seen.engine().play());
+    expect(lastPlay(adapter)[0]).toBe(position);
+    expect(seen.currentTimeRef.current).toBe(position);
+  });
+
+  it('play after a pause and a seek starts at the cursor', async () => {
+    await playing();
+    act(() => seen.pause());
+    act(() => seen.seekTo(8));
+    act(() => seen.engine().play());
+    expect(seen.currentTimeRef.current).toBe(8);
+  });
+
+  it('play on a rebuilt engine starts at the cursor', async () => {
+    const [first, second] = [adapterFactory(), adapterFactory()];
+    const view = (createAdapter: typeof first.createAdapter) => (
+      <TestProvider tracks={TRACKS} createAdapter={createAdapter}>
+        <Probe />
+      </TestProvider>
+    );
+    const { rerender } = render(view(first.createAdapter));
+    await waitFor(() => expect(seen.isReady).toBe(true));
+    act(() => seen.seekTo(8));
+    rerender(view(second.createAdapter));
+    await waitFor(() => expect(second.adapters).toHaveLength(1));
+    await waitFor(() => expect(seen.engine()).toBeTruthy());
+    act(() => seen.engine().play());
+    expect(lastPlay(second.latest())[0]).toBe(8);
+    expect(seen.currentTimeRef.current).toBe(8);
+  });
+
+  it('play after a pause that cancelled a waiting play starts at the cursor', async () => {
+    const adapter = await mount();
+    let resumed = () => {};
+    vi.spyOn(adapter, 'init').mockImplementationOnce(
+      () => new Promise<void>((resolve) => (resumed = resolve))
+    );
+    let waiting: Promise<void> | undefined;
+    act(() => {
+      waiting = seen.play(3);
+    });
+    act(() => seen.seekTo(8)); // the play that waits starts there now
+    act(() => seen.pause());
+    await act(async () => {
+      resumed();
+      await waiting;
+    });
+    const cursor = seen.currentTimeRef.current;
+    act(() => seen.engine().play());
+    expect(cursor).toBe(8);
+    expect(seen.currentTimeRef.current).toBe(8);
   });
 
   it('play after a pause carries a play of an annotation on to its end', async () => {

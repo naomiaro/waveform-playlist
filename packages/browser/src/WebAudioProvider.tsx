@@ -798,6 +798,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
         engine.setMasterVolume(masterVolumeRef.current);
         if (selectedTrackIdRef.current) engine.selectTrack(selectedTrackIdRef.current);
+        // A new engine is at 0: its own play starts at the cursor shown.
+        if (currentTimeRef.current !== 0) engine.seek(currentTimeRef.current);
       },
       follow: (engine) => {
         engine.on('stop', () => mirrorEngineStop(engine));
@@ -1429,7 +1431,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       annotationPlayPausedRef.current = true;
     }
 
+    const wasPlaying = engine?.getState().isPlaying;
     engine?.pause();
+    // A play that was still waiting has moved the cursor, not the engine.
+    if (!wasPlaying) engine?.seek(pauseTime);
     markPaused();
     stopAnimationLoop();
 
@@ -1547,12 +1552,15 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         play(clampedTime);
       } else {
         // Stopped or paused: the cursor was moved here, so a later Stop
-        // leaves it here (#726), as a click does (setSelection).
+        // leaves it here (#726), as a click does (setSelection). The engine
+        // is moved too: a play() of the app's on it starts there (#1297).
         playStartPositionRef.current = clampedTime;
+        engineRef.current?.seek(clampedTime);
       }
     },
     [
       play,
+      engineRef,
       isPlayingRef,
       setCurrentTimeRefs,
       annotationPlayPausedRef,
@@ -1590,6 +1598,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
       if (!isPlayingRef.current) {
         restAtPosition(start);
+        engineRef.current?.seek(start); // as in seekTo
         return;
       }
 

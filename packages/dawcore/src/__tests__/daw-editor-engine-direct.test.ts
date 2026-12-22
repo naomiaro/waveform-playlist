@@ -153,6 +153,33 @@ describe('daw-editor: the page plays the engine itself (#1297)', () => {
     expect(editor.currentTime).toBe(5); // as after its own play() from there
   });
 
+  it('starts at the cursor after a seek, a selection and a cancelled waiting play', async () => {
+    const { editor, adapter } = await setup();
+    const plays = () => (adapter.play as Mock).mock.calls.map((args) => args[0]);
+    editor.seekTo(8);
+    editor.engine!.play();
+    editor.stop();
+    editor.setSelection(3, 6);
+    editor.engine!.play();
+    editor.stop();
+    expect(plays()).toEqual([8, 3]);
+
+    let resumed = () => {};
+    (adapter.init as Mock).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (resumed = resolve))
+    );
+    const waiting = editor.play(1);
+    await tick(2);
+    editor.seekTo(9); // the play that waits starts there now
+    editor.pause();
+    resumed();
+    await waiting;
+    const cursor = editor.currentTime;
+    editor.engine!.play();
+    expect(plays()).toEqual([8, 3, cursor]);
+    expect(cursor).toBe(9);
+  });
+
   it('carries a paused play of an annotation on to its end', async () => {
     const { editor, clockAt } = await setup(
       `<daw-annotation-track id="s">
