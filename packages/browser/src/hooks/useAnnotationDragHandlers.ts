@@ -373,8 +373,11 @@ export function useAnnotationDragHandlers({
         preview.publish(null);
         return;
       }
-      // Committed and cleared in one synchronous render, so the boxes never
-      // show the old positions between the two.
+      // Committed and cleared in one synchronous render. dnd-kit calls this
+      // inside `startTransition`, so a row of the app's own that keeps the
+      // store's list in state would draw the cleared preview first, over the
+      // old positions (#855). The built-in boxes read both with
+      // `useSyncExternalStore` and draw them together with or without this.
       flushSync(() => {
         // Only what the drag moved, onto the list as it is now. When the
         // dragged annotation is gone, the release does nothing (#867).
