@@ -17,6 +17,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 const states = new WeakMap<HTMLElement, Set<string>>();
@@ -202,7 +203,7 @@ describe('<daw-track> / <daw-clip> linked to the arrangement (#848)', () => {
   it('trackEl.muted is the stored mute during a take', async () => {
     const editor = await setup(A);
     const el = firstTrack(editor);
-    editor._arrangement.setTrackRecording(el.trackId, true);
+    addFakeTake(editor._arrangement, el.trackId);
     expect(el.muted).toBe(false);
   });
 });

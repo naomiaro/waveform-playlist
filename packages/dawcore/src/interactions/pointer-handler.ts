@@ -32,6 +32,8 @@ export interface PointerHandlerHost {
   /** The editor's `seekTo()` without its checks: moves the cursor and what
    *  plays, and sends `daw-seek`. */
   _seek(time: number): void;
+  /** A take runs: a press selects its track and moves nothing (#1294). */
+  readonly _playheadHeld: boolean;
   /** The cursor follows a drag while nothing plays. */
   _dragRestingCursor(position: number): void;
   /** That drag is cancelled: the cursor goes back. */
@@ -324,6 +326,11 @@ export class PointerHandler {
 
   private _onPointerMove = (e: PointerEvent) => {
     if (!this._timeline || e.pointerId !== this._activePointerId) return;
+    if (this._host._playheadHeld) {
+      // A take began under the drag.
+      if (this._isDragging) this._onPointerCancel(e);
+      return;
+    }
 
     const currentPx = this._pxFromPointer(e);
 
@@ -403,6 +410,10 @@ export class PointerHandler {
 
   private _onPointerUp = (e: PointerEvent) => {
     if (!this._timeline || e.pointerId !== this._activePointerId) return;
+    if (this._host._playheadHeld && this._isDragging) {
+      this._onPointerCancel(e);
+      return;
+    }
 
     this._detachTimeline(e);
 
@@ -454,10 +465,12 @@ export class PointerHandler {
     const h = this._host;
     const time = this._pxToTime(this._dragStartPx);
 
-    // Clear selection
-    h._selectionBeforeDrag = null;
-    h._selectionStartTime = 0;
-    h._selectionEndTime = 0;
+    // Clear selection, unless a take runs: the press then only selects its track.
+    if (!h._playheadHeld) {
+      h._selectionBeforeDrag = null;
+      h._selectionStartTime = 0;
+      h._selectionEndTime = 0;
+    }
 
     // Detect which track was clicked by Y position
     if (this._timeline) {
@@ -474,6 +487,7 @@ export class PointerHandler {
       }
     }
 
+    if (h._playheadHeld) return;
     h._engine?.setSelection(0, 0);
     h._seek(time);
     h.requestUpdate();

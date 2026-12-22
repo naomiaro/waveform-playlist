@@ -6,8 +6,10 @@ import {
   appendPeaks,
   concatenateAudioData,
   createAudioBuffer,
+  createValueSource,
   resolveRecordingOffsetSamples,
 } from '@waveform-playlist/core';
+import type { RecordingTake, TakePhase } from '@waveform-playlist/engine';
 import type {
   DawRecordingStartDetail,
   DawRecordingCompleteDetail,
@@ -67,6 +69,10 @@ export interface RecordingSession {
   /** Display name for the take (preview header + finalized clip name). */
   readonly clipName?: string;
   readonly wasOverdub: boolean;
+  readonly take: HeldTake;
+  /** An overdub start that was paused while it was starting: the first resume
+   * starts the playback. */
+  owesPlayback: boolean;
   /** Set during stopRecording, cleared by the done message from the worklet. */
   stopAckResolve: (() => void) | null;
   /** In-flight stop completion — re-entrant stopRecording calls await this
@@ -80,7 +86,7 @@ export interface RecordingSession {
 
 /** Readonly view of a recording session for external consumers. */
 export type ReadonlyRecordingSession = Readonly<
-  Omit<RecordingSession, 'chunks' | 'peaks' | 'latencySamples'>
+  Omit<RecordingSession, 'chunks' | 'peaks' | 'latencySamples' | 'take' | 'owesPlayback'>
 > & {
   readonly latencySamples: number;
   readonly chunks: ReadonlyArray<ReadonlyArray<Float32Array>>;
@@ -111,19 +117,12 @@ export interface RecordingHost extends ReactiveControllerHost {
     offset?: number,
     clipName?: string
   ): void;
-  /** Structural view of the editor's engine for the take's mute (#843):
-   *  punch-in replaces the overlapped content, so the recorded-over track's
-   *  existing material must not play under the take. The track a take is
-   *  recording onto plays muted; that mute is outside the undo history and
-   *  leaves the stored mute alone. Optional — hosts without an engine skip
-   *  it. */
-  _engine?: {
-    setTrackRecording(trackId: string, recording: boolean): void;
-  } | null;
-  /** Run an arrangement call past a playout adapter that throws: a change
-   *  that stands is reported with `daw-error` (`operation: 'adapter'`), a
-   *  refusal is rethrown (#1118). Optional — without it the call runs as it is. */
-  _editPastAdapter?(during: string, call: () => void): void;
+  /** Put the take on the arrangement (#1294), where the playback controls
+   *  reach it and its track plays muted (#843): a punch-in replaces what it
+   *  overlaps, which must not play under it. Returns what removes it. */
+  _addTake?(take: RecordingTake): () => void;
+  /** Playback runs: an overdub goes on with it instead of starting it again. */
+  readonly isPlaying?: boolean;
   play?(startTime?: number): Promise<void>;
   stop?(): void;
   dispatchEvent(event: Event): boolean;
@@ -145,19 +144,25 @@ export interface RecordingHost extends ReactiveControllerHost {
   createMediaStreamSource?(stream: MediaStream): MediaStreamAudioSourceNode;
 }
 
+/** The controller's side of a take on the arrangement. */
+interface HeldTake {
+  publish(phase: TakePhase): void;
+  /** Called once, when nothing of the take is left to do. */
+  remove(): void;
+}
+
 /** Bookkeeping for a startRecording still in its async setup window
  * (session not yet in _sessions). */
 interface StartingEntry {
+  readonly take: HeldTake;
+  /** Paused while starting: the take starts paused. */
+  held: boolean;
   /** True once the start has put its session in _sessions. From then on the
    * session itself says whether a take is running. */
   sessionCreated: boolean;
-  /** Set by stopRecording — the in-flight start consults this after its
-   * awaits and aborts instead of losing the stop. */
-  stopRequested: boolean;
-  /** Resolves when the in-flight start settles (session live OR aborted) —
-   * a session-less stopRecording returns this so `await stop(); start()`
-   * sequences correctly instead of hitting the still-held _starting guard. */
-  done: Promise<void>;
+  /** Set by a stop or a disconnect: the start was reported as cancelled and
+   * is no longer in _starting, so it ends silently after its awaits. */
+  cancelled: boolean;
 }
 
 export class RecordingController implements ReactiveController {
@@ -190,6 +195,11 @@ export class RecordingController implements ReactiveController {
 
   hostDisconnected() {
     this._hostDisconnected = true;
+    for (const [trackId, entry] of [...this._starting]) {
+      if (!entry.sessionCreated) {
+        this._cancelStart(trackId, entry, 'editor was disconnected during setup');
+      }
+    }
     for (const trackId of [...this._sessions.keys()]) {
       // notifyError: captured audio is silently discarded here — without an
       // event, record buttons living in a still-connected <daw-transport>
@@ -252,13 +262,12 @@ export class RecordingController implements ReactiveController {
       return;
     }
     if (this.refusesStart(trackId)) return;
-    let resolveStartSettled!: () => void;
+    const take = this._holdTake(trackId);
     const startEntry: StartingEntry = {
+      take,
+      held: false,
       sessionCreated: false,
-      stopRequested: false,
-      done: new Promise<void>((resolve) => {
-        resolveStartSettled = resolve;
-      }),
+      cancelled: false,
     };
     this._starting.set(trackId, startEntry);
 
@@ -284,25 +293,14 @@ export class RecordingController implements ReactiveController {
         this._workletLoadedCtx = rawCtx;
       }
 
-      // A stop request or host disconnect that arrived during the awaits
-      // above (context resume, worklet module load — 50-300ms on first use)
-      // must cancel the start. Without this re-check the stop is silently
-      // lost (recording runs on) or a live capture session leaks on a
-      // torn-down editor. Nothing is wired yet at this point, so bailing
-      // needs no cleanup — but it must be OBSERVABLE: no daw-recording-start
-      // ever fires, so without an error event an awaiting consumer cannot
-      // distinguish "recording" from "cancelled".
+      // A stop or a disconnect during the awaits above (context resume,
+      // worklet module load — 50-300ms on first use) has cancelled the start
+      // and reported it. Nothing is wired yet, so there is nothing to clean up.
       // NOTE: this re-check must stay AFTER every await that precedes
       // _sessions.set() — inserting a new await below it reopens the race.
-      if (startEntry.stopRequested || this._hostDisconnected) {
-        this._dispatchRecordingError(
-          trackId,
-          new Error(
-            this._hostDisconnected
-              ? 'Recording start cancelled: editor was disconnected during setup'
-              : 'Recording start cancelled: stop requested before setup completed'
-          )
-        );
+      if (startEntry.cancelled) return;
+      if (this._hostDisconnected) {
+        this._cancelStart(trackId, startEntry, 'editor was disconnected during setup');
         return;
       }
 
@@ -373,6 +371,8 @@ export class RecordingController implements ReactiveController {
         latencySamples,
         clipName: options.clipName,
         wasOverdub: options.overdub ?? false,
+        take,
+        owesPlayback: false,
         stopAckResolve: null,
         stopPromise: null,
         stopping: false,
@@ -394,16 +394,9 @@ export class RecordingController implements ReactiveController {
         audioTrack.addEventListener('ended', onTrackEnded, { signal: listener.signal });
       }
 
-      // Mute the track the take is recording onto — punch-in replaces
-      // whatever the take overlaps (#579), so the doomed material must not
-      // play under the overdub. The take's mute is the engine's (#843): the
-      // track plays muted and the engine's tracks carry `muted: true`, which
-      // the track controls and an export read; the stored mute is untouched
-      // and the take's mute is no undo step, so a mute changed during the
-      // take stays after it. Cleared by _clearTakeMute on every
-      // session-teardown path. Must engage BEFORE the overdub host.play()
-      // below so the track never blips.
-      this._setTakeMute(trackId, true);
+      // The take captures from here on, and its track plays muted, before the
+      // overdub playback below so the track never blips.
+      if (!startEntry.held) take.publish('recording');
 
       this._host.dispatchEvent(
         new CustomEvent<DawRecordingStartDetail>('daw-recording-start', {
@@ -415,60 +408,120 @@ export class RecordingController implements ReactiveController {
 
       this._host.requestUpdate();
 
-      // Overdub: start playback so user hears existing tracks and playhead advances
-      if (options.overdub && typeof this._host.play === 'function') {
-        await this._host.play(this._host.currentTime);
+      if (startEntry.held) {
+        session.owesPlayback = session.wasOverdub;
+        this._pause(session);
+      } else if (session.wasOverdub) {
+        await this._startOverdubPlayback();
       }
     } catch (err) {
+      if (startEntry.cancelled) return; // reported by the cancel
       // The take already ended (stopped while overdub playback was starting):
       // it had its complete or error event, and another take may be running,
       // which a daw-recording-error would reset the transport buttons under.
       const takeAlreadyEnded = startEntry.sessionCreated && !this._sessions.has(trackId);
       // Clean up partially-created session to prevent stuck isRecording state
       this._cleanupSession(trackId);
+      if (!startEntry.sessionCreated) take.remove();
       console.warn('[dawcore] RecordingController: Failed to start recording: ' + String(err));
       if (!takeAlreadyEnded) this._dispatchRecordingError(trackId, err);
     } finally {
-      this._starting.delete(trackId);
-      resolveStartSettled();
+      // A cancelled start is out already, and a newer one may have its place.
+      if (this._starting.get(trackId) === startEntry) this._starting.delete(trackId);
     }
   }
 
+  /** Put a take on the arrangement, `starting`, for a track. */
+  private _holdTake(trackId: string): HeldTake {
+    const { source: phase, publish } = createValueSource<TakePhase>('starting');
+    const remove = this._host._addTake?.({
+      trackId,
+      phase,
+      pause: () => this.pauseRecording(),
+      resume: () => this.resumeRecording(),
+      // Playback is the caller's: Stop ends both.
+      stop: () => this._stop(trackId, false),
+    });
+    return { publish, remove: () => remove?.() };
+  }
+
+  /** The user hears the existing tracks; a playback that runs already goes on. */
+  private async _startOverdubPlayback(): Promise<void> {
+    if (this._host.isPlaying !== true) await this._host.play?.();
+  }
+
+  private _cancelStart(trackId: string, entry: StartingEntry, reason: string): void {
+    entry.cancelled = true;
+    this._starting.delete(trackId);
+    entry.take.remove();
+    // No daw-recording-start will fire: the page hears how the start ended.
+    this._dispatchRecordingError(trackId, new Error('Recording start cancelled: ' + reason));
+  }
+
+  /** The start that has no session yet. */
+  private _entryInSetup(): StartingEntry | undefined {
+    return [...this._starting.values()].find((entry) => !entry.sessionCreated);
+  }
+
+  /** Pause the take; one that is still starting starts paused. */
   pauseRecording(): void {
-    const id = [...this._sessions.keys()][0];
-    if (!id) return;
-    const session = this._sessions.get(id);
+    const session = [...this._sessions.values()][0];
+    if (session) {
+      this._pause(session);
+      return;
+    }
+    const starting = this._entryInSetup();
+    if (starting) starting.held = true;
+  }
+
+  private _pause(session: RecordingSession): void {
     // Skip if the session is already on its way out — would otherwise
     // dispatch a pause event for a session about to be deleted.
-    if (!session || session.stopping) return;
+    if (session.stopping) return;
     session.workletNode.port.postMessage({ command: 'pause' });
     this._isPaused = true;
+    session.take.publish('paused');
     this._host.dispatchEvent(
       new CustomEvent<DawRecordingPauseDetail>('daw-recording-pause', {
         bubbles: true,
         composed: true,
-        detail: { trackId: id },
+        detail: { trackId: session.trackId },
       })
     );
   }
 
   resumeRecording(): void {
-    const id = [...this._sessions.keys()][0];
-    if (!id) return;
-    const session = this._sessions.get(id);
-    if (!session || session.stopping) return;
+    const session = [...this._sessions.values()][0];
+    if (!session) {
+      const starting = this._entryInSetup();
+      if (starting) starting.held = false;
+      return;
+    }
+    if (session.stopping) return;
     session.workletNode.port.postMessage({ command: 'resume' });
     this._isPaused = false;
+    session.take.publish('recording');
     this._host.dispatchEvent(
       new CustomEvent<DawRecordingResumeDetail>('daw-recording-resume', {
         bubbles: true,
         composed: true,
-        detail: { trackId: id },
+        detail: { trackId: session.trackId },
       })
     );
+    if (session.owesPlayback) {
+      session.owesPlayback = false;
+      this._startOverdubPlayback().catch((err: unknown) => {
+        console.warn('[dawcore] RecordingController: overdub playback failed: ' + String(err));
+      });
+    }
   }
 
-  async stopRecording(trackId?: string): Promise<void> {
+  /** End and save the take; an overdub's playback, which the start began, stops too. */
+  stopRecording(trackId?: string): Promise<void> {
+    return this._stop(trackId, true);
+  }
+
+  private async _stop(trackId: string | undefined, stopsOverdub: boolean): Promise<void> {
     // Fall back to an in-flight start's trackId too — the stop button fires
     // with no id, and during the async start window there's no session yet.
     // (One take at a time: startRecording refuses a second track while a
@@ -478,14 +531,11 @@ export class RecordingController implements ReactiveController {
 
     const session = this._sessions.get(id);
     if (!session) {
-      // startRecording is still in its async setup — flag it to abort after
-      // its awaits instead of losing the stop, and resolve only once the
-      // start has actually settled so `await stop(); start()` doesn't hit
-      // the still-held _starting guard.
+      // startRecording is still in its async setup, which may never settle
+      // (a context that does not resume): it is cancelled now, not after it.
       const starting = this._starting.get(id);
-      if (starting) {
-        starting.stopRequested = true;
-        return starting.done;
+      if (starting && !starting.sessionCreated) {
+        this._cancelStart(id, starting, 'stop requested before setup completed');
       }
       return;
     }
@@ -500,14 +550,19 @@ export class RecordingController implements ReactiveController {
     // race with the drain loop and dispatch events for a session that's
     // about to be deleted.
     session.stopping = true;
-    const stopPromise = this._finishStopRecording(id, session);
+    session.take.publish('stopping');
+    const stopPromise = this._finishStopRecording(id, session, stopsOverdub);
     session.stopPromise = stopPromise;
     return stopPromise;
   }
 
-  private async _finishStopRecording(id: string, session: RecordingSession): Promise<void> {
+  private async _finishStopRecording(
+    id: string,
+    session: RecordingSession,
+    stopsOverdub: boolean
+  ): Promise<void> {
     try {
-      await this._finalizeRecording(id, session);
+      await this._finalizeRecording(id, session, stopsOverdub);
     } catch (err) {
       // A throw anywhere in the stop pipeline (host.stop(), chunk
       // concatenation RangeError on a long take, AudioBuffer creation, clip
@@ -531,16 +586,18 @@ export class RecordingController implements ReactiveController {
     }
   }
 
-  private async _finalizeRecording(id: string, session: RecordingSession): Promise<void> {
+  private async _finalizeRecording(
+    id: string,
+    session: RecordingSession,
+    stopsOverdub: boolean
+  ): Promise<void> {
     // Capture whether we were paused — pause already flushed the partial
     // buffer, so there's no full-buffer backlog to wait for on stop.
     const wasPaused = this._isPaused;
     this._isPaused = false;
 
     // Stop playback only if this was an overdub session
-    if (session.wasOverdub && typeof this._host.stop === 'function') {
-      this._host.stop();
-    }
+    if (stopsOverdub && session.wasOverdub) this._host.stop?.();
 
     // Send stop. If the recording was already paused, pause's flushBuffers()
     // already drained the partial buffer — no need to await the terminal
@@ -625,8 +682,8 @@ export class RecordingController implements ReactiveController {
     const notPrevented = this._host.dispatchEvent(event);
 
     // Clean up session
-    this._clearTakeMute(session);
     this._sessions.delete(id);
+    session.take.remove();
     this._host.requestUpdate();
 
     if (notPrevented) {
@@ -793,8 +850,8 @@ export class RecordingController implements ReactiveController {
   }
 
   /** Shared teardown for finalize paths that end without a take (no data
-   * captured / too short after latency compensation): clear the take's mute, drop
-   * the session, and notify via daw-recording-error so record buttons reset
+   * captured / too short after latency compensation): drop the session and its
+   * take, and notify via daw-recording-error so record buttons reset
    * their state. */
   private _abandonFinalize(
     id: string,
@@ -803,27 +860,10 @@ export class RecordingController implements ReactiveController {
     errorMessage: string = warnMessage
   ) {
     console.warn('[dawcore] RecordingController: ' + warnMessage);
-    this._clearTakeMute(session);
     this._sessions.delete(id);
+    session.take.remove();
     this._host.requestUpdate();
     this._dispatchRecordingError(id, new Error(errorMessage));
-  }
-
-  /** Clear the take's mute on the session's track, by its id. Each teardown
-   * path calls this once, right before it drops the session from the map, so
-   * a later path never reaches the same session; clearing an id that is not
-   * set is a no-op in the engine. */
-  private _clearTakeMute(session: RecordingSession) {
-    this._setTakeMute(session.trackId, false);
-  }
-  /** The take's mute, past a playout adapter that throws (#1118): the take goes on. */
-  private _setTakeMute(trackId: string, recording: boolean) {
-    const engine = this._host._engine;
-    if (!engine) return;
-    const set = () => engine.setTrackRecording(trackId, recording);
-    const during = (recording ? 'a take muted' : 'a take unmuted') + ' track "' + trackId + '"';
-    if (this._host._editPastAdapter) this._host._editPastAdapter(during, set);
-    else set();
   }
 
   /** @param notifyError dispatch daw-recording-error after cleanup — used by
@@ -833,7 +873,6 @@ export class RecordingController implements ReactiveController {
     const session = this._sessions.get(trackId);
     if (!session) return;
     try {
-      this._clearTakeMute(session);
       this._removeTrackEndedListener(session);
       session.workletNode.port.postMessage({ command: 'stop' });
       session.source.disconnect();
@@ -847,6 +886,7 @@ export class RecordingController implements ReactiveController {
       );
     }
     this._sessions.delete(trackId);
+    session.take.remove();
     // A leftover pause flag would misreport isPaused for the next session
     // and send its stop down the no-ack fast path.
     this._isPaused = false;

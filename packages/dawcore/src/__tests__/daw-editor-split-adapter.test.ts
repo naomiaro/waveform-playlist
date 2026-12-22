@@ -13,6 +13,8 @@ import {
   stubPeakPipeline,
 } from './helpers/editor-harness';
 import type { FakeAdapter } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
+import type { Arrangement } from '@waveform-playlist/engine';
 
 vi.mock('../workers/waveformDataUtils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../workers/waveformDataUtils')>();
@@ -36,11 +38,13 @@ const ONE_CLIP = '<daw-track name="A"><daw-clip src="/a.wav" duration="2"></daw-
 
 /** What the tests use of the editor. */
 interface SplitEditor extends HTMLElement {
-  _arrangement: { getTracks(): ReadonlyArray<{ id: string; clips: readonly unknown[] }> };
+  _arrangement: Arrangement;
+  readonly currentTime: number;
   selectedTrackId: string | null;
   readonly isPlaying: boolean;
   seekTo(time: number): void;
   play(): Promise<void>;
+  stop(): void;
   splitAtPlayhead(): boolean;
 }
 
@@ -114,5 +118,21 @@ describe('daw-editor: splitAtPlayhead() while the adapter throws (#1227)', () =>
     // It goes on from the split point, the playhead at 1 s.
     expect((fake.adapter.play as Mock).mock.lastCall?.[0]).toBeCloseTo(1, 2);
     expect(editor.isPlaying).toBe(true);
+  });
+});
+
+describe('a split during playback (#1294)', () => {
+  it('a running take records on, and Stop returns to where the play began, not to the split', async () => {
+    const fake = makeFakeAdapter();
+    const editor = await editorAtOneSecond(fake);
+    await editor.play();
+    const take = addFakeTake(editor._arrangement, editor.selectedTrackId!);
+    (fake.adapter.seek as (time: number) => void)(1.5);
+    expect(editor.splitAtPlayhead()).toBe(true);
+    expect(editor.isPlaying).toBe(true);
+    expect(take.stop).not.toHaveBeenCalled();
+    editor.stop();
+    expect(take.stop).toHaveBeenCalledTimes(1);
+    expect(editor.currentTime).toBe(1);
   });
 });

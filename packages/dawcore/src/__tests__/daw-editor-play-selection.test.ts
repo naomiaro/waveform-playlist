@@ -3,6 +3,7 @@
 // the React editor's too).
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
@@ -172,13 +173,12 @@ describe('daw-editor: togglePlayPause() and the highlighted selection', () => {
   it('during a take it pauses the take and does not play the selection', async () => {
     const { editor, plays } = await setup();
     editor.setSelection(3, 5);
-    vi.spyOn(editor, 'isRecording', 'get').mockReturnValue(true);
-    const pauseTake = vi.spyOn(editor, 'togglePauseRecording').mockImplementation(() => {});
+    const take = addFakeTake(editor.arrangement, editor.arrangement.getTracks()[0].id);
 
     editor.togglePlayPause();
     await tick(2);
 
-    expect(pauseTake).toHaveBeenCalledTimes(1);
+    expect(take.pause).toHaveBeenCalledTimes(1);
     expect(plays()).toEqual([]);
   });
 

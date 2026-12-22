@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterEach, beforeEach, vi } from 'vitest';
 import { MIN_TARGET_SIZE, trackSliderMinHeights } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import { unavailable } from './helpers/unavailable';
 
 beforeAll(async () => {
@@ -354,12 +355,12 @@ describe('DawTrackControlsElement', () => {
 
   it('the mute button is disabled while a take records onto the track', async () => {
     const { editor, strips } = await editorWithStrips();
-    editor._arrangement.setTrackRecording(editor.tracks[0].trackId, true);
+    const take = addFakeTake(editor._arrangement, editor.tracks[0].trackId);
     await settleStrips(strips);
     const mute = control(inStrip(strips[0], 'daw-mute-button'));
     expect(unavailable(mute)).toBe(true);
     expect(mute.getAttribute('aria-pressed')).toBe('true');
-    editor._arrangement.setTrackRecording(editor.tracks[0].trackId, false);
+    take.end();
     await settleStrips(strips);
     expect(unavailable(mute)).toBe(false);
   });

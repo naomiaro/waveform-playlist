@@ -4,6 +4,7 @@
 // ends it; any other play is plain.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
@@ -400,31 +401,9 @@ describe('daw-editor: fixes from the review of #1269 (#1082)', () => {
 
   it('a take that starts and plays its overdub from the cursor: a plain play (maintainer, #1082)', async () => {
     const s = await pausedInAnnotation();
-    // What the recording controller does before the overdub's play: the
-    // take's track plays muted, through the engine (#843).
-    s.editor.engine!.setTrackRecording(s.editor.arrangement.getTracks()[0].id, true);
+    // What the recording controller does before the overdub's play.
+    addFakeTake(s.editor.arrangement, s.editor.arrangement.getTracks()[0].id);
     await s.editor.play(s.editor.currentTime);
-    expect(lastPlay(s.adapter)).toEqual([4, undefined]);
-  });
-
-  it("the recording's resume toggle plays its overdub plainly (maintainer, #1082)", async () => {
-    const s = await pausedInAnnotation();
-    s.editor.engine!.setTrackRecording(s.editor.arrangement.getTracks()[0].id, true);
-    const internals = s.editor as unknown as {
-      _recordingController: {
-        resumeRecording(): void;
-        readonly isRecording: boolean;
-        readonly isPaused: boolean;
-      };
-      _wasPlayingDuringRecording: boolean;
-    };
-    const controller = internals._recordingController;
-    controller.resumeRecording = vi.fn();
-    Object.defineProperty(controller, 'isRecording', { get: () => true });
-    Object.defineProperty(controller, 'isPaused', { get: () => true });
-    internals._wasPlayingDuringRecording = true;
-    s.editor.togglePauseRecording();
-    await tick(2);
     expect(lastPlay(s.adapter)).toEqual([4, undefined]);
   });
 

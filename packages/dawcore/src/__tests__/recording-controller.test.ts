@@ -23,7 +23,8 @@ let mockWorkletNode: any;
 let mockSource: any;
 
 import { RecordingController } from '../controllers/recording-controller';
-import { EditorEngine } from '@waveform-playlist/engine';
+import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
+import type { RecordingTake } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 
 function createMockHost() {
@@ -597,7 +598,7 @@ describe('RecordingController', () => {
     expect(controller.isRecording).toBe(true); // session live after start completes
   });
 
-  it('a stop during the start window resolves only after the start has aborted, so an immediate retake succeeds', async () => {
+  it('a stop during the start window cancels at once: a retake starts, and the old start ends silently', async () => {
     const { addRecordingWorkletModule } = await import('@waveform-playlist/worklets');
     let releaseModuleLoad!: () => void;
     vi.mocked(addRecordingWorkletModule).mockImplementationOnce(
@@ -606,28 +607,24 @@ describe('RecordingController', () => {
           releaseModuleLoad = resolve;
         })
     );
+    const errors: string[] = [];
+    host.addEventListener('daw-recording-error', () => errors.push('error'));
     const controller = new RecordingController(host);
 
     const startPromise = controller.startRecording(createMockStream(), { trackId: 'track-1' });
     await vi.waitFor(() => expect(addRecordingWorkletModule).toHaveBeenCalled());
 
-    let stopResolved = false;
-    const stopPromise = controller.stopRecording()!.then(() => {
-      stopResolved = true;
-    });
-    await new Promise<void>((r) => setTimeout(r, 10));
-    // The in-flight start hasn't aborted yet — a resolved stop here lets
-    // `await stop(); start()` hit the still-held _starting guard (lost retake).
-    expect(stopResolved).toBe(false);
+    // The first start's setup never has to end (#1052).
+    await controller.stopRecording();
+    expect(errors).toEqual(['error']);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    const session = controller.getSession('track-1');
+    expect(session).toBeTruthy();
 
     releaseModuleLoad();
-    await stopPromise;
     await startPromise;
-
-    // Retake immediately after the awaited stop must succeed
-    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
-    expect(controller.isRecording).toBe(true);
-    expect(controller.getSession('track-1')).toBeTruthy();
+    expect(controller.getSession('track-1')).toBe(session);
+    expect(errors).toEqual(['error']);
   });
 
   it('a cancelled start dispatches daw-recording-error so awaiting consumers observe an outcome', async () => {
@@ -725,8 +722,8 @@ describe('RecordingController', () => {
     expect(controller.isRecording).toBe(true);
   });
 
-  it('records without error when the host has no engine', async () => {
-    host._engine = null;
+  it('records without error when the host has no arrangement', async () => {
+    host._addTake = undefined;
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
     simulateWorkletData('track-1');
@@ -1444,31 +1441,41 @@ describe('RecordingController', () => {
 
   // --- the take's mute (#843). Punch-in replaces what the take overlaps, so
   // the recorded-over track must not play under the take: the controller
-  // mutes it through the engine (`setTrackRecording`), outside the undo
-  // history and leaving the stored mute alone, and clears that once on every
-  // path a session ends.
+  // puts it on the arrangement (`_addTake`), which mutes the track outside the
+  // undo history and leaves the stored mute alone, and takes it off once on
+  // every path a session ends.
   describe("the take's mute (#843)", () => {
     const SET_THEN_CLEARED = [
       ['track-1', true],
       ['track-1', false],
     ];
 
-    function recordingSpyEngine() {
-      return { setTrackRecording: vi.fn(), setTrackMute: vi.fn() };
+    /** The host's `_addTake`, with the mute an arrangement derives from the take. */
+    function takeMutes() {
+      const calls: [string, boolean][] = [];
+      const removed = vi.fn();
+      host._addTake = vi.fn((take: RecordingTake) => {
+        const stop = take.phase.subscribe((phase) => {
+          if (phase === 'recording') calls.push([take.trackId, true]);
+        });
+        return () => {
+          stop();
+          removed();
+          if (calls.some(([id]) => id === take.trackId)) calls.push([take.trackId, false]);
+        };
+      });
+      return { calls, removed };
     }
 
     it('a take mutes its track before overdub playback starts', async () => {
-      host._engine = recordingSpyEngine();
-      host.play = vi.fn(() => Promise.resolve());
+      const { calls } = takeMutes();
+      let mutedAtPlay: unknown = null;
+      host.play = vi.fn(async () => {
+        mutedAtPlay = [...calls];
+      });
       const controller = new RecordingController(host);
       await controller.startRecording(createMockStream(), { trackId: 'track-1', overdub: true });
-
-      expect(host._engine.setTrackRecording.mock.calls).toEqual([['track-1', true]]);
-      const muteOrder = host._engine.setTrackRecording.mock.invocationCallOrder[0];
-      const playOrder = (host.play as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0];
-      expect(muteOrder).toBeLessThan(playOrder);
-      // The take's mute is not the track's mute: the stored mute is never written.
-      expect(host._engine.setTrackMute).not.toHaveBeenCalled();
+      expect(mutedAtPlay).toEqual([['track-1', true]]);
     });
 
     type Teardown = {
@@ -1549,24 +1556,25 @@ describe('RecordingController', () => {
     ];
 
     it.each(teardowns)("$name clears the take's mute once", async ({ options, before, end }) => {
-      host._engine = recordingSpyEngine();
+      const { calls, removed } = takeMutes();
       await before?.();
       const controller = new RecordingController(host);
       await controller.startRecording(createMockStream(), { trackId: 'track-1', ...options });
       await end(controller);
 
       expect(controller.isRecording).toBe(false);
-      expect(host._engine.setTrackRecording.mock.calls).toEqual(SET_THEN_CLEARED);
-      expect(host._engine.setTrackMute).not.toHaveBeenCalled();
+      expect(calls).toEqual(SET_THEN_CLEARED);
+      expect(removed).toHaveBeenCalledTimes(1);
     });
 
     it('a start cancelled before its session exists mutes nothing', async () => {
-      host._engine = recordingSpyEngine();
+      const { calls, removed } = takeMutes();
       const controller = new RecordingController(host);
       const startPromise = controller.startRecording(createMockStream(), { trackId: 'track-1' });
       await controller.stopRecording('track-1');
       await startPromise;
-      expect(host._engine.setTrackRecording).not.toHaveBeenCalled();
+      expect(calls).toEqual([]);
+      expect(removed).toHaveBeenCalledTimes(1);
     });
 
     // Takes run one at a time (#1050), so two tracks are muted in turn.
@@ -1589,23 +1597,23 @@ describe('RecordingController', () => {
           return node;
         })
       );
-      host._engine = recordingSpyEngine();
+      const { calls } = takeMutes();
       const controller = new RecordingController(host);
       await controller.startRecording(createMockStream(), { trackId: 'track-1' });
-      expect(host._engine.setTrackRecording.mock.calls).toEqual([['track-1', true]]);
+      expect(calls).toEqual([['track-1', true]]);
 
       await controller.stopRecording('track-1');
-      expect(host._engine.setTrackRecording.mock.calls).toEqual([
+      expect(calls).toEqual([
         ['track-1', true],
         ['track-1', false],
       ]);
 
       await controller.startRecording(createMockStream(), { trackId: 'track-2' });
-      expect(host._engine.setTrackRecording.mock.calls.slice(2)).toEqual([['track-2', true]]);
+      expect(calls.slice(2)).toEqual([['track-2', true]]);
       expect(controller.getSession('track-2')).toBeDefined();
 
       await controller.stopRecording('track-2');
-      expect(host._engine.setTrackRecording.mock.calls.slice(3)).toEqual([['track-2', false]]);
+      expect(calls.slice(3)).toEqual([['track-2', false]]);
     });
 
     describe('with a real engine', () => {
@@ -1628,7 +1636,13 @@ describe('RecordingController', () => {
           dispose: vi.fn(),
           isPlaying: vi.fn().mockReturnValue(false),
         };
-        const engine = new EditorEngine({ adapter: adapter as any, sampleRate: 48000 });
+        const arrangement = createArrangement({});
+        host._addTake = (take: RecordingTake) => arrangement.addTake(take);
+        const engine = new EditorEngine({
+          adapter: adapter as any,
+          sampleRate: 48000,
+          arrangement,
+        });
         engine.setTracks([{ ...createTrack({ name: 'A' }), id: 'track-1' }]);
         return { engine, adapter };
       }
@@ -1638,7 +1652,6 @@ describe('RecordingController', () => {
       it('a take plays its track muted and makes no undo step', async () => {
         const { engine, adapter } = makeEngine();
         expect(engine.canUndo).toBe(false);
-        host._engine = engine;
         const controller = new RecordingController(host);
 
         await controller.startRecording(createMockStream(), { trackId: 'track-1' });
@@ -1657,7 +1670,6 @@ describe('RecordingController', () => {
 
       it('a mute changed during a take stays after it', async () => {
         const { engine } = makeEngine();
-        host._engine = engine;
         const controller = new RecordingController(host);
         await controller.startRecording(createMockStream(), { trackId: 'track-1' });
 
