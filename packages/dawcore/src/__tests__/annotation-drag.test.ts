@@ -4,7 +4,12 @@ import '../elements/daw-annotation-track';
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
 import { trackOwner } from '../annotations/track-annotations';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
-import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds, type SnapTo } from '@waveform-playlist/core';
+import {
+  CLIP_TIME_LIMIT_UNITS,
+  clipTimeSeconds,
+  DRAG_THRESHOLD,
+  type SnapTo,
+} from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -125,6 +130,17 @@ describe('AnnotationDragHandler', () => {
     expect(track.annotations[0].end).toBeCloseTo(2.5);
     handler._onPointerUp(fakePointer(boundary, 250));
     expect(track.annotations[0].end).toBeCloseTo(2.5);
+  });
+
+  it("an edge moves once the pointer is past core's DRAG_THRESHOLD, not at it (#1264)", () => {
+    const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
+    handler.onPointerDown(fakePointer(boundary, 300), track);
+    handler._onPointerMove(fakePointer(boundary, 300 - DRAG_THRESHOLD));
+    expect(handler.isDragging).toBe(false);
+    expect(track.annotations[0].end).toBe(3);
+    handler._onPointerMove(fakePointer(boundary, 300 - DRAG_THRESHOLD - 1));
+    expect(handler.isDragging).toBe(true);
+    expect(track.annotations[0].end).toBeCloseTo(2.96);
   });
 
   it('a dragged end has no upper limit: the timeline has no end (#851)', async () => {

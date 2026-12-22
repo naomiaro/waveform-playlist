@@ -256,8 +256,10 @@ export const clipStyles = css`
       stroke: ${unsafeCSS(FORCED_SYSTEM_COLORS.fade)};
     }
   }
+  /* A finger on it moves the clip: without this the browser scrolls. */
   .clip-header[data-interactive] {
     cursor: grab;
+    touch-action: none;
   }
   .clip-header[data-interactive]:active {
     cursor: grabbing;

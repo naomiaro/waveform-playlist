@@ -2118,6 +2118,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         width: 6px;
         cursor: ew-resize;
         flex-shrink: 0;
+        /* A finger on it drags the edge: without this the browser scrolls. */
+        touch-action: none;
       }
       .annotation-boundary[data-edge='start'] {
         left: 0;

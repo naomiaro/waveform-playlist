@@ -19,7 +19,10 @@ import {
   type AnnotationStore,
   type AnnotationStoreOptions,
 } from '@waveform-playlist/core';
-import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
+import {
+  useAnnotationDragHandlers,
+  useAnnotationEdgeDrag,
+} from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 
 // 1 px = 0.01 s
@@ -79,6 +82,43 @@ function setup(options: { preview?: boolean } = {}) {
 }
 
 const times = (list: readonly AnnotationData[]) => list.map((a) => [a.start, a.end]);
+
+describe('useAnnotationEdgeDrag: the snap of the view (#1287)', () => {
+  afterEach(() => cleanup());
+
+  /** The bounds of an annotation from 1 to 2 s after its edge moved by `px`. */
+  const drag = (edge: 'start' | 'end', px: number, snap?: (position: number) => number) => {
+    const store = createAnnotationStore([annotation('a', 1, 2)]);
+    const { result } = renderHook(() =>
+      useAnnotationEdgeDrag(
+        {
+          store,
+          samplesPerPixel: SAMPLES_PER_PIXEL,
+          sampleRate: SAMPLE_RATE,
+          duration: 10,
+          linkEndpoints: false,
+        },
+        snap
+      )
+    );
+    act(() => result.current.onDragStart(startEvent(0, edge)));
+    act(() => result.current.onDragMove(moveEvent(0, edge, px)));
+    return times(store.getAnnotations());
+  };
+  const toHalfSeconds = (position: number) => Math.round(position / 500) * 500;
+
+  it('an edge lands where the snap puts its position on the timeline', () => {
+    expect(drag('end', 63, toHalfSeconds)).toEqual([[1, 2.5]]);
+    expect(drag('start', -37, toHalfSeconds)).toEqual([[0.5, 2]]);
+  });
+
+  it.each([
+    ['no snap', undefined],
+    ['a function that answers no number', () => NaN],
+  ])('%s: it follows the pointer', (_name, snap) => {
+    expect(drag('end', 63, snap)[0][1]).toBeCloseTo(2.63, 9);
+  });
+});
 
 describe('useAnnotationDragHandlers', () => {
   afterEach(() => cleanup());

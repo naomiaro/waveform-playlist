@@ -3,7 +3,7 @@
  *
  * Provides consistent drag activation behavior across all examples.
  * Always overrides PointerSensor defaults with custom activation constraints:
- * - Default mode: distance-based activation (1px) for all pointer types
+ * - Default mode: distance-based activation (core's `DRAG_THRESHOLD`) for all pointer types
  * - Touch-optimized mode: delay-based activation for touch (250ms),
  *   distance-based for mouse/pen
  */
@@ -11,12 +11,13 @@
 import { useMemo } from 'react';
 import { PointerSensor, PointerActivationConstraints } from '@dnd-kit/dom';
 import type { PluginDescriptor } from '@dnd-kit/abstract';
+import { DRAG_THRESHOLD } from '@waveform-playlist/core';
 
 export interface DragSensorOptions {
   /**
    * Enable mobile-optimized touch handling with delay-based activation.
    * When true, touch events get delay-based activation while mouse/pen get distance-based.
-   * When false (default), all pointer types use distance-based activation (1px).
+   * When false (default), all pointer types use distance-based activation (`mouseDistance`).
    */
   touchOptimized?: boolean;
   /**
@@ -31,10 +32,17 @@ export interface DragSensorOptions {
    */
   touchTolerance?: number;
   /**
-   * Distance in pixels before mouse drag activates.
-   * Default: 1px for immediate feedback on desktop
+   * Distance in pixels the pointer moves before a drag starts (it starts past
+   * it, not at it). A drag along the timeline, of a clip, a trim handle or an
+   * annotation's edge, counts the horizontal distance only.
+   * Default: core's `DRAG_THRESHOLD` (3px), as in `<daw-editor>`
    */
   mouseDistance?: number;
+}
+
+/** A clip, a trim handle or an annotation's edge: what the pointer drags sideways only. */
+function isAlongTimeline(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && ('clipId' in data || 'annotationId' in data);
 }
 
 /**
@@ -44,7 +52,7 @@ export interface DragSensorOptions {
  * @returns Array of sensor constructors/descriptors for DragDropProvider's sensors prop
  *
  * @example
- * // Desktop-optimized (default — 1px distance activation for all pointer types)
+ * // Desktop-optimized (default: distance activation for all pointer types)
  * const sensors = useDragSensors();
  *
  * @example
@@ -59,15 +67,25 @@ export function useDragSensors(
     touchOptimized = false,
     touchDelay = 250,
     touchTolerance = 5,
-    mouseDistance = 1,
+    mouseDistance = DRAG_THRESHOLD,
   } = options;
 
   return useMemo(() => {
+    const distance = (source: { data?: unknown }) => [
+      new PointerActivationConstraints.Distance({
+        // dnd-kit measures `value` with its `exceedsDistance`, which takes one
+        // axis too; only the option's type says number.
+        value: isAlongTimeline(source.data)
+          ? ({ x: mouseDistance } as unknown as number)
+          : mouseDistance,
+      }),
+    ];
+
     if (touchOptimized) {
       // Custom activation constraints for touch-optimized mode
       return [
         PointerSensor.configure({
-          activationConstraints(event) {
+          activationConstraints(event, source) {
             // Touch events get delay-based activation
             if (event.pointerType === 'touch') {
               return [
@@ -78,7 +96,7 @@ export function useDragSensors(
               ];
             }
             // Mouse/pen get distance-based activation
-            return [new PointerActivationConstraints.Distance({ value: mouseDistance })];
+            return distance(source);
           },
         }),
       ];
@@ -87,9 +105,7 @@ export function useDragSensors(
     // Default: PointerSensor with distance-based activation
     return [
       PointerSensor.configure({
-        activationConstraints: [
-          new PointerActivationConstraints.Distance({ value: mouseDistance }),
-        ],
+        activationConstraints: (_event, source) => distance(source),
       }),
     ];
   }, [touchOptimized, touchDelay, touchTolerance, mouseDistance]);

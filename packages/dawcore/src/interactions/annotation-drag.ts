@@ -2,6 +2,7 @@ import {
   ANNOTATION_LINK_THRESHOLD_TICKS,
   annotationMinDurationTicks,
   isContextMenuClick,
+  isPastDragThreshold,
   updateAnnotationBoundaries,
   isTickBasedAnnotation as isTickBased,
 } from '@waveform-playlist/core';
@@ -15,7 +16,6 @@ import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track
 import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from '../annotations/boundary-merge';
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
-import { DRAG_THRESHOLD } from './constants';
 import { snapSecondsAt, snapTickAt } from './snap-position';
 
 export interface AnnotationDragHost {
@@ -234,7 +234,7 @@ export class AnnotationDragHandler {
     trackOwner(drag.track).list();
     if (this._drag !== drag) return;
     const deltaPx = e.clientX - drag.startClientX;
-    if (Math.abs(deltaPx) >= DRAG_THRESHOLD) drag.moved = true;
+    if (isPastDragThreshold(deltaPx)) drag.moved = true;
     if (!drag.moved) return;
 
     this._move(drag, drag.edge, deltaPx);
@@ -377,7 +377,7 @@ export class AnnotationDragHandler {
     return this._drag !== null;
   }
 
-  /** True once the pointer has moved at least `DRAG_THRESHOLD` px: a press
+  /** True once the pointer has moved past core's `DRAG_THRESHOLD`: a press
    *  that has not moved is not a drag (#848). */
   get isDragging(): boolean {
     return this._drag?.moved ?? false;

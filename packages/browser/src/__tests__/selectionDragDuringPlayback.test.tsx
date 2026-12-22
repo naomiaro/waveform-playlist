@@ -13,7 +13,7 @@ import { render, act, cleanup, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { ThemeProvider } from 'styled-components';
 import { defaultTheme } from '@waveform-playlist/ui-components';
-import type { ValueSource } from '@waveform-playlist/core';
+import { DRAG_THRESHOLD, type SnapTo, type ValueSource } from '@waveform-playlist/core';
 import {
   IsPlayingContext,
   PlaybackControlsContext,
@@ -30,22 +30,23 @@ import {
   SelectionPreviewContext,
   type SelectionRange,
 } from '../hooks/useSelectionDrag';
+import { ClipInteractionOptions, type SnapFunction } from '../contexts/ClipInteractionContext';
 import { SelectionDragContext } from '../hooks/useSelectionDragTarget';
 import { WaveformSelection } from '../components/VisualizationOverlays';
 
 const setSelection = vi.fn();
-const onPress = vi.fn();
+const onRelease = vi.fn();
 /** What the drag shows while nothing plays. */
 const target = { draw: vi.fn(), putBack: vi.fn() };
 const CONTROLS = { setSelection } as unknown as PlaybackControlsContextValue;
 
 let preview: ValueSource<SelectionRange | null>;
 
-const Surface: React.FC = () => {
+const Surface: React.FC<{ samplesPerPixel?: number }> = ({ samplesPerPixel = 20 }) => {
   const drag = useSelectionDrag({
-    samplesPerPixel: 20,
+    samplesPerPixel,
     sampleRate: 1000,
-    onPress,
+    onRelease,
   });
   preview = drag.preview;
   return (
@@ -67,18 +68,36 @@ const Surface: React.FC = () => {
   );
 };
 
+const RATE = { sampleRate: 1000 } as unknown as AudioSettingsContextValue;
+
 interface Scene {
   isPlaying: boolean;
+  snap?: SnapTo | SnapFunction;
+  /** A clip drag is wired around the view. */
+  enabled?: boolean;
+  samplesPerPixel?: number;
   isAutomaticScroll?: boolean;
 }
 
 function mount(initial: Scene) {
-  const ui = ({ isPlaying, isAutomaticScroll = false }: Scene) => (
+  const ui = ({
+    isPlaying,
+    isAutomaticScroll = false,
+    snap,
+    enabled,
+    samplesPerPixel = 20,
+  }: Scene) => (
     <PlaybackControlsContext value={CONTROLS}>
       <DisplaySettingsContext value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll }}>
         <IsPlayingContext value={{ isPlaying, canPlay: true }}>
           <SelectionDragContext value={target}>
-            <Surface />
+            <AudioSettingsContext value={RATE}>
+              <ZoomContext value={{ samplesPerPixel, canZoomIn: false, canZoomOut: false }}>
+                <ClipInteractionOptions snap={snap} enabled={enabled}>
+                  <Surface samplesPerPixel={samplesPerPixel} />
+                </ClipInteractionOptions>
+              </ZoomContext>
+            </AudioSettingsContext>
           </SelectionDragContext>
         </IsPlayingContext>
       </DisplaySettingsContext>
@@ -119,7 +138,7 @@ describe('what starts a drag', () => {
     await act(async () => {
       fireEvent.mouseDown(surface(), { button: 2, clientX: 200, clientY: 30 });
     });
-    expect(onPress).not.toHaveBeenCalled();
+    expect(onRelease).not.toHaveBeenCalled();
     expect(setSelection).not.toHaveBeenCalled();
     expect(surface().dataset.selecting).toBe('false');
   });
@@ -137,7 +156,7 @@ describe('while stopped the selection follows the pointer', () => {
     mount({ isPlaying: false });
 
     await press(200, 37);
-    expect(onPress).toHaveBeenCalledWith({ time: 4, offsetY: 17, isPlaying: false });
+    expect(onRelease).not.toHaveBeenCalled();
     expect(target.draw.mock.calls).toEqual([[4, 4]]);
     expect(surface().dataset.selecting).toBe('true');
 
@@ -151,6 +170,11 @@ describe('while stopped the selection follows the pointer', () => {
 
     await release(90);
     expect(setSelection.mock.calls).toEqual([[1.8, 4]]);
+    // Where the press was, not the release, and before the selection.
+    expect(onRelease.mock.calls).toEqual([[{ offsetY: 17 }]]);
+    expect(onRelease.mock.invocationCallOrder[0]).toBeLessThan(
+      setSelection.mock.invocationCallOrder[0]
+    );
     expect(target.putBack).not.toHaveBeenCalled();
     expect(surface().dataset.selecting).toBe('false');
   });
@@ -176,11 +200,109 @@ describe('while stopped the selection follows the pointer', () => {
   });
 });
 
+describe("core's DRAG_THRESHOLD separates a click from a drag (#1264)", () => {
+  // Zoomed out: one pixel is 0.2 s, longer than a click's 0.1 s.
+  const zoomedOut = { isPlaying: false, samplesPerPixel: 200 };
+
+  it('a press that moved up to it draws no range and is a click', async () => {
+    mount(zoomedOut);
+    await press(200);
+    await move(200 + DRAG_THRESHOLD);
+    expect(target.draw.mock.calls).toEqual([[40, 40]]);
+    await release(200 + DRAG_THRESHOLD);
+    expect(setSelection.mock.calls).toEqual([[40, 40]]);
+  });
+
+  it('one more pixel is a drag, which stays one when the pointer comes back', async () => {
+    mount(zoomedOut);
+    await press(200);
+    await move(200 + DRAG_THRESHOLD + 1);
+    expect(target.draw).toHaveBeenLastCalledWith(40, 40.8);
+    await move(201);
+    expect(target.draw).toHaveBeenLastCalledWith(40, 40.2);
+    await release(201);
+    expect(setSelection.mock.calls).toEqual([[40, 40.2]]);
+  });
+
+  it('the next press starts below it again', async () => {
+    mount(zoomedOut);
+    await press(200);
+    await release(300);
+    await press(200);
+    await release(201);
+    expect(setSelection).toHaveBeenLastCalledWith(40, 40);
+  });
+});
+
+describe('the press and the pointer snap with the view (#1287)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('a click at rest: drawn at the snapped time and set there', async () => {
+    mount({ isPlaying: false, snap: 'second' });
+    await press(213); // 4.26 s
+    expect(target.draw.mock.calls).toEqual([[4, 4]]);
+    await release(213);
+    expect(setSelection.mock.calls).toEqual([[4, 4]]);
+  });
+
+  it('a drag: both ends', async () => {
+    mount({ isPlaying: false, snap: 'second' });
+    await press(213);
+    await move(340); // 6.8 s
+    expect(target.draw).toHaveBeenLastCalledWith(4, 7);
+    await release(340);
+    expect(setSelection.mock.calls).toEqual([[4, 7]]);
+  });
+
+  it('during playback: the preview and the release, and the seek of a click', async () => {
+    mount({ isPlaying: true, snap: 'second' });
+    await press(213);
+    await move(340);
+    expect(preview.getSnapshot()).toEqual({ start: 4, end: 7 });
+    await release(340);
+    await press(213);
+    await release(213);
+    expect(setSelection.mock.calls).toEqual([
+      [4, 7],
+      [4, 4],
+    ]);
+  });
+
+  it('never past the ends of the element', async () => {
+    mount({ isPlaying: false, snap: (position) => (position > 10000 ? 99999 : -500) });
+    await press(100);
+    await release(900);
+    expect(setSelection.mock.calls).toEqual([[0, 20]]);
+  });
+
+  it("an app's function that answers no number leaves the time as it is", async () => {
+    mount({ isPlaying: false, snap: () => NaN });
+    await press(200);
+    await release(200);
+    expect(setSelection.mock.calls).toEqual([[4, 4]]);
+  });
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])(
+    'a value without a snap, clips draggable %s: the view warns %i times',
+    async (enabled, count) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mount({ isPlaying: false, snap: 'bar', enabled });
+      expect(warn).toHaveBeenCalledTimes(count);
+      await press(213);
+      await release(213);
+      expect(setSelection.mock.calls).toEqual([[4.26, 4.26]]);
+    }
+  );
+});
+
 describe('while playing, with automatic scroll off, nothing is committed before the release', () => {
   it('the press does not touch the selection', async () => {
     mount({ isPlaying: true });
     await press(200, 37);
-    expect(onPress).toHaveBeenCalledWith({ time: 4, offsetY: 17, isPlaying: true });
+    expect(onRelease).not.toHaveBeenCalled();
     expect(setSelection).not.toHaveBeenCalled();
     expect(surface().dataset.selecting).toBe('true');
     expect(preview.getSnapshot()).toBeNull();
@@ -244,6 +366,7 @@ describe('while playing, with automatic scroll off, nothing is committed before 
       fireEvent.blur(window);
     });
     expect(setSelection).not.toHaveBeenCalled();
+    expect(onRelease).not.toHaveBeenCalled();
     expect(preview.getSnapshot()).toBeNull();
     expect(surface().dataset.selecting).toBe('false');
   });

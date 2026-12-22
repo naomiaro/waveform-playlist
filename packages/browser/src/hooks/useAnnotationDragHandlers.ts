@@ -15,6 +15,7 @@ import {
   type AnnotationStore,
   type ValueSourceHandle,
 } from '@waveform-playlist/core';
+import type { SnapFunction } from '../contexts/ClipInteractionContext';
 
 /**
  * Where an annotation edge drag shows its moves while it is in progress:
@@ -183,15 +184,28 @@ function shownDuringDrag(drag: DragState): readonly AnnotationData[] {
  * );
  * ```
  */
-export function useAnnotationDragHandlers({
-  store,
-  samplesPerPixel,
-  // Core's default, the engine's too; the providers always pass the real rate from context (#510).
-  sampleRate = DEFAULT_SAMPLE_RATE,
-  duration,
-  linkEndpoints,
-  preview,
-}: UseAnnotationDragHandlersOptions) {
+export function useAnnotationDragHandlers(options: UseAnnotationDragHandlersOptions) {
+  return useAnnotationEdgeDrag(options, undefined);
+}
+
+/**
+ * `useAnnotationDragHandlers` with the view's snap, for the built-in boxes: a
+ * dragged edge lands where `snapPosition` puts its absolute position (samples
+ * at `sampleRate`), as in `<daw-editor>`. Internal: not exported from the
+ * package.
+ */
+export function useAnnotationEdgeDrag(
+  {
+    store,
+    samplesPerPixel,
+    // Core's default, the engine's too; the providers always pass the real rate from context (#510).
+    sampleRate = DEFAULT_SAMPLE_RATE,
+    duration,
+    linkEndpoints,
+    preview,
+  }: UseAnnotationDragHandlersOptions,
+  snapPosition: SnapFunction | undefined
+) {
   const dragRef = React.useRef<DragState | null>(null);
 
   // Read through refs so the handlers keep their identity for the whole drag.
@@ -289,7 +303,10 @@ export function useAnnotationDragHandlers({
       const currentX = event.to?.x ?? event.operation.position.current.x;
       const rawDeltaX = currentX - event.operation.position.initial.x;
       const timeDelta = (rawDeltaX * samplesPerPixel) / sampleRate;
-      const newTime = drag.edge === 'start' ? drag.start + timeDelta : drag.end + timeDelta;
+      const pointerTime = drag.edge === 'start' ? drag.start + timeDelta : drag.end + timeDelta;
+      const snapped = snapPosition ? snapPosition(pointerTime * sampleRate) / sampleRate : NaN;
+      // An app's own snap function can answer anything.
+      const newTime = Number.isFinite(snapped) ? snapped : pointerTime;
 
       // Each move runs over the store's current list with the drag's moves so
       // far on top: a neighbour the app moved during the drag stops the edge,
@@ -344,7 +361,7 @@ export function useAnnotationDragHandlers({
         }
       }
     },
-    [samplesPerPixel, sampleRate, duration, linkEndpoints, preview, abandon]
+    [samplesPerPixel, sampleRate, duration, linkEndpoints, preview, abandon, snapPosition]
   );
 
   const onDragEnd = React.useCallback(

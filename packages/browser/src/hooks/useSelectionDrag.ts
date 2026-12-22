@@ -9,13 +9,19 @@ import {
   useRef,
   useState,
 } from 'react';
-import { createValueSource, isClickRange, type ValueSource } from '@waveform-playlist/core';
+import {
+  createValueSource,
+  isClickRange,
+  isPastDragThreshold,
+  type ValueSource,
+} from '@waveform-playlist/core';
 import {
   useIsPlaying,
   usePlaybackControls,
   useDisplaySettings,
 } from '../contexts/providerContexts';
 import { SelectionDragContext } from './useSelectionDragTarget';
+import { useViewSnap } from './useSnapFunction';
 import { useWindowDrag, clampedOffsetX } from './useWindowDrag';
 
 /** A time range in seconds, `start` before `end`. */
@@ -41,11 +47,11 @@ export interface UseSelectionDragOptions {
   samplesPerPixel: number;
   sampleRate: number;
   /**
-   * Called for every primary-button press, before the drag begins, with the
-   * time under the pointer, the pointer's offset from the top of the pressed
-   * element, and whether playback is running.
+   * Called when a press is released, a click or a drag, before its result is
+   * set, with the press' offset from the top of the pressed element. Not called
+   * for a press that ends without a release.
    */
-  onPress?: (press: { time: number; offsetY: number; isPlaying: boolean }) => void;
+  onRelease?: (press: { offsetY: number }) => void;
 }
 
 export interface SelectionDrag {
@@ -87,9 +93,14 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
 /**
  * The selection drag of a waveform view, the same under either provider.
  *
+ * A press is a drag once the pointer has moved past core's `DRAG_THRESHOLD`;
+ * until then it is a click and its moves are ignored. The times of the press
+ * and of the pointer are snapped with the view's snap value
+ * (`ClipInteractionOptions`, `ClipInteractionProvider`), as clip drags are.
+ *
  * **While playback is stopped** the selection follows the pointer: the press
- * collapses it at the pressed time and every move shows the ordered range from
- * the press to the pointer, with the cursor at its start. That is drawing only
+ * collapses it at the pressed time and every move of a drag shows the ordered
+ * range from the press to the pointer, with the cursor at its start. That is drawing only
  * (`SelectionDragContext`): the release sets the range (or, for a click, a
  * range shorter than 0.1 s, the pressed time) with `setSelection`, and only
  * then does a play that is waiting move.
@@ -115,7 +126,8 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
  *
  * The drag is followed on the window (`useWindowDrag`): the pointer may leave
  * the element and the button may be released anywhere; positions outside it
- * clamp to its ends. A drag that ends with no release (the window lost focus,
+ * clamp to its ends. The release also selects the pressed row's track
+ * (`onRelease`). A drag that ends with no release (the window lost focus,
  * the `mouseup` was lost, the view left the page) changes nothing, as in
  * `<daw-editor>`: a preview is dropped, and while stopped the selection and the
  * cursor are put back (`SelectionDragContext`); a paused or waiting play was
@@ -128,7 +140,7 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
 export function useSelectionDrag({
   samplesPerPixel,
   sampleRate,
-  onPress,
+  onRelease,
 }: UseSelectionDragOptions): SelectionDrag {
   const { isPlaying } = useIsPlaying();
   const { setSelection } = usePlaybackControls();
@@ -139,8 +151,16 @@ export function useSelectionDrag({
   const automaticScrollRef = useRef(false);
 
   const previewHandle = useMemo(() => createValueSource<SelectionRange | null>(null), []);
-  // The time under the pointer where the drag began.
+  // The one snap value of the view, the clip drags' too.
+  const snapPosition = useViewSnap({ warns: true });
+  // The (snapped) time under the pointer where the drag began, and where the
+  // pointer was: in the window, and from the top of the element.
   const pressTimeRef = useRef(0);
+  const pressClientXRef = useRef(0);
+  const pressOffsetYRef = useRef(0);
+  // The press has moved past the threshold: a drag from then on, also when the
+  // pointer comes back.
+  const isDragRef = useRef(false);
   // The element the drag began on, for pointer positions while the pointer is
   // somewhere else.
   const dragElementRef = useRef<HTMLDivElement | null>(null);
@@ -159,10 +179,17 @@ export function useSelectionDrag({
   // The view leaves the page under the drag.
   useEffect(() => putBack, [putBack]);
 
-  const timeAt = (clientX: number): number | null => {
-    const element = dragElementRef.current;
+  /** The snapped time under the pointer, inside the element's ends. */
+  const timeAt = (element: HTMLDivElement | null, clientX: number): number | null => {
     const x = element ? clampedOffsetX(element, clientX) : null;
-    return x === null ? null : (x * samplesPerPixel) / sampleRate;
+    if (element === null || x === null) return null;
+    const position = x * samplesPerPixel;
+    if (!snapPosition) return position / sampleRate;
+    const snapped = snapPosition(position);
+    // An app's own function can answer anything.
+    if (!Number.isFinite(snapped)) return position / sampleRate;
+    const end = element.getBoundingClientRect().width * samplesPerPixel;
+    return Math.min(Math.max(0, snapped), end) / sampleRate;
   };
 
   /** From where the press landed to `time`, in order. The anchor is the press,
@@ -177,28 +204,34 @@ export function useSelectionDrag({
     // Primary button only: a right-click opens the context menu and its
     // release may never be delivered.
     if (event.button !== 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    // Never before the start of the timeline, whatever the event says.
-    const time = Math.max(0, ((event.clientX - rect.left) * samplesPerPixel) / sampleRate);
-
-    onPress?.({ time, offsetY: event.clientY - rect.top, isPlaying });
+    const time = timeAt(event.currentTarget, event.clientX);
+    if (time === null) return;
 
     // A drag whose end never reached the page is over.
     putBack();
     pressTimeRef.current = time;
+    pressClientXRef.current = event.clientX;
+    pressOffsetYRef.current = event.clientY - event.currentTarget.getBoundingClientRect().top;
+    isDragRef.current = false;
     dragElementRef.current = event.currentTarget;
     setIsSelecting(true);
     if (!isPlaying) drawAtRest(time, time);
   };
 
+  const followsPointer = (event: MouseEvent): boolean => {
+    if (isPastDragThreshold(event.clientX - pressClientXRef.current)) isDragRef.current = true;
+    return isDragRef.current;
+  };
+
   const handleDragMove = (event: MouseEvent) => {
+    if (!followsPointer(event)) return;
     if (isPlaying && automaticScrollRef.current) {
       // Also when the setting was switched on under a drag that had already
       // drawn a range: it is withdrawn.
       previewHandle.publish(null);
       return;
     }
-    const moveTime = timeAt(event.clientX);
+    const moveTime = timeAt(dragElementRef.current, event.clientX);
     if (moveTime === null) return;
     const range = rangeTo(moveTime);
 
@@ -219,12 +252,13 @@ export function useSelectionDrag({
 
     // The window lost focus mid-drag, or the view has left the page: there is
     // no release position.
-    const endTime = event === null ? null : timeAt(event.clientX);
-    if (endTime === null) {
+    const endTime = event === null ? null : timeAt(dragElementRef.current, event.clientX);
+    if (event === null || endTime === null) {
       putBack();
       return;
     }
     drawnRef.current = false;
+    onRelease?.({ offsetY: pressOffsetYRef.current });
 
     // Where the press landed: what a click seeks to.
     const pressTime = pressTimeRef.current;
@@ -235,7 +269,7 @@ export function useSelectionDrag({
     }
 
     const range = rangeTo(endTime);
-    if (isClickRange(range)) setSelection(pressTime, pressTime);
+    if (!followsPointer(event) || isClickRange(range)) setSelection(pressTime, pressTime);
     else setSelection(range.start, range.end);
   };
 

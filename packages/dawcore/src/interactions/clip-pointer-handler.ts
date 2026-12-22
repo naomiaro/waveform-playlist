@@ -1,9 +1,13 @@
-import { clipTimeSeconds, clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
+import {
+  clipTimeSeconds,
+  clipTimeUnits,
+  isLoadingClip,
+  isPastDragThreshold,
+} from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, SnapTo, MeterEntry } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type { DraggedClip } from './drag-watch';
-import { DRAG_THRESHOLD } from './constants';
 import { snapSecondsAt } from './snap-position';
 import { previewClipFades, restoreClipFades } from './clip-fade-overlay';
 
@@ -55,6 +59,8 @@ export interface ClipPointerHost {
   readonly _secondsToTicks: (seconds: number) => number;
   readonly _ticksToSeconds: (ticks: number) => number;
   dispatchEvent(event: Event): boolean;
+  /** The editor's setter: selects the track and sends `daw-track-select` once. */
+  selectedTrackId: string | null;
   /**
    * One engine edit of a drop. A refused edit is rethrown; one the playout
    * adapter threw on stands: the editor reports the error (`daw-error`,
@@ -332,12 +338,15 @@ export class ClipPointerHandler {
     const totalDeltaPx = e.clientX - this._startPx;
 
     // Activate drag after threshold is exceeded
-    if (!this._isDragging && Math.abs(totalDeltaPx) > DRAG_THRESHOLD) {
+    if (!this._isDragging && isPastDragThreshold(totalDeltaPx)) {
       if (!this._startDrag()) {
         this._reset();
         return;
       }
       this._isDragging = true;
+      // A drag of a clip selects its track as it starts, as a drag of the
+      // track's grip does (React's editor too). A listener may end the drag.
+      this._host.selectedTrackId = this._trackId;
       // Apply .dragging class to boundary element for active drag styling
       if (this._boundaryEl) {
         this._boundaryEl.classList.add('dragging');

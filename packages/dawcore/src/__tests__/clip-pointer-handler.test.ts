@@ -67,6 +67,7 @@ function createMockHost(
     renderSamplesPerPixel: 1024,
     effectiveSampleRate: 48000,
     interactiveClips: true,
+    selectedTrackId: null,
     engine,
     // The arrangement played: the tracks the mock engine's getState names.
     arrangement: {
@@ -1020,6 +1021,42 @@ describe('ClipPointerHandler.isDragging (#848)', () => {
     expect(handler.isDragging).toBe(true);
     handler.onPointerUp(pointerEvent('pointerup', { clientX: 104 }));
     expect(handler.isDragging).toBe(false);
+  });
+});
+
+describe('a clip drag selects its track (#1257)', () => {
+  it.each([
+    ['a move', () => makeClipEl('clip-1', 'track-1')],
+    ['a trim', () => makeBoundaryEl('clip-1', 'track-1', 'right')],
+  ])('%s: once it starts, not at the press, and also when it is cancelled', (_name, target) => {
+    const host = createMockHost(createMockEngine());
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(target(), pointerEvent('pointerdown', { clientX: 100 }));
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 103 }));
+    expect(host.selectedTrackId).toBeNull();
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 104 }));
+    expect(host.selectedTrackId).toBe('track-1');
+    handler.onPointerCancel(pointerEvent('pointercancel'));
+    expect(host.selectedTrackId).toBe('track-1');
+  });
+
+  it('a listener of the selection that cancels the drag ends it there', () => {
+    const engine = createMockEngine();
+    const host = createMockHost(engine);
+    const handler = new ClipPointerHandler(host);
+    Object.defineProperty(host, 'selectedTrackId', {
+      set: () => {
+        handler.onPointerCancel(pointerEvent('pointercancel'));
+      },
+    });
+    handler.tryHandle(
+      makeClipEl('clip-1', 'track-1'),
+      pointerEvent('pointerdown', { clientX: 100 })
+    );
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 120 }));
+    expect(handler.isActive).toBe(false);
+    handler.onPointerUp(pointerEvent('pointerup', { clientX: 120 }));
+    expect(engine.moveClip).not.toHaveBeenCalled();
   });
 });
 

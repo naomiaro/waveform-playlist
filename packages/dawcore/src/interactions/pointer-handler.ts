@@ -1,7 +1,11 @@
-import { isClickRange, pixelsToSeconds, storedSelection } from '@waveform-playlist/core';
+import {
+  isClickRange,
+  isPastDragThreshold,
+  pixelsToSeconds,
+  storedSelection,
+} from '@waveform-playlist/core';
 import type { SnapTo, MeterEntry, StoredSelection } from '@waveform-playlist/core';
 import { snapSecondsAt } from './snap-position';
-import { DRAG_THRESHOLD } from './constants';
 
 /** Narrow engine contract for pointer interactions. */
 export interface PointerEngineContract {
@@ -59,7 +63,9 @@ export interface PointerHandlerHost {
 export class PointerHandler {
   private _host: PointerHandlerHost;
   private _isDragging = false;
-  private _dragStartPx = 0;
+  private _pressClientX = 0;
+  /** The press, from the top of the timeline: its row is selected at the release. */
+  private _pressOffsetY = 0;
   private _dragStartTime = 0;
   private _timeline: HTMLElement | null = null;
   // Cached from onPointerDown to avoid forced layout reflows at 60fps during drag
@@ -67,7 +73,7 @@ export class PointerHandler {
   /** Pointer that started the current interaction — a pointercancel from any
    * OTHER pointer (palm rejection on touch) must not kill the active drag. */
   private _activePointerId: number | null = null;
-  /** The range the drag has drawn. */
+  /** The range the press or the drag has drawn. */
   private _dragRange: StoredSelection | null = null;
 
   constructor(host: PointerHandlerHost) {
@@ -258,7 +264,9 @@ export class PointerHandler {
     }
 
     this._timelineRect = this._timeline.getBoundingClientRect();
-    this._dragStartPx = this._pxFromPointer(e);
+    this._pressClientX = e.clientX;
+    this._pressOffsetY = e.clientY - this._timelineRect.top;
+    this._dragStartTime = Math.max(0, this._pxToTime(this._pxFromPointer(e)));
     this._isDragging = false;
     this._activePointerId = e.pointerId;
     const seekPointerId = e.pointerId;
@@ -291,7 +299,24 @@ export class PointerHandler {
     this._timeline.ownerDocument.defaultView?.addEventListener('blur', this._gesture.cancel, {
       signal,
     });
+    // Not for a finger: its press may be the start of a scroll, which the
+    // browser reports only later.
+    if (e.pointerType !== 'touch' && !this._host._isPlaying) this._drawPress();
   };
+
+  /**
+   * A press at rest shows where its release will put the cursor, and no
+   * range, as in the React editor. Drawing only: a cancel puts both back.
+   */
+  private _drawPress() {
+    const h = this._host;
+    this._dragRange = { start: this._dragStartTime, end: this._dragStartTime };
+    h._selectionBeforeDrag ??= { start: h._selectionStartTime, end: h._selectionEndTime };
+    h._selectionStartTime = 0;
+    h._selectionEndTime = 0;
+    h._dragRestingCursor(this._dragStartTime);
+    this._showRange({ start: 0, end: 0 });
+  }
 
   /**
    * The end of a press that does not reach the timeline still ends it, as
@@ -327,11 +352,7 @@ export class PointerHandler {
 
     const currentPx = this._pxFromPointer(e);
 
-    if (!this._isDragging && Math.abs(currentPx - this._dragStartPx) > DRAG_THRESHOLD) {
-      this._isDragging = true;
-      // Cache snapped start time once — don't recompute every frame
-      this._dragStartTime = this._pxToTime(this._dragStartPx);
-    }
+    if (isPastDragThreshold(e.clientX - this._pressClientX)) this._isDragging = true;
 
     if (this._isDragging) {
       // In order, and at 0 for a pointer left of the timeline's start.
@@ -410,8 +431,12 @@ export class PointerHandler {
       const range = this._dragRange;
       // A range too short to be a selection is a click where it was pressed,
       // as in the React editor.
-      if (range && !isClickRange(range)) this._host.setSelection(range.start, range.end);
-      else this._handleSeekClick(e);
+      if (range && !isClickRange(range)) {
+        this._selectPressedRow();
+        this._host.setSelection(range.start, range.end);
+      } else {
+        this._handleSeekClick();
+      }
     } catch (err) {
       console.warn('[dawcore] Pointer interaction failed: ' + String(err));
     } finally {
@@ -431,8 +456,8 @@ export class PointerHandler {
 
     this._detachTimeline(e);
 
-    if (this._isDragging) {
-      // As if the drag never happened: the selection it drew over, which the
+    if (this._dragRange) {
+      // As if the press never happened: the selection it drew over, which the
       // engine holds all along (also one built during the drag), goes back. A
       // selection the page has set during the drag is the editor's and stays.
       const h = this._host;
@@ -450,33 +475,34 @@ export class PointerHandler {
     this._resetInteractionState();
   };
 
-  private _handleSeekClick(e: PointerEvent) {
+  private _handleSeekClick() {
     const h = this._host;
-    const time = this._pxToTime(this._dragStartPx);
 
     // Clear selection
     h._selectionBeforeDrag = null;
     h._selectionStartTime = 0;
     h._selectionEndTime = 0;
 
-    // Detect which track was clicked by Y position
-    if (this._timeline) {
-      const trackRows = this._timeline.querySelectorAll('.track-row');
-      for (const row of trackRows) {
-        const rowRect = row.getBoundingClientRect();
-        if (e.clientY >= rowRect.top && e.clientY < rowRect.bottom) {
-          const trackId = (row as HTMLElement).dataset.trackId;
-          if (trackId) {
-            this._selectTrack(trackId);
-          }
-          break;
-        }
-      }
-    }
+    this._selectPressedRow();
 
     h._engine?.setSelection(0, 0);
-    h._seek(time);
+    h._seek(this._dragStartTime);
     h.requestUpdate();
+  }
+
+  /**
+   * The release of a click or a selection drag selects the track whose row
+   * was pressed; a cancelled press selects none, as in the React editor.
+   */
+  private _selectPressedRow() {
+    if (!this._timeline) return;
+    const y = this._timeline.getBoundingClientRect().top + this._pressOffsetY;
+    for (const row of this._timeline.querySelectorAll<HTMLElement>('.track-row')) {
+      const rect = row.getBoundingClientRect();
+      if (y < rect.top || y >= rect.bottom) continue;
+      if (row.dataset.trackId) this._selectTrack(row.dataset.trackId);
+      return;
+    }
   }
 
   private _selectTrack(trackId: string) {

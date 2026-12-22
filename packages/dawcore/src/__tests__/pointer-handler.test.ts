@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PointerHandler } from '../interactions/pointer-handler';
 import type { PointerHandlerHost, PointerEngineContract } from '../interactions/pointer-handler';
+import { DRAG_THRESHOLD } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 
 // ---------------------------------------------------------------------------
@@ -112,6 +113,8 @@ function createMockHost(
   });
   return host;
 }
+
+const timelineOf = (host: PointerHandlerHost) => host.shadowRoot!.querySelector('.timeline')!;
 
 function pointerEvent(
   type: string,
@@ -280,6 +283,88 @@ describe('PointerHandler', () => {
 
     const timeAt = (px: number) => (px * 1024) / 48000;
 
+    describe('a press (#1257)', () => {
+      const range = () => [host._selectionStartTime, host._selectionEndTime];
+      const withRange = (overrides: Partial<PointerHandlerHost> = {}) => {
+        host = createMockHost({ _selectionStartTime: 1, _selectionEndTime: 2, ...overrides });
+        handler = new PointerHandler(host);
+      };
+
+      it('at rest shows the cursor there and no range, before the release', () => {
+        withRange();
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
+
+        expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(timeAt(200));
+        expect(range()).toEqual([0, 0]);
+        // Shown only: nothing is set, selected or announced yet.
+        expect(host.setSelection).not.toHaveBeenCalled();
+        expect(host.events).toEqual([]);
+      });
+
+      it('that is cancelled without a move puts the range and the cursor back and selects no track', () => {
+        withRange();
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
+        timelineOf(host).dispatchEvent(pointerEvent('pointercancel'));
+
+        expect(range()).toEqual([1, 2]);
+        expect(host._cancelRestingDrag).toHaveBeenCalledTimes(1);
+        expect(host._setSelectedTrackId).not.toHaveBeenCalled();
+        expect(host.events).toEqual([]);
+      });
+
+      it.each([
+        ['of a finger, which may start a scroll', {}, 'touch'],
+        ['during playback', { _isPlaying: true }, 'mouse'],
+      ])('%s changes nothing before the release', (_name, overrides, pointerType) => {
+        withRange(overrides);
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200, pointerType }));
+        expect(range()).toEqual([1, 2]);
+        expect(host._dragRestingCursor).not.toHaveBeenCalled();
+
+        timelineOf(host).dispatchEvent(pointerEvent('pointerup', { clientX: 200, pointerType }));
+        expect(range()).toEqual([0, 0]);
+        expect(host._selectedTrackId).toBe('track-1');
+      });
+
+      it('shows the snapped time', () => {
+        withRange({ snapTo: 'second' });
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));
+        expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(4);
+      });
+    });
+
+    it('the release of a drag selects the track of the row that was pressed (#1257)', () => {
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100, clientY: 50 }));
+      timelineOf(host).dispatchEvent(pointerEvent('pointermove', { clientX: 200, clientY: 300 }));
+      expect(host._setSelectedTrackId).not.toHaveBeenCalled();
+      timelineOf(host).dispatchEvent(pointerEvent('pointerup', { clientX: 200, clientY: 300 }));
+
+      expect(host._setSelectedTrackId).toHaveBeenCalledExactlyOnceWith('track-1');
+      expect(host.events.map((e) => e.type)).toEqual(['daw-track-select', 'daw-selection']);
+    });
+
+    it('a cancelled drag selects no track (#1257)', () => {
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+      timelineOf(host).dispatchEvent(pointerEvent('pointermove', { clientX: 200 }));
+      timelineOf(host).dispatchEvent(pointerEvent('pointercancel'));
+      expect(host._setSelectedTrackId).not.toHaveBeenCalled();
+    });
+
+    it(`a press that moved core's DRAG_THRESHOLD is a click, one more pixel a drag (#1264)`, () => {
+      // Zoomed out, so a few pixels are longer than a click's 0.1 s.
+      host = createMockHost({ samplesPerPixel: 8192 });
+      handler = new PointerHandler(host);
+      const dragBy = (px: number) => {
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+        timelineOf(host).dispatchEvent(pointerEvent('pointermove', { clientX: 100 + px }));
+        timelineOf(host).dispatchEvent(pointerEvent('pointerup', { clientX: 100 + px }));
+      };
+      dragBy(DRAG_THRESHOLD);
+      expect(host.setSelection).not.toHaveBeenCalled();
+      dragBy(DRAG_THRESHOLD + 1);
+      expect(host.setSelection).toHaveBeenCalledTimes(1);
+    });
+
     it('while nothing plays, the selection and the cursor follow the drag (#1270)', () => {
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
 
@@ -289,7 +374,7 @@ describe('PointerHandler', () => {
       expect(host._selectionStartTime).toBeCloseTo(timeAt(100), 9);
       expect(host._selectionEndTime).toBeCloseTo(timeAt(200), 9);
       expect(host._selectionPreview).toBeNull();
-      expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(timeAt(100));
+      expect(host._dragRestingCursor).toHaveBeenLastCalledWith(timeAt(100));
       expect(host.setSelection).not.toHaveBeenCalled();
     });
 

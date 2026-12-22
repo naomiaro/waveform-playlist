@@ -20,10 +20,11 @@ import {
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
 import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
-import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
+import { useAnnotationEdgeDrag } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 import { useDragSensors } from '../hooks/useDragSensors';
+import { useViewSnap } from '../hooks/useSnapFunction';
 import type { GetAnnotationBoxLabelFn } from '../types/annotations';
 import { AnnotationBoxes } from './AnnotationBoxes';
 import { warnOnce } from './partWarnings';
@@ -105,19 +106,24 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const { touchOptimized } = useClipInteraction();
+  // The selection drag of the same view warns about a value without a snap.
+  const snapPosition = useViewSnap({ warns: false });
   const theme = useTheme() as Partial<WaveformTheme>;
   // While an edge is dragged, the boxes follow the drag.
   const shownAnnotations = useAnnotationsWithPreview(annotations, annotationPreview);
   const sensors = useDragSensors({ touchOptimized });
 
-  const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
-    store: annotationStore,
-    preview: annotationPreview,
-    samplesPerPixel,
-    sampleRate,
-    duration: annotationEdgeEnd,
-    linkEndpoints,
-  });
+  const { onDragStart, onDragMove, onDragEnd } = useAnnotationEdgeDrag(
+    {
+      store: annotationStore,
+      preview: annotationPreview,
+      samplesPerPixel,
+      sampleRate,
+      duration: annotationEdgeEnd,
+      linkEndpoints,
+    },
+    snapPosition
+  );
 
   // The lane is a listbox (#723): its keys act while one of its boxes has focus.
   const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({

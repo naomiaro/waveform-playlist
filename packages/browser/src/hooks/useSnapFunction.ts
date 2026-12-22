@@ -13,7 +13,7 @@ import {
 } from '@waveform-playlist/core';
 import { useBeatsAndBars, type BeatsAndBarsContextValue } from '@waveform-playlist/ui-components';
 import { useAudioSettings, useZoom } from '../contexts/providerContexts';
-import type { SnapFunction } from '../contexts/ClipInteractionContext';
+import { useClipInteraction, type SnapFunction } from '../contexts/ClipInteractionContext';
 
 /** Why a value gives no snap, when the app should hear about it. */
 type Problem = 'unknown' | 'no-tempo';
@@ -86,6 +86,24 @@ function resolve(
 export function useSnapFunction(
   value: SnapTo | SnapFunction | null | undefined
 ): SnapFunction | undefined {
+  return useResolvedSnap(value, true);
+}
+
+/**
+ * The snap of the view (`ClipInteractionOptions`) for the drags the view wires
+ * itself: the selection drag and the annotation edges. Quiet where clips can
+ * be dragged: whoever wired that drag resolves the same value and warns.
+ * Internal: not exported from the package.
+ */
+export function useViewSnap({ warns }: { warns: boolean }): SnapFunction | undefined {
+  const { snap, enabled } = useClipInteraction();
+  return useResolvedSnap(snap, warns && !enabled);
+}
+
+function useResolvedSnap(
+  value: SnapTo | SnapFunction | null | undefined,
+  warns: boolean
+): SnapFunction | undefined {
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const beats = useBeatsAndBars();
@@ -100,7 +118,7 @@ export function useSnapFunction(
   const { problem } = resolved;
   const shown = typeof value === 'function' ? '' : shownValue(value);
   useEffect(() => {
-    if (problem == null) return;
+    if (problem == null || !warns) return;
     const key = `${problem}:${shown}`;
     if (warned.current.has(key)) return;
     warned.current.add(key);
@@ -115,7 +133,7 @@ export function useSnapFunction(
     } catch {
       /* no process: production */
     }
-  }, [problem, shown]);
+  }, [problem, shown, warns]);
 
   return resolved.snap;
 }

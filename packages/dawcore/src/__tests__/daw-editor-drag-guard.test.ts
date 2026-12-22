@@ -25,6 +25,7 @@ function makeEngine() {
     moveClip: vi.fn((_t: string, _c: string, delta: number) => delta),
     trimClip: vi.fn(),
     updateTrack: vi.fn(),
+    selectTrack: vi.fn(),
     constrainTrimDelta: vi.fn((_t: string, _c: string, _b: string, d: number) => d),
     getClipBounds: vi.fn(() => ({
       offset: 0,
