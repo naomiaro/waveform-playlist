@@ -85,6 +85,7 @@
     "nested-editor-refused-dawcore",
     "new-selection-and-annotation-click-dawcore",
     "new-selection-while-starting-browser",
+    "pause-during-count-in",
     "peak-worker-url-browser",
     "peak-worker-url-core",
     "peak-worker-url-dawcore",

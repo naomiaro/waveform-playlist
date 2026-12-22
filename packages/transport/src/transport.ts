@@ -108,6 +108,9 @@ export class Transport {
   private _soloedTrackIds: Set<string> = new Set();
   private _mutedTrackIds: Set<string> = new Set();
   private _playing = false;
+  /** Counts the play() calls that began, so that code which emits an event can
+   *  tell whether a listener restarted the transport. */
+  private _playRun = 0;
   private _disposed = false;
   /** `Clock.rebaseCount` as of the last resync; a higher count means sources
    *  armed in the old time base are still scheduled. */
@@ -212,13 +215,19 @@ export class Transport {
    *  wrapper above stops the transport rather than retrying it 40×/s. */
   private _tick(): void {
     {
-      const time = this._clock.getTime();
+      let time = this._clock.getTime();
       if (this._clock.rebaseCount !== this._rebasesHandled) {
         this._rebasesHandled = this._clock.rebaseCount;
         this._resyncAfterDiscontinuity(time);
+        // A discontinuity listener may have stopped the transport or moved it.
+        if (!this._playing) return;
+        time = this._clock.getTime();
       }
       if (this._countingIn) {
-        this._countInScheduler?.advance(time);
+        const countIn = this._countInScheduler;
+        countIn?.advance(time);
+        // A countIn listener may have cancelled this count-in, or begun another.
+        if (this._countInScheduler !== countIn) return;
         // Transition when the full bar duration has elapsed — not when the
         // last beat is consumed. This gives the last beat its full ring-out
         // and places the transition exactly at the bar boundary.
@@ -327,6 +336,7 @@ export class Transport {
     if (startTime !== undefined) assertFiniteSeconds('play', 'startTime', startTime);
     if (endTime !== undefined) assertFiniteSeconds('play', 'endTime', endTime);
     if (this._playing) return;
+    this._playRun++;
 
     if (startTime !== undefined) {
       this._clock.seekTo(startTime);
@@ -376,6 +386,8 @@ export class Transport {
     if (this._countingIn) {
       this._cancelCountIn();
       this._clock.stop();
+      // The clock timed the count-in from 0: put it back where play() was to start.
+      this._clock.seekTo(this._countInStartPosition);
       this._playing = false;
       this._emit('pause');
       return;
@@ -1115,14 +1127,20 @@ export class Transport {
     this._countInScheduler?.removeListener(this._countInPlayer);
     this._countInScheduler = null;
     // Don't silence — clicks are short one-shots (~40ms) that finish naturally.
+    // The clock goes back before anyone is told: a listener reads the position,
+    // and may pause, stop or seek.
+    this._clock.seekTo(this._countInStartPosition);
     this._countingIn = false;
+    const run = this._playRun;
     this._emit('countInEnd');
+    // Stopped by a listener, or restarted: that play() has begun by itself.
+    if (!this._playing || this._playRun !== run) return;
 
-    // Transition to normal playback at original position.
+    // Transition to normal playback, at the original position or where a
+    // listener moved it.
     // The timer is already running (driving the count-in scheduler via the
     // _countingIn branch). Setting _countingIn=false above makes the next
     // tick fall through to the main scheduler branch — no stop/restart needed.
-    this._clock.seekTo(this._countInStartPosition);
     const currentTime = this._clock.getTime();
     this._scheduler.reset(currentTime);
     const currentTick = this._tempoMap.secondsToTicks(currentTime);
@@ -1131,7 +1149,7 @@ export class Transport {
   }
 
   private _cancelCountIn(): void {
-    this._countInPlayer.silence();
+    this._countInPlayer.cancel();
     this._countInScheduler?.removeListener(this._countInPlayer);
     this._countInScheduler = null;
     this._countingIn = false;
