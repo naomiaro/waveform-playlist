@@ -6,7 +6,7 @@
  */
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 
-const TIME_BASE_KEY = Symbol.for('@waveform-playlist/engine/arrangement/time-base/v6');
+const TIME_BASE_KEY = Symbol.for('@waveform-playlist/engine/arrangement/time-base/v7');
 
 export function attachedArrangement(
   options?: Parameters<typeof createArrangement>[0]

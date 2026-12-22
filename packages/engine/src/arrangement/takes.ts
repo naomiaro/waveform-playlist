@@ -1,0 +1,100 @@
+/**
+ * The takes that are being recorded into an arrangement (#1294). The capture
+ * (a microphone hook, a recording controller) adds its take when it starts
+ * and removes it when it is over; the playback controls reach the take
+ * through the arrangement. Outside the history, like the take's mute.
+ */
+import type { ValueSource } from '@waveform-playlist/core';
+
+/**
+ * - `'starting'`: asked for, not capturing yet (a permission, a worklet).
+ * - `'recording'`, `'paused'`.
+ * - `'stopping'`: it captures nothing more and is being saved, or its start
+ *   was cancelled.
+ */
+export type TakePhase = 'starting' | 'recording' | 'paused' | 'stopping';
+
+/** A take, with what the playback controls do to it. */
+export interface RecordingTake {
+  /** The track the take is recorded onto. */
+  readonly trackId: string;
+  /** Written by the capture only. */
+  readonly phase: ValueSource<TakePhase>;
+  /** Pause the capture. While `'starting'`: the take starts paused. */
+  pause(): void;
+  /** Go on after a pause (also after one made while `'starting'`). */
+  resume(): void;
+  /**
+   * End the take and save it; while `'starting'`, cancel the start. Resolves
+   * when that is done; a second call returns the same promise.
+   */
+  stop(): Promise<void>;
+}
+
+interface HeldTake {
+  readonly take: RecordingTake;
+  /** It has captured: its track plays muted until it is removed. */
+  readonly recorded: boolean;
+}
+
+const EMPTY_TAKES: readonly RecordingTake[] = Object.freeze([]);
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+const captures = (phase: TakePhase) => phase === 'recording' || phase === 'paused';
+
+/** The takes of one arrangement, and the two lists derived from them. */
+export class Takes {
+  private _held: readonly HeldTake[] = [];
+  private _running: readonly RecordingTake[] = EMPTY_TAKES;
+  private _trackIds: ReadonlySet<string> = EMPTY_IDS;
+
+  /** `changed`: a take was added, removed or changed its phase. */
+  constructor(private readonly _changed: (trackId: string, idsChanged: boolean) => void) {}
+
+  /** The takes that are not stopping. The same array until it changes. */
+  get running(): readonly RecordingTake[] {
+    return this._running;
+  }
+
+  /** The tracks of the takes that have captured. The same Set until it changes. */
+  get trackIds(): ReadonlySet<string> {
+    return this._trackIds;
+  }
+
+  add(take: RecordingTake): () => void {
+    const isHeld = () => this._held.some((held) => held.take === take);
+    if (isHeld()) throw new Error('[waveform-playlist] addTake: this take was added already.');
+    this._held = [...this._held, { take, recorded: captures(take.phase.getSnapshot()) }];
+    const unsubscribe = take.phase.subscribe((phase) => {
+      if (!isHeld()) return;
+      if (captures(phase)) {
+        this._held = this._held.map((held) =>
+          held.take === take && !held.recorded ? { take, recorded: true } : held
+        );
+      }
+      this._derive(take.trackId);
+    });
+    this._derive(take.trackId);
+    return () => {
+      unsubscribe();
+      if (!isHeld()) return;
+      this._held = this._held.filter((held) => held.take !== take);
+      this._derive(take.trackId);
+    };
+  }
+
+  private _derive(trackId: string): void {
+    const running = this._held
+      .map((held) => held.take)
+      .filter((take) => take.phase.getSnapshot() !== 'stopping');
+    const sameTakes =
+      running.length === this._running.length && running.every((t, i) => t === this._running[i]);
+    if (!sameTakes) this._running = running.length > 0 ? Object.freeze(running) : EMPTY_TAKES;
+
+    const ids = new Set(this._held.filter((h) => h.recorded).map((h) => h.take.trackId));
+    const sameIds =
+      ids.size === this._trackIds.size && [...ids].every((id) => this._trackIds.has(id));
+    if (!sameIds) this._trackIds = ids.size > 0 ? ids : EMPTY_IDS;
+    this._changed(trackId, !sameIds);
+  }
+}

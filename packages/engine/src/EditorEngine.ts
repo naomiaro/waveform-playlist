@@ -65,6 +65,10 @@ export class EditorEngine {
   private _masterVolume = 1.0;
   private _loopStart = 0;
   private _loopEnd = 0;
+  /** A take runs, so the loop does not wrap (`_followTakes`). */
+  private _loopWaits = false;
+  /** The latest play was given an end. */
+  private _playHasEnd = false;
   private _isLoopEnabled = false;
   private _bpm: number;
   private _ppqn: number;
@@ -154,6 +158,7 @@ export class EditorEngine {
       this._arrangement = new ArrangementImpl({ undoLimit: options.undoLimit });
     }
     this.undoLimit = this._arrangement.undoLimit;
+    this._loopWaits = this._arrangement.takes.length > 0;
 
     // Attach first (clips without a tick get one), then follow, then bring
     // the adapter in step with the tracks that are already there.
@@ -352,6 +357,7 @@ export class EditorEngine {
   }
 
   play(startTime?: number, endTime?: number): void {
+    const prevHasEnd = this._playHasEnd;
     const prevCurrentTime = this._currentTime;
     const prevPlayStartPosition = this._playStartPosition;
     // A play while playing starts again at its own position. The adapter is
@@ -363,6 +369,8 @@ export class EditorEngine {
     if (startTime !== undefined) {
       this._currentTime = Math.max(0, startTime);
     }
+
+    this._playHasEnd = endTime !== undefined;
 
     // Remember where playback started (Audacity-style: stop returns here)
     this._playStartPosition = this._currentTime;
@@ -380,8 +388,8 @@ export class EditorEngine {
         } else if (this._isLoopEnabled) {
           // Activate Transport loop if starting before loopEnd. Starting at or
           // past loopEnd plays to the end without looping (click-past-loop behavior).
-          const beforeLoopEnd = this._currentTime < this._loopEnd;
-          this._adapter.setLoop(beforeLoopEnd, this._loopStart, this._loopEnd);
+          const wraps = !this._loopWaits && this._currentTime < this._loopEnd;
+          this._adapter.setLoop(wraps, this._loopStart, this._loopEnd);
         }
         this._adapter.play(this._currentTime, endTime);
       } catch (err) {
@@ -389,6 +397,7 @@ export class EditorEngine {
         // but no audio. The throw propagates to the caller.
         this._currentTime = prevCurrentTime;
         this._playStartPosition = prevPlayStartPosition;
+        this._playHasEnd = prevHasEnd;
         // A refused restart has already stopped the earlier play: the engine
         // is stopped as after any stop, 'stop' event included.
         if (restarting) this.stop();
@@ -554,18 +563,14 @@ export class EditorEngine {
     if (s === this._loopStart && e === this._loopEnd) return;
     this._loopStart = s;
     this._loopEnd = e;
-    this._adapter?.setLoop(
-      this._isLoopEnabled && this._isBeforeLoopEnd(),
-      this._loopStart,
-      this._loopEnd
-    );
+    this._adapter?.setLoop(this._isLoopEnabled && this._mayWrap(), this._loopStart, this._loopEnd);
     this._emitStateChange();
   }
 
   setLoopEnabled(enabled: boolean): void {
     if (enabled === this._isLoopEnabled) return;
     this._isLoopEnabled = enabled;
-    this._adapter?.setLoop(enabled && this._isBeforeLoopEnd(), this._loopStart, this._loopEnd);
+    this._adapter?.setLoop(enabled && this._mayWrap(), this._loopStart, this._loopEnd);
     this._emitStateChange();
   }
 
@@ -630,21 +635,9 @@ export class EditorEngine {
   }
 
   /**
-   * Mark a track as the one a take is recording onto, or clear it when the
-   * take ends: the arrangement's `setTrackRecording`. That track plays muted
-   * (here and in the adapter) while its mute in the mix stays as it is; the
-   * take's mute is not an undo step. The arrangement's `'recording'`
-   * announcement brings the adapter in step, so there is no adapter call of
-   * its own here; a disposed engine changes the arrangement only.
-   */
-  setTrackRecording(trackId: string, recording: boolean): void {
-    this._arrangement.setTrackRecording(trackId, recording);
-  }
-
-  /**
    * The tracks a take is recording onto, read from the arrangement (the
    * owner; no copy). The same set object until it changes; never write to
-   * it, use `setTrackRecording`. Such a track plays muted, so a UI can
+   * it: the arrangement's `addTake` is how a take enters. Such a track plays muted, so a UI can
    * disable its mute control while the id is in the set.
    */
   get recordingTrackIds(): ReadonlySet<string> {
@@ -763,17 +756,19 @@ export class EditorEngine {
    * told with `adaptererror`, once for each change; it stops the `statechange`
    * and fails the arrangement call that is delivering (for a change made from
    * inside a listener, that is the outer call, which throws only its first
-   * error). A `'load'` has no caller to fail: audio arrived by itself, so the
-   * `statechange` is still emitted (the tracks did change).
+   * error). A `'load'` has no caller to fail, as audio arrived by itself, and
+   * a `'recording'` change must not fail the capture that made it, so for these
+   * the `statechange` is still emitted.
    */
   private _onArrangementChange(change: ArrangementChange, at: ArrangementVersions): void {
     try {
       this._applyToAdapter(change, at);
     } catch (error) {
-      const hasCaller = change.type !== 'load';
+      const hasCaller = change.type !== 'load' && change.type !== 'recording';
       if (!hasCaller && !this._listeners.get('adaptererror')?.size) {
         console.error(
-          '[waveform-playlist] The playout adapter failed while loaded audio was applied:',
+          '[waveform-playlist] The playout adapter failed while ' +
+            (change.type === 'load' ? 'loaded audio was applied:' : 'a take was followed:'),
           error
         );
       }
@@ -793,6 +788,8 @@ export class EditorEngine {
         this._adapterSync.sendMixerDiff(change.previousMixer);
         break;
       case 'recording': {
+        this._followTakes();
+        if (!change.muteChanged) break;
         // The stored mute, which the adapter sync sends as the mute the track
         // plays with. A recording id that is not a current track has nothing to send.
         const values = this._arrangement.getMixer().get(change.trackId);
@@ -835,6 +832,25 @@ export class EditorEngine {
         }
       }
     }
+  }
+
+  /**
+   * While a take runs the loop does not wrap: the take is one piece, and the
+   * playhead stays with it (#1294). The setting is not touched; the loop
+   * takes effect again when the last take is over, by the rule of a loop
+   * switched on then, except in a play with an end, which never loops.
+   */
+  private _followTakes(): void {
+    const waits = this._arrangement.takes.length > 0;
+    if (waits === this._loopWaits) return;
+    this._loopWaits = waits;
+    if (!this._isLoopEnabled || (this._isPlaying && this._playHasEnd)) return;
+    this._adapter?.setLoop(this._mayWrap(), this._loopStart, this._loopEnd);
+  }
+
+  /** Whether an enabled loop wraps playback from where it is now. */
+  private _mayWrap(): boolean {
+    return !this._loopWaits && this._isBeforeLoopEnd();
   }
 
   /**

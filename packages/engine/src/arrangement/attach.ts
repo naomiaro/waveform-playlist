@@ -12,7 +12,7 @@
  * the object as an arrangement of this version and uses it BY NAME: the
  * whole public `Arrangement` interface (every track, clip, mixer, recording
  * and history method it delegates to, `getTracks`, `getMixer`,
- * `recordingTrackIds`, `undoLimit`,
+ * `takes`, `recordingTrackIds`, `undoLimit`,
  * the two version counters) and the internal `onChange(listener)` (with the
  * `ArrangementChange` and `ArrangementVersions` shapes of this version)
  * and `recomputeStarts()`. A change to any of that needs a
@@ -38,6 +38,9 @@
  * (`removeClip(clipId, options)`, `moveClip`, `trimClip`, `splitClip`,
  * `getClipBounds`, `constrainTrimDelta`).
  *
+ * v7 (#1294): the arrangement holds the running takes (`takes`, `addTake`),
+ * `setTrackRecording` is gone, and `'recording'` says whether the mute changed.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
@@ -46,10 +49,10 @@
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v6'
+  '@waveform-playlist/engine/arrangement/attach-decode/v7'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v6'
+  '@waveform-playlist/engine/arrangement/time-base/v7'
 );
 
 /** How the arrangement converts time. The engine provides it from its adapter and tempo. */

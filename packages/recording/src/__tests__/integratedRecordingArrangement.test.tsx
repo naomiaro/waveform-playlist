@@ -169,7 +169,10 @@ describe('a take is an edit of the arrangement (#812)', () => {
     const arrangement = arrangementOf([track('track-1')]);
     const rendered = await mount(arrangement);
     const changes: unknown[] = [];
-    arrangement.subscribe((change) => changes.push(change));
+    arrangement.subscribe((change) => {
+      // The take's own announcements ('recording') are not edits.
+      if (change.type !== 'recording') changes.push(change);
+    });
     let started = false;
     await act(async () => {
       started = await rendered.result.current.startRecording();

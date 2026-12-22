@@ -26,6 +26,16 @@ function emptyPeaks(bits: 8 | 16): Int8Array | Int16Array {
  */
 export type TakeEndedListener = (buffer: AudioBuffer | null) => void;
 
+/** What `useIntegratedRecording` adds to `useRecording`. */
+export interface TakeOwner {
+  onTakeEnded: TakeEndedListener;
+  /** The microphone track ended: the take is being finished, and captures nothing more. */
+  onTakeEnding: () => void;
+  /** Filled in here: makes the start in progress build nothing and resolve
+   *  false, and a start made after it a new one, as an effect cleanup does. */
+  cancelStartRef: { current: () => void };
+}
+
 export function useRecording(
   stream: MediaStream | null,
   options: RecordingOptions = {}
@@ -34,14 +44,15 @@ export function useRecording(
 }
 
 /**
- * `useRecording`, plus a listener for a take that ends by itself. Internal:
- * `useIntegratedRecording` uses it to add such a take to its track (#822).
+ * `useRecording`, plus a listener for a take that ends by itself and a way to
+ * cancel a start. Internal: `useIntegratedRecording` uses it to add such a take
+ * to its track (#822) and to stop a take that is still starting (#1294).
  * The package exports `useRecording` only.
  */
 export function useRecordingWithTakeEnded(
   stream: MediaStream | null,
   options: RecordingOptions = {},
-  onTakeEnded?: TakeEndedListener
+  owner?: TakeOwner
 ): UseRecordingReturn {
   const { channelCount = 1, samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL, bits = 16 } = options;
 
@@ -94,26 +105,26 @@ export function useRecordingWithTakeEnded(
   // and build two capture pipelines feeding one chunk store. A start parked
   // from before a cleanup does not block one made after it: it returns false
   // at its epoch check, the last step before building anything (#947).
-  const startingEpochRef = useRef<number | null>(null);
+  const startingEpochRef = useRef<symbol | null>(null);
   // Set by the unmount cleanup so a startRecording continuation that was
   // parked on an await doesn't build an ownerless capture graph.
   const isUnmountedRef = useRef<boolean>(false);
-  // Counts the effect's cleanups. A startRecording that was parked on an await
+  // Replaced by each of the effect's cleanups. A startRecording that was parked on an await
   // across a cleanup and a new setup (Fast Refresh, an <Activity> hidden and
-  // shown) finds isUnmountedRef reset; the count tells it the cleanup ran, and
-  // with it the cleanup of whoever owns the stream, which stops it. Counted in
+  // shown) finds isUnmountedRef reset; the epoch tells it the cleanup ran, and
+  // with it the cleanup of whoever owns the stream, which stops it. Replaced in
   // the cleanup, not the setup: a start made on mount before this hook's
   // effect runs (a child's effect, any layout effect) belongs to this mount
   // (#947).
-  const mountEpochRef = useRef(0);
+  const mountEpochRef = useRef<symbol>(Symbol('mount'));
   // Elapsed seconds, and the preview peaks accumulated so far. Written by the
   // duration loop and the worklet handler; published together, at most once
   // per animation frame, by publishProgress.
   const durationRef = useRef<number>(0);
   // Read when a take ends by itself, which can be long after the render that
   // passed the listener.
-  const onTakeEndedRef = useRef(onTakeEnded);
-  onTakeEndedRef.current = onTakeEnded;
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
   const peaksRef = useRef<(Int8Array | Int16Array)[]>(progress.getSnapshot().peaks);
 
   const publishProgress = useCallback(() => {
@@ -321,9 +332,10 @@ export function useRecordingWithTakeEnded(
           // Stop recording to clean up worklet, rAF loop, and UI state. The
           // take up to here is kept: it is in `audioBuffer`, and goes to the
           // listener.
+          ownerRef.current?.onTakeEnding();
           const stopped = stopRecordingRef.current?.();
           setError(new Error('Microphone disconnected during recording'));
-          stopped?.then((buffer) => onTakeEndedRef.current?.(buffer));
+          stopped?.then((buffer) => ownerRef.current?.onTakeEnded(buffer));
         };
         onTrackEndedRef.current = onEnded;
         audioTrack.addEventListener('ended', onEnded);
@@ -338,6 +350,8 @@ export function useRecordingWithTakeEnded(
       return true;
     } catch (err) {
       console.warn('[waveform-playlist] Failed to start recording:', String(err));
+      // One that a cleanup or a cancel made stale is nobody's any more.
+      if (mountEpoch !== mountEpochRef.current) return false;
       setError(err instanceof Error ? err : new Error('Failed to start recording'));
       return false;
     } finally {
@@ -391,6 +405,14 @@ export function useRecordingWithTakeEnded(
     }
     return createAudioBuffer(rawContext, channelData, rawContext.sampleRate, numChannels);
   }, [channelCount]);
+
+  const cancelStart = useCallback(() => {
+    mountEpochRef.current = Symbol('cancelled start');
+    // Capturing already, in the microtasks before its start resolves: nobody
+    // will take what it captured.
+    if (isRecordingRef.current) void stopRecording();
+  }, [stopRecording]);
+  if (owner) owner.cancelStartRef.current = cancelStart;
 
   // The actual stop handshake — only ever invoked via stopRecording's
   // re-entrancy gate above.
@@ -529,19 +551,16 @@ export function useRecordingWithTakeEnded(
   // in the effect body. Copying refs in the body (project skill
   // `react-patterns`, "Copy Refs in useEffect Body") doesn't apply to [] deps —
   // these refs are null at mount and only set later during startRecording.
-  // The mount epoch is the exception: it is copied on purpose (below).
   useEffect(() => {
     // Reset on (re)mount — StrictMode dev remounts reuse the same hook
     // instance, so a flag left true by the probe-unmount's cleanup would
     // make startRecording abort forever.
     isUnmountedRef.current = false;
-    // The cleanup moves the epoch on from this value (a plain assignment).
-    const epoch = mountEpochRef.current;
     return () => {
       // Abort any startRecording continuation parked on an await — it must
       // not build the capture graph after unmount.
       isUnmountedRef.current = true;
-      mountEpochRef.current = epoch + 1;
+      mountEpochRef.current = Symbol('mount');
       // Remove mic-unplug listener
       if (audioTrackRef.current && onTrackEndedRef.current) {
         audioTrackRef.current.removeEventListener('ended', onTrackEndedRef.current);
@@ -596,7 +615,7 @@ export function useRecordingWithTakeEnded(
       setIsPaused(false);
       if (buffer) setAudioBuffer(buffer);
       try {
-        onTakeEndedRef.current?.(buffer);
+        ownerRef.current?.onTakeEnded(buffer);
       } catch (err) {
         // A throw must not leave an effect cleanup.
         console.warn('[waveform-playlist] Failed to hand over the interrupted take:', String(err));

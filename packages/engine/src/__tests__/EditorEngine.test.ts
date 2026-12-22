@@ -3,6 +3,7 @@ import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import { EditorEngine } from '../EditorEngine';
 import { createArrangement } from '../arrangement';
 import type { PlayoutAdapter } from '../types';
+import { fakeTake } from './helpers/fakeTake';
 import { sampleClip, toSamples } from './helpers/samples';
 import type { SampleClipOptions } from './helpers/samples';
 
@@ -685,7 +686,7 @@ describe('EditorEngine', () => {
       engine.dispose();
     });
 
-    it('setTrackRecording reaches the arrangement: the track plays muted, the stored mute stays, no step', () => {
+    it('a take added to the arrangement: its track plays muted, the stored mute stays, no step', () => {
       const arrangement = createArrangement({ tracks: [makeTrack('t1', [])] });
       const adapter = createMockAdapter();
       const engine = new EditorEngine({ adapter, arrangement });
@@ -693,7 +694,7 @@ describe('EditorEngine', () => {
       engine.on('statechange', listener);
       const tracksVersion = engine.getState().tracksVersion;
 
-      engine.setTrackRecording('t1', true);
+      const endTake = arrangement.addTake(fakeTake('t1').take);
       expect([...arrangement.recordingTrackIds]).toEqual(['t1']);
       expect(engine.getState().tracks[0].muted).toBe(true);
       expect(arrangement.getMixer().get('t1')?.muted).toBe(false);
@@ -703,7 +704,7 @@ describe('EditorEngine', () => {
       expect(engine.getState().canUndo).toBe(false);
       expect(engine.getState().tracksVersion).toBe(tracksVersion);
 
-      engine.setTrackRecording('t1', false);
+      endTake();
       expect(arrangement.recordingTrackIds.size).toBe(0);
       expect(engine.getState().tracks[0].muted).toBe(false);
       expect(vi.mocked(adapter.setTrackMute).mock.calls).toEqual([
@@ -713,25 +714,25 @@ describe('EditorEngine', () => {
       engine.dispose();
     });
 
-    it("recordingTrackIds is the arrangement's set, read-only, and follows setTrackRecording", () => {
+    it("recordingTrackIds is the arrangement's set, read-only, and follows its takes", () => {
       const arrangement = createArrangement({ tracks: [makeTrack('t1', [])] });
       const engine = new EditorEngine({ adapter: createMockAdapter(), arrangement });
       expect(engine.recordingTrackIds.size).toBe(0);
-      engine.setTrackRecording('t1', true);
+      const endTake = arrangement.addTake(fakeTake('t1').take);
       expect(engine.recordingTrackIds.has('t1')).toBe(true);
       expect(engine.recordingTrackIds).toBe(arrangement.recordingTrackIds);
-      engine.setTrackRecording('t1', false);
+      endTake();
       expect(engine.recordingTrackIds.has('t1')).toBe(false);
       engine.dispose();
     });
 
-    it('a disposed engine: setTrackRecording still changes the arrangement and calls no adapter', () => {
+    it('a disposed engine: a take calls no adapter', () => {
       const arrangement = createArrangement({ tracks: [makeTrack('t1', [])] });
       const adapter = createMockAdapter();
       const engine = new EditorEngine({ adapter, arrangement });
       engine.dispose();
 
-      engine.setTrackRecording('t1', true);
+      arrangement.addTake(fakeTake('t1').take);
       expect([...arrangement.recordingTrackIds]).toEqual(['t1']);
       expect(adapter.setTrackMute).not.toHaveBeenCalled();
     });

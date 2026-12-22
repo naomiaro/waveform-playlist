@@ -15,6 +15,7 @@ import { EditorEngine } from '../EditorEngine';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { AdapterCall } from './helpers/recordingAdapter';
 import { sampleClip } from './helpers/samples';
+import { fakeTake } from './helpers/fakeTake';
 
 const SAMPLE_RATE = 48000;
 
@@ -50,6 +51,18 @@ function setup() {
   return { arrangement, adapter, engine, changes };
 }
 
+const removers = new WeakMap<Arrangement, Map<string, () => void>>();
+/** A take starts recording onto the track. */
+function record(arrangement: Arrangement, trackId: string): void {
+  const ofTracks = removers.get(arrangement) ?? new Map<string, () => void>();
+  removers.set(arrangement, ofTracks);
+  ofTracks.set(trackId, arrangement.addTake(fakeTake(trackId).take));
+}
+/** That take is over. */
+function endTake(arrangement: Arrangement, trackId: string): void {
+  removers.get(arrangement)?.get(trackId)?.();
+}
+
 const muteCall = (trackId: string, muted: boolean): AdapterCall => ({
   method: 'setTrackMute',
   args: [trackId, muted],
@@ -71,14 +84,14 @@ afterEach(() => {
 describe('the recording mute', () => {
   it('the track a take is recording onto plays muted and its stored mute is untouched', () => {
     const { arrangement, adapter, engine } = setup();
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     expect(mutedInState(engine)).toBe(true);
     expect(arrangement.getMixer().get('A')?.muted).toBe(false);
     expect(adapter.calls).toEqual([muteCall('A', true)]);
     expect(arrangement.recordingTrackIds.has('A')).toBe(true);
 
     adapter.reset();
-    arrangement.setTrackRecording('A', false);
+    endTake(arrangement, 'A');
     expect(mutedInState(engine)).toBe(false);
     expect(adapter.calls).toEqual([muteCall('A', false)]);
     expect(arrangement.recordingTrackIds.has('A')).toBe(false);
@@ -87,16 +100,16 @@ describe('the recording mute', () => {
   it('the end of the take on a track whose stored mute is on leaves it muted', () => {
     const { arrangement, adapter, engine } = setup();
     arrangement.setTrackMute('A', true);
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     adapter.reset();
-    arrangement.setTrackRecording('A', false);
+    endTake(arrangement, 'A');
     expect(mutedInState(engine)).toBe(true);
     expect(adapter.calls).toEqual([muteCall('A', true)]);
   });
 
   it('the recording mute is not an undo step and undo does not change it', () => {
     const { arrangement, engine } = setup();
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     expect(arrangement.canUndo).toBe(false);
     expect(arrangement.canRedo).toBe(false);
 
@@ -113,19 +126,19 @@ describe('the recording mute', () => {
     const { arrangement } = setup();
     arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     expect(arrangement.canRedo).toBe(true);
   });
 
   it('the recording mute inside a transaction is not taken back by abort, and a commit of only that pushes nothing', () => {
     const { arrangement } = setup();
     arrangement.beginTransaction();
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     arrangement.abortTransaction();
     expect(arrangement.recordingTrackIds.has('A')).toBe(true);
 
     arrangement.beginTransaction();
-    arrangement.setTrackRecording('A', false);
+    endTake(arrangement, 'A');
     arrangement.commitTransaction();
     expect(arrangement.canUndo).toBe(false);
     expect(arrangement.recordingTrackIds.has('A')).toBe(false);
@@ -133,7 +146,7 @@ describe('the recording mute', () => {
 
   it('setTracks and clearHistory leave the recording set alone', () => {
     const { arrangement, engine } = setup();
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     const recording = arrangement.recordingTrackIds;
     arrangement.clearHistory();
     arrangement.setTracks(fixture());
@@ -144,7 +157,7 @@ describe('the recording mute', () => {
   it('the recording mute does not split a gesture', () => {
     const { arrangement } = setup();
     arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
-    arrangement.setTrackRecording('B', true);
+    record(arrangement, 'B');
     arrangement.setTrackVolume('A', 0.4, { gesture: 'g' });
     arrangement.undo();
     expect(arrangement.getMixer().get('A')?.volume).toBe(1);
@@ -153,7 +166,7 @@ describe('the recording mute', () => {
 
   it('a mute set while recording still plays muted', () => {
     const { arrangement, adapter, engine } = setup();
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     adapter.reset();
     // Through the engine: its first call gives the value the track already has.
     engine.setTrackMute('A', false);
@@ -168,7 +181,7 @@ describe('the recording mute', () => {
     expect(arrangement.getMixer().get('A')?.muted).toBe(false);
 
     adapter.reset();
-    arrangement.setTrackRecording('A', false);
+    endTake(arrangement, 'A');
     expect(adapter.calls).toEqual([muteCall('A', false)]);
     expect(mutedInState(engine)).toBe(false);
   });
@@ -176,7 +189,7 @@ describe('the recording mute', () => {
   it('an undo that brings back an unmuted mix on the recording track does not unmute it', () => {
     const { arrangement, adapter, engine } = setup();
     arrangement.setTrackMute('A', true);
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     adapter.reset();
     arrangement.undo(); // the stored mute goes back to false
     expect(arrangement.getMixer().get('A')?.muted).toBe(false);
@@ -188,7 +201,7 @@ describe('the recording mute', () => {
     expect(muteCalls(adapter.calls)).not.toContainEqual(muteCall('A', false));
 
     adapter.reset();
-    arrangement.setTrackRecording('A', false);
+    endTake(arrangement, 'A');
     expect(adapter.calls).toEqual([muteCall('A', false)]);
   });
 
@@ -198,7 +211,7 @@ describe('the recording mute', () => {
     arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackMute('A', true);
     arrangement.commitTransaction();
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     adapter.reset();
     arrangement.undo();
     expect(muteCalls(adapter.calls)).not.toContainEqual(muteCall('A', false));
@@ -208,10 +221,10 @@ describe('the recording mute', () => {
   it('a recording change increments mixerVersion, not tracksVersion', () => {
     const { arrangement } = setup();
     const { tracksVersion, mixerVersion } = arrangement;
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     expect(arrangement.mixerVersion).toBe(mixerVersion + 1);
     expect(arrangement.tracksVersion).toBe(tracksVersion);
-    arrangement.setTrackRecording('A', false);
+    endTake(arrangement, 'A');
     expect(arrangement.mixerVersion).toBe(mixerVersion + 2);
     expect(arrangement.tracksVersion).toBe(tracksVersion);
   });
@@ -221,8 +234,8 @@ describe('the recording mute', () => {
     const mixer = arrangement.getMixer();
     const subscriber = vi.fn();
     arrangement.subscribe(subscriber);
-    arrangement.setTrackRecording('A', true);
-    expect(changes).toEqual([{ type: 'recording', trackId: 'A' }]);
+    record(arrangement, 'A');
+    expect(changes).toEqual([{ type: 'recording', trackId: 'A', muteChanged: true }]);
     expect(subscriber).toHaveBeenCalledTimes(1);
     expect(arrangement.getMixer()).toBe(mixer);
   });
@@ -231,12 +244,12 @@ describe('the recording mute', () => {
     const { arrangement } = setup();
     const before = arrangement.recordingTrackIds;
     expect(before.size).toBe(0);
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     const recording = arrangement.recordingTrackIds;
     expect(recording).not.toBe(before);
     expect(before.size).toBe(0);
     expect(arrangement.recordingTrackIds).toBe(recording);
-    arrangement.setTrackRecording('B', true);
+    record(arrangement, 'B');
     expect([...arrangement.recordingTrackIds]).toEqual(['A', 'B']);
     expect([...recording]).toEqual(['A']);
   });
@@ -245,11 +258,11 @@ describe('the recording mute', () => {
     const { arrangement, engine } = setup();
     const before = engine.getState().tracks;
     expect(engine.getState().tracks).toBe(before);
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     const after = engine.getState().tracks;
     expect(after).not.toBe(before);
     expect(after[1]).toBe(before[1]);
-    arrangement.setTrackRecording('A', false);
+    endTake(arrangement, 'A');
     expect(engine.getState().tracks[0]).toBe(before[0]);
   });
 
@@ -257,11 +270,11 @@ describe('the recording mute', () => {
     const { arrangement, adapter, engine, changes } = setup();
     const { mixerVersion, tracksVersion } = arrangement;
     const tracks = engine.getState().tracks;
-    arrangement.setTrackRecording('C', true);
+    record(arrangement, 'C');
     expect(arrangement.recordingTrackIds.has('C')).toBe(true);
     // Rule (my call, #843): the set changed, so it is announced; the
     // projection cannot change, so mixerVersion stays.
-    expect(changes).toEqual([{ type: 'recording', trackId: 'C' }]);
+    expect(changes).toEqual([{ type: 'recording', trackId: 'C', muteChanged: true }]);
     expect(arrangement.mixerVersion).toBe(mixerVersion);
     expect(arrangement.tracksVersion).toBe(tracksVersion);
     expect(engine.getState().tracks).toBe(tracks);
@@ -278,7 +291,7 @@ describe('the recording mute', () => {
 
   it('a recording track that is removed and brought back by undo is muted again', () => {
     const { arrangement, engine } = setup();
-    arrangement.setTrackRecording('A', true);
+    record(arrangement, 'A');
     arrangement.removeTrack('A');
     expect(arrangement.recordingTrackIds.has('A')).toBe(true);
     arrangement.undo();
@@ -286,25 +299,9 @@ describe('the recording mute', () => {
     expect(arrangement.getMixer().get('A')?.muted).toBe(false);
   });
 
-  it('setting the same recording value twice does nothing', () => {
-    const { arrangement, adapter, changes } = setup();
-    arrangement.setTrackRecording('A', true);
-    const recording = arrangement.recordingTrackIds;
-    const { mixerVersion } = arrangement;
-    changes.length = 0;
-    adapter.reset();
-    arrangement.setTrackRecording('A', true);
-    arrangement.setTrackRecording('B', false);
-    arrangement.setTrackRecording('C', false);
-    expect(changes).toEqual([]);
-    expect(adapter.calls).toEqual([]);
-    expect(arrangement.mixerVersion).toBe(mixerVersion);
-    expect(arrangement.recordingTrackIds).toBe(recording);
-  });
-
   it("the engine's setter for a track it does not hold still calls the adapter with the value given", () => {
     const { arrangement, adapter, engine } = setup();
-    arrangement.setTrackRecording('C', true);
+    record(arrangement, 'C');
     engine.setTrackMute('C', false);
     expect(adapter.calls).toEqual([muteCall('C', false)]);
 

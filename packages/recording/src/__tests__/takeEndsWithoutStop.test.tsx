@@ -423,30 +423,6 @@ it('a hide while a stop waits for the worklet keeps the track and the name of th
   expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
 });
 
-describe('useIntegratedRecording: a stop while the next take is starting', () => {
-  it('leaves that take on its track', async () => {
-    const arrangement = arrangementOf('track-1');
-    const { result } = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
-    await act(async () => {
-      await result.current.requestMicAccess();
-    });
-
-    await act(async () => {
-      const starting = result.current.startRecording();
-      // Nothing is recording yet: this stop has no take to add.
-      await result.current.stopRecording();
-      await starting;
-    });
-    expect(result.current.isRecording).toBe(true);
-    act(() => pushSamples(1024));
-    await act(async () => {
-      await result.current.stopRecording();
-    });
-
-    expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
-  });
-});
-
 describe('useRecording: a start that is waiting when the component is hidden', () => {
   it('does not start after the component is shown again', async () => {
     // The start waits on the worklet module load.
@@ -938,9 +914,17 @@ describe('useRecording: a take-ended listener that throws', () => {
   it('does not make the unmount throw', async () => {
     const stream = createMockStream('mic');
     const { result, unmount } = renderHook(() =>
-      useRecordingWithTakeEnded(stream, {}, () => {
-        throw new Error('listener failed');
-      })
+      useRecordingWithTakeEnded(
+        stream,
+        {},
+        {
+          onTakeEnded: () => {
+            throw new Error('listener failed');
+          },
+          onTakeEnding: () => {},
+          cancelStartRef: { current: () => {} },
+        }
+      )
     );
     await act(async () => {
       await result.current.startRecording();

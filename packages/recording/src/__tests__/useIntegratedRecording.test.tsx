@@ -333,7 +333,7 @@ describe('useIntegratedRecording', () => {
       expect(result.current.recordingClipName).toBeNull();
     });
 
-    it('a stop while a take is still starting leaves that take its track and name', async () => {
+    it('a stop while a take is still starting cancels it (#1294)', async () => {
       const { result } = renderHook(() =>
         useIntegratedRecording(arrangementOf([makeTrack('track-1')]), 'track-1')
       );
@@ -354,11 +354,12 @@ describe('useIntegratedRecording', () => {
       await stop(result);
       await act(async () => {
         resumed();
-        expect(await starting).toBe(true);
+        expect(await starting).toBe(false);
       });
 
-      expect(result.current.recordingTrackId).toBe('track-1');
-      expect(result.current.recordingClipName).toBe('Take');
+      expect(result.current.isRecording).toBe(false);
+      expect(result.current.recordingTrackId).toBeNull();
+      expect(result.current.recordingClipName).toBeNull();
     });
 
     // `isRecording` turns true after an await, outside the transition, so it

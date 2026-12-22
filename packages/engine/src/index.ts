@@ -33,10 +33,15 @@ export type {
   ArrangementUpdateTrackOptions,
   AddTrackOptions,
   TrackMixerValues,
+  RecordingTake,
+  TakePhase,
 } from './arrangement';
 
 // Engine class
 export { EditorEngine } from './EditorEngine';
+
+// What Play, Pause and Stop do to a running take: for the two editors
+export { TakeTransport } from './takeTransport';
 
 // Engine types
 export * from './types';
