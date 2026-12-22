@@ -485,6 +485,70 @@ describe('Transport', () => {
       transport.stop();
     });
 
+    /** Pauses 0.1 s before the audible loop end, after the lookahead wrapped. */
+    function pausedRightAfterWrap() {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(3.5);
+      (ctx as any).currentTime = 0.4; // the lookahead crosses 4 s
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      transport.pause();
+      expect(transport.getCurrentTime()).toBeCloseTo(2, 6);
+      return { ctx, transport };
+    }
+
+    it('is where play() resumes after a pause right after a wrap (#1321)', () => {
+      const { ctx, transport } = pausedRightAfterWrap();
+      const onPositionJump = vi.spyOn((transport as any)._clipPlayer, 'onPositionJump');
+
+      (ctx as any).currentTime = 5; // the length of the pause does not matter
+      transport.play();
+      expect(onPositionJump).toHaveBeenCalledExactlyOnceWith(LOOP_START);
+
+      // The clock moved with it: the position runs on at once.
+      (ctx as any).currentTime = 5.05;
+      expect(transport.getCurrentTime()).toBeCloseTo(2.05, 6);
+      transport.stop();
+    });
+
+    it('is where a count-in started from that pause leads to (#1321)', () => {
+      const { ctx, transport } = pausedRightAfterWrap();
+      const click = {
+        duration: 0.04,
+        length: 1920,
+        sampleRate: 48000,
+        numberOfChannels: 1,
+      } as AudioBuffer;
+      transport.setMetronomeClickSounds(click, click);
+      transport.setCountIn(true);
+      transport.setCountInMode('always');
+      const onPositionJump = vi.spyOn((transport as any)._clipPlayer, 'onPositionJump');
+
+      transport.play();
+      expect(transport.isCountingIn()).toBe(true);
+      expect(transport.getCurrentTime()).toBeCloseTo(2, 6);
+      (ctx as any).currentTime = 2.5; // past the 2 s bar
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+
+      expect(transport.isCountingIn()).toBe(false);
+      expect(onPositionJump).toHaveBeenCalledExactlyOnceWith(LOOP_START);
+      transport.stop();
+    });
+
+    it('is still behind the loop for a play that is paused before it reaches the loop', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(0.5);
+      (ctx as any).currentTime = 0.5;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      transport.pause();
+      transport.play();
+      expect(transport.getCurrentTime()).toBeCloseTo(1, 6);
+      transport.stop();
+    });
+
     it('is the real position when a loop that has wrapped is moved ahead', () => {
       const ctx = mockAudioContext(0);
       const transport = new Transport(ctx);

@@ -331,6 +331,11 @@ export class Transport {
     if (startTime !== undefined) {
       this._clock.seekTo(startTime);
       this._wrapFloorSeconds = -Infinity;
+    } else if (this._clock.getTime() < this._wrapFloorSeconds) {
+      // Paused right after a loop wrap, with the clock still behind loopStart:
+      // resume from the held position getCurrentTime() reports. The clock moves
+      // too, so the resume (or a count-in's saved start) does not wait out the gap.
+      this._clock.seekTo(this._wrapFloorSeconds);
     }
 
     // Check if count-in should activate
