@@ -6,6 +6,7 @@ const { state, MockOfflineContext } = vi.hoisted(() => {
     ctorArgs: [] as unknown[][],
     render: vi.fn(),
     emit: vi.fn(),
+    worklets: vi.fn(async () => {}),
     getContext: vi.fn(),
     setContext: vi.fn(),
     isNative: vi.fn(() => true),
@@ -16,7 +17,7 @@ const { state, MockOfflineContext } = vi.hoisted(() => {
     rawContext = this._context;
     sampleRate = 48000;
     emit = (...args: unknown[]) => state.emit(...args);
-    workletsAreReady = async () => {};
+    workletsAreReady = () => state.worklets();
     constructor(...args: unknown[]) {
       state.ctorArgs.push(args);
     }
@@ -149,6 +150,57 @@ describe('renderToneOffline', () => {
       expect(state.render).not.toHaveBeenCalled();
       ready();
       expect(await rendered).toBe(renderedAudioBuffer);
+    });
+
+    it('all the work of a build is waited for, and the worklets of its effects', async () => {
+      // Two reverbs, then a BitCrusher.
+      const open: Array<() => void> = [];
+      const work = () => new Promise<void>((resolve) => open.push(resolve));
+      state.worklets.mockImplementationOnce(work);
+      const rendered = renderToneOffline(
+        (context) => {
+          awaitBeforeRender(context.rawContext, work());
+          awaitBeforeRender(context.rawContext, work());
+        },
+        1,
+        2,
+        48000
+      );
+      // The second one ends first; the worklets are asked for after both.
+      for (const [asked, next] of [
+        [2, 1],
+        [2, 0],
+        [3, 2],
+      ]) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        expect(open).toHaveLength(asked);
+        expect(state.emit).not.toHaveBeenCalled();
+        expect(state.render).not.toHaveBeenCalled();
+        open[next]();
+      }
+      expect(await rendered).toBe(renderedAudioBuffer);
+    });
+
+    it('work that fails after its build has failed is not an unhandled rejection', async () => {
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      let fail!: (error: Error) => void;
+      const work = new Promise<void>((_, reject) => (fail = reject));
+      await expect(
+        renderToneOffline(
+          (context) => {
+            awaitBeforeRender(context.rawContext, work);
+            throw new Error('graph build failed');
+          },
+          1,
+          2,
+          48000
+        )
+      ).rejects.toThrow('graph build failed');
+      fail(new Error('no IR'));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      process.off('unhandledRejection', unhandled);
+      expect(unhandled).not.toHaveBeenCalled();
     });
 
     it('work that fails fails the render', async () => {

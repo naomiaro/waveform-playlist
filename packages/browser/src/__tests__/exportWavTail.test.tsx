@@ -59,6 +59,9 @@ vi.mock('@waveform-playlist/playout', () => ({
   getGlobalAudioContext: () => ({ sampleRate: 1000 }),
   getGlobalContext: () => ({}),
   isNativeGlobalContext: () => true,
+  // As for a MIDI track without notes.
+  midiRingEnd: () => 0,
+  midiTrackParts: () => null,
 }));
 vi.mock('../utils/renderToneOffline', () => ({
   renderToneOffline: async (build: (context: unknown) => Promise<void>, seconds: number) => {
@@ -241,6 +244,16 @@ describe('an effect with nothing to play into it adds no tail (#1305)', () => {
       expect(await exported(options, [{ ...track('A'), clips }, track('B')])).toBe(1);
       expect(fake.renders).toEqual([{ seconds: 1, chains: ['A'] }]);
     }
+  });
+
+  it('a MIDI track without notes', async () => {
+    fake.tailEnds = { A: 4 };
+    const [clip] = track('A').clips;
+    const clips = [{ ...clip, audioBuffer: undefined, midiNotes: [] }];
+    const options = { createOfflineTrackEffects: trackChains('A') };
+    const midi = { ...track('A'), kind: 'midi' as const, clips };
+    expect(await exported(options, [midi, track('B')])).toBe(1);
+    expect(fake.renders).toEqual([{ seconds: 1, chains: ['A'] }]);
   });
 
   it('a master effect with every track muted', async () => {
