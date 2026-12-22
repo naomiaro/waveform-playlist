@@ -261,8 +261,7 @@ export class Transport {
         time = this._clock.getTime();
       }
       if (this._endTime !== undefined && time >= this._endTime) {
-        this.stop();
-        this._emit('ended');
+        this._endPlay();
         return;
       }
       this._scheduler.advance(time);
@@ -422,6 +421,50 @@ export class Transport {
     if (wasPlaying) {
       this._emit('stop');
     }
+  }
+
+  /**
+   * Moves the end of the play that runs, or takes it away (`undefined`):
+   * `play(start, endTime)` with another `endTime`. Nothing starts again: what
+   * sounds goes on, a count-in in progress too, and there is no new count-in.
+   * What is scheduled past a nearer end does not sound; what a later end
+   * reaches is scheduled. `ended` fires once, at the end as it is then. An end
+   * at or before the position ends the play at once. While a loop is on, an end
+   * inside it ends the play in this pass; one past the loop's end is not
+   * reached. While nothing plays it
+   * does nothing: the next `play()` has an end of its own.
+   */
+  setPlayEnd(endTime?: number): void {
+    if (this._refuseIfDisposed('setPlayEnd')) return;
+    // null: not given, for plain JavaScript.
+    const end = endTime ?? undefined;
+    if (end !== undefined) assertFiniteSeconds('setPlayEnd', 'endTime', end);
+    if (!this._playing || end === this._endTime) return;
+    if (end !== undefined && end <= this.getCurrentTime()) {
+      this._endPlay();
+      return;
+    }
+    this._setEndTime(end);
+    if (!this._isRolling()) return;
+    if (this._isWrapUnheard()) {
+      // Two passes are scheduled, and the end is in the one that is heard.
+      this._rescheduleFromHere();
+      return;
+    }
+    if (end !== undefined) {
+      const endTick = this._tempoMap.secondsToTicks(end);
+      this._scheduler.rewindTo(endTick);
+      this._clipPlayer.dropFrom(endTick);
+      this._metronomePlayer.dropFrom(endTick);
+    }
+    // The old end may be nearer than the next timer tick.
+    this._scheduler.advance(this._clock.getTime());
+  }
+
+  /** A bounded play has come to its end. */
+  private _endPlay(): void {
+    this.stop();
+    this._emit('ended');
   }
 
   seek(time: number): void {

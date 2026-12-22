@@ -25,8 +25,31 @@ export interface PlayoutAdapter {
   /** Update a single track's clips (removes old, adds new). */
   updateTrack?(trackId: string, track: PlayoutTrack): void;
   play(startTime: number, endTime?: number): void;
+  /**
+   * Move the end of the play that runs, or take it away (`undefined`: it plays
+   * on), as if `play()` had been given that `endTime`. Nothing starts again: no
+   * gap, no count-in, and a count-in in progress goes on. What is scheduled
+   * past a nearer end must not sound, what a later end reaches must, and
+   * `onPlaybackEnded` reports the end once, where it is then. An end at or
+   * before the position ends the play. Does nothing while nothing plays. The
+   * engine switches the loop off (`setLoop`) before it gives a play an end.
+   *
+   * Optional. The engine stops an adapter without it and plays it again from
+   * the position that is heard, so its user hears a gap as long as it takes
+   * the adapter to start: its `lookAhead` at least, about 0.1 s for one on
+   * Tone.js, and silence for as long as a key that moves the end is held down.
+   * An adapter with a count-in counts in again.
+   */
+  setPlayEnd?(endTime?: number): void;
   pause(): void;
   stop(): void;
+  /**
+   * Move the position. While playing, the audio goes on from `time`, with no
+   * end, and with no count-in. An adapter that has `setPlayEnd` may stop
+   * instead (`isPlaying()` is then false), as the native transport does during
+   * a count-in: the engine plays it from `time`. For one that has not, both
+   * editors play it again after every seek during playback.
+   */
   seek(time: number): void;
   getCurrentTime(): number;
   isPlaying(): boolean;

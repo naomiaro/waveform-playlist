@@ -70,6 +70,25 @@ export class TonePlayout {
     }
   }
 
+  /** The end of a bounded play is one Transport event. No source knows of it:
+   *  what stops them is the stop that follows the completion callback. */
+  private scheduleCompletion(endTime: number): void {
+    this._completionEventId = getTransport().scheduleOnce(() => {
+      this._completionEventId = null;
+      this.reportCompletion();
+    }, endTime);
+  }
+
+  private reportCompletion(): void {
+    try {
+      this.onPlaybackCompleteCallback?.();
+    } catch (err) {
+      console.warn(
+        '[waveform-playlist] Error in playback completion callback:' + ' ' + String(err)
+      );
+    }
+  }
+
   private clearCompletionEvent(): void {
     if (this._completionEventId !== null) {
       try {
@@ -221,19 +240,7 @@ export class TonePlayout {
       track.prepareFades(startTime, transportOffset);
     });
 
-    // Schedule duration-limited stop via Transport
-    if (duration !== undefined) {
-      this._completionEventId = transport.scheduleOnce(() => {
-        this._completionEventId = null;
-        try {
-          this.onPlaybackCompleteCallback?.();
-        } catch (err) {
-          console.warn(
-            '[waveform-playlist] Error in playback completion callback:' + ' ' + String(err)
-          );
-        }
-      }, transportOffset + duration);
-    }
+    if (duration !== undefined) this.scheduleCompletion(transportOffset + duration);
 
     // Start Transport — triggers schedule() callbacks for clips at/after offset
     try {
@@ -294,6 +301,18 @@ export class TonePlayout {
       );
       throw err;
     }
+  }
+
+  /**
+   * Moves the end of the play that runs (`undefined`: it has none). Only the
+   * event at its end moves, so the sources play on untouched. An end at or
+   * before the position is reported now: the Transport would never reach it.
+   */
+  setPlayEnd(endTime?: number): void {
+    this.clearCompletionEvent();
+    if (endTime === undefined) return;
+    if (endTime <= getTransport().seconds) this.reportCompletion();
+    else this.scheduleCompletion(endTime);
   }
 
   pause(): void {

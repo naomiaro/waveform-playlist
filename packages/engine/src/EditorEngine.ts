@@ -22,6 +22,7 @@ import type { ArrangementChange, ArrangementVersions } from './arrangement/Arran
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
 import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
 import {
+  assertFiniteNumber,
   assertNonNegative,
   assertPositiveFinite,
   assertValidTempo,
@@ -53,6 +54,9 @@ export class EditorEngine {
   private _adapterSync: AdapterSync;
   private _currentTime = 0;
   private _playStartPosition = 0;
+  /** Where the adapter's audio was last started: the play's start, or where a
+   *  seek or a restart during it has put it. */
+  private _audioStartPosition = 0;
   private _isPlaying = false;
   /** Counts play() calls: an adapter's end belongs to the play it was counted in. */
   private _playCount = 0;
@@ -370,20 +374,7 @@ export class EditorEngine {
     if (this._adapter) {
       try {
         if (restarting) this._adapter.stop();
-        // Configure loop state BEFORE play(). The adapter caches loopStart/
-        // loopEnd/enabled from setLoop(), then TonePlayout.play() applies
-        // them to the Transport before transport.start() and advances
-        // Clock._lastUpdate to skip stale ghost ticks.
-        if (endTime !== undefined) {
-          // Disable Transport loop for duration-limited playback (selection/annotation)
-          this._adapter.setLoop(false, this._loopStart, this._loopEnd);
-        } else if (this._isLoopEnabled) {
-          // Activate Transport loop if starting before loopEnd. Starting at or
-          // past loopEnd plays to the end without looping (click-past-loop behavior).
-          const beforeLoopEnd = this._currentTime < this._loopEnd;
-          this._adapter.setLoop(beforeLoopEnd, this._loopStart, this._loopEnd);
-        }
-        this._adapter.play(this._currentTime, endTime);
+        this._playAdapter(this._adapter, this._currentTime, endTime);
       } catch (err) {
         // Restore state so the engine isn't left with a moved playhead
         // but no audio. The throw propagates to the caller.
@@ -399,6 +390,69 @@ export class EditorEngine {
     this._isPlaying = true;
     this._emit('play');
     this._emitStateChange();
+  }
+
+  /**
+   * Move the end of the play that runs, or take it away (`undefined`): the
+   * play goes on, as one that `play(start, endTime)` gave this end. No event
+   * is sent, and where `stop()` returns stays. An end at or before the
+   * position ends the play. While nothing plays it does nothing.
+   *
+   * An adapter without `setPlayEnd` is stopped and played again from the
+   * position that is heard (see `PlayoutAdapter.setPlayEnd`).
+   */
+  setPlayEnd(endTime?: number): void {
+    // null: not given, for plain JavaScript.
+    const end = endTime ?? undefined;
+    if (end !== undefined) assertFiniteNumber(end, 'setPlayEnd: endTime', 'a finite number');
+    const adapter = this._adapter;
+    if (!this._isPlaying || !adapter) return;
+    this._changePlay(() => {
+      if (!adapter.setPlayEnd) {
+        const position = this.getAudibleTime();
+        // An end the adapter has just reported was the old one's.
+        this._playCount++;
+        adapter.stop();
+        this._playAdapter(adapter, position, end);
+        return;
+      }
+      // The loop is off while the play has an end, as in `play()`.
+      if (end !== undefined) this._setAdapterLoop(adapter, this._currentTime, end);
+      adapter.setPlayEnd(end);
+      if (end === undefined) this._setAdapterLoop(adapter, adapter.getCurrentTime(), end);
+    });
+  }
+
+  /** A change of the play that runs. When the adapter throws on it, the engine
+   *  is stopped, 'stop' event included, and the error goes on to the caller. */
+  private _changePlay(change: () => void): void {
+    try {
+      change();
+    } catch (err) {
+      this.stop();
+      throw err;
+    }
+  }
+
+  /** Starts the adapter. The loop is set BEFORE play(): the adapter caches it,
+   *  then TonePlayout.play() applies it to the Transport before
+   *  transport.start() and advances Clock._lastUpdate to skip stale ghost
+   *  ticks. */
+  private _playAdapter(adapter: PlayoutAdapter, position: number, endTime?: number): void {
+    this._audioStartPosition = position;
+    this._setAdapterLoop(adapter, position, endTime);
+    adapter.play(position, endTime);
+  }
+
+  /** The adapter's loop for a play from `position`: off for one with an end (a
+   *  selection, an annotation), and for one at or past the loop's end, which
+   *  plays on without looping (click-past-loop behaviour). */
+  private _setAdapterLoop(adapter: PlayoutAdapter, position: number, endTime?: number): void {
+    if (endTime !== undefined) {
+      adapter.setLoop(false, this._loopStart, this._loopEnd);
+    } else if (this._isLoopEnabled) {
+      adapter.setLoop(position < this._loopEnd, this._loopStart, this._loopEnd);
+    }
   }
 
   pause(): void {
@@ -422,14 +476,35 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
+  /**
+   * Move the position. While playing, the play goes on from there, with no
+   * end (give it one with `setPlayEnd()`), and where `stop()` returns stays.
+   * It is not a new play: the native transport does not count in, except when
+   * the seek comes during a count-in, which begins again for the new position.
+   */
   seek(time: number): void {
     this._currentTime = Math.max(0, time);
-    // Stopped or paused, a seek moves where stop() returns to: the cursor was
-    // put there, and the play that began elsewhere says nothing about it any
-    // more (#726). While playing, the play's start stays.
-    if (!this._isPlaying) this._playStartPosition = this._currentTime;
-    this._adapter?.seek(this._currentTime);
+    const adapter = this._adapter;
+    if (this._isPlaying && adapter) {
+      this._changePlay(() => this._seekPlaying(adapter, this._currentTime));
+    } else {
+      // Stopped or paused, a seek moves where stop() returns to: the cursor
+      // was put there, and the play that began elsewhere says nothing about it
+      // any more (#726). While playing, the play's start stays.
+      if (!this._isPlaying) this._playStartPosition = this._currentTime;
+      adapter?.seek(this._currentTime);
+    }
     this._emitStateChange();
+  }
+
+  private _seekPlaying(adapter: PlayoutAdapter, position: number): void {
+    this._audioStartPosition = position;
+    this._setAdapterLoop(adapter, position);
+    adapter.seek(position);
+    // The native transport stops when it is moved during a count-in. (An
+    // adapter without `setPlayEnd` is played again by the call of that which
+    // follows, in both editors.)
+    if (adapter.setPlayEnd && !adapter.isPlaying()) this._playAdapter(adapter, position);
   }
 
   setMasterVolume(volume: number): void {
@@ -508,10 +583,10 @@ export class EditorEngine {
    * Playback position aligned with what the listener actually hears, for
    * visual consumers (playhead, progress overlays, auto-scroll).
    *
-   * While playing: `getCurrentTime() − outputLatency − lookAhead`, held at
-   * the play-start position during the pre-roll window (audio at the start
-   * position isn't audible until ~outputLatency + lookAhead after `play()`,
-   * so the cursor waits there instead of jumping backward).
+   * While playing: `getCurrentTime() − outputLatency − lookAhead`, held where
+   * the audio was started (by `play()`, or by a seek while playing) during the
+   * pre-roll window: it isn't audible until ~outputLatency + lookAhead after
+   * that, so the cursor waits there instead of jumping backward.
    *
    * While not playing: the raw resting position. A stationary cursor has no
    * audible counterpart — seek/stop/pause positions display exactly.
@@ -529,8 +604,8 @@ export class EditorEngine {
       ctx && 'outputLatency' in ctx ? ((ctx as AudioContext).outputLatency ?? 0) : 0;
     const raw = this.getCurrentTime();
     let t = raw - outputLatency - this.lookAhead;
-    if (raw >= this._playStartPosition && t < this._playStartPosition) {
-      t = this._playStartPosition;
+    if (raw >= this._audioStartPosition && t < this._audioStartPosition) {
+      t = this._audioStartPosition;
     }
     return Number.isFinite(t) ? Math.max(0, t) : 0;
   }

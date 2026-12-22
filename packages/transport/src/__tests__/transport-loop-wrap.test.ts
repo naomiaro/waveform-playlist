@@ -55,8 +55,10 @@ function mockContext() {
           sound.end = ownEnd;
           played.push(sound);
         },
-        // As in a browser: the last stop() counts, and a past time is now.
+        // As in a browser: the last stop() counts, a past time is now, and one
+        // that has stopped stays stopped.
         stop: (when = 0) => {
+          if (context.currentTime >= sound.end) return;
           sound.end = Math.min(ownEnd, Math.max(when, context.currentTime));
         },
       };
