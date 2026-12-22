@@ -15,6 +15,7 @@ import React from 'react';
 import styled from 'styled-components';
 import { audioTrack } from '@waveform-playlist/core';
 import {
+  ClipInteractionOptions,
   PlayPauseButton,
   StopButton,
   AudioPosition,
@@ -33,7 +34,6 @@ import {
   WebAudioProvider,
   ZoomInButton,
   ZoomOutButton,
-  ClipInteractionOptions,
   WaveformRoot,
   WaveformLoopRegion,
   useCreateArrangement,

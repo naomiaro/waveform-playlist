@@ -74,6 +74,13 @@ export interface AnnotationBoxIntegrationProps {
   onClick?: () => void;
   editable?: boolean;
   /**
+   * A finger drags an edge only after a hold (`touchOptimized` of
+   * `ClipInteractionOptions`): give the edges core's `TOUCH_HOLD_ACTION` as
+   * their `touch-action`, so a swipe that starts on one scrolls, and `none`
+   * without it.
+   */
+  touchOptimized?: boolean;
+  /**
    * The box is an `option` of the lane's listbox (#723): `0` on the box that
    * is the lane's Tab stop, `-1` on the others. Put it, with
    * `role="option"`, `aria-selected={isActive}` and

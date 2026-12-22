@@ -230,7 +230,7 @@ grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|Waveform
 | The clip container (`[data-clip-container]`) | `tabindex="-1"`; and `role="button"`, `aria-disabled="true"`, `aria-roledescription="draggable"`, … when its header did not drag (clip interaction off), it had no header, or it was drawn while loading; a press on such a header focused it | no role, no `tabindex` and no dnd-kit attribute; a press on a header that does not drag is the timeline's (below)          |
 | The track reorder grip                       | `aria-roledescription="draggable"`, `aria-pressed`, `aria-grabbed`, `aria-describedby`                                                                                                                                                        | a native `button` named `Drag to reorder track <name>`, with none of them                                                  |
 
-A clip header that does not drag is part of the timeline, as on `<daw-editor>`. With clip interaction off, or on a clip still loading, a press on it moves the playhead, selects the track under the pointer and starts a selection, and focus goes to the timeline, as for a press on the clip body; it did none of these and focused the clip, because the check for "this press starts a drag" read dnd-kit's attributes, which the clip's container had in those cases. On the take being recorded, a press on its header moves the playhead and selects the track, and focus goes to the timeline; it reached no handler and focused the clip. A custom view on ui-components' `WaveformFrame` gets this through its `onTracksMouseDown` and `onTracksClick`: a press that starts on such a header reaches them, with the tracks area as `currentTarget`.
+A clip header that does not drag is part of the timeline, as on `<daw-editor>`. With clip interaction off, or on a clip still loading, a click on it moves the playhead and selects the track, a drag from it draws a selection, and focus goes to the timeline, as for a press on the clip body; it did none of these and focused the clip, because the check for "this press starts a drag" read dnd-kit's attributes, which the clip's container had in those cases. On the take being recorded, a click on its header moves the playhead and selects the track, and focus goes to the timeline; it reached no handler and focused the clip. A custom view on ui-components' `WaveformFrame` gets this through its `onTracksMouseDown` and `onTracksClick`: a press that starts on such a header reaches them, with the tracks area as `currentTarget`.
 
 **Find:** tests, CSS and markup that select the parts by dnd-kit's attributes or by `role="button"`, tests that count Tab stops or buttons, and a `DragDropProvider` of your own:
 
@@ -572,6 +572,69 @@ try {
   createAdapter={createAdapter}
   onAdapterError={() => showProblem('The sound may be out of step with the tracks')}
 >
+```
+
+## `ClipInteractionOptions` is imported from the main entry
+
+**Package:** `@waveform-playlist/browser`.
+
+`ClipInteractionOptions` and its type `ClipInteractionOptionsProps` moved from `@waveform-playlist/browser/web-audio` to `@waveform-playlist/browser`: its `snap` and `touchOptimized` also work under `MediaElementProvider`, for the selection, the click that seeks and the annotation edges ([the next entry](#a-press-on-the-timeline-and-the-start-of-a-drag-do-the-same-as-in-daw-editor)). `ClipInteractionProvider` and `useClipInteractionEnabled` stay in `/web-audio`.
+
+**Find:**
+
+```bash
+grep -rnw "ClipInteractionOptions\|ClipInteractionOptionsProps" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:**
+
+```tsx
+// Before
+import { ClipInteractionOptions, WaveformEditor } from '@waveform-playlist/browser/web-audio';
+
+// After
+import { ClipInteractionOptions } from '@waveform-playlist/browser';
+import { WaveformEditor } from '@waveform-playlist/browser/web-audio';
+```
+
+## A press on the timeline and the start of a drag do the same as in `<daw-editor>`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`.
+
+- **The track is selected by the release**, of a click or of a selection drag: the track whose row was pressed. Before, the press selected it at once, so a press that ended without a release (the window lost the focus) left it selected.
+- **A drag starts once the pointer has moved more than 3 px** (`DRAG_THRESHOLD` of `@waveform-playlist/core`): a clip move or trim, an annotation's edge, a track's grip and a selection. Before, a clip, an edge and a grip started past 1 px, and a selection at the first move, so a click with a small slip on a zoomed-out view left a range. For a clip, a trim handle and an annotation's edge only the distance along the timeline counts; before, moving straight down picked the clip up.
+- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view; under `MediaElementProvider`, from `ClipInteractionOptions` (`ClipInteractionProvider` needs `WebAudioProvider`). `useAnnotationDragHandlers` reads it by itself, so the edges of a row of boxes you draw yourself snap as well.
+- **A press on the ruler seeks, and a drag there draws a selection**, under both providers, as one below it; it selects no track. Before, the ruler took no press. With a loop region drawn on the ruler (`<WaveformLoopRegion />` and looping on) the ruler's presses stay the loop's: a drag draws a new region and a click beside the region clears it. Only the main button does so now: a right press on the region or a marker changed the loop.
+- **With `touchOptimized`, a swipe that starts on a clip header, a trim handle, an annotation's edge or a track's grip scrolls**, until the finger has held for 250 ms. Before, those parts had `touch-action: none` with the option too, and a swipe on them did nothing. `ClipHeader`, `ReorderRail` (ui-components) and `AnnotationBox` (annotations) take `touchOptimized` for it.
+- **A pointer that is where it pressed moves nothing.** A clip off the snap grid that was picked up and held jumped to the grid.
+- **The browser taking the pointer away (`pointercancel`) cancels a selection drag**, as the window losing the focus does.
+
+**Find:**
+
+```bash
+grep -rnE "useDragSensors|mouseDistance|<ClipInteraction(Provider|Options)|useAnnotationDragHandlers|mouse\.down|mouseDown|<(ClipHeader|ReorderRail|AnnotationBox)\b" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing for most apps. A test that presses and then reads the selected track releases first, and one that drags by 2 or 3 px moves further. In a drag setup of your own:
+
+- `useDragSensors({ mouseDistance: 1 })` keeps the old distance.
+- Put `snap` on your `ClipInteractionOptions` as well as in the modifier and the trim handler, or clips snap and selections do not.
+- A `ClipHeader`, `ReorderRail` or `AnnotationBox` you render yourself takes `touchOptimized` when its sensors have it.
+
+To snap clips and not selections, put the value on the provider and switch it off around the view:
+
+```tsx
+// Before
+<ClipInteractionProvider snap="beat">
+  <Waveform />
+</ClipInteractionProvider>
+
+// After: clips snap, selections, seek clicks and annotation edges do not
+<ClipInteractionProvider snap="beat">
+  <ClipInteractionOptions snap="off">
+    <Waveform />
+  </ClipInteractionOptions>
+</ClipInteractionProvider>
 ```
 
 ## From v17 to v18
@@ -8854,36 +8917,6 @@ useAnnotationKeyboardControls({
 ```
 
 A ref of your own to one element becomes a function that returns it: `getScrollContainers: () => [myRef.current]`.
-
-## A press on the timeline selects its track on the release, a drag starts past 3 px, and `snap` applies to selections
-
-**Package:** `@waveform-playlist/browser`. A press and the start of a drag do the same in the React editor and in `<daw-editor>`.
-
-- **The track is selected by the release**, of a click or of a selection drag: the track whose row was pressed. Before, the press selected it at once, so a press that ended without a release (the window lost the focus) left it selected.
-- **A drag starts once the pointer has moved more than 3 px** (`DRAG_THRESHOLD` of `@waveform-playlist/core`): a clip move or trim, an annotation's edge, a track's grip and a selection. Before, a clip, an edge and a grip started past 1 px, and a selection at the first move, so a click with a small slip on a zoomed-out view left a range. For a clip, a trim handle and an annotation's edge only the distance along the timeline counts; before, moving straight down picked the clip up.
-- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view, under either provider.
-
-**Find:**
-
-```bash
-grep -rnE 'useDragSensors|mouseDistance|<ClipInteraction(Provider|Options)|mouse\.down|mouseDown' src
-```
-
-**Replace with:** nothing for most apps. A test that presses and then reads the selected track releases first, and one that drags by 2 or 3 px moves further. In a drag setup of your own, `useDragSensors({ mouseDistance: 1 })` keeps the old distance. To snap clips and not selections, put the value on the provider and switch it off around the view:
-
-```tsx
-// Before
-<ClipInteractionProvider snap="beat">
-  <Waveform />
-</ClipInteractionProvider>
-
-// After: clips snap, selections, seek clicks and annotation edges do not
-<ClipInteractionProvider snap="beat">
-  <ClipInteractionOptions snap="off">
-    <Waveform />
-  </ClipInteractionOptions>
-</ClipInteractionProvider>
-```
 
 ## A spectrogram canvas id ends with its view's number
 

@@ -20,11 +20,10 @@ import {
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
 import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
-import { useAnnotationEdgeDrag } from '../hooks/useAnnotationDragHandlers';
+import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 import { useDragSensors } from '../hooks/useDragSensors';
-import { useViewSnap } from '../hooks/useSnapFunction';
 import type { GetAnnotationBoxLabelFn } from '../types/annotations';
 import { AnnotationBoxes } from './AnnotationBoxes';
 import { warnOnce } from './partWarnings';
@@ -72,7 +71,8 @@ export interface WaveformAnnotationBoxesProps {
  * preview, one write to the annotation store on release. The edges can be dragged
  * while the provider's `editable` option is on; `linkEndpoints` and
  * `continuousPlay` come from the same place (`useAnnotationOptions()`). The
- * touch setting of the drag is `ClipInteractionOptions`' `touchOptimized`.
+ * touch setting and the snap of the drag are `ClipInteractionOptions`'
+ * `touchOptimized` and `snap`.
  * The box colour is the theme's `annotationBoxBorder`.
  *
  * It is the one part of the view that reads the annotations and the active
@@ -106,24 +106,19 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const { touchOptimized } = useClipInteraction();
-  // The selection drag of the same view warns about a value without a snap.
-  const snapPosition = useViewSnap({ warns: false });
   const theme = useTheme() as Partial<WaveformTheme>;
   // While an edge is dragged, the boxes follow the drag.
   const shownAnnotations = useAnnotationsWithPreview(annotations, annotationPreview);
   const sensors = useDragSensors({ touchOptimized });
 
-  const { onDragStart, onDragMove, onDragEnd } = useAnnotationEdgeDrag(
-    {
-      store: annotationStore,
-      preview: annotationPreview,
-      samplesPerPixel,
-      sampleRate,
-      duration: annotationEdgeEnd,
-      linkEndpoints,
-    },
-    snapPosition
-  );
+  const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
+    store: annotationStore,
+    preview: annotationPreview,
+    samplesPerPixel,
+    sampleRate,
+    duration: annotationEdgeEnd,
+    linkEndpoints,
+  });
 
   // The lane is a listbox (#723): its keys act while one of its boxes has focus.
   const { onKeyDown, onFocus, tabStopId } = useAnnotationKeyboardControls({
@@ -165,6 +160,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
         activeAnnotationId={activeAnnotationId}
         playingAnnotationId={playingAnnotationId}
         editable={editable}
+        touchOptimized={touchOptimized}
         width={width}
         height={rowHeight}
         color={theme.annotationBoxBorder}

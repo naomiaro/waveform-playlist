@@ -338,23 +338,31 @@ export class ClipPointerHandler {
     const totalDeltaPx = e.clientX - this._startPx;
 
     // Activate drag after threshold is exceeded
-    if (!this._isDragging && isPastDragThreshold(totalDeltaPx)) {
-      if (!this._startDrag()) {
-        this._reset();
-        return;
-      }
-      this._isDragging = true;
-      // A drag of a clip selects its track as it starts, as a drag of the
-      // track's grip does (React's editor too). A listener may end the drag.
-      this._host.selectedTrackId = this._trackId;
-      // Apply .dragging class to boundary element for active drag styling
-      if (this._boundaryEl) {
-        this._boundaryEl.classList.add('dragging');
-      }
-    }
+    if (!this._isDragging && isPastDragThreshold(totalDeltaPx)) this._becomeDrag();
 
     if (!this._isDragging) return;
     this._applyDrag(totalDeltaPx);
+  }
+
+  /**
+   * The finger of the press has held (`touch-optimized`): the press is a drag
+   * from here, before any move, as in React's editor.
+   */
+  onHeld(): void {
+    if (this._mode !== null && !this._isDragging) this._becomeDrag();
+  }
+
+  private _becomeDrag(): void {
+    if (!this._startDrag()) {
+      this._reset();
+      return;
+    }
+    this._isDragging = true;
+    // Apply .dragging class to boundary element for active drag styling
+    this._boundaryEl?.classList.add('dragging');
+    // A drag of a clip selects its track as it starts, as a drag of the
+    // track's grip does (React's editor too). A listener may end the drag.
+    this._host.selectedTrackId = this._trackId;
   }
 
   /** Draw the drag `totalDeltaPx` from its start, constrained as the release will be. */
@@ -366,7 +374,9 @@ export class ClipPointerHandler {
     if (this._mode === 'move') {
       // Move: snap the clip start, constrain against the track's clips as
       // moveClip will on release, and draw the clip there. Nothing is written.
-      const totalSnappedDelta = this._snapDeltaToSeconds(totalDeltaPx, this._originalStart);
+      // A pointer at its press moves nothing, also a clip that is off the grid.
+      const totalSnappedDelta =
+        totalDeltaPx === 0 ? 0 : this._snapDeltaToSeconds(totalDeltaPx, this._originalStart);
       const clip = this._moveClip;
       const index = clip ? this._moveSorted.indexOf(clip) : -1;
       const delta =

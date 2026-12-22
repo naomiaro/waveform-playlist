@@ -352,6 +352,7 @@ clip-headers         Boolean   false    Show clip name headers
 clip-header-height   Number    24       Height of the clip headers in px
 fades                Boolean   false    Draw each clip's fades: a see-through fill above the curve and a 1 px line along it (React's <WaveformFades />; not reflected)
 interactive-clips    Boolean   false    Enable clip move / trim by pointer (a split is splitAtPlayhead(), not gated by this)
+touch-optimized      Boolean   false    A finger holds 250 ms before it drags a clip, a trim handle, an annotation's edge or a grip (a swipe scrolls); 24 px trim handles
 timeline-label       String    Timeline The spoken name of the scroll area, a role="region" that is a Tab stop while its content overflows it, tabindex -1 otherwise (core's timelineTabIndex; #1122)
 track-reordering     Boolean   false    Enable the grips and move buttons (the strip's, and every <daw-track-grip> / <daw-move-track-button> linked to this editor)
 file-drop            Boolean   false    Accept dropped audio files (MIDI: #492)

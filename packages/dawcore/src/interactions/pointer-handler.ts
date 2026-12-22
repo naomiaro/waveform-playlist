@@ -3,9 +3,12 @@ import {
   isPastDragThreshold,
   pixelsToSeconds,
   storedSelection,
+  timelinePointerPosition,
 } from '@waveform-playlist/core';
 import type { SnapTo, MeterEntry, StoredSelection } from '@waveform-playlist/core';
+import { listenForPress } from './press-listeners';
 import { snapSecondsAt } from './snap-position';
+import { TouchHold, waitsForHold } from './touch-hold';
 
 /** Narrow engine contract for pointer interactions. */
 export interface PointerEngineContract {
@@ -20,6 +23,8 @@ export interface PointerHandlerHost {
   /** False while the editor is inside another `<daw-editor>`: its shell is inert. */
   readonly _inPage: boolean;
   readonly _isPlaying: boolean;
+  /** A finger holds before it drags a clip or a trim handle. */
+  readonly touchOptimized: boolean;
   readonly effectiveSampleRate: number;
   _selectionStartTime: number;
   _selectionEndTime: number;
@@ -45,6 +50,8 @@ export interface PointerHandlerHost {
   requestUpdate(): void;
   readonly _clipHandler: {
     tryHandle(target: Element, e: PointerEvent): boolean;
+    /** The finger of the press has held: the press is a drag, before any move. */
+    onHeld(): void;
     onPointerMove(e: PointerEvent): void;
     onPointerUp(e: PointerEvent): void;
     onPointerCancel(e: PointerEvent): void;
@@ -91,14 +98,26 @@ export class PointerHandler {
     return e.clientX - this._timelineRect.left;
   }
 
-  /** The time of a pixel, snapped with the editor's value (selection and seek). */
-  private _pxToTime(px: number): number {
+  /** The time of a pixel, not snapped. */
+  private _pxToSeconds(px: number): number {
     const h = this._host;
-    if (h.scaleMode === 'beats') {
-      const tick = px * h.ticksPerPixel;
-      return snapSecondsAt(h, h._ticksToSeconds(tick), tick);
-    }
-    return snapSecondsAt(h, pixelsToSeconds(px, h.samplesPerPixel, h.effectiveSampleRate));
+    return h.scaleMode === 'beats'
+      ? h._ticksToSeconds(px * h.ticksPerPixel)
+      : pixelsToSeconds(px, h.samplesPerPixel, h.effectiveSampleRate);
+  }
+
+  /**
+   * The time under the pointer (selection and seek), snapped with the
+   * editor's value and held to the timeline drawn, as in the React editor.
+   */
+  private _timeAt(e: PointerEvent): number {
+    const h = this._host;
+    const width = this._timelineRect?.width ?? 0;
+    const px = Math.min(Math.max(0, this._pxFromPointer(e)), width);
+    const seconds = this._pxToSeconds(px);
+    const tick = h.scaleMode === 'beats' ? px * h.ticksPerPixel : undefined;
+    const snapped = snapSecondsAt(h, seconds, tick);
+    return timelinePointerPosition(seconds, snapped, this._pxToSeconds(width));
   }
 
   private _timeToPx(time: number): number {
@@ -190,8 +209,10 @@ export class PointerHandler {
           }
           // Only the pointer that pressed moves and ends this gesture.
           const downPointerId = e.pointerId;
+          let hold: TouchHold | null = null;
           const onMove = (me: Event) => {
             if ((me as PointerEvent).pointerId !== downPointerId) return;
+            if (hold?.isWaiting) return;
             clipHandler.onPointerMove(me as PointerEvent);
           };
           // This clip drag's listeners: aborted on every way it ends.
@@ -200,6 +221,7 @@ export class PointerHandler {
             this._cancelArmedClipDrag = null;
             this._gesture = null;
             gesture.abort();
+            hold?.end();
             try {
               this._timeline?.releasePointerCapture(pointerId);
             } catch (err) {
@@ -246,10 +268,13 @@ export class PointerHandler {
             cancel: this._cancelArmedClipDrag,
           };
           const { signal } = gesture;
-          this._timeline.addEventListener('pointermove', onMove, { signal });
-          this._timeline.addEventListener('pointerup', onUp, { signal });
-          this._timeline.addEventListener('pointercancel', onCancel, { signal });
-          this._listenForLostEnd(this._timeline, downPointerId, onUp, onCancel, signal);
+          listenForPress(this._timeline, downPointerId, { onMove, onUp, onCancel }, signal);
+          if (waitsForHold(this._host, e)) {
+            hold = new TouchHold(e, target as HTMLElement, {
+              onHeld: () => clipHandler.onHeld(),
+              onLeft: this._gesture.cancel,
+            });
+          }
         }
         return;
       }
@@ -266,7 +291,7 @@ export class PointerHandler {
     this._timelineRect = this._timeline.getBoundingClientRect();
     this._pressClientX = e.clientX;
     this._pressOffsetY = e.clientY - this._timelineRect.top;
-    this._dragStartTime = Math.max(0, this._pxToTime(this._pxFromPointer(e)));
+    this._dragStartTime = this._timeAt(e);
     this._isDragging = false;
     this._activePointerId = e.pointerId;
     const seekPointerId = e.pointerId;
@@ -284,24 +309,32 @@ export class PointerHandler {
     }
     this._seekGesture = new AbortController();
     const { signal } = this._seekGesture;
-    this._timeline.addEventListener('pointermove', this._onPointerMove, { signal });
-    this._timeline.addEventListener('pointerup', this._onPointerUp, { signal });
-    this._timeline.addEventListener('pointercancel', this._onPointerCancel, { signal });
-    this._listenForLostEnd(
-      this._timeline,
-      seekPointerId,
-      this._onPointerUp,
-      this._onPointerCancel,
-      signal
-    );
+    const listeners = {
+      onMove: this._onPointerMove,
+      onUp: this._onPointerUp,
+      onCancel: this._onPointerCancel,
+    };
+    listenForPress(this._timeline, seekPointerId, listeners, signal);
     // The window loses the focus under the press: it is cancelled, as in the
     // React editor, also when a release follows.
     this._timeline.ownerDocument.defaultView?.addEventListener('blur', this._gesture.cancel, {
       signal,
     });
-    // Not for a finger: its press may be the start of a scroll, which the
-    // browser reports only later.
-    if (e.pointerType !== 'touch' && !this._host._isPlaying) this._drawPress();
+    if (e.pointerType === 'touch') {
+      // A press with a second finger is a gesture of the browser's and seeks
+      // nothing: it gives no click either, which is what the React editor hears.
+      const onFinger = (other: PointerEvent) => {
+        if (other.pointerType === 'touch' && other.pointerId !== seekPointerId) this.cancelPress();
+      };
+      this._timeline.ownerDocument.defaultView?.addEventListener('pointerdown', onFinger, {
+        signal,
+        capture: true,
+      });
+      // Not drawn: it may be the start of a scroll, which the browser reports
+      // only later.
+      return;
+    }
+    if (!this._host._isPlaying) this._drawPress();
   };
 
   /**
@@ -318,45 +351,14 @@ export class PointerHandler {
     this._showRange({ start: 0, end: 0 });
   }
 
-  /**
-   * The end of a press that does not reach the timeline still ends it, as
-   * dnd-kit hears a drag's end on the document: a `pointerup` or
-   * `pointercancel` of its pointer anywhere in the window (the timeline's own
-   * listener runs first and aborts these, so one end is handled once), and
-   * the timeline losing the pointer's capture, which cancels the press.
-   */
-  private _listenForLostEnd(
-    timeline: HTMLElement,
-    pointerId: number,
-    onUp: (e: PointerEvent) => void,
-    onCancel: (e: PointerEvent) => void,
-    signal: AbortSignal
-  ) {
-    const ofPointer = (handler: (e: PointerEvent) => void) => (e: Event) => {
-      if ((e as PointerEvent).pointerId === pointerId) handler(e as PointerEvent);
-    };
-    const view = timeline.ownerDocument.defaultView;
-    if (view) {
-      view.addEventListener('pointerup', ofPointer(onUp), { signal });
-      view.addEventListener('pointercancel', ofPointer(onCancel), { signal });
-    }
-    timeline.addEventListener(
-      'lostpointercapture',
-      ofPointer(() => onCancel(new PointerEvent('pointercancel', { pointerId }))),
-      { signal }
-    );
-  }
-
   private _onPointerMove = (e: PointerEvent) => {
     if (!this._timeline || e.pointerId !== this._activePointerId) return;
-
-    const currentPx = this._pxFromPointer(e);
 
     if (isPastDragThreshold(e.clientX - this._pressClientX)) this._isDragging = true;
 
     if (this._isDragging) {
-      // In order, and at 0 for a pointer left of the timeline's start.
-      const range = storedSelection(this._dragStartTime, this._pxToTime(currentPx));
+      // In order.
+      const range = storedSelection(this._dragStartTime, this._timeAt(e));
       if (range) this._drawRange(range);
     }
   };

@@ -16,7 +16,9 @@ import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track
 import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from '../annotations/boundary-merge';
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
+import { listenForPress } from './press-listeners';
 import { snapSecondsAt, snapTickAt } from './snap-position';
+import { TouchHold, waitsForHold } from './touch-hold';
 
 export interface AnnotationDragHost {
   effectiveSampleRate: number;
@@ -26,6 +28,8 @@ export interface AnnotationDragHost {
   scaleMode: 'temporal' | 'beats';
   ticksPerPixel: number;
   snapTo: SnapTo;
+  /** A finger holds before it drags an edge. */
+  readonly touchOptimized: boolean;
   _meterEntries: readonly MeterEntry[];
   ppqn: number;
   _secondsToTicks(seconds: number): number;
@@ -38,6 +42,8 @@ interface DragState {
   captureEl: HTMLElement;
   /** The listeners on `captureEl`: aborted when this drag ends. */
   listeners: AbortController;
+  /** The hold a finger's drag waits for; null for any other press. */
+  hold: TouchHold | null;
   /** Ends the track subscriptions (`onBeforeRemove`, `onIdsChanged`). */
   unsubscribe: () => void;
   pointerId: number;
@@ -160,6 +166,7 @@ export class AnnotationDragHandler {
       track,
       captureEl,
       listeners: new AbortController(),
+      hold: null,
       unsubscribe: () => {},
       pointerId: e.pointerId,
       startClientX: e.clientX,
@@ -173,6 +180,14 @@ export class AnnotationDragHandler {
     };
     drag.unsubscribe = this._watchIds(drag);
     this._drag = drag;
+    if (waitsForHold(this._host, e)) {
+      drag.hold = new TouchHold(e, captureEl, {
+        onHeld: () => {
+          drag.moved = true;
+        },
+        onLeft: () => this._teardown(),
+      });
+    }
 
     try {
       captureEl.setPointerCapture(e.pointerId);
@@ -180,9 +195,12 @@ export class AnnotationDragHandler {
       // Fabricated pointerIds (tests) or detached elements — capture is best-effort.
     }
     const { signal } = drag.listeners;
-    captureEl.addEventListener('pointermove', this._onPointerMove as EventListener, { signal });
-    captureEl.addEventListener('pointerup', this._onPointerUp as EventListener, { signal });
-    captureEl.addEventListener('pointercancel', this._onPointerCancel as EventListener, { signal });
+    const listeners = {
+      onMove: this._onPointerMove,
+      onUp: this._onPointerUp,
+      onCancel: this._onPointerCancel,
+    };
+    listenForPress(captureEl, e.pointerId, listeners, signal);
   };
 
   /**
@@ -228,7 +246,7 @@ export class AnnotationDragHandler {
   /** Non-private (underscore convention) so tests can drive moves directly. */
   _onPointerMove = (e: PointerEvent): void => {
     const drag = this._drag;
-    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag || e.pointerId !== drag.pointerId || drag.hold?.isWaiting) return;
     // Flush first: a removal or rename the page made since the last move
     // cancels the drag here, and then this move must not be written.
     trackOwner(drag.track).list();
@@ -377,8 +395,9 @@ export class AnnotationDragHandler {
     return this._drag !== null;
   }
 
-  /** True once the pointer has moved past core's `DRAG_THRESHOLD`: a press
-   *  that has not moved is not a drag (#848). */
+  /** True once the press is a drag: the pointer has moved past core's
+   *  `DRAG_THRESHOLD` (a press that has not is no drag, #848), or the finger
+   *  has held (`touch-optimized`). */
   get isDragging(): boolean {
     return this._drag?.moved ?? false;
   }
@@ -408,18 +427,20 @@ export class AnnotationDragHandler {
 
   private _dropListeners(drag: DragState): void {
     drag.listeners.abort();
+    drag.hold?.end();
     drag.unsubscribe();
   }
 
   private _teardown(): void {
     const drag = this._drag;
     if (!drag) return;
+    // Listeners first: releasing the capture fires lostpointercapture.
+    this._dropListeners(drag);
+    this._drag = null;
     try {
       drag.captureEl.releasePointerCapture(drag.pointerId);
     } catch {
       // Already released or never captured.
     }
-    this._dropListeners(drag);
-    this._drag = null;
   }
 }

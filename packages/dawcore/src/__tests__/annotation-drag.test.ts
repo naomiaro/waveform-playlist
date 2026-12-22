@@ -22,6 +22,7 @@ function makeHost() {
     scaleMode: 'temporal' as 'temporal' | 'beats',
     ticksPerPixel: 10,
     snapTo: 'off' as SnapTo,
+    touchOptimized: false,
     _meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
     ppqn: 960,
     _secondsToTicks: (s: number) => Math.round(s * 960),
@@ -218,7 +219,7 @@ describe('AnnotationDragHandler', () => {
     const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
     const probe = probeListeners(boundary);
     handler.onPointerDown(fakePointer(boundary, 300), track);
-    expect(probe.live()).toBe(3);
+    expect(probe.live()).toBe(4);
     handler._onPointerUp(fakePointer(boundary, 300));
     expect(probe.live()).toBe(0);
     handler.onPointerDown(fakePointer(boundary, 300), track);
@@ -233,13 +234,13 @@ describe('AnnotationDragHandler', () => {
     const onBox = probeListeners(box);
     handler.onPointerDown(fakePointer(boundary, 300), track);
     handler.onPointerDown(fakePointer(boundary, 300, { pointerId: 2 }), track);
-    expect(onBoundary.live()).toBe(3);
+    expect(onBoundary.live()).toBe(4);
     handler._onPointerUp(fakePointer(boundary, 300, { pointerId: 2 }));
     expect(onBoundary.live()).toBe(0);
     // A press on a box during a drag leaves the drag alone: it is no drag.
     handler.onPointerDown(fakePointer(boundary, 300), track);
     handler.onPointerDown(fakePointer(box, 150, { pointerId: 2 }), track);
-    expect(onBoundary.live()).toBe(3);
+    expect(onBoundary.live()).toBe(4);
     expect(onBox.live()).toBe(0);
     handler._onPointerUp(fakePointer(boundary, 300));
     expect(onBoundary.live()).toBe(0);

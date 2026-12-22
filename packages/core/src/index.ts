@@ -46,6 +46,8 @@ export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './annotations/resume';
 export * from './dragThreshold';
+export * from './timelinePointer';
+export * from './touchHold';
 export * from './selectionPlay';
 export * from './contextMenuClick';
 export * from './panStage';

@@ -99,12 +99,12 @@ The two annotation components draw nothing while the playlist has no annotations
 
 What the view is made of is not an option of `Waveform`. To leave a part out, give a part an option (a label for the annotation boxes, a height or action buttons for the annotation list), set the width of the controls column or add your own element, write the composition yourself with `WaveformRoot`.
 
-Whether clips can be dragged and trimmed, and whether their trim handles are widened for touch, is not a prop either. Wrap the view in `ClipInteractionProvider`, or, with your own `DragDropProvider`, in `ClipInteractionOptions`:
+Whether clips can be dragged and trimmed, how a pointer snaps and whether the parts are set up for touch are not props either. Wrap the view in `ClipInteractionProvider`, or, with your own `DragDropProvider`, in `ClipInteractionOptions` (from `@waveform-playlist/browser`; `snap` and `touchOptimized` work under `MediaElementProvider` too):
 
 | `ClipInteractionOptions` prop | Type                     | Default                       | Description                                                                                                                                                                                                                |
 | ----------------------------- | ------------------------ | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `enabled`                     | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed                                                                                                                                                                                     |
-| `touchOptimized`              | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px                                                                                                                                                                           |
+| `touchOptimized`              | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px; a touch on an annotation's edge or a track's grip must be held 250 ms, and a swipe on any of these parts scrolls                                                         |
 | `snap`                        | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap of drawn selections, seek clicks and annotation edges below, and the one a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)) |
 
 See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionoptions).
@@ -159,7 +159,7 @@ The frame of the view: the scrolling area, the timescale strip above it and the 
 | `className` | `string`    | Class of the view's outermost element                |
 | `children`  | `ReactNode` | The parts, and anything else to draw over the tracks |
 
-A press on the tracks area starts the selection drag; under `WaveformRoot` its release, of a click or a drag, also selects the track that was pressed. A press that ends without a release (the window loses the focus) changes nothing. The times snap with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above.
+A press on the tracks area or on the ruler seeks or starts a selection drag; under `WaveformRoot` its release, of a click or a drag, also selects the track that was pressed (a press on the ruler is on none). A press that ends without a release (the window loses the focus, the browser takes the pointer) changes nothing. The times snap with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above.
 
 ### Parts
 
@@ -574,11 +574,12 @@ Toggles loop mode for the loop region.
 - If no loop region exists when enabling, creates a default loop region (first 10s or 25% of duration)
 - When enabled, playback loops when the cursor enters and reaches the end of the loop region
 - Loop region is displayed in the timescale area and can be dragged to adjust
+- While it is, a press on the ruler belongs to the loop: a drag draws a new region, a click beside the region clears it, and neither seeks
 
 **Workflow:**
 
 1. Create a selection by clicking and dragging on the waveform
-2. Click SetLoopRegionButton to create a loop region from the selection (or drag in the timescale)
+2. Click SetLoopRegionButton to create a loop region from the selection (or, with looping on, drag in the timescale)
 3. Click LoopButton to enable looping
 4. Play - when the cursor reaches the loop region, it will loop
 

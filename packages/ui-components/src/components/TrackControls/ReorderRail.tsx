@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import {
   INSET_FOCUS_RING_OFFSET,
   MIN_TARGET_SIZE,
+  TOUCH_HOLD_ACTION,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
 } from '@waveform-playlist/core';
 import { MoveUpIcon } from './MoveUpIcon';
@@ -68,9 +69,10 @@ const ChevronButton = styled(RailButton)`
   }
 `;
 
-const GripButton = styled(RailButton)`
+const GripButton = styled(RailButton)<{ readonly $touchOptimized: boolean }>`
   cursor: grab;
-  touch-action: none;
+  /* A finger drags it at once, or after a hold until which it may scroll. */
+  touch-action: ${(props) => (props.$touchOptimized ? TOUCH_HOLD_ACTION : 'none')};
 
   &:active {
     cursor: grabbing;
@@ -90,6 +92,8 @@ export interface ReorderRailProps {
   /** Attach to the grip element (drag activation surface). */
   gripRef?: React.Ref<HTMLButtonElement>;
   onGripClick?: (e: React.MouseEvent) => void;
+  /** A finger drags the grip only after a hold, so a swipe that starts on it scrolls. Default false. */
+  touchOptimized?: boolean;
   /** Positioning within the parent panel is the consumer's responsibility. */
   style?: React.CSSProperties;
   /** The move-up button's name. Default `Move track up`; browser's `TrackReorderGrip` adds the track. */
@@ -111,6 +115,7 @@ export const ReorderRail: React.FC<ReorderRailProps> = ({
   downDisabled = false,
   gripRef,
   onGripClick,
+  touchOptimized = false,
   style,
   moveUpLabel = 'Move track up',
   moveDownLabel = 'Move track down',
@@ -125,7 +130,13 @@ export const ReorderRail: React.FC<ReorderRailProps> = ({
     >
       <MoveUpIcon size={12} aria-hidden="true" />
     </ChevronButton>
-    <GripButton ref={gripRef} aria-label={gripLabel} title={gripLabel} onClick={onGripClick}>
+    <GripButton
+      ref={gripRef}
+      aria-label={gripLabel}
+      title={gripLabel}
+      onClick={onGripClick}
+      $touchOptimized={touchOptimized}
+    >
       <GripIcon size={14} aria-hidden="true" />
     </GripButton>
     <ChevronButton

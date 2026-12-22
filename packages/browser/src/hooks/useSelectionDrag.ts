@@ -13,6 +13,7 @@ import {
   createValueSource,
   isClickRange,
   isPastDragThreshold,
+  timelinePointerPosition,
   type ValueSource,
 } from '@waveform-playlist/core';
 import {
@@ -47,9 +48,10 @@ export interface UseSelectionDragOptions {
   samplesPerPixel: number;
   sampleRate: number;
   /**
-   * Called when a press is released, a click or a drag, before its result is
-   * set, with the press' offset from the top of the pressed element. Not called
-   * for a press that ends without a release.
+   * Called when a press on the tracks is released, a click or a drag, before
+   * its result is set, with the press' offset from the top of the pressed
+   * element. Not called for a press on the ruler, which is on no track, nor
+   * for one that ends without a release.
    */
   onRelease?: (press: { offsetY: number }) => void;
 }
@@ -57,8 +59,14 @@ export interface UseSelectionDragOptions {
 export interface SelectionDrag {
   /** True from the press to the release. */
   isSelecting: boolean;
-  /** For the `mousedown` of the element the drag starts on (the click overlay). */
+  /** For the `mousedown` of the tracks (the click overlay). */
   handleMouseDown: (event: React.MouseEvent<HTMLDivElement>) => void;
+  /**
+   * For the `mousedown` of the ruler: the same press, on no track. A press a
+   * part drawn over the ruler has taken (`preventDefault()`, as the loop
+   * region does) is not the timeline's.
+   */
+  handleRulerMouseDown: (event: React.MouseEvent<HTMLDivElement>) => void;
   /** For `<SelectionPreviewContext value>`. The same object for the life of the component. */
   preview: ValueSource<SelectionRange | null>;
   /** For `<AutomaticScrollFlag flagRef>`, which the caller must render (`useWaveformFrame` does). */
@@ -91,7 +99,8 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
 });
 
 /**
- * The selection drag of a waveform view, the same under either provider.
+ * The selection drag of a waveform view, from its tracks or its ruler, the
+ * same under either provider.
  *
  * A press is a drag once the pointer has moved past core's `DRAG_THRESHOLD`;
  * until then it is a click and its moves are ignored. The times of the press
@@ -152,12 +161,13 @@ export function useSelectionDrag({
 
   const previewHandle = useMemo(() => createValueSource<SelectionRange | null>(null), []);
   // The one snap value of the view, the clip drags' too.
-  const snapPosition = useViewSnap({ warns: true });
+  const snapPosition = useViewSnap(sampleRate, samplesPerPixel);
   // The (snapped) time under the pointer where the drag began, and where the
-  // pointer was: in the window, and from the top of the element.
+  // pointer was: in the window, and from the top of the tracks (null: on the
+  // ruler).
   const pressTimeRef = useRef(0);
   const pressClientXRef = useRef(0);
-  const pressOffsetYRef = useRef(0);
+  const pressOffsetYRef = useRef<number | null>(null);
   // The press has moved past the threshold: a drag from then on, also when the
   // pointer comes back.
   const isDragRef = useRef(false);
@@ -185,11 +195,8 @@ export function useSelectionDrag({
     if (element === null || x === null) return null;
     const position = x * samplesPerPixel;
     if (!snapPosition) return position / sampleRate;
-    const snapped = snapPosition(position);
-    // An app's own function can answer anything.
-    if (!Number.isFinite(snapped)) return position / sampleRate;
     const end = element.getBoundingClientRect().width * samplesPerPixel;
-    return Math.min(Math.max(0, snapped), end) / sampleRate;
+    return timelinePointerPosition(position, snapPosition(position), end) / sampleRate;
   };
 
   /** From where the press landed to `time`, in order. The anchor is the press,
@@ -200,7 +207,7 @@ export function useSelectionDrag({
     end: Math.max(pressTimeRef.current, time),
   });
 
-  const handleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
+  const beginPress = (event: React.MouseEvent<HTMLDivElement>, on: 'tracks' | 'ruler') => {
     // Primary button only: a right-click opens the context menu and its
     // release may never be delivered.
     if (event.button !== 0) return;
@@ -211,11 +218,16 @@ export function useSelectionDrag({
     putBack();
     pressTimeRef.current = time;
     pressClientXRef.current = event.clientX;
-    pressOffsetYRef.current = event.clientY - event.currentTarget.getBoundingClientRect().top;
+    pressOffsetYRef.current =
+      on === 'tracks' ? event.clientY - event.currentTarget.getBoundingClientRect().top : null;
     isDragRef.current = false;
     dragElementRef.current = event.currentTarget;
     setIsSelecting(true);
     if (!isPlaying) drawAtRest(time, time);
+  };
+  const handleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => beginPress(event, 'tracks');
+  const handleRulerMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!event.defaultPrevented) beginPress(event, 'ruler');
   };
 
   const followsPointer = (event: MouseEvent): boolean => {
@@ -258,7 +270,7 @@ export function useSelectionDrag({
       return;
     }
     drawnRef.current = false;
-    onRelease?.({ offsetY: pressOffsetYRef.current });
+    if (pressOffsetYRef.current !== null) onRelease?.({ offsetY: pressOffsetYRef.current });
 
     // Where the press landed: what a click seeks to.
     const pressTime = pressTimeRef.current;
@@ -275,5 +287,11 @@ export function useSelectionDrag({
 
   useWindowDrag(isSelecting, handleDragMove, handleDragEnd);
 
-  return { isSelecting, handleMouseDown, preview: previewHandle.source, automaticScrollRef };
+  return {
+    isSelecting,
+    handleMouseDown,
+    handleRulerMouseDown,
+    preview: previewHandle.source,
+    automaticScrollRef,
+  };
 }

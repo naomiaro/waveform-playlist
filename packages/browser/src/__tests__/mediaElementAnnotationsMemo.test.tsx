@@ -12,10 +12,10 @@ vi.mock('../hooks/useAnnotationDragHandlers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/useAnnotationDragHandlers')>();
   return {
     ...actual,
-    useAnnotationEdgeDrag: (...args: Parameters<typeof actual.useAnnotationEdgeDrag>) => {
+    useAnnotationDragHandlers: (...args: Parameters<typeof actual.useAnnotationDragHandlers>) => {
       const [options] = args;
       dragOptions.push(options);
-      return actual.useAnnotationEdgeDrag(...args);
+      return actual.useAnnotationDragHandlers(...args);
     },
   };
 });

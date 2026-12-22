@@ -1,5 +1,6 @@
-import { css } from 'lit';
+import { css, unsafeCSS } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { TOUCH_HOLD_ACTION } from '@waveform-playlist/core';
 import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-action-button-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import type { TrackControlHost } from '../interactions/track-control-host';
@@ -47,6 +48,10 @@ export class DawTrackGripElement extends TrackActionButtonElement {
         line-height: 1;
         touch-action: none;
       }
+      /* touch-optimized: it drags after a hold, until which it may scroll. */
+      button[data-touch-hold] {
+        touch-action: ${unsafeCSS(TOUCH_HOLD_ACTION)};
+      }
       button:hover:not([aria-disabled='true']),
       button:focus-visible:not([aria-disabled='true']) {
         color: ${themeVar('--daw-controls-text')};
@@ -75,6 +80,10 @@ export class DawTrackGripElement extends TrackActionButtonElement {
 
   protected _spokenWord(strings: ResolvedTrackControlStrings, trackName: string): string {
     return strings.dragToReorder(trackName);
+  }
+
+  protected get _touchHold(): boolean {
+    return this._linkedHost?.touchOptimized ?? false;
   }
 
   protected _enabled(): boolean {

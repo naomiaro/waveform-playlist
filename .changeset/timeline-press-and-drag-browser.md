@@ -1,9 +1,16 @@
 ---
-'@waveform-playlist/browser': patch
+'@waveform-playlist/browser': major
 ---
+
+`ClipInteractionOptions` and `ClipInteractionOptionsProps` are exported by `@waveform-playlist/browser`, no longer by `@waveform-playlist/browser/web-audio`: `snap` and `touchOptimized` work under `MediaElementProvider` too.
 
 A press on the timeline and the start of a drag do the same as in `<daw-editor>`.
 
 - The release of a press selects the pressed track, for a click and a selection drag (#1257). The press selected it at once, so one that ended without a release (the window lost the focus) left it selected.
+- A press on the ruler seeks and a drag there draws a selection, under both providers; it names no track (#1257). With a loop region drawn there, its presses stay the loop's.
+- A `pointercancel` cancels a selection drag, as the window losing the focus does.
 - A drag starts once the pointer has moved more than 3 px, core's `DRAG_THRESHOLD` (#1264): the default of `useDragSensors`' `mouseDistance`, which was 1, and the selection drag, which started at the first move. For a clip, a trim handle and an annotation's edge only the distance along the timeline counts.
-- The `snap` of `ClipInteractionProvider` and `ClipInteractionOptions` also applies to a drawn selection, a click that seeks (#1287) and a dragged annotation edge, under either provider and with clips that do not drag.
+- With `touchOptimized`, a swipe that starts on a clip header, a trim handle, an annotation's edge or a track's grip scrolls until the finger has held for 250 ms (#1264). The parts had `touch-action: none` with the option too, and such a swipe did nothing. `AnnotationBoxIntegrationProps` has `touchOptimized` for it.
+- `snap` also applies to a drawn selection, a click that seeks and a dragged annotation edge (#1287): the `snap` of `ClipInteractionProvider` or `ClipInteractionOptions` above, with clips that do not drag too, and under `MediaElementProvider` that of `ClipInteractionOptions`. `useAnnotationDragHandlers` reads it by itself, so a row of boxes you draw yourself snaps as the built-in one.
+- A `snap` value that cannot work warns once for the page in development, wherever it is given. One given on a `ClipInteractionOptions` inside a clip drag's provider did not warn.
+- A clip off the snap grid that is picked up and not moved stays where it is.

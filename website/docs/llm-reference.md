@@ -1249,7 +1249,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `timelinePointerPosition`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1498,11 +1498,23 @@ interface StoredSelection {
 function storedSelection(start: number, end: number): StoredSelection | null;
 /** The range of a pointer drag is too short (under 0.1 s) to be a selection: a click. */
 function isClickRange(range: StoredSelection): boolean;
-/** CSS pixels a press on the timeline moves before it is a drag (a clip move or trim, an
- *  annotation's edge, a selection): past it, not at it. Both editors use it. */
+/** CSS pixels a press moves before it is a drag (a clip move or trim, an annotation's
+ *  edge, a selection, a track's grip): past it, not at it. Both editors use it. */
 const DRAG_THRESHOLD = 3;
 /** True when a press that has moved `delta` CSS pixels, either way, is a drag. */
 function isPastDragThreshold(delta: number): boolean;
+/** Touch-optimized drags (`touchOptimized`, `<daw-editor touch-optimized>`): how long a
+ *  finger holds a clip header, a trim handle, an annotation's edge or a grip before it
+ *  drags it (ms), and how far it may move meanwhile (CSS px). */
+const TOUCH_HOLD_DELAY = 250;
+const TOUCH_HOLD_TOLERANCE = 5;
+/** True when a finger that has moved by (dx, dy) during the hold is not holding: a scroll. */
+function leavesTouchHold(dx: number, dy: number): boolean;
+/** The `touch-action` of such a part: the browser scrolls until the hold is over. */
+const TOUCH_HOLD_ACTION = 'manipulation';
+/** Where a press or a drag on the timeline is: `snapped` (the pointer's own position when
+ *  that is not a finite number), held to 0 and the end of the timeline drawn. Any unit. */
+function timelinePointerPosition(pointer: number, snapped: number, end: number): number;
 /** A click with Ctrl on a Mac, which opens the context menu (Safari and Firefox send it). */
 function isContextMenuClick(event: { readonly ctrlKey: boolean }): boolean;
 /** A key of an input method's composition (`isComposing`, the key 'Process' or keyCode 229):
@@ -1643,12 +1655,14 @@ interface AnnotationTextProps {
 //     accessibleName?: string (the box's aria-label: label and time range), on the element
 //     that takes focus, with role="option", aria-selected={isActive} and
 //     data-annotation-id={annotationId}.
+//   and touchOptimized?: boolean (a finger drags an edge only after a hold: give the edges
+//     core's TOUCH_HOLD_ACTION as `touch-action`, and `none` without it).
 //   AnnotationBoxesWrapperIntegrationProps: widgetProps?: { role: 'listbox';
 //     'aria-orientation': 'horizontal'; 'aria-label': string; onKeyDown; onFocus }, spread onto
 //     the element that holds the boxes.
 //   AnnotationTextIntegrationProps: gridProps, tabStopId and takesKeyFirst, as AnnotationTextProps above.
-// AnnotationBox (annotations package) takes the same tabIndex (default -1) and
-// accessibleName; its edge handles are out of the Tab order and the accessibility tree
+// AnnotationBox (annotations package) takes the same tabIndex (default -1),
+// accessibleName and touchOptimized (default false); its edge handles are out of the Tab order and the accessibility tree
 // (tabIndex -1, role="none", aria-hidden). AnnotationBoxesWrapper takes widgetProps. <AnnotationProvider> provides
 // it; code of your own provides one with <AnnotationIntegrationContext value={…}>
 // (`AnnotationIntegrationContext` and `useAnnotationIntegration` from @waveform-playlist/browser).
@@ -2165,6 +2179,7 @@ function useAnnotationDragHandlers(options: {
   duration: number;
   linkEndpoints: boolean;
   preview?: AnnotationPreviewHandle; // `annotationPreview` from usePlaybackControls() (either provider)
+  // The edge snaps with the `snap` of the ClipInteractionOptions / ClipInteractionProvider above the caller.
 }): {
   onDragStart: (event: DragStartEvent) => void;
   onDragMove: (event: DragMoveEvent) => void;
@@ -2279,8 +2294,8 @@ function useDragSensors(options?: DragSensorOptions): PluginDescriptor[];
 
 interface DragSensorOptions {
   touchOptimized?: boolean; // default false — all pointers use distance activation (mouseDistance)
-  touchDelay?: number; // default 250ms (only when touchOptimized)
-  touchTolerance?: number; // default 5px (only when touchOptimized)
+  touchDelay?: number; // default core's TOUCH_HOLD_DELAY (250ms; only when touchOptimized)
+  touchTolerance?: number; // default core's TOUCH_HOLD_TOLERANCE (5px; only when touchOptimized)
   mouseDistance?: number; // px a drag starts past; default core's DRAG_THRESHOLD (3)
 }
 ```
@@ -4349,17 +4364,17 @@ type SnapFunction = (samplePosition: number) => number;
 #### `ClipInteractionOptions`
 
 ```typescript
-import { ClipInteractionOptions } from '@waveform-playlist/browser/web-audio';
+import { ClipInteractionOptions } from '@waveform-playlist/browser'; // both providers
 
 interface ClipInteractionOptionsProps {
-  enabled?: boolean; // Clips below can be dragged and trimmed. Left out: inherited (false at the top)
-  touchOptimized?: boolean; // Clips below get 24px trim handles instead of 8px. Left out: inherited (false at the top)
+  enabled?: boolean; // Clips below can be dragged and trimmed (WebAudioProvider: a MediaElementProvider's track is not edited). Left out: inherited (false at the top)
+  touchOptimized?: boolean; // 24px trim handles instead of 8px; annotation edges and track grips wait for a 250 ms hold; a swipe on any of these parts scrolls. Left out: inherited (false at the top)
   snap?: SnapTo | SnapFunction | null; // Snapping, as on ClipInteractionProvider; drawn selections, seek clicks and annotation edges read it without `enabled` too. Left out or null: inherited ('off' at the top)
   children: React.ReactNode;
 }
 ```
 
-The one source of the three clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors: pair `touchOptimized` with `useDragSensors({ touchOptimized: true })`.
+The one source of the three clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized` and `snap`, the track grip `touchOptimized`, the selection drag and the click that seeks `snap`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors for clips: with your own `DragDropProvider` pair `touchOptimized` with `useDragSensors({ touchOptimized: true })`, and `snap` with the snap of your modifier and trim handler (else clips snap and selections do not).
 
 #### `useClipInteractionEnabled()`
 
@@ -5114,6 +5129,8 @@ function trackSliderMinHeights(otherRows: number): TrackSliderMinHeights;
 // with nothing beside it:
 const CLIP_BOUNDARY_LINE_WIDTH = 2; // px, under the pointer
 const CLIP_BOUNDARY_DRAG_LINE_WIDTH = 4; // px, while dragged
+const CLIP_BOUNDARY_HANDLE_WIDTH = 8; // px, a trim handle's hit area
+const CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH = 24; // px, with touchOptimized / touch-optimized
 // The mark of the selected track (selectedTrackLook.ts), the same in both editors, in React's
 // selectedTrackIndicatorColor and dawcore's --daw-selected-track-indicator-color:
 const SELECTED_TRACK_BAR_WIDTH = 4; // px, the bar at the start of the track's controls

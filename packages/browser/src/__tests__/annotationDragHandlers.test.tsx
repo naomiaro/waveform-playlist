@@ -19,10 +19,8 @@ import {
   type AnnotationStore,
   type AnnotationStoreOptions,
 } from '@waveform-playlist/core';
-import {
-  useAnnotationDragHandlers,
-  useAnnotationEdgeDrag,
-} from '../hooks/useAnnotationDragHandlers';
+import { ClipInteractionOptions, type SnapFunction } from '../contexts/ClipInteractionContext';
+import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 
 // 1 px = 0.01 s
@@ -83,33 +81,59 @@ function setup(options: { preview?: boolean } = {}) {
 
 const times = (list: readonly AnnotationData[]) => list.map((a) => [a.start, a.end]);
 
-describe('useAnnotationEdgeDrag: the snap of the view (#1287)', () => {
+describe("useAnnotationDragHandlers: the view's snap (#1287)", () => {
   afterEach(() => cleanup());
 
-  /** The bounds of an annotation from 1 to 2 s after its edge moved by `px`. */
-  const drag = (edge: 'start' | 'end', px: number, snap?: (position: number) => number) => {
+  /** An annotation from 1 to 2 s, with the snap of the view above the hook. */
+  function mount(initial?: SnapFunction) {
     const store = createAnnotationStore([annotation('a', 1, 2)]);
-    const { result } = renderHook(() =>
-      useAnnotationEdgeDrag(
-        {
+    const view = { snap: initial };
+    const { result, rerender } = renderHook(
+      () =>
+        useAnnotationDragHandlers({
           store,
           samplesPerPixel: SAMPLES_PER_PIXEL,
           sampleRate: SAMPLE_RATE,
           duration: 10,
           linkEndpoints: false,
-        },
-        snap
-      )
+        }),
+      {
+        wrapper: ({ children }) => (
+          <ClipInteractionOptions snap={view.snap}>{children}</ClipInteractionOptions>
+        ),
+      }
     );
-    act(() => result.current.onDragStart(startEvent(0, edge)));
-    act(() => result.current.onDragMove(moveEvent(0, edge, px)));
-    return times(store.getAnnotations());
+    return {
+      start: (edge: 'start' | 'end') => act(() => result.current.onDragStart(startEvent(0, edge))),
+      move: (edge: 'start' | 'end', px: number) => {
+        act(() => result.current.onDragMove(moveEvent(0, edge, px)));
+        return times(store.getAnnotations());
+      },
+      setSnap: (snap: SnapFunction) => {
+        view.snap = snap;
+        rerender();
+      },
+    };
+  }
+  const drag = (edge: 'start' | 'end', px: number, snap?: SnapFunction) => {
+    const { start, move } = mount(snap);
+    start(edge);
+    return move(edge, px);
   };
   const toHalfSeconds = (position: number) => Math.round(position / 500) * 500;
+  const toSeconds = (position: number) => Math.round(position / 1000) * 1000;
 
   it('an edge lands where the snap puts its position on the timeline', () => {
     expect(drag('end', 63, toHalfSeconds)).toEqual([[1, 2.5]]);
     expect(drag('start', -37, toHalfSeconds)).toEqual([[0.5, 2]]);
+  });
+
+  it('a snap that changes during the drag applies to its next move', () => {
+    const { start, move, setSnap } = mount(toHalfSeconds);
+    start('end');
+    expect(move('end', 63)).toEqual([[1, 2.5]]);
+    setSnap(toSeconds);
+    expect(move('end', 63)).toEqual([[1, 3]]);
   });
 
   it.each([

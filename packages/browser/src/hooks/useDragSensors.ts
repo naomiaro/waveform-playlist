@@ -11,7 +11,7 @@
 import { useMemo } from 'react';
 import { PointerSensor, PointerActivationConstraints } from '@dnd-kit/dom';
 import type { PluginDescriptor } from '@dnd-kit/abstract';
-import { DRAG_THRESHOLD } from '@waveform-playlist/core';
+import { DRAG_THRESHOLD, TOUCH_HOLD_DELAY, TOUCH_HOLD_TOLERANCE } from '@waveform-playlist/core';
 
 export interface DragSensorOptions {
   /**
@@ -22,13 +22,13 @@ export interface DragSensorOptions {
   touchOptimized?: boolean;
   /**
    * Delay in milliseconds before touch drag activates (only when touchOptimized is true).
-   * Default: 250ms - long enough to distinguish from scroll intent
+   * Default: core's `TOUCH_HOLD_DELAY` (250ms), as in `<daw-editor>` - long enough to distinguish from scroll intent
    */
   touchDelay?: number;
   /**
    * Distance tolerance during touch delay (only when touchOptimized is true).
    * If finger moves more than this during delay, drag is cancelled.
-   * Default: 5px - allows slight finger movement
+   * Default: core's `TOUCH_HOLD_TOLERANCE` (5px) - allows slight finger movement
    */
   touchTolerance?: number;
   /**
@@ -65,8 +65,8 @@ export function useDragSensors(
 ): (typeof PointerSensor | PluginDescriptor<any, any, any>)[] {
   const {
     touchOptimized = false,
-    touchDelay = 250,
-    touchTolerance = 5,
+    touchDelay = TOUCH_HOLD_DELAY,
+    touchTolerance = TOUCH_HOLD_TOLERANCE,
     mouseDistance = DRAG_THRESHOLD,
   } = options;
 

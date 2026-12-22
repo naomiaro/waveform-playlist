@@ -15,7 +15,7 @@ import {
   type AnnotationStore,
   type ValueSourceHandle,
 } from '@waveform-playlist/core';
-import type { SnapFunction } from '../contexts/ClipInteractionContext';
+import { useViewSnap } from './useSnapFunction';
 
 /**
  * Where an annotation edge drag shows its moves while it is in progress:
@@ -159,6 +159,8 @@ function shownDuringDrag(drag: DragState): readonly AnnotationData[] {
  * Provides drag handlers for use with @dnd-kit/react DragDropProvider.
  * Handles annotation boundary resizing with linked endpoints support.
  * A cancelled drag (Escape) puts back every annotation it moved.
+ * The edge snaps with the view's `snap` (`ClipInteractionOptions`,
+ * `ClipInteractionProvider`) above the caller, as in the built-in boxes.
  *
  * @example
  * ```tsx
@@ -184,28 +186,16 @@ function shownDuringDrag(drag: DragState): readonly AnnotationData[] {
  * );
  * ```
  */
-export function useAnnotationDragHandlers(options: UseAnnotationDragHandlersOptions) {
-  return useAnnotationEdgeDrag(options, undefined);
-}
-
-/**
- * `useAnnotationDragHandlers` with the view's snap, for the built-in boxes: a
- * dragged edge lands where `snapPosition` puts its absolute position (samples
- * at `sampleRate`), as in `<daw-editor>`. Internal: not exported from the
- * package.
- */
-export function useAnnotationEdgeDrag(
-  {
-    store,
-    samplesPerPixel,
-    // Core's default, the engine's too; the providers always pass the real rate from context (#510).
-    sampleRate = DEFAULT_SAMPLE_RATE,
-    duration,
-    linkEndpoints,
-    preview,
-  }: UseAnnotationDragHandlersOptions,
-  snapPosition: SnapFunction | undefined
-) {
+export function useAnnotationDragHandlers({
+  store,
+  samplesPerPixel,
+  // Core's default, the engine's too; the providers always pass the real rate from context (#510).
+  sampleRate = DEFAULT_SAMPLE_RATE,
+  duration,
+  linkEndpoints,
+  preview,
+}: UseAnnotationDragHandlersOptions) {
+  const snapPosition = useViewSnap(sampleRate, samplesPerPixel);
   const dragRef = React.useRef<DragState | null>(null);
 
   // Read through refs so the handlers keep their identity for the whole drag.

@@ -421,7 +421,7 @@ The part wires the drag of the edges itself: it has its own `DragDropProvider` a
 By default the drag starts once the pointer has moved more than 3 px along the timeline. The edge snaps with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above the view ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)). With `<ClipInteractionOptions touchOptimized>` (or `<ClipInteractionProvider touchOptimized>`) above the view, a touch must be held 250 ms first, so a swipe can scroll the page:
 
 ```tsx
-import { ClipInteractionOptions } from '@waveform-playlist/browser/web-audio';
+import { ClipInteractionOptions } from '@waveform-playlist/browser';
 
 <ClipInteractionOptions touchOptimized>
   <Waveform />

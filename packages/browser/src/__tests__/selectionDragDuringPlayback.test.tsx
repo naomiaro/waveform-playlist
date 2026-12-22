@@ -30,6 +30,8 @@ import {
   SelectionPreviewContext,
   type SelectionRange,
 } from '../hooks/useSelectionDrag';
+import { resetPartWarnings } from '../components/partWarnings';
+import { useSnapFunction } from '../hooks/useSnapFunction';
 import { ClipInteractionOptions, type SnapFunction } from '../contexts/ClipInteractionContext';
 import { SelectionDragContext } from '../hooks/useSelectionDragTarget';
 import { WaveformSelection } from '../components/VisualizationOverlays';
@@ -64,6 +66,18 @@ const Surface: React.FC<{ samplesPerPixel?: number }> = ({ samplesPerPixel = 20 
           }
         }}
       />
+      <div
+        data-strip=""
+        onMouseDown={drag.handleRulerMouseDown}
+        ref={(element) => {
+          if (element) {
+            element.getBoundingClientRect = () =>
+              ({ left: 0, top: 0, right: 1000, bottom: 20, width: 1000, height: 20 }) as DOMRect;
+          }
+        }}
+      >
+        <div data-part="" onMouseDown={(e) => e.preventDefault()} />
+      </div>
     </>
   );
 };
@@ -77,6 +91,7 @@ interface Scene {
   enabled?: boolean;
   samplesPerPixel?: number;
   isAutomaticScroll?: boolean;
+  extra?: React.ReactNode;
 }
 
 function mount(initial: Scene) {
@@ -86,6 +101,7 @@ function mount(initial: Scene) {
     snap,
     enabled,
     samplesPerPixel = 20,
+    extra,
   }: Scene) => (
     <PlaybackControlsContext value={CONTROLS}>
       <DisplaySettingsContext value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll }}>
@@ -95,6 +111,7 @@ function mount(initial: Scene) {
               <ZoomContext value={{ samplesPerPixel, canZoomIn: false, canZoomOut: false }}>
                 <ClipInteractionOptions snap={snap} enabled={enabled}>
                   <Surface samplesPerPixel={samplesPerPixel} />
+                  {extra}
                 </ClipInteractionOptions>
               </ZoomContext>
             </AudioSettingsContext>
@@ -282,15 +299,19 @@ describe('the press and the pointer snap with the view (#1287)', () => {
     expect(setSelection.mock.calls).toEqual([[4, 4]]);
   });
 
-  it.each([
-    [false, 1],
-    [true, 0],
-  ])(
-    'a value without a snap, clips draggable %s: the view warns %i times',
-    async (enabled, count) => {
+  // Also where clips can be dragged: their provider can hold another value.
+  it.each([false, true])(
+    'a value without a snap warns once, however many read it (clips draggable %s)',
+    async (enabled) => {
+      resetPartWarnings();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      mount({ isPlaying: false, snap: 'bar', enabled });
-      expect(warn).toHaveBeenCalledTimes(count);
+      const Reader = () => {
+        useSnapFunction('bar');
+        return null;
+      };
+      mount({ isPlaying: false, snap: 'bar', enabled, extra: <Reader /> });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('needs a BeatsAndBarsProvider'));
       await press(213);
       await release(213);
       expect(setSelection.mock.calls).toEqual([[4.26, 4.26]]);
@@ -546,5 +567,55 @@ describe('the selection highlight shows the preview in place of the selection', 
       </ThemeProvider>
     );
     expect(highlight()).toEqual({ left: '10px', width: '20px' });
+  });
+});
+
+describe("a press on the ruler is the timeline's, on no track (#1257)", () => {
+  async function pressStrip(x: number, button = 0, selector = '[data-strip]') {
+    await act(async () => {
+      fireEvent.mouseDown(document.querySelector(selector)!, { button, clientX: x, clientY: 5 });
+    });
+  }
+
+  it.each([false, true])('a click seeks and a drag selects (playing: %s)', async (isPlaying) => {
+    mount({ isPlaying });
+    await pressStrip(100);
+    await release(100);
+    expect(setSelection.mock.calls).toEqual([[2, 2]]);
+
+    await pressStrip(100);
+    await move(200);
+    await release(200);
+    expect(setSelection.mock.calls).toEqual([
+      [2, 2],
+      [2, 4],
+    ]);
+    expect(onRelease).not.toHaveBeenCalled();
+  });
+
+  it('selects a track again for the next press on the tracks', async () => {
+    mount({ isPlaying: false });
+    await pressStrip(100);
+    await release(100);
+    await press(100, 50);
+    await release(100);
+    expect(onRelease.mock.calls).toEqual([[{ offsetY: 30 }]]);
+  });
+
+  it('is snapped as a press on the tracks is', async () => {
+    mount({ isPlaying: false, snap: 'second' });
+    await pressStrip(130);
+    await release(130);
+    expect(setSelection.mock.calls).toEqual([[3, 3]]);
+  });
+
+  it('only the main button, and not one a part drawn over it has taken', async () => {
+    mount({ isPlaying: false });
+    await pressStrip(100, 2);
+    await release(100);
+    await pressStrip(100, 0, '[data-part]');
+    await release(100);
+    expect(setSelection).not.toHaveBeenCalled();
+    expect(target.draw).not.toHaveBeenCalled();
   });
 });

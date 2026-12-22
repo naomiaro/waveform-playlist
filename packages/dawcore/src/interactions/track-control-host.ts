@@ -33,6 +33,8 @@ export interface TrackControlHost {
   updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void;
   /** `<daw-editor track-reordering>`: the grip and the move buttons are enabled. */
   readonly trackReordering: boolean;
+  /** `<daw-editor touch-optimized>`: a finger holds before it drags the grip. */
+  readonly touchOptimized: boolean;
   /** The editor is in the page: the grip is enabled only then (a drag needs the drawn rows). */
   readonly isConnected: boolean;
   /**

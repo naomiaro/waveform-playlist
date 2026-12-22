@@ -39,8 +39,11 @@ interface Editor {
   open(page: Page): Promise<void>;
   row(page: Page, index: number): Locator;
   clip(page: Page, row: number): Locator;
+  ruler(page: Page): Locator;
   view(page: Page): Promise<View>;
   snapToSeconds(page: Page): Promise<void>;
+  /** A page with reorder grips, and its grips. */
+  openGrips(page: Page): Promise<Locator>;
 }
 
 const REACT: Editor = {
@@ -51,6 +54,7 @@ const REACT: Editor = {
   row: (page, index) => page.locator('[data-track-row]').nth(index),
   clip: (page, row) =>
     page.locator('[data-track-row]').nth(row).locator('[data-clip-container]').first(),
+  ruler: (page) => page.locator('[data-ruler]'),
   view: (page) =>
     page.evaluate(() => {
       const selection = document.querySelector<HTMLElement>('[data-selection]');
@@ -71,6 +75,11 @@ const REACT: Editor = {
     await page.goto(`${test.info().project.use.baseURL}/examples/beats-and-bars`);
     await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     await page.getByRole('combobox', { name: 'Snap' }).selectOption('second');
+  },
+  async openGrips(page) {
+    await page.goto(`${test.info().project.use.baseURL}/examples/stem-tracks`);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+    return page.getByRole('button', { name: /^Drag to reorder track/ });
   },
 };
 
@@ -95,6 +104,7 @@ const DAW_EDITOR: Editor = {
   row: (page, index) => page.locator('daw-editor .track-row').nth(index),
   clip: (page, row) =>
     page.locator('daw-editor .track-row').nth(row).locator('.clip-container').first(),
+  ruler: (page) => page.locator('daw-editor .ruler-viewport'),
   view: (page) =>
     page.evaluate(() => {
       const editor = document.querySelector('daw-editor') as EditorProbe;
@@ -118,6 +128,10 @@ const DAW_EDITOR: Editor = {
     await page.evaluate(() => {
       (document.querySelector('daw-editor') as EditorProbe).snapTo = 'second';
     });
+  },
+  async openGrips(page) {
+    await openDawcore(page, 'multiclip.html');
+    return page.locator('daw-editor daw-track-grip');
   },
 };
 
@@ -230,20 +244,162 @@ for (const [name, tag, editor] of [
       expect(range![0]).toBeCloseTo(4 * PX_PER_SECOND, 0);
       expect(range![1]).toBeCloseTo(7 * PX_PER_SECOND, 0);
     });
+
+    test('a press on the ruler seeks and selects as one below it, on no track (#1257)', async ({
+      page,
+    }) => {
+      await editor.open(page);
+      await press(page, editor.row(page, 1), 100);
+      await page.mouse.up();
+      await expect.poll(async () => (await editor.view(page)).selectedRow).toBe(1);
+
+      const strip = await boxOf(editor.ruler(page));
+      const y = strip.y + strip.height / 2;
+      const row = await boxOf(editor.row(page, 0));
+      await page.mouse.click(row.x + 300, y);
+      await expect.poll(async () => (await editor.view(page)).cursor).toBeCloseTo(300, 0);
+
+      await page.mouse.move(row.x + 200, y);
+      await page.mouse.down();
+      // The pointer may leave the ruler.
+      await page.mouse.move(row.x + 260, y + 80, { steps: 10 });
+      await page.mouse.up();
+      await expect
+        .poll(() => editor.view(page))
+        .toMatchObject({ range: [200, 260], selectedRow: 1 });
+
+      await page.mouse.click(row.x + 400, y, { button: 'right' });
+      expect(await editor.view(page)).toMatchObject({ range: [200, 260], selectedRow: 1 });
+    });
+
+    test('a right button pressed and released during it changes nothing (#1257)', async ({
+      page,
+    }) => {
+      await editor.open(page);
+      const row = editor.row(page, 1);
+      const box = await boxOf(row);
+      await press(page, row, 100, 60);
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.up({ button: 'right' });
+      // Also outside the timeline.
+      await page.mouse.move(box.x + 200, box.y + ON_WAVEFORM, { steps: 5 });
+      await page.mouse.move(box.x + 200, 5, { steps: 10 });
+      await page.mouse.move(box.x + 220, 5, { steps: 5 });
+      await page.mouse.up();
+      await expect
+        .poll(() => editor.view(page))
+        .toMatchObject({ range: [100, 220], selectedRow: 1 });
+
+      const clip = editor.clip(page, 1);
+      const before = await leftOf(clip);
+      const at = await boxOf(clip);
+      await page.mouse.move(at.x + 60, at.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 90, at.y + 8, { steps: 5 });
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.up({ button: 'right' });
+      await page.mouse.move(at.x + 120, at.y + 8, { steps: 5 });
+      await page.mouse.up();
+      await expect.poll(() => leftOf(clip)).toBe(before + 60);
+    });
+
+    test('its own button released while the right one is held ends it there (#1257)', async ({
+      page,
+    }) => {
+      await editor.open(page);
+      const row = editor.row(page, 1);
+      const box = await boxOf(row);
+      await press(page, row, 100, 60);
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.up();
+      await expect
+        .poll(() => editor.view(page))
+        .toMatchObject({ range: [100, 160], selectedRow: 1 });
+      await page.mouse.move(box.x + 300, box.y + ON_WAVEFORM, { steps: 5 });
+      await page.mouse.up({ button: 'right' });
+      expect(await editor.view(page)).toMatchObject({ range: [100, 160], selectedRow: 1 });
+    });
+
+    test('a track moves once its grip is dragged past the threshold (#1264)', async ({ page }) => {
+      const grips = await editor.openGrips(page);
+      const grip = grips.nth(1);
+      const box = await boxOf(grip);
+      /** How far below the first track's grip. */
+      const top = async () =>
+        (await grip.boundingBox())!.y - (await grips.first().boundingBox())!.y;
+      const before = await top();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + DRAG_THRESHOLD, { steps: DRAG_THRESHOLD });
+      await page.waitForTimeout(100);
+      expect(await top()).toBeCloseTo(before, 1);
+      await page.mouse.move(x, y + 20, { steps: 10 });
+      await expect.poll(top).toBeGreaterThan(before + 15);
+      await page.keyboard.press('Escape');
+      await expect.poll(top).toBeCloseTo(before, 1);
+      await page.mouse.up();
+    });
   });
 }
 
-/** A finger that presses at a point and moves `dx` px along the timeline. */
-async function swipe(page: Page, x: number, y: number, dx: number) {
+test.describe('a press on the ruler of the React editor (#1257)', { tag: '@react' }, () => {
+  test('under MediaElementProvider it seeks too', { tag: '@media-element' }, async ({ page }) => {
+    await page.goto(`${test.info().project.use.baseURL}/examples/media-element`);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+    const strip = page.locator('[data-ruler]').first();
+    const box = await boxOf(strip);
+    await page.mouse.click(box.x + 200, box.y + box.height / 2);
+    // 200 px at 512 samples per pixel; the page has a view for each of its players.
+    await expect(page.getByText('00:00:02.133')).toBeVisible();
+  });
+
+  test("with a loop region drawn there it is the loop region's", async ({ page }) => {
+    await REACT.open(page);
+    const strip = await boxOf(REACT.ruler(page));
+    const y = strip.y + strip.height / 2;
+    await page.mouse.click(strip.x + 100, y);
+    await expect.poll(async () => (await REACT.view(page)).cursor).toBeCloseTo(100, 0);
+
+    await page.getByRole('button', { name: 'Loop Off' }).click();
+    await expect(page.locator('[data-timescale-loop-creator]')).toBeVisible();
+    await page.mouse.move(strip.x + 300, y);
+    await page.mouse.down();
+    await page.mouse.move(strip.x + 400, y, { steps: 10 });
+    await page.mouse.up();
+    const region = page.locator('[data-loop-region-timescale]');
+    await expect
+      .poll(() => region.evaluate((el: HTMLElement) => parseFloat(el.style.left)))
+      .toBeCloseTo(300, 0);
+    // No seek and no selection.
+    const view = await REACT.view(page);
+    expect(view.range).toBeNull();
+    expect(view.cursor).toBeCloseTo(100, 0);
+
+    // A click beside the region clears it, and does not seek either.
+    await page.mouse.click(strip.x + 200, y);
+    await expect(region).toHaveCount(0);
+    expect((await REACT.view(page)).cursor).toBeCloseTo(100, 0);
+  });
+});
+
+/**
+ * A finger that presses at a point, stays there for `hold` ms, and moves by
+ * (`dx`, `dy`). Chromium's emulated touch, which scrolls as a finger does.
+ */
+async function swipe(
+  page: Page,
+  x: number,
+  y: number,
+  { dx = 0, dy = 0, hold = 0 }: { dx?: number; dy?: number; hold?: number }
+) {
   const session = await page.context().newCDPSession(page);
-  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
-    session.send('Input.dispatchTouchEvent', {
-      type,
-      touchPoints: at === undefined ? [] : [{ x: at, y }],
-    });
-  await touch('touchStart', x);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+  await touch('touchStart', { x, y });
+  await page.waitForTimeout(hold);
   for (let i = 1; i <= 12; i++) {
-    await touch('touchMove', x + (dx * i) / 12);
+    await touch('touchMove', { x: x + (dx * i) / 12, y: y + (dy * i) / 12 });
     await page.waitForTimeout(16);
   }
   await touch('touchEnd');
@@ -257,7 +413,7 @@ test.describe('a finger in <daw-editor> (#1264)', { tag: '@webcomponents' }, () 
     const clip = DAW_EDITOR.clip(page, 1);
     const before = await leftOf(clip);
     const box = await boxOf(clip);
-    await swipe(page, box.x + 60, box.y + 8, 60);
+    await swipe(page, box.x + 60, box.y + 8, { dx: 60 });
     await expect.poll(() => leftOf(clip)).toBe(before + 60);
   });
 
@@ -269,7 +425,167 @@ test.describe('a finger in <daw-editor> (#1264)', { tag: '@webcomponents' }, () 
     const before = await widthOf();
     const edge = page.locator('daw-editor .annotation-boundary[data-edge="end"]').last();
     const at = await boxOf(edge);
-    await swipe(page, at.x + at.width / 2, at.y + at.height / 2, -60);
+    await swipe(page, at.x + at.width / 2, at.y + at.height / 2, { dx: -60 });
     await expect.poll(widthOf).toBeLessThan(before - 40);
   });
 });
+
+/** Longer than core's TOUCH_HOLD_DELAY. */
+const HOLD = 400;
+
+interface TouchEditor {
+  open(page: Page): Promise<void>;
+  openAnnotations(page: Page): Promise<void>;
+  view: Editor['view'];
+  scroller: string;
+  row: string;
+  clip: string;
+  handle: string;
+  edge: string;
+}
+
+const switchOn = (page: Page) =>
+  page.evaluate(async () => {
+    const editor = document.querySelector('daw-editor') as EditorProbe & {
+      updateComplete: Promise<boolean>;
+    };
+    editor.setAttribute('touch-optimized', '');
+    await editor.updateComplete;
+  });
+
+const TOUCH_REACT: TouchEditor = {
+  async open(page) {
+    await page.goto(`${test.info().project.use.baseURL}/examples/mobile-multi-clip`);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+  },
+  async openAnnotations(page) {
+    await page.goto(`${test.info().project.use.baseURL}/examples/mobile-annotations`);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+  },
+  view: REACT.view,
+  scroller: '[data-scroll-container]',
+  row: '[data-track-row]',
+  clip: '[data-clip-container]',
+  handle: '[data-boundary-edge="right"]',
+  edge: '[data-edge="end"]',
+};
+
+const TOUCH_DAW_EDITOR: TouchEditor = {
+  async open(page) {
+    await openDawcore(page, 'multiclip.html');
+    await switchOn(page);
+  },
+  async openAnnotations(page) {
+    await openDawcore(page, 'annotations.html');
+    await switchOn(page);
+  },
+  view: DAW_EDITOR.view,
+  scroller: 'daw-editor .scroll-area',
+  row: 'daw-editor .track-row',
+  clip: 'daw-editor .clip-container',
+  handle: 'daw-editor .clip-boundary[data-boundary-edge="right"]',
+  edge: 'daw-editor .annotation-boundary[data-edge="end"]',
+};
+
+for (const [name, tag, editor] of [
+  ['React, touchOptimized', '@react', TOUCH_REACT],
+  ['<daw-editor touch-optimized>', '@webcomponents', TOUCH_DAW_EDITOR],
+] as const) {
+  test.describe(`a finger holds before it drags: ${name} (#1264)`, { tag }, () => {
+    test.use({ hasTouch: true, viewport: { width: 420, height: 500 } });
+
+    const scrollLeft = (page: Page) =>
+      page.locator(editor.scroller).evaluate((el) => Math.round(el.scrollLeft));
+    /** A point on the header of `clip`, in the part of the timeline on screen. */
+    const onHeader = async (page: Page, clip: Locator): Promise<[number, number]> => {
+      const box = await boxOf(clip);
+      const area = (await page.locator(editor.scroller).boundingBox())!;
+      return [Math.max(box.x, area.x) + 30, box.y + 8];
+    };
+    const width = (locator: Locator) =>
+      locator.evaluate((el) => parseFloat(getComputedStyle(el).width));
+
+    test('a swipe that starts on a clip header scrolls the timeline and the page', async ({
+      page,
+    }) => {
+      await editor.open(page);
+      const clip = page.locator(editor.clip).first();
+      const before = await leftOf(clip);
+      const [x, y] = await onHeader(page, clip);
+      await swipe(page, x + 130, y, { dx: -120 });
+      await expect.poll(() => scrollLeft(page)).toBeGreaterThan(50);
+
+      const top = await page.evaluate(() => window.scrollY);
+      // Down when the page is scrolled already, else up.
+      await swipe(page, ...(await onHeader(page, clip)), { dy: top > 150 ? 120 : -120 });
+      await expect
+        .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - top))
+        .toBeGreaterThan(50);
+      expect(await leftOf(clip)).toBe(before);
+    });
+
+    test('a second finger while the first is down: no seek (#1257)', async ({ page }) => {
+      await editor.open(page);
+      const box = await boxOf(page.locator(editor.row).first());
+      const area = (await page.locator(editor.scroller).boundingBox())!;
+      const [x, y] = [Math.max(box.x, area.x) + 60, box.y + ON_WAVEFORM];
+      const cursor = () => editor.view(page).then((view) => view.cursor);
+      const session = await page.context().newCDPSession(page);
+      const touch = (type: 'touchStart' | 'touchEnd', ...touchPoints: { x: number; y: number }[]) =>
+        session.send('Input.dispatchTouchEvent', { type, touchPoints });
+      await touch('touchStart', { x, y });
+      await touch('touchStart', { x, y }, { x: x + 80, y });
+      await touch('touchEnd', { x, y });
+      await touch('touchEnd');
+      await page.waitForTimeout(400);
+      expect(await cursor()).toBe(0);
+
+      await touch('touchStart', { x, y });
+      await touch('touchEnd');
+      await expect.poll(cursor).toBeGreaterThan(40);
+    });
+
+    test('a held clip moves, and nothing scrolls', async ({ page }) => {
+      await editor.open(page);
+      const clip = page.locator(editor.clip).last();
+      const at = await onHeader(page, clip);
+      const before = await leftOf(clip);
+      const scrolled = await scrollLeft(page);
+      await swipe(page, ...at, { dx: 60, dy: 40, hold: HOLD });
+      await expect.poll(() => leftOf(clip)).toBeGreaterThan(before + 50);
+      expect(await scrollLeft(page)).toBe(scrolled);
+    });
+
+    test('a trim handle is 24 px wide; it trims after the hold only', async ({ page }) => {
+      await editor.open(page);
+      const clip = page.locator(editor.clip).first();
+      const handle = page.locator(editor.handle).first();
+      const at = await boxOf(handle);
+      expect(at.width).toBe(24);
+      const before = await width(clip);
+      const middle = () => boxOf(handle).then((b) => [b.x + 12, b.y + b.height / 2] as const);
+      await swipe(page, ...(await middle()), { dx: -60 });
+      expect(await width(clip)).toBe(before);
+      await swipe(page, ...(await middle()), { dx: -60, hold: HOLD });
+      await expect.poll(() => width(clip)).toBeLessThan(before - 40);
+    });
+
+    test(
+      "an annotation's edge is dragged after the hold only",
+      { tag: '@annotations' },
+      async ({ page }) => {
+        await editor.openAnnotations(page);
+        const edge = page.locator(editor.edge).last();
+        await expect(edge).toHaveCSS('touch-action', 'manipulation');
+        const box = edge.locator('..');
+        const before = await width(box);
+        const middle = () =>
+          boxOf(edge).then((b) => [b.x + b.width / 2, b.y + b.height / 2] as const);
+        await swipe(page, ...(await middle()), { dx: -40 });
+        expect(await width(box)).toBe(before);
+        await swipe(page, ...(await middle()), { dx: -40, hold: HOLD });
+        await expect.poll(() => width(box)).toBeLessThan(before - 20);
+      }
+    );
+  });
+}
