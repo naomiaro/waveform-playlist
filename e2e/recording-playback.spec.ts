@@ -1,6 +1,6 @@
 /**
- * The recording page: Play, Pause and Stop act on the take and on playback
- * together, and nothing moves the playhead during a take (#1294).
+ * The recording page: what pauses or stops playback ends the take, a take
+ * starts only at rest, and nothing moves the playhead during one (#1294).
  */
 import { test, expect, type Page } from '@playwright/test';
 import { addTimedMicrophone, stepOf } from './timed-microphone';
@@ -79,17 +79,12 @@ async function record(page: Page, start: number) {
     timeout: 15000,
   });
   await expect.poll(() => position(page), { timeout: 10000 }).toBeGreaterThan(start + 0.8);
-  // The Record button is disabled now, and a key belongs to the page.
+  // A key belongs to the page.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
-const takeIsPaused = async (page: Page) => {
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
-  const before = await position(page);
-  await page.waitForTimeout(700);
-  expect(await position(page)).toBe(before);
-  return before;
-};
+/** The Play/Pause button during a take, and the Stop button after it. */
+const stopButtons = (page: Page) => page.getByRole('button', { name: 'Stop', exact: true });
 
 const savedTake = async (page: Page) => {
   await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible({
@@ -116,27 +111,53 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
 
 test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, () => {
   for (const [name, press] of [
-    ['the button', (page: Page) => page.getByRole('button', { name: /^(Play|Pause)$/ }).click()],
+    // It is named Stop during a take, and comes before the Stop button.
+    ['the Play/Pause button', (page: Page) => stopButtons(page).first().click()],
     ['Space', (page: Page) => page.keyboard.press('Space')],
+    ['Escape', (page: Page) => page.keyboard.press('Escape')],
   ] as const) {
-    test(`Pause and Play with ${name} keep the take in step`, async ({ page, baseURL }) => {
+    test(`${name} ends the take and saves it`, async ({ page, baseURL }) => {
       await openWithTrack(page, baseURL);
       await record(page, 0);
-
+      await expect(stopButtons(page)).toHaveCount(2);
+      const time = await position(page);
       await press(page);
-      const paused = await takeIsPaused(page);
-      await press(page);
-      await expect.poll(() => position(page)).toBeGreaterThan(paused + 0.8);
-      await press(page);
-      const end = await takeIsPaused(page);
-
-      await page.getByRole('button', { name: 'Stop', exact: true }).click();
       const clips = await savedTake(page);
       expect(clips).toHaveLength(1);
-      expect(Math.abs(clips[0].start + clips[0].duration - end)).toBeLessThan(0.25);
-      expectInStep(clips[0].drift, end);
+      expect(clips[0].start).toBe(0);
+      // It ran up to the press.
+      expect(clips[0].duration).toBeGreaterThan(time - 0.4);
+      expectInStep(clips[0].drift, clips[0].duration);
+      await expect.poll(() => position(page)).toBe(0);
+      await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     });
   }
+
+  test('a take does not start while the playlist plays; it does where it was paused', async ({
+    page,
+    baseURL,
+  }) => {
+    await openWithTrack(page, baseURL);
+    const recordButton = page.getByRole('button', { name: 'Start recording' });
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(recordButton).toHaveAttribute('aria-disabled', 'true');
+    await expect.poll(() => position(page)).toBeGreaterThan(0.5);
+    await recordButton.click({ force: true });
+    await page.keyboard.press('r');
+    await page.keyboard.press('Shift+R');
+    expect(await page.evaluate(() => window.__arrangement.takes.length)).toBe(0);
+    await expect(page.locator('[data-track-row]')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(recordButton).not.toHaveAttribute('aria-disabled', 'true');
+    const start = await position(page);
+    await record(page, start);
+    await stopButtons(page).last().click();
+    const [clip] = await savedTake(page);
+    expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
+    expectInStep(clip.drift, clip.duration);
+    await expect.poll(() => position(page)).toBeCloseTo(start, 2);
+  });
 
   test('nothing moves the playhead during a take, and Stop returns to where it began', async ({
     page,
@@ -157,33 +178,11 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     expect(moved).toBeGreaterThan(start + 0.8);
     expect(moved).toBeLessThan(start + 5);
 
-    // Also while it is paused.
-    await page.keyboard.press('Space');
-    const paused = await takeIsPaused(page);
-    await pressAt(page, 9);
-    await page.keyboard.press('0');
-    expect(await position(page)).toBe(paused);
-    await page.keyboard.press('Space');
-    await expect.poll(() => position(page)).toBeGreaterThan(paused + 0.5);
-
-    // Stop, after a pause: the start of the take, not the last resume.
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await stopButtons(page).last().click();
     const [clip] = await savedTake(page);
     await expect.poll(() => position(page)).toBeCloseTo(start, 2);
     expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
     expectInStep(clip.drift, clip.duration);
     await expect(rewind).not.toHaveAttribute('aria-disabled', 'true');
-  });
-
-  test('Escape ends the take and saves it', async ({ page, baseURL }) => {
-    await openWithTrack(page, baseURL);
-    await record(page, 0);
-    await page.keyboard.press('Escape');
-    const clips = await savedTake(page);
-    expect(clips).toHaveLength(1);
-    expect(clips[0].duration).toBeGreaterThan(0.5);
-    expectInStep(clips[0].drift, clips[0].duration);
-    await expect.poll(() => position(page)).toBe(0);
-    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
   });
 });

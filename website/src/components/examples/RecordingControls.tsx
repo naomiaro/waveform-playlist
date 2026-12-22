@@ -8,7 +8,7 @@
 import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import type { MicrophoneDevice } from '@waveform-playlist/recording';
-import { BaseSelectSmall } from '@waveform-playlist/ui-components';
+import { BaseSelectSmall, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { Record as RecordIcon } from '@phosphor-icons/react';
 
 // --- Record button (icon only) ---
@@ -42,20 +42,22 @@ const TransportButton = styled.button<{ $active?: boolean; $danger?: boolean }>`
       color: #dc3545;
     `}
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled='true']) {
     background: var(--gray-4);
     border-color: var(--gray-7);
   }
 
-  &:active:not(:disabled) {
+  &:active:not([aria-disabled='true']) {
     background: var(--gray-5);
   }
 
-  &:disabled {
-    opacity: 0.4;
+  /* The icon is dimmed, not the button: an opacity on it fades its focus ring. */
+  &[aria-disabled='true'] {
     cursor: not-allowed;
+    > span {
+      opacity: 0.4;
+    }
   }
-
 `;
 
 const pulse = keyframes`
@@ -73,17 +75,19 @@ const RecordCircle = styled.span<{ $active: boolean }>`
 export interface RecordButtonProps {
   isRecording: boolean;
   onClick: (e: React.MouseEvent) => void;
-  disabled?: boolean;
+  /** Keeps focus, unlike `disabled`: it changes as playback starts and stops. */
+  unavailable?: boolean;
 }
 
 export const RecordButton: React.FC<RecordButtonProps> = ({
   isRecording,
   onClick,
-  disabled = false,
+  unavailable = false,
 }) => (
   <TransportButton
     onClick={onClick}
-    disabled={disabled || isRecording}
+    aria-disabled={unavailable || undefined}
+    ref={stopUnavailableClicks}
     $active={isRecording}
     $danger
     aria-label={isRecording ? 'Recording' : 'Start recording'}

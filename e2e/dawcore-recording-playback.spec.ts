@@ -1,6 +1,6 @@
 /**
- * <daw-editor>: Play, Pause and Stop act on the take and on playback together,
- * and nothing moves the playhead during a take (#1294). The React page's
+ * <daw-editor>: what pauses or stops playback ends the take, a take starts only
+ * at rest, and nothing moves the playhead during one (#1294). The React page's
  * counterpart is recording-playback.spec.ts.
  *
  * Runs against the dawcore-native Vite example (see dawcore-spectrogram.spec.ts).
@@ -21,9 +21,10 @@ interface EditorProbe extends HTMLElement {
   currentTime: number;
   isPlaying: boolean;
   isRecording: boolean;
-  isRecordingPaused: boolean;
   canPlay: boolean;
   recordingStream: MediaStream | null;
+  engine: { pause(): void };
+  startRecording(stream: MediaStream, options: { overdub: boolean }): Promise<void>;
   arrangement: { getTracks(): { clips: Clip[] }[] };
   seekTo(time: number): void;
 }
@@ -35,7 +36,6 @@ const read = (page: Page) =>
       time: editor.currentTime,
       playing: editor.isPlaying,
       recording: editor.isRecording,
-      paused: editor.isRecordingPaused,
     };
   });
 
@@ -61,23 +61,25 @@ async function record(page: Page, start = 0) {
     .poll(async () => (await read(page)).time, { timeout: 15000 })
     .toBeGreaterThan(start + 0.8);
   const state = await read(page);
-  expect(state).toMatchObject({ playing: true, recording: true, paused: false });
+  expect(state).toMatchObject({ playing: true, recording: true });
   // A key belongs to the page.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
-const takeIsPaused = async (page: Page) => {
-  await expect
-    .poll(() => read(page))
-    .toMatchObject({ playing: false, recording: true, paused: true });
-  const { time } = await read(page);
-  await page.waitForTimeout(700);
-  expect((await read(page)).time).toBe(time);
-  return time;
-};
-
 const savedTake = async (page: Page) => {
-  await expect.poll(async () => (await read(page)).recording, { timeout: 15000 }).toBe(false);
+  // The clip comes after the take has ended, once its peaks are made.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (
+              document.querySelector('daw-editor') as unknown as EditorProbe
+            ).arrangement.getTracks()[0].clips.length
+        ),
+      { timeout: 15000 }
+    )
+    .toBeGreaterThan(0);
   return page.evaluate(() => {
     const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
     return editor.arrangement.getTracks()[0].clips.map((clip) => ({
@@ -114,27 +116,72 @@ test.describe(
   { tag: ['@webcomponents', '@recording'] },
   () => {
     for (const [name, press] of [
-      ['the button', (page: Page) => page.locator('daw-play-pause-button button').click()],
+      [
+        'the Play/Pause button',
+        async (page: Page) => {
+          const button = page.locator('daw-play-pause-button');
+          await expect(button.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+          await button.locator('button').click();
+        },
+      ],
       ['Space', (page: Page) => page.keyboard.press('Space')],
+      ['Escape', (page: Page) => page.keyboard.press('Escape')],
+      [
+        'the page’s own pause of the engine',
+        (page: Page) =>
+          page.evaluate(() =>
+            (document.querySelector('daw-editor') as unknown as EditorProbe).engine.pause()
+          ),
+      ],
     ] as const) {
-      test(`Pause and Play with ${name} keep the take in step`, async ({ page }) => {
+      test(`${name} ends the take and saves it`, async ({ page }) => {
         await openWithMicrophone(page);
         await record(page);
-
+        const { time } = await read(page);
         await press(page);
-        const paused = await takeIsPaused(page);
-        await press(page);
-        await expect.poll(async () => (await read(page)).time).toBeGreaterThan(paused + 0.8);
-        await press(page);
-        const end = await takeIsPaused(page);
-
-        await page.locator('daw-stop-button button').click();
+        expect(await read(page)).toMatchObject({ time: 0, playing: false });
         const clips = await savedTake(page);
         expect(clips).toHaveLength(1);
-        expect(Math.abs(clips[0].start + clips[0].duration - end)).toBeLessThan(0.25);
-        expectInStep(clips[0].drift, end);
+        expect(clips[0].start).toBe(0);
+        // It ran up to the press.
+        expect(clips[0].duration).toBeGreaterThan(time - 0.25);
+        expectInStep(clips[0].drift, clips[0].duration);
+        await page.waitForTimeout(500);
+        expect(await read(page)).toMatchObject({ time: 0, playing: false, recording: false });
       });
     }
+
+    test('a take does not start while the playlist plays; it does where it was paused', async ({
+      page,
+    }) => {
+      await openWithMicrophone(page);
+      const recordButton = page.locator('daw-record-button button');
+      await page.locator('daw-play-pause-button button').click();
+      await expect(recordButton).toHaveAttribute('aria-disabled', 'true');
+      await expect.poll(async () => (await read(page)).time).toBeGreaterThan(0.5);
+      await recordButton.click({ force: true });
+      const refused = await page.evaluate(async () => {
+        const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
+        const messages: string[] = [];
+        editor.addEventListener('daw-recording-error', (event) =>
+          messages.push(String((event as CustomEvent<{ error: Error }>).detail.error.message))
+        );
+        await editor.startRecording(editor.recordingStream!, { overdub: true });
+        return { messages, playing: editor.isPlaying, recording: editor.isRecording };
+      });
+      expect(refused).toMatchObject({ playing: true, recording: false });
+      expect(refused.messages).toHaveLength(1);
+      expect(refused.messages[0]).toContain('the playlist is playing');
+
+      await page.locator('daw-play-pause-button button').click();
+      const { time } = await read(page);
+      await record(page, time);
+      await page.locator('daw-stop-button button').click();
+      const [clip] = await savedTake(page);
+      expect(Math.abs(clip.start - time)).toBeLessThan(0.01);
+      expectInStep(clip.drift, clip.duration);
+      expect((await read(page)).time).toBeCloseTo(time, 2);
+    });
 
     test('nothing moves the playhead during a take, and Stop returns to where it began', async ({
       page,
@@ -151,32 +198,11 @@ test.describe(
       expect(time).toBeGreaterThan(2.8);
       expect(time).toBeLessThan(7);
 
-      // Also while it is paused.
-      await page.keyboard.press('Space');
-      const paused = await takeIsPaused(page);
-      await pressAt(page, 9);
-      await page.keyboard.press('0');
-      expect((await read(page)).time).toBe(paused);
-      await page.keyboard.press('Space');
-      await expect.poll(async () => (await read(page)).time).toBeGreaterThan(paused + 0.5);
-
-      // Stop, after a pause: the start of the take, not the last resume.
       await page.locator('daw-stop-button button').click();
       const [clip] = await savedTake(page);
       expect((await read(page)).time).toBeCloseTo(2, 2);
       expect(Math.abs(clip.start - 2)).toBeLessThan(0.01);
       expectInStep(clip.drift, clip.duration);
-    });
-
-    test('Escape ends the take and saves it', async ({ page }) => {
-      await openWithMicrophone(page);
-      await record(page);
-      await page.keyboard.press('Escape');
-      const clips = await savedTake(page);
-      expect(clips).toHaveLength(1);
-      expect(clips[0].duration).toBeGreaterThan(0.5);
-      expectInStep(clips[0].drift, clips[0].duration);
-      expect(await read(page)).toMatchObject({ time: 0, playing: false });
     });
   }
 );

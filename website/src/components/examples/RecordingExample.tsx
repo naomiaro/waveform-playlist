@@ -8,8 +8,8 @@
  * - VU meter for input level monitoring
  * - Recording starts at the cursor and replaces what the take overlaps (punch-in)
  * - Auto-scroll keeps recording in view
- * - The library's Play/Pause and Stop buttons, and Space and Escape, act on the
- *   take together with playback
+ * - The library's Play/Pause and Stop buttons, and Space and Escape, end the
+ *   take together with playback; Record waits until nothing plays
  */
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -23,7 +23,6 @@ import {
   PlayPauseButton,
   RewindButton,
   StopButton,
-  useCurrentTime,
   usePlaybackControls,
   KeyboardShortcuts,
   useAudioSettings,
@@ -196,11 +195,10 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 }) => {
   const { currentTimeRef } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
-  const { currentTime } = useCurrentTime();
   const { sampleRate } = useAudioSettings();
   const { isAutomaticScroll } = useDisplaySettings();
   const { samplesPerPixel } = useZoom();
-  const { getScrollContainers, play, stop, seekTo } = usePlaybackControls();
+  const { getScrollContainers, play, seekTo } = usePlaybackControls();
   const { setSelectedTrackId: setProviderSelectedTrackId } = useEditorControls();
   const { selectedTrackId: providerSelectedTrackId } = useSelectedTrackId();
   const trackCount = useArrangementTracks(arrangement).length;
@@ -250,7 +248,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     error,
     recordingTrackId,
   } = useIntegratedRecording(arrangement, selectedTrackId, {
-    currentTime,
     channelCount: 2,
     latencyOffset,
   });
@@ -270,7 +267,8 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 
   // Start recording and playback together (overdub). The take is on the
   // arrangement from here on: its track plays muted, and Play/Pause and Stop
-  // act on it with playback.
+  // end it with playback. The take first, then play(): a take does not start
+  // while the playlist plays.
   const startRecordingWithPlayback = useCallback(async () => {
     // A take runs, or is still starting.
     if (arrangement.takes.length > 0) return;
@@ -290,8 +288,10 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     }
   }, [shouldAutoStartRecording, selectedTrackId, startRecordingWithPlayback]);
 
+  // Whether a take can start: a microphone, no take, and nothing playing.
+  const canRecord = micOpen && !isRecording && !isPlaying;
+
   const handleRecordClick = (e: React.MouseEvent) => {
-    if (isRecording) return;
 
     // Shift+click: always create a new track (like Shift+R)
     if (e.shiftKey) {
@@ -313,14 +313,14 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 
   // Shift+R: always create a new track and record on it
   const handleForceNewTrackRecord = useCallback(() => {
-    if (isRecording || !micOpen) return;
+    if (!canRecord) return;
     setShouldAutoStartRecording(true);
     onAddTrack();
-  }, [isRecording, micOpen, onAddTrack]);
+  }, [canRecord, onAddTrack]);
 
   // R: record on selected track (auto-create if none selected)
   const handleRecordShortcut = useCallback(() => {
-    if (isRecording || !micOpen) return;
+    if (!canRecord) return;
 
     if (!selectedTrackId) {
       setShouldAutoStartRecording(true);
@@ -329,7 +329,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     }
 
     startRecordingWithPlayback();
-  }, [isRecording, micOpen, selectedTrackId, onAddTrack, startRecordingWithPlayback]);
+  }, [canRecord, selectedTrackId, onAddTrack, startRecordingWithPlayback]);
 
   // Space, Escape and 0 are the preset's
   const recordShortcuts = useMemo(() => [
@@ -407,7 +407,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
       // (the track the take was started on, which need not be the selected one).
       if (isRecording && trackToRemove.id === recordingTrackId) {
         await stopRecording();
-        stop();
       }
 
       // Clear selection if removed track was selected
@@ -432,7 +431,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
       isRecording,
       recordingTrackId,
       stopRecording,
-      stop,
       seekTo,
     ]
   );
@@ -457,7 +455,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
           <RecordButton
             isRecording={isRecording}
             onClick={handleRecordClick}
-            disabled={!micOpen}
+            unavailable={!canRecord}
           />
           <StopButton />
         </ToolbarSection>
