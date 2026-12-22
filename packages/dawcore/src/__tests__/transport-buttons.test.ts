@@ -445,7 +445,7 @@ describe('Stop button', () => {
     cleanup(editor, transport);
   });
 
-  it('calls stopRecording + stop when recording is active', async () => {
+  it('calls stop, which ends a take too, once while recording (#1294)', async () => {
     const { editor, transport, stopBtn } = createTransport();
     await new Promise((r) => setTimeout(r, 20));
 
@@ -453,46 +453,23 @@ describe('Stop button', () => {
     fireRecordingStart(editor);
     await settle();
     stopBtn.shadowRoot?.querySelector('button')?.click();
-    expect(editor.stopRecording).toHaveBeenCalled();
-    // stop() is now chained after stopRecording resolves — let the promise settle
+    expect(editor.stop).toHaveBeenCalledTimes(1);
+    // Nothing follows later either: a second stop() would end what plays by then.
     await new Promise((r) => setTimeout(r, 0));
-    expect(editor.stop).toHaveBeenCalled();
+    expect(editor.stop).toHaveBeenCalledTimes(1);
+    expect(editor.stopRecording).not.toHaveBeenCalled();
 
     cleanup(editor, transport);
   });
 
-  it('does not call stopRecording when not recording', async () => {
+  it('calls stop while playing', async () => {
     const { editor, transport, stopBtn } = createTransport();
     await new Promise((r) => setTimeout(r, 20));
     fire(editor, 'daw-play');
     await settle();
 
     stopBtn.shadowRoot?.querySelector('button')?.click();
-    expect(editor.stopRecording).not.toHaveBeenCalled();
-    expect(editor.stop).toHaveBeenCalled();
-
-    cleanup(editor, transport);
-  });
-
-  it('still calls editor.stop when stopRecording rejects', async () => {
-    const { editor, transport, stopBtn } = createTransport();
-    await new Promise((r) => setTimeout(r, 20));
-
-    editor.isRecording = true;
-    fireRecordingStart(editor);
-    await settle();
-    editor.stopRecording = vi.fn(() => Promise.reject(new Error('worklet crashed')));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    stopBtn.shadowRoot?.querySelector('button')?.click();
-    // Let the .catch().then() chain settle
-    await new Promise((r) => setTimeout(r, 0));
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(editor.stopRecording).toHaveBeenCalled();
-    expect(editor.stop).toHaveBeenCalled();
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('stopRecording failed'));
-    warnSpy.mockRestore();
+    expect(editor.stop).toHaveBeenCalledTimes(1);
 
     cleanup(editor, transport);
   });

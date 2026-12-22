@@ -285,7 +285,7 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
     }).toPass({ timeout: 10000 });
 
     // Playing it back lights the output meter.
-    await page.getByRole('button', { name: 'Rewind to start' }).click();
+    await page.getByRole('button', { name: 'Rewind' }).click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(async () => {
       expect(await litSegments(page, OUTPUT_METER)).toBeGreaterThan(0);

@@ -9,15 +9,9 @@ import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import type { MicrophoneDevice } from '@waveform-playlist/recording';
 import { BaseSelectSmall } from '@waveform-playlist/ui-components';
-import {
-  Play as PlayIcon,
-  Pause as PauseIcon,
-  Stop as StopIcon,
-  Record as RecordIcon,
-  SkipBack as SkipBackIcon,
-} from '@phosphor-icons/react';
+import { Record as RecordIcon } from '@phosphor-icons/react';
 
-// --- Transport Buttons (icon-only, Audacity-style) ---
+// --- Record button (icon only) ---
 
 const ICON_SIZE = 18;
 
@@ -75,39 +69,6 @@ const RecordCircle = styled.span<{ $active: boolean }>`
   justify-content: center;
   animation: ${(props) => (props.$active ? css`${pulse} 1.5s ease-in-out infinite` : 'none')};
 `;
-
-export interface TransportButtonProps {
-  onClick: () => void;
-  disabled?: boolean;
-}
-
-export const RewindButton: React.FC<TransportButtonProps> = ({ onClick, disabled }) => (
-  <TransportButton onClick={onClick} disabled={disabled} aria-label="Rewind to start" title="Rewind to start (0)">
-    <SkipBackIcon size={ICON_SIZE} weight="fill" />
-  </TransportButton>
-);
-
-export const TransportPlayButton: React.FC<TransportButtonProps & { active?: boolean }> = ({
-  onClick,
-  disabled,
-  active,
-}) => (
-  <TransportButton onClick={onClick} disabled={disabled} $active={active} aria-label="Play" title="Play (Space)">
-    <PlayIcon size={ICON_SIZE} weight="fill" />
-  </TransportButton>
-);
-
-export const TransportPauseButton: React.FC<TransportButtonProps> = ({ onClick, disabled }) => (
-  <TransportButton onClick={onClick} disabled={disabled} aria-label="Pause" title="Pause">
-    <PauseIcon size={ICON_SIZE} weight="fill" />
-  </TransportButton>
-);
-
-export const TransportStopButton: React.FC<TransportButtonProps> = ({ onClick, disabled }) => (
-  <TransportButton onClick={onClick} disabled={disabled} aria-label="Stop" title="Stop (Esc)">
-    <StopIcon size={ICON_SIZE} weight="fill" />
-  </TransportButton>
-);
 
 export interface RecordButtonProps {
   isRecording: boolean;
