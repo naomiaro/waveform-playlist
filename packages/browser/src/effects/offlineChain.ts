@@ -2,12 +2,13 @@
  * Shared offline effects chain builder for WAV export (master + per-track).
  * Tone.js built-ins are re-created fresh on the current (offline) context; WAM entries
  * are re-instantiated on the offline context from their URL-cached factories
- * with the live instance's state transferred (cloneInstanceInto — worklets
- * are context-bound); registered custom effects run their `prepare` hook on
- * the offline context (an AudioWorklet module has to be added to every
- * context) and are created there with the live parameters. Any failure disposes the partially-built chain and
- * rethrows: a WAV export must never silently render without an effect the
- * live chain has (#536).
+ * with the state the live instance had when the export took it
+ * (cloneInstanceInto — worklets are context-bound); registered custom effects
+ * run their `prepare` hook on the offline context (an AudioWorklet module has
+ * to be added to every context) and are created there with the parameters of
+ * that moment. Any failure disposes the partially-built chain and rethrows: a
+ * WAV export must never silently render without an effect of the chain it took
+ * (#536).
  */
 import { connect } from 'tone';
 import type { ToneAudioNode } from 'tone';
@@ -20,13 +21,16 @@ import { createCustomEffectInstance } from './customEffectFactory';
 import { loadWamModule } from './loadWam';
 import { awaitBeforeRender } from '../utils/beforeRender';
 
-/** Structural subset of ActiveEffect / TrackActiveEffect used offline. */
-export interface OfflineChainEntry {
-  instanceId: string;
-  kind: 'tone' | 'wam' | 'custom';
+/** An effect of a chain, as it was when the export took it. */
+export type OfflineChainEntry = {
   definition: EffectDefinition;
   params: Record<string, number | string | boolean>;
-}
+} & (
+  | { kind: 'tone' }
+  | { kind: 'custom' }
+  /** `captureForExport()` of the live instance. */
+  | { kind: 'wam'; plugin: WamPluginInstance }
+);
 
 export interface OfflineChain {
   /** Offline effect instances, in chain order. */
@@ -37,7 +41,6 @@ export interface OfflineChain {
 
 export async function buildOfflineChain(
   entries: OfflineChainEntry[],
-  getLivePlugin: (instanceId: string) => WamPluginInstance | undefined,
   rawContext: BaseAudioContext
 ): Promise<OfflineChain> {
   const instances: EffectInstance[] = [];
@@ -62,20 +65,10 @@ export async function buildOfflineChain(
         instances.push(createCustomEffectInstance(entry.definition.id, rawContext, entry.params));
         continue;
       }
-      const livePlugin = getLivePlugin(entry.instanceId);
-      if (!livePlugin) {
-        throw new Error(
-          '[waveform-playlist] WAV export: no live WAM plugin found for "' +
-            entry.definition.name +
-            '" (' +
-            entry.instanceId +
-            ') — cannot re-instantiate it offline.'
-        );
-      }
       const wam = await loadWamModule();
       // ensureWamHost is idempotent per context — repeated calls share one init.
       const { hostGroupId } = await wam.ensureWamHost(rawContext);
-      const clone = await wam.cloneInstanceInto(livePlugin, rawContext, hostGroupId);
+      const clone = await wam.cloneInstanceInto(entry.plugin, rawContext, hostGroupId);
       instances.push(createWamEffectInstance(clone));
     }
   } catch (err) {

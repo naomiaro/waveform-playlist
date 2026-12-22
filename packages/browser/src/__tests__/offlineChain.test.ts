@@ -67,19 +67,19 @@ import type { WamPluginInstance } from '@dawcore/wam';
 
 const rawContext = { raw: 'offline' } as unknown as BaseAudioContext;
 
-function nativeEntry(id: string, effectId: string): OfflineChainEntry {
+function nativeEntry(effectId: string): OfflineChainEntry {
   const definition = getEffectDefinition(effectId)!;
   const params: Record<string, number | string | boolean> = {};
   definition.parameters.forEach((p) => {
     params[p.name] = p.default;
   });
-  return { instanceId: id, kind: 'tone', definition, params };
+  return { kind: 'tone', definition, params };
 }
 
-function wamEntry(id: string): OfflineChainEntry {
+function wamEntry(plugin: WamPluginInstance): OfflineChainEntry {
   return {
-    instanceId: id,
     kind: 'wam',
+    plugin,
     definition: {
       id: 'wam:BigMuff',
       name: 'BigMuff',
@@ -117,7 +117,7 @@ describe('buildOfflineChain / connectOfflineChain', () => {
       } as never;
     });
     const context = {} as BaseAudioContext;
-    await buildOfflineChain([nativeEntry('n1', 'reverb')], () => undefined, context);
+    await buildOfflineChain([nativeEntry('reverb')], context);
     const settled = vi.fn();
     const waiting = readyToRender(context).then(settled);
     await new Promise((resolve) => setTimeout(resolve));
@@ -129,8 +129,7 @@ describe('buildOfflineChain / connectOfflineChain', () => {
 
   it('builds native entries and wires from → e1 → e2 → to in order', async () => {
     const { instances } = await buildOfflineChain(
-      [nativeEntry('n1', 'reverb'), nativeEntry('n2', 'chorus')],
-      () => undefined,
+      [nativeEntry('reverb'), nativeEntry('chorus')],
       rawContext
     );
     expect(instances).toHaveLength(2);
@@ -161,11 +160,7 @@ describe('buildOfflineChain / connectOfflineChain', () => {
       destroy: cloneDestroy,
     });
 
-    const { instances, dispose } = await buildOfflineChain(
-      [wamEntry('w1')],
-      (instanceId) => (instanceId === 'w1' ? livePlugin : undefined),
-      rawContext
-    );
+    const { instances, dispose } = await buildOfflineChain([wamEntry(livePlugin)], rawContext);
 
     expect(ensureWamHost).toHaveBeenCalledWith(rawContext);
     expect(cloneInstanceInto).toHaveBeenCalledWith(livePlugin, rawContext, 'group-1');
@@ -189,8 +184,7 @@ describe('buildOfflineChain / connectOfflineChain', () => {
     });
 
     const { instances } = await buildOfflineChain(
-      [nativeEntry('n1', 'reverb'), wamEntry('w1'), nativeEntry('n2', 'chorus')],
-      () => livePlugin,
+      [nativeEntry('reverb'), wamEntry(livePlugin), nativeEntry('chorus')],
       rawContext
     );
     expect(instances).toHaveLength(3);
@@ -216,20 +210,12 @@ describe('buildOfflineChain / connectOfflineChain', () => {
     expect(connect).toHaveBeenCalledWith(from, to);
   });
 
-  it('rejects with a clear error when no live plugin exists for a wam entry', async () => {
-    await expect(buildOfflineChain([wamEntry('w1')], () => undefined, rawContext)).rejects.toThrow(
-      /no live WAM plugin found for "BigMuff"/
-    );
-  });
-
   it('disposes already-created instances when a later clone fails (fail-loud, no leaks)', async () => {
     cloneInstanceInto.mockRejectedValue(new Error('factory exploded'));
     const livePlugin = makeLivePlugin();
-    const entries = [nativeEntry('n1', 'reverb'), wamEntry('w1')];
+    const entries = [nativeEntry('reverb'), wamEntry(livePlugin)];
 
-    await expect(buildOfflineChain(entries, () => livePlugin, rawContext)).rejects.toThrow(
-      'factory exploded'
-    );
+    await expect(buildOfflineChain(entries, rawContext)).rejects.toThrow('factory exploded');
     // The native instance created before the failing clone must be disposed.
     // createToneEffectInstance's dispose() calls effect.disconnect() + effect.dispose();
     // the Reverb constructor mock returns stubs we can inspect.

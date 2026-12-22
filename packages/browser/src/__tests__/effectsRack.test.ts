@@ -63,6 +63,7 @@ vi.mock('tone', () => {
   };
 });
 
+import { cloneInstanceInto, createWamInstance, ensureWamHost } from '@dawcore/wam';
 import { connect, disconnect } from 'tone';
 import type { ToneAudioNode } from 'tone';
 import {
@@ -794,6 +795,79 @@ describe('EffectsRack: offline function', () => {
         asTone(fakeNode('t', offlineContext))
       )
     ).rejects.toThrow('offline module 404');
+  });
+
+  describe('a WAM plugin in an export that has started (#1305)', () => {
+    const plugin = (name: string, getState: () => Promise<unknown>) => ({
+      url: 'https://example.com/' + name,
+      descriptor: { name },
+      audioNode: { id: name },
+      getState: vi.fn(getState),
+      setState: vi.fn(),
+      destroy: vi.fn(),
+    });
+    const offline = () => asTone(fakeNode('offline', { offline: true }));
+    /** What each clone of a render was given as its state. */
+    let states: unknown[];
+    beforeEach(() => {
+      states = [];
+      vi.mocked(ensureWamHost).mockResolvedValue({ hostGroupId: 'g' } as never);
+      vi.mocked(cloneInstanceInto).mockImplementation(async (live) => {
+        states.push(await live.getState());
+        return plugin('clone', async () => null) as never;
+      });
+    });
+    const withPlugin = async (live: ReturnType<typeof plugin>) => {
+      vi.mocked(createWamInstance).mockResolvedValueOnce(live as never);
+      const rack = new EffectsRack();
+      return { rack, id: await rack.addWam(live.url) };
+    };
+
+    it('has the settings of the start in every render, also after it is removed', async () => {
+      let knob = 1;
+      const live = plugin('BigMuff', async () => ({ knob }));
+      const { rack, id } = await withPlugin(live);
+      const render = rack.captureOffline()!;
+      knob = 2;
+      await render(offline(), offline());
+      rack.remove(id);
+      await render(offline(), offline());
+      expect(states).toEqual([{ knob: 1 }, { knob: 1 }]);
+      expect(live.getState).toHaveBeenCalledTimes(1);
+    });
+
+    it('removed before it has answered: rejects by name, and the live chain stays', async () => {
+      const { rack, id } = await withPlugin(plugin('BigMuff', () => new Promise(() => {})));
+      const kept = plugin('Phaser', async () => 'kept');
+      vi.mocked(createWamInstance).mockResolvedValueOnce(kept as never);
+      await rack.addWam(kept.url);
+      rack.attach(asTone(fakeNode('from')), asTone(fakeNode('to')));
+      const render = rack.captureOffline()!;
+      rack.remove(id);
+      const chain = rack.effects.getSnapshot();
+      vi.mocked(connect).mockClear();
+      vi.mocked(disconnect).mockClear();
+
+      await expect(render(offline(), offline())).rejects.toThrow(
+        /"BigMuff" was removed .* The effects chain you hear is as you left it/
+      );
+
+      expect(rack.effects.getSnapshot()).toBe(chain);
+      expect(chain.map(({ definition }) => definition.name)).toEqual(['Phaser']);
+      expect(connect).not.toHaveBeenCalled();
+      expect(disconnect).not.toHaveBeenCalled();
+      expect(kept.destroy).not.toHaveBeenCalled();
+    });
+
+    it('that cannot give its state fails the render that needs it, and nothing before', async () => {
+      const live = plugin('BigMuff', async () => {
+        throw new Error('no state');
+      });
+      const { rack } = await withPlugin(live);
+      const render = rack.captureOffline()!;
+      await new Promise((resolve) => setTimeout(resolve));
+      await expect(render(offline(), offline())).rejects.toThrow('no state');
+    });
   });
 
   it('rejects for a custom effect on a standardized context', async () => {

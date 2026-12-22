@@ -15,6 +15,11 @@ export interface WamEffectInstance extends EffectInstance {
   kind: 'wam';
   plugin: WamPluginInstance;
   url?: string;
+  /**
+   * The plugin for an export: its settings are asked for now, once, so every
+   * render gets the same ones, also after the plugin has changed or is gone.
+   */
+  captureForExport: () => WamPluginInstance;
 }
 
 interface WamParamTarget {
@@ -28,15 +33,38 @@ let wamInstanceCounter = 0;
 export function createWamEffectInstance(plugin: WamPluginInstance): WamEffectInstance {
   const node = plugin.audioNode as unknown as AudioNode;
   const instanceId = 'wam_' + ++wamInstanceCounter;
+  const name = plugin.descriptor?.name ?? plugin.url ?? 'plugin';
+  // A plugin destroyed while it is asked for its state never answers (the WAM
+  // SDK closes its port), and the export would wait for ever.
+  let onDispose: () => void = () => {};
+  const disposed = new Promise<void>((resolve) => (onDispose = resolve));
+  const readState = async (): Promise<unknown> =>
+    Promise.race([
+      plugin.getState(),
+      disposed.then(() => {
+        throw new Error(
+          `[waveform-playlist] WAV export: the WAM plugin "${name}" was removed while the export ` +
+            'read its settings, so there is no file. The effects chain you hear is as you left ' +
+            'it: export again to render it.'
+        );
+      }),
+    ]);
   return {
     kind: 'wam',
     plugin,
     url: plugin.url,
     input: node,
     output: node,
-    id: 'wam:' + (plugin.descriptor?.name ?? plugin.url ?? 'plugin'),
+    id: 'wam:' + name,
     instanceId,
+    captureForExport: () => {
+      const state = readState();
+      // Reported by the render that clones it, which can come much later.
+      state.catch(() => {});
+      return { ...plugin, getState: () => state };
+    },
     dispose: () => {
+      onDispose();
       try {
         plugin.destroy();
       } catch (err) {
