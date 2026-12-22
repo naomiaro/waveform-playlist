@@ -42,6 +42,25 @@ describe('AnimationController', () => {
     expect(cancelAnimationFrame).toHaveBeenCalled();
   });
 
+  it.each(['stopped', 'started again'])(
+    'a loop %s in its own frame leaves no second one',
+    (what) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const controller = new AnimationController({ addController: vi.fn() } as any);
+      const second = vi.fn();
+      controller.start(() => {
+        controller.stop();
+        if (what === 'started again') controller.start(second);
+      });
+      rafCallbacks[0](16);
+
+      // The frame that ran, and the new loop's own.
+      expect(rafCallbacks).toHaveLength(what === 'stopped' ? 1 : 2);
+      rafCallbacks[1]?.(32);
+      expect(second).toHaveBeenCalledTimes(what === 'stopped' ? 0 : 1);
+    }
+  );
+
   it('cleans up on hostDisconnected', () => {
     const callback = vi.fn();
     const host = { addController: vi.fn() } as any;

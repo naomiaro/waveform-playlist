@@ -829,7 +829,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         sampleRate: sr,
         samplesPerPixel: spp,
       };
+      const frame = animationFrameRef.current;
       runFrameCallbacks(frameData);
+      // A callback paused, stopped or started playback: `time` is not where it
+      // is any more, and the loop has ended or runs on in a new frame.
+      if (animationFrameRef.current !== frame) return;
 
       // Annotations. The playing highlight follows the playhead; the
       // selection is the user's and is not written here (#1080). Only a play
@@ -897,6 +901,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   }, [
     setIsPlaying,
     samplesPerPixelRef,
+    animationFrameRef,
     startAnimationFrameLoop,
     getPlaybackTime,
     setCurrentTimeRefs,
@@ -1548,6 +1553,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         audioStartPositionRef.current = start;
         try {
           engineRef.current.play(start, endTime);
+          // The loop from here: a frame callback may have set this selection,
+          // and the time of its frame says nothing about the new play.
+          startAnimationLoop();
         } catch (err) {
           // The stop above is suppressed, as in startPlay (#870).
           endRefusedPlay(err, start);
@@ -1555,6 +1563,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       }
     },
     [
+      startAnimationLoop,
       stopEngineForRestart,
       setSelectionEngine,
       setCurrentTimeRefs,

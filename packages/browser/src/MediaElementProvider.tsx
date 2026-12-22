@@ -366,7 +366,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     drawnSamplesPerPixel(samplesPerPixelProp, 'MediaElementProvider'),
     dataSamplesPerPixel(track.waveformData)
   );
-  const { startAnimationFrameLoop, stopAnimationFrameLoop } = useAnimationFrameLoop();
+  const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
+    useAnimationFrameLoop();
 
   // What the play that is running (or queued) is, in the WebAudio provider's
   // terms (#688):
@@ -870,12 +871,15 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
       // The media element reports the audible position: one time for logic
       // and for drawing.
+      const frame = animationFrameRef.current;
       runFrameCallbacks({
         time,
         visualTime: time,
         sampleRate,
         samplesPerPixel: samplesPerPixelRef.current,
       });
+      // A callback paused, stopped or started playback: see the WebAudio loop.
+      if (animationFrameRef.current !== frame) return;
 
       if (endPlaybackIfDue(time)) return;
 
@@ -893,6 +897,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   }, [
     samplesPerPixelRef,
     sampleRate,
+    animationFrameRef,
     startAnimationFrameLoop,
     isAutomaticScrollRef,
     getScrollContainers,
@@ -1063,11 +1068,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // the running play: the engine schedules fades in `play()`, so a bare
         // seek would land mid-fade at the wrong gain.
         playout.play(undefined, clampedTime);
+        // The loop from here, also when a frame callback made the seek.
+        startAnimationLoop();
       } else {
         playout.seekTo(clampedTime);
       }
     },
-    [playEndsWithAnnotationRef, annotationPlayPausedRef, releaseDragCursor]
+    [startAnimationLoop, playEndsWithAnnotationRef, annotationPlayPausedRef, releaseDragCursor]
   );
 
   // Selection. As under the WebAudio provider: the cursor moves to its start,
@@ -1114,9 +1121,17 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       if (playout) {
         replaceBoundedPlay();
         playout.play(undefined, start);
+        startAnimationLoop();
       }
     },
-    [playEndsWithAnnotationRef, annotationPlayPausedRef, heldSelection, showSelection, endDragHold]
+    [
+      startAnimationLoop,
+      playEndsWithAnnotationRef,
+      annotationPlayPausedRef,
+      heldSelection,
+      showSelection,
+      endDragHold,
+    ]
   );
 
   const setPlaybackRate = useCallback((given: number) => {
