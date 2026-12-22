@@ -95,7 +95,20 @@ function setUp(clipStart: number, clipDuration = 8) {
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
     }
   };
-  return { transport, played, advanceTo };
+  /** Time passes with no timer tick, then one comes. */
+  const stall = (seconds: number) => {
+    context.currentTime += seconds;
+    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+  };
+  return { transport, played, advanceTo, stall };
+}
+
+/** The places in the clip that sound at a context time. The clips here hold
+ *  their own time (`offset` is `start`), so it is the position that is heard. */
+function heardAt(played: Played[], time: number): number[] {
+  return played
+    .filter((sound) => sound.start <= time && time < sound.end)
+    .map((sound) => Number((sound.offset + time - sound.start).toFixed(6)));
 }
 
 /** Each source plays on from the one before it, with no gap and no overlap. */
@@ -121,7 +134,7 @@ describe('Transport: a pass of a loop is heard to its end (#1326)', () => {
     const { transport, played, advanceTo } = setUp(0);
     transport.setLoopSeconds(true, 2, 3);
     transport.play(1.5);
-    advanceTo(3.4);
+    advanceTo(3.4); // the wrap at 3.5 is scheduled
     expectPasses(played, [
       [0, 1.5, 1.5],
       [1.5, 2, 2.5],
@@ -136,7 +149,7 @@ describe('Transport: a pass of a loop is heard to its end (#1326)', () => {
     transport.play(2);
     advanceTo(1.9);
     expectPasses(played, [
-      [0.025, 2, 1], // made on the first timer tick
+      [0, 2, 1],
       [1, 2, 2],
     ]);
     transport.stop();
@@ -147,7 +160,7 @@ describe('Transport: a pass of a loop is heard to its end (#1326)', () => {
     transport.play(1.5);
     advanceTo(0.5);
     transport.setLoopSeconds(true, 2, 3);
-    advanceTo(1.9);
+    advanceTo(2.4);
     expectPasses(played, [
       [0, 1.5, 1.5],
       [1.5, 2, 2.5],
@@ -184,5 +197,203 @@ describe('Transport: a pass of a loop is heard to its end (#1326)', () => {
       expect(played[1].end, act).toBeLessThanOrEqual(played[1].start);
       transport.stop();
     }
+  });
+});
+
+describe('Transport: a change while playing', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The wrap at 3 s is heard at 1.5 and scheduled from 1.3 on.
+  const WHEN = [
+    ['before the wrap is scheduled', 1.1],
+    ['between scheduling the wrap and hearing it', 1.4],
+  ] as const;
+
+  it.each(WHEN)('a loop switched off %s: the clip plays on past its end', (_, at) => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.setLoopSeconds(true, 2, 3);
+    transport.play(1.5);
+    advanceTo(at);
+    transport.setLoopSeconds(false, 2, 3);
+    advanceTo(3);
+    for (const time of [at + 0.01, 1.49, 1.51, 2.9]) {
+      expect(heardAt(played, time), 'at ' + time).toEqual([Number((1.5 + time).toFixed(6))]);
+    }
+    expect(transport.getCurrentTime()).toBeCloseTo(4.5, 6);
+    transport.stop();
+  });
+
+  it.each(WHEN)('a loop end moved later %s: the pass goes on to the new end', (_, at) => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.setLoopSeconds(true, 2, 3);
+    transport.play(1.5);
+    advanceTo(at);
+    transport.setLoopSeconds(true, 2, 4);
+    advanceTo(3);
+    expect(heardAt(played, 2.49)).toEqual([3.99]);
+    expect(heardAt(played, 2.51)).toEqual([2.01]);
+    transport.stop();
+  });
+
+  it('a loop end moved into what is scheduled already is kept', () => {
+    const { transport, played, advanceTo } = setUp(0);
+    const later = trackWithClip(2.65, 1);
+    transport.setTracks([trackWithClip(0, 8), { ...later, id: 'later' }]);
+    transport.setLoopSeconds(true, 2, 3);
+    transport.play(1.5);
+    advanceTo(1); // at 2.5 s, scheduled to 2.7 s
+    transport.setLoopSeconds(true, 2, 2.6);
+    advanceTo(1.6);
+    expect(heardAt(played, 1.09)).toEqual([2.59]);
+    expect(heardAt(played, 1.11)).toEqual([2.01]);
+    expect(heardAt(played, 1.17)).toEqual([2.07]); // the clip at 2.65 s is not heard
+    transport.stop();
+  });
+
+  it('a loop set behind the position does not move it', () => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.play(5);
+    advanceTo(0.5);
+    transport.setLoopSeconds(true, 2, 3);
+    advanceTo(1);
+    expect(heardAt(played, 0.9)).toEqual([5.9]);
+    expect(transport.getCurrentTime()).toBeCloseTo(6, 6);
+    transport.stop();
+  });
+
+  it('the position is what is heard, through a wrap', () => {
+    for (const [start, end] of [
+      [2, 3],
+      [2, 2.0625],
+    ]) {
+      const { transport, played, advanceTo } = setUp(0);
+      transport.setLoopSeconds(true, start, end);
+      transport.play(1.9);
+      for (let time = 0.025; time < 2.5; time += 0.025) {
+        advanceTo(time);
+        const heard = heardAt(played, time + 1e-7);
+        expect(heard, 'at ' + time).toHaveLength(1);
+        expect(transport.getCurrentTime(), 'at ' + time).toBeCloseTo(heard[0], 5);
+      }
+      transport.stop();
+    }
+  });
+
+  it.each(WHEN)('a track updated %s goes on from the position', (_, at) => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.setLoopSeconds(true, 2, 3);
+    transport.play(1.5);
+    advanceTo(at);
+    transport.updateTrack('track', trackWithClip(0, 7));
+    advanceTo(1.8);
+    expect(heardAt(played, at + 0.01)).toEqual([Number((1.51 + at).toFixed(6))]);
+    expect(heardAt(played, 1.6)).toEqual([2.1]);
+    transport.stop();
+  });
+
+  it('a track added, or all tracks set, goes on from the position, and the others play on', () => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.play(1);
+    advanceTo(0.5);
+    transport.addTrack({ ...trackWithClip(0, 8), id: 'second' });
+    expect(played).toHaveLength(2);
+    expect(heardAt(played, 0.6)).toEqual([1.6, 1.6]);
+    transport.removeTrack('second');
+    transport.setTracks([trackWithClip(0, 8)]);
+    expect(heardAt(played, 0.6)).toEqual([1.6]);
+    transport.stop();
+  });
+
+  it('a clip that an update moves into the scheduled window starts on time', () => {
+    const { transport, played, advanceTo } = setUp(6, 1);
+    transport.play(1);
+    advanceTo(0.5); // at 1.5 s, scheduled to 1.7 s
+    transport.updateTrack('track', trackWithClip(1.6, 1));
+    advanceTo(1);
+    expect(played).toHaveLength(1);
+    expect(played[0].start).toBeCloseTo(0.6, 6);
+    transport.stop();
+  });
+
+  it('a track updated while stopped or paused starts nothing', () => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.updateTrack('track', trackWithClip(0, 7));
+    transport.play(1);
+    advanceTo(0.1);
+    transport.pause();
+    const before = played.length;
+    transport.updateTrack('track', trackWithClip(0, 6));
+    transport.setLoopSeconds(true, 1, 2);
+    expect(played).toHaveLength(before);
+  });
+
+  it('a clip that starts at the play or seek position starts at once', () => {
+    const { transport, played } = setUp(2);
+    transport.play(2);
+    expect(played).toHaveLength(1);
+    transport.seek(1);
+    transport.seek(2);
+    expect(played).toHaveLength(2);
+    transport.stop();
+  });
+
+  it('a play with an end stops there, not at the tick after it', () => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.play(1, 1.51);
+    advanceTo(1);
+    expect(transport.isPlaying()).toBe(false);
+    expect(played[0].end).toBeCloseTo(0.51, 6);
+
+    transport.play(1); // without an end: not cut at the last one
+    advanceTo(2);
+    expect(played[1].end).toBeGreaterThan(5);
+    transport.stop();
+  });
+
+  it('playback begins on the bar after a count-in, and the position is held until then', () => {
+    const { transport, played, advanceTo } = setUp(0);
+    const click = { duration: 0.04, length: 1920, sampleRate: RATE, numberOfChannels: 1 };
+    transport.setMetronomeClickSounds(click as AudioBuffer, click as AudioBuffer);
+    transport.setTempo(124); // a bar of 1.935 s ends between two ticks
+    const bar = 240 / 124;
+    transport.setCountIn(true);
+    transport.setCountInMode('always');
+    transport.setLoopSeconds(true, 2, 3);
+    transport.play(2.9); // the loop wraps as soon as playback is scheduled
+    advanceTo(1.925);
+    expect(transport.isCountingIn()).toBe(false);
+    expect(transport.getCurrentTime()).toBeCloseTo(2.9, 6);
+    advanceTo(3);
+    const clips = played.filter((sound) => sound.end - sound.start > 0.05);
+    // A position is rounded to a whole tick (0.5 ms), the start and the place alike.
+    expect(clips[0].start).toBeCloseTo(bar, 3);
+    expect(clips[0].offset).toBeCloseTo(2.9, 3);
+    expect(clips[0].end).toBeCloseTo(bar + 0.1, 3);
+    expect(transport.getCurrentTime()).toBeCloseTo(2 + (3 - bar - 0.1), 3);
+    transport.stop();
+  });
+
+  it('after the timer was held up, a clip and a pass that are late keep their place', () => {
+    const { transport, played, advanceTo, stall } = setUp(2);
+    transport.setLoopSeconds(true, 2, 4);
+    transport.play(1);
+    advanceTo(0.5);
+    stall(1); // the clip was due at 1
+    advanceTo(1.75);
+    expect(heardAt(played, 1.6)).toEqual([2.6]);
+    advanceTo(2.5);
+    stall(5.2); // three passes, less a bit: 4 passes of 2 s end at 3, 5, 7
+    expect(transport.getCurrentTime()).toBeLessThan(4);
+    advanceTo(8.3);
+    const heard = heardAt(played, 8.2);
+    expect(heard).toHaveLength(1);
+    expect(heard[0]).toBeCloseTo(3.2, 1);
+    transport.stop();
   });
 });

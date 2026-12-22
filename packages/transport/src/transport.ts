@@ -63,8 +63,7 @@ export interface TransportEvents {
   /** One scheduler tick advanced the timeline: fires every
    *  `timerIntervalMs` (default 25 ms) while playing, AFTER the scheduler
    *  consumed the tick, with `seconds` = what `getCurrentTime()` returns
-   *  (loop-start clamp included, so a wrap reads as the position moving
-   *  BACKWARDS — the transport emits no event for a wrap). Driven by the
+   *  (so a wrap reads as the position moving BACKWARDS, when it is heard — the transport emits no event for a wrap). Driven by the
    *  Worker timer, so it keeps its cadence in a hidden tab where
    *  requestAnimationFrame stops. Not emitted during a count-in (the position
    *  is held) nor on the tick that ends a bounded play (`stop`/`ended` fire
@@ -74,8 +73,8 @@ export interface TransportEvents {
   tick: (event: { seconds: number }) => void;
   /** The AudioContext's clock was read lower than before while playing (a
    *  defensive path — the spec makes `currentTime` monotonic). The position
-   *  was held: `seconds` is what getCurrentTime() reports (the loop-start
-   *  clamp and count-in hold included) and `shiftSeconds` how far the context
+   *  was held: `seconds` is what getCurrentTime() reports (the
+   *  count-in hold included) and `shiftSeconds` how far the context
    *  clock went back. Outside a count-in every scheduled source was re-created
    *  from the held position; during one the clicks already armed (which would
    *  fire late by the shift) are dropped and the count-in continues.
@@ -87,6 +86,12 @@ export interface TransportEvents {
    *  no `error` listener registered the failure is reported via console.warn
    *  instead, so it is never silent. */
   error: (event: SchedulerListenerError) => void;
+}
+
+/** A loop wrap: the loop's bounds in seconds when it was made. */
+interface LoopWrap {
+  readonly start: number;
+  readonly end: number;
 }
 
 type TransportEventType = keyof TransportEvents;
@@ -117,10 +122,13 @@ export class Transport {
   private _rebasesHandled = 0;
   private _warnedDiscontinuity = false;
   private _endTime: number | undefined;
-  /** The loop start of the last wrap, which positions are held at while the
-   *  clock is still behind it (by up to the lookahead). -Infinity before a
-   *  wrap and after a jump, so a play from before the loop reads as it is. */
-  private _wrapFloorSeconds = -Infinity;
+  /** The loop wraps the scheduler has made that may not have been heard yet,
+   *  oldest first. A wrap puts the clock behind the loop's start by the time
+   *  left until it is heard; `_position()` reads the position through them. */
+  private _wraps: readonly LoopWrap[] = [];
+  /** Where playback begins after a count-in: it is scheduled a little before
+   *  the bar ends, and the position is held there until that context time. */
+  private _hold: { readonly at: number; readonly until: number } | null = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private _listeners: Map<TransportEventType, Set<(...args: any[]) => void>> = new Map();
 
@@ -138,6 +146,9 @@ export class Transport {
   private _accentBuffer: AudioBuffer | null = null;
   private _normalBuffer: AudioBuffer | null = null;
   private _schedulerLookahead: number = 0.2;
+  /** How long before the end of a count-in playback is scheduled: two timer
+   *  ticks, so that one may be late. */
+  private _countInMargin = 0;
   private readonly _errorLog = new ListenerErrorLog('[waveform-playlist] Transport: ');
   private _ppqn: number = 960;
 
@@ -162,6 +173,7 @@ export class Transport {
 
     this._ppqn = ppqn;
     this._schedulerLookahead = lookahead;
+    this._countInMargin = Math.min((2 * timerIntervalMs) / 1000, lookahead);
 
     Transport._validateOptions(
       sampleRate,
@@ -189,7 +201,9 @@ export class Transport {
         // re-reading the live AudioContext.currentTime (sub-ms drift).
         const timeToBoundary = loopEndSeconds - currentTimeSeconds;
         this._clock.seekTo(loopStartSeconds - timeToBoundary);
-        this._wrapFloorSeconds = loopStartSeconds;
+        const last = this._wraps[this._wraps.length - 1];
+        const unheard = last !== undefined && currentTimeSeconds < last.start ? this._wraps : [];
+        this._wraps = [...unheard, { start: loopStartSeconds, end: loopEndSeconds }];
       },
       onError: (error) => this._emitError(error),
     });
@@ -218,7 +232,7 @@ export class Transport {
       let time = this._clock.getTime();
       if (this._clock.rebaseCount !== this._rebasesHandled) {
         this._rebasesHandled = this._clock.rebaseCount;
-        this._resyncAfterDiscontinuity(time);
+        this._resyncAfterDiscontinuity();
         // A discontinuity listener may have stopped the transport or moved it.
         if (!this._playing) return;
         time = this._clock.getTime();
@@ -228,12 +242,11 @@ export class Transport {
         countIn?.advance(time);
         // A countIn listener may have cancelled this count-in, or begun another.
         if (this._countInScheduler !== countIn) return;
-        // Transition when the full bar duration has elapsed — not when the
-        // last beat is consumed. This gives the last beat its full ring-out
-        // and places the transition exactly at the bar boundary.
-        if (time >= this._countInDuration) {
-          this._finishCountIn();
-        }
+        // Playback is scheduled when the last ticks before the end of the bar
+        // come, so that it begins on the bar and not at the tick after it. The
+        // last click is scheduled by then and rings out.
+        const remaining = this._countInDuration - time;
+        if (remaining <= this._countInMargin) this._finishCountIn(Math.max(0, remaining));
         return;
       }
       if (this._endTime !== undefined && time >= this._endTime) {
@@ -243,8 +256,7 @@ export class Transport {
       }
       this._scheduler.advance(time);
       // getCurrentTime(), not the raw clock: right after a loop wrap the clock
-      // sits behind loopStart by up to the lookahead, and the event must report
-      // the same clamped position consumers read.
+      // sits behind loopStart by up to the lookahead.
       this._emit('tick', { seconds: this.getCurrentTime() });
     }
   }
@@ -252,24 +264,19 @@ export class Transport {
   /** The clock absorbed a backward context re-base since the last resync:
    *  sources armed through the old anchor's toAudioTime() hold ABSOLUTE
    *  context times and would now fire late by the shift. Outside a count-in,
-   *  re-create them from the held position (the seek-while-playing path minus
-   *  the move), held at the loop start like getCurrentTime() — right after a
-   *  wrap the clock sits behind loopStart and a resync from there would play
-   *  pre-loop material. During a count-in the clicks already armed are
+   *  re-create them from the position getCurrentTime() reports (the
+   *  seek-while-playing path minus the move). During a count-in the clicks already armed are
    *  dropped rather than regenerated (CountInPlayer counts beats, so a
    *  regenerate would double-fire); the count-in→play transition is
    *  clock-driven and still lands on the held clock. */
-  private _resyncAfterDiscontinuity(time: number): void {
+  private _resyncAfterDiscontinuity(): void {
     const shiftSeconds = this._clock.frameToSeconds(this._clock.lastRebaseFrames as ContextFrame);
     let seconds: number;
     if (this._countingIn) {
       this._countInPlayer.silence();
       seconds = this._countInStartPosition;
     } else {
-      seconds = Math.max(time, this._wrapFloorSeconds);
-      this._silenceAll();
-      this._scheduler.reset(seconds);
-      this._clipPlayer.onPositionJump(this._tempoMap.secondsToTicks(seconds));
+      seconds = this._rescheduleFromHere();
     }
     const listeners = this._listeners.get('discontinuity');
     if (listeners && listeners.size > 0) {
@@ -340,12 +347,7 @@ export class Transport {
 
     if (startTime !== undefined) {
       this._clock.seekTo(startTime);
-      this._wrapFloorSeconds = -Infinity;
-    } else if (this._clock.getTime() < this._wrapFloorSeconds) {
-      // Paused right after a loop wrap, with the clock still behind loopStart:
-      // resume from the held position getCurrentTime() reports. The clock moves
-      // too, so the resume (or a count-in's saved start) does not wait out the gap.
-      this._clock.seekTo(this._wrapFloorSeconds);
+      this._forgetScheduled();
     }
 
     // Check if count-in should activate
@@ -354,26 +356,13 @@ export class Transport {
       return;
     }
 
-    // Always reset scheduler to current position — after pause, the old
-    // rightEdge is stale and clips whose startTime is before it won't
-    // be picked up by generate().
-    const currentTime = this._clock.getTime();
-    this._scheduler.reset(currentTime);
-
-    this._endTime = endTime;
-    this._scheduler.setPlayEnd(
-      endTime !== undefined ? this._tempoMap.secondsToTicks(endTime) : null
-    );
+    this._setEndTime(endTime);
 
     this._markRebasesHandled();
     this._clock.start();
 
-    // Re-create sources for clips spanning the current position.
-    // After pause, silence() killed all active sources. generate() only
-    // picks up clips whose startTime falls in the window, so clips that
-    // started before the current position need mid-clip sources.
-    const currentTick = this._tempoMap.secondsToTicks(currentTime);
-    this._clipPlayer.onPositionJump(currentTick);
+    // Everything is scheduled anew: a pause silenced all that was.
+    this._scheduleFromPosition();
 
     this._timer.start();
     this._playing = true;
@@ -395,6 +384,9 @@ export class Transport {
 
     this._timer.stop();
     this._clock.stop();
+    const position = this._position();
+    if (position !== this._clock.getTime()) this._clock.seekTo(position);
+    this._forgetScheduled();
     this._silenceAll();
     this._playing = false;
     this._emit('pause');
@@ -407,12 +399,11 @@ export class Transport {
     }
     this._timer.stop();
     this._clock.reset();
-    this._wrapFloorSeconds = -Infinity;
+    this._forgetScheduled();
     this._scheduler.reset(0);
     this._silenceAll();
     this._playing = false;
-    this._endTime = undefined;
-    this._scheduler.setPlayEnd(null);
+    this._setEndTime(undefined);
     if (wasPlaying) {
       this._emit('stop');
     }
@@ -437,20 +428,16 @@ export class Transport {
 
     this._silenceAll();
     this._clock.seekTo(time);
-    this._wrapFloorSeconds = -Infinity;
+    this._forgetScheduled();
     this._markRebasesHandled(); // seek re-creates everything below
-    this._scheduler.reset(time);
     // Clear stale endTime — seeking past a previous endTime shouldn't
     // cause immediate stop on the next play()
-    this._endTime = undefined;
-    this._scheduler.setPlayEnd(null);
+    this._setEndTime(undefined);
 
     // Resume playback only if was playing normally (not counting in)
     if (wasPlaying && !wasCountingIn) {
       this._clock.start();
-      // Re-create sources for clips spanning the seek position
-      const seekTick = this._tempoMap.secondsToTicks(time);
-      this._clipPlayer.onPositionJump(seekTick);
+      this._scheduleFromPosition();
       this._timer.start();
     }
     this._emit('seek', { seconds: time });
@@ -460,22 +447,102 @@ export class Transport {
     if (this._countingIn) {
       return this._countInStartPosition;
     }
-    // After a loop wrap, the clock is briefly behind loopStart (the seek
-    // target accounts for lookahead offset). Clamp for display purposes.
-    return Math.max(this._clock.getTime(), this._wrapFloorSeconds);
+    return this._position();
+  }
+
+  /** The position that is heard now. A wrap is made up to the lookahead before
+   *  it is heard, and moves the clock behind the loop's start; until then the
+   *  position is still in the pass before, at the end of the loop. */
+  private _position(): number {
+    if (this._hold && this._audioContext.currentTime < this._hold.until) return this._hold.at;
+    return this._unwrapped();
+  }
+
+  /** The clock's position with the wraps that have not been heard undone. */
+  private _unwrapped(): number {
+    let seconds = this._clock.getTime();
+    // At the wrap itself the clock can be a rounding short of the loop's start.
+    const halfFrame = 0.5 / this._audioContext.sampleRate;
+    for (let i = this._wraps.length - 1; i >= 0; i--) {
+      const wrap = this._wraps[i];
+      if (seconds >= wrap.start - halfFrame) break;
+      seconds += wrap.end - wrap.start;
+    }
+    return seconds;
+  }
+
+  private _isWrapUnheard(): boolean {
+    return this._unwrapped() !== this._clock.getTime();
+  }
+
+  /** The clock was moved to a new position. */
+  private _forgetScheduled(): void {
+    this._wraps = [];
+    this._hold = null;
+  }
+
+  /** Schedules from the position, what is due now included: a clip that starts
+   *  right there would otherwise wait for the first timer tick. */
+  private _scheduleFromPosition(): number {
+    const seconds = this._position();
+    this._scheduler.reset(seconds);
+    // generate() finds the clips that start from here on; the ones that began
+    // before are started mid-clip.
+    this._clipPlayer.onPositionJump(this._tempoMap.secondsToTicks(seconds));
+    this._scheduler.advance(this._clock.getTime());
+    return seconds;
+  }
+
+  /** Drops everything scheduled, the wraps that have not been heard included,
+   *  and schedules again from the position, which it returns. */
+  private _rescheduleFromHere(): number {
+    this._silenceAll();
+    if (this._isWrapUnheard()) this._clock.seekTo(this._unwrapped());
+    this._wraps = [];
+    return this._scheduleFromPosition();
+  }
+
+  /** Where a bounded play ends; undefined for one that goes on. */
+  private _setEndTime(endTime: number | undefined): void {
+    this._endTime = endTime;
+    this._scheduler.setPlayEnd(
+      endTime !== undefined ? this._tempoMap.secondsToTicks(endTime) : null
+    );
+    this._clipPlayer.setPlayEnd(endTime ?? null);
+  }
+
+  /** Whether the timeline is moving: playing, and not in a count-in. */
+  private _isRolling(): boolean {
+    return this._playing && !this._countingIn;
+  }
+
+  /** Tracks changed: while playing, they go on from the position. */
+  private _restartTracks(trackIds: readonly string[]): void {
+    if (!this._isRolling()) return;
+    if (this._isWrapUnheard()) {
+      // Two passes are scheduled, the end of this one and the start of the next.
+      this._rescheduleFromHere();
+      return;
+    }
+    this._clipPlayer.restartTracks(
+      new Set(trackIds),
+      this._tempoMap.secondsToTicks(this._position()),
+      this._scheduler.scheduledTo
+    );
   }
 
   /** Current position in whole AudioContext frames (the clock's native unit
-   *  for elapsed time). Same loop-wrap clamp and count-in hold as
+   *  for elapsed time). Same count-in hold as
    *  getCurrentTime(). CONTEXT-rate frames — `getCurrentSample()` is the
    *  timeline-rate view. */
   getCurrentFrame(): ContextFrame {
     if (this._countingIn) {
       return this._clock.secondsToFrame(this._countInStartPosition);
     }
-    const frame = this._clock.getFrame();
-    if (this._wrapFloorSeconds === -Infinity) return frame;
-    return Math.max(frame, this._clock.secondsToFrame(this._wrapFloorSeconds)) as ContextFrame;
+    const position = this._position();
+    return position === this._clock.getTime()
+      ? this._clock.getFrame()
+      : this._clock.secondsToFrame(position);
   }
 
   /** Current position in SampleTimeline samples (the `sampleRate` option's
@@ -498,6 +565,8 @@ export class Transport {
   // --- Tracks ---
 
   setTracks(tracks: readonly PlayoutTrack[]): void {
+    // What plays is connected to the nodes that go away.
+    this._clipPlayer.silence();
     // Dispose existing track nodes
     for (const node of this._trackNodes.values()) {
       node.dispose();
@@ -526,6 +595,7 @@ export class Transport {
 
     this._applyMuteState();
     this._clipPlayer.setTracks(tracks, this._trackNodes);
+    this._restartTracks(tracks.map((track) => track.id));
   }
 
   addTrack(track: PlayoutTrack): void {
@@ -545,6 +615,7 @@ export class Transport {
     this._tracks = [...this._tracks, track];
     this._applyMuteState();
     this._clipPlayer.setTracks(this._tracks, this._trackNodes);
+    this._restartTracks([track.id]);
   }
 
   removeTrack(trackId: string): void {
@@ -586,6 +657,7 @@ export class Transport {
 
     this._applyMuteState();
     this._clipPlayer.updateTrack(trackId, track);
+    this._restartTracks([trackId]);
   }
 
   // --- Track Controls ---
@@ -659,8 +731,20 @@ export class Transport {
     // Validate here so the error names this method, not the scheduler's.
     assertValidLoopRange('Transport.setLoop', enabled, startTick, endTick, 'tick');
     this._scheduler.setLoop(enabled, startTick, endTick);
-    this._clipPlayer.setLoop(enabled, startTick, endTick);
+    this._followLoopChange(enabled, endTick);
     this._emit('loop');
+  }
+
+  /** What is scheduled no longer fits a changed loop when the next pass has
+   *  been scheduled already, or events after the loop's new end have. */
+  private _followLoopChange(enabled: boolean, endTick: Tick): void {
+    if (!this._isRolling()) return;
+    const position = this._position();
+    const endPassed =
+      enabled &&
+      position < this._tempoMap.ticksToSeconds(endTick) &&
+      this._scheduler.scheduledTo >= endTick;
+    if (this._isWrapUnheard() || endPassed) this._rescheduleFromHere();
   }
 
   /** Convenience — converts seconds to ticks. Same validation as setLoop,
@@ -696,9 +780,7 @@ export class Transport {
       startTick,
       endTick
     );
-    this._clipPlayer.setLoopSamples(enabled, startSample, endSample);
-    this._scheduler.setLoop(enabled, startTick, endTick);
-    this._emit('loop');
+    this.setLoop(enabled, startTick, endTick);
   }
 
   // --- Tempo ---
@@ -1006,12 +1088,7 @@ export class Transport {
 
     const toAudioTime = (transportTime: number) => this._clock.toAudioTime(transportTime);
 
-    this._clipPlayer = new ClipPlayer(
-      audioContext,
-      this._sampleTimeline,
-      this._tempoMap,
-      toAudioTime
-    );
+    this._clipPlayer = new ClipPlayer(audioContext, this._tempoMap, toAudioTime);
     this._metronomePlayer = new MetronomePlayer(
       audioContext,
       this._tempoMap,
@@ -1076,10 +1153,7 @@ export class Transport {
     this._countInStartPosition = currentTime;
     this._countingIn = true;
     this._playing = true;
-    this._endTime = endTime;
-    this._scheduler.setPlayEnd(
-      endTime !== undefined ? this._tempoMap.secondsToTicks(endTime) : null
-    );
+    this._setEndTime(endTime);
 
     const playPositionTick = this._tempoMap.secondsToTicks(currentTime);
     const meter = this._meterMap.getMeter(playPositionTick);
@@ -1123,13 +1197,17 @@ export class Transport {
     this._timer.start();
   }
 
-  private _finishCountIn(): void {
+  /** `remaining`: how long until the bar ends, in seconds; 0 when the tick came
+   *  after it, and playback begins at once. */
+  private _finishCountIn(remaining: number): void {
     this._countInScheduler?.removeListener(this._countInPlayer);
     this._countInScheduler = null;
     // Don't silence — clicks are short one-shots (~40ms) that finish naturally.
     // The clock goes back before anyone is told: a listener reads the position,
     // and may pause, stop or seek.
-    this._clock.seekTo(this._countInStartPosition);
+    this._clock.seekTo(this._countInStartPosition - remaining);
+    const at = this._countInStartPosition;
+    this._hold = { at, until: this._clock.toAudioTime(at) };
     this._countingIn = false;
     const run = this._playRun;
     this._emit('countInEnd');
@@ -1141,10 +1219,7 @@ export class Transport {
     // The timer is already running (driving the count-in scheduler via the
     // _countingIn branch). Setting _countingIn=false above makes the next
     // tick fall through to the main scheduler branch — no stop/restart needed.
-    const currentTime = this._clock.getTime();
-    this._scheduler.reset(currentTime);
-    const currentTick = this._tempoMap.secondsToTicks(currentTime);
-    this._clipPlayer.onPositionJump(currentTick);
+    this._scheduleFromPosition();
     this._emit('play');
   }
 

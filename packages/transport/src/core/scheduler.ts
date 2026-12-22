@@ -81,6 +81,8 @@ export class Scheduler<T extends SchedulerEvent> {
   private _loopEnabled = false;
   private _loopStart = 0; // integer ticks
   private _loopEnd = 0; // integer ticks
+  /** A tempo change moved the cursor past loopEnd: the next advance() wraps. */
+  private _wrapDue = false;
   private _playEnd: number | null = null; // integer ticks; hard end bound (non-loop)
   private _onLoop:
     | ((loopStartSeconds: number, loopEndSeconds: number, currentTimeSeconds: number) => void)
@@ -133,6 +135,12 @@ export class Scheduler<T extends SchedulerEvent> {
     this._loopEnabled = enabled;
     this._loopStart = Math.round(startTick);
     this._loopEnd = Math.round(endTick);
+    this._wrapDue = false;
+  }
+
+  /** How far events have been generated, in ticks. */
+  get scheduledTo(): Tick {
+    return this._rightEdge as Tick;
   }
 
   /** Convenience — converts seconds to ticks via TempoMap */
@@ -165,6 +173,7 @@ export class Scheduler<T extends SchedulerEvent> {
    *  ticks — secondsToTicks rounds once here; the cursor is always whole ticks. */
   reset(timeSeconds: number): void {
     this._rightEdge = this._tempoMap.secondsToTicks(timeSeconds);
+    this._wrapDue = false;
   }
 
   /** Advance the scheduling window. Takes seconds (from Clock), converts to ticks. */
@@ -187,7 +196,9 @@ export class Scheduler<T extends SchedulerEvent> {
   private _advanceWith(tempoMap: TempoMap, currentTimeSeconds: number): void {
     const targetTick = tempoMap.secondsToTicks(currentTimeSeconds + this._lookahead);
 
-    if (this._loopEnabled && this._loopEnd > this._loopStart) {
+    // Playback at or past loopEnd (a play or a seek from there, a loop set
+    // behind the position) goes on without looping.
+    if (this._loopIsAhead()) {
       let remaining = targetTick - this._rightEdge;
       let now = currentTimeSeconds;
 
@@ -201,7 +212,6 @@ export class Scheduler<T extends SchedulerEvent> {
         if (distToEnd > 0) {
           // Generate up to loopEnd …
           this._generateAndConsume(this._rightEdge, this._loopEnd);
-          remaining -= distToEnd;
         }
         // … then wrap. A cursor already at loopEnd (clamped there after a
         // tempo swap) wraps without generating anything first.
@@ -210,6 +220,11 @@ export class Scheduler<T extends SchedulerEvent> {
         // the time advance() was given, not a live re-read of the clock.
         const loopStartSeconds = tempoMap.ticksToSeconds(this._loopStart as Tick);
         const loopEndSeconds = tempoMap.ticksToSeconds(this._loopEnd as Tick);
+        // An advance() that comes more than a pass late skips the whole passes
+        // it missed.
+        const passSeconds = loopEndSeconds - loopStartSeconds;
+        const missed = Math.max(0, Math.floor((now - loopEndSeconds) / passSeconds));
+        now -= missed * passSeconds;
         this._onLoop?.(loopStartSeconds, loopEndSeconds, now);
         // Where that puts the clock, for a loop so short that it wraps again.
         now = loopStartSeconds - (loopEndSeconds - now);
@@ -226,6 +241,8 @@ export class Scheduler<T extends SchedulerEvent> {
           }
         }
         this._rightEdge = this._loopStart;
+        this._wrapDue = false;
+        remaining = tempoMap.secondsToTicks(now + this._lookahead) - this._rightEdge;
       }
       return;
     }
@@ -239,6 +256,14 @@ export class Scheduler<T extends SchedulerEvent> {
     }
   }
 
+  private _loopIsAhead(): boolean {
+    return (
+      this._loopEnabled &&
+      this._loopEnd > this._loopStart &&
+      (this._rightEdge < this._loopEnd || this._wrapDue)
+    );
+  }
+
   /** Move the cursor from `previous`-map ticks to `next`-map ticks through
    *  seconds, clamped to loopEnd so a faster tempo cannot strand it past the
    *  loop (the next advance() then wraps). */
@@ -246,8 +271,9 @@ export class Scheduler<T extends SchedulerEvent> {
     if (previous === next) return;
     const edgeSeconds = previous.ticksToSeconds(this._rightEdge as Tick);
     let edge: number = next.secondsToTicks(edgeSeconds);
-    if (this._loopEnabled && this._loopEnd > this._loopStart && edge > this._loopEnd) {
+    if (this._loopIsAhead() && edge >= this._loopEnd) {
       edge = this._loopEnd;
+      this._wrapDue = true;
     }
     this._rightEdge = edge;
   }

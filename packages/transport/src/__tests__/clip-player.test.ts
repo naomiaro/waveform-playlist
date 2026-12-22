@@ -3,9 +3,8 @@ import { ClipPlayer } from '../audio/clip-player';
 import { DEFAULT_FADE_TYPE } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { TrackNode } from '../audio/track-node';
-import { SampleTimeline } from '../timeline/sample-timeline';
 import { TempoMap } from '../timeline/tempo-map';
-import type { Tick, Sample } from '../types';
+import type { Tick } from '../types';
 
 // At 120 BPM, 960 PPQN, 48kHz:
 // 0.5s = 960 ticks  = 24000 samples
@@ -104,22 +103,19 @@ function createMockTrackNode(id: string): TrackNode {
 
 describe('ClipPlayer', () => {
   let ctx: AudioContext;
-  let sampleTimeline: SampleTimeline;
   let tempoMap: TempoMap;
 
   beforeEach(() => {
     ctx = createMockAudioContext();
     // 120 BPM, 960 PPQN
     tempoMap = new TempoMap(960, 120);
-    sampleTimeline = new SampleTimeline(48000);
-    sampleTimeline.setTempoMap(tempoMap);
   });
 
   it('generate returns events for clips overlapping the time window', () => {
     const clip = makeClip({ startSample: 0, durationSamples: 48000 }); // 0-1s
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // Window [0, 960 ticks) = [0, 0.5s)
@@ -133,7 +129,7 @@ describe('ClipPlayer', () => {
     const clip = makeClip({ durationSamples: 0 });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     const events = player.generate(0 as Tick, 1920 as Tick);
@@ -144,7 +140,7 @@ describe('ClipPlayer', () => {
     const clip = makeClip({ audioBuffer: undefined });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     const events = player.generate(0 as Tick, 1920 as Tick);
@@ -154,7 +150,7 @@ describe('ClipPlayer', () => {
   it("a MIDI clip's buffer is never played (#1096)", () => {
     const clip = makeClip({ durationSamples: 96000, midiNotes: [] });
     const track = makeTrack([clip], { kind: 'midi' });
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     expect(player.generate(0 as Tick, 1920 as Tick)).toEqual([]);
@@ -165,7 +161,7 @@ describe('ClipPlayer', () => {
   it('generate returns [] for empty tracks', () => {
     const track = makeTrack([]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     const events = player.generate(0 as Tick, 1920 as Tick);
@@ -176,7 +172,7 @@ describe('ClipPlayer', () => {
     const clip = makeClip({ startSample: 0, durationSamples: 48000, offsetSamples: 0 });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // Window [0, 384 ticks) = [0, 0.2s)
@@ -197,7 +193,7 @@ describe('ClipPlayer', () => {
     const clip = makeClip();
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // Window [0, 384 ticks) = [0, 0.2s)
@@ -218,7 +214,7 @@ describe('ClipPlayer', () => {
     });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // First consume an event
@@ -241,7 +237,7 @@ describe('ClipPlayer', () => {
     });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // Window [1920, 2304) ticks = [1.0s, 1.2s) — after clip ends at 0.5s
@@ -252,7 +248,7 @@ describe('ClipPlayer', () => {
   it('a jump to the end of a clip starts nothing; a jump just before it starts the rest', () => {
     // 0.1 + 0.2 is not 0.3 in doubles: the end is compared on the clip-time grid.
     const clip = { ...makeClip(), start: 0.1, duration: 0.2, startTick: undefined };
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     player.onPositionJump(tempoMap.secondsToTicks(0.3));
@@ -269,7 +265,7 @@ describe('ClipPlayer', () => {
   it('a clip whose tick is before the jump and whose start is just after it plays from its beginning', () => {
     // The tick is the authority for "has started"; `start` is its cache and can lag a rounding.
     const clip = { ...makeClip(), start: 0.5 + 1e-7, duration: 1, startTick: 959 };
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     player.onPositionJump(960 as Tick); // 0.5s
@@ -280,11 +276,9 @@ describe('ClipPlayer', () => {
     expect(duration).toBe(1);
   });
 
-  it('an event carries the clip times in seconds, whatever the timeline rate', () => {
+  it('an event carries the clip times in seconds', () => {
     const clip = { ...makeClip(), start: 1 / 3, duration: 2 / 3, offset: 0.125 };
-    const slow = new SampleTimeline(44100);
-    slow.setTempoMap(tempoMap);
-    const player = new ClipPlayer(ctx, slow, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     const [event] = player.generate(0 as Tick, 1920 as Tick);
@@ -299,33 +293,12 @@ describe('ClipPlayer', () => {
     });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // Window [960, 1344) ticks = [0.5s, 0.7s) — clip started at 0, already scheduled
     const events = player.generate(960 as Tick, 1344 as Tick);
     expect(events.length).toBe(0);
-  });
-
-  it('generate clamps clip duration at loopEnd', () => {
-    // 2s clip starting at 0, loop region [0, 48000 samples) = [0, 1s)
-    const clip = makeClip({
-      startSample: 0,
-      durationSamples: 96000, // 2s
-      offsetSamples: 0,
-    });
-    const track = makeTrack([clip]);
-    const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
-    player.setTracks([track], new Map([['track-1', trackNode]]));
-    // setLoopSamples: loop ends at 48000 samples = 1s
-    player.setLoopSamples(true, 0 as Sample, 48000 as Sample);
-
-    // Window [0, 384) ticks = [0, 0.2s)
-    const events = player.generate(0 as Tick, 384 as Tick);
-    expect(events.length).toBe(1);
-    // Duration should be clamped to 48000 samples (1s), not full 96000 (2s)
-    expect(events[0].duration).toBe(1);
   });
 
   it('onPositionJump does not schedule clips starting exactly at the jump position', () => {
@@ -339,7 +312,7 @@ describe('ClipPlayer', () => {
     });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // Jump to exactly where the clip starts (tick 960 = sample 24000)
@@ -355,7 +328,7 @@ describe('ClipPlayer', () => {
     const clip = makeClip({ startSample: 24000, startTick: 960, durationSamples: 48000 });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // Window [0, 480) — before clip, should not match
@@ -370,7 +343,7 @@ describe('ClipPlayer', () => {
   it('generate takes the tick of a clip without a startTick from its start', () => {
     // 0.5 s at 120 bpm and 960 ppqn is tick 960.
     const clip = { ...makeClip({ startSample: 24000 }), startTick: undefined };
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     expect(player.generate(0 as Tick, 960 as Tick)).toHaveLength(0);
@@ -383,7 +356,7 @@ describe('ClipPlayer', () => {
     const clip = makeClip({ startSample: 24000, startTick: 960, durationSamples: 48000 });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     const events = player.generate(0 as Tick, 1920 as Tick);
@@ -399,7 +372,7 @@ describe('ClipPlayer', () => {
     });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // Jump to tick 960 — clip starts at tick 0, should create mid-clip source
@@ -415,7 +388,7 @@ describe('ClipPlayer', () => {
     });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // Jump to tick 960 — clip starts AT this tick, should not create mid-clip
@@ -431,7 +404,7 @@ describe('ClipPlayer', () => {
     });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     // onPositionJump at tick 960 = 0.5s
@@ -457,9 +430,7 @@ describe('ClipPlayer sample-rate domains', () => {
   function make441Setup() {
     const ctx = createMockAudioContext(44100);
     const tempoMap = new TempoMap(960, 120);
-    const sampleTimeline = new SampleTimeline(44100);
-    sampleTimeline.setTempoMap(tempoMap);
-    return { ctx, tempoMap, sampleTimeline };
+    return { ctx, tempoMap };
   }
 
   function make48kBufferClip(overrides: ClipCase = {}): AudioClip {
@@ -478,14 +449,14 @@ describe('ClipPlayer sample-rate domains', () => {
   }
 
   it('consume starts a 48 kHz buffer on a 44.1 kHz timeline at the clip offset and for its duration', () => {
-    const { ctx, tempoMap, sampleTimeline } = make441Setup();
+    const { ctx, tempoMap } = make441Setup();
     // 1s trim offset and 1s duration, played on a 44.1 kHz timeline.
     const clip = make48kBufferClip({
       startSample: 0,
       offsetSamples: 48000,
       durationSamples: 48000,
     });
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     const events = player.generate(0 as Tick, 960 as Tick);
@@ -499,14 +470,14 @@ describe('ClipPlayer sample-rate domains', () => {
   });
 
   it('onPositionJump on a 44.1 kHz timeline starts a 48 kHz buffer at the elapsed seconds', () => {
-    const { ctx, tempoMap, sampleTimeline } = make441Setup();
+    const { ctx, tempoMap } = make441Setup();
     // Clip at timeline 0, 2s of 48 kHz audio (96000 buffer samples).
     const clip = make48kBufferClip({
       startSample: 0,
       offsetSamples: 0,
       durationSamples: 96000,
     });
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     // Jump to 1.0s = 1920 ticks at 120 BPM.
@@ -522,15 +493,13 @@ describe('ClipPlayer sample-rate domains', () => {
   it('treats Fade.duration as seconds, matching the Tone adapter convention', () => {
     const ctx = createMockAudioContext();
     const tempoMap = new TempoMap(960, 120);
-    const sampleTimeline = new SampleTimeline(48000);
-    sampleTimeline.setTempoMap(tempoMap);
     const clip = makeClip({
       startSample: 0,
       durationSamples: 48000,
       fadeIn: { duration: 0.25, type: 'linear' },
       fadeOut: { duration: 0.25, type: 'linear' },
     });
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     const events = player.generate(0 as Tick, 960 as Tick);
@@ -554,9 +523,7 @@ describe('ClipPlayer fades', () => {
   function setup(clip: AudioClip) {
     const ctx = createMockAudioContext();
     const tempoMap = new TempoMap(960, 120);
-    const sampleTimeline = new SampleTimeline(48000);
-    sampleTimeline.setTempoMap(tempoMap);
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const gainParam = () => (ctx.createGain as any).mock.results[0].value.gain;
@@ -647,41 +614,13 @@ describe('ClipPlayer fades', () => {
     expect(gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 2]]);
   });
 
-  it('a clip cut short by the loop end does not fade out at the loop end', () => {
-    const { player, gainParam } = setup(
-      makeClip({ durationSamples: 96000, fadeOut: { duration: 0.5, type: 'linear' } })
-    );
-    // Loop 0..1s; the clip is 2s long and fades out over its last 0.5s.
-    player.setLoopSamples(true, 0 as Sample, 48000 as Sample);
-    player.consume(player.generate(0 as Tick, 960 as Tick)[0]);
-
-    const gain = gainParam();
-    // The fade-out belongs to the clip's own end (1.5s to 2s), which the
-    // loop never reaches; it is not moved to 0.5s..1s.
-    expect(gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 2]]);
-    expect(gain.setValueAtTime.mock.calls).toContainEqual([1, 1.5]);
-    expect(gain.setValueAtTime.mock.calls).not.toContainEqual([1, 0.5]);
-  });
-
-  it('a jump into a clip the loop end cuts short keeps the fade-out at the clip end', () => {
-    const { player, gainParam } = setup(
-      makeClip({ durationSamples: 96000, fadeOut: { duration: 0.5, type: 'linear' } })
-    );
-    player.setLoopSamples(true, 0 as Sample, 48000 as Sample);
-    player.onPositionJump(960 as Tick); // 0.5s; the source plays 0.5s..1s of the 2s clip
-
-    expect(gainParam().linearRampToValueAtTime.mock.calls).toEqual([[0, 2]]);
-  });
-
   // Fade lengths and the elapsed part are TIMELINE samples; the clip's
   // lengths are BUFFER samples. Only two different rates can tell them apart.
   describe('a 48 kHz buffer on a 44.1 kHz timeline', () => {
     function setup441(clip: ClipCase) {
       const ctx = createMockAudioContext(44100);
       const tempoMap = new TempoMap(960, 120);
-      const sampleTimeline = new SampleTimeline(44100);
-      sampleTimeline.setTempoMap(tempoMap);
-      const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+      const player = new ClipPlayer(ctx, tempoMap, (t) => t);
       const full = makeClip({
         startSample: 0,
         durationSamples: 96000, // 2s of 48 kHz audio
@@ -756,9 +695,7 @@ describe('ClipPlayer fades', () => {
     const ctx = createMockAudioContext();
     (ctx as { currentTime: number }).currentTime = 0.2502;
     const tempoMap = new TempoMap(960, 120);
-    const sampleTimeline = new SampleTimeline(48000);
-    sampleTimeline.setTempoMap(tempoMap);
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
     player.onPositionJump(480 as Tick); // 0.25s, 0.2 ms ago
 
@@ -778,9 +715,7 @@ describe('ClipPlayer fades', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (ctx.createGain as any).mockReturnValue(gainNode);
     const tempoMap = new TempoMap(960, 120);
-    const sampleTimeline = new SampleTimeline(48000);
-    sampleTimeline.setTempoMap(tempoMap);
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     expect(() => player.consume(player.generate(0 as Tick, 960 as Tick)[0])).not.toThrow();
@@ -810,9 +745,7 @@ describe('ClipPlayer fades', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (ctx.createGain as any).mockReturnValue(gainNode);
     const tempoMap = new TempoMap(960, 120);
-    const sampleTimeline = new SampleTimeline(48000);
-    sampleTimeline.setTempoMap(tempoMap);
-    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
     player.consume(player.generate(0 as Tick, 960 as Tick)[0]);

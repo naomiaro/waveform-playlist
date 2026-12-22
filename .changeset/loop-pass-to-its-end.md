@@ -2,6 +2,16 @@
 '@dawcore/transport': patch
 ---
 
-`Transport`: each pass of a loop is heard to the loop's end. A pass was cut when the next one was scheduled, up to the scheduler's lookahead (0.2 s) before the end: a clip that starts before the loop went back to the loop's start that much too early, and a clip that starts inside it was silent until the end. A loop shorter than the lookahead plays its passes one after the other (several could be scheduled for the same time) (#1326).
+Playback timing in `Transport` (#1326):
 
-`Scheduler`: `onLoop` is called before the listeners' `onPositionJump()`, and for a second wrap in one `advance()` with the time the first one moved the clock to. `ClipPlayer.onPositionJump()` stops its sources at the time the new position is heard, not always at once; call `silence()` to stop them now.
+- Each pass of a loop is heard to the loop's end. A pass was cut when the next one was scheduled, up to the scheduler's lookahead (0.2 s) before the end: a clip that starts before the loop went back to the loop's start that much too early, and a clip that starts inside it was silent until the end. A loop shorter than the lookahead plays its passes one after the other.
+- A loop switched off, or whose end is moved, while a clip plays: the clip plays on. It was silent from the old end.
+- `getCurrentTime()`, `getCurrentFrame()` and the `tick` event report the position that is heard: at a wrap they go back to the loop's start when it is heard, not up to 0.2 s before. A pause in that time resumes at the end of the pass, not at the loop's start.
+- A play or a seek at or past the loop's end goes on without looping, also on a transport used by itself.
+- `addTrack()`, `updateTrack()` and `setTracks()` while playing: the tracks go on from the position. They were silent until the next clip started.
+- A clip that starts exactly where a play or a seek starts is heard at once, not up to 25 ms (one timer tick) late.
+- A play with an end time stops its clips at that time, not up to one tick after it.
+- After a count-in, playback begins on the bar, not up to one tick after it. `countInEnd` and `play` are emitted up to two ticks (50 ms) before the bar, and the position is held until it.
+- After the timer has been held up for longer than the lookahead, a late clip starts as far in as it is late, so it stays in time with the others, and the metronome drops the clicks it missed.
+
+`ClipPlayer`: the constructor no longer takes a `SampleTimeline`, and `setLoop()` and `setLoopSamples()` are gone: the jump at a wrap stops the clips. `onPositionJump()` stops its sources at the time the new position is heard; call `silence()` to stop them now. New: `restartTracks()` and `setPlayEnd()`. `Scheduler`: `onLoop` is called before the listeners' `onPositionJump()`. New: `scheduledTo`.
