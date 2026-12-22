@@ -55,6 +55,7 @@
     "dawcore-spectrogram-mono-mix",
     "dawcore-spectrogram-render-rules",
     "dawcore-zoom-after-audio",
+    "drum-voice-settings",
     "editor-follows-arrangement-dawcore",
     "export-two-channels",
     "export-wav-button-start",
