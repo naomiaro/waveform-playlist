@@ -117,7 +117,7 @@ AudioBufferSourceNode (native, one-shot, created per play/loop)
 
 **Percussion synths:** `PolySynth<MembraneSynth>` (kick, tom), `PolySynth<MetalSynth>` (cymbals/hi-hats), `NoiseSynth` (snare, monophonic with try-catch). PolySynth wrappers are required because `MembraneSynth` and `MetalSynth` extend `Monophonic` — rapid notes (e.g., 953 hi-hat hits) throw "Start time must be strictly greater" and go silent without polyphony.
 
-**PolySynth type casting:** `new PolySynth(MembraneSynth, { voice, options } as never)` — Tone.js PolySynth constructor types are designed around `Synth`; wrapping other voice classes requires `as never` cast. Runtime behavior is correct.
+**PolySynth voice options:** `new PolySynth(MembraneSynth, { pitchDecay, octaves, envelope })` passes the voice's options directly — Tone's PolySynth maps its second argument to the options of the voice class given first. Nesting them as `{ voice, options }` leaves the voice on its defaults (#1306).
 
 **PolySynth calling convention:** Wrapping a monophonic synth changes the API — `MetalSynth.triggerAttackRelease(duration, time, velocity)` becomes `PolySynth<MetalSynth>.triggerAttackRelease(note, duration, time, velocity)`. Missing the note arg passes duration as frequency (e.g., 0.06 Hz = inaudible).
 

@@ -96,14 +96,15 @@ function getDrumCategory(midiNote: number): DrumCategory {
 /** The snare's release after its note ends, in seconds. */
 const SNARE_RELEASE_SECONDS = 0.05;
 
+/** The release of the kick, tom and cymbal voices, in seconds. */
+const DRUM_RELEASE_SECONDS = 0.1;
+
 /**
  * How long a synth voice rings after its note ends, in seconds. For a track
  * made without `synthOptions`.
  *
- * Kick, tom and cymbal have the release of Tone's defaults, not the one written
- * in the constructor below: their settings are nested one level too deep there
- * and never reach the voice (#1306). `e2e/midi-export.spec.ts` compares this with
- * real voices.
+ * The kick, tom and cymbal voices are built with `DRUM_RELEASE_SECONDS` in the
+ * constructor below. `e2e/midi-export.spec.ts` compares this with real voices.
  */
 export function synthReleaseSeconds(midiNote: number, channel?: number): number {
   if (channel !== 9) return Number(Synth.getDefaults().envelope.release);
@@ -111,10 +112,9 @@ export function synthReleaseSeconds(midiNote: number, channel?: number): number 
     case 'snare':
       return SNARE_RELEASE_SECONDS;
     case 'cymbal':
-      return Number(MetalSynth.getDefaults().envelope.release);
     case 'kick':
     case 'tom':
-      return Number(MembraneSynth.getDefaults().envelope.release);
+      return DRUM_RELEASE_SECONDS;
   }
 }
 
@@ -170,18 +170,15 @@ export class MidiToneTrack implements PlayableTrack {
 
     // Percussion: PolySynth wrappers for polyphonic playback
     this.kickSynth = new PolySynth(MembraneSynth, {
-      voice: MembraneSynth,
-      options: {
-        pitchDecay: 0.05,
-        octaves: 6,
-        envelope: {
-          attack: 0.001,
-          decay: 0.4,
-          sustain: 0,
-          release: 0.1,
-        },
+      pitchDecay: 0.05,
+      octaves: 6,
+      envelope: {
+        attack: 0.001,
+        decay: 0.4,
+        sustain: 0,
+        release: DRUM_RELEASE_SECONDS,
       },
-    } as never);
+    });
     this.snareSynth = new NoiseSynth({
       noise: { type: 'white' },
       envelope: {
@@ -192,23 +189,22 @@ export class MidiToneTrack implements PlayableTrack {
       },
     });
     this.cymbalSynth = new PolySynth(MetalSynth, {
-      voice: MetalSynth,
-      options: {
-        envelope: { attack: 0.001, decay: 0.3, release: 0.1 },
-        harmonicity: 5.1,
-        modulationIndex: 32,
-        resonance: 4000,
-        octaves: 1.5,
-      },
-    } as never);
+      envelope: { attack: 0.001, decay: 0.3, release: DRUM_RELEASE_SECONDS },
+      harmonicity: 5.1,
+      modulationIndex: 32,
+      resonance: 4000,
+      octaves: 1.5,
+    });
     this.tomSynth = new PolySynth(MembraneSynth, {
-      voice: MembraneSynth,
-      options: {
-        pitchDecay: 0.08,
-        octaves: 4,
-        envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.1 },
+      pitchDecay: 0.08,
+      octaves: 4,
+      envelope: {
+        attack: 0.001,
+        decay: 0.3,
+        sustain: 0,
+        release: DRUM_RELEASE_SECONDS,
       },
-    } as never);
+    });
 
     this.kickSynth.connect(this.inputGain);
     this.snareSynth.connect(this.inputGain);
