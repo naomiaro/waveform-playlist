@@ -373,6 +373,7 @@ interface AudioClip {
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps each view anchored on the hovering pointer, else the selection, else the cursor, else the centre; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData
   │   ├── followAnnotations.ts          # annotation step of the animation loop (pure): moves the playing annotation, ends a play of an annotation at its end; never writes the selection
+  │   ├── usePausedAnnotationMark.ts    # while paused, the playing annotation is the one the cursor is in
   │   ├── usePlaybackPhase.ts           # the playback phase (stopped / playing / paused), one value per provider: isPlaying derives from it; PlaybackPhaseContext (internal) lets StopButton be available while paused
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
@@ -865,7 +866,7 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
     ├─→ CurrentTimeContext (seek, pause, stop, leftward selection drag)
     │   └─→ currentTime (the resting cursor position)
     ├─→ ActiveAnnotationContext (every annotation boundary during playback; a change of the selection)
-    │   └─→ activeAnnotationId (the selection), playingAnnotationId (written by playback only)
+    │   └─→ activeAnnotationId (the selection), playingAnnotationId (written by playback, and by the cursor while paused)
     ├─→ PlaylistControlsContext (stable functions)
     │   └─→ play(), pause(), zoomIn(), setSelection(), etc.
     ├─→ AudioSettingsContext (prop changes)
@@ -1093,7 +1094,7 @@ export interface CurrentTimeContextValue {
 //     annotation boundary during playback
 export interface ActiveAnnotationContextValue {
   activeAnnotationId: string | null; // the selection: the user and the app write it
-  playingAnnotationId: string | null; // the annotation the playhead is in; playback writes it
+  playingAnnotationId: string | null; // the annotation the playhead is in, or the cursor while paused
 }
 
 // 3. Control functions - Stable, don't cause re-renders
@@ -1285,7 +1286,7 @@ const [currentTime, setCurrentTime] = useState(0);
 
 // ActiveAnnotationContext (providerInternals/useAnnotationState.ts)
 const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null); // the selection
-const [playingAnnotationId, setPlayingAnnotationId] = useState<string | null>(null); // the animation loop
+const [playingAnnotationId, setPlayingAnnotationId] = useState<string | null>(null); // the animation loop; usePausedAnnotationMark while paused
 
 // AnnotationsContext: the annotations are the `annotationStore` prop's (useSyncExternalStore), not state
 // AnnotationOptionsContext (providerInternals/useAnnotationState.ts): state that follows the prop

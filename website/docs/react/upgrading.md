@@ -33,7 +33,7 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 
 A play of an annotation (a click on it, Enter, `playAnnotation`, with continuous play off) ends where the annotation ends now, when its end is moved during the play: an edge drag (at its release), a boundary key, a linked neighbour, an undo, any change of the store.
 
-- Under `WebAudioProvider`, in v18 an end moved later did not count: playback stopped at the old end. Now the audio is scheduled again up to the new end, earlier or later. An end at the playhead or behind it stops playback at once.
+- Under `WebAudioProvider`, in v18 an end moved later did not count: playback stopped at the old end. Now playback ends at the new end, earlier or later, and nothing starts again: no gap and no count-in. An end at the playhead or behind it stops playback at once.
 - Under `MediaElementProvider`, in v18 an annotation removed or renamed during its play left the play without an end. Now a removed one leaves the play the last end it had, and a rename (with the store's `rename`) is followed.
 - A play that is still starting (the audio context) reads the end when it starts. One whose annotation was moved to end at or before the start of the play does not start.
 
@@ -44,6 +44,24 @@ grep -rnE "playAnnotation|annotationStore|useCreateAnnotationStore" src
 ```
 
 **Replace with:** nothing to change. To play a range whatever happens to the annotation, play it as a range: `play(annotation.start, annotation.end - annotation.start)`.
+
+## A count-in plays only when Play starts
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/engine`, `@waveform-playlist/playout`, `@dawcore/transport`.
+
+With the native transport (`createAdapter` returning a `NativePlayoutAdapter`) and `setCountInMode('always')`, a `seekTo`, a `setSelection` and continuous play switched on during playback go on with no count-in: they change the running play. In v18 the provider stopped the engine and played it again for each, so every one of them played the count-in in the middle of playback. A `play()`, and a click or Enter on another annotation, are plays, and count in. A seek or a selection during the count-in starts the count-in again and then plays from the new place. With `'recording-only'`, a seek during a take no longer counts in. `<daw-editor>` does the same.
+
+- **`engine.setPlayEnd(endTime?)` is new:** it moves the end of the play that runs, or takes it away, and sends no `stop` or `play`.
+- **`engine.seek(time)` during playback** moves the audio with every adapter of the library. On the Tone.js adapter it moved only the position in v18, and the clips that sounded played on from where they were. The play has no end after it.
+- **`PlayoutAdapter.setPlayEnd?(endTime?)` is new and optional.** The engine stops an adapter without it and plays it again from the position that is heard, after a seek, a selection and a moved end: a gap, and for an adapter with a count-in, the count-in.
+
+**Find:** the count-in, `engine.seek` and an adapter of your own:
+
+```bash
+grep -rnE "setCountIn|\.seek\(|onPlaybackEnded|PlayoutAdapter" src
+```
+
+**Replace with:** nothing to change with the library's adapters. To count in after a seek, stop first: `stop()`, `seekTo(time)`, `play()`. Code that calls `engine.stop()`, `engine.seek(time)` and `engine.play(time, end)` to move a running play can call `engine.seek(time)` and `engine.setPlayEnd(end)`. In an adapter of your own, add `setPlayEnd` ([Implementing a PlayoutAdapter](/docs/framework-agnostic/engine#implementing-a-playoutadapter)).
 
 ## `MediaElementProvider`: an annotation played over its own selection keeps its end
 
@@ -68,7 +86,7 @@ grep -rnE "setContinuousPlay|ContinuousPlayCheckbox" src
 **Find:**
 
 ```bash
-grep -rnE "playingAnnotationId|isPlaying.*annotation|aria-current" src
+grep -rnE "playingAnnotationId|annotation.*\bisPlaying\b|\bisPlaying\b.*annotation|aria-current" src
 ```
 
 **Replace with:** nothing to change for an app that shows where the cursor is. One that needs the annotation playback was paused in keeps the id itself when it pauses.

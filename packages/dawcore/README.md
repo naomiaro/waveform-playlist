@@ -229,7 +229,7 @@ adapter.transport.setMeter(3, 4);
 adapter.transport.setMetronomeEnabled(true);
 adapter.transport.setCountIn(true);
 adapter.transport.setCountInBars(1);
-adapter.transport.setCountInMode('always');
+adapter.transport.setCountInMode('always'); // for every Play; a seek during playback has none
 adapter.transport.on('countIn', ({ beat, totalBeats }) => {
   console.log('Count-in: ' + beat + '/' + totalBeats);
 });
@@ -562,7 +562,7 @@ Methods:
 - Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
-- Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)` (the cursor moves to its start, and a running play starts again over it)
+- Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)` (the cursor moves to its start, and a running play goes on over it)
 - Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`. Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
 
@@ -1352,7 +1352,7 @@ It concerns a page with a `<daw-annotation-track>` without `continuous-play`: a 
 
 ### While paused, the playing annotation's mark follows the cursor
 
-While the editor is paused, the class `playing` and `aria-current="true"` of an annotation's box and list row are on the annotation the cursor is in: a `seekTo()`, a click on the timeline, a selection or an edit of the annotations moves them, and in a gap no annotation has them. The list scrolls to the marked row, as during playback. Before, they stayed on the annotation playback was paused in until playback ran again. Stopped, there is no mark, as before. The React editor does the same.
+While the editor is paused, the class `playing` and `aria-current="true"` of an annotation's box and list row are on the annotation the cursor is in, and in a gap no annotation has them. A `seekTo()` or a click on the timeline moved them already; now a new selection does, whose start is the cursor, and so does an edit of the annotations. An edge that is being dragged counts from its release, while paused and while playing; before, the mark followed the pointer. The list scrolls to the marked row, as during playback. Stopped, there is no mark, as before. The React editor does the same.
 
 **Find:**
 
@@ -1364,7 +1364,7 @@ grep -rnE "aria-current|\.playing" src
 
 ### An annotation's end edited while it plays moves the end of the play
 
-A play of an annotation (`playActive()`, or a click or Enter on a box or a list row, with the track's `continuous-play` off) ends where the annotation ends now: moved during the play (an attribute or property of its `<daw-annotation>`, an edge drag at its release, a boundary key, a linked neighbour, a tempo change for an annotation in ticks), the audio is scheduled again up to the new end, with no `daw-stop` or `daw-play`. An end at the playhead or behind it stops playback at once, with one `daw-stop`, and the cursor returns to the annotation's start. An annotation removed during its play leaves the play the last end it had. A play that is still starting reads the end when it starts, and does not start when that end is at or before its start. Before, the play stopped at the end the annotation had when it started. The React editor does the same.
+A play of an annotation (`playActive()`, or a click or Enter on a box or a list row, with the track's `continuous-play` off) ends where the annotation ends now: moved during the play (an attribute or property of its `<daw-annotation>`, an edge drag at its release, a boundary key, a linked neighbour, a tempo change for an annotation in ticks), playback goes on and ends there: nothing starts again, no count-in is played, and there is no `daw-stop` or `daw-play`. An end at the playhead or behind it stops playback at once, with one `daw-stop`, and the cursor returns to the annotation's start. An annotation removed during its play leaves the play the last end it had. A play that is still starting reads the end when it starts, and does not start when that end is at or before its start. Before, the play stopped at the end the annotation had when it started. The React editor does the same.
 
 **Find:** a page that edits annotations during playback:
 
@@ -1374,9 +1374,27 @@ grep -rnE "daw-annotation|playActive" src
 
 **Replace with:** nothing to change. To play a range whatever happens to the annotation: `editor.play(annotation.start, annotation.end)`.
 
+### A count-in plays only when Play starts
+
+With `transport.setCountInMode('always')`, a `seekTo()`, a click on the timeline, a new selection, `splitAtPlayhead()`, `continuous-play` switched on and an annotation's end moved during playback go on with no count-in: they change the running play. Before, the editor stopped the engine and played it again for each, so every one of them played the count-in in the middle of playback. A `play()`, and a click or Enter on another annotation, are plays, and count in. A seek or a selection during the count-in starts the count-in again and then plays from the new place. The end of an annotation moved during the count-in lets it go on. The React editor does the same.
+
+With `'recording-only'`, a seek or a new selection during a take no longer counts in either.
+
+`splitAtPlayhead()` leaves playback alone: the split track goes on with its two clips, and the end of a bounded play stays.
+
+It needs `@waveform-playlist/engine` 16.0.0-next.5 or later, and `@dawcore/transport` 0.0.18-next.23 or later; for the Tone.js adapter, `@waveform-playlist/playout` 15.0.0-next.22 or later. **An adapter of your own** gets the optional `setPlayEnd(endTime?)`, which moves the end of the running play or takes it away. Without it the engine stops the adapter and plays it again from the position that is heard, after a seek, a new selection and a moved end: a gap, and for an adapter with a count-in, the count-in.
+
+**Find:** a page that uses the count-in, or an adapter of its own:
+
+```bash
+grep -rnE "setCountIn|onPlaybackEnded|PlayoutAdapter" src
+```
+
+**Replace with:** nothing to change with the two adapters above. To count in after a seek, stop first: `editor.stop()`, `editor.seekTo(time)`, `editor.play()`. In an adapter of your own, add `setPlayEnd` (`packages/engine/README.md`, "PlayoutAdapter").
+
 ### Switching `continuous-play` on during a play of an annotation drops its end
 
-Switching `continuous-play` on on a `<daw-annotation-track>` while `<daw-editor>` is playing an annotation from that track now drops the annotation's end and reschedules playback to continue past it, matching the React editor. It also ends the annotation play: pausing, switching `continuous-play` off and pressing Play afterwards runs as a plain play with no end, and Stop returns the cursor to where the play began. A play that is still starting when it is switched on (in the task of `playActive()`, or while the first play waits for the audio context) starts with no end. Switching `continuous-play` off during playback leaves audio and any running play untouched, and switching it on during any other play (plain, selection, or another track's annotation) changes nothing. An annotation whose range is the highlighted selection (it starts in the selection and ends at its end) is a play of the selection, and keeps its end. Before, an annotation that was playing kept its end while it played on.
+Switching `continuous-play` on on a `<daw-annotation-track>` while `<daw-editor>` is playing an annotation from that track now drops the annotation's end, and playback goes on past it, matching the React editor. It also ends the annotation play: pausing, switching `continuous-play` off and pressing Play afterwards runs as a plain play with no end, and Stop returns the cursor to where the play began. A play that is still starting when it is switched on (in the task of `playActive()`, or while the first play waits for the audio context) starts with no end. Switching `continuous-play` off during playback leaves audio and any running play untouched, and switching it on during any other play (plain, selection, or another track's annotation) changes nothing. An annotation whose range is the highlighted selection (it starts in the selection and ends at its end) is a play of the selection, and keeps its end. Before, an annotation that was playing kept its end while it played on.
 
 **Find:** a page that sets `continuous-play` on a `<daw-annotation-track>` during an active annotation play and relies on the running play still stopping at that annotation's end:
 
@@ -1386,12 +1404,12 @@ grep -rnE "continuousPlay|continuous-play" src
 
 **Replace with:** set `continuous-play` after playback stops (for example in a `daw-stop` listener) if you want the current annotation play to finish at its end before continuous play takes effect.
 
-### A new selection moves the cursor, and a running play starts again over it
+### A new selection moves the cursor, and a running play goes on over it
 
 `setSelection()` and the release of a selection drag on the timeline now do what they do in the React editor:
 
 - The cursor (`currentTime`) moves to the selection's start. Before, it stayed where it was.
-- **During playback** the play starts again there: a range plays to its end (with no end while the engine loops), and two equal times go on with no end. Whatever end the running play had (a `play(start, end)`, an annotation's) is gone, and a Stop, or the end of the range, returns the cursor to the selection's start. The page gets `daw-selection` and no `daw-stop`, `daw-play` or `daw-seek`, unless the adapter refuses to play there (`daw-stop` and `daw-error` with `operation: 'play'` come first). Before, playback went on untouched.
+- **During playback** the play goes on from there: a range plays to its end (with no end while the engine loops), and two equal times go on with no end. Whatever end the running play had (a `play(start, end)`, an annotation's) is gone, and a Stop, or the end of the range, returns the cursor to the selection's start. The page gets `daw-selection` and no `daw-stop`, `daw-play` or `daw-seek`, unless the adapter refuses to play there (`daw-stop` and `daw-error` with `operation: 'play'` come first). Before, playback went on untouched.
 - **A play that is still starting** (the audio context) starts over the new selection.
 - **While nothing plays**, nothing starts, and a paused editor stays paused (`isPaused`): the next Play starts at the selection's start.
 
@@ -1417,7 +1435,7 @@ editor.setSelection(2, 6);
 editor.seekTo(cursor);
 ```
 
-This holds for `editor.setSelection(0, 0)`, which clears the selection, too: the cursor goes to 0, and a running play starts again there. To take the highlight away and stay where you are:
+This holds for `editor.setSelection(0, 0)`, which clears the selection, too: the cursor goes to 0, and a running play goes on from there. To take the highlight away and stay where you are:
 
 ```js
 // Before
@@ -1502,7 +1520,7 @@ editor.pause();
 
 The playing annotation's `aria-current` (and its row's) is there only while the editor plays or is paused: a Stop or a refused play removes it. Before, a seek while playback was stopped set it too.
 
-When the adapter refuses to play again after a seek, a new selection or `splitAtPlayhead()`, playback ends like any refused play: `daw-stop`, then `daw-error` (`operation: 'seek'` after a seek, else `'play'`), with the cursor where the play was to go on; a new selection then sends its `daw-selection`. A paused play whose resume is refused sends `daw-stop` too, and `isPaused` is then `false`. Before, a refused click on the timeline sent neither, a refused `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()` threw. The split itself is made, also when the adapter refuses to stop for it (before, it was not).
+When the adapter refuses to go on after a seek or a new selection, playback ends like any refused play: `daw-stop`, then `daw-error` (`operation: 'seek'` after a seek, else `'play'`), with the cursor where the play was to go on; a new selection then sends its `daw-selection`. A paused play whose resume is refused sends `daw-stop` too, and `isPaused` is then `false`. Before, a refused click on the timeline sent neither, a refused `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()`, which stopped and started playback, threw. A split no longer does.
 
 **Find:** a page that calls `stop()`, `pause()` or a second `play()` right after `play()` without waiting for it:
 

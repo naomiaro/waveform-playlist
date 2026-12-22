@@ -433,13 +433,13 @@ interface PlaybackControlsContextValue {
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback restarts there. */
+   *  nothing. During playback, playback goes on from there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
-   *  warning unless both times are finite numbers. During playback, playback
-   *  restarts: a range is played start to end (open-ended under WebAudioProvider with
+   *  warning unless both times are finite numbers. During playback it is
+   *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
   setTimeFormat: (format: TimeFormat) => void;

@@ -2047,7 +2047,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 - `<daw-annotation-list>`: `role="grid"`, one `role="row"` per annotation holding one `role="gridcell"` (the Tab stop, `aria-selected`); the text field leaves the Tab order until F2
 - The edge handles have no role and no Tab stop: the boundary keys are their keyboard way
 - A focused box or cell has an outline ring (forced colours: core's `FORCED_SYSTEM_COLORS.focusRing`)
-- `aria-current="true"` on the lane box and on the `<daw-annotation-list>` row of the annotation the playhead is in while playing (the elements that carry the `playing` class); kept on pause, removed on stop. The selection and the playing annotation are separate: playback never changes `activeAnnotationId`
+- `aria-current="true"` on the lane box and on the `<daw-annotation-list>` row of the annotation the playhead is in while playing (the elements that carry the `playing` class); on pause it is on the annotation the cursor is in, removed on stop. The selection and the playing annotation are separate: playback never changes `activeAnnotationId`
 
 ### Keyboard Navigation
 

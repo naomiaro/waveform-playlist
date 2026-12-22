@@ -245,7 +245,7 @@ The row of annotation boxes, under either root. It needs the `AnnotationProvider
 | `height`     | `number`                  | `32`                | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`, as `<daw-annotation-track height>`)                                                      |
 | `aria-label` | `string`                  | `'Annotations'`     | The name of the row, a listbox (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`)                                                                                            |
 
-A click on a box selects its annotation (`activeAnnotationId`) and plays it from its start; with continuous play off, playback ends where the annotation ends. The selected box has the active look. The box the playhead is in while playing (`playingAnnotationId`) has `aria-current="true"` and, when it is not the selected one, a lighter background (theme key `annotationBoxPlayingBackground`, optional).
+A click on a box selects its annotation (`activeAnnotationId`) and plays it from its start; with continuous play off, playback ends where the annotation ends. The selected box has the active look. The box the playhead is in while playing, or the cursor while paused (`playingAnnotationId`), has `aria-current="true"` and, when it is not the selected one, a lighter background (theme key `annotationBoxPlayingBackground`, optional).
 
 The row is a `listbox` and each box an `option` (`aria-selected`, named by its label and time range), one Tab stop. While a box has focus, the arrow keys, Home and End move the selection and focus, Enter plays the focused annotation, Escape deselects, and while `editable` is on `[` `]` `Shift+[` `Shift+]` move the selected annotation's edges. The keys are remapped with the provider's `annotationList.shortcuts`. A focused box shows the browser's focus ring, inside the box; the edge handles are not focusable. See [Keyboard](/docs/react/guides/annotations#keyboard).
 
@@ -518,7 +518,7 @@ Stops playback and returns the cursor to where the last play started.
 
 ### RewindButton
 
-Moves the cursor to the start: `seekTo(0)`. During playback, playback restarts there.
+Moves the cursor to the start: `seekTo(0)`. During playback, playback goes on from there.
 
 ```tsx
 <RewindButton />
@@ -526,7 +526,7 @@ Moves the cursor to the start: `seekTo(0)`. During playback, playback restarts t
 
 ### FastForwardButton
 
-Moves the cursor to the end of the audio: `seekTo` with the length of the audio (`useTimeline().duration` under `WebAudioProvider`, the track's length under `MediaElementProvider`). Never disabled. During playback, playback restarts there.
+Moves the cursor to the end of the audio: `seekTo` with the length of the audio (`useTimeline().duration` under `WebAudioProvider`, the track's length under `MediaElementProvider`). Never disabled. During playback, playback goes on from there.
 
 ```tsx
 <FastForwardButton />

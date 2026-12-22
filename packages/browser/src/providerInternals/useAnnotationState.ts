@@ -73,8 +73,9 @@ export interface AnnotationState {
   /** The selection: written by the user and the app, never by playback. */
   setActiveAnnotationId: (id: string | null) => void;
   /**
-   * The annotation the playhead is in, for the animation loop, which is the
-   * only writer of it: the setter while playing, `null` when playback stops.
+   * The annotation the playhead is in. The animation loop writes it while
+   * playing, `usePausedAnnotationMark` while paused, and it is `null` when
+   * playback stops.
    */
   playingAnnotationIdRef: React.RefObject<string | null>;
   setPlayingAnnotationId: (id: string | null) => void;

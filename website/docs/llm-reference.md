@@ -343,7 +343,7 @@ interface ActiveAnnotationContextValue {
 ```
 
 - `activeAnnotationId` is written by a click on a box or a list row (`playAnnotation`), the keys of a focused box or list row (`<WaveformAnnotationBoxes>`, `<AnnotationList>`) and `setActiveAnnotationId`. Stop, the end of the audio (`MediaElementProvider`; the multitrack timeline has no end), a bounded play reaching its end, `seekTo` and `setSelection` leave it. Under `MediaElementProvider` new audio (another `source` or `waveformData`) sets both values to `null`. When the selected annotation leaves the store (removed, its id changed by `set` or `update`, another store), it becomes `null`; after the store's `rename(from, to)` (what the editable list's id edit calls) it is the new id. `setActiveAnnotationId(id)` is judged at the provider's next render: a call in the same batch as the change that adds the id is taken, and an id the store does not hold then is ignored, as if the call had not been made (a warning in development), as `<daw-annotation-track>` ignores one.
-- `playingAnnotationId`: the annotation that holds the playhead (`start <= time < end`). There is no setter.
+- `playingAnnotationId`: the annotation that holds the playhead (`start <= time < end`) while playing, or the cursor while paused; `null` when stopped. There is no setter.
 - With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: `playAnnotation(annotation)`, or Enter on a focused box or list row. A plain play (`play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, with or without a selected annotation. A play of an annotation that is paused and resumed from the cursor (`play()`, or `play(cursor)`, which the Play button and Space call when no range is highlighted) is still that play: it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position or with a duration is plain. A Stop, a `seekTo` or a `setSelection`, during it or while it is paused, ends the play of the annotation, and continuous play switched on while it is running takes its end away for the rest of the play (not for an annotation that starts inside the highlighted selection and ends where it ends, which is played as the selection).
 - The box and the list row's `gridcell` of the playing annotation carry `aria-current="true"`. The selected look is the active colours; a playing box or row that is not selected has a lighter look (theme keys `annotationBoxPlayingBackground`, `annotationTextItemPlayingBackground`, both optional); one that is both shows the selected look.
 - Coming from one value for both: [upgrade guide](./react/upgrading.md#the-annotation-selection-and-the-playing-annotation-are-two-values).
@@ -441,13 +441,13 @@ interface PlaybackControlsContextValue {
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback restarts there. */
+   *  nothing. During playback, playback goes on from there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
-   *  warning unless both times are finite numbers. During playback, playback
-   *  restarts: a range is played start to end (open-ended under WebAudioProvider with
+   *  warning unless both times are finite numbers. During playback it is
+   *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
 
@@ -504,19 +504,17 @@ interface PlaybackControlsContextValue {
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
-   * annotation becomes the selected one and is played from its start. With
-   * continuous play off, playback ends where the annotation ends: this is
-   * the only play an annotation's end cuts. Call it
-   * from a box or a row of your own. Each provider plays an annotation its
-   * own way: `WebAudioProvider` starts a play of the annotation's
-   * length, `MediaElementProvider` starts an open-ended play that its
-   * loop ends with that annotation. Left alone, both end at the
-   * annotation's end, also when the play is paused and resumed with
-   * `play()`; a Stop, a seek or a cursor move ends the play of the
-   * annotation, and what plays after it is not cut. They differ when something changes during the play:
-   * under MediaElement the play follows an end that is moved, and continuous
-   * play switched on lets it run on; under WebAudio the first keeps the end
-   * it started with. A start that fails is logged as a warning.
+   * annotation becomes the selected one and is played from its start. Call it
+   * from a box or a row of your own. With continuous play off, playback ends
+   * where the annotation ends, also when the play is paused and resumed with
+   * `play()`: this is the only play an annotation's end cuts. The end is the
+   * one the annotation has then: moved during the play, playback ends at the
+   * new end (an edge drag counts at its release), at once when that is at the
+   * playhead or behind it. An annotation removed during its play leaves the
+   * play its last end. Continuous play switched on lets the play run on. A
+   * Stop, a seek or a cursor move ends the play of the annotation, and what
+   * plays after it is not cut. The same under both providers. A start that
+   * fails is logged as a warning.
    */
   playAnnotation: (annotation: AnnotationData) => void;
 }
@@ -1614,7 +1612,7 @@ interface AnnotationTextProps {
   annotations: readonly AnnotationData[];
   /** The selected annotation. */
   activeAnnotationId?: string;
-  /** The annotation the playhead is in while playing. */
+  /** The annotation the playhead is in while playing, or the cursor while paused. */
   playingAnnotationId?: string;
   /**
    * Whether the list scrolls a row into view: the selected row when the
@@ -1665,7 +1663,7 @@ interface AnnotationTextProps {
 // AnnotationIntegration): the same fields, `store` and `playingAnnotationId` included; the
 // box it passes is typed AnnotationBoxIntegrationProps, which has `isActive?: boolean` (the
 // box is the selected annotation's) and `isPlaying?: boolean` (the playhead is in the box's
-// annotation while playing), as AnnotationBox's own props do.
+// annotation while playing, or the cursor while paused), as AnnotationBox's own props do.
 // What makes the two widgets work (#723), which a custom integration must apply:
 //   AnnotationBoxIntegrationProps: tabIndex?: 0 | -1 (0 on the lane's Tab stop) and
 //     accessibleName?: string (the box's aria-label: label and time range), on the element
@@ -3617,7 +3615,7 @@ function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybac
 // Default shortcuts: Space (play/pause), Escape (stop), 0 (rewind: seekTo(0))
 // Space starts playback exactly as <PlayPauseButton> does when not playing: the highlighted selection (looping off), else from the cursor.
 // With the cursor inside the selection (e.g. paused there) both resume from the cursor to the selection's end.
-// setSelection(start, end) during playback: a range restarts and plays start -> end; a collapsed selection continues open-ended.
+// setSelection(start, end) during playback: a range plays start -> end; a collapsed selection continues open-ended.
 // Pointer on the waveform during playback: nothing before the release. Automatic scroll off: a drag is previewed, then becomes the selection (played);
 // a click seeks to the press. Automatic scroll on: press + release = one seek to the press, no range.
 // A shortcut is skipped when the focused control uses the key itself, however it got focus:

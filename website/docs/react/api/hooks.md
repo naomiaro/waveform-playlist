@@ -903,13 +903,13 @@ interface PlaybackControlsContextValue {
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
    *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback restarts there. */
+   *  nothing. During playback, playback goes on from there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
    *  MediaElementProvider also at the length of the audio. A call is ignored with a
-   *  warning unless both times are finite numbers. During playback, playback
-   *  restarts: a range is played start to end (open-ended under WebAudioProvider with
+   *  warning unless both times are finite numbers. During playback it is
+   *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
 
@@ -965,19 +965,17 @@ interface PlaybackControlsContextValue {
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
-   * annotation becomes the selected one and is played from its start. With
-   * continuous play off, playback ends where the annotation ends: this is
-   * the only play an annotation's end cuts. Call it
-   * from a box or a row of your own. Each provider plays an annotation its
-   * own way: `WebAudioProvider` starts a play of the annotation's
-   * length, `MediaElementProvider` starts an open-ended play that its
-   * loop ends with that annotation. Left alone, both end at the
-   * annotation's end, also when the play is paused and resumed with
-   * `play()`; a Stop, a seek or a cursor move ends the play of the
-   * annotation, and what plays after it is not cut. They differ when something changes during the play:
-   * under MediaElement the play follows an end that is moved, and continuous
-   * play switched on lets it run on; under WebAudio the first keeps the end
-   * it started with. A start that fails is logged as a warning.
+   * annotation becomes the selected one and is played from its start. Call it
+   * from a box or a row of your own. With continuous play off, playback ends
+   * where the annotation ends, also when the play is paused and resumed with
+   * `play()`: this is the only play an annotation's end cuts. The end is the
+   * one the annotation has then: moved during the play, playback ends at the
+   * new end (an edge drag counts at its release), at once when that is at the
+   * playhead or behind it. An annotation removed during its play leaves the
+   * play its last end. Continuous play switched on lets the play run on. A
+   * Stop, a seek or a cursor move ends the play of the annotation, and what
+   * plays after it is not cut. The same under both providers. A start that
+   * fails is logged as a warning.
    */
   playAnnotation: (annotation: AnnotationData) => void;
 }
