@@ -1,20 +1,21 @@
 // @vitest-environment jsdom
 //
 // #812, the maintainer's QJ and QM, and #843. While a take records, the
-// track it records onto is muted by the arrangement (`setTrackRecording`),
+// track it records onto is muted by the arrangement (`recordingTrackIds`, #1294),
 // outside the history: `trackStates`, `useTrack().muted` and its
 // Mute button show it muted, the built-in Mute button of that track is
 // disabled, and `getMixer()` keeps the track's own mute, which nothing writes
 // for the take. A mute changed during the take stays after it.
-// `useTrack().isRecording` tells an app's own mute control. React records
-// onto one track at a time, and the provider's cleanup clears the take's mute.
+// `useTrack().isRecording` tells an app's own mute control. The take is on the
+// arrangement (`addTake()`), so it does not end with the provider.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup, screen, fireEvent } from '@testing-library/react';
-import React, { useState } from 'react';
+import React from 'react';
 import WaveformData from 'waveform-data';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { renderWithArrangement, type ArrangementRender } from './helpers/arrangementProvider';
+import { record } from './helpers/fakeTake';
 import { resetPartWarnings } from '../components/partWarnings';
 const layoutCounts = vi.hoisted(() => ({ slots: 0 }));
 vi.mock('../components/visualizationLayout', async (importOriginal) => {
@@ -38,7 +39,6 @@ import {
   useTrack,
   useTimeline,
   useEditorControls,
-  useRecordingSession,
   type EditorControlsContextValue,
   type TrackContextValue,
 } from '../web-audio';
@@ -89,19 +89,6 @@ const Probe: React.FC = () => {
   return null;
 };
 
-interface Session {
-  isRecording: boolean;
-  trackId: string | null;
-}
-let setSession: (next: Session) => void = () => {};
-/** The component of an app that records: it calls useRecordingSession. */
-const Recorder: React.FC = () => {
-  const [session, set] = useState<Session>({ isRecording: false, trackId: null });
-  setSession = set;
-  useRecordingSession(session);
-  return null;
-};
-
 const VIEW = (
   <WaveformRoot>
     <WaveformTrackControls>
@@ -114,7 +101,6 @@ const VIEW = (
 
 async function mount(
   tracks: ArrangementTrack[],
-  recorder: React.ReactNode = <Recorder />,
   wrapper?: React.ComponentType<{ children: React.ReactNode }>
 ): Promise<ArrangementRender> {
   const view = renderWithArrangement(tracks, {
@@ -122,7 +108,6 @@ async function mount(
       <>
         <Probe />
         {VIEW}
-        {recorder}
       </>
     ),
     wrapper,
@@ -154,7 +139,6 @@ afterEach(async () => {
   resetPartWarnings();
   seen.clear();
   renders.clear();
-  setSession = () => {};
 });
 
 // Unavailable (#726): `aria-disabled="true"`, never `disabled`, so the button keeps focus.
@@ -171,7 +155,7 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     const aValue = seen.get('a');
     const slotsBefore = layoutCounts.slots;
 
-    act(() => probe.controls.setRecordingActive(true, 'b'));
+    act(() => record(view.arrangement, 'b'));
 
     expect(recordingIds(view)).toEqual(['b']);
     expect(reported('b')).toBe(true);
@@ -196,7 +180,7 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     expect(stored(view, 'b')).toBe(false);
     expect(reported('b')).toBe(true);
 
-    act(() => probe.controls.setRecordingActive(false));
+    act(() => record(view.arrangement, null));
     expect(recordingIds(view)).toEqual([]);
     expect(reported('b')).toBe(false);
     expect(stored(view, 'b')).toBe(false);
@@ -208,10 +192,10 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
 
   it('a track muted before the take reports muted during it and after it', async () => {
     const view = await mount([makeTrack('a', true)]);
-    act(() => setSession({ isRecording: true, trackId: 'a' }));
+    act(() => record(view.arrangement, 'a'));
     expect(reported('a')).toBe(true);
     expect(stored(view, 'a')).toBe(true);
-    act(() => setSession({ isRecording: false, trackId: null }));
+    act(() => record(view.arrangement, null));
     expect(reported('a')).toBe(true);
     expect(stored(view, 'a')).toBe(true);
   });
@@ -221,20 +205,20 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
   it('a mute changed during the take stays after it', async () => {
     const view = await mount([makeTrack('a', true), makeTrack('b')]);
 
-    act(() => setSession({ isRecording: true, trackId: 'a' }));
+    act(() => record(view.arrangement, 'a'));
     // The app unmutes the take's track during the take: it plays muted by the
     // take, and comes out of the take unmuted.
     act(() => view.arrangement.setTrackMute('a', false));
     expect(stored(view, 'a')).toBe(false);
     expect(reported('a')).toBe(true);
-    act(() => setSession({ isRecording: false, trackId: null }));
+    act(() => record(view.arrangement, null));
     expect(stored(view, 'a')).toBe(false);
     expect(reported('a')).toBe(false);
 
     // The other way round: unmuted before, muted by the app during the take.
-    act(() => setSession({ isRecording: true, trackId: 'b' }));
+    act(() => record(view.arrangement, 'b'));
     act(() => view.arrangement.setTrackMute('b', true));
-    act(() => setSession({ isRecording: false, trackId: null }));
+    act(() => record(view.arrangement, null));
     expect(stored(view, 'b')).toBe(true);
     expect(reported('b')).toBe(true);
   });
@@ -242,56 +226,31 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
   it("undo during a take does not end the take's mute", async () => {
     const view = await mount([makeTrack('a')]);
     act(() => probe.controls.setTrackVolume('a', 0.5));
-    act(() => setSession({ isRecording: true, trackId: 'a' }));
+    act(() => record(view.arrangement, 'a'));
     act(() => probe.controls.undo());
     expect(seen.get('a')!.volume).toBe(1);
     expect(recordingIds(view)).toEqual(['a']);
     expect(reported('a')).toBe(true);
-    act(() => setSession({ isRecording: false, trackId: null }));
+    act(() => record(view.arrangement, null));
     expect(reported('a')).toBe(false);
   });
 
-  it("changing the take's track mid-session clears the first", async () => {
+  it('a take on another track after one on the first: each track is muted for its own take', async () => {
     const view = await mount([makeTrack('a'), makeTrack('b', true), makeTrack('c')]);
-
-    // Through useRecordingSession: its effect ends the first session and starts the next.
-    act(() => setSession({ isRecording: true, trackId: 'a' }));
-    expect(reported('a')).toBe(true);
-    act(() => setSession({ isRecording: true, trackId: 'c' }));
+    act(() => record(view.arrangement, 'a'));
+    act(() => view.arrangement.setTrackMute('a', true));
+    act(() => record(view.arrangement, 'c'));
     expect(recordingIds(view)).toEqual(['c']);
-    expect(reported('a')).toBe(false);
+    // A mute the app set on the first meanwhile stays.
+    expect(stored(view, 'a')).toBe(true);
+    expect(seen.get('a')!.isRecording).toBe(false);
+    expect(seen.get('c')!.isRecording).toBe(true);
     expect(reported('c')).toBe(true);
     expect(unavailable(muteButtonOf('a'))).toBe(false);
     expect(unavailable(muteButtonOf('c'))).toBe(true);
-    act(() => setSession({ isRecording: false, trackId: null }));
+    act(() => record(view.arrangement, null));
     expect(recordingIds(view)).toEqual([]);
     expect(reported('c')).toBe(false);
-
-    // Through setRecordingActive within one session: the first is cleared,
-    // and a mute the app set on it meanwhile stays.
-    act(() => probe.controls.setRecordingActive(true, 'a'));
-    act(() => view.arrangement.setTrackMute('a', true));
-    act(() => probe.controls.setRecordingActive(true, 'b'));
-    expect(recordingIds(view)).toEqual(['b']);
-    expect(reported('a')).toBe(true);
-    expect(stored(view, 'a')).toBe(true);
-    expect(reported('b')).toBe(true);
-    expect(seen.get('a')!.isRecording).toBe(false);
-    expect(seen.get('b')!.isRecording).toBe(true);
-    act(() => probe.controls.setRecordingActive(false));
-    // b was muted before the take recorded onto it.
-    expect(reported('b')).toBe(true);
-    expect(stored(view, 'b')).toBe(true);
-    expect(unavailable(muteButtonOf('b'))).toBe(false);
-  });
-
-  it('a track marked recording elsewhere (another arrangement user) is cleared when React records onto one', async () => {
-    const view = await mount([makeTrack('a'), makeTrack('b')]);
-    act(() => view.arrangement.setTrackRecording('a', true));
-    expect(reported('a')).toBe(true);
-    act(() => probe.controls.setRecordingActive(true, 'b'));
-    expect(recordingIds(view)).toEqual(['b']);
-    expect(reported('a')).toBe(false);
   });
 
   it.each<[string, { undoable?: boolean }]>([
@@ -301,13 +260,13 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     "the take's track removed during a take (%s): the end of the take throws nothing and adds no mixer entry",
     async (_name, options) => {
       const view = await mount([makeTrack('a'), makeTrack('b')]);
-      act(() => setSession({ isRecording: true, trackId: 'b' }));
+      act(() => record(view.arrangement, 'b'));
       act(() => view.arrangement.removeTrack('b', options));
       const mixer = view.arrangement.getMixer();
       const version = view.arrangement.mixerVersion;
       const hadEntry = mixer.has('b');
 
-      expect(() => act(() => setSession({ isRecording: false, trackId: null }))).not.toThrow();
+      expect(() => act(() => record(view.arrangement, null))).not.toThrow();
 
       expect(recordingIds(view)).toEqual([]);
       expect(view.arrangement.getMixer()).toBe(mixer);
@@ -317,147 +276,20 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     }
   );
 
-  // Two things clear the take's mute when something goes away: the cleanup of
-  // useRecordingSession (its component goes) and the provider's own cleanup
-  // (the provider goes; the arrangement outlives it, F1).
-  it("the recording component unmounting during a take clears the take's mute through its useRecordingSession cleanup; the provider stays", async () => {
-    const view = await mount([makeTrack('a'), makeTrack('b')]);
-    act(() => setSession({ isRecording: true, trackId: 'a' }));
-    expect(reported('a')).toBe(true);
-    act(() =>
-      view.update({
-        children: (
-          <>
-            <Probe />
-            {VIEW}
-          </>
-        ),
-      })
-    );
-    expect(recordingIds(view)).toEqual([]);
-    expect(reported('a')).toBe(false);
-    expect(unavailable(muteButtonOf('a'))).toBe(false);
-  });
-
-  it("the provider's cleanup clears a track marked directly (no useRecordingSession) and writes no mute", async () => {
-    const view = await mount([makeTrack('a', true)], null);
-    act(() => probe.controls.setRecordingActive(true, 'a'));
-    act(() => view.arrangement.setTrackMute('a', false));
-    const mutes = vi.spyOn(view.arrangement, 'setTrackMute');
-    const takeMuteCalls = vi.spyOn(view.arrangement, 'setTrackRecording');
+  it('the provider unmounting leaves the take, and its mute, on the arrangement', async () => {
+    const view = await mount([makeTrack('a')]);
+    act(() => record(view.arrangement, 'a'));
     await act(async () => {
       view.unmount();
     });
-    // The arrangement outlives the provider: nothing is left recording, and the
-    // mute the app set during the take stays (Rule (#843): before, the
-    // provider wrote the mute from before the take back, `['a', true]`).
-    expect(recordingIds(view)).toEqual([]);
-    expect(stored(view, 'a')).toBe(false);
-    expect(takeMuteCalls.mock.calls).toEqual([['a', false]]);
-    expect(mutes).not.toHaveBeenCalled();
-  });
-
-  it("the provider unmounting with a useRecordingSession child clears the take's mute once", async () => {
-    const view = await mount([makeTrack('c')]);
-    act(() => setSession({ isRecording: true, trackId: 'c' }));
-    expect(reported('c')).toBe(true);
-    const takeMuteCalls = vi.spyOn(view.arrangement, 'setTrackRecording');
-    await act(async () => {
-      view.unmount();
-    });
-    expect(recordingIds(view)).toEqual([]);
-    expect(takeMuteCalls.mock.calls).toEqual([['c', false]]);
-  });
-
-  it('StrictMode: setRecordingActive directly after mount still sets and clears once; a session started by useRecordingSession works too', async () => {
-    const view = await mount([makeTrack('a'), makeTrack('b')], <Recorder />, React.StrictMode);
-    const takeMuteCalls = vi.spyOn(view.arrangement, 'setTrackRecording');
-
-    act(() => probe.controls.setRecordingActive(true, 'a'));
-    expect(reported('a')).toBe(true);
-    expect(unavailable(muteButtonOf('a'))).toBe(true);
-    act(() => probe.controls.setRecordingActive(false));
-    expect(reported('a')).toBe(false);
-    expect(unavailable(muteButtonOf('a'))).toBe(false);
-    expect(takeMuteCalls.mock.calls).toEqual([
-      ['a', true],
-      ['a', false],
-    ]);
-
-    act(() => setSession({ isRecording: true, trackId: 'b' }));
-    expect(reported('b')).toBe(true);
-    expect(unavailable(muteButtonOf('b'))).toBe(true);
-    act(() => setSession({ isRecording: false, trackId: null }));
-    expect(reported('b')).toBe(false);
-
-    takeMuteCalls.mockClear();
-    await act(async () => {
-      view.unmount();
-    });
-    // Released already: the provider's cleanup clears nothing.
-    expect(takeMuteCalls).not.toHaveBeenCalled();
-  });
-
-  it("an <Activity> hide of the provider during a take clears the take's mute once, and the reveal sets it again", async () => {
-    let setMode: (mode: 'visible' | 'hidden') => void = () => {};
-    const Hideable: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-      const [mode, set] = useState<'visible' | 'hidden'>('visible');
-      setMode = set;
-      return <React.Activity mode={mode}>{children}</React.Activity>;
-    };
-    const view = await mount([makeTrack('a')], <Recorder />, Hideable);
-    act(() => setSession({ isRecording: true, trackId: 'a' }));
-    const takeMuteCalls = vi.spyOn(view.arrangement, 'setTrackRecording');
-
-    act(() => setMode('hidden'));
-    expect(recordingIds(view)).toEqual([]);
-    expect(takeMuteCalls.mock.calls).toEqual([['a', false]]);
-
-    act(() => setMode('visible'));
     expect(recordingIds(view)).toEqual(['a']);
-    expect(reported('a')).toBe(true);
-    act(() => setSession({ isRecording: false, trackId: null }));
+    expect(view.arrangement.takes).toHaveLength(1);
+    record(view.arrangement, null);
     expect(recordingIds(view)).toEqual([]);
-    expect(reported('a')).toBe(false);
-  });
-
-  it("an <Activity> hide of the recording component clears the take's mute; the reveal sets it again", async () => {
-    let setMode: (mode: 'visible' | 'hidden') => void = () => {};
-    const Hideable: React.FC = () => {
-      const [mode, set] = useState<'visible' | 'hidden'>('visible');
-      setMode = set;
-      return (
-        <React.Activity mode={mode}>
-          <Recorder />
-        </React.Activity>
-      );
-    };
-    const view = await mount([makeTrack('a')], <Hideable />);
-    act(() => setSession({ isRecording: true, trackId: 'a' }));
-    expect(reported('a')).toBe(true);
-
-    act(() => setMode('hidden'));
-    expect(reported('a')).toBe(false);
-    expect(unavailable(muteButtonOf('a'))).toBe(false);
-    act(() => setMode('visible'));
-    expect(reported('a')).toBe(true);
-    expect(unavailable(muteButtonOf('a'))).toBe(true);
-    act(() => setSession({ isRecording: false, trackId: null }));
-    expect(reported('a')).toBe(false);
-
-    // A mute set while the recording component is hidden stays after the take.
-    act(() => setSession({ isRecording: true, trackId: 'a' }));
-    act(() => setMode('hidden'));
-    act(() => view.arrangement.setTrackMute('a', true));
-    act(() => setMode('visible'));
-    act(() => setSession({ isRecording: false, trackId: null }));
-    expect(stored(view, 'a')).toBe(true);
-    expect(reported('a')).toBe(true);
   });
 
   it('an app that never records onto a track: nothing is disabled, nothing is recording and every isRecording is false', async () => {
     const view = await mount([makeTrack('a'), makeTrack('b')]);
-    act(() => probe.controls.setRecordingActive(true));
     const buttons = screen.getAllByRole('button', { name: /^Mute, / }) as HTMLButtonElement[];
     expect(buttons.every((b) => !b.disabled)).toBe(true);
     expect(recordingIds(view)).toEqual([]);

@@ -702,7 +702,6 @@ describe('the WebAudio provider splits its actions and refs', () => {
       'setLoopRegion',
       'setLoopRegionFromSelection',
       'setMasterVolume',
-      'setRecordingActive',
       'setSelectedTrackId',
       'setTrackDragPreview',
       'setTrackMute',
@@ -1491,14 +1490,6 @@ describe('review fixes', () => {
       expect(readers.values.currentTime.currentTime).toBe(2);
       act(() => readers.values.controls.seekTo(-Infinity));
       expect(readers.values.currentTime.currentTime).toBe(2);
-    });
-
-    it('a recording session changes nothing about it', async () => {
-      const readers = await mountWebAudio();
-      act(() => readers.values.editor.setRecordingActive(true));
-      act(() => readers.values.editor.setRecordingActive(false));
-      act(() => readers.values.controls.seekTo(30));
-      expect(readers.values.currentTime.currentTime).toBe(30);
     });
   });
 

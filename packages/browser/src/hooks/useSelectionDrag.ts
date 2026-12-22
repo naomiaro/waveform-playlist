@@ -121,6 +121,9 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
  * cursor are put back (`SelectionDragContext`); a paused or waiting play was
  * never touched.
  *
+ * **While a take runs** the playhead cannot be moved (#1294): a press starts no
+ * drag, and a drag the take began under is dropped.
+ *
  * A press made while playing whose release comes after playback has stopped
  * follows the stopped rules at the release: a click collapses the selection at
  * the press, a range becomes the selection, unplayed.
@@ -185,6 +188,7 @@ export function useSelectionDrag({
 
     // A drag whose end never reached the page is over.
     putBack();
+    if (target.isPlayheadHeld()) return;
     pressTimeRef.current = time;
     dragElementRef.current = event.currentTarget;
     setIsSelecting(true);
@@ -192,6 +196,12 @@ export function useSelectionDrag({
   };
 
   const handleDragMove = (event: MouseEvent) => {
+    // A take began under the drag.
+    if (target.isPlayheadHeld()) {
+      previewHandle.publish(null);
+      putBack();
+      return;
+    }
     if (isPlaying && automaticScrollRef.current) {
       // Also when the setting was switched on under a drag that had already
       // drawn a range: it is withdrawn.
@@ -220,7 +230,7 @@ export function useSelectionDrag({
     // The window lost focus mid-drag, or the view has left the page: there is
     // no release position.
     const endTime = event === null ? null : timeAt(event.clientX);
-    if (endTime === null) {
+    if (endTime === null || target.isPlayheadHeld()) {
       putBack();
       return;
     }

@@ -50,8 +50,8 @@ export interface TrackContextValue {
    */
   hasSpectrogram: boolean;
   /**
-   * True while a take is being recorded onto this track (`setRecordingActive`,
-   * `useRecordingSession`). The track plays muted for the take and `muted` is
+   * True while a take is being recorded onto this track (one of
+   * `arrangement.takes`, past its start). The track plays muted for the take and `muted` is
    * true, while the track's own mute (`arrangement.getMixer()`) is not
    * changed by the take: a mute set meanwhile stays after it (#843). The
    * built-in `<TrackMuteButton />` is unavailable (`aria-disabled`) while this is true; an app's

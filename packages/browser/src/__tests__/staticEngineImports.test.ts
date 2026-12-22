@@ -24,7 +24,6 @@ const FILES = [
   'components/Waveform.tsx',
   'components/MediaElementWaveform.tsx',
   'components/partWarnings.ts',
-  'hooks/useRecordingSession.ts',
   'components/WaveformRoot.tsx',
   'components/waveformParts.tsx',
   'components/waveformLayoutContext.ts',

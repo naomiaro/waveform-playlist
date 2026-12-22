@@ -36,7 +36,7 @@ import { WaveformSelection } from '../components/VisualizationOverlays';
 const setSelection = vi.fn();
 const onPress = vi.fn();
 /** What the drag shows while nothing plays. */
-const target = { draw: vi.fn(), putBack: vi.fn() };
+const target = { draw: vi.fn(), putBack: vi.fn(), isPlayheadHeld: vi.fn(() => false) };
 const CONTROLS = { setSelection } as unknown as PlaybackControlsContextValue;
 
 let preview: ValueSource<SelectionRange | null>;
@@ -111,6 +111,7 @@ afterEach(async () => {
     cleanup();
   });
   vi.clearAllMocks();
+  target.isPlayheadHeld.mockReturnValue(false);
 });
 
 describe('what starts a drag', () => {
@@ -367,6 +368,46 @@ describe('while playing, with automatic scroll on, a press and its release are o
     await act(async () => {
       fireEvent.blur(window);
     });
+    expect(setSelection).not.toHaveBeenCalled();
+  });
+});
+
+describe('while a take runs the playhead cannot be moved (#1294)', () => {
+  it.each([true, false])('a press starts no drag (playing: %s)', async (isPlaying) => {
+    target.isPlayheadHeld.mockReturnValue(true);
+    mount({ isPlaying });
+    await press(100);
+    expect(onPress).toHaveBeenCalledTimes(1); // it still selects the track
+    expect(surface().dataset.selecting).toBe('false');
+    await move(300);
+    await release(300);
+    expect(target.draw).not.toHaveBeenCalled();
+    expect(preview.getSnapshot()).toBeNull();
+    expect(setSelection).not.toHaveBeenCalled();
+  });
+
+  it('a take that begins under a drag at rest: the drawn range is put back', async () => {
+    mount({ isPlaying: false });
+    await press(100);
+    await move(300);
+    target.isPlayheadHeld.mockReturnValue(true);
+    target.draw.mockClear();
+    await move(400);
+    expect(target.putBack).toHaveBeenCalledTimes(1);
+    await release(400);
+    expect(target.draw).not.toHaveBeenCalled();
+    expect(setSelection).not.toHaveBeenCalled();
+  });
+
+  it('a take that begins under a drag while playing: the preview is withdrawn', async () => {
+    mount({ isPlaying: true });
+    await press(100);
+    await move(300);
+    expect(preview.getSnapshot()).not.toBeNull();
+    target.isPlayheadHeld.mockReturnValue(true);
+    await move(400);
+    expect(preview.getSnapshot()).toBeNull();
+    await release(400);
     expect(setSelection).not.toHaveBeenCalled();
   });
 });

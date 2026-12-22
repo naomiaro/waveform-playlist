@@ -36,6 +36,7 @@ import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerIntern
 import type { DragGuard } from '../providerInternals/dragGuard';
 import type { TrackUse } from '../hooks/useSelectedTrack';
 import type { PlaybackPhase } from '../providerInternals/usePlaybackPhase';
+import type { RunningTakePhase } from '../providerInternals/useTakeTransport';
 import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 
 export type { FrameData };
@@ -85,6 +86,10 @@ export interface IsPlayingContextValue {
  */
 export interface PlaybackPhaseContextValue {
   phase: PlaybackPhase;
+  /** The running take (#1294), or null; always null under `MediaElementProvider`. */
+  takePhase: RunningTakePhase | null;
+  /** The Play/Pause press during a take. False: the caller plays or pauses. Never changes. */
+  toggleTake: () => boolean;
 }
 
 /**
@@ -403,25 +408,6 @@ export interface EditorControlsContextValue {
   // while a clip move, a clip trim or a track-reorder drag is in progress (#848).
   undo: () => void;
   redo: () => void;
-
-  // Recording
-  /** Mark a recording session active/inactive. While active with a
-   *  `recordingTrackId`, that track is marked in the arrangement as the one the take is recording onto
-   *  (`setTrackRecording`, #843): punch-in recording replaces whatever the
-   *  take overlaps (#579), so the doomed material must not play under the
-   *  overdub. The take's mute plays the track muted and is no undo step.
-   *  `trackStates` and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
-   *  `useTrack().isRecording` is true for it, while
-   *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
-   *  to it, so a mute changed during the take stays after it. One track is
-   *  recorded onto at a time: naming one clears any other, and
-   *  `setRecordingActive(false)` clears every track. `useRecordingSession`
-   *  calls it for the length of a take; overdub flows should also call it
-   *  eagerly (before `play()`), so the material the take replaces does not
-   *  play before the hook's effect has run. Playback runs past the end of
-   *  the audio with or without a session: the timeline has no end (#851). */
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 
 /**
@@ -524,7 +510,7 @@ export interface TrackReorderPreviewContextValue {
  * INTERNAL (the context and its hook are not exported from the package,
  * #812): the track a take is being recorded onto, read from the
  * arrangement's `recordingTrackIds` (#843; the first id, or null: React
- * records onto one track at a time with `setRecordingActive`). Changes when
+ * records onto one track at a time). Changes when
  * a take starts and ends and when the take's track changes. The track
  * controls read it and give each track's panel `isRecording`.
  */
@@ -650,9 +636,9 @@ const EITHER = `${WEB_AUDIO} or ${MEDIA_ELEMENT}`;
 /** `{ isPlaying }`. Re-renders on play, pause and stop. */
 export const useIsPlaying = () => useSlot(IsPlayingContext, 'useIsPlaying', EITHER);
 
-/** INTERNAL (#726; not exported from the package): `{ phase }`, for `<StopButton />`. */
+/** INTERNAL (#726; not exported from the package): for the playback buttons and shortcuts. */
 export const usePlaybackPhaseContext = () =>
-  useSlot(PlaybackPhaseContext, '<StopButton />', EITHER);
+  useSlot(PlaybackPhaseContext, 'The playback controls', EITHER);
 
 /**
  * Refs and functions that never change identity: `currentTimeRef`,

@@ -14,6 +14,7 @@ import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { useTheme } from 'styled-components';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
+import { record } from './helpers/fakeTake';
 import {
   usePlaybackControls,
   useEditorControls,
@@ -524,30 +525,26 @@ describe("the recording-track value changes only with the take's track (#812)", 
       probe.controls.pause();
       rerender();
     });
-    // A session without a track to record onto marks nothing.
-    act(() => probe.editor.setRecordingActive(true));
-    act(() => probe.editor.setRecordingActive(false));
 
     expect(recordingTrackProbe.value).toBe(value);
     expect(recordingTrackProbe.renders).toBe(renders);
   });
 
-  it('a new value when a take starts on a track, the same when it is named again, a new one at the end', async () => {
-    await mount();
-    act(() => probe.editor.setRecordingActive(true, 'track-1'));
+  it('a new value when a take starts on a track, the same through a mixer change, a new one at the end', async () => {
+    const { arrangement } = await mount();
+    act(() => record(arrangement, 'track-1'));
     const recording = recordingTrackProbe.value;
     expect(recording).toEqual({ recordingTrackId: 'track-1' });
     const renders = recordingTrackProbe.renders;
 
-    act(() => probe.editor.setRecordingActive(true, 'track-1'));
     // A mixer change does not move the recording-track value.
     act(() => probe.editor.setTrackVolume('track-1', 0.2));
     expect(recordingTrackProbe.value).toBe(recording);
     expect(recordingTrackProbe.renders).toBe(renders);
 
-    act(() => probe.editor.setRecordingActive(true, 'track-2'));
+    act(() => record(arrangement, 'track-2'));
     expect(recordingTrackProbe.value).toEqual({ recordingTrackId: 'track-2' });
-    act(() => probe.editor.setRecordingActive(false));
+    act(() => record(arrangement, null));
     expect(recordingTrackProbe.value).toEqual({ recordingTrackId: null });
   });
 });

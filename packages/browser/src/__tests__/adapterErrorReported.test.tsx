@@ -39,13 +39,13 @@ import { WebAudioProvider } from '../WebAudioProvider';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
-import { useRecordingSession } from '../hooks/useRecordingSession';
 import {
   adapterFactory,
   renderWithArrangement,
   testArrangement,
   type RecordingAdapter,
 } from './helpers/arrangementProvider';
+import { record } from './helpers/fakeTake';
 import { clip, fakeBuffer, fakeLoads, track } from './helpers/engineHarness';
 
 interface Seen {
@@ -185,7 +185,7 @@ describe('onAdapterError: an edit of the library the adapter throws on', () => {
     ],
     [
       "a take's mute",
-      () => act(() => seen.editor.setRecordingActive(true, 'A')),
+      () => act(() => record(seen.arrangement, 'A')),
       () => expect([...seen.arrangement.recordingTrackIds]).toEqual(['A']),
     ],
   ];
@@ -205,9 +205,9 @@ describe('onAdapterError: an edit of the library the adapter throws on', () => {
 
   it("the end of a take's mute", async () => {
     const { view, onAdapterError } = await mount();
-    act(() => seen.editor.setRecordingActive(true, 'A'));
+    act(() => record(seen.arrangement, 'A'));
     const down = adapterDown(view.factory.latest());
-    act(() => seen.editor.setRecordingActive(false));
+    act(() => record(seen.arrangement, null));
     expect(seen.arrangement.recordingTrackIds.size).toBe(0);
     expect(onAdapterError.mock.calls).toEqual([[down]]);
   });
@@ -297,37 +297,6 @@ describe('onAdapterError: audio that arrives later (#1237)', () => {
     expect(isLoadingClip(late)).toBe(false);
     expect(onAdapterError.mock.calls).toEqual([[down]]);
     expect(logged).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("onAdapterError: the take's mute of useRecordingSession()", () => {
-  it('an adapter that throws on it: the tree stays, one report', async () => {
-    let record!: (on: boolean) => void;
-    const Session: React.FC = () => {
-      const [isRecording, setIsRecording] = React.useState(false);
-      record = setIsRecording;
-      useRecordingSession({ isRecording, trackId: 'A' });
-      return <p>still here</p>;
-    };
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const onAdapterError = vi.fn();
-    const view = renderWithArrangement([track('A', [clip('a1', 0, 1)])], {
-      onAdapterError,
-      children: (
-        <>
-          <Session />
-          <Probe />
-        </>
-      ),
-    });
-    await waitFor(() => expect(seen.ready).toBe(true));
-    const down = adapterDown(view.factory.latest());
-
-    act(() => record(true));
-
-    expect(document.body.textContent).toContain('still here');
-    expect([...seen.arrangement.recordingTrackIds]).toEqual(['A']);
-    expect(onAdapterError.mock.calls).toEqual([[down]]);
   });
 });
 
