@@ -47,7 +47,8 @@ function mockContext() {
         disconnect: vi.fn(),
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
-        start: (when: number, offset: number, duration: number) => {
+        // A click is started with a time alone.
+        start: (when: number, offset: number, duration = 0.04) => {
           sound.start = Math.max(when, context.currentTime);
           sound.offset = offset;
           ownEnd = sound.start + duration;
@@ -347,6 +348,32 @@ describe('Transport: a change while playing', () => {
     transport.stop();
   });
 
+  it.each([0.1, 0.3, 0.7, 1.1, 2.3])(
+    'at the wrap itself the position is the start, %s',
+    (start) => {
+      const { transport, advanceTo } = setUp(0);
+      transport.setLoopSeconds(true, start, start + 0.35);
+      transport.play(start);
+      for (let pass = 1; pass <= 6; pass++) {
+        advanceTo(pass * 0.35);
+        expect(transport.getCurrentTime(), 'pass ' + pass).toBeCloseTo(start, 6);
+      }
+      transport.stop();
+    }
+  );
+
+  it('a loop shorter than the lookahead keeps only the wraps that are not heard', () => {
+    const { transport, advanceTo } = setUp(0);
+    transport.setLoopSeconds(true, 1, 1.05);
+    transport.play(1);
+    advanceTo(5);
+    const wraps = (transport as unknown as { _wraps: readonly unknown[] })._wraps;
+    expect(wraps.length).toBeLessThanOrEqual(5); // 0.2 s of 0.05 s, and the one just heard
+    expect(transport.getCurrentTime()).toBeGreaterThanOrEqual(1);
+    expect(transport.getCurrentTime()).toBeLessThan(1.05);
+    transport.stop();
+  });
+
   it('a loop set behind the position does not move it', () => {
     const { transport, played, advanceTo } = setUp(0);
     transport.play(5);
@@ -566,6 +593,57 @@ describe('Transport: a change while playing', () => {
       advanceTo(BAR + 0.025);
       expect(transport.isPlaying()).toBe(false);
       expect(transport.getCurrentTime()).toBeCloseTo(1.5, 6);
+    });
+
+    it.each([
+      ['on time', BAR + 0.025],
+      ['too late', BAR + 0.3],
+    ])('a listener that moves playback, told %s, leaves each click once', (_, until) => {
+      const at = setUp(0);
+      const { transport, played, advanceTo, stall } = at;
+      const click = { duration: 0.04, length: 1920, sampleRate: RATE, numberOfChannels: 1 };
+      transport.setMetronomeClickSounds(click as AudioBuffer, click as AudioBuffer);
+      transport.setMetronomeEnabled(true);
+      transport.setTempo(124);
+      transport.setCountIn(true);
+      transport.setCountInMode('always');
+      transport.on('countInEnd', () => transport.seek(4.3)); // a beat is at 4.355
+      transport.play(2);
+      advanceTo(1.85); // before playback is scheduled
+      if (until > 2) stall(until - 1.85);
+      advanceTo(3);
+      const starts = played
+        .filter((sound) => sound.offset === undefined && sound.end - sound.start > 0.03)
+        .map((sound) => sound.start)
+        .filter((start) => start > BAR);
+      expect(starts.length).toBeGreaterThan(0);
+      expect(new Set(starts.map((start) => start.toFixed(3))).size).toBe(starts.length);
+      transport.stop();
+    });
+
+    it('a restart in a countInEnd listener goes on moving', () => {
+      const { transport, advanceTo } = awaitingBar();
+      transport.on('countInEnd', () => {
+        transport.pause();
+        transport.setCountIn(false);
+        transport.play();
+      });
+      advanceTo(2.5);
+      expect(transport.getCurrentTime()).toBeGreaterThan(1.9);
+      transport.stop();
+    });
+
+    it('a context clock that goes back after the bar does not bring the start back', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { transport, advanceTo, rebase } = awaitingBar();
+      advanceTo(2.2);
+      const before = transport.getCurrentTime();
+      rebase(1);
+      expect(transport.getCurrentTime()).toBeCloseTo(before, 6);
+      advanceTo(1.7);
+      expect(transport.getCurrentTime()).toBeCloseTo(before + 0.5, 1);
+      transport.stop();
+      warn.mockRestore();
     });
 
     it('a tick a rounding short of the bar is at the bar', () => {

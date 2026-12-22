@@ -306,7 +306,7 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
    - Set `_countingIn = false` and `_awaitingBar = true`, reset the main scheduler, create mid-clip sources
 5. First tick at or after the bar: emit `countInEnd` (a listener that pauses, stops or restarts ends it here), then `play`
 
-A tick that comes only after the bar does both at once: `countInEnd`, then the scheduling, then `play`.
+A tick that comes only after the bar does both at once, and playback begins there.
 
 **Cancel:** `stop()`, `pause()`, and `seek()` during count-in call `_cancelCountIn()` which silences clicks, drops the beats still to come, removes the listener, and resets state. No `countInEnd` event. `pause()` then puts the clock back at `_countInStartPosition`; `stop()` and `seek()` set it themselves.
 

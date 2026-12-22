@@ -176,7 +176,7 @@ export class Transport {
 
     this._ppqn = ppqn;
     this._schedulerLookahead = lookahead;
-    this._countInMargin = Math.min((2 * timerIntervalMs) / 1000, lookahead);
+    this._countInMargin = (2 * timerIntervalMs) / 1000;
 
     Transport._validateOptions(
       sampleRate,
@@ -202,8 +202,7 @@ export class Transport {
         // boundary, not on "now". A shift, not a seek: the context's clock may
         // have moved on since the tick read it, and the pass would start late.
         this._clock.shift(shiftSeconds);
-        const last = this._wraps[this._wraps.length - 1];
-        const unheard = last !== undefined && currentTimeSeconds < last.start ? this._wraps : [];
+        const unheard = this._unheardWraps(currentTimeSeconds);
         this._wraps = [...unheard, { start: loopStartSeconds, end: loopEndSeconds }];
       },
       onError: (error) => this._emitError(error),
@@ -255,8 +254,7 @@ export class Transport {
           this._scheduler.advance(time);
           return;
         }
-        if (!this._announceCountInEnd()) return;
-        this._emit('play');
+        this._announcePlayback();
         // A listener may have stopped the transport, or moved it.
         if (!this._isRolling()) return;
         time = this._clock.getTime();
@@ -267,8 +265,8 @@ export class Transport {
         return;
       }
       this._scheduler.advance(time);
-      // getCurrentTime(), not the raw clock: right after a loop wrap the clock
-      // sits behind loopStart by up to the lookahead.
+      // getCurrentTime(), not the raw clock: a loop wrap moves the clock up to
+      // the lookahead before the wrap is heard.
       this._emit('tick', { seconds: this.getCurrentTime() });
     }
   }
@@ -490,15 +488,20 @@ export class Transport {
 
   /** How long the wraps are, together, that are not heard at a clock time. */
   private _unheardSeconds(time: number): number {
+    return this._unheardWraps(time).reduce((sum, wrap) => sum + wrap.end - wrap.start, 0);
+  }
+
+  /** The wraps that are not heard at a clock time, the last ones made. */
+  private _unheardWraps(time: number): readonly LoopWrap[] {
     let seconds = time;
+    let first = this._wraps.length;
     // At the wrap itself the clock can be a rounding short of the loop's start.
     const halfFrame = 0.5 / this._audioContext.sampleRate;
-    for (let i = this._wraps.length - 1; i >= 0; i--) {
-      const wrap = this._wraps[i];
-      if (seconds >= wrap.start - halfFrame) break;
-      seconds += wrap.end - wrap.start;
+    while (first > 0 && seconds < this._wraps[first - 1].start - halfFrame) {
+      first--;
+      seconds += this._wraps[first].end - this._wraps[first].start;
     }
-    return seconds - time;
+    return this._wraps.slice(first);
   }
 
   private _isWrapUnheard(): boolean {
@@ -1245,34 +1248,25 @@ export class Transport {
     else this._clock.seekTo(at);
     this._hold = { at, until: this._clock.toAudioTime(at) };
     this._countingIn = false;
-    if (inTime) {
-      // Scheduled ahead, so that it sounds on the bar; _tick() tells the
-      // listeners once the bar has come.
-      this._awaitingBar = true;
-      this._scheduleFromPosition();
-      return;
-    }
-    if (!this._announceCountInEnd()) return;
-
-    // Transition to normal playback, at the original position or where a
-    // listener moved it.
-    // The timer is already running (driving the count-in scheduler via the
-    // _countingIn branch). Setting _countingIn=false above makes the next
-    // tick fall through to the main scheduler branch — no stop/restart needed.
+    // Scheduled before the listeners are told, once: what one of them moves or
+    // stops is dropped with everything else that is scheduled. The timer goes on.
+    this._awaitingBar = true;
     this._scheduleFromPosition();
-    this._emit('play');
+    // Ahead of the bar: _tick() tells them once it has come.
+    if (!inTime) this._announcePlayback();
   }
 
-  /** False when a listener stopped the transport, or restarted it: that play()
-   *  has begun by itself. For the listeners the position is still where playback
-   *  begins, so that a pause in one goes on from there. */
-  private _announceCountInEnd(): boolean {
+  /** The bar that ends the count-in has come. For the `countInEnd` listeners the
+   *  position is still where playback begins, so that a pause in one goes on
+   *  from there. */
+  private _announcePlayback(): void {
     this._awaitingBar = false;
     const run = this._playRun;
     if (this._hold) this._hold = { ...this._hold, until: Infinity };
     this._emit('countInEnd');
     if (this._playRun === run) this._hold = null;
-    return this._playing && this._playRun === run;
+    // Stopped by a listener, or restarted: that play() has begun by itself.
+    if (this._playing && this._playRun === run) this._emit('play');
   }
 
   private _cancelCountIn(): void {

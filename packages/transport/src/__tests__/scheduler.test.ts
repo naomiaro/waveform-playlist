@@ -131,6 +131,24 @@ describe('Scheduler (tick-based)', () => {
     expect(scheduler.scheduledTo).toBe(2304);
   });
 
+  it('loop: a tempo change that puts the cursor exactly on loopEnd still wraps', () => {
+    const scheduler = createScheduler(0.2);
+    scheduler.setLoop(true, 0 as Tick, 1920 as Tick);
+    scheduler.reset(0.5); // tick 960
+    scheduler.setTempoMap(new TempoMap(960, 240)); // tick 1920
+    scheduler.advance(0.5);
+    expect(scheduler.scheduledTo).toBe(768); // 0.2 s at 240 BPM
+  });
+
+  it('loop: a new loop behind the cursor does not take over a wrap that was due', () => {
+    const scheduler = createScheduler(0.2);
+    scheduler.setLoop(true, 0 as Tick, 1920 as Tick);
+    scheduler.reset(0.9999); // at loopEnd, the wrap is due
+    scheduler.setLoop(true, 0 as Tick, 960 as Tick);
+    scheduler.advance(1);
+    expect(scheduler.scheduledTo).toBe(2304);
+  });
+
   it('loop: an advance() later than a pass skips the passes it missed', () => {
     const shifts: number[] = [];
     const scheduler = new Scheduler<TestEvent>(new TempoMap(960, 120), {

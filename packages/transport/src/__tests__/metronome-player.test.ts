@@ -45,6 +45,16 @@ describe('MetronomePlayer', () => {
     destination = { connect: vi.fn() } as unknown as AudioNode;
   });
 
+  it('drops a click that is over, and plays one that is still sounding', () => {
+    const player = new MetronomePlayer(ctx, tempoMap, meterMap, destination, (t) => t);
+    player.setEnabled(true);
+    player.setClickSounds(createMockBuffer(), createMockBuffer()); // 0.05 s
+    const events = player.generate(0 as Tick, 1000 as Tick); // at 0 and 0.5 s
+    (ctx as { currentTime: number }).currentTime = 0.52;
+    events.forEach((event) => player.consume(event));
+    expect(ctx.createBufferSource).toHaveBeenCalledTimes(1);
+  });
+
   it('generate produces beat events at correct times', () => {
     const player = new MetronomePlayer(ctx, tempoMap, meterMap, destination, (t) => t);
     player.setEnabled(true);

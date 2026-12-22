@@ -230,6 +230,46 @@ describe('ClipPlayer', () => {
     expect((ctx.createBufferSource as any).mock.results.length).toBeGreaterThan(1);
   });
 
+  it('a clip that is late starts as far in, its fade with it, and one that is over not at all', () => {
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
+    const clip = makeClip({ fadeIn: { duration: 0.5, type: 'linear' } });
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('t')]]));
+    const [event] = player.generate(0 as Tick, 384 as Tick);
+    const now = (seconds: number) => ((ctx as { currentTime: number }).currentTime = seconds);
+
+    now(0.25);
+    player.consume(event);
+    const source = (ctx.createBufferSource as any).mock.results[0].value;
+    expect(source.start.mock.calls[0].slice(0, 2)).toEqual([0.25, event.offset + 0.25]);
+    const { gain } = (ctx.createGain as any).mock.results[0].value;
+    expect(gain.setValueAtTime).toHaveBeenCalledWith(0.5, 0.25); // half way up
+
+    now(event.duration + 0.1);
+    player.consume(event);
+    expect(ctx.createBufferSource).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts the named tracks alone, and setTracks() stops one that is gone', () => {
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
+    const other = { ...makeTrack([makeClip({ id: 'other' })]), id: 'track-2' };
+    const nodes = new Map([
+      ['track-1', createMockTrackNode('a')],
+      ['track-2', createMockTrackNode('b')],
+    ]);
+    player.setTracks([makeTrack([makeClip()]), other], nodes);
+    for (const event of player.generate(0 as Tick, 384 as Tick)) player.consume(event);
+    const sources = () => (ctx.createBufferSource as any).mock.results.map((r: any) => r.value);
+    expect(sources()).toHaveLength(2);
+
+    player.restartTracks(new Set(['track-1']), 0 as Tick, 384 as Tick);
+    expect(sources()).toHaveLength(3);
+    expect(sources()[0].stop).toHaveBeenCalled();
+    expect(sources()[1].stop).not.toHaveBeenCalled();
+
+    player.setTracks([makeTrack([makeClip()])], nodes);
+    expect(sources()[1].stop).toHaveBeenCalled();
+  });
+
   describe('what a jump stops', () => {
     function playing(count = 1) {
       let shift = 0;

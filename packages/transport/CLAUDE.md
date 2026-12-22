@@ -73,7 +73,7 @@ Drives the scheduler from a **Web Worker `setTimeout` loop** (default 25 ms, `DE
 - `NativePlayoutAdapter.init()`'s Safari warmup poll is `setTimeout`-based for the same reason, and REJECTS if the context closes mid-poll (same outcome as closed-at-entry).
 - **The `tick` event is for anything else that must keep polling the playhead while the tab is hidden** (e.g. dawcore-wam's transport bridge): emitted once per scheduler tick (after `scheduler.advance`, with `{ seconds }`; not during a count-in, not on the tick that ends a bounded play).
 
-**`loop` means the loop RANGE changed (`setLoop`/`setLoopSamples`), never a wrap** — the scheduler's `onLoop` callback seeks the clock silently and emits nothing. Detect a wrap as the `tick` event's `seconds` reading lower than on the previous tick (it is `getCurrentTime()`, so it goes back when the wrap is heard, not when it is scheduled). Before subscribing to any event by name, check the real `_emit('<name>'` sites — a hand-rolled mock will `emit('loop')` for a wrap the real Transport never announces.
+**`loop` means the loop RANGE changed (`setLoop`/`setLoopSamples`), never a wrap** — the scheduler's `onLoop` callback shifts the clock silently and emits nothing. Detect a wrap as the `tick` event's `seconds` reading lower than on the previous tick (it is `getCurrentTime()`, so it goes back when the wrap is heard, not when it is scheduled). Before subscribing to any event by name, check the real `_emit('<name>'` sites — a hand-rolled mock will `emit('loop')` for a wrap the real Transport never announces.
 
 ## Branded Types
 
