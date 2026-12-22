@@ -315,8 +315,12 @@ describe('the end of a take', () => {
       { initialProps: { arrangement: own } }
     );
     await startTake(result);
+    expect(result.current.recordingTrackId).toBe('t1');
     rerender({ arrangement: other });
     expect(own.takes).toEqual([]);
+    // Still being saved: `other` has a track of the same id, which records nothing.
+    expect(result.current.isRecording).toBe(true);
+    expect(result.current.recordingTrackId).toBeNull();
     await act(async () => vi.waitFor(() => expect(clips(own)).toHaveLength(1)));
     expect(clips(other)).toHaveLength(0);
     expect(result.current.isRecording).toBe(false);

@@ -9,7 +9,6 @@ import { isArrangement, type Arrangement } from '@waveform-playlist/engine';
 export interface ArrangementSwapHost {
   readonly _ownArrangement: Arrangement;
   readonly _handedIn: Arrangement | null;
-  readonly isRecording: boolean;
   readonly isPlaying: boolean;
   readonly isPaused: boolean;
   /** The arrangement played now (handed-in ?? own). */
@@ -93,8 +92,9 @@ function sharedIdOf(
 }
 
 /**
- * Play `next` (null: the editor's own arrangement). Refused during a take: the
- * take's track would be in neither. Drags are cancelled, playback stops, the
+ * Play `next` (null: the editor's own arrangement). Drags are cancelled,
+ * playback stops, which ends a running take (it is saved into the arrangement
+ * it was started on, as in the React editor, #1294), the
  * engine is let go without its adapter and a new one is built on `next` with
  * the same adapter; effects chains of tracks `next` does not hold are
  * disposed. Then `daw-arrangement-change` fires. The editor never disposes or
@@ -102,17 +102,12 @@ function sharedIdOf(
  */
 export function swapArrangement(host: ArrangementSwapHost, next: Arrangement | null): void {
   if (next === host._handedIn) return;
-  if (host.isRecording) {
-    console.warn(
-      '[dawcore] editor.arrangement was not changed: a take is recording. ' +
-        'Set it after stopRecording() resolves.'
-    );
-    return;
-  }
   host._cancelDrags();
   // A playing or paused engine is stopped, as any other stop: `daw-stop`
   // (#726). The engine released below is not stopped again.
-  if (host.isPlaying || host.isPaused) host.stop();
+  // A take ends with it, also one that records with no playback.
+  const isTakeRunning = host._arrangement.takes.length > 0;
+  if (host.isPlaying || host.isPaused || isTakeRunning) host.stop();
   const before = host._arrangement.getTracks().map((t) => t.id);
   host._releaseEngine();
   host._playArrangement(next);

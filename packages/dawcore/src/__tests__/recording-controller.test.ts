@@ -481,7 +481,8 @@ describe('RecordingController', () => {
       expect.any(Number), // start (seconds)
       expect.any(Number), // duration (seconds)
       expect.any(Number), // offset (latency compensation, seconds)
-      undefined // clipName (none provided)
+      undefined, // clipName
+      undefined // arrangement (a host with none)
     );
   });
 
@@ -502,7 +503,8 @@ describe('RecordingController', () => {
       expect.any(Number),
       expect.any(Number),
       expect.any(Number),
-      'Take 1'
+      'Take 1',
+      undefined // arrangement (a host with none)
     );
   });
 
@@ -902,7 +904,8 @@ describe('RecordingController', () => {
       expect.any(Number),
       47520 / 48000, // the take, in seconds
       480 / 48000, // the latency skipped, in seconds
-      undefined // clipName
+      undefined, // clipName
+      undefined // arrangement (a host with none)
     );
   });
 
@@ -982,7 +985,8 @@ describe('RecordingController', () => {
       expect.any(Number),
       1, // full duration — no offset
       0, // zero latency
-      undefined // clipName
+      undefined, // clipName
+      undefined // arrangement (a host with none)
     );
   });
 
@@ -1335,7 +1339,8 @@ describe('RecordingController', () => {
       expect.any(Number),
       47520 / 48000, // the take, in seconds
       480 / 48000, // the latency skipped (from the override, not outputLatency)
-      undefined // clipName
+      undefined, // clipName
+      undefined // arrangement (a host with none)
     );
   });
 

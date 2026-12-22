@@ -1,4 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
+import type { ValueSource } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 /** Where playback is, as a transport control sees it from its target's events. */
@@ -18,6 +19,8 @@ export interface TransportState {
    * (`<daw-player>`, a duck-typed one) counts as able to play.
    */
   canPlay: boolean;
+  /** A play waits for its engine or the audio context (`<daw-editor>` only). */
+  playWaiting: boolean;
 }
 
 interface TransportTarget extends HTMLElement {
@@ -26,6 +29,7 @@ interface TransportTarget extends HTMLElement {
   isRecording?: boolean;
   canPlay?: boolean;
   arrangement?: Pick<Arrangement, 'takes' | 'subscribe'>;
+  _playWaiting?: ValueSource<boolean>;
 }
 
 /** The target's `canPlay`; a target without one counts as able to play. */
@@ -58,6 +62,7 @@ export class TransportStateController implements ReactiveController {
     phase: 'stopped',
     recording: false,
     canPlay: true,
+    playWaiting: false,
   };
   private _target: TransportTarget | null = null;
   /**
@@ -70,6 +75,9 @@ export class TransportStateController implements ReactiveController {
   /** The arrangement whose takes are followed, and what stops that. */
   private _arrangement: TransportTarget['arrangement'];
   private _unfollowTakes: () => void = () => {};
+  /** The target's waiting play that is followed, and what stops that. */
+  private _playWaiting: ValueSource<boolean> | undefined;
+  private _unfollowPlayWaiting: () => void = () => {};
 
   constructor(
     private readonly _host: ReactiveControllerHost & HTMLElement,
@@ -103,6 +111,7 @@ export class TransportStateController implements ReactiveController {
     if (target === this._target) {
       // An editor that was upgraded since, or that plays another arrangement.
       this._followTakes();
+      this._followPlayWaiting();
       return;
     }
     this._detach();
@@ -127,6 +136,7 @@ export class TransportStateController implements ReactiveController {
       phase: playing ? 'playing' : paused ? 'paused' : 'stopped',
       recording,
       canPlay: readCanPlay(target),
+      playWaiting: false,
     });
     this._listeners = new AbortController();
     const { signal } = this._listeners;
@@ -146,6 +156,18 @@ export class TransportStateController implements ReactiveController {
     on('daw-arrangement-change', (s) => ({ ...s, canPlay: readCanPlay(target) }));
     target.addEventListener('daw-arrangement-change', () => this._followTakes(), { signal });
     this._followTakes();
+    this._followPlayWaiting();
+  }
+
+  private _followPlayWaiting(): void {
+    const source = this._target?._playWaiting;
+    if (source === this._playWaiting) return;
+    this._unfollowPlayWaiting();
+    this._playWaiting = source;
+    if (!source) return;
+    const read = () => this._set({ ...this._state, playWaiting: source.getSnapshot() });
+    this._unfollowPlayWaiting = source.subscribe(read);
+    read();
   }
 
   private _followTakes(): void {
@@ -170,7 +192,8 @@ export class TransportStateController implements ReactiveController {
     if (
       next.phase === prev.phase &&
       next.recording === prev.recording &&
-      next.canPlay === prev.canPlay
+      next.canPlay === prev.canPlay &&
+      next.playWaiting === prev.playWaiting
     ) {
       return;
     }
@@ -184,6 +207,9 @@ export class TransportStateController implements ReactiveController {
     this._unfollowTakes();
     this._unfollowTakes = () => {};
     this._arrangement = undefined;
+    this._unfollowPlayWaiting();
+    this._unfollowPlayWaiting = () => {};
+    this._playWaiting = undefined;
     this._target = null;
   }
 }

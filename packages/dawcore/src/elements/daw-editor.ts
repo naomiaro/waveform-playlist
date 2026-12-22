@@ -19,6 +19,7 @@ import type {
   SpectrogramConfig,
   StoredSelection,
   ColorMapValue,
+  ValueSource,
 } from '@waveform-playlist/core';
 import type {
   StoredTrackDescriptor,
@@ -94,6 +95,7 @@ import {
   DEFAULT_FADE_TYPE,
   isToggleInput,
   mixPeaksToMono,
+  createValueSource,
 } from '@waveform-playlist/core';
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { drawnRows, PeaksFiles } from '../interactions/peaks-files';
@@ -1019,7 +1021,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * children are not added to it and show `:state(detached)` while it is
    * set; `null` (or the editor's own) goes back to the own arrangement with
    * what it held. A swap keeps the adapter: playback stops, a new engine is
-   * built on the new arrangement. Refused (with a warning) during a take.
+   * built on the new arrangement. A running take ends, and is saved into the
+   * arrangement it was started on (#1294).
    * The editor never disposes or clears an arrangement it was handed.
    * Throws a `TypeError` for a value that is not an arrangement, and an
    * `Error` naming the id for one that shares a track id or a clip id with
@@ -1443,6 +1446,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  context. A new selection or a seek changes it in place (#1270); it counts only
    *  while its `request` is the current one. */
   private _startingPlay: StartingPlay | null = null;
+  private readonly _playWaitingHandle = createValueSource(false);
+  /** @internal Whether a play waits for the engine or the audio context, for
+   *  `<daw-record-button>`: a take is refused then (#1294), and no event says it. */
+  readonly _playWaiting: ValueSource<boolean> = this._playWaitingHandle.source;
+  private _publishPlayWaiting(): void {
+    this._playWaitingHandle.publish(this._isPlayWaiting);
+  }
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
     if (value && value.audioContext.state === 'closed') {
@@ -4919,9 +4929,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._hearAdapter(arrangement, during, call);
     this._adapterErrors.flush();
   }
-  /** @internal `_callPastAdapter` on the arrangement played: the drags, a split. */
-  _editPastAdapter(during: string, call: () => void): void {
-    this._callPastAdapter(this._arrangement, during, call);
+  /** @internal `_callPastAdapter` on the arrangement played (the drags, a
+   *  split), or on the one a take was started on. */
+  _editPastAdapter(during: string, call: () => void, arrangement = this._arrangement): void {
+    this._callPastAdapter(arrangement, during, call);
   }
   /**
    * The adapter's error of a track that entered while it threw, kept for the
@@ -6533,6 +6544,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** A play asked for and still starting (the audio context) does not start. */
   _cancelStartingPlay(): void {
     this._playRequest += 1;
+    this._publishPlayWaiting();
   }
   /** @internal Whether a play asked for now is before the first ready, and so
    *  does nothing; says so once, in development. */
@@ -6647,6 +6659,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       ...plan,
     };
     this._startingPlay = starting;
+    this._publishPlayWaiting();
     // This play stops one that is running: if it is refused, that stop is announced.
     let stopsAnother = false;
     try {
@@ -6677,6 +6690,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         played.track.closest('daw-editor') === this;
       const end = endDropped ? undefined : starting.end;
       this._startingPlay = null;
+      this._publishPlayWaiting();
       // It began to play under a selection drag: the cursor is its own.
       this._cursorBeforeDrag = null;
       this._activePlayEndTime = end ?? null;
@@ -6697,6 +6711,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         return;
       }
       this._startingPlay = null;
+      this._publishPlayWaiting();
       this._endRefusedPlayback('play', starting.from, err, stopsAnother);
     }
   }
@@ -7024,9 +7039,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     start: number,
     duration: number,
     offset = 0,
-    clipName?: string
+    clipName?: string,
+    arrangement?: Arrangement
   ): Promise<void> {
-    return addRecordedClip(this, trackId, buf, start, duration, offset, clipName);
+    return addRecordedClip(this, trackId, buf, start, duration, offset, clipName, arrangement);
   }
   // --- RecordingHost bridge methods for cross-context worklet support ---
   // These delegate to the adapter's context type (native or standardized-audio-context).

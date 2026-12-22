@@ -12,8 +12,9 @@ vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
   }),
 }));
 
-import { createArrangement } from '@waveform-playlist/engine';
-import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { createTrack } from '@waveform-playlist/core';
+import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
+import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
 beforeAll(async () => {
@@ -57,8 +58,19 @@ const frames = (count: number) =>
 
 async function setup() {
   const fake = makeFakeAdapter();
+  Object.assign(fake.adapter.audioContext, {
+    createBuffer: (numberOfChannels: number, length: number, sampleRate: number) => ({
+      numberOfChannels,
+      length,
+      sampleRate,
+      duration: length / sampleRate,
+      copyToChannel: () => {},
+      getChannelData: () => new Float32Array(length),
+    }),
+  });
   /** What the capture was told: start, stop. */
   const commands: string[] = [];
+  let send: (data: unknown) => void = () => {};
   let releaseSetup: (() => void) | null = null;
   const adapter = Object.assign(fake.adapter, {
     addWorkletModule: vi.fn(async () => {}),
@@ -71,6 +83,7 @@ async function setup() {
           if (command === 'stop') port.onmessage?.({ data: { channels: [], done: true } });
         },
       };
+      send = (data) => port.onmessage?.({ data });
       return { port, disconnect: vi.fn() };
     }),
   });
@@ -107,6 +120,16 @@ async function setup() {
     stopButton: () => inner('daw-stop-button'),
     recordButton: () => inner('daw-record-button'),
     record: (overdub: boolean) => editor.startRecording(STREAM, { trackId, overdub }),
+    recordOn: (id: string, isOverdub: boolean) =>
+      editor.startRecording(STREAM, { trackId: id, overdub: isOverdub }),
+    /** Audio that arrives from the microphone. */
+    capture: (samples: Float32Array) => send({ channels: [samples] }),
+    session: (id: string) =>
+      (
+        editor as unknown as {
+          _recordingController: { getSession(id: string): { start: number } | undefined };
+        }
+      )._recordingController.getSession(id),
     /** The capture's setup waits until this is called. */
     holdSetup: () => {
       adapter.addWorkletModule = vi.fn(
@@ -250,12 +273,7 @@ describe('the end of a take', () => {
   });
 });
 
-const takeStart = ({ editor, trackId }: Setup) =>
-  (
-    editor as unknown as {
-      _recordingController: { getSession(id: string): { start: number } | undefined };
-    }
-  )._recordingController.getSession(trackId)?.start;
+const takeStart = ({ session, trackId }: Setup) => session(trackId)?.start;
 
 describe('the start of a take', () => {
   it.each<[string, (s: Setup) => unknown]>([
@@ -299,6 +317,63 @@ describe('the start of a take', () => {
     s.editor.pause();
     await frames(2);
     expect(s.recordButton().getAttribute('aria-disabled')).toBeNull();
+    // Paused by the page on the engine: the play that began waits no longer.
+    await s.editor.play();
+    s.editor.engine!.pause();
+    await frames(2);
+    expect(s.recordButton().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('the Record button is unavailable while a play waits, and during a take', async () => {
+    const s = await setup();
+    const isUnavailable = () => s.recordButton().getAttribute('aria-disabled') === 'true';
+    let resume = () => {};
+    s.adapter.init = vi.fn(() => new Promise<void>((resolve) => (resume = resolve)));
+    void s.editor.play(2);
+    await frames(2);
+    expect(s.editor.isPlaying).toBe(false);
+    expect(isUnavailable()).toBe(true);
+    // The wait is over without a play.
+    s.editor.stop();
+    await frames(2);
+    expect(isUnavailable()).toBe(false);
+    resume();
+    s.adapter.init = vi.fn(async () => {
+      throw new Error('no audio');
+    });
+    await s.editor.play(2);
+    await frames(2);
+    expect(isUnavailable()).toBe(false);
+    s.adapter.init = vi.fn(async () => {});
+    const release = s.holdSetup();
+    const started = s.record(false);
+    await frames(2);
+    expect(isUnavailable()).toBe(true);
+    release();
+    await started;
+    await frames(2);
+    expect(isUnavailable()).toBe(true);
+    expect(s.recordButton().hasAttribute('data-recording')).toBe(true);
+  });
+
+  it('a play that is not awaited: the preview and the clip are where the capture began', async () => {
+    const s = await setup();
+    stubPeakPipeline(s.editor);
+    s.editor.seekTo(2);
+    const release = s.holdSetup();
+    const started = s.record(false);
+    await tick(2);
+    await s.editor.play();
+    s.clockAt(2.5);
+    release();
+    await started;
+    // What the preview is drawn from.
+    expect(takeStart(s)).toBe(2.5);
+    s.capture(new Float32Array(24000).fill(0.25));
+    s.clockAt(3);
+    await s.editor.stopRecording();
+    const track = s.editor.arrangement.getTracks().find((t) => t.id === s.trackId)!;
+    expect(track.clips.map((clip) => clip.start)).toEqual([2.5]);
   });
 
   it('where playback was paused: the take and a Stop are at the cursor', async () => {
@@ -362,6 +437,100 @@ describe('an arrangement the editor no longer plays', () => {
     });
     expect(() => s.editor.arrangement.addTake(take('b'))).toThrow(/the playlist is playing/);
     expect(() => old.addTake(take(s.trackId))()).not.toThrow();
+  });
+});
+
+describe('a swap of the arrangement during a take', () => {
+  /** A take of 0.5 s from 2 s. */
+  async function take(s: Setup, isOverdub: boolean, trackId = s.trackId) {
+    stubPeakPipeline(s.editor);
+    s.editor.seekTo(2);
+    await s.recordOn(trackId, isOverdub);
+    s.capture(new Float32Array(24000).fill(0.25));
+    return s.editor.arrangement;
+  }
+  const clipsOf = (arrangement: Arrangement, id: string) =>
+    arrangement.getTracks().find((t) => t.id === id)!.clips;
+  const withTrack = (id: string) =>
+    createArrangement({ tracks: [{ ...createTrack({ name: 'T', clips: [] }), id }] });
+
+  it.each([true, false])('ends it and saves it into its own (overdub: %s)', async (isOverdub) => {
+    const s = await setup();
+    const own = await take(s, isOverdub);
+    const added: string[] = [];
+    s.editor.addEventListener('daw-recording-clip-add', (e) =>
+      added.push((e as CustomEvent<{ clipId: string }>).detail.clipId)
+    );
+    s.seen.length = 0;
+    const next = createArrangement({ tracks: [] });
+    s.editor.arrangement = next;
+    expect(s.editor.arrangement).toBe(next);
+    expect(own.takes).toEqual([]);
+    expect(s.editor.isPlaying).toBe(false);
+    await vi.waitFor(() => expect(clipsOf(own, s.trackId)).toHaveLength(1));
+    const [clip] = clipsOf(own, s.trackId);
+    expect(clip.start).toBe(2);
+    expect(added).toEqual([clip.id]);
+    expect(next.getTracks()).toEqual([]);
+    expect(own.recordingTrackIds.size).toBe(0);
+    expect(s.editor.isRecording).toBe(false);
+    expect(s.seen).toEqual(['daw-stop', 'daw-recording-complete']);
+    // Nothing of it is kept for the arrangement played now.
+    const caches = s.editor as unknown as Record<string, Map<string, unknown>>;
+    for (const cache of ['_clipBuffers', '_clipOffsets', '_peaksData']) {
+      expect(caches[cache].has(clip.id)).toBe(false);
+    }
+    s.editor.arrangement = null;
+    await vi.waitFor(() => expect(caches._peaksData.has(clip.id)).toBe(true));
+  });
+
+  it('its preview is not drawn on a track of the same id', async () => {
+    const s = await setup();
+    const first = withTrack('shared');
+    s.editor.arrangement = first;
+    await s.editor.ready();
+    await take(s, false, 'shared');
+    expect(s.session('shared')).toBeDefined();
+    const next = withTrack('shared');
+    s.editor.arrangement = next;
+    expect(s.editor.isRecording).toBe(true);
+    expect(s.session('shared')).toBeUndefined();
+    await vi.waitFor(() => expect(clipsOf(first, 'shared')).toHaveLength(1));
+    expect(clipsOf(next, 'shared')).toEqual([]);
+  });
+
+  it('a swap once the take is complete, before its clip is on the track, loses nothing', async () => {
+    const s = await setup();
+    const own = await take(s, false);
+    const next = createArrangement({ tracks: [] });
+    s.editor.addEventListener('daw-recording-complete', () =>
+      queueMicrotask(() => (s.editor.arrangement = next))
+    );
+    await s.editor.stopRecording();
+    expect(s.editor.arrangement).toBe(next);
+    expect(clipsOf(own, s.trackId)).toHaveLength(1);
+  });
+
+  it('cancels one that is still starting', async () => {
+    const s = await setup();
+    const release = s.holdSetup();
+    const started = s.record(true);
+    await tick(2);
+    s.editor.arrangement = createArrangement({ tracks: [] });
+    expect(s.editor.isRecording).toBe(false);
+    release();
+    await started;
+    expect(s.commands).toEqual([]);
+    expect(s.plays()).toEqual([]);
+  });
+
+  it('a second swap while the take is saved sends no second daw-stop', async () => {
+    const s = await setup();
+    await take(s, false);
+    s.seen.length = 0;
+    s.editor.arrangement = createArrangement({ tracks: [] });
+    s.editor.arrangement = createArrangement({ tracks: [] });
+    expect(s.seen).toEqual(['daw-stop']);
   });
 });
 

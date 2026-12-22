@@ -655,7 +655,7 @@ describe('a hold on the first ready does not outlive the editor playing it (#120
 });
 
 describe('recording waits for the first ready (#1203)', () => {
-  it('the record button stays available during a take, also on a target not ready', async () => {
+  it('the record button of a target not ready is unavailable, and shows a take', async () => {
     const target = document.createElement('div') as HTMLDivElement & Record<string, unknown>;
     target.id = 'duck';
     Object.assign(target, { startRecording: vi.fn(), stopRecording: vi.fn(), canPlay: false });
@@ -672,7 +672,8 @@ describe('recording waits for the first ready (#1203)', () => {
     expect(inner(button).getAttribute('aria-disabled')).toBe('true');
     target.dispatchEvent(new CustomEvent('daw-recording-start', { detail: {} }));
     await button.updateComplete;
-    expect(inner(button).hasAttribute('aria-disabled')).toBe(false);
+    expect(inner(button).getAttribute('aria-disabled')).toBe('true');
+    expect(inner(button).hasAttribute('data-recording')).toBe(true);
   });
 
   it('startRecording() before it is refused with daw-recording-error, and the record button is unavailable', async () => {

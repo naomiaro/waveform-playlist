@@ -81,8 +81,9 @@ export interface UseIntegratedRecordingReturn {
   /**
    * The id of the track the running take will be added to: the track that was
    * selected when `startRecording()` was called, whatever is selected since.
-   * `null` whenever `isRecording` is false. Use it, not the selected track,
-   * for the live preview (`recordingState.trackId`).
+   * `null` whenever `isRecording` is false, and once the hook is given another
+   * arrangement (the take is then being saved into its own). Use it, not the
+   * selected track, for the live preview (`recordingState.trackId`).
    */
   recordingTrackId: string | null;
   /**
@@ -476,7 +477,10 @@ export function useIntegratedRecording(
   // Another arrangement: the take ends, and is saved into its own (#1294).
   useEffect(() => {
     const current = takeRef.current;
-    if (current && current.arrangement !== arrangement) void endTake(current);
+    if (!current || current.arrangement === arrangement) return;
+    // Its preview is not for a track of the same id in the other one.
+    setRecordingTrackId(null);
+    void endTake(current);
   }, [arrangement, endTake]);
 
   // For the device-switch guards below: a take captures or is being saved.

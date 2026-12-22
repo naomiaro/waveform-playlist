@@ -531,6 +531,26 @@ describe('addRecordedClip clip addressability (#659)', () => {
   });
 });
 
+describe('a take whose arrangement was swapped out while its peaks were made (#1294)', () => {
+  it('is saved there, with nothing kept for the arrangement played now', async () => {
+    const own = arrangementWith();
+    const edit = vi.fn((_during: string, call: () => void) => call());
+    const host = makeHost({ _arrangement: own, _editPastAdapter: edit });
+    const added = addRecordedClip(host, 't1', makeBuffer(RATE), 0, 1, 0, undefined, own);
+    const played = arrangementWith();
+    Object.assign(host, { _arrangement: played });
+    await added;
+    expect(own.getTracks()[0].clips).toHaveLength(1);
+    expect(played.getTracks()[0].clips).toEqual([]);
+    // An adapter's error is heard on the arrangement that changed.
+    expect(edit).toHaveBeenCalledWith(expect.any(String), expect.any(Function), own);
+    expect(host._raiseZoomFloor).not.toHaveBeenCalled();
+    expect([host._clipBuffers.size, host._clipOffsets.size, host._peaksData.size]).toEqual([
+      0, 0, 0,
+    ]);
+  });
+});
+
 describe('a take the arrangement refuses (#859 review)', () => {
   it('is reported as daw-recording-error, not as a peaks failure, and leaves no cache', async () => {
     // A MIDI track refuses an audio take.

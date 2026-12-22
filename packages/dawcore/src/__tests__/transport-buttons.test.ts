@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach, type Mock } from 'vitest';
+import { createValueSource } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 import { installCustomStates, unavailable } from './helpers/unavailable';
 
@@ -234,12 +235,6 @@ describe('Play/Pause button (#726)', () => {
     fire(editor, 'daw-pause');
     await settle();
     expect(inner(recordBtn).hasAttribute('aria-disabled')).toBe(false);
-    // An overdub's own playback leaves it as it is during any take.
-    fireRecordingStart(editor);
-    fire(editor, 'daw-play');
-    await settle();
-    expect(inner(recordBtn).hasAttribute('aria-disabled')).toBe(false);
-    expect(inner(recordBtn).hasAttribute('data-recording')).toBe(true);
     cleanup(editor, transport);
   });
 
@@ -427,12 +422,52 @@ describe("the takes of the target's arrangement (#1294)", () => {
     expect(arrangement.listeners.size).toBe(0);
   });
 
-  it('Record keeps its state when playback starts with a take that is starting', async () => {
+  it('Record is unavailable during a take, starting or recording, and shows it', async () => {
     const { editor, recordBtn, arrangement } = await mount();
     arrangement.set(1);
-    fire(editor, 'daw-play');
+    await settle();
+    expect(unavailable(inner(recordBtn))).toBe(true);
+    fireRecordingStart(editor);
+    await settle();
+    expect(unavailable(inner(recordBtn))).toBe(true);
+    expect(inner(recordBtn).hasAttribute('data-recording')).toBe(true);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    inner(recordBtn).click();
+    expect(editor.startRecording).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    fireRecordingComplete(editor);
+    arrangement.set(0);
     await settle();
     expect(unavailable(inner(recordBtn))).toBe(false);
+  });
+
+  it('Record is unavailable while a play waits, and lets go of a target it leaves', async () => {
+    const { editor, recordBtn } = createTransport();
+    const { source, publish } = createValueSource(false);
+    const unsubscribe = vi.fn();
+    Object.assign(editor, {
+      _playWaiting: {
+        ...source,
+        subscribe: (listener: (value: boolean) => void) => {
+          const stop = source.subscribe(listener);
+          return () => {
+            unsubscribe();
+            stop();
+          };
+        },
+      },
+    });
+    await settle();
+    expect(unavailable(inner(recordBtn))).toBe(false);
+    publish(true);
+    await settle();
+    expect(unavailable(inner(recordBtn))).toBe(true);
+    publish(false);
+    await settle();
+    expect(unavailable(inner(recordBtn))).toBe(false);
+    unsubscribe.mockClear();
+    recordBtn.remove();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 });
 

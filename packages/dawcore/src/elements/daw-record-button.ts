@@ -1,4 +1,5 @@
-import { html, css, nothing } from 'lit';
+import { html, css, nothing, unsafeCSS } from 'lit';
+import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import type { PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
@@ -36,6 +37,16 @@ export class DawRecordButtonElement extends DawTransportButton {
         color: #d08070;
         border-color: #d08070;
         background: rgba(208, 128, 112, 0.15);
+      }
+      /* Unavailable during a take, and drawn as recording rather than dimmed. */
+      button[data-recording] ::slotted(*) {
+        color: inherit;
+        opacity: 1;
+      }
+      @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+        button[data-recording] {
+          color: GrayText;
+        }
       }
     `,
   ];
@@ -85,11 +96,12 @@ export class DawRecordButtonElement extends DawTransportButton {
     }
   }
 
-  /** A take would be refused now: before the target's first ready (#1203), and
-   *  while it plays (#1294). During a take the button keeps its state. */
+  /** A press would start nothing now: before the target's first ready (#1203),
+   *  while it plays or a play waits, and during a take (#1294), which
+   *  `data-recording` shows. */
   private get _refused(): boolean {
-    const { canPlay, phase, recording } = this._transport.state;
-    return !this._isRecording && !recording && (!canPlay || phase === 'playing');
+    const { canPlay, phase, playWaiting, recording } = this._transport.state;
+    return recording || !canPlay || phase === 'playing' || playWaiting;
   }
 
   protected override get _unavailable(): boolean {
@@ -115,14 +127,12 @@ export class DawRecordButtonElement extends DawTransportButton {
     // Unavailable: the button keeps focus (`aria-disabled`, #726), so the
     // press is ignored here and its click stops at the button. A target that
     // cannot record (such as <daw-player>) is explained once; one that is not
-    // ready yet (#1203), or that plays (#1294), becomes available again.
+    // ready yet (#1203), that plays or records (#1294), becomes available again.
     if (this._unavailable) {
       event.stopPropagation();
       if (!this._refused) warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
       return;
     }
-    // Start-only — stop is handled by the stop button
-    if (this._isRecording) return;
     const target = this.target;
     // Stale-render race guard: the target can vanish between render and click.
     if (!target) {

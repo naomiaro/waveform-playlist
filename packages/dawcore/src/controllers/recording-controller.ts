@@ -9,7 +9,7 @@ import {
   createValueSource,
   resolveRecordingOffsetSamples,
 } from '@waveform-playlist/core';
-import type { RecordingTake, TakePhase } from '@waveform-playlist/engine';
+import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 import type {
   DawRecordingStartDetail,
   DawRecordingCompleteDetail,
@@ -96,13 +96,16 @@ export interface RecordingHost extends ReactiveControllerHost {
    * and a cached field only written on pause/stop/seek would misplace it. */
   readonly currentTime: number;
   readonly shadowRoot: ShadowRoot | null;
+  /** The arrangement played now; a take keeps the one it was started on. */
+  readonly _arrangement?: Arrangement;
   _addRecordedClip?(
     trackId: string,
     buf: AudioBuffer,
     start: number,
     duration: number,
     offset?: number,
-    clipName?: string
+    clipName?: string,
+    arrangement?: Arrangement
   ): Promise<void>;
   /** Put the take on the arrangement (#1294), where the playback controls
    *  reach it and its track plays muted (#843): a punch-in replaces what it
@@ -134,6 +137,8 @@ export interface RecordingHost extends ReactiveControllerHost {
  * the controller's side of the `RecordingTake` on the arrangement. */
 interface ControlledTake {
   readonly trackId: string;
+  /** The take is saved here, whatever the editor plays since. */
+  readonly arrangement: Arrangement | undefined;
   /** null until the capture is set up. From then on the session itself says
    * whether the take is running. */
   session: RecordingSession | null;
@@ -199,8 +204,11 @@ export class RecordingController implements ReactiveController {
     return this._sessions.size > 0 || [...this._starting.values()].some((take) => !take.session);
   }
 
+  /** The session to draw on a track. One whose arrangement was swapped out is
+   *  only being saved: a track of the same id is another track. */
   getSession(trackId: string): ReadonlyRecordingSession | undefined {
-    return this._sessions.get(trackId);
+    const session = this._sessions.get(trackId);
+    return session?.take.arrangement === this._host._arrangement ? session : undefined;
   }
 
   /**
@@ -396,6 +404,7 @@ export class RecordingController implements ReactiveController {
     const { source: phase, publish } = createValueSource<TakePhase>('starting');
     const take: ControlledTake = {
       trackId,
+      arrangement: this._host._arrangement,
       session: null,
       cancelled: false,
       ended: null,
@@ -577,7 +586,8 @@ export class RecordingController implements ReactiveController {
         session.start,
         effectiveDuration / audioBuffer.sampleRate,
         latencyOffsetSamples / audioBuffer.sampleRate,
-        session.clipName
+        session.clipName,
+        session.take.arrangement
       );
     }
   }
@@ -705,10 +715,19 @@ export class RecordingController implements ReactiveController {
     start: number,
     duration: number,
     offset = 0,
-    clipName?: string
+    clipName?: string,
+    arrangement?: Arrangement
   ): Promise<void> {
     if (typeof this._host._addRecordedClip === 'function') {
-      await this._host._addRecordedClip(trackId, audioBuffer, start, duration, offset, clipName);
+      await this._host._addRecordedClip(
+        trackId,
+        audioBuffer,
+        start,
+        duration,
+        offset,
+        clipName,
+        arrangement
+      );
     } else {
       console.warn(
         '[dawcore] RecordingController: host does not implement _addRecordedClip — clip not created for track "' +
