@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { EditorEngine } from '@waveform-playlist/engine';
+import { NativePlayoutAdapter } from '../adapter';
 import { Transport } from '../transport';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
 import type { CountInEventData } from '../types';
@@ -141,6 +143,95 @@ describe('Transport Count-In', () => {
     transport.pause();
     expect(transport.isCountingIn()).toBe(false);
     expect(transport.isPlaying()).toBe(false);
+  });
+
+  describe('a pause during the count-in keeps the position (#1323)', () => {
+    /** Runs the context clock and the scheduler ticks on by `seconds`. */
+    function advance(ctx: AudioContext, seconds: number) {
+      const clock = ctx as unknown as { currentTime: number };
+      for (let i = 0; i < Math.round((seconds * 1000) / DEFAULT_TIMER_INTERVAL_MS); i++) {
+        clock.currentTime += DEFAULT_TIMER_INTERVAL_MS / 1000;
+        vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      }
+    }
+
+    function withCountIn(ctx: AudioContext) {
+      const transport = new Transport(ctx);
+      transport.setCountIn(true);
+      transport.setCountInMode('always');
+      return transport;
+    }
+
+    it('for getCurrentTime(), a pause listener and the next play()', () => {
+      const ctx = mockAudioContext();
+      const transport = withCountIn(ctx);
+      const heard: number[] = [];
+      transport.on('pause', () => heard.push(transport.getCurrentTime()));
+      transport.play(5);
+      advance(ctx, 0.5);
+      expect(transport.isCountingIn()).toBe(true);
+
+      transport.pause();
+      expect(heard).toEqual([5]);
+      expect(transport.getCurrentTime()).toBe(5);
+      expect(transport.getCurrentFrame()).toBe(5 * 48000);
+
+      transport.setCountIn(false);
+      transport.play();
+      expect(transport.getCurrentTime()).toBe(5);
+      advance(ctx, 0.5);
+      expect(transport.getCurrentTime()).toBeCloseTo(5.5, 6);
+      transport.stop();
+    });
+
+    it('for a second count-in, which leads to the same place', () => {
+      const ctx = mockAudioContext();
+      const transport = withCountIn(ctx);
+      transport.play(5);
+      advance(ctx, 0.5);
+      transport.pause();
+
+      transport.play();
+      expect(transport.isCountingIn()).toBe(true);
+      expect(transport.getCurrentTime()).toBe(5);
+      advance(ctx, 2.1); // past the 2 s bar at 120 bpm
+      expect(transport.isCountingIn()).toBe(false);
+      expect(transport.getCurrentTime()).toBeGreaterThanOrEqual(5);
+      expect(transport.getCurrentTime()).toBeLessThan(5.2);
+      transport.stop();
+    });
+
+    it('past the start of a loop that has wrapped', () => {
+      const ctx = mockAudioContext();
+      const transport = new Transport(ctx);
+      transport.setLoopSeconds(true, 2, 4);
+      transport.play(3.5);
+      advance(ctx, 1.5); // wraps, and on to about 3 s
+      transport.pause();
+      const position = transport.getCurrentTime();
+      expect(position).toBeCloseTo(3, 6);
+
+      transport.setCountIn(true);
+      transport.setCountInMode('always');
+      transport.play();
+      advance(ctx, 0.5);
+      transport.pause();
+      expect(transport.getCurrentTime()).toBe(position);
+      transport.stop();
+    });
+
+    it('for the engine, which takes its own position from the adapter', () => {
+      const ctx = mockAudioContext();
+      const adapter = new NativePlayoutAdapter(ctx);
+      adapter.transport.setCountIn(true);
+      adapter.transport.setCountInMode('always');
+      const engine = new EditorEngine({ adapter });
+      engine.play(5);
+      advance(ctx, 0.5);
+      engine.pause();
+      expect(engine.getCurrentTime()).toBe(5);
+      engine.dispose();
+    });
   });
 
   it('seek during count-in cancels count-in and stops playback', () => {
