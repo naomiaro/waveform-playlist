@@ -895,7 +895,7 @@ grep -n '"@waveform-playlist/engine"' package.json
 ### Play, Pause and Stop act on a running take, and the playhead stays with it
 
 - **`pause()` and `play()` pause and resume the take too.** Before, the Play/Pause button and Space did, but `editor.pause()` paused playback alone and the take recorded on out of step. Use `pauseRecording()` and `resumeRecording()` for the take alone.
-- **`stop()` and Escape end and save the take,** as the Stop button does. Before, they stopped playback and the take recorded on. A play that reaches its end ends the take too. Pressing `<daw-stop-button>` sends one `daw-stop` (it sent two for an overdub), before `daw-recording-complete`.
+- **`stop()` and Escape end and save the take,** as the Stop button does. Before, they stopped playback and the take recorded on. A play that reaches its end ends the take too; before, it rolled on past that end while a take ran. Pressing `<daw-stop-button>` sends one `daw-stop` (it sent two for an overdub), before `daw-recording-complete`.
 - **The playhead cannot be moved during a take,** also while it is paused. A click or a drag on the timeline, `seekTo()`, `setSelection()`, a play of an annotation, `0` and `play(time)` elsewhere do nothing, and a loop does not wrap; it stays switched on. Before, playback moved and the rest of the take landed at the wrong time.
 - **After a Stop the playhead is where the take's playback began,** also when the take was paused and resumed. Before, it went to the last resume.
 - **An overdub started while the editor plays joins that playback.** Before, playback started again at the cursor (`daw-play` fired a second time).
