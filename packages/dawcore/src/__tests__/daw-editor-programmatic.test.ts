@@ -460,7 +460,12 @@ describe('Phase 1 regression fixes', () => {
     editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
     editor._reextractClipPeaks('c1', { start: 0, offset: 0.5, duration: 1 });
     expect(editor._peakPipeline.reextractPeaks.mock.calls[0][3]).toEqual(
-      new Map([['c1', { offsetSamples: 22050, durationSamples: 44100 }]])
+      new Map([
+        [
+          'c1',
+          { offsetSamples: 22050, durationSamples: 44100, timeline: { start: 0, duration: 1 } },
+        ],
+      ])
     );
     editor.remove();
   });
@@ -480,7 +485,16 @@ describe('Phase 1 regression fixes', () => {
       duration: (94_082_939 + 0.1) / U,
     });
     expect(editor._peakPipeline.reextractPeaks.mock.calls[0][3]).toEqual(
-      new Map([['c1', { offsetSamples: 24_000, durationSamples: 16_001 }]])
+      new Map([
+        [
+          'c1',
+          {
+            offsetSamples: 24_000,
+            durationSamples: 16_001,
+            timeline: { start: 1 + 0.45 / U, duration: (94_082_939 + 0.1) / U },
+          },
+        ],
+      ])
     );
     editor.remove();
   });
@@ -516,7 +530,11 @@ describe('Phase 1 regression fixes', () => {
       name: '',
       tagName: 'DAW-CLIP',
     } as any);
-    expect(editor._clipOffsets.get('c1')).toEqual({ offsetSamples: 22050, durationSamples: 44100 });
+    expect(editor._clipOffsets.get('c1')).toEqual({
+      offsetSamples: 22050,
+      durationSamples: 44100,
+      timeline: { start: 0, duration: 1, startTick: 0 },
+    });
     // Cached before the clip is replaced, so the peak sync finds the range
     // current and does not generate the same peaks again.
     expect(editor._peakPipeline.generatePeaks).not.toHaveBeenCalled();
@@ -530,7 +548,11 @@ describe('Phase 1 regression fixes', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fakeBuf = { length: 441000, sampleRate: 44100 } as unknown as AudioBuffer;
     editor._clipBuffers = new Map([['c1', fakeBuf]]);
-    const kept = { offsetSamples: 0, durationSamples: 44100 };
+    const kept = {
+      offsetSamples: 0,
+      durationSamples: 44100,
+      timeline: { start: 0, duration: 1, startTick: 0 },
+    };
     editor._clipOffsets.set('c1', kept);
     const keptPeaks = new Map([['c1', { data: [new Int16Array(0)], length: 0, bits: 16 }]]);
     editor._peaksData = keptPeaks;
