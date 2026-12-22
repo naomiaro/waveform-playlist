@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 //
-// #1294: while a take runs (`arrangement.takes`), Play, Pause and Stop act on
-// it together with playback, whoever asks (a button, a key, the app, the
-// engine), and nothing moves the playhead. `<daw-editor>` does the same
+// #1294: what pauses or stops playback ends a running take
+// (`arrangement.takes`), whoever asks (a button, a key, the app, the engine),
+// the end of a take stops the playback that runs with it, a take starts at
+// rest, and nothing moves the playhead during one. `<daw-editor>` does the same
 // (daw-editor-take-transport.test.ts).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import React from 'react';
 import { createAnnotationStore, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
 import type { AnnotationStore, ArrangementTrack } from '@waveform-playlist/core';
+import { takePosition, takeRefusal } from '@waveform-playlist/engine';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import type { RecordingAdapter } from './helpers/arrangementProvider';
@@ -136,9 +138,12 @@ async function overdub(annotationStore?: AnnotationStore) {
 }
 
 const button = (name: string) => screen.getByRole('button', { name });
+// During a take both are named "Stop": the first two buttons of the page.
+const playPauseButton = () => screen.getAllByRole('button')[0];
+const stopButton = () => screen.getAllByRole('button')[1];
+const click = (element: HTMLElement) => act(async () => void fireEvent.click(element));
 const press = (name: string) => act(async () => void fireEvent.click(button(name)));
 const key = (value: string) => act(async () => void fireEvent.keyDown(window, { key: value }));
-const phaseOf = (take: ReturnType<typeof addFakeTake>) => take.phase.getSnapshot();
 const plays = (adapter: RecordingAdapter) =>
   adapter.calls.filter((call) => call.method === 'play').map((call) => call.args);
 
@@ -150,109 +155,48 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('pause and play during an overdub', () => {
-  const ways: [string, () => Promise<void>, () => Promise<void>][] = [
-    ['the button', () => press('Pause'), () => press('Play')],
-    ['Space', () => key(' '), () => key(' ')],
-    [
-      'pause() and play()',
-      () => act(async () => seen.pause()),
-      () => act(async () => void (await seen.play())),
-    ],
-    [
-      'the engine',
-      () => act(async () => seen.engine().pause()),
-      () => act(async () => seen.engine().play()),
-    ],
-  ];
-  it.each(ways)('%s: the take pauses and goes on with playback', async (_name, pause, resume) => {
-    const { adapter, take } = await overdub();
-    await pause();
-    expect(phaseOf(take)).toBe('paused');
-    expect(seen.phase).toBe('paused');
-    expect(seen.currentTime).toBe(5);
-    expect(button('Play')).toBeTruthy();
-
-    await resume();
-    expect(phaseOf(take)).toBe('recording');
-    expect(seen.phase).toBe('playing');
-    expect(plays(adapter)).toHaveLength(2);
-    expect(plays(adapter)[1][0] ?? 5).toBe(5);
-    expect(button('Pause')).toBeTruthy();
-  });
-
-  it('goes on from the cursor, not from a selection that is highlighted', async () => {
-    const { arrangement, adapter } = await mount();
-    act(() => seen.setSelection(2, 9));
-    await act(async () => {
-      addFakeTake(arrangement, 'a');
-      await seen.play();
-    });
-    adapter.setTime(5);
-    await key(' ');
-    await key(' ');
-    expect(plays(adapter)[1]).toEqual([5, undefined]);
-  });
-
-  it('Stop after a pause and a resume returns to where the playback of the take began', async () => {
-    const { adapter, take } = await overdub();
-    await press('Pause');
-    await press('Play');
-    adapter.setTime(8);
-    await press('Stop');
-    expect(take.stop).toHaveBeenCalledTimes(1);
-    expect(seen.phase).toBe('stopped');
-    expect(seen.currentTime).toBe(2);
-    expect(adapter.getCurrentTime()).toBe(2);
-  });
-
-  it.each<[string, () => Promise<void>]>([
-    ['play() while it plays', () => act(async () => void (await seen.play()))],
-    [
-      'a pause and a play of the engine',
-      () =>
-        act(async () => {
-          seen.engine().pause();
-          seen.engine().play();
-        }),
-    ],
-  ])('%s keeps where a Stop returns to', async (_name, goOn) => {
-    await overdub();
-    // The cursor has followed the clock.
-    await waitFor(() => expect(seen.cursor()).toBe(5));
-    await goOn();
-    expect(seen.phase).toBe('playing');
-    await press('Stop');
-    expect(seen.currentTime).toBe(2);
-  });
-
-  it('a take begun under a play of an annotation: paused and resumed, it is a plain play', async () => {
-    const { arrangement, adapter } = await mount(createAnnotationStore([ANNOTATION]));
-    await act(async () => void (await seen.playAnnotation(ANNOTATION)));
-    adapter.setTime(4);
-    act(() => void addFakeTake(arrangement, 'a'));
-    await act(async () => seen.pause());
-    await act(async () => void (await seen.play()));
-    expect(plays(adapter)).toEqual([
-      [3, 6],
-      [4, undefined],
-    ]);
-  });
-});
-
 describe('the end of a take', () => {
-  it.each<[string, () => Promise<void>]>([
-    ['the button', () => press('Stop')],
+  const ways: [string, () => Promise<void>][] = [
+    ['the Play/Pause button', () => click(playPauseButton())],
+    ['Space', () => key(' ')],
+    ['pause()', () => act(async () => seen.pause())],
+    ['the Stop button', () => click(stopButton())],
     ['Escape', () => key('Escape')],
     ['stop()', () => act(async () => seen.stop())],
-    ['the engine', () => act(async () => seen.engine().stop())],
-  ])('%s ends the take once and stops playback', async (_name, stop) => {
-    const { arrangement, take } = await overdub();
-    await stop();
-    expect(take.stop).toHaveBeenCalledTimes(1);
-    expect(arrangement.takes).toEqual([]);
-    expect(seen.phase).toBe('stopped');
-    expect(seen.currentTime).toBe(2);
+  ];
+  const engineWays: [string, () => Promise<void>][] = [
+    ["the app's own pause of the engine", () => act(async () => seen.engine().pause())],
+    ["the app's own stop of the engine", () => act(async () => seen.engine().stop())],
+  ];
+
+  it.each([...ways, ...engineWays])(
+    '%s ends an overdub once, stops playback, and the cursor is where it began',
+    async (_name, end) => {
+      const { arrangement, adapter, take } = await overdub();
+      await end();
+      expect(take.stop).toHaveBeenCalledTimes(1);
+      expect(arrangement.takes).toEqual([]);
+      expect(seen.phase).toBe('stopped');
+      expect(seen.engine().getState().isPlaying).toBe(false);
+      expect(seen.currentTime).toBe(2);
+      expect(adapter.getCurrentTime()).toBe(2);
+    }
+  );
+
+  it.each(ways)('%s ends a take alone, and one that is starting', async (_name, end) => {
+    const { arrangement, adapter } = await mount();
+    act(() => seen.seekTo(2));
+    for (const phase of ['recording', 'starting'] as const) {
+      let take!: ReturnType<typeof addFakeTake>;
+      act(() => {
+        take = addFakeTake(arrangement, 'a', phase);
+      });
+      await end();
+      expect(take.stop).toHaveBeenCalledTimes(1);
+      expect(seen.phase).toBe('stopped');
+      expect(seen.currentTime).toBe(2);
+    }
+    expect(plays(adapter)).toEqual([]);
   });
 
   it('a play that reaches its end ends the take', async () => {
@@ -266,40 +210,52 @@ describe('the end of a take', () => {
     await waitFor(() => expect(take.stop).toHaveBeenCalledTimes(1));
     expect(seen.phase).toBe('stopped');
   });
-});
 
-describe('a take alone, with playback at rest', () => {
-  it('the button pauses and resumes the take; Stop is available and ends it', async () => {
-    const { arrangement, adapter } = await mount();
-    expect(button('Stop').getAttribute('aria-disabled')).toBe('true');
-    let take!: ReturnType<typeof addFakeTake>;
-    act(() => {
-      take = addFakeTake(arrangement, 'a');
-    });
-    await press('Pause');
-    expect(phaseOf(take)).toBe('paused');
-    await press('Play');
-    expect(phaseOf(take)).toBe('recording');
-    expect(plays(adapter)).toEqual([]);
-    expect(button('Stop').getAttribute('aria-disabled')).toBeNull();
-    await press('Stop');
-    expect(take.stop).toHaveBeenCalledTimes(1);
-    expect(button('Stop').getAttribute('aria-disabled')).toBe('true');
+  it('a take that ends by itself (stopRecording(), an unplug) stops the playback', async () => {
+    const { take } = await overdub();
+    act(() => take.publish('stopping'));
+    expect(seen.phase).toBe('stopped');
+    expect(seen.currentTime).toBe(2);
   });
 
-  it('pause(), play() and stop() act on the take', async () => {
-    const { arrangement, adapter } = await mount();
-    let take!: ReturnType<typeof addFakeTake>;
-    act(() => {
-      take = addFakeTake(arrangement, 'a');
+  it('of two takes, the first to end leaves playback to the other', async () => {
+    const { arrangement } = await mount();
+    let first!: ReturnType<typeof addFakeTake>;
+    let second!: ReturnType<typeof addFakeTake>;
+    await act(async () => {
+      first = addFakeTake(arrangement, 'a');
+      second = addFakeTake(arrangement, 'a');
+      await seen.play();
     });
-    act(() => seen.pause());
-    expect(phaseOf(take)).toBe('paused');
-    await act(async () => void (await seen.play()));
-    expect(phaseOf(take)).toBe('recording');
-    expect(plays(adapter)).toEqual([]);
-    act(() => seen.stop());
-    expect(take.stop).toHaveBeenCalledTimes(1);
+    act(() => first.publish('stopping'));
+    expect(seen.phase).toBe('playing');
+    act(() => second.publish('stopping'));
+    expect(seen.phase).toBe('stopped');
+  });
+
+  it('a take whose stop() throws does not keep playback running', async () => {
+    const { take } = await overdub();
+    take.stop.mockImplementation(() => {
+      throw new Error('no capture');
+    });
+    await key('Escape');
+    expect(seen.phase).toBe('stopped');
+  });
+
+  it('it cancels a play that still waits for the audio context', async () => {
+    const { arrangement, adapter } = await mount();
+    vi.spyOn(seen.engine(), 'init').mockReturnValue(new Promise(() => {}));
+    let take!: ReturnType<typeof addFakeTake>;
+    await act(async () => {
+      take = addFakeTake(arrangement, 'a');
+      void seen.play();
+    });
+    // The play waits: a second one is not a second play.
+    const engineCalls = adapter.calls.length;
+    await act(async () => void seen.play());
+    expect(adapter.calls).toHaveLength(engineCalls);
+    act(() => take.publish('stopping'));
+    expect(() => addFakeTake(arrangement, 'a')).not.toThrow();
   });
 
   it('stop() ends it also while no engine is attached', () => {
@@ -316,7 +272,7 @@ describe('a take alone, with playback at rest', () => {
   it.each([
     ['<KeyboardShortcuts>', <KeyboardShortcuts key="k" playback />],
     ['usePlaybackShortcuts()', <HookShortcuts key="k" />],
-  ])('%s: Escape goes before the annotation keys, also paused', async (_name, shortcuts) => {
+  ])('%s: Escape goes before the annotation keys during a take', async (_name, shortcuts) => {
     const { arrangement } = await mount(undefined, shortcuts);
     const escape = new KeyboardEvent('keydown', { key: 'Escape' });
     const goesFirst = () => takenBeforeAnnotationKeys(seen.shortcutsEditor, escape);
@@ -325,8 +281,6 @@ describe('a take alone, with playback at rest', () => {
     act(() => {
       take = addFakeTake(arrangement, 'a');
     });
-    expect(goesFirst()).toBe(true);
-    await press('Pause');
     expect(goesFirst()).toBe(true);
     act(() => take.end());
     expect(goesFirst()).toBe(false);
@@ -337,10 +291,84 @@ describe('a take alone, with playback at rest', () => {
     await act(async () => void (await seen.play(2)));
     adapter.setTime(5);
     await press('Pause');
+    expect(takePosition(arrangement)).toBe(5);
     act(() => void addFakeTake(arrangement, 'a'));
-    await press('Stop');
+    await click(stopButton());
     expect(seen.currentTime).toBe(5);
     expect(adapter.getCurrentTime()).toBe(5);
+  });
+});
+
+describe('what the controls say during a take', () => {
+  it('Play/Pause is named Stop, or what the app gives, and both buttons are available', async () => {
+    const { arrangement } = await mount();
+    const label = () => [playPauseButton(), stopButton()].map((b) => b.textContent);
+    const unavailable = () =>
+      [playPauseButton(), stopButton()].map((b) => b.getAttribute('aria-disabled'));
+    expect(label()).toEqual(['Play', 'Stop']);
+    expect(unavailable()).toEqual([null, 'true']);
+    let take!: ReturnType<typeof addFakeTake>;
+    for (const phase of ['starting', 'recording'] as const) {
+      act(() => {
+        take = addFakeTake(arrangement, 'a', phase);
+      });
+      expect(label()).toEqual(['Stop', 'Stop']);
+      expect(unavailable()).toEqual([null, null]);
+      act(() => take.end());
+    }
+    expect(label()).toEqual(['Play', 'Stop']);
+  });
+
+  it('stopLabel translates it', () => {
+    const { arrangement } = renderWithArrangement([TRACK], {
+      children: <PlayPauseButton stopLabel="Arrêter" />,
+    });
+    act(() => void addFakeTake(arrangement, 'a'));
+    expect(button('Arrêter')).toBeTruthy();
+  });
+});
+
+describe('the start of a take', () => {
+  it('is refused while the playlist plays, which goes on', async () => {
+    const { arrangement, adapter } = await mount();
+    await act(async () => void (await seen.play(2)));
+    const calls = adapter.calls.length;
+    expect(() => addFakeTake(arrangement, 'a')).toThrow(/the playlist is playing/);
+    expect(takeRefusal(arrangement, 'a')?.message).toMatch(/the playlist is playing/);
+    expect(arrangement.takes).toEqual([]);
+    expect(seen.phase).toBe('playing');
+    expect(adapter.calls).toHaveLength(calls);
+  });
+
+  it('is refused while a play waits for the audio context', async () => {
+    const { arrangement } = await mount();
+    vi.spyOn(seen.engine(), 'init').mockReturnValue(new Promise(() => {}));
+    await act(async () => void seen.play());
+    expect(seen.phase).toBe('stopped');
+    expect(takeRefusal(arrangement, 'a')?.message).toMatch(/the playlist is playing/);
+    act(() => seen.stop());
+    expect(takeRefusal(arrangement, 'a')).toBeNull();
+  });
+
+  it('after a seek in the same handler it is placed at the new cursor', async () => {
+    const { arrangement } = await mount();
+    act(() => {
+      seen.seekTo(7);
+      expect(takePosition(arrangement)).toBe(7);
+    });
+  });
+
+  it('a play during a paused play of an annotation is a plain play', async () => {
+    const { arrangement, adapter } = await mount(createAnnotationStore([ANNOTATION]));
+    await act(async () => void (await seen.playAnnotation(ANNOTATION)));
+    adapter.setTime(4);
+    await act(async () => seen.pause());
+    act(() => void addFakeTake(arrangement, 'a'));
+    await act(async () => void (await seen.play()));
+    expect(plays(adapter)).toEqual([
+      [3, 6],
+      [4, undefined],
+    ]);
   });
 });
 
@@ -356,17 +384,19 @@ describe('the start of an overdub', () => {
     expect(seen.phase).toBe('playing');
   });
 
-  it('play(position) at the cursor plays; Space plays from the cursor, not the selection', async () => {
+  it('play(position) at the cursor plays', async () => {
     const { arrangement, adapter } = await mount();
-    act(() => seen.setSelection(1, 9));
     act(() => seen.setCurrentTime(2));
     act(() => void addFakeTake(arrangement, 'a', 'starting'));
-    await key(' ');
-    expect(plays(adapter)).toEqual([[2, undefined]]);
-    await press('Stop');
-    act(() => void addFakeTake(arrangement, 'a', 'starting'));
     await act(async () => void (await seen.play(seen.currentTime)));
-    expect(plays(adapter)).toHaveLength(2);
+    expect(plays(adapter)).toEqual([[2, undefined]]);
+  });
+
+  it('play() while its playback runs does nothing', async () => {
+    const { adapter } = await overdub();
+    const calls = adapter.calls.length;
+    await act(async () => void (await seen.play()));
+    expect(adapter.calls).toHaveLength(calls);
   });
 });
 
@@ -380,10 +410,16 @@ describe('the playhead cannot be moved during a take', () => {
     ['the key 0', () => void fireEvent.keyDown(window, { key: '0' })],
     ['Rewind', () => void fireEvent.click(button('Rewind'))],
   ];
-  it.each(moves)('%s does nothing, playing or paused', async (_name, move) => {
-    const { adapter, take } = await overdub(createAnnotationStore([ANNOTATION]));
-    vi.mocked(console.warn).mockClear();
-    for (const phase of ['playing', 'paused']) {
+  it.each(moves)('%s does nothing, with playback or without', async (_name, move) => {
+    for (const withPlayback of [true, false]) {
+      const { arrangement, adapter } = await mount(createAnnotationStore([ANNOTATION]));
+      act(() => seen.seekTo(2));
+      await act(async () => {
+        addFakeTake(arrangement, 'a');
+        if (withPlayback) await seen.play();
+      });
+      vi.mocked(console.warn).mockClear();
+      const { phase } = seen;
       const calls = adapter.calls.length;
       const before = { time: seen.currentTime, start: seen.selectionStart, end: seen.selectionEnd };
       await act(async () => void (await move()));
@@ -395,11 +431,10 @@ describe('the playhead cannot be moved during a take', () => {
         start: seen.selectionStart,
         end: seen.selectionEnd,
       }).toEqual(before);
-      if (phase === 'playing') await press('Pause');
+      // Silent.
+      expect(vi.mocked(console.warn).mock.calls).toEqual([]);
+      cleanup();
     }
-    expect(phaseOf(take)).toBe('paused');
-    // Silent.
-    expect(vi.mocked(console.warn).mock.calls).toEqual([]);
   });
 
   it('the cursor buttons are unavailable for the take, and keep focus', async () => {
@@ -431,6 +466,7 @@ describe('the playhead cannot be moved during a take', () => {
     expect(loops()).not.toContain(true);
     expect(seen.engine().getState().isLoopEnabled).toBe(true);
     act(() => take.end());
+    await act(async () => void (await seen.play()));
     expect(loops().slice(-1)).toEqual([true]);
   });
 });

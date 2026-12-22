@@ -9,10 +9,19 @@ import {
   isLoadingClip,
   trackKind,
 } from '@waveform-playlist/core';
+import { isPlaybackRunning } from './attach';
 import type { Arrangement } from './types';
 import type { ArrangementSourceState } from './sources';
 
 const PREFIX = 'Cannot start recording: ';
+
+/** A take starts at rest: from a stop, or from a pause (maintainer, #1294). */
+export function playingRefusal(): Error {
+  return new Error(
+    `${PREFIX}the playlist is playing. Pause or stop it first. To hear the other tracks ` +
+      'during the take, start the take and then the playback.'
+  );
+}
 
 /** A nameless track is "Untitled" in a developer message (#484), in both editors. */
 function label(track: ArrangementTrack): string {
@@ -68,7 +77,7 @@ function loadingClipRefusal(
 
 /**
  * Why a take cannot start on `trackId`, or `null` when it can: before the
- * arrangement's first ready, a track that is not there, a MIDI track, a track
+ * arrangement's first ready, while the playlist plays, a track that is not there, a MIDI track, a track
  * holding a clip whose audio is not loaded. Read from the arrangement as it
  * is now. Both editors refuse a start with it.
  */
@@ -81,6 +90,7 @@ export function takeRefusal(arrangement: Arrangement, trackId: string): Error | 
         '(`canPlay`: `useIsPlaying().canPlay`, or `daw-ready` on `<daw-editor>`).'
     );
   }
+  if (isPlaybackRunning(arrangement)) return playingRefusal();
   const target = arrangement.getTracks().find((t) => t.id === trackId);
   if (!target) {
     return new Error(

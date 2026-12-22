@@ -28,14 +28,10 @@ type FakeTarget = HTMLElement & {
   stop: Mock;
   startRecording: Mock;
   stopRecording: Mock;
-  pauseRecording: Mock;
-  resumeRecording: Mock;
-  togglePauseRecording: Mock;
   recordingStream: unknown;
   isPlaying: boolean;
   isPaused: boolean;
   isRecording: boolean;
-  isRecordingPaused: boolean;
 };
 
 function fakeTarget(): FakeTarget {
@@ -54,24 +50,8 @@ function createTransport() {
   editor.stop = vi.fn();
   editor.startRecording = vi.fn();
   editor.stopRecording = vi.fn(() => Promise.resolve());
-  editor.pauseRecording = vi.fn();
-  editor.resumeRecording = vi.fn();
   editor.isPlaying = false;
   editor.isRecording = false;
-  editor.isRecordingPaused = false;
-  // Simulate the editor's togglePauseRecording: dispatches the matching
-  // event so <daw-play-pause-button> can name its press (a paused take shows Play).
-  editor.togglePauseRecording = vi.fn(() => {
-    if (editor.isRecordingPaused) {
-      editor.isRecordingPaused = false;
-      editor.resumeRecording();
-      editor.dispatchEvent(new CustomEvent('daw-recording-resume', { bubbles: true }));
-    } else {
-      editor.isRecordingPaused = true;
-      editor.pauseRecording();
-      editor.dispatchEvent(new CustomEvent('daw-recording-pause', { bubbles: true }));
-    }
-  });
   editor.recordingStream = {};
   document.body.appendChild(editor);
 
@@ -239,6 +219,30 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
+  it('Record is unavailable while the playlist plays, and available paused (#1294)', async () => {
+    const { editor, transport, recordBtn } = createTransport();
+    await settle();
+    const outer = vi.fn();
+    transport.addEventListener('click', outer);
+    fire(editor, 'daw-play');
+    await settle();
+    expect(inner(recordBtn).getAttribute('aria-disabled')).toBe('true');
+    expect(inner(recordBtn).disabled).toBe(false);
+    inner(recordBtn).click();
+    expect(editor.startRecording).not.toHaveBeenCalled();
+    expect(outer).not.toHaveBeenCalled();
+    fire(editor, 'daw-pause');
+    await settle();
+    expect(inner(recordBtn).hasAttribute('aria-disabled')).toBe(false);
+    // An overdub's own playback leaves it as it is during any take.
+    fireRecordingStart(editor);
+    fire(editor, 'daw-play');
+    await settle();
+    expect(inner(recordBtn).hasAttribute('aria-disabled')).toBe(false);
+    expect(inner(recordBtn).hasAttribute('data-recording')).toBe(true);
+    cleanup(editor, transport);
+  });
+
   it('is never unavailable: no disabled, no aria-disabled, during a recording too', async () => {
     const { editor, transport, toggleBtn } = createTransport();
     await settle();
@@ -261,30 +265,22 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
-  it('during a recording it pauses and resumes the take; a paused take shows Play', async () => {
+  it("during a take it shows Stop, or the page's own word, and a press stops (#1294)", async () => {
     const { editor, transport, toggleBtn } = createTransport();
     await settle();
-    editor.isRecording = true;
     fireRecordingStart(editor);
+    fire(editor, 'daw-play');
     await settle();
-    expect(label(toggleBtn)).toBe('Pause');
+    expect(label(toggleBtn)).toBe('Stop');
+    toggleBtn.innerHTML = '<span slot="stop">Arrêt</span>';
+    expect(label(toggleBtn)).toBe('Arrêt');
 
     inner(toggleBtn).click();
-    // The mock's togglePauseRecording sends daw-recording-pause.
-    expect(editor.togglePauseRecording).toHaveBeenCalledTimes(1);
-    expect(editor.pauseRecording).toHaveBeenCalled();
+    expect(editor.stop).toHaveBeenCalledTimes(1);
     expect(editor.pause).not.toHaveBeenCalled();
-    await settle();
-    expect(label(toggleBtn)).toBe('Play');
-
-    inner(toggleBtn).click();
-    expect(editor.resumeRecording).toHaveBeenCalled();
-    // The editor restarts the transport itself when it ran before the pause.
     expect(editor.play).not.toHaveBeenCalled();
-    await settle();
-    expect(label(toggleBtn)).toBe('Pause');
 
-    editor.isRecording = false;
+    fire(editor, 'daw-stop');
     fireRecordingComplete(editor);
     await settle();
     expect(label(toggleBtn)).toBe('Play');
@@ -301,12 +297,12 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
-  it("a press reads the target's isRecording: a take started with no event sent is paused (#726)", async () => {
+  it("a press reads the target's isRecording: a take started with no event sent is stopped (#726)", async () => {
     const { editor, transport, toggleBtn } = createTransport();
     await settle();
     editor.isRecording = true;
     inner(toggleBtn).click();
-    expect(editor.togglePauseRecording).toHaveBeenCalledTimes(1);
+    expect(editor.stop).toHaveBeenCalledTimes(1);
     expect(editor.play).not.toHaveBeenCalled();
     expect(editor.pause).not.toHaveBeenCalled();
     cleanup(editor, transport);
@@ -667,7 +663,7 @@ describe('a control whose target was swapped follows it without a render (#726 r
 });
 
 describe('late-upgrading target wiring (audit wave 4)', () => {
-  it('the toggle routes to togglePauseRecording for a late-appearing editor', async () => {
+  it('the toggle stops the take of a late-appearing editor', async () => {
     const transport = document.createElement('daw-transport') as any;
     transport.setAttribute('for', 'late-editor-2');
     document.body.appendChild(transport);
@@ -678,7 +674,7 @@ describe('late-upgrading target wiring (audit wave 4)', () => {
     const editor = fakeTarget();
     editor.id = 'late-editor-2';
     editor.pause = vi.fn();
-    editor.togglePauseRecording = vi.fn();
+    editor.stop = vi.fn();
     document.body.appendChild(editor);
 
     pauseBtn.requestUpdate();
@@ -689,9 +685,7 @@ describe('late-upgrading target wiring (audit wave 4)', () => {
 
     pauseBtn.shadowRoot?.querySelector('button')?.click();
 
-    // Mid-recording, Pause must pause the RECORDING — pausing only the
-    // transport leaves the worklet capturing.
-    expect(editor.togglePauseRecording).toHaveBeenCalled();
+    expect(editor.stop).toHaveBeenCalled();
     expect(editor.pause).not.toHaveBeenCalled();
     cleanup(editor, transport);
   });

@@ -3,24 +3,17 @@ import { vi } from 'vitest';
 import { createValueSource } from '@waveform-playlist/core';
 import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 
-/** Adds a take whose methods move its phase as a capture does; `stop` removes it. */
+/** Adds a take whose `stop()` moves its phase as a capture does and removes it. */
 export function addFakeTake(
   arrangement: Arrangement,
   trackId: string,
   initial: TakePhase = 'recording'
 ) {
   const { source: phase, publish } = createValueSource<TakePhase>(initial);
-  const is = (value: TakePhase) => phase.getSnapshot() === value;
   let remove = () => {};
   const take = {
     trackId,
     phase,
-    pause: vi.fn(() => {
-      if (is('recording')) publish('paused');
-    }),
-    resume: vi.fn(() => {
-      if (is('paused')) publish('recording');
-    }),
     stop: vi.fn(async () => {
       publish('stopping');
       remove();

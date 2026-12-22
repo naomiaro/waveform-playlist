@@ -876,17 +876,12 @@ describe('<daw-play-pause-button> before the first ready (#1203)', () => {
     return { el, button, transport };
   }
 
-  it('a paused take before the first ready can be resumed: the button stays available', async () => {
-    const togglePauseRecording = vi.fn();
-    const { button } = await duckWithButton({
-      canPlay: false,
-      isRecording: true,
-      isRecordingPaused: true,
-      togglePauseRecording,
-    });
+  it('a take can be ended whatever the target says of playing: the button stays available', async () => {
+    const stop = vi.fn();
+    const { button } = await duckWithButton({ canPlay: false, isRecording: true, stop });
     expect(inner(button).hasAttribute('aria-disabled')).toBe(false);
     inner(button).click();
-    expect(togglePauseRecording).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 
   it('a canPlay that changes with no event is read again at the press', async () => {

@@ -125,8 +125,8 @@ describe('a split during playback (#1294)', () => {
   it('a running take records on, and Stop returns to where the play began, not to the split', async () => {
     const fake = makeFakeAdapter();
     const editor = await editorAtOneSecond(fake);
-    await editor.play();
     const take = addFakeTake(editor._arrangement, editor.selectedTrackId!);
+    await editor.play();
     (fake.adapter.seek as (time: number) => void)(1.5);
     expect(editor.splitAtPlayhead()).toBe(true);
     expect(editor.isPlaying).toBe(true);

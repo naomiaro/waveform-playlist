@@ -28,6 +28,8 @@ export interface PlayPauseButtonProps {
   playLabel?: string;
   /** The label while playing, when a press pauses. Default: `'Pause'` */
   pauseLabel?: string;
+  /** The label while a take runs, when a press ends and saves it. Default: `'Stop'` */
+  stopLabel?: string;
   className?: string;
 }
 
@@ -39,24 +41,26 @@ export interface PlayPauseButtonProps {
  * kept) while a press would not play (`useIsPlaying().canPlay` is false:
  * under `WebAudioProvider`, before the first ready, #1203).
  *
- * While a take runs it pauses and resumes the take, and the playback that ran
- * with it (#1294).
+ * While a take runs its label is `stopLabel`: a press ends and saves the take
+ * and stops playback, as `<StopButton />` does; a take that is still starting
+ * is cancelled (#1294). A take cannot be paused.
  */
 export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
   playLabel = 'Play',
   pauseLabel = 'Pause',
+  stopLabel = 'Stop',
   className,
 }) => {
   const { isPlaying, canPlay } = useIsPlaying();
-  const { takePhase, toggleTake } = usePlaybackPhaseContext();
-  const { pause } = usePlaybackControls();
+  const { isTakeRunning } = usePlaybackPhaseContext();
+  const { pause, stop } = usePlaybackControls();
   const play = usePlayFromSelectionOrCursor();
-  const pauses = takePhase === 'recording' || (takePhase !== 'paused' && isPlaying);
-  const unavailable = !pauses && !canPlay && takePhase === null;
+  const unavailable = !isTakeRunning && !isPlaying && !canPlay;
+  const label = isPlaying ? pauseLabel : playLabel;
 
   const handleClick = () => {
-    if (toggleTake()) return;
-    if (isPlaying) pause();
+    if (isTakeRunning) stop();
+    else if (isPlaying) pause();
     else void play();
   };
 
@@ -67,7 +71,7 @@ export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
       aria-disabled={unavailable || undefined}
       className={className}
     >
-      {pauses ? pauseLabel : playLabel}
+      {isTakeRunning ? stopLabel : label}
     </BaseControlButton>
   );
 };
@@ -78,9 +82,9 @@ export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
  * (#726). While a take runs it is available, and ends and saves the take (#1294).
  */
 export const StopButton: React.FC<{ className?: string }> = ({ className }) => {
-  const { phase, takePhase } = usePlaybackPhaseContext();
+  const { phase, isTakeRunning } = usePlaybackPhaseContext();
   const { stop } = usePlaybackControls();
-  const unavailable = phase === 'stopped' && takePhase === null;
+  const unavailable = phase === 'stopped' && !isTakeRunning;
 
   return (
     <BaseControlButton
@@ -106,12 +110,12 @@ interface SeekButtonProps {
 }
 
 const SeekButton: React.FC<SeekButtonProps> = ({ seek, className, children }) => {
-  const { takePhase } = usePlaybackPhaseContext();
+  const { isTakeRunning } = usePlaybackPhaseContext();
   return (
     <BaseControlButton
       ref={stopUnavailableClicks}
       onClick={() => seek()}
-      aria-disabled={takePhase !== null || undefined}
+      aria-disabled={isTakeRunning || undefined}
       className={className}
     >
       {children}

@@ -36,7 +36,6 @@ export interface RecordingOptions {
 export interface UseRecordingReturn {
   // State
   isRecording: boolean;
-  isPaused: boolean;
   /**
    * Elapsed time and live-preview peaks of the take. Its identity is stable
    * for the life of the hook, and the hook does NOT re-render as they change
@@ -56,8 +55,6 @@ export interface UseRecordingReturn {
    *  with recording should check the result before starting playback. */
   startRecording: () => Promise<boolean>;
   stopRecording: () => Promise<AudioBuffer | null>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
 
   // Error handling
   error: Error | null;

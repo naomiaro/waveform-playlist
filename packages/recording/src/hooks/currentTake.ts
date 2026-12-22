@@ -4,17 +4,17 @@
  * save it, and the `RecordingTake` the arrangement holds (#1294).
  */
 import { createValueSource } from '@waveform-playlist/core';
-import type { RecordingTake, TakePhase } from '@waveform-playlist/engine';
+import type { Arrangement, RecordingTake, TakePhase } from '@waveform-playlist/engine';
 
 export interface CurrentTake {
+  /** The take is saved here, whatever arrangement the hook is given since. */
+  readonly arrangement: Arrangement;
   /** The take lands here whatever is selected when it stops. */
   readonly trackId: string;
   /** As given to `startRecording()`. */
   readonly clipName: string | null;
-  /** Where on the timeline it began, in seconds; set when the capture is due. */
+  /** Where on the timeline it began, in seconds; set when the capture begins. */
   startTime: number;
-  /** A pause made while it was starting: it starts paused. */
-  pauseWanted: boolean;
   /** The one end of the take: a second stop returns it. */
   ended: Promise<void> | null;
   /** Takes it out of the arrangement. */
@@ -23,34 +23,20 @@ export interface CurrentTake {
   readonly publishPhase: (phase: TakePhase) => void;
 }
 
-/** What the capture does when the arrangement's take is told to. */
-export interface TakeActions {
-  pause(current: CurrentTake): void;
-  resume(current: CurrentTake): void;
-  stop(current: CurrentTake): Promise<void>;
-}
-
 export function createCurrentTake(
-  trackId: string,
-  clipName: string | null,
-  actions: TakeActions
+  { arrangement, trackId, clipName }: Pick<CurrentTake, 'arrangement' | 'trackId' | 'clipName'>,
+  stop: (current: CurrentTake) => Promise<void>
 ): CurrentTake {
   const { source: phase, publish: publishPhase } = createValueSource<TakePhase>('starting');
   const current: CurrentTake = {
+    arrangement,
     trackId,
     clipName,
     startTime: 0,
-    pauseWanted: false,
     ended: null,
     remove: () => {},
     publishPhase,
-    take: {
-      trackId,
-      phase,
-      pause: () => actions.pause(current),
-      resume: () => actions.resume(current),
-      stop: () => actions.stop(current),
-    },
+    take: { trackId, phase, stop: () => stop(current) },
   };
   return current;
 }

@@ -36,7 +36,6 @@ import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerIntern
 import type { DragGuard } from '../providerInternals/dragGuard';
 import type { TrackUse } from '../hooks/useSelectedTrack';
 import type { PlaybackPhase } from '../providerInternals/usePlaybackPhase';
-import type { RunningTakePhase } from '../providerInternals/useTakeTransport';
 import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 
 export type { FrameData };
@@ -86,10 +85,8 @@ export interface IsPlayingContextValue {
  */
 export interface PlaybackPhaseContextValue {
   phase: PlaybackPhase;
-  /** The running take (#1294), or null; always null under `MediaElementProvider`. */
-  takePhase: RunningTakePhase | null;
-  /** The Play/Pause press during a take. False: the caller plays or pauses. Never changes. */
-  toggleTake: () => boolean;
+  /** A take is starting or recording (#1294); always false under `MediaElementProvider`. */
+  isTakeRunning: boolean;
 }
 
 /**
@@ -200,17 +197,21 @@ export interface PlaybackControlsContextValue {
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
    * `playDuration` that leaves the end NaN, plays nothing.
-   * While a take runs (`useIntegratedRecording`) it starts from the cursor or
-   * not at all, and a paused take goes on with it.
+   * While a take runs (`useIntegratedRecording`) this is how an overdub's
+   * playback starts: from the cursor or not at all, and a second one does
+   * nothing.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
-  /** Pauses playback, and a running take with it. */
+  /**
+   * Pauses playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does.
+   */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved. A running take ends and is saved, and the cursor returns to
-   * where the take's playback began, also after a pause.
+   * it was moved. A running take ends and is saved, one that is still starting
+   * is cancelled, and the cursor returns to where the take began.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time

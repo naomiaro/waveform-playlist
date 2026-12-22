@@ -18,9 +18,11 @@ export type {
 } from './types';
 export type { TrackMixerValues } from './mixer';
 export type { ArrangementSourceState, ArrangementSourcesValue } from './sources';
-export { attachDecodeContext, isArrangement } from './attach';
+export { attachDecodeContext, attachPlayback, isArrangement, takePosition } from './attach';
+export type { ArrangementPlayback } from './attach';
 export { defaultLoadSource } from './loadSource';
 export { takeRefusal } from './takeRefusal';
+export { endTakes } from './takes';
 export type { RecordingTake, TakePhase } from './takes';
 export { callPastAdapter } from './adapterFailure';
 export type { AdapterFailure } from './adapterFailure';

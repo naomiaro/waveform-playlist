@@ -1,7 +1,7 @@
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
-import type { Arrangement } from '@waveform-playlist/engine';
+import { attachPlayback, type Arrangement } from '@waveform-playlist/engine';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
 
@@ -71,9 +71,12 @@ async function recordTake(input: TakeInput): Promise<TakeResult> {
     clips: existing,
   } satisfies ArrangementTrack;
   const arrangement: Arrangement = attachedArrangement({ tracks: [track] });
+  attachPlayback(arrangement, {
+    isPlaying: () => false,
+    position: () => input.recordingStartTime,
+  });
   const { result } = renderHook(() =>
     useIntegratedRecording(arrangement, TRACK_ID, {
-      currentTime: input.recordingStartTime,
       latencyOffset: input.overrideSeconds,
     })
   );

@@ -1172,7 +1172,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   );
   const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
     // Nothing records under this provider.
-    () => ({ phase: playbackPhase, takePhase: null, toggleTake: () => false }),
+    () => ({ phase: playbackPhase, isTakeRunning: false }),
     [playbackPhase]
   );
   const currentTimeValue: CurrentTimeContextValue = useMemo(() => ({ currentTime }), [currentTime]);

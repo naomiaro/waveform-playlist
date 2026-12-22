@@ -8,7 +8,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { ThemeProvider } from 'styled-components';
-import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
+import { endTakes, type Arrangement, type EditorEngine } from '@waveform-playlist/engine';
 import {
   DEFAULT_ZOOM_LEVELS,
   isSelectionPlay,
@@ -49,7 +49,7 @@ import { useEngineLifetime } from './providerInternals/useEngineLifetime';
 import { useArrangementView } from './providerInternals/useArrangementView';
 import { useReadyOnce } from './providerInternals/useReadyOnce';
 import { useArrangementEditing } from './providerInternals/useArrangementEditing';
-import { useTakeTransport, type PlaybackOfProvider } from './providerInternals/useTakeTransport';
+import { useRunningTake, type PlaybackOfProvider } from './providerInternals/useRunningTake';
 import { usePlaybackPhase } from './providerInternals/usePlaybackPhase';
 import { createDragGuard } from './providerInternals/dragGuard';
 import { useArrangementKey } from './providerInternals/arrangementIdentity';
@@ -317,8 +317,7 @@ interface ProviderOnArrangementProps extends WebAudioProviderProps {
 /** Until the provider's first commit. */
 const NO_PLAYBACK: PlaybackOfProvider = {
   isPlayingOrWaiting: () => false,
-  goOn: () => {},
-  pause: () => {},
+  position: () => 0,
   stop: () => {},
   restAtCursor: () => {},
 };
@@ -672,17 +671,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     return audioCtx && 'outputLatency' in audioCtx ? (audioCtx as AudioContext).outputLatency : 0;
   }, [adapterRef]);
 
-  // A running take (#1294): Play, Pause and Stop act on it too, and nothing
+  // A running take (#1294): what pauses or stops playback ends it, and nothing
   // moves the playhead while there is one. What this provider's playback does
   // without a take is written to the ref below.
   const playbackRef = useRef<PlaybackOfProvider>(NO_PLAYBACK);
-  const {
-    transport: takeTransport,
-    followEngine: followEngineWithTake,
-    holdsPlayhead,
-    takePhase,
-    toggleTake,
-  } = useTakeTransport(arrangement, playbackRef);
+  const { holdsPlayhead, isTakeRunning } = useRunningTake(arrangement, playbackRef);
 
   /**
    * Nothing is playing: a Stop leaves the cursor at `position`, and whatever
@@ -758,9 +751,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const mirrorEngineStop = useCallback(
     (engine: EditorEngine) => {
       if (suppressEngineStopMirrorRef.current) return;
-      // A play that reached its end, or that the app stopped on the engine,
-      // ends the take as `stop()` does (#1294).
-      followEngineWithTake('stop');
       setIsPlaying(false);
       stopAnimationFrameLoop();
       // A play that ends by itself returns the cursor to where it began, as
@@ -775,9 +765,12 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // A drag that is cancelled after this leaves the cursor here.
       releaseDragCursor();
       annotationPlaybackStopped();
+      // A play that reached its end, or that the app stopped on the engine,
+      // ends the take as `stop()` does (#1294).
+      endTakes(arrangement);
     },
     [
-      followEngineWithTake,
+      arrangement,
       setIsPlaying,
       stopAnimationFrameLoop,
       setCurrentTimeRefs,
@@ -795,7 +788,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // Only a play that runs is paused; while nothing plays the cursor stays
       // (see `pause()`).
       if (!isPlayingRef.current) return;
-      followEngineWithTake('pause');
+      // A take cannot be paused: it ends, and playback stops (#1294).
+      if (holdsPlayhead()) {
+        playbackRef.current.stop();
+        return;
+      }
       // Play from the cursor carries on with a play of an annotation.
       if (playEndsWithAnnotationRef.current !== null) annotationPlayPausedRef.current = true;
       markPaused();
@@ -805,7 +802,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       setCurrentTime(pausedAt);
     },
     [
-      followEngineWithTake,
+      holdsPlayhead,
       isPlayingRef,
       playEndsWithAnnotationRef,
       annotationPlayPausedRef,
@@ -1171,26 +1168,19 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // selection's, or a plain one. Writes which annotation it ends with and
   // whether it is the selection's; returns its end, and where a Stop returns.
   const planPlay = useCallback(
-    (
-      start: number,
-      playDuration: number | undefined,
-      endsWithAnnotationId: string | null,
-      // The playback of a running take goes on: a Stop returns to where it
-      // began, not to where it was paused (maintainer, #1294).
-      goesOnWithTake: boolean
-    ) => {
+    (start: number, playDuration: number | undefined, endsWithAnnotationId: string | null) => {
       // An open-ended play from the cursor (the Play button, Space, `play()`)
       // while a play of an annotation is paused carries on with that play:
       // it still ends at the annotation's end (maintainer, #1080). A Stop, a
       // seek or a cursor move has cleared the flag, and a play from another
       // position or with a length of its own is a plain play. The rule is
-      // core's `resumesAnnotationPlay`, `<daw-editor>`'s too (#1082). A play
-      // while a take runs (a recording start or resume) is plain too
-      // (maintainer, #1082).
+      // core's `resumesAnnotationPlay`, `<daw-editor>`'s too (#1082). A take
+      // that begins has ended it (`restAtPosition`): an overdub is a plain
+      // play (maintainer, #1082).
       settleDragCursor();
       const wasPaused = annotationPlayPausedRef.current;
       annotationPlayPausedRef.current = false;
-      const pausedId = wasPaused && !holdsPlayhead() ? playEndsWithAnnotationRef.current : null;
+      const pausedId = wasPaused ? playEndsWithAnnotationRef.current : null;
       const pausedAnnotation =
         pausedId !== null ? annotationLookup.byId(getAnnotations(), pausedId) : undefined;
       const resumesAnnotation =
@@ -1227,7 +1217,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // A resumed play of an annotation is the same play: where it began stays.
       const playStartPosition = isSelectionPlayRef.current
         ? selectionStartNow
-        : resumesAnnotation || goesOnWithTake
+        : resumesAnnotation
           ? playStartPositionRef.current
           : start;
       return { endTime, playStartPosition };
@@ -1241,7 +1231,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       getAnnotations,
       selectionStartRef,
       selectionEndRef,
-      holdsPlayhead,
     ]
   );
 
@@ -1253,7 +1242,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     if (isOwnEnginePlayRef.current) return;
     // Exactly where it starts: the adapter's clock may have moved on.
     const start = engine.getState().currentTime;
-    const { endTime, playStartPosition } = planPlay(start, undefined, null, holdsPlayhead());
+    const { endTime, playStartPosition } = planPlay(start, undefined, null);
     // A play that waits for an engine or the audio context is replaced.
     ++playRequestIdRef.current;
     pendingResumeRef.current = null;
@@ -1264,7 +1253,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     audioStartPositionRef.current = start;
     setIsPlaying(true);
     startAnimationLoop();
-    followEngineWithTake('resume');
   };
   // Read by the engine's listener, which outlives the render that added it.
   const mirrorEnginePlayRef = useRef(mirrorEnginePlay);
@@ -1279,8 +1267,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     async (
       startTime: number | undefined,
       playDuration: number | undefined,
-      endsWithAnnotationId: string | null,
-      goesOnWithTake = false
+      endsWithAnnotationId: string | null
     ) => {
       // Before the first ready of this mount nothing plays and nothing is
       // queued (#812): no ref, no request id, no pending resume is touched.
@@ -1294,9 +1281,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       const { endTime, playStartPosition } = planPlay(
         actualStartTime,
         playDuration,
-        endsWithAnnotationId,
-        // Playing during a take starts again where it is: the same playback.
-        goesOnWithTake || (holdsPlayhead() && isPlayingRef.current)
+        endsWithAnnotationId
       );
       const requestId = ++playRequestIdRef.current;
 
@@ -1423,8 +1408,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     },
     [
       planPlay,
-      holdsPlayhead,
-      isPlayingRef,
       playEngine,
       endAtStart,
       setIsPlaying,
@@ -1446,15 +1429,14 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const play = useCallback(
     async (startTime?: number, playDuration?: number) => {
       if (holdsPlayhead()) {
-        // During a take playback goes on from the cursor or not at all, and a
-        // paused take goes on with it (maintainer, #1294). With nothing
-        // paused this is the play an overdub starts with.
+        // During a take this is the play an overdub starts with: from the
+        // cursor or not at all, and once (maintainer, #1294).
         if (startTime !== undefined && startTime !== currentTimeRef.current) return;
-        if (takeTransport.resume()) return;
+        if (playbackRef.current.isPlayingOrWaiting()) return;
       }
       await startPlay(startTime, playDuration, null);
     },
-    [startPlay, holdsPlayhead, takeTransport]
+    [startPlay, holdsPlayhead]
   );
 
   const pausePlayback = useCallback(() => {
@@ -1537,14 +1519,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         isPlayingRef.current ||
         pendingResumeRef.current !== null ||
         startingPlayRef.current?.requestId === playRequestIdRef.current,
-      goOn: () => {
-        startPlay(undefined, undefined, null, true).catch((err: unknown) => {
-          console.warn(
-            '[waveform-playlist] Playback failed to go on with the take: ' + String(err)
-          );
-        });
-      },
-      pause: pausePlayback,
+      position: () => (isPlayingRef.current ? getPlaybackTime() : currentTimeRef.current),
       stop: stopPlayback,
       restAtCursor: () => {
         settleDragCursor();
@@ -1552,12 +1527,15 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       },
     };
   });
-  const pause = useCallback(() => {
-    if (!takeTransport.pause()) pausePlayback();
-  }, [takeTransport, pausePlayback]);
   const stop = useCallback(() => {
-    if (!takeTransport.stop()) stopPlayback();
-  }, [takeTransport, stopPlayback]);
+    stopPlayback();
+    endTakes(arrangement);
+  }, [stopPlayback, arrangement]);
+  // A take cannot be paused: a pause ends it, as a stop does (maintainer, #1294).
+  const pause = useCallback(() => {
+    if (holdsPlayhead()) stop();
+    else pausePlayback();
+  }, [holdsPlayhead, stop, pausePlayback]);
 
   /**
    * The play that is running or waiting is, from here on, one that starts at
@@ -1749,8 +1727,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     [isPlaying, canPlay]
   );
   const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
-    () => ({ phase: playbackPhase, takePhase, toggleTake }),
-    [playbackPhase, takePhase, toggleTake]
+    () => ({ phase: playbackPhase, isTakeRunning }),
+    [playbackPhase, isTakeRunning]
   );
 
   // Refs and stable functions: these two values never change. The first is

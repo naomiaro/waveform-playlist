@@ -1,6 +1,7 @@
-// #1294: while a take runs, Play, Pause and Stop act on it together with
-// playback, whoever asks (a button, a key, the page, the engine), and nothing
-// moves the playhead. The React editor does the same
+// #1294: what pauses or stops playback ends a running take, whoever asks (a
+// button, a key, the page, the engine), the end of a take stops the playback
+// that runs with it, a take starts at rest, and nothing moves the playhead
+// during one. The React editor does the same
 // (playbackDuringTake.test.tsx in browser).
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -42,8 +43,6 @@ const EVENTS = [
   'daw-seek',
   'daw-selection',
   'daw-recording-start',
-  'daw-recording-pause',
-  'daw-recording-resume',
   'daw-recording-complete',
   'daw-recording-error',
 ] as const;
@@ -57,7 +56,7 @@ const frames = (count: number) =>
 
 async function setup() {
   const fake = makeFakeAdapter();
-  /** What the capture was told: start, pause, resume, stop. */
+  /** What the capture was told: start, stop. */
   const commands: string[] = [];
   let releaseSetup: (() => void) | null = null;
   const adapter = Object.assign(fake.adapter, {
@@ -85,7 +84,8 @@ async function setup() {
   const transport = document.createElement('daw-transport');
   transport.setAttribute('for', 'editor');
   transport.innerHTML =
-    '<daw-play-pause-button></daw-play-pause-button><daw-stop-button></daw-stop-button>';
+    '<daw-play-pause-button></daw-play-pause-button><daw-stop-button></daw-stop-button>' +
+    '<daw-record-button></daw-record-button>';
   document.body.append(transport);
   await frames(3);
   const seen: string[] = [];
@@ -104,6 +104,7 @@ async function setup() {
     plays: () => (fake.adapter.play as ReturnType<typeof vi.fn>).mock.calls,
     playPause: () => inner('daw-play-pause-button'),
     stopButton: () => inner('daw-stop-button'),
+    recordButton: () => inner('daw-record-button'),
     record: (overdub: boolean) => editor.startRecording(STREAM, { trackId, overdub }),
     /** The capture's setup waits until this is called. */
     holdSetup: () => {
@@ -131,174 +132,237 @@ async function overdub() {
 const key = (value: string) =>
   document.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true }));
 
-describe('pause and play during an overdub', () => {
-  const ways: [string, (s: Setup) => void, (s: Setup) => unknown][] = [
-    ['the button', (s) => s.playPause().click(), (s) => s.playPause().click()],
-    ['Space', () => key(' '), () => key(' ')],
-    ['pause() and play()', (s) => s.editor.pause(), (s) => s.editor.play()],
-    ['the engine', (s) => s.editor.engine!.pause(), (s) => s.editor.engine!.play()],
-    [
-      'togglePauseRecording()',
-      (s) => s.editor.togglePauseRecording(),
-      (s) => s.editor.togglePauseRecording(),
-    ],
+describe('the end of a take', () => {
+  const ways: [string, (s: Setup) => void][] = [
+    ['the Play/Pause button', (s) => s.playPause().click()],
+    ['Space', () => key(' ')],
+    ['togglePlayPause()', (s) => s.editor.togglePlayPause()],
+    ['pause()', (s) => s.editor.pause()],
+    ['the Stop button', (s) => s.stopButton().click()],
+    ['Escape', () => key('Escape')],
+    ['stop()', (s) => s.editor.stop()],
   ];
-  it.each(ways)('%s: the take pauses and goes on with playback', async (_name, pause, resume) => {
-    const s = await overdub();
-    pause(s);
-    await tick(2);
-    expect(s.commands).toEqual(['pause']);
-    expect(s.seen).toEqual(['daw-recording-pause', 'daw-pause']);
-    expect(s.editor.isPlaying).toBe(false);
-    expect(s.editor.isRecordingPaused).toBe(true);
-    expect(s.editor.currentTime).toBe(5);
-
-    await resume(s);
-    await tick(2);
-    expect(s.commands).toEqual(['pause', 'resume']);
-    expect(s.seen.slice(2)).toEqual(['daw-recording-resume', 'daw-play']);
-    expect(s.editor.isPlaying).toBe(true);
-    expect(s.editor.isRecordingPaused).toBe(false);
-    expect(s.plays()).toHaveLength(2);
-    expect(s.plays()[1][0]).toBe(5);
-  });
-
-  it('Stop after a pause and a resume returns to where the playback of the take began', async () => {
-    const s = await overdub();
-    s.editor.togglePlayPause();
-    s.editor.togglePlayPause();
-    await tick(2);
-    s.clockAt(8);
-    s.editor.stop();
-    expect(s.editor.currentTime).toBe(2);
-    await vi.waitFor(() => expect(s.editor.isRecording).toBe(false));
-    expect(s.editor.currentTime).toBe(2);
-    expect(s.editor.engine!.getCurrentTime()).toBe(2);
-  });
-
-  it('play() while it plays keeps where a Stop returns to', async () => {
-    const s = await overdub();
-    await s.editor.play();
-    expect(s.editor.isPlaying).toBe(true);
-    s.editor.stop();
-    expect(s.editor.currentTime).toBe(2);
-  });
-
-  it.each<[string, (s: Setup) => void, (s: Setup) => unknown]>([
-    ['the editor', (s) => s.editor.pause(), (s) => s.editor.play()],
-    ['the engine', (s) => s.editor.engine!.pause(), (s) => s.editor.engine!.play()],
-  ])(
-    'a take begun under a play of an annotation: paused and resumed on %s, it is a plain play',
-    async (_name, pause, resume) => {
-      const s = await setup();
-      const track = s.editor.querySelector('daw-annotation-track') as DawAnnotationTrackElement;
-      track.activeAnnotationId = 'x';
-      track.playActive();
-      await tick(2);
-      expect(s.plays()[0].slice(0, 2)).toEqual([3, 6]);
-      s.clockAt(4);
-      await s.record(false);
-      pause(s);
-      await resume(s);
-      await tick(2);
-      expect(s.plays()).toHaveLength(2);
-      // It goes on past the annotation's end, and so does the take.
-      s.clockAt(6.5);
-      await frames(4);
-      expect(s.editor.isPlaying).toBe(true);
-      expect(s.editor.isRecording).toBe(true);
+  const others: [string, (s: Setup) => void][] = [
+    ['stopRecording()', (s) => void s.editor.stopRecording()],
+    ["the page's own pause of the engine", (s) => s.editor.engine!.pause()],
+    ["the page's own stop of the engine", (s) => s.editor.engine!.stop()],
+  ];
+  it.each([...ways, ...others])(
+    '%s ends an overdub once, stops playback, and the cursor is where it began',
+    async (_name, end) => {
+      const s = await overdub();
+      end(s);
+      expect(s.editor.isPlaying).toBe(false);
+      expect(s.editor.isPaused).toBe(false);
+      expect(s.editor.arrangement.takes).toEqual([]);
+      await vi.waitFor(() => expect(s.editor.isRecording).toBe(false));
+      expect(s.commands).toEqual(['stop']);
+      // The capture gave no audio, so the take ends with its error event.
+      expect(s.seen).toEqual(['daw-stop', 'daw-recording-error']);
+      expect(s.editor.currentTime).toBe(2);
+      expect(s.editor.engine!.getCurrentTime()).toBe(2);
     }
   );
 
-  it('a punch-in: a Stop returns to where the running play began, also after a pause', async () => {
+  it.each(ways)('%s ends a take alone', async (_name, end) => {
     const s = await setup();
-    await s.editor.play(2);
-    s.clockAt(5);
-    await s.record(true);
-    expect(s.plays()).toHaveLength(1); // the playback that runs goes on
-    s.editor.pause();
-    await s.editor.play();
-    s.editor.stop();
-    expect(s.editor.currentTime).toBe(2);
-  });
-});
-
-describe('the end of a take', () => {
-  it.each<[string, (s: Setup) => void]>([
-    ['Escape', () => key('Escape')],
-    ['stop()', (s) => s.editor.stop()],
-    ['the engine', (s) => s.editor.engine!.stop()],
-  ])('%s ends the take once and stops playback', async (_name, stop) => {
-    const s = await overdub();
-    stop(s);
+    s.editor.seekTo(2);
+    await s.record(false);
+    await frames(2);
+    end(s);
     await vi.waitFor(() => expect(s.editor.isRecording).toBe(false));
-    expect(s.commands).toEqual(['stop']);
-    // The capture gave no audio, so the take ends with its error event.
-    expect(s.seen).toEqual(['daw-stop', 'daw-recording-error']);
-    expect(s.editor.isPlaying).toBe(false);
-    expect(s.editor.currentTime).toBe(2);
-    expect(s.editor.arrangement.takes).toEqual([]);
-  });
-
-  it('the Stop button ends the take and stops playback', async () => {
-    const s = await overdub();
-    s.stopButton().click();
-    await vi.waitFor(() => expect(s.editor.isRecording).toBe(false));
-    expect(s.commands).toEqual(['stop']);
-    expect(s.editor.isPlaying).toBe(false);
+    expect(s.commands).toEqual(['start', 'stop']);
+    expect(s.plays()).toEqual([]);
     expect(s.editor.currentTime).toBe(2);
   });
 
   it('a play that reaches its end ends the take', async () => {
     const s = await setup();
-    await s.editor.play(0, 4);
     await s.record(false);
+    await s.editor.play(0, 4);
     s.clockAt(4.1);
     await vi.waitFor(() => expect(s.editor.isRecording).toBe(false));
     expect(s.commands).toEqual(['start', 'stop']);
     expect(s.editor.isPlaying).toBe(false);
   });
-});
 
-describe('a take alone, with playback at rest', () => {
-  it('the button pauses and resumes the take, and starts no playback', async () => {
+  it('a play the page started on the engine: Stop returns to where the take began', async () => {
     const s = await setup();
+    await s.editor.play(7);
+    s.editor.stop();
+    s.editor.seekTo(2);
     await s.record(false);
-    s.playPause().click();
-    expect(s.editor.isRecordingPaused).toBe(true);
-    s.playPause().click();
-    expect(s.editor.isRecordingPaused).toBe(false);
-    await tick(2);
-    expect(s.plays()).toEqual([]);
+    s.editor.engine!.play();
+    s.clockAt(5);
+    s.editor.stop();
+    expect(s.editor.currentTime).toBe(2);
   });
 
-  it('started where playback was paused: Stop leaves the cursor where the take began', async () => {
+  it('a stop while the overdub waits for the audio context: it does not start later', async () => {
+    const s = await setup();
+    let release = () => {};
+    vi.spyOn(s.editor.engine!, 'init').mockReturnValue(
+      new Promise<void>((resolve) => (release = resolve))
+    );
+    const started = s.record(true);
+    await vi.waitFor(() => expect(s.commands).toEqual(['start']));
+    void s.editor.stopRecording();
+    release();
+    await started;
+    await tick(2);
+    expect(s.plays()).toEqual([]);
+    expect(s.editor.isPlaying).toBe(false);
+  });
+
+  it("a page's own take: the controls name it, and end it", async () => {
+    const s = await setup();
+    const stop = vi.fn(async () => remove());
+    const remove = s.editor.arrangement.addTake({
+      trackId: s.trackId,
+      phase: { getSnapshot: () => 'recording', subscribe: () => () => {} },
+      stop,
+    });
+    await frames(2);
+    expect(s.editor.isRecording).toBe(true);
+    expect(s.stopButton().getAttribute('aria-disabled')).toBeNull();
+    const shown = () => s.playPause().textContent!.trim();
+    expect(shown()).toBe('Stop');
+    s.playPause().click();
+    expect(stop).toHaveBeenCalledTimes(1);
+    await frames(2);
+    expect(s.stopButton().getAttribute('aria-disabled')).toBe('true');
+    expect(shown()).toBe('Play');
+  });
+
+  it('a take the page added whose stop() throws does not keep playback running', async () => {
+    const s = await setup();
+    s.editor.arrangement.addTake({
+      trackId: s.trackId,
+      phase: { getSnapshot: () => 'recording', subscribe: () => () => {} },
+      stop: () => {
+        throw new Error('no capture');
+      },
+    });
+    await s.editor.play();
+    s.editor.stop();
+    expect(s.editor.isPlaying).toBe(false);
+  });
+});
+
+const takeStart = ({ editor, trackId }: Setup) =>
+  (
+    editor as unknown as {
+      _recordingController: { getSession(id: string): { start: number } | undefined };
+    }
+  )._recordingController.getSession(trackId)?.start;
+
+describe('the start of a take', () => {
+  it.each<[string, (s: Setup) => unknown]>([
+    ['plays', (s) => s.editor.play(2)],
+    // Not awaited: the play waits for the engine and the audio context.
+    ['is about to play', (s) => void s.editor.play(2)],
+  ])('is refused while the playlist %s, which goes on', async (_name, play) => {
+    for (const overdub of [false, true]) {
+      const s = await setup();
+      const errors: Error[] = [];
+      s.editor.addEventListener('daw-recording-error', (e) => {
+        errors.push((e as CustomEvent<{ error: Error }>).detail.error);
+      });
+      await play(s);
+      await s.record(overdub);
+      expect(errors.map((error) => error.message)).toEqual([
+        expect.stringMatching(/^Cannot start recording: the playlist is playing/),
+      ]);
+      expect(() =>
+        s.editor.arrangement.addTake({
+          trackId: s.trackId,
+          phase: { getSnapshot: () => 'recording', subscribe: () => () => {} },
+          stop: async () => {},
+        })
+      ).toThrow(errors[0].message);
+      expect(s.commands).toEqual([]);
+      expect(s.editor.isRecording).toBe(false);
+      await vi.waitFor(() => expect(s.editor.isPlaying).toBe(true));
+      expect(s.plays()).toHaveLength(1);
+      expect(s.seen).not.toContain('daw-stop');
+      s.editor.remove();
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('the Record button is unavailable while it plays, and available paused', async () => {
+    const s = await setup();
+    await s.editor.play(2);
+    await frames(2);
+    expect(s.recordButton().getAttribute('aria-disabled')).toBe('true');
+    s.editor.pause();
+    await frames(2);
+    expect(s.recordButton().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('where playback was paused: the take and a Stop are at the cursor', async () => {
     const s = await setup();
     await s.editor.play(2);
     s.clockAt(5);
     s.editor.pause();
-    await s.record(false);
+    await s.record(true);
+    expect(takeStart(s)).toBe(5);
+    s.clockAt(8);
     s.editor.stop();
     expect(s.editor.currentTime).toBe(5);
+  });
+
+  it('after a seek in the same handler it is at the new cursor', async () => {
+    const s = await setup();
+    s.editor.seekTo(7);
+    await s.record(false);
+    expect(takeStart(s)).toBe(7);
+  });
+
+  it('during a selection drag that is then cancelled: the cursor stays at the take', async () => {
+    const s = await setup();
+    s.editor.seekTo(2);
+    // What a drag leaves: the cursor drawn elsewhere, and where it goes back to.
+    const internals = s.editor as unknown as { _cursorBeforeDrag: number | null };
+    internals._cursorBeforeDrag = 0.5;
+    await s.record(false);
+    expect(internals._cursorBeforeDrag).toBeNull();
+  });
+
+  it('a paused play of an annotation is over: the overdub is a plain play', async () => {
+    const s = await setup();
+    const track = s.editor.querySelector('daw-annotation-track') as DawAnnotationTrackElement;
+    track.activeAnnotationId = 'x';
+    track.playActive();
+    await tick(2);
+    s.clockAt(4);
+    s.editor.pause();
+    await s.record(true);
+    expect(s.plays().map((args) => args.slice(0, 2))).toEqual([
+      [3, 6],
+      [4, undefined],
+    ]);
   });
 });
 
 describe('a take that is still starting', () => {
-  it('paused meanwhile: it starts paused, and the resume starts its overdub', async () => {
+  it.each<[string, (s: Setup) => void]>([
+    ['pause()', (s) => s.editor.pause()],
+    ['Space', () => key(' ')],
+    ['the Play/Pause button', (s) => s.playPause().click()],
+  ])('%s cancels it', async (_name, end) => {
     const s = await setup();
     const release = s.holdSetup();
     const started = s.record(true);
     await tick(2);
-    s.editor.pause();
+    await frames(2);
+    expect(s.playPause().textContent!.trim()).toBe('Stop');
+    end(s);
+    expect(s.editor.isRecording).toBe(false);
     release();
     await started;
-    expect(s.commands).toEqual(['start', 'pause']);
-    expect(s.editor.isRecordingPaused).toBe(true);
+    expect(s.commands).toEqual([]);
     expect(s.plays()).toEqual([]);
-    await s.editor.play();
-    await tick(2);
-    expect(s.commands).toEqual(['start', 'pause', 'resume']);
-    expect(s.plays()).toHaveLength(1);
   });
 
   it('Stop cancels it at once, also when its setup never ends, and another can start', async () => {
@@ -330,19 +394,20 @@ describe('a take that is still starting', () => {
     expect(arrangement.takes).toEqual([]);
   });
 
-  it('play() plays from the cursor, not a highlighted selection', async () => {
+  it('play() starts the playback of an overdub, once, from the cursor', async () => {
     const s = await setup();
     s.editor.setSelection(1, 9);
     s.editor.seekTo(2);
     const release = s.holdSetup();
-    const started = s.record(false);
+    const started = s.record(true);
     await tick(2);
-    key(' ');
-    await tick(3);
-    expect(s.plays().map((args) => args.slice(0, 2))).toEqual([[2, undefined]]);
+    await s.editor.play();
     release();
     await started;
+    await s.editor.play();
+    expect(s.plays().map((args) => args.slice(0, 2))).toEqual([[2, undefined]]);
     expect(s.editor.isPlaying).toBe(true);
+    expect(s.editor.isRecording).toBe(true);
   });
 });
 
@@ -363,10 +428,12 @@ describe('the playhead cannot be moved during a take', () => {
       },
     ],
   ];
-  it.each(moves)('%s does nothing, playing or paused', async (name, move) => {
-    const s = await overdub();
-    vi.mocked(console.warn).mockClear();
+  it.each(moves)('%s does nothing, with playback or without', async (name, move) => {
     for (const isPlaying of [true, false]) {
+      const s = await setup();
+      s.editor.seekTo(2);
+      await s.record(isPlaying);
+      vi.mocked(console.warn).mockClear();
       s.seen.length = 0;
       const plays = s.plays().length;
       await move(s);
@@ -374,12 +441,22 @@ describe('the playhead cannot be moved during a take', () => {
       expect(s.seen).toEqual([]);
       expect(s.plays()).toHaveLength(plays);
       expect(s.editor.isPlaying).toBe(isPlaying);
-      expect(s.editor.currentTime).toBe(5);
+      expect(s.editor.currentTime).toBe(2);
       expect(s.editor.selection).toBeNull();
       if (name === 'a click on an annotation') expect(track(s).activeAnnotationId).toBeNull();
-      if (isPlaying) s.editor.pause();
+      expect(vi.mocked(console.warn).mock.calls).toEqual([]);
+      document.body.innerHTML = '';
     }
-    expect(vi.mocked(console.warn).mock.calls).toEqual([]);
+  });
+
+  it('the last track removed during the take leaves the cursor', async () => {
+    const s = await setup();
+    s.editor.seekTo(2);
+    await s.record(false);
+    for (const { id } of s.editor.arrangement.getTracks()) s.editor.removeTrack(id);
+    await tick(2);
+    expect(s.editor.arrangement.getTracks()).toEqual([]);
+    expect(s.editor.currentTime).toBe(2);
   });
 
   it('it can be moved again once the take is over', async () => {

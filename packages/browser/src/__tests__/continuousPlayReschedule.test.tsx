@@ -1099,29 +1099,6 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
     expect(log[log.length - 1]).toBe('play(1.5,)');
   });
 
-  it('paused while a take records, then the recording resumes its playback: a plain play (maintainer, #1082)', async () => {
-    const { log } = await playingInA();
-    await act(async () => probe.record('short'));
-    // The take pauses, and its playback with it.
-    await act(async () => probe.pause());
-    log.length = 0;
-    await act(async () => {
-      await probe.play(probe.currentTime);
-    });
-    await wait(60);
-    expect(log[log.length - 1]).toBe('play(1.5,)');
-    // The take ended: a later pause and Play are plain too, the play of the
-    // annotation having ended with the plain play.
-    await act(async () => probe.record(null));
-    await act(async () => probe.pause());
-    log.length = 0;
-    await act(async () => {
-      await probe.play();
-    });
-    await wait(60);
-    expect(log[log.length - 1]).toMatch(/^play\(1\.5\d*,\)$/);
-  });
-
   it('paused, a cursor move, then a pause: the pause does not bring the play of the annotation back', async () => {
     const { log } = await pausedInA();
     await act(async () => probe.setSelection(1.6, 1.6));

@@ -49,7 +49,14 @@ import {
   trackKind,
   shownValue,
 } from '@waveform-playlist/core';
-import { ARRANGEMENT_ATTACH_DECODE, ARRANGEMENT_ATTACH_TIME_BASE } from './attach';
+import {
+  ARRANGEMENT_ATTACH_DECODE,
+  ARRANGEMENT_ATTACH_TIME_BASE,
+  ARRANGEMENT_PLAYBACK,
+  type ArrangementPlayback,
+  type ArrangementPlaybackPoint,
+} from './attach';
+import { playingRefusal } from './takeRefusal';
 import { Takes, type RecordingTake } from './takes';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trackOfClip, trimClip } from './clipEdits';
@@ -361,6 +368,27 @@ export class ArrangementImpl implements Arrangement {
   /** The attach point an engine uses (./attach.ts): `attachEngine`. */
   [ARRANGEMENT_ATTACH_TIME_BASE](timeBase: ArrangementTimeBase): () => void {
     return this.attachEngine(timeBase);
+  }
+
+  /** The editors that play the arrangement; the engine's own playback is in the time base. */
+  private _playbacks: readonly ArrangementPlayback[] = [];
+
+  /** The attach point an editor uses (./attach.ts): `attachPlayback`, `takePosition`. */
+  readonly [ARRANGEMENT_PLAYBACK]: ArrangementPlaybackPoint = {
+    attach: (playback) => {
+      this._playbacks = [...this._playbacks, playback];
+      return () => {
+        this._playbacks = this._playbacks.filter((held) => held !== playback);
+      };
+    },
+    isPlaying: () => this._players().some((playback) => playback.isPlaying()),
+    position: () => this._players()[0]?.position() ?? 0,
+  };
+
+  /** An editor before its engine: its cursor also stands while it has no engine. */
+  private _players(): readonly ArrangementPlayback[] {
+    const own = this._timeBase?.playback;
+    return own ? [...this._playbacks, own] : this._playbacks;
   }
 
   /** Counts structural changes. */
@@ -890,8 +918,9 @@ export class ArrangementImpl implements Arrangement {
     return this._takes.running;
   }
 
-  /** Hold a take until the returned function is called. */
+  /** Hold a take until the returned function is called. Throws while the arrangement plays. */
   addTake(take: RecordingTake): () => void {
+    if (this[ARRANGEMENT_PLAYBACK].isPlaying()) throw playingRefusal();
     return this._takes.add(take);
   }
 

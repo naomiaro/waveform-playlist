@@ -1,6 +1,6 @@
 /**
- * The two points where something attaches to an arrangement: a context to
- * decode audio with, and an engine's time base.
+ * The three points where something attaches to an arrangement: a context to
+ * decode audio with, an engine's time base, and the playback of an editor.
  *
  * They are reached through `Symbol.for` keys, not through `instanceof` or a
  * method name. An app whose own version of this package differs from the one
@@ -39,7 +39,8 @@
  * `getClipBounds`, `constrainTrimDelta`).
  *
  * v7 (#1294): the arrangement holds the running takes (`takes`, `addTake`),
- * `setTrackRecording` is gone, and `'recording'` says whether the mute changed.
+ * `setTrackRecording` is gone, `'recording'` says whether the mute changed,
+ * and the arrangement knows whether it plays (the playback key).
  *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
@@ -54,6 +55,20 @@ export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
   '@waveform-playlist/engine/arrangement/time-base/v7'
 );
+export const ARRANGEMENT_PLAYBACK = Symbol.for('@waveform-playlist/engine/arrangement/playback/v7');
+
+/** What a player tells the arrangement it plays: a take starts at rest, at the position. */
+export interface ArrangementPlayback {
+  /** Also true for a play that waits for its engine or the audio context. */
+  isPlaying(): boolean;
+  /** The playback position, or where the cursor rests, in seconds. */
+  position(): number;
+}
+
+/** The arrangement's side of it. */
+export interface ArrangementPlaybackPoint extends ArrangementPlayback {
+  attach(playback: ArrangementPlayback): () => void;
+}
 
 /** How the arrangement converts time. The engine provides it from its adapter and tempo. */
 export interface ArrangementTimeBase {
@@ -61,6 +76,8 @@ export interface ArrangementTimeBase {
   ppqn: number;
   secondsToTicks(seconds: number): number;
   ticksToSeconds(tick: number): number;
+  /** The engine's own playback; an editor around it says more (`attachPlayback`). */
+  playback?: ArrangementPlayback;
 }
 
 export type GetDecodeContext = () => Promise<BaseAudioContext>;
@@ -68,6 +85,7 @@ export type GetDecodeContext = () => Promise<BaseAudioContext>;
 interface AttachPoints {
   [ARRANGEMENT_ATTACH_DECODE]?: (getContext: GetDecodeContext) => () => void;
   [ARRANGEMENT_ATTACH_TIME_BASE]?: (timeBase: ArrangementTimeBase) => () => void;
+  readonly [ARRANGEMENT_PLAYBACK]?: ArrangementPlaybackPoint;
 }
 
 function attachPoints(value: unknown): AttachPoints {
@@ -113,4 +131,29 @@ export function attachDecodeContext(
 export function attachTimeBase(arrangement: object, timeBase: ArrangementTimeBase): () => void {
   const attach = (arrangement as Required<AttachPoints>)[ARRANGEMENT_ATTACH_TIME_BASE];
   return attach.call(arrangement, timeBase);
+}
+
+/**
+ * For the two editors: tell an arrangement how the editor around its engine
+ * plays, plays that still wait included. Returns the function that detaches.
+ */
+export function attachPlayback(
+  arrangement: Arrangement,
+  playback: ArrangementPlayback
+): () => void {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.attach(playback) ?? (() => {});
+}
+
+/** Whether something plays the arrangement, or is about to. */
+export function isPlaybackRunning(arrangement: Arrangement): boolean {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.isPlaying() ?? false;
+}
+
+/**
+ * For a capture: where a take that begins to record now is on the timeline,
+ * in seconds. The playback position (the overdub may have begun first), or
+ * the cursor; 0 while nothing plays the arrangement.
+ */
+export function takePosition(arrangement: Arrangement): number {
+  return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.position() ?? 0;
 }

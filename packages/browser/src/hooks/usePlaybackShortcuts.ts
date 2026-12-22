@@ -59,8 +59,7 @@ export interface UsePlaybackShortcutsReturn {
  * - `Escape` - Stop playback
  * - `0` - Rewind to start (seek to time 0)
  *
- * While a take runs, `Space` pauses and resumes it with playback, `Escape`
- * ends and saves it, and `0` does nothing: the playhead cannot be moved.
+ * While a take runs, `Space` and `Escape` end and save it, and `0` does nothing: the playhead cannot be moved.
  *
  * @example
  * ```tsx
@@ -94,25 +93,25 @@ export const usePlaybackShortcuts = (
 
   // The same keys under either provider (#723); they act on the whole window.
   const { isPlaying } = useIsPlaying();
-  const { takePhase, toggleTake } = usePlaybackPhaseContext();
+  const { isTakeRunning } = usePlaybackPhaseContext();
   const { seekTo, pause, stop } = usePlaybackControls();
   // Space starts playback exactly as the Play button does.
   const playFromSelectionOrCursor = usePlayFromSelectionOrCursor();
 
   /**
-   * Toggle between play and pause; a running take is paused and resumed with
-   * playback (#1294).
+   * Toggle between play and pause; a running take is ended and saved (#1294).
    */
   const togglePlayPause = useCallback(() => {
-    if (toggleTake()) return;
-    if (isPlaying) {
+    if (isTakeRunning) {
+      stop();
+    } else if (isPlaying) {
       pause();
     } else {
       playFromSelectionOrCursor().catch((err) => {
         console.warn('[waveform-playlist] Playback failed to start: ' + String(err));
       });
     }
-  }, [toggleTake, isPlaying, playFromSelectionOrCursor, pause]);
+  }, [isTakeRunning, isPlaying, playFromSelectionOrCursor, pause, stop]);
 
   /**
    * Stop playback and return to start position.
@@ -161,7 +160,7 @@ export const usePlaybackShortcuts = (
       overrideShortcuts
         ? overrideShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut))
         : additionalShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut)) ||
-          ((isPlaying || takePhase !== null) &&
+          ((isPlaying || isTakeRunning) &&
             playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
   });
   const editor = useShortcutsEditor();

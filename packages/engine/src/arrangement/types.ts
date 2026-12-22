@@ -305,7 +305,7 @@ export interface Arrangement {
 
   // the running takes
   /**
-   * The takes that are being started, recorded or paused. One that is
+   * The takes that are being started or recorded. One that is
    * `'stopping'` is not in it any more. While there is one, the editors do
    * not move the playhead, and an engine's loop does not wrap (its setting
    * stays). The same array until one starts or ends; never write to it. A
@@ -314,8 +314,10 @@ export interface Arrangement {
   readonly takes: readonly RecordingTake[];
   /**
    * Add a take that is starting or running. The capture that records it calls
-   * this (`useIntegratedRecording` and `<daw-editor>` do), so that Play, Pause
-   * and Stop reach the take. Returns the function that removes it: call it
+   * this (`useIntegratedRecording` and `<daw-editor>` do), so that what pauses
+   * or stops playback ends the take, and the end of the last take stops the
+   * playback that runs with it. Throws while the arrangement plays: a take
+   * starts at rest, and an overdub is played after it. Returns the function that removes it: call it
    * once the take is saved, or its start failed. Not an undo step, and undo,
    * redo, an abort, `setTracks` and `clearHistory` change no take. A playout
    * adapter that throws on the take's mute is reported by its engine

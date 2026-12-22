@@ -42,6 +42,7 @@ export interface RecordingClipHost {
   dispatchEvent(event: Event): boolean;
 }
 
+/** Resolves once the take is on its track, or was not kept (reported). */
 export function addRecordedClip(
   host: RecordingClipHost,
   trackId: string,
@@ -53,7 +54,7 @@ export function addRecordedClip(
   /** Where in `buf` the take starts (the latency to skip), in seconds. */
   offset = 0,
   clipName?: string
-) {
+): Promise<void> {
   // The part of the buffer the take is, in the buffer's own samples.
   const { offsetSamples, durationSamples: durSamples } = clipSourceSamples(
     { start, offset, duration },
@@ -178,7 +179,7 @@ export function addRecordedClip(
       );
     }
   };
-  host._peakPipeline
+  return host._peakPipeline
     .generatePeaks(trimmedBuf, host.renderSamplesPerPixel, host.mono)
     .then(enterTake, (err: unknown) => {
       // The take is kept without its peaks, as any clip whose peaks fail is

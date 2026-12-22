@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
+import { attachPlayback, endTakes, takePosition, takeRefusal } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
 import { fakeTake } from './helpers/fakeTake';
 import { recordingAdapter } from './helpers/recordingAdapter';
@@ -57,19 +58,6 @@ describe('arrangement.takes', () => {
     expect(arrangement.mixerVersion).toBe(mixerVersion + 1);
   });
 
-  it('a pause and a resume are announced and keep the same recording set', () => {
-    const { arrangement } = setup();
-    const { take } = fakeTake('A');
-    arrangement.addTake(take);
-    const ids = arrangement.recordingTrackIds;
-    const subscriber = vi.fn();
-    arrangement.subscribe(subscriber);
-    take.pause();
-    take.resume();
-    expect(subscriber.mock.calls).toEqual([[{ type: 'recording' }], [{ type: 'recording' }]]);
-    expect(arrangement.recordingTrackIds).toBe(ids);
-  });
-
   it('a take that is stopping is no running take, and its track plays muted until it is removed', () => {
     const { arrangement } = setup();
     const { take, publish } = fakeTake('A');
@@ -96,7 +84,7 @@ describe('arrangement.takes', () => {
     const { take, publish } = fakeTake('A');
     arrangement.addTake(take)();
     changes.length = 0;
-    publish('paused');
+    publish('stopping');
     expect(changes).toEqual([]);
   });
 
@@ -152,46 +140,111 @@ describe('a loop during a take', () => {
     return { arrangement, engine, adapter, loops };
   }
 
-  it('does not wrap from the start of the take, and wraps again after it; the setting stays', () => {
+  it('a play during the take does not wrap; the setting stays, and the next play loops', () => {
     const { arrangement, engine, loops } = playing();
-    engine.play(0);
-    expect(loops()).toEqual([true]);
-    const { take, publish } = fakeTake('A', 'starting');
-    const remove = arrangement.addTake(take);
-    expect(loops()).toEqual([true, false]);
-    publish('recording');
-    publish('paused');
-    expect(loops()).toEqual([true, false]);
-    expect(engine.getState().isLoopEnabled).toBe(true);
-    remove();
-    expect(loops()).toEqual([true, false, true]);
-    expect(engine.getState()).toMatchObject({ isLoopEnabled: true, loopStart: 1, loopEnd: 4 });
-  });
-
-  it('a play during the take does not wrap', () => {
-    const { arrangement, engine, loops } = playing();
-    arrangement.addTake(fakeTake('A', 'starting').take);
+    const remove = arrangement.addTake(fakeTake('A', 'starting').take);
     engine.play(0);
     expect(loops()).not.toContain(true);
     expect(loops().slice(-1)[0]).toBe(false);
-  });
-
-  it('a loop switched on or moved during the take waits for its end', () => {
-    const { arrangement, engine, loops } = playing(false);
-    engine.play(0);
-    const remove = arrangement.addTake(fakeTake('A').take);
-    engine.setLoopEnabled(true);
-    engine.setLoopRegion(2, 5);
-    expect(loops()).not.toContain(true);
+    expect(engine.getState()).toMatchObject({ isLoopEnabled: true, loopStart: 1, loopEnd: 4 });
+    engine.stop();
     remove();
+    engine.play(0);
     expect(loops().slice(-1)[0]).toBe(true);
   });
 
-  it('a take that ends during a play with an end does not start the loop', () => {
-    const { arrangement, engine, loops } = playing();
-    engine.play(0, 3);
-    const remove = arrangement.addTake(fakeTake('A').take);
-    remove();
+  it('an engine built during a take does not wrap either', () => {
+    const { arrangement } = setup();
+    arrangement.addTake(fakeTake('A').take);
+    const adapter = recordingAdapter();
+    const engine = new EditorEngine({ arrangement, adapter, sampleRate: 48000 });
+    const setLoop = vi.spyOn(adapter, 'setLoop');
+    engine.setLoopRegion(1, 4);
+    engine.setLoopEnabled(true);
+    engine.play(0);
+    expect(setLoop.mock.calls.map((call) => call[0])).not.toContain(true);
+  });
+
+  it('a loop switched on or moved during the take does not start', () => {
+    const { arrangement, engine, loops } = playing(false);
+    arrangement.addTake(fakeTake('A').take);
+    engine.play(0);
+    engine.setLoopEnabled(true);
+    engine.setLoopRegion(2, 5);
     expect(loops()).not.toContain(true);
+  });
+});
+
+describe('a take starts at rest (maintainer)', () => {
+  async function played() {
+    const { arrangement } = setup();
+    const engine = new EditorEngine({
+      arrangement,
+      adapter: recordingAdapter(),
+      sampleRate: 48000,
+    });
+    // The first ready comes in a microtask.
+    await vi.waitFor(() => expect(arrangement.canPlay).toBe(true));
+    return { arrangement, engine };
+  }
+  const PLAYING = /the playlist is playing/;
+
+  it('while the engine plays, a take is refused and playback goes on', async () => {
+    const { arrangement, engine } = await played();
+    engine.play(1);
+    expect(takeRefusal(arrangement, 'A')?.message).toMatch(PLAYING);
+    expect(() => arrangement.addTake(fakeTake('A').take)).toThrow(PLAYING);
+    expect(arrangement.takes).toEqual([]);
+    expect(engine.getState().isPlaying).toBe(true);
+  });
+
+  it('from a pause and from a stop it starts', async () => {
+    const { arrangement, engine } = await played();
+    engine.play(1);
+    engine.pause();
+    expect(takeRefusal(arrangement, 'A')).toBeNull();
+    arrangement.addTake(fakeTake('A').take)();
+    engine.play(1);
+    engine.stop();
+    expect(takeRefusal(arrangement, 'A')).toBeNull();
+  });
+
+  it('an editor also refuses for a play that waits, until it detaches', async () => {
+    const { arrangement } = await played();
+    const detach = attachPlayback(arrangement, { isPlaying: () => true, position: () => 3 });
+    expect(takeRefusal(arrangement, 'A')?.message).toMatch(PLAYING);
+    detach();
+    expect(takeRefusal(arrangement, 'A')).toBeNull();
+  });
+
+  it("a take is placed at the editor's position, else at the engine's, else at 0", async () => {
+    const { arrangement, engine } = await played();
+    vi.spyOn(engine, 'getCurrentTime').mockReturnValue(2);
+    expect(takePosition(arrangement)).toBe(2);
+    const detach = attachPlayback(arrangement, { isPlaying: () => false, position: () => 3 });
+    expect(takePosition(arrangement)).toBe(3);
+    detach();
+    engine.dispose();
+    expect(takePosition(arrangement)).toBe(0);
+  });
+});
+
+describe('endTakes', () => {
+  it('ends every take, also when one of them throws or rejects', async () => {
+    const { arrangement } = setup();
+    const [a, b, c] = [fakeTake('A'), fakeTake('B'), fakeTake('B', 'starting')];
+    a.stop.mockImplementation(() => {
+      throw new Error('thrown');
+    });
+    b.stop.mockImplementation(() => Promise.reject(new Error('rejected')));
+    for (const { take } of [a, b, c]) arrangement.addTake(take);
+    endTakes(arrangement);
+    await Promise.resolve();
+    expect(c.stop).toHaveBeenCalledTimes(1);
+    const warned = vi.mocked(console.warn).mock.calls.map((call) => String(call[0]));
+    expect(warned).toEqual([
+      expect.stringContaining('thrown'),
+      expect.stringContaining('rejected'),
+    ]);
   });
 });

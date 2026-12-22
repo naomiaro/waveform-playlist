@@ -65,10 +65,6 @@ export class EditorEngine {
   private _masterVolume = 1.0;
   private _loopStart = 0;
   private _loopEnd = 0;
-  /** A take runs, so the loop does not wrap (`_followTakes`). */
-  private _loopWaits = false;
-  /** The latest play was given an end. */
-  private _playHasEnd = false;
   private _isLoopEnabled = false;
   private _bpm: number;
   private _ppqn: number;
@@ -145,6 +141,7 @@ export class EditorEngine {
       ppqn: this._ppqn,
       secondsToTicks: (seconds: number) => this._secondsToTicks(seconds),
       ticksToSeconds: (tick: number) => this._ticksToSeconds(tick),
+      playback: { isPlaying: () => this._isPlaying, position: () => this.getCurrentTime() },
     };
     if (options.arrangement) {
       this._arrangement = asArrangementImpl(options.arrangement);
@@ -158,7 +155,6 @@ export class EditorEngine {
       this._arrangement = new ArrangementImpl({ undoLimit: options.undoLimit });
     }
     this.undoLimit = this._arrangement.undoLimit;
-    this._loopWaits = this._arrangement.takes.length > 0;
 
     // Attach first (clips without a tick get one), then follow, then bring
     // the adapter in step with the tracks that are already there.
@@ -357,7 +353,6 @@ export class EditorEngine {
   }
 
   play(startTime?: number, endTime?: number): void {
-    const prevHasEnd = this._playHasEnd;
     const prevCurrentTime = this._currentTime;
     const prevPlayStartPosition = this._playStartPosition;
     // A play while playing starts again at its own position. The adapter is
@@ -369,8 +364,6 @@ export class EditorEngine {
     if (startTime !== undefined) {
       this._currentTime = Math.max(0, startTime);
     }
-
-    this._playHasEnd = endTime !== undefined;
 
     // Remember where playback started (Audacity-style: stop returns here)
     this._playStartPosition = this._currentTime;
@@ -388,7 +381,7 @@ export class EditorEngine {
         } else if (this._isLoopEnabled) {
           // Activate Transport loop if starting before loopEnd. Starting at or
           // past loopEnd plays to the end without looping (click-past-loop behavior).
-          const wraps = !this._loopWaits && this._currentTime < this._loopEnd;
+          const wraps = !this._isTakeRunning() && this._currentTime < this._loopEnd;
           this._adapter.setLoop(wraps, this._loopStart, this._loopEnd);
         }
         this._adapter.play(this._currentTime, endTime);
@@ -397,7 +390,6 @@ export class EditorEngine {
         // but no audio. The throw propagates to the caller.
         this._currentTime = prevCurrentTime;
         this._playStartPosition = prevPlayStartPosition;
-        this._playHasEnd = prevHasEnd;
         // A refused restart has already stopped the earlier play: the engine
         // is stopped as after any stop, 'stop' event included.
         if (restarting) this.stop();
@@ -788,7 +780,6 @@ export class EditorEngine {
         this._adapterSync.sendMixerDiff(change.previousMixer);
         break;
       case 'recording': {
-        this._followTakes();
         if (!change.muteChanged) break;
         // The stored mute, which the adapter sync sends as the mute the track
         // plays with. A recording id that is not a current track has nothing to send.
@@ -835,22 +826,18 @@ export class EditorEngine {
   }
 
   /**
-   * While a take runs the loop does not wrap: the take is one piece, and the
-   * playhead stays with it (#1294). The setting is not touched; the loop
-   * takes effect again when the last take is over, by the rule of a loop
-   * switched on then, except in a play with an end, which never loops.
+   * While a take runs a play does not loop: the take is one piece, and the
+   * playhead stays with it (#1294). The setting is not touched, and the next
+   * play without a take loops. A take begins at rest, so it never changes a
+   * play that runs.
    */
-  private _followTakes(): void {
-    const waits = this._arrangement.takes.length > 0;
-    if (waits === this._loopWaits) return;
-    this._loopWaits = waits;
-    if (!this._isLoopEnabled || (this._isPlaying && this._playHasEnd)) return;
-    this._adapter?.setLoop(this._mayWrap(), this._loopStart, this._loopEnd);
+  private _isTakeRunning(): boolean {
+    return this._arrangement.takes.length > 0;
   }
 
   /** Whether an enabled loop wraps playback from where it is now. */
   private _mayWrap(): boolean {
-    return !this._loopWaits && this._isBeforeLoopEnd();
+    return !this._isTakeRunning() && this._isBeforeLoopEnd();
   }
 
   /**

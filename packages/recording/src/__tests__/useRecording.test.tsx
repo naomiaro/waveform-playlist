@@ -148,46 +148,6 @@ describe('useRecording', () => {
     expect(result.current.isRecording).toBe(true);
   });
 
-  it('pauseRecording posts { command: "pause" } to the worklet', async () => {
-    const stream = createMockStream();
-    const { result } = renderHook(() => useRecording(stream));
-
-    await act(async () => {
-      await result.current.startRecording();
-    });
-
-    expect(result.current.isRecording).toBe(true);
-    mockWorkletNode.port.postMessage.mockClear();
-
-    act(() => {
-      result.current.pauseRecording();
-    });
-
-    expect(mockWorkletNode.port.postMessage).toHaveBeenCalledWith({ command: 'pause' });
-    expect(result.current.isPaused).toBe(true);
-  });
-
-  it('resumeRecording posts { command: "resume" } to the worklet', async () => {
-    const stream = createMockStream();
-    const { result } = renderHook(() => useRecording(stream));
-
-    await act(async () => {
-      await result.current.startRecording();
-    });
-    act(() => {
-      result.current.pauseRecording();
-    });
-
-    mockWorkletNode.port.postMessage.mockClear();
-
-    act(() => {
-      result.current.resumeRecording();
-    });
-
-    expect(mockWorkletNode.port.postMessage).toHaveBeenCalledWith({ command: 'resume' });
-    expect(result.current.isPaused).toBe(false);
-  });
-
   it('stopRecording awaits done — late samples reach the AudioBuffer', async () => {
     const stream = createMockStream();
     const { result } = renderHook(() => useRecording(stream));
@@ -277,7 +237,6 @@ describe('useRecording', () => {
     });
 
     expect(result.current.isRecording).toBe(false);
-    expect(result.current.isPaused).toBe(false);
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('Failed to stop recording'),
       expect.any(String)
@@ -392,35 +351,6 @@ describe('useRecording', () => {
     expect(stopCommands).toBe(1);
     expect(b1).not.toBeNull();
     expect(b2).toBe(b1);
-  });
-
-  it('pauseRecording works in the same tick as startRecording (refs, not stale state)', async () => {
-    const stream = createMockStream();
-    const { result } = renderHook(() => useRecording(stream));
-
-    await act(async () => {
-      await result.current.startRecording();
-      // Same tick — no re-render yet, so a state-based guard sees
-      // isRecording === false and silently drops the pause command.
-      result.current.pauseRecording();
-    });
-
-    expect(mockWorkletNode.port.postMessage).toHaveBeenCalledWith({ command: 'pause' });
-    expect(result.current.isPaused).toBe(true);
-  });
-
-  it('resumeRecording works in the same tick as pauseRecording', async () => {
-    const stream = createMockStream();
-    const { result } = renderHook(() => useRecording(stream));
-
-    await act(async () => {
-      await result.current.startRecording();
-      result.current.pauseRecording();
-      result.current.resumeRecording();
-    });
-
-    expect(mockWorkletNode.port.postMessage).toHaveBeenCalledWith({ command: 'resume' });
-    expect(result.current.isPaused).toBe(false);
   });
 
   it('records under StrictMode (unmount flag reset on remount)', async () => {
@@ -744,61 +674,6 @@ describe('useRecording', () => {
     expect(restarted.peaks[0]).toHaveLength(0);
   });
 
-  it('publishes what arrived since the last frame when it pauses', async () => {
-    const stream = createMockStream();
-    const { result } = renderHook(() => useRecording(stream));
-    await act(async () => {
-      await result.current.startRecording();
-    });
-    await nextFrame();
-    const progress = result.current.progress;
-    const before = progress.getSnapshot();
-
-    // A flush and a pause inside one frame: the loop is cancelled before it
-    // would have published the flush.
-    act(() => {
-      mockWorkletNode.port.onmessage!({
-        data: { channels: [new Float32Array(512).fill(0.3)], channelCount: 1 },
-      } as MessageEvent);
-      result.current.pauseRecording();
-    });
-
-    expect(progress.getSnapshot().peaks).not.toBe(before.peaks);
-
-    // A flush that was already queued when the pause was sent still shows.
-    const paused = progress.getSnapshot();
-    act(() => {
-      mockWorkletNode.port.onmessage!({
-        data: { channels: [new Float32Array(128).fill(0.3)], channelCount: 1 },
-      } as MessageEvent);
-    });
-    expect(progress.getSnapshot().peaks).not.toBe(paused.peaks);
-    expect(progress.getSnapshot().duration).toBe(paused.duration);
-  });
-
-  it('continues from the paused duration on resume', async () => {
-    const stream = createMockStream();
-    const { result } = renderHook(() => useRecording(stream));
-    await act(async () => {
-      await result.current.startRecording();
-    });
-    await nextFrame();
-    await nextFrame();
-    act(() => result.current.pauseRecording());
-    const pausedAt = result.current.progress.getSnapshot().duration;
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 80));
-    });
-    expect(result.current.progress.getSnapshot().duration).toBe(pausedAt);
-
-    act(() => result.current.resumeRecording());
-    await nextFrame();
-
-    const resumed = result.current.progress.getSnapshot().duration;
-    expect(resumed).toBeGreaterThanOrEqual(pausedAt);
-    expect(resumed).toBeLessThan(pausedAt + 0.07);
-  });
-
   it('publishes nothing after unmount', async () => {
     const stream = createMockStream();
     const { result, unmount } = renderHook(() => useRecording(stream));
@@ -815,17 +690,11 @@ describe('useRecording', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  // While paused, a message that was already queued publishes directly. With
-  // the handler still attached after unmount, such a message reached
-  // `progress` subscribers that outlive the hook.
-  it('detaches the worklet handler on unmount, paused or not', async () => {
+  it('detaches the worklet handler on unmount', async () => {
     const stream = createMockStream();
     const { result, unmount } = renderHook(() => useRecording(stream));
     await act(async () => {
       await result.current.startRecording();
-    });
-    act(() => {
-      result.current.pauseRecording();
     });
     expect(mockWorkletNode.port.onmessage).not.toBeNull();
 
@@ -839,11 +708,8 @@ describe('useRecording', () => {
     expect(Object.keys(result.current).sort()).toEqual([
       'audioBuffer',
       'error',
-      'isPaused',
       'isRecording',
-      'pauseRecording',
       'progress',
-      'resumeRecording',
       'startRecording',
       'stopRecording',
     ]);

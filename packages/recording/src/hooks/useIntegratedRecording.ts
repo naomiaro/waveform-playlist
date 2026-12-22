@@ -18,7 +18,12 @@ import {
   resolveRecordingOffsetSamples,
   withTake,
 } from '@waveform-playlist/core';
-import { callPastAdapter, takeRefusal, type Arrangement } from '@waveform-playlist/engine';
+import {
+  callPastAdapter,
+  takePosition,
+  takeRefusal,
+  type Arrangement,
+} from '@waveform-playlist/engine';
 import {
   resumeGlobalAudioContext,
   getGlobalAudioContext,
@@ -26,14 +31,6 @@ import {
 } from '@waveform-playlist/playout';
 
 export interface IntegratedRecordingOptions {
-  /**
-   * Current playback/cursor position in seconds.
-   * Punch-in semantics (#579): the recorded clip lands exactly at this
-   * position and REPLACES any existing clip content it overlaps — partial
-   * overlaps are trimmed, fully-covered clips removed, spanning clips split.
-   */
-  currentTime?: number;
-
   /**
    * MediaTrackConstraints for audio recording
    * These will override the recording-optimized defaults (echo cancellation off, low latency)
@@ -81,7 +78,6 @@ export interface StartRecordingOptions {
 export interface UseIntegratedRecordingReturn {
   // Recording state
   isRecording: boolean;
-  isPaused: boolean;
   /**
    * The id of the track the running take will be added to: the track that was
    * selected when `startRecording()` was called, whatever is selected since.
@@ -138,11 +134,20 @@ export interface UseIntegratedRecordingReturn {
   /** Start capturing on the selected track. Resolves `true` when the capture
    *  pipeline actually started — callers that synchronize playback with
    *  recording (overdub) should check this before starting playback.
+   *
+   *  The clip lands where the playlist's cursor is as the capture begins, read
+   *  from the player of the arrangement, and REPLACES the clip content it
+   *  overlaps: partial overlaps are trimmed, fully-covered clips removed,
+   *  spanning clips split (#579).
+   *
+   *  A take starts at rest: while the playlist plays it is refused, and
+   *  playback goes on. From a pause it starts at the cursor.
+   *
    *  Resolves `false` and sets `error`, recording nothing, when no track is
    *  selected, before the playlist's first ready (`arrangement.canPlay`,
    *  #1203), when the arrangement holds no track of the selected id, for a
    *  MIDI track, and for a track that holds a clip whose audio is not loaded
-   *  (still loading, failed to load, or a clip that cannot be made from it).
+   *  (still loading, failed to load, or a clip that cannot be made from it), or while the playlist plays.
    *  `options.clipName` names the take (`StartRecordingOptions`). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
   /** Stop the take and add it to the track it was started on, with one
@@ -151,18 +156,15 @@ export interface UseIntegratedRecordingReturn {
    *  that is still starting is cancelled: `startRecording()` resolves `false`,
    *  with no `error`.
    *
-   *  The playlist's Stop, Escape and `stop()` end the take too: while it runs it
+   *  A take cannot be paused. Whatever pauses or stops playback ends it (Space,
+   *  Play/Pause, Stop, Escape, `pause()`, `stop()`), and the end of the take
+   *  stops the playback that runs with it, whatever ended it: while it runs it
    *  is in `arrangement.takes` (#1294).
    *
    *  A take that ends without this call is added the same way: when the
    *  microphone is unplugged (`error` then says so), and when the component
    *  using the hook unmounts or is hidden mid-take. */
   stopRecording: () => Promise<void>;
-  /** Pause the take only; playback goes on. The playlist's Pause and `pause()`
-   *  pause both. A take that is still starting starts paused. */
-  pauseRecording: () => void;
-  /** Go on with the take only, after a pause. */
-  resumeRecording: () => void;
   requestMicAccess: () => Promise<void>;
   changeDevice: (deviceId: string) => Promise<void>;
 }
@@ -170,7 +172,8 @@ export interface UseIntegratedRecordingReturn {
 /**
  * @param arrangement the owner of the tracks (`useCreateArrangement` from
  *   `@waveform-playlist/browser`). The hook reads its tracks when a take starts
- *   and ends and keeps no copy of them.
+ *   and ends and keeps no copy of them. A take is saved into the arrangement it
+ *   was started on; when the hook is given another one, the take ends.
  * @param selectedTrackId the track the next take is recorded onto
  */
 export function useIntegratedRecording(
@@ -178,7 +181,7 @@ export function useIntegratedRecording(
   selectedTrackId: string | null,
   options: IntegratedRecordingOptions = {}
 ): UseIntegratedRecordingReturn {
-  const { currentTime = 0, audioConstraints, latencyOffset, ...recordingOptions } = options;
+  const { audioConstraints, latencyOffset, ...recordingOptions } = options;
 
   // True once this hook has resumed the audio context. Nothing draws it, so
   // it is a ref: as state it gave startRecording a new identity.
@@ -196,14 +199,9 @@ export function useIntegratedRecording(
   // take's id would be shown between the two (#1030). The same for the name.
   const [recordingTrackId, setRecordingTrackId] = useState<string | null>(null);
   const [recordingClipName, setRecordingClipName] = useState<string | null>(null);
-  // Keep selectedTrackId and currentTime in refs for use in callbacks.
-  // Avoids stale closures and keeps the callbacks from being recreated when
-  // either changes (currentTime is the resting position: it changes on seek,
-  // pause and stop, not while playing).
+  // In a ref for the callbacks, which are not made again when it changes.
   const selectedTrackIdRef = useRef(selectedTrackId);
   selectedTrackIdRef.current = selectedTrackId;
-  const currentTimeRef = useRef(currentTime);
-  currentTimeRef.current = currentTime;
   // The app usually writes the constraints inline, a new object each render.
   const audioConstraintsRef = useRef(audioConstraints);
   audioConstraintsRef.current = audioConstraints;
@@ -234,14 +232,19 @@ export function useIntegratedRecording(
   // Recording
   const {
     isRecording,
-    isPaused,
     progress,
     startRecording: startRec,
     stopRecording: stopRec,
-    pauseRecording: pauseRec,
-    resumeRecording: resumeRec,
     error: recError,
   } = useRecordingWithTakeEnded(stream, recordingOptions, {
+    onTakeStarted: () => {
+      const current = takeRef.current;
+      if (!current) return;
+      // Now, not when the take was asked for: an overdub's playback may have
+      // begun while the capture was starting.
+      current.startTime = takePosition(current.arrangement);
+      current.publishPhase('recording');
+    },
     // The take ended without our stopRecording(): keep it (#822).
     onTakeEnded: (buffer) => finishTakeRef.current(takeRef.current, buffer),
     onTakeEnding: () => takeRef.current?.publishPhase('stopping'),
@@ -276,6 +279,9 @@ export function useIntegratedRecording(
   // The end of a take, however often it is asked for.
   const endTake = useCallback(
     (current: CurrentTake): Promise<void> => {
+      // One that ended without a stop (an unplug, a failed start) has nothing
+      // left to end, and a later take is not its to stop.
+      if (takeRef.current !== current) current.ended ??= Promise.resolve();
       if (current.ended) return current.ended;
       const save = async () => {
         current.publishPhase('stopping');
@@ -298,25 +304,6 @@ export function useIntegratedRecording(
       return current.ended;
     },
     [stopRec, dropTake]
-  );
-
-  const pauseTake = useCallback(
-    (current: CurrentTake) => {
-      if (phaseOf(current) === 'starting') current.pauseWanted = true;
-      if (phaseOf(current) !== 'recording') return;
-      pauseRec();
-      current.publishPhase('paused');
-    },
-    [pauseRec]
-  );
-  const resumeTake = useCallback(
-    (current: CurrentTake) => {
-      current.pauseWanted = false;
-      if (phaseOf(current) !== 'paused') return;
-      resumeRec();
-      current.publishPhase('recording');
-    },
-    [resumeRec]
   );
 
   // Start recording handler. Reads selectedTrackId from its ref, and the
@@ -344,20 +331,16 @@ export function useIntegratedRecording(
       }
 
       const clipName = take?.clipName ?? null;
-      const current = createCurrentTake(trackId, clipName, {
-        pause: pauseTake,
-        resume: resumeTake,
-        stop: endTake,
-      });
+      const current = createCurrentTake({ arrangement, trackId, clipName }, endTake);
       const isStale = () => takeRef.current !== current;
       takeRef.current = current;
-      current.remove = arrangement.addTake(current.take);
-      if (isStale()) {
-        // An arrangement subscriber stopped it while it was being added.
-        current.remove();
-        return false;
-      }
       try {
+        current.remove = arrangement.addTake(current.take);
+        if (isStale()) {
+          // An arrangement subscriber stopped it while it was being added.
+          current.remove();
+          return false;
+        }
         setHookError(null);
         // Resume audio context if needed
         if (!audioResumedRef.current) {
@@ -366,10 +349,6 @@ export function useIntegratedRecording(
         }
         if (isStale()) return false;
 
-        // Capture timeline position NOW — before recording starts.
-        // The position at stop time would be wrong: the caller may pass a new
-        // `currentTime` (a pause) while the take is running.
-        current.startTime = currentTimeRef.current;
         setRecordingTrackId(trackId);
         setRecordingClipName(clipName);
 
@@ -379,11 +358,6 @@ export function useIntegratedRecording(
           dropTake(current);
           return false;
         }
-        // The take runs from here, a render before `isRecording` says so.
-        isRecordingRef.current = true;
-        // The capture first: a listener of the phase may pause or stop it.
-        if (current.pauseWanted) pauseRec();
-        current.publishPhase(current.pauseWanted ? 'paused' : 'recording');
         return true;
       } catch (err) {
         if (isStale()) return false;
@@ -392,12 +366,12 @@ export function useIntegratedRecording(
         return false;
       }
     },
-    [arrangement, pauseTake, resumeTake, endTake, dropTake, pauseRec]
+    [arrangement, endTake, dropTake]
   );
 
   // Add a finished take to the track it was started on.
   const saveTake = useCallback(
-    ({ trackId, clipName, startTime }: CurrentTake, buffer: AudioBuffer) => {
+    ({ arrangement, trackId, clipName, startTime }: CurrentTake, buffer: AudioBuffer) => {
       // Read from the arrangement now, after the stop handshake (which can
       // take more than a second): an edit made meanwhile is in its tracks.
       const target = arrangement.getTracks().find((t) => t.id === trackId);
@@ -410,9 +384,8 @@ export function useIntegratedRecording(
         return;
       }
 
-      // Use the start time captured when the take began, not the current `currentTime`.
-      // Punch-in replace (#579): the take lands exactly here; overlapped
-      // content is carved out below when the clip list is assembled.
+      // Punch-in replace (#579): the take lands exactly where it began;
+      // overlapped content is carved out below when the clip list is assembled.
       // On a whole sample of the take's buffer, in seconds.
       const start = Math.floor(startTime * buffer.sampleRate) / buffer.sampleRate;
 
@@ -473,7 +446,7 @@ export function useIntegratedRecording(
         setHookError(notSaved);
       }
     },
-    [arrangement, latencyOffset]
+    [latencyOffset]
   );
   // Called once per take that ends by whichever saw it end: endTake above, or
   // useRecording when the take ended by itself. Synchronous, so an effect
@@ -499,24 +472,24 @@ export function useIntegratedRecording(
     (): Promise<void> => (takeRef.current ? endTake(takeRef.current) : Promise.resolve()),
     [endTake]
   );
-  const pauseRecording = useCallback(() => {
-    if (takeRef.current) pauseTake(takeRef.current);
-  }, [pauseTake]);
-  const resumeRecording = useCallback(() => {
-    if (takeRef.current) resumeTake(takeRef.current);
-  }, [resumeTake]);
+  // Another arrangement: the take ends, and is saved into its own (#1294).
+  useEffect(() => {
+    const current = takeRef.current;
+    if (current && current.arrangement !== arrangement) void endTake(current);
+  }, [arrangement, endTake]);
 
-  // Mirror isRecording for the device-switch guards below — reading the
-  // state directly would churn the callbacks every recording toggle.
-  const isRecordingRef = useRef(isRecording);
-  isRecordingRef.current = isRecording;
+  // For the device-switch guards below: a take captures or is being saved.
+  const isCapturing = useCallback(
+    () => takeRef.current !== null && phaseOf(takeRef.current) !== 'starting',
+    []
+  );
 
   // Request microphone access
   const requestMicAccess = useCallback(async () => {
     // requestAccess stops the current stream's tracks, and track.stop() fires
     // no 'ended' event — the recording's source is never rewired, so the rest
     // of the take silently records silence. Refuse while recording.
-    if (isRecordingRef.current) {
+    if (isCapturing()) {
       setHookError(new Error('Cannot request microphone access while recording. Stop first.'));
       return;
     }
@@ -534,13 +507,13 @@ export function useIntegratedRecording(
     } catch (err) {
       setHookError(err instanceof Error ? err : new Error(String(err)));
     }
-  }, [requestAccess]);
+  }, [requestAccess, isCapturing]);
 
   // Change device
   const changeDevice = useCallback(
     async (deviceId: string) => {
       // Same silent-silence hazard as requestMicAccess above.
-      if (isRecordingRef.current) {
+      if (isCapturing()) {
         setHookError(new Error('Cannot switch microphone while recording. Stop first.'));
         return;
       }
@@ -554,13 +527,12 @@ export function useIntegratedRecording(
         setHookError(err instanceof Error ? err : new Error(String(err)));
       }
     },
-    [requestAccess, resetPeak]
+    [requestAccess, resetPeak, isCapturing]
   );
 
   return {
     // Recording state
     isRecording,
-    isPaused,
     // Only while a take is running: a take can also end without our
     // stopRecording (the microphone is unplugged and useRecording stops itself).
     recordingTrackId: isRecording ? recordingTrackId : null,
@@ -578,8 +550,6 @@ export function useIntegratedRecording(
     // Recording controls
     startRecording,
     stopRecording,
-    pauseRecording,
-    resumeRecording,
     requestMicAccess,
     changeDevice,
   };

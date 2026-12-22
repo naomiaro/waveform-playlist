@@ -189,7 +189,7 @@ describe('no stop at the end of the audio (#851)', () => {
     expect(probe.isPlaying).toBe(true);
   });
 
-  it('the end of a recording session past the audio does not stop playback', async () => {
+  it('a take plays on past the end of the audio, and its end stops playback (#1294)', async () => {
     const adapter = createFakeAdapter();
     const trackA = makeTrack('track-a', [makeClip(0, 2, 'clip-a')]);
     mountProvider(adapter, [trackA]);
@@ -203,11 +203,12 @@ describe('no stop at the end of the audio (#851)', () => {
       adapter.setNow(5);
       await settle();
     });
+    expect(probe.isPlaying).toBe(true);
     await act(async () => {
       probe.record(null);
       await settle();
     });
-    expect(probe.isPlaying).toBe(true);
+    expect(probe.isPlaying).toBe(false);
   });
 
   it('still stops at an explicit playDuration end (selection playback)', async () => {

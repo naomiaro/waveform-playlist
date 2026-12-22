@@ -170,7 +170,7 @@ describe('daw-editor: togglePlayPause() and the highlighted selection', () => {
     expect(plays()).toEqual([[2, 6]]);
   });
 
-  it('during a take it pauses the take and does not play the selection', async () => {
+  it('during a take it ends the take and does not play the selection', async () => {
     const { editor, plays } = await setup();
     editor.setSelection(3, 5);
     const take = addFakeTake(editor.arrangement, editor.arrangement.getTracks()[0].id);
@@ -178,7 +178,7 @@ describe('daw-editor: togglePlayPause() and the highlighted selection', () => {
     editor.togglePlayPause();
     await tick(2);
 
-    expect(take.pause).toHaveBeenCalledTimes(1);
+    expect(take.stop).toHaveBeenCalledTimes(1);
     expect(plays()).toEqual([]);
   });
 

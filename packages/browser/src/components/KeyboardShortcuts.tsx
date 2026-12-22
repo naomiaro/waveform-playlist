@@ -117,7 +117,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   const editingActionsRef = useRef<EditingActions | null>(null);
 
   const { isPlaying } = useIsPlaying();
-  const isTakeRunning = usePlaybackPhaseContext().takePhase !== null;
+  const { isTakeRunning } = usePlaybackPhaseContext();
   const { togglePlayPause, stopPlayback, rewindToStart } = usePlaybackShortcuts({
     enabled: false,
   });

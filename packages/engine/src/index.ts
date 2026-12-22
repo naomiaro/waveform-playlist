@@ -40,8 +40,8 @@ export type {
 // Engine class
 export { EditorEngine } from './EditorEngine';
 
-// What Play, Pause and Stop do to a running take: for the two editors
-export { TakeTransport } from './takeTransport';
+// A running take and the playback around it: for the two editors
+export { attachPlayback, endTakes, takePosition } from './arrangement';
 
 // Engine types
 export * from './types';

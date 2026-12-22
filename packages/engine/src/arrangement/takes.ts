@@ -8,22 +8,18 @@ import type { ValueSource } from '@waveform-playlist/core';
 
 /**
  * - `'starting'`: asked for, not capturing yet (a permission, a worklet).
- * - `'recording'`, `'paused'`.
+ * - `'recording'`: it captures. A take cannot be paused (maintainer).
  * - `'stopping'`: it captures nothing more and is being saved, or its start
- *   was cancelled.
+ *   was cancelled or failed.
  */
-export type TakePhase = 'starting' | 'recording' | 'paused' | 'stopping';
+export type TakePhase = 'starting' | 'recording' | 'stopping';
 
-/** A take, with what the playback controls do to it. */
+/** A take, and how the playback controls end it. */
 export interface RecordingTake {
   /** The track the take is recorded onto. */
   readonly trackId: string;
   /** Written by the capture only. */
   readonly phase: ValueSource<TakePhase>;
-  /** Pause the capture. While `'starting'`: the take starts paused. */
-  pause(): void;
-  /** Go on after a pause (also after one made while `'starting'`). */
-  resume(): void;
   /**
    * End the take and save it; while `'starting'`, cancel the start. Resolves
    * when that is done; a second call returns the same promise.
@@ -39,8 +35,6 @@ interface HeldTake {
 
 const EMPTY_TAKES: readonly RecordingTake[] = Object.freeze([]);
 const EMPTY_IDS: ReadonlySet<string> = new Set();
-
-const captures = (phase: TakePhase) => phase === 'recording' || phase === 'paused';
 
 /** The takes of one arrangement, and the two lists derived from them. */
 export class Takes {
@@ -64,10 +58,10 @@ export class Takes {
   add(take: RecordingTake): () => void {
     const isHeld = () => this._held.some((held) => held.take === take);
     if (isHeld()) throw new Error('[waveform-playlist] addTake: this take was added already.');
-    this._held = [...this._held, { take, recorded: captures(take.phase.getSnapshot()) }];
+    this._held = [...this._held, { take, recorded: take.phase.getSnapshot() === 'recording' }];
     const unsubscribe = take.phase.subscribe((phase) => {
       if (!isHeld()) return;
-      if (captures(phase)) {
+      if (phase === 'recording') {
         this._held = this._held.map((held) =>
           held.take === take && !held.recorded ? { take, recorded: true } : held
         );
@@ -96,5 +90,23 @@ export class Takes {
       ids.size === this._trackIds.size && [...ids].every((id) => this._trackIds.has(id));
     if (!sameIds) this._trackIds = ids.size > 0 ? ids : EMPTY_IDS;
     this._changed(trackId, !sameIds);
+  }
+}
+
+/**
+ * End every running take of an arrangement, and save it; one that is still
+ * starting is cancelled. What a pause or a stop of playback does to them, in
+ * both editors (maintainer). A take that throws does not keep the others.
+ */
+export function endTakes(arrangement: { readonly takes: readonly RecordingTake[] }): void {
+  const report = (err: unknown) => {
+    console.warn('[waveform-playlist] The take could not be ended: ' + String(err));
+  };
+  for (const take of arrangement.takes) {
+    try {
+      take.stop().catch(report);
+    } catch (err) {
+      report(err);
+    }
   }
 }
