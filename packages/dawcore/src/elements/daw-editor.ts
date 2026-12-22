@@ -1032,15 +1032,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * arrangement handed in may not hold (`normalizeHandedIn`): every
    * registered `<daw-track>` (waiting, live, or detached after the own
    * arrangement let go of it), every clip a `<daw-clip>` declared that the
-   * editor still keeps (`_elementClipIds`), and the clips the editor took for
-   * those tracks (their take records: a `<daw-track src>` shorthand's clip
-   * has no element, so only its track's record names it).
+   * editor still keeps (`_elementClipIds`), and the clip of a `<daw-track
+   * src>` shorthand (it has no element, so only its track's take record names
+   * it, with no peaks file). A record that names a peaks file and has no
+   * element is a clip from `addClip()`: the page declares nothing for it, so
+   * it counts only while the own arrangement holds it (#1316).
    */
   _pageHeldIds(): { trackIds: ReadonlySet<string>; clipIds: ReadonlySet<string> } {
     const trackIds = new Set(this._trackElements.keys());
     const clipIds = new Set(this._elementClipIds);
     for (const id of trackIds) {
-      for (const clipId of this._extras.get(id)?.peaksSrc.keys() ?? []) clipIds.add(clipId);
+      for (const [clipId, peaksSrc] of this._extras.get(id)?.peaksSrc ?? []) {
+        if (peaksSrc === '') clipIds.add(clipId);
+      }
     }
     return { trackIds, clipIds };
   }

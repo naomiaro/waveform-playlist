@@ -359,4 +359,37 @@ describe('<daw-editor>: the peaks file of a clip from addClip(), after a reconne
 
     expect(fetchPeaks.mock.calls).toEqual([['/a.dat'], ['/a.dat']]);
   });
+
+  // The record is not a claim of the page's: once the own arrangement let go
+  // of the clip, an arrangement holding its id can be handed in.
+  it.each(['removeClip', 'undo'] as const)(
+    'does not refuse the id of a clip that is gone after %s()',
+    async (how) => {
+      const { editor } = await withPendingFetch('<daw-track name="A"></daw-track>');
+      const own = editor.arrangement;
+      const { trackId } = editor.querySelector('daw-track');
+      editor.addClip(trackId, CONFIG, { undoable: true }).catch(() => {});
+      await tick(4);
+      const { id } = own.getTracks()[0].clips[0];
+      const other = createArrangement({
+        tracks: [
+          createTrack({
+            name: 'B',
+            clips: [
+              { ...createClipFromSeconds({ audioBuffer: makeAudioBuffer(2, RATE), start: 0 }), id },
+            ],
+          }),
+        ],
+      });
+      // The control: refused while the own arrangement holds the clip.
+      expect(() => (editor.arrangement = other)).toThrow(id);
+
+      if (how === 'undo') own.undo();
+      else own.removeClip(id);
+      expect(own.getTracks()[0].clips).toEqual([]);
+
+      editor.arrangement = other;
+      expect(editor.arrangement).toBe(other);
+    }
+  );
 });
