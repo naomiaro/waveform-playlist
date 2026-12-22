@@ -7,6 +7,7 @@
 //   changes once, on release. Without one it changes on every move.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
+import { startTransition, useEffect, useLayoutEffect, useState } from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
   CLIP_TIME_LIMIT_SECONDS,
@@ -19,6 +20,7 @@ import {
   type AnnotationStoreOptions,
 } from '@waveform-playlist/core';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
+import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 
 // 1 px = 0.01 s
 const SAMPLE_RATE = 1000;
@@ -215,6 +217,46 @@ describe('useAnnotationDragHandlers', () => {
 
       expect(storeChanges).not.toHaveBeenCalled();
       expect(current()).toBe(before);
+      expect(preview.source.getSnapshot()).toBeNull();
+    });
+
+    // #855: what the release's `flushSync` is for. dnd-kit calls `onDragEnd`
+    // inside `startTransition`, so the list this row keeps in state changes in
+    // a transition update, while the cleared preview is drawn at once. The
+    // built-in boxes keep no such copy (annotationStoreDrag.test.tsx).
+    it('a release shows no old bounds in a row that keeps the list in state', () => {
+      const store = createAnnotationStore(initial());
+      const preview = createValueSource<AnnotationData[] | null>(null);
+      const drawn: number[][][] = [];
+      const { result } = renderHook(() => {
+        const [list, setList] = useState(() => store.getAnnotations());
+        useEffect(() => store.subscribe(() => setList(store.getAnnotations())), []);
+        const shown = times(useAnnotationsWithPreview(list, preview));
+        useLayoutEffect(() => {
+          drawn.push(shown);
+        });
+        return useAnnotationDragHandlers({
+          store,
+          samplesPerPixel: SAMPLES_PER_PIXEL,
+          sampleRate: SAMPLE_RATE,
+          duration: 10,
+          linkEndpoints: true,
+          preview,
+        });
+      });
+      act(() => result.current.onDragStart(startEvent(0, 'end')));
+      act(() => startTransition(() => result.current.onDragMove(moveEvent(0, 'end', 50))));
+      const dragged = [
+        [0, 1.5],
+        [1.5, 2],
+        [3, 4],
+      ];
+      expect(drawn[drawn.length - 1]).toEqual(dragged);
+      drawn.length = 0;
+
+      act(() => startTransition(() => result.current.onDragEnd(endEvent(false))));
+
+      expect(drawn).toEqual([dragged]);
       expect(preview.source.getSnapshot()).toBeNull();
     });
 
