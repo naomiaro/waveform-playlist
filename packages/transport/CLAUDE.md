@@ -46,11 +46,11 @@ Sliding window event generation. `advance(currentTime)` expands the window to `c
 
 **Tick-based internals:** Loop boundaries (`_loopStart`, `_loopEnd`) and the scheduling cursor (`_rightEdge`) are integer ticks. `advance()` converts Clock seconds → ticks via TempoMap at entry, then uses integer comparisons for loop wrap logic. This eliminates float precision drift at loop boundaries. All time windows use half-open intervals: `[fromTick, toTick)`.
 
-**Clock seek offset at loop wrap:** The `onLoop` callback seeks the clock to `loopStart - (loopEnd - clockTime)`, not just `loopStart`. Since advance runs ahead by the lookahead (~200ms), post-wrap events need `toAudioTime()` to map them to the boundary's audio time, not to "now". `getCurrentTime()` clamps to `loopStart` during the brief window when the clock is behind.
+**Clock seek offset at loop wrap:** The `onLoop` callback seeks the clock to `loopStart - (loopEnd - clockTime)`, not just `loopStart`. Since advance runs ahead by the lookahead (~200ms), post-wrap events need `toAudioTime()` to map them to the boundary's audio time, not to "now". `getCurrentTime()` holds `loopStart` during the brief window when the clock is behind. Only after a wrap (`_wrapFloorSeconds`, cleared by a jump): a play that started before the loop reads its real position.
 
 **Loop APIs:** `setLoop(enabled, startTick, endTick)` is the primary tick-based API. `setLoopSeconds()` and `setLoopSamples()` are convenience methods that convert at the boundary. `NativePlayoutAdapter.setLoop()` calls `setLoopSeconds()` since the engine speaks seconds.
 
-**Invalid loop points THROW:** `assertValidLoopRange()` (`core/loop-range.ts`) is shared by `Scheduler.setLoop/setLoopSeconds` and `Transport.setLoop/setLoopSeconds/setLoopSamples` — when `enabled`, a non-finite, empty or inverted range throws (same policy as `TempoMap._validateBpm`) and the previous loop stays in force; `enabled: false` is never validated. Transport validates BEFORE mutating `_loopEnabled`/`_loopStartTick` (the scheduler's own check would fire too late).
+**Invalid loop points THROW:** `assertValidLoopRange()` (`core/loop-range.ts`) is shared by `Scheduler.setLoop/setLoopSeconds` and `Transport.setLoop/setLoopSeconds/setLoopSamples` — when `enabled`, a non-finite, empty or inverted range throws (same policy as `TempoMap._validateBpm`) and the previous loop stays in force; `enabled: false` is never validated. Transport validates before it calls the scheduler or the clip player, so the error names the Transport method.
 
 **Sub-tick ranges and integer ticks:** `setLoopSeconds`/`setLoopSamples` (Transport AND Scheduler) also throw (`assertLoopRangeSpansATick`, in the caller's unit) when a non-empty seconds/sample range rounds to a single tick — before any state is touched; the tick path requires INTEGER ticks (a fractional pair like 960.6/961.4 would round into an empty loop one layer down).
 
@@ -222,7 +222,7 @@ Thin bridge to `EditorEngine`. Implements all `PlayoutAdapter` methods (required
 ## Patterns
 
 - **AudioContext received from consumer** — sidesteps all Tone.js/Firefox context creation issues. `new AudioContext({ sampleRate, latencyHint })` works natively.
-- **Convenience API variants must mirror primary** — `setLoopSeconds` delegates to `setLoop` (inherits all validation). `setLoopSamples` bypasses `setLoop` and calls `_clipPlayer.setLoopSamples` + `_scheduler.setLoop` directly, so it must duplicate all state updates and validation from the primary (`_loopEnabled`, `_loopStartSeconds`, `isFinite` guard, start >= end guard).
+- **Convenience API variants must mirror primary** — `setLoopSeconds` delegates to `setLoop` (inherits all validation). `setLoopSamples` bypasses `setLoop` and calls `_clipPlayer.setLoopSamples` + `_scheduler.setLoop` directly, so it must duplicate the validation from the primary (`isFinite` guard, start >= end guard).
 - **`silence()` on stop/seek** — listeners are responsible for stopping their active sources. `AudioBufferSourceNode.stop()` is instantaneous.
 - **No Tone.js in the signal path** — all audio nodes are native Web Audio.
 - **`_activeSources` cleanup** — ClipPlayer uses `ended` event listener for automatic cleanup. MetronomePlayer clicks are short one-shots.

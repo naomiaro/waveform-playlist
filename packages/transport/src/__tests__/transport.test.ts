@@ -449,6 +449,76 @@ describe('Transport', () => {
     });
   });
 
+  // The clamp to the loop start is for the moment after a wrap only (#1286).
+  describe('the position with a loop ahead of the playhead', () => {
+    const LOOP_START = 3840 as Tick; // 2 s at 120 bpm
+    const LOOP_END = 7680 as Tick; // 4 s
+
+    it('is the real position for a play that started before the loop', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      const seen: number[] = [];
+      transport.on('tick', ({ seconds }) => seen.push(seconds));
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(0.5);
+      (ctx as any).currentTime = 0.5;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+
+      expect(transport.getCurrentTime()).toBeCloseTo(1, 6);
+      expect(transport.getCurrentFrame()).toBe(48000);
+      expect(seen).toEqual([transport.getCurrentTime()]);
+      transport.stop();
+    });
+
+    it('is still held at the loop start right after a wrap, and not after a seek back', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(3.5);
+      (ctx as any).currentTime = 0.4; // the lookahead crosses 4 s
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      expect(transport.getCurrentTime()).toBeCloseTo(2, 6);
+      expect(transport.getCurrentFrame()).toBe(96000);
+
+      transport.seek(0.5);
+      expect(transport.getCurrentTime()).toBeCloseTo(0.5, 6);
+      transport.stop();
+    });
+
+    it('is the real position when a loop that has wrapped is moved ahead', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.setLoop(true, 0 as Tick, 1920 as Tick); // [0, 1 s)
+      transport.play(0.9);
+      (ctx as any).currentTime = 0.05; // the lookahead crosses 1 s
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      expect(transport.getCurrentTime()).toBe(0);
+      (ctx as any).currentTime = 0.6; // 0.5 s into the second pass
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      expect(transport.getCurrentTime()).toBeCloseTo(0.5, 6);
+      transport.stop();
+    });
+
+    it('is kept by a context re-base during a play that started before the loop', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      const seen: number[] = [];
+      transport.on('discontinuity', ({ seconds }) => seen.push(seconds));
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(0.5);
+      (ctx as any).currentTime = 0.5;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      (ctx as any).currentTime = 0.3; // the context clock goes backwards
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toBeCloseTo(1, 6);
+      transport.stop();
+    });
+  });
+
   it('a tick that keeps throwing stops the transport instead of flooding the console', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
