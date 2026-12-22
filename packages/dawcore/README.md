@@ -1500,7 +1500,7 @@ editor.pause();
 
 `play()` with no arguments while the editor plays goes on from the playhead, with no end, as in the React editor. Before, it started again where the running play had begun.
 
-The playing annotation's `aria-current` (and its row's) moves only while the editor plays: a Pause keeps it, a Stop or a refused play removes it. Before, a seek while nothing played set it too.
+The playing annotation's `aria-current` (and its row's) is there only while the editor plays or is paused: a Stop or a refused play removes it. Before, a seek while playback was stopped set it too.
 
 When the adapter refuses to play again after a seek, a new selection or `splitAtPlayhead()`, playback ends like any refused play: `daw-stop`, then `daw-error` (`operation: 'seek'` after a seek, else `'play'`), with the cursor where the play was to go on; a new selection then sends its `daw-selection`. A paused play whose resume is refused sends `daw-stop` too, and `isPaused` is then `false`. Before, a refused click on the timeline sent neither, a refused `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()` threw. The split itself is made, also when the adapter refuses to stop for it (before, it was not).
 
