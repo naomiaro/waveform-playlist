@@ -215,13 +215,13 @@ export class Transport {
    *  wrapper above stops the transport rather than retrying it 40×/s. */
   private _tick(): void {
     {
-      const time = this._clock.getTime();
+      let time = this._clock.getTime();
       if (this._clock.rebaseCount !== this._rebasesHandled) {
         this._rebasesHandled = this._clock.rebaseCount;
-        const run = this._playRun;
         this._resyncAfterDiscontinuity(time);
-        // A discontinuity listener may have paused, stopped or restarted.
-        if (!this._playing || this._playRun !== run) return;
+        // A discontinuity listener may have stopped the transport or moved it.
+        if (!this._playing) return;
+        time = this._clock.getTime();
       }
       if (this._countingIn) {
         const countIn = this._countInScheduler;

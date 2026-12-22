@@ -904,6 +904,23 @@ describe('Transport', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('a seek from a discontinuity listener near the loop end is kept', () => {
+    const ctx = mockAudioContext(0);
+    const clock = ctx as unknown as { currentTime: number };
+    const transport = new Transport(ctx);
+    transport.setLoopSeconds(true, 4, 6);
+    transport.on('discontinuity', () => transport.seek(4.5));
+    transport.play(4);
+    clock.currentTime = 1.7;
+    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+    clock.currentTime = 1.9; // read between two ticks: past the lookahead's reach of 6 s
+    expect(transport.getCurrentTime()).toBeCloseTo(5.9, 6);
+    clock.currentTime = 1;
+    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+    expect(transport.getCurrentTime()).toBeCloseTo(4.5, 6);
+    transport.stop();
+  });
+
   it('a backward re-based context reading re-creates scheduled sources and emits discontinuity', () => {
     // Sources already armed through the old anchor's toAudioTime() are in
     // the wrong time base after a re-base; holding the position is not
