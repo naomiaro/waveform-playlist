@@ -307,8 +307,8 @@ describe('<daw-editor>: what the peaks files give the drawing', () => {
   });
 });
 
-// addClip() has no element whose `peaks-src` could be read again: the editor
-// keeps it in the track's take record, or a reconnect asks for nothing (#1316).
+// addClip() has no element whose `peaks-src` could be read again: `PeaksFiles`
+// keeps it while the clip loads, or a reconnect asks for nothing (#1316).
 describe('<daw-editor>: the peaks file of a clip from addClip(), after a reconnect', () => {
   const CONFIG = { src: '/a.wav', peaksSrc: '/a.dat', start: 0, duration: 2 };
 
@@ -360,7 +360,42 @@ describe('<daw-editor>: the peaks file of a clip from addClip(), after a reconne
     expect(fetchPeaks.mock.calls).toEqual([['/a.dat'], ['/a.dat']]);
   });
 
-  // The record is not a claim of the page's: once the own arrangement let go
+  it('leaves removeTrack() of a track of an arrangement swapped out refused', async () => {
+    const { editor } = await withPendingFetch('');
+    const track = createTrack({ name: 'B', clips: [] });
+    const handed = createArrangement({ tracks: [track] });
+    editor.arrangement = handed;
+    await tick(2);
+    editor.addClip(track.id, CONFIG).catch(() => {});
+    await tick(4);
+    editor.arrangement = null;
+    await tick(2);
+    const removed = vi.fn();
+    editor.addEventListener('daw-track-removed', removed);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    editor.removeTrack(track.id);
+
+    expect(removed).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
+    expect(handed.getTracks()).toHaveLength(1);
+  });
+
+  it('asks for nothing after the audio arrived or the clip was removed', async () => {
+    const { editor } = await withPendingFetch('<daw-track name="A"></daw-track>');
+    const { trackId } = editor.querySelector('daw-track');
+    editor.addClip(trackId, CONFIG).catch(() => {});
+    await tick(4);
+    const { id } = editor.arrangement.getTracks()[0].clips[0];
+    expect(editor._peaksFiles.rememberedSrc(id)).toBe('/a.dat');
+    editor.removeClip(id);
+    expect(editor._peaksFiles.rememberedSrc(id)).toBeUndefined();
+    editor._peaksFiles.remember(id, '/a.dat');
+    editor._peaksFiles.adopt(id, makeAudioBuffer(2, RATE));
+    expect(editor._peaksFiles.rememberedSrc(id)).toBeUndefined();
+  });
+
+  // The file is not a claim of the page's: once the own arrangement let go
   // of the clip, an arrangement holding its id can be handed in.
   it.each(['removeClip', 'undo'] as const)(
     'does not refuse the id of a clip that is gone after %s()',

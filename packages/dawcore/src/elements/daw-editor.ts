@@ -1032,19 +1032,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * arrangement handed in may not hold (`normalizeHandedIn`): every
    * registered `<daw-track>` (waiting, live, or detached after the own
    * arrangement let go of it), every clip a `<daw-clip>` declared that the
-   * editor still keeps (`_elementClipIds`), and the clip of a `<daw-track
-   * src>` shorthand (it has no element, so only its track's take record names
-   * it, with no peaks file). A record that names a peaks file and has no
-   * element is a clip from `addClip()`: the page declares nothing for it, so
-   * it counts only while the own arrangement holds it (#1316).
+   * editor still keeps (`_elementClipIds`), and the clips the editor took for
+   * those tracks (their take records: a `<daw-track src>` shorthand's clip
+   * has no element, so only its track's record names it).
    */
   _pageHeldIds(): { trackIds: ReadonlySet<string>; clipIds: ReadonlySet<string> } {
     const trackIds = new Set(this._trackElements.keys());
     const clipIds = new Set(this._elementClipIds);
     for (const id of trackIds) {
-      for (const [clipId, peaksSrc] of this._extras.get(id)?.peaksSrc ?? []) {
-        if (peaksSrc === '') clipIds.add(clipId);
-      }
+      for (const clipId of this._extras.get(id)?.peaksSrc.keys() ?? []) clipIds.add(clipId);
     }
     return { trackIds, clipIds };
   }
@@ -4046,6 +4042,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (kindError) throw kindError;
       // Built inside: a MIDI clip the factory refuses is reported as any refusal.
       const clip = clipIsMidi ? buildMidiClip(clipDesc) : buildLoadingClip(clipDesc);
+      // The peaks file of a clip no element and no take record names, for a
+      // reconnect (#1316). Before the add: a subscriber may remove the clip.
+      if (!clipIsMidi && !isDomClip(clipDesc) && clipDesc.peaksSrc) {
+        this._peaksFiles.remember(clipDesc.clipId, clipDesc.peaksSrc);
+      }
       // What the page or its script adds is not an undo step (#994), unless
       // addClip() was asked for one. A clip the playout adapter threw on
       // stays (#1224): it is not a refusal.
@@ -4055,6 +4056,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         () => arrangement.addClip(trackId, clip, { undoable })
       );
     } catch (err) {
+      if (!isDomClip(clipDesc)) this._peaksFiles.forget([clipDesc.clipId]);
       console.warn('[dawcore] _loadAndAppendClip failed: ' + String(err));
       this.dispatchEvent(
         new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
@@ -4071,10 +4073,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._awaitedClips.get(clipDesc.clipId)?.reject(adapterErrors[0]);
     }
     if (!clipIsMidi && clipDesc.peaksSrc) {
-      // Recorded, so that a reconnect asks for the file again (#1316). A
-      // clip from addClip() has no element, and a handed-in track no extras.
-      if (!this._extras.has(trackId)) this._extras = new Map(this._extras).set(trackId, extras);
-      this._takeClip(trackId, clipDesc.clipId, clipDesc.peaksSrc);
       this._peaksFiles.request(clipDesc.clipId, clipDesc.peaksSrc);
     }
   }
@@ -4779,7 +4777,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     for (const track of this._arrangement.getTracks()) {
       for (const clip of track.clips) {
         if (!isLoadingClip(clip) || this._peaksFiles.hasPreview(clip.id)) continue;
-        const peaksSrc = this._takenPeaksSrc(clip.id);
+        const peaksSrc = this._takenPeaksSrc(clip.id) ?? this._peaksFiles.rememberedSrc(clip.id);
         if (peaksSrc) this._peaksFiles.request(clip.id, peaksSrc);
       }
     }

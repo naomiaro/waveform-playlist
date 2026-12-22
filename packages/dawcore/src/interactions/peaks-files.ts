@@ -11,7 +11,8 @@
  * buffer lives. The arrival of the audio moves the record (`adopt`), and a
  * file that arrives after the audio is recorded by buffer at once (`request`),
  * so both orders count. A clip the editor no longer holds takes both its file
- * and its preview with it (`forget`).
+ * and its preview with it (`forget`). The file a clip from `addClip()` names
+ * is kept here too while it loads (`remember`).
  */
 import { drawnChannelCount, isLoadingClip, sourceLabel } from '@waveform-playlist/core';
 import type { PeakData, Peaks } from '@waveform-playlist/core';
@@ -59,6 +60,8 @@ export class PeaksFiles {
   private readonly _host: PeaksFilesHost;
   /** The files of clips still loading, by clip id. */
   private _loading = new Map<string, LoadingFile>();
+  /** The `peaksSrc` of clips from `addClip()` still loading, by clip id (`remember`). */
+  private _sources = new Map<string, string>();
   /** The channels of the file of a loaded clip's audio, by buffer. */
   private _channelsByBuffer = new WeakMap<AudioBuffer, number>();
   /**
@@ -79,6 +82,20 @@ export class PeaksFiles {
 
   hasPreview(clipId: string): boolean {
     return this._previews.has(clipId);
+  }
+
+  /**
+   * Keep the file a clip from `addClip()` asks for until its audio arrives or
+   * `forget`: a disconnect aborts the fetch, and no element or take record
+   * names the file for the reconnect that asks again (#1316).
+   */
+  remember(clipId: string, peaksSrc: string): void {
+    this._sources.set(clipId, peaksSrc);
+  }
+
+  /** The file kept by `remember`, undefined when none. */
+  rememberedSrc(clipId: string): string | undefined {
+    return this._sources.get(clipId);
   }
 
   /** The drawable data of a loading clip's file (what its length is read from). */
@@ -143,6 +160,7 @@ export class PeaksFiles {
    * stays until the clip's peaks are made.
    */
   adopt(clipId: string, buffer: AudioBuffer): WaveformData | undefined {
+    this._sources.delete(clipId);
     const file = this._loading.get(clipId);
     if (!file) return undefined;
     this._loading.delete(clipId);
@@ -158,7 +176,10 @@ export class PeaksFiles {
    */
   forget(clipIds: Iterable<string>): void {
     const ids = [...clipIds];
-    for (const id of ids) this._loading.delete(id);
+    for (const id of ids) {
+      this._loading.delete(id);
+      this._sources.delete(id);
+    }
     this.dropPreviews(ids);
   }
 
