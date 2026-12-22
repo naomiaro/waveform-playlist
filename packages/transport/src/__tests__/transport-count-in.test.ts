@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Transport } from '../transport';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
-import type { CountInEventData } from '../types';
+import type { CountInEventData, Tick } from '../types';
 
 function mockAudioContext(currentTime = 0): AudioContext {
   return {
@@ -141,6 +141,82 @@ describe('Transport Count-In', () => {
     transport.pause();
     expect(transport.isCountingIn()).toBe(false);
     expect(transport.isPlaying()).toBe(false);
+  });
+
+  // The count-in runs the clock from 0, so a pause has to put it back (#1323).
+  describe('pause during count-in keeps the position', () => {
+    const at = (ctx: AudioContext, seconds: number) => {
+      (ctx as any).currentTime = seconds;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+    };
+
+    /** Starts a count-in from where the transport is paused, and pauses it 0.5 s later. */
+    const pauseInCountIn = (ctx: AudioContext, transport: Transport) => {
+      transport.setCountIn(true);
+      transport.setCountInMode('always');
+      transport.play();
+      expect(transport.isCountingIn()).toBe(true);
+      at(ctx, ctx.currentTime + 0.5);
+      transport.pause();
+      expect(transport.isCountingIn()).toBe(false);
+    };
+
+    it('for the listeners, the readers and the next play()', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.play(5);
+      at(ctx, 0.5);
+      transport.pause();
+      expect(transport.getCurrentTime()).toBe(5.5);
+
+      const seen: number[] = [];
+      transport.on('pause', () => seen.push(transport.getCurrentTime()));
+      pauseInCountIn(ctx, transport);
+      expect(seen).toEqual([5.5]);
+      expect(transport.getCurrentTime()).toBe(5.5);
+      expect(transport.getCurrentFrame()).toBe(264000);
+
+      const onPositionJump = vi.spyOn((transport as any)._clipPlayer, 'onPositionJump');
+      transport.setCountIn(false);
+      transport.play();
+      expect(onPositionJump).toHaveBeenCalledExactlyOnceWith(10560); // 5.5 s at 120 bpm
+      transport.stop();
+    });
+
+    it('for the next count-in', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.seek(5);
+      pauseInCountIn(ctx, transport);
+      const onPositionJump = vi.spyOn((transport as any)._clipPlayer, 'onPositionJump');
+
+      transport.play();
+      expect(transport.isCountingIn()).toBe(true);
+      expect(transport.getCurrentTime()).toBe(5);
+      at(ctx, ctx.currentTime + 2.5); // past the 2 s bar
+      expect(transport.isCountingIn()).toBe(false);
+      expect(onPositionJump).toHaveBeenCalledExactlyOnceWith(9600); // 5 s at 120 bpm
+      transport.stop();
+    });
+
+    it('after a loop has wrapped, instead of going to the loop start', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.setLoop(true, 3840 as Tick, 7680 as Tick); // 2 s to 4 s
+      transport.play(3.5);
+      at(ctx, 0.4); // the lookahead crosses 4 s
+      at(ctx, 1.5); // 1 s into the second pass
+      transport.pause();
+      expect(transport.getCurrentTime()).toBeCloseTo(3, 6);
+
+      pauseInCountIn(ctx, transport);
+      expect(transport.getCurrentTime()).toBeCloseTo(3, 6);
+      const onPositionJump = vi.spyOn((transport as any)._clipPlayer, 'onPositionJump');
+      transport.setCountIn(false);
+      transport.play();
+      expect(onPositionJump).toHaveBeenCalledExactlyOnceWith(5760); // 3 s at 120 bpm
+      transport.stop();
+    });
   });
 
   it('seek during count-in cancels count-in and stops playback', () => {

@@ -376,6 +376,9 @@ export class Transport {
     if (this._countingIn) {
       this._cancelCountIn();
       this._clock.stop();
+      // The count-in ran the clock from 0 to time its clicks: put the position
+      // back, before the listeners of 'pause' read it.
+      this._clock.seekTo(this._countInStartPosition);
       this._playing = false;
       this._emit('pause');
       return;

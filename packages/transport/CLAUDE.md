@@ -185,6 +185,7 @@ Implements `SchedulerListener<MetronomeEvent>`. Receives integer ticks directly 
 | ----------------------------- | ---------------------------------------------------------------------------------- |
 | No click sounds loaded        | Count-in skipped, play proceeds normally. Console warn.                            |
 | Stop/pause during count-in    | Cancel entirely, silence clicks, no `countInEnd` emitted.                          |
+| Pause during count-in         | The clock, which timed the clicks from 0, goes back to where the count-in began.   |
 | Seek during count-in          | Cancel count-in, seek to new position, stop playback.                              |
 | Loop wrap                     | Count-in only on initial `play()`, never on loop wrap.                             |
 | `play()` during count-in      | No-op — `_playing` is `true` at count-in start.                                    |
