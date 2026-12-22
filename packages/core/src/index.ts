@@ -79,5 +79,7 @@ export * from './trackButtonLook';
 export * from './clipBoundaryLook';
 export * from './selectedTrackLook';
 export * from './toggleInput';
+export * from './sliderTouch';
+export * from './holdFocus';
 export * from './timelineArea';
 export * from './workers';

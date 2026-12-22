@@ -394,7 +394,7 @@ gesture.end(); // ends the gesture by hand: the next call starts a new step
 detach(); // removes the listeners attach added
 ```
 
-`attach(input)` ends the gesture on the input's `change` event (the end of a pointer drag), except while an arrow, Page Up, Page Down, Home or End key is held down: then on that key's `keyup`, so a held key that repeats is one step. A `blur` ends it too. Mute and solo buttons need no helper: each click is one step. The IDs are unique per helper, also across two installed copies of the package.
+`attach(input)` ends the gesture on the input's `change` event (the end of a pointer drag), except while an arrow, Page Up, Page Down, Home or End key is held down: then on that key's `keyup`, so a held key that repeats is one step. A `blur` ends it too, and so does the lift of the pointer that pressed it (WebKit gives a tap no `change`). Mute and solo buttons need no helper: each click is one step. The IDs are unique per helper, also across two installed copies of the package.
 
 ### Events
 

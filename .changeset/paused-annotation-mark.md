@@ -1,4 +1,5 @@
 ---
+'@waveform-playlist/annotations': patch
 '@waveform-playlist/browser': patch
 '@dawcore/components': patch
 ---
