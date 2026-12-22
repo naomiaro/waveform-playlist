@@ -4,11 +4,18 @@ import { assertValidLoopRange, assertLoopRangeSpansATick } from './loop-range';
 
 export interface SchedulerOptions {
   lookahead?: number;
-  /** Called when the scheduler wraps at loopEnd.
-   *  Receives loopStart, loopEnd, and the currentTimeSeconds snapshot from
-   *  advance() so the Transport can compute the correct clock seek target
-   *  without re-reading the live AudioContext.currentTime. */
-  onLoop?: (loopStartSeconds: number, loopEndSeconds: number, currentTimeSeconds: number) => void;
+  /** Called when the scheduler wraps at loopEnd, before the listeners'
+   *  onPositionJump(). Receives loopStart, loopEnd, and the time advance() was
+   *  given, so the Transport can compute the correct clock seek target without
+   *  re-reading the live AudioContext.currentTime, and how far the clock has to
+   *  move (below 0): a pass, and the whole passes missed by a late advance(). For a second wrap in one
+   *  advance() that time is where the first one put the clock. */
+  onLoop?: (
+    loopStartSeconds: number,
+    loopEndSeconds: number,
+    currentTimeSeconds: number,
+    shiftSeconds: number
+  ) => void;
   /** Called when a listener's generate(), consume() or onPositionJump()
    *  throws. The failing listener is skipped for that window (consume: that
    *  event; positionJump: that jump) and the remaining listeners/events still
@@ -80,10 +87,11 @@ export class Scheduler<T extends SchedulerEvent> {
   private _loopEnabled = false;
   private _loopStart = 0; // integer ticks
   private _loopEnd = 0; // integer ticks
+  /** The cursor is at loopEnd and the loop goes on (a tempo change moved it
+   *  there, or a time just before it): the next advance() wraps. */
+  private _wrapDue = false;
   private _playEnd: number | null = null; // integer ticks; hard end bound (non-loop)
-  private _onLoop:
-    | ((loopStartSeconds: number, loopEndSeconds: number, currentTimeSeconds: number) => void)
-    | undefined;
+  private _onLoop: SchedulerOptions['onLoop'] | undefined;
   private _onError: ((error: SchedulerListenerError) => void) | undefined;
   private readonly _errorLog = new ListenerErrorLog('[waveform-playlist] Scheduler: ');
   private _tempoMap: TempoMap;
@@ -132,6 +140,23 @@ export class Scheduler<T extends SchedulerEvent> {
     this._loopEnabled = enabled;
     this._loopStart = Math.round(startTick);
     this._loopEnd = Math.round(endTick);
+    this._wrapDue = false;
+  }
+
+  /** The loop in ticks, null when it is off. `ahead`: the cursor is on its way
+   *  to the loop's end; false once events are generated past it. */
+  get loop(): { readonly start: Tick; readonly end: Tick; readonly ahead: boolean } | null {
+    if (!this._loopEnabled) return null;
+    return {
+      start: this._loopStart as Tick,
+      end: this._loopEnd as Tick,
+      ahead: this._loopIsAhead(),
+    };
+  }
+
+  /** How far events have been generated, in ticks. */
+  get scheduledTo(): Tick {
+    return this._rightEdge as Tick;
   }
 
   /** Convenience — converts seconds to ticks via TempoMap */
@@ -164,6 +189,12 @@ export class Scheduler<T extends SchedulerEvent> {
    *  ticks — secondsToTicks rounds once here; the cursor is always whole ticks. */
   reset(timeSeconds: number): void {
     this._rightEdge = this._tempoMap.secondsToTicks(timeSeconds);
+    // A time less than a tick before loopEnd can round to it, and is still
+    // before it: the loop goes on.
+    this._wrapDue =
+      this._loopEnabled &&
+      this._rightEdge === this._loopEnd &&
+      timeSeconds < this._tempoMap.ticksToSeconds(this._loopEnd as Tick);
   }
 
   /** Advance the scheduling window. Takes seconds (from Clock), converts to ticks. */
@@ -186,8 +217,11 @@ export class Scheduler<T extends SchedulerEvent> {
   private _advanceWith(tempoMap: TempoMap, currentTimeSeconds: number): void {
     const targetTick = tempoMap.secondsToTicks(currentTimeSeconds + this._lookahead);
 
-    if (this._loopEnabled && this._loopEnd > this._loopStart) {
+    // Playback at or past loopEnd (a play or a seek from there, a loop set
+    // behind the position) goes on without looping.
+    if (this._loopIsAhead()) {
       let remaining = targetTick - this._rightEdge;
+      let now = currentTimeSeconds;
 
       while (remaining > 0) {
         const distToEnd = this._loopEnd - this._rightEdge;
@@ -199,10 +233,23 @@ export class Scheduler<T extends SchedulerEvent> {
         if (distToEnd > 0) {
           // Generate up to loopEnd …
           this._generateAndConsume(this._rightEdge, this._loopEnd);
-          remaining -= distToEnd;
         }
         // … then wrap. A cursor already at loopEnd (clamped there after a
         // tempo swap) wraps without generating anything first.
+        // The clock moves before the listeners jump: what they stop and start
+        // is timed with it, and the wrap is heard at loopEnd, not now. Passes
+        // the time advance() was given, not a live re-read of the clock.
+        const loopStartSeconds = tempoMap.ticksToSeconds(this._loopStart as Tick);
+        const loopEndSeconds = tempoMap.ticksToSeconds(this._loopEnd as Tick);
+        // An advance() that comes more than a pass late skips the whole passes
+        // it missed.
+        const loopStart = this._loopStart;
+        const passSeconds = loopEndSeconds - loopStartSeconds;
+        const missed = Math.max(0, Math.floor((now - loopEndSeconds) / passSeconds));
+        now -= missed * passSeconds;
+        this._onLoop?.(loopStartSeconds, loopEndSeconds, now, -(missed + 1) * passSeconds);
+        // Where that puts the clock, for a loop so short that it wraps again.
+        now = loopStartSeconds - (loopEndSeconds - now);
         for (const listener of this._listeners) {
           try {
             listener.onPositionJump(this._loopStart as Tick);
@@ -215,14 +262,9 @@ export class Scheduler<T extends SchedulerEvent> {
             });
           }
         }
-        // Seek clock — passes the currentTimeSeconds snapshot so Transport
-        // uses the same clock reading as advance(), not a live re-read.
-        this._onLoop?.(
-          tempoMap.ticksToSeconds(this._loopStart as Tick),
-          tempoMap.ticksToSeconds(this._loopEnd as Tick),
-          currentTimeSeconds
-        );
-        this._rightEdge = this._loopStart;
+        this._rightEdge = loopStart;
+        this._wrapDue = false;
+        remaining = tempoMap.secondsToTicks(now + this._lookahead) - this._rightEdge;
       }
       return;
     }
@@ -236,6 +278,14 @@ export class Scheduler<T extends SchedulerEvent> {
     }
   }
 
+  private _loopIsAhead(): boolean {
+    return (
+      this._loopEnabled &&
+      this._loopEnd > this._loopStart &&
+      (this._rightEdge < this._loopEnd || this._wrapDue)
+    );
+  }
+
   /** Move the cursor from `previous`-map ticks to `next`-map ticks through
    *  seconds, clamped to loopEnd so a faster tempo cannot strand it past the
    *  loop (the next advance() then wraps). */
@@ -243,8 +293,9 @@ export class Scheduler<T extends SchedulerEvent> {
     if (previous === next) return;
     const edgeSeconds = previous.ticksToSeconds(this._rightEdge as Tick);
     let edge: number = next.secondsToTicks(edgeSeconds);
-    if (this._loopEnabled && this._loopEnd > this._loopStart && edge > this._loopEnd) {
+    if (this._loopIsAhead() && edge >= this._loopEnd) {
       edge = this._loopEnd;
+      this._wrapDue = true;
     }
     this._rightEdge = edge;
   }

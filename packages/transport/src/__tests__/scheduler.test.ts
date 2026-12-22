@@ -97,6 +97,71 @@ describe('Scheduler (tick-based)', () => {
     expect(loopCalls[0][2]).toBe(0.35); // currentTimeSeconds passed to advance()
   });
 
+  it('loop: a listener that sets the loop during the jump does not split clock and cursor', () => {
+    const shifts: number[] = [];
+    const scheduler = new Scheduler<TestEvent>(new TempoMap(960, 120), {
+      lookahead: 0.2,
+      onLoop: (start, end, now, shift) => {
+        expect(shift).toBeCloseTo(start - end, 9);
+        expect(now).toBe(0.4);
+        shifts.push(shift);
+      },
+    });
+    const listener = createMockListener();
+    scheduler.addListener({
+      ...listener,
+      onPositionJump: () => scheduler.setLoop(true, 960 as Tick, 9600 as Tick),
+    });
+    scheduler.setLoop(true, 0 as Tick, 960 as Tick);
+    scheduler.reset(0.4);
+    scheduler.advance(0.4);
+    expect(shifts).toHaveLength(1);
+    // On from the start of the loop that wrapped: 0.1 s of the window is left.
+    expect(scheduler.scheduledTo).toBe(192);
+  });
+
+  it('loop: a reset just before loopEnd wraps, and one at loopEnd plays on', () => {
+    const scheduler = createScheduler(0.2);
+    scheduler.setLoop(true, 0 as Tick, 1920 as Tick); // [0, 1 s)
+    scheduler.reset(0.9999); // rounds to tick 1920
+    scheduler.advance(0.9999);
+    expect(scheduler.scheduledTo).toBe(384);
+    scheduler.reset(1);
+    scheduler.advance(1);
+    expect(scheduler.scheduledTo).toBe(2304);
+  });
+
+  it('loop: a tempo change that puts the cursor exactly on loopEnd still wraps', () => {
+    const scheduler = createScheduler(0.2);
+    scheduler.setLoop(true, 0 as Tick, 1920 as Tick);
+    scheduler.reset(0.5); // tick 960
+    scheduler.setTempoMap(new TempoMap(960, 240)); // tick 1920
+    scheduler.advance(0.5);
+    expect(scheduler.scheduledTo).toBe(768); // 0.2 s at 240 BPM
+  });
+
+  it('loop: a new loop behind the cursor does not take over a wrap that was due', () => {
+    const scheduler = createScheduler(0.2);
+    scheduler.setLoop(true, 0 as Tick, 1920 as Tick);
+    scheduler.reset(0.9999); // at loopEnd, the wrap is due
+    scheduler.setLoop(true, 0 as Tick, 960 as Tick);
+    scheduler.advance(1);
+    expect(scheduler.scheduledTo).toBe(2304);
+  });
+
+  it('loop: an advance() later than a pass skips the passes it missed', () => {
+    const shifts: number[] = [];
+    const scheduler = new Scheduler<TestEvent>(new TempoMap(960, 120), {
+      lookahead: 0.2,
+      onLoop: (_start, _end, _now, shift) => shifts.push(shift),
+    });
+    scheduler.setLoop(true, 0 as Tick, 1920 as Tick); // [0, 1 s)
+    scheduler.reset(0);
+    scheduler.advance(3.5);
+    expect(shifts).toEqual([-3]);
+    expect(scheduler.scheduledTo).toBe(1344); // 0.7 s
+  });
+
   it('loop: _rightEdge is exact integer after wrap (no drift)', () => {
     const scheduler = createScheduler(0.2);
     const listener = createMockListener();

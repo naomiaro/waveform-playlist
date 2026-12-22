@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeAll, afterEach, type Mock } from 'vites
 import type { AudioClip } from '@waveform-playlist/core';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { ClipPlayer, SampleTimeline, TempoMap, type Tick } from '@dawcore/transport';
+import { ClipPlayer, TempoMap, type Tick } from '@dawcore/transport';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -161,9 +161,7 @@ it('<daw-clip start> set on a live clip moves the tick too', async () => {
 it("the native transport's clip player starts the clip at its new place", async () => {
   const { editor, clip, adapter } = await setup('audio');
   const tempoMap = new TempoMap(960, 120);
-  const timeline = new SampleTimeline(48000);
-  timeline.setTempoMap(tempoMap);
-  const player = new ClipPlayer(adapter.audioContext, timeline, tempoMap, (t) => t);
+  const player = new ClipPlayer(adapter.audioContext, tempoMap, (t) => t);
 
   editor.updateClip(clip().id, { start: 0.5 });
 

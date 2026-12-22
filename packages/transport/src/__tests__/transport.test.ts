@@ -399,7 +399,7 @@ describe('Transport', () => {
       expect(onTick).toHaveBeenCalledTimes(2);
     });
 
-    it('reports the clamped position after a loop wrap (what getCurrentTime() returns)', () => {
+    it('reports the position after a loop wrap as getCurrentTime() does', () => {
       const ctx = mockAudioContext(0);
       const transport = new Transport(ctx);
       const seen: number[] = [];
@@ -411,7 +411,7 @@ describe('Transport', () => {
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
       expect(seen.length).toBe(2);
       // The clock sits behind loopStart right after the wrap; the event must
-      // not leak that — it reports the same clamped value as getCurrentTime().
+      // not leak that.
       expect(seen[1]).toBe(transport.getCurrentTime());
       expect(seen[1]).toBeGreaterThanOrEqual(0);
       transport.stop();
@@ -449,7 +449,7 @@ describe('Transport', () => {
     });
   });
 
-  // The clamp to the loop start is for the moment after a wrap only (#1286).
+  // A wrap is scheduled up to the lookahead before it is heard (#1286, #1326).
   describe('the position with a loop ahead of the playhead', () => {
     const LOOP_START = 3840 as Tick; // 2 s at 120 bpm
     const LOOP_END = 7680 as Tick; // 4 s
@@ -470,15 +470,18 @@ describe('Transport', () => {
       transport.stop();
     });
 
-    it('is still held at the loop start right after a wrap, and not after a seek back', () => {
+    it('is in the pass that is heard until the wrap is, and moves with a seek back', () => {
       const ctx = mockAudioContext(0);
       const transport = new Transport(ctx);
       transport.setLoop(true, LOOP_START, LOOP_END);
       transport.play(3.5);
       (ctx as any).currentTime = 0.4; // the lookahead crosses 4 s
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
-      expect(transport.getCurrentTime()).toBeCloseTo(2, 6);
-      expect(transport.getCurrentFrame()).toBe(96000);
+      expect(transport.getCurrentTime()).toBeCloseTo(3.9, 6);
+      expect(transport.getCurrentFrame()).toBe(187200);
+      (ctx as any).currentTime = 0.55; // the wrap was heard at 0.5
+      expect(transport.getCurrentTime()).toBeCloseTo(2.05, 6);
+      expect(transport.getCurrentFrame()).toBe(98400);
 
       transport.seek(0.5);
       expect(transport.getCurrentTime()).toBeCloseTo(0.5, 6);
@@ -494,7 +497,7 @@ describe('Transport', () => {
       (ctx as any).currentTime = 0.4; // the lookahead crosses 4 s
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
       transport.pause();
-      expect(transport.getCurrentTime()).toBeCloseTo(2, 6);
+      expect(transport.getCurrentTime()).toBeCloseTo(3.9, 6);
       return { ctx, transport };
     }
 
@@ -504,10 +507,12 @@ describe('Transport', () => {
 
       (ctx as any).currentTime = 5; // the length of the pause does not matter
       transport.play();
-      expect(onPositionJump).toHaveBeenCalledExactlyOnceWith(LOOP_START);
+      // The rest of the pass plays, and then the loop from its start.
+      expect(onPositionJump.mock.calls).toEqual([[7488], [LOOP_START]]);
 
-      // The clock moved with it: the position runs on at once.
       (ctx as any).currentTime = 5.05;
+      expect(transport.getCurrentTime()).toBeCloseTo(3.95, 6);
+      (ctx as any).currentTime = 5.15;
       expect(transport.getCurrentTime()).toBeCloseTo(2.05, 6);
       transport.stop();
     });
@@ -527,12 +532,12 @@ describe('Transport', () => {
 
       transport.play();
       expect(transport.isCountingIn()).toBe(true);
-      expect(transport.getCurrentTime()).toBeCloseTo(2, 6);
+      expect(transport.getCurrentTime()).toBeCloseTo(3.9, 6);
       (ctx as any).currentTime = 2.5; // past the 2 s bar
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
 
       expect(transport.isCountingIn()).toBe(false);
-      expect(onPositionJump).toHaveBeenCalledExactlyOnceWith(LOOP_START);
+      expect(onPositionJump.mock.calls).toEqual([[7488], [LOOP_START]]);
       transport.stop();
     });
 
@@ -556,7 +561,7 @@ describe('Transport', () => {
       transport.play(0.9);
       (ctx as any).currentTime = 0.05; // the lookahead crosses 1 s
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
-      expect(transport.getCurrentTime()).toBe(0);
+      expect(transport.getCurrentTime()).toBeCloseTo(0.95, 6);
       (ctx as any).currentTime = 0.6; // 0.5 s into the second pass
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
 
@@ -963,9 +968,9 @@ describe('Transport', () => {
     transport.getCurrentTime(); // the rAF reader absorbs it; no tick runs before the stop
     transport.stop();
     expect(onDiscontinuity).not.toHaveBeenCalled();
-    transport.play();
     const create = ctx.createBufferSource as Mock;
     const afterPlay = create.mock.results.length;
+    transport.play();
     (ctx as any).currentTime = 0.21;
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
     (ctx as any).currentTime = 0.25;
@@ -973,7 +978,7 @@ describe('Transport', () => {
     expect(onDiscontinuity).not.toHaveBeenCalled();
     // A replayed resync would have silenced the sources this run created.
     const thisRun = create.mock.results.slice(afterPlay);
-    expect(thisRun.length).toBeGreaterThan(0);
+    expect(thisRun).toHaveLength(1);
     for (const r of thisRun) expect(r.value.stop).not.toHaveBeenCalled();
     transport.stop();
   });
@@ -1017,7 +1022,7 @@ describe('Transport', () => {
     transport.stop();
   });
 
-  it('a resync in the post-wrap window re-creates from loopStart, not from pre-loop content', () => {
+  it('a resync before a wrap is heard re-creates the end of the pass, not pre-loop content', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
     transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0, duration: 10 })])]);
@@ -1027,11 +1032,11 @@ describe('Transport', () => {
     transport.play(1);
     (ctx as any).currentTime = 0.85; // transport 1.85: the lookahead crosses loopEnd → wrap
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
-    expect(transport.getCurrentTime()).toBe(1); // clamped: the clock sits at 0.85
+    expect(transport.getCurrentTime()).toBeCloseTo(1.85, 6); // the clock sits at 0.85
     (ctx as any).currentTime = 0.55; // re-based backwards by 0.3 s
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
     expect(onDiscontinuity).toHaveBeenCalledTimes(1);
-    expect(onDiscontinuity.mock.calls[0][0].seconds).toBe(1);
+    expect(onDiscontinuity.mock.calls[0][0].seconds).toBeCloseTo(1.85, 6);
     expect(transport.isPlaying()).toBe(true);
     (ctx as any).currentTime = 1.6; // keeps looping afterwards
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);

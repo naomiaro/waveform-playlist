@@ -89,9 +89,7 @@ test.describe('dawcore: a clip at another sample rate', { tag: ['@webcomponents'
 
       const context = makeContext();
       const tempoMap = new transport.TempoMap(960, 120);
-      const timeline = new transport.SampleTimeline(CONTEXT_RATE);
-      timeline.setTempoMap(tempoMap);
-      const player = new transport.ClipPlayer(context, timeline, tempoMap, (t: number) => t);
+      const player = new transport.ClipPlayer(context, tempoMap, (t: number) => t);
       player.setTracks([track], new Map([['track', { id: 'track', input: context.destination }]]));
       for (const event of player.generate(0, tempoMap.secondsToTicks(RENDER_SECONDS))) {
         player.consume(event);
