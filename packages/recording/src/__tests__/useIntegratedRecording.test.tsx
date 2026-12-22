@@ -1,3 +1,4 @@
+import { startTransition } from 'react';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
@@ -277,8 +278,7 @@ describe('useIntegratedRecording', () => {
     );
   });
 
-  // #1030: nothing clears the state behind recordingTrackId and
-  // recordingClipName, so each way to have no take running has to hide it.
+  // #1030: each way to have no take running.
   describe('recordingTrackId and recordingClipName are null while no take runs', () => {
     type Hook = { current: ReturnType<typeof useIntegratedRecording> };
     const start = async (result: Hook, clipName: string) => {
@@ -332,6 +332,40 @@ describe('useIntegratedRecording', () => {
       expect(result.current.recordingTrackId).toBe('track-1');
       expect(result.current.recordingClipName).toBeNull();
     });
+
+    // `isRecording` turns true after an await, outside the transition, so it
+    // renders before the id and the name that the start wrote inside it.
+    it.each(Object.keys(endings))(
+      'and a start inside a transition does not show them again, after %s',
+      async (ending) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const arrangement = arrangementOf([makeTrack('track-1'), makeTrack('track-2')]);
+        const shown: string[] = [];
+        const { result, rerender } = renderHook(
+          ({ selected }) => {
+            const hook = useIntegratedRecording(arrangement, selected);
+            if (hook.isRecording) shown.push(hook.recordingTrackId + '/' + hook.recordingClipName);
+            return hook;
+          },
+          { initialProps: { selected: 'track-1' } }
+        );
+        await act(async () => {
+          await result.current.requestMicAccess();
+        });
+        await endings[ending](result);
+        rerender({ selected: 'track-2' });
+        shown.length = 0;
+
+        await act(async () => {
+          startTransition(() => {
+            void result.current.startRecording({ clipName: 'Second' });
+          });
+        });
+
+        expect(shown[shown.length - 1]).toBe('track-2/Second');
+        expect(shown).not.toContain('track-1/Take');
+      }
+    );
   });
 
   it('a take with latency skipped keeps its whole buffer as its source (#913)', async () => {

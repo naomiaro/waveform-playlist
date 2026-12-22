@@ -322,6 +322,39 @@ describe('useRecording: a hidden component', () => {
     expect(env.recNode.port.postMessage).toHaveBeenLastCalledWith({ command: 'pause' });
   });
 
+  it('and started again within one frame, publishes once per frame', async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let lastId = 0;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.set(++lastId, callback);
+      return lastId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+    try {
+      const stream = createMockStream('mic');
+      const { result, hide, show } = renderHookInActivity(() => useRecording(stream));
+      await act(async () => {
+        await result.current.startRecording();
+      });
+      await act(async () => hide());
+      await act(async () => show());
+      env.recNode = createMockNode();
+      await act(async () => {
+        await result.current.startRecording();
+      });
+
+      // The frame the first take had asked for is gone, or it would find a
+      // take running and go on beside the second one's loop.
+      expect(frames.size).toBe(1);
+      const due = [...frames.values()];
+      frames.clear();
+      act(() => due.forEach((callback) => callback(0)));
+      expect(frames.size).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('leaves a stop that is already in flight to deliver the take', async () => {
     const stream = createMockStream('mic');
     const { result, hide, show } = renderHookInActivity(() => useRecording(stream));
