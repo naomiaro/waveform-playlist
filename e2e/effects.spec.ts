@@ -380,7 +380,11 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       await expect(statusLine).toHaveText('');
 
       await page.getByRole('button', { name: 'Export ZIP', exact: true }).click();
-      await expect(statusLine).toHaveText('ZIP export failed: downloads are unavailable');
+      // The ZIP is written first: the mix with its tail, for the length, then
+      // the four tracks (#1305).
+      await expect(statusLine).toHaveText('ZIP export failed: downloads are unavailable', {
+        timeout: 20_000,
+      });
       expect(await pageTop(dropZone)).toBe(dropZoneTop);
     });
 

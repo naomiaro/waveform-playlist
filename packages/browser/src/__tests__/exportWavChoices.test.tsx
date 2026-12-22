@@ -6,7 +6,7 @@
 // functions are given; `isExporting` stays true while any export of the hook
 // call is running. The offline render is replaced by fakes that record the
 // graph the export builds.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const built = vi.hoisted(() => ({
   volumesDb: [] as number[],
@@ -74,7 +74,11 @@ vi.mock('../utils/renderToneOffline', () => ({
       await new Promise<void>((resolve) => built.held.push(resolve));
     }
     await build({ destination: {}, rawContext: {}, transport: { start: () => {} } });
-    return { length: 1, numberOfChannels: 1, sampleRate: 48000 } as unknown as AudioBuffer;
+    return new AudioBuffer({
+      length: Math.round(duration * 48000),
+      numberOfChannels: 1,
+      sampleRate: 48000,
+    });
   },
 }));
 vi.mock('../utils/wavEncoder', () => ({
@@ -92,6 +96,7 @@ import { renderHook, act } from '@testing-library/react';
 import { DEFAULT_FADE_TYPE, gainToDb } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { useExportWav } from '../hooks/useExportWav';
+import { FakeAudioBuffer } from './helpers/fakeAudioBuffer';
 
 const RATE = 48000;
 
@@ -127,7 +132,9 @@ const state = (fields: Partial<{ muted: boolean; soloed: boolean; volume: number
   ...fields,
 });
 
+beforeEach(() => vi.stubGlobal('AudioBuffer', FakeAudioBuffer));
 afterEach(() => {
+  vi.unstubAllGlobals();
   built.volumesDb.length = 0;
   built.gains.length = 0;
   built.fadeCalls.length = 0;
@@ -358,8 +365,8 @@ describe('a clip whose buffer is at another rate than the context', () => {
       await result.current.exportWav(tracks, [state()], { autoDownload: false });
     });
     expect(built.starts).toEqual([[4, 0.25, 0.5]]);
-    // The end of the last clip plus the 0.1 s tail.
-    expect(built.durations).toEqual([4.6]);
+    // The end of the last clip.
+    expect(built.durations).toEqual([4.5]);
   });
 });
 

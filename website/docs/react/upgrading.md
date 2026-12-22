@@ -354,6 +354,37 @@ const channels = trackChannelCount(track);
 const channels = Math.max(1, ...track.clips.map((clip) => clip.audioBuffer?.numberOfChannels ?? 1));
 ```
 
+## A WAV export runs on until its effects are quiet, and ends with the last clip without them
+
+**Package:** `@waveform-playlist/browser`.
+
+A file made by `exportWav()` or `<ExportWavButton>` ended 0.1 s after the last clip, and cut off a reverb or delay that was still ringing. Now:
+
+- **With an effect that is heard** (on the master chain or on an audible track, and not bypassed) the file runs on until the output is quiet, about -90 dBFS, at most 60 s after the last clip. An effect that still sounds then ends there, with a 10 ms fade. The export renders 60 s more than the content and cuts off what is not needed: most of the time of a short project's export, and more memory for a long one.
+- **Without effects** the file ends exactly at the end of the last clip, or of the last MIDI note still fading out. The 0.1 s of silence is gone.
+- **One track's file** (`trackId`) is as long as the mix, tail included. To know that length its export also renders the tracks of the mix that can ring on, so it takes longer. `createOfflineTrackEffects` is called for every track in every export; v18 called it only for the tracks it rendered.
+- **A new `duration`** (`exportWav()`'s options, a prop of `<ExportWavButton>`) is the file's length exactly. To export every track, export the mix first and pass its `duration` for each: equal lengths, and the mix is measured once ([One File per Track](./api/hooks.md#one-file-per-track)).
+- **The chains of the effects hooks** are rendered as they are when the export starts. In v18 an export that waited for another one read them when its own render began.
+- **Tone's `Reverb` is in every export** through the functions of `useDynamicEffects()` and `useTrackDynamicEffects()`. It makes its impulse response asynchronously, and the export of a short project started without it, so the file had no reverb. An `effectsFunction` of your own still has to wait for it: `await reverb.ready`.
+- `ExportResult.duration` is the length of `audioBuffer`, the tail included.
+- **Tracks without any clip** reject with `No clips to export`. Before, the file was 0.1 s of silence. `<ExportWavButton>` is available while the first clips load, so a press then goes to `onExportError`. With a `duration` they are exported, as silence.
+
+**Find:** code that works out an exported file's length from the timeline:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton|duration \+ 0?\.1" src
+```
+
+**Replace with:** the length the export returns. `<ExportWavButton>`'s `onExportComplete` gets only the file: call `useExportWav()` from a button of your own to have the length.
+
+```tsx
+// Before
+const seconds = duration + 0.1;
+
+// After
+const { duration: seconds } = await exportWav(tracks, trackStates, options);
+```
+
 ## Fades are drawn with a line along the curve, and at the lengths they play
 
 **Packages:** `@waveform-playlist/ui-components` (through `<WaveformFades />` in `@waveform-playlist/browser`).
