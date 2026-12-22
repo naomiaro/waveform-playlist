@@ -12,7 +12,7 @@
  * file that arrives after the audio is recorded by buffer at once (`request`),
  * so both orders count. A clip the editor no longer holds takes both its file
  * and its preview with it (`forget`). The file a clip from `addClip()` names
- * is kept here too while it loads (`remember`).
+ * is kept here too, until its audio arrives (`remember`).
  */
 import { drawnChannelCount, isLoadingClip, sourceLabel } from '@waveform-playlist/core';
 import type { LoadingClip, PeakData, Peaks } from '@waveform-playlist/core';
