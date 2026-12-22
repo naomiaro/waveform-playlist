@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// #1297: the app can pause or stop the engine itself
+// #1297: the app can pause, play or stop the engine itself
 // (`useEngineRefs().playoutRef.current`), not only through the provider's
 // `pause()` and `stop()`. The provider follows it to the same state, as
 // `<daw-editor>` does (daw-editor-engine-direct.test.ts).
@@ -147,6 +147,71 @@ describe('the app pauses or stops the engine itself (#1297)', () => {
     act(() => seen.engine().pause());
     expect(seen.phase).toBe('stopped');
     expect(seen.currentTime).toBe(3);
+  });
+
+  it('play after a pause: playing again, with the frame loop, and Stop returns there', async () => {
+    const adapter = await playing();
+    act(() => seen.engine().pause());
+    act(() => seen.engine().play());
+    expect(seen.phase).toBe('playing');
+    adapter.setTime(9);
+    await frames();
+    expect(seen.currentTimeRef.current).toBe(9);
+    act(() => seen.pause());
+    expect(seen.phase).toBe('paused');
+    act(() => seen.stop());
+    expect(seen.currentTime).toBe(5); // as after the provider's own Play from there
+  });
+
+  it('play after a pause carries a play of an annotation on to its end', async () => {
+    const annotation = { id: 'x', start: 2, end: 6, lines: ['x'] };
+    const adapter = await mount(createAnnotationStore([annotation]));
+    await act(async () => {
+      await seen.playAnnotation(annotation);
+    });
+    adapter.setTime(4);
+    act(() => seen.pause());
+    act(() => seen.engine().play());
+    expect(seen.phase).toBe('playing');
+    adapter.setTime(6.5);
+    await frames();
+    expect(seen.phase).toBe('stopped');
+    expect(seen.currentTime).toBe(2);
+  });
+
+  it('play while stopped, and while another play runs with an end', async () => {
+    const adapter = await mount();
+    act(() => seen.engine().play(3));
+    expect(seen.phase).toBe('playing');
+    await act(() => seen.play(1, 2));
+    act(() => seen.engine().play(8));
+    adapter.setTime(9); // past the end of the play before
+    await frames();
+    expect(seen.phase).toBe('playing');
+    act(() => seen.stop());
+    expect(seen.currentTime).toBe(8);
+  });
+
+  it('play replaces a play that still waits for the audio context', async () => {
+    const adapter = await mount();
+    let resumed = () => {};
+    vi.spyOn(adapter, 'init').mockImplementationOnce(
+      () => new Promise<void>((resolve) => (resumed = resolve))
+    );
+    let waiting: Promise<void> | undefined;
+    act(() => {
+      waiting = seen.play(1);
+    });
+    act(() => seen.engine().play(4));
+    await act(async () => {
+      resumed();
+      await waiting;
+    });
+    const starts = adapter.calls
+      .filter((call) => call.method === 'play')
+      .map(({ args }) => args[0]);
+    expect(starts).toEqual([4]);
+    expect(seen.phase).toBe('playing');
   });
 
   it('stop after a pause: stopped where the play began', async () => {

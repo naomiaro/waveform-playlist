@@ -452,8 +452,8 @@ export interface EngineRefsContextValue {
    * The provider owns the selection, the loop, the zoom, the selected track
    * and the master volume and gives them to the engine: change them with the
    * setters of `usePlaybackControls()` and `useEditorControls()`. A call on
-   * the engine for one of them is not followed by the view. Its own `pause()`
-   * and `stop()` are: the provider is then paused or stopped.
+   * the engine for one of them is not followed by the view. Its own `play()`,
+   * `pause()` and `stop()` are: the provider then plays, is paused or stopped.
    */
   playoutRef: React.RefObject<EditorEngine | null>;
 }

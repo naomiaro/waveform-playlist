@@ -422,6 +422,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // don't restart afterward don't need suppression — see the mirror's own
   // comment for why.
   const suppressEngineStopMirrorRef = useRef(false);
+  // Set around the provider's own engine.play() calls: see `playEngine`.
+  const isOwnEnginePlayRef = useRef(false);
   // The zoom outside render. `useZoomControls` owns it and is its only
   // writer; it is made here because the engine's lifetime, set up first,
   // builds each engine with it.
@@ -798,6 +800,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       follow: (engine) => {
         engine.on('stop', () => mirrorEngineStop(engine));
         engine.on('pause', () => mirrorEnginePause(engine));
+        engine.on('play', () => mirrorEnginePlayRef.current(engine));
         engine.on('adaptererror', (error) => reportAdapterError(onAdapterErrorRef.current, error));
       },
     };
@@ -936,6 +939,17 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     }
   }, []);
 
+  // A play of the provider's own, without the play mirror (`mirrorEnginePlay`):
+  // the caller writes the provider's state itself.
+  const playEngine = useCallback((engine: EditorEngine, start: number, end?: number) => {
+    isOwnEnginePlayRef.current = true;
+    try {
+      engine.play(start, end);
+    } finally {
+      isOwnEnginePlayRef.current = false;
+    }
+  }, []);
+
   // A play the engine refused to start (its adapter threw): nothing plays,
   // so nothing may still say it does. The transport shows stopped at once
   // (also to a second call in the same tick: `isPlayingRef` is otherwise
@@ -1027,7 +1041,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
           playbackStartTimeRef.current = timeNow;
           audioStartPositionRef.current = currentPos;
 
-          engineRef.current.play(currentPos);
+          playEngine(engineRef.current, currentPos);
           startAnimationLoop();
         } else {
           // Nothing about the audio changed: only refresh the loop.
@@ -1041,6 +1055,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     // where it would have restarted (#870).
     reschedulePlayback().catch((err) => endRefusedPlay(err, currentTimeRef.current));
   }, [
+    playEngine,
     continuousPlay,
     isPlaying,
     startAnimationLoop,
@@ -1088,7 +1103,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
       pendingResumeRef.current = null;
       started = true;
-      engine.play(position, endAtStart(endTime));
+      playEngine(engine, position, endAtStart(endTime));
       setIsPlaying(true);
       startAnimationLoop();
     };
@@ -1109,6 +1124,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       endRefusedPlay(err, request.position);
     });
   }, [
+    playEngine,
     endAtStart,
     setIsPlaying,
     engineEpoch,
@@ -1120,24 +1136,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     endRefusedPlay,
   ]);
 
-  // Playback controls
-  // `endsWithAnnotationId`: the annotation this play is a play OF, which
-  // only `playAnnotation` passes.
-  const startPlay = useCallback(
-    async (
-      startTime: number | undefined,
-      playDuration: number | undefined,
-      endsWithAnnotationId: string | null
-    ) => {
-      // Before the first ready of this mount nothing plays and nothing is
-      // queued (#812): no ref, no request id, no pending resume is touched.
-      if (refusePlayBeforeFirstReady()) return;
-      const actualStartTime = startTime ?? currentTimeRef.current;
-      // A start that is not a finite time, or a length that leaves the end
-      // NaN, plays nothing and changes nothing (#954). The computed values
-      // are tested: from plain JavaScript an argument can be anything.
-      if (!Number.isFinite(actualStartTime)) return;
-      if (playDuration !== undefined && Number.isNaN(actualStartTime + playDuration)) return;
+  // What a play from `start` is: a play of an annotation carried on, the
+  // selection's, or a plain one. Writes which annotation it ends with and
+  // whether it is the selection's; returns its end, and where a Stop returns.
+  const planPlay = useCallback(
+    (start: number, playDuration: number | undefined, endsWithAnnotationId: string | null) => {
       // An open-ended play from the cursor (the Play button, Space, `play()`)
       // while a play of an annotation is paused carries on with that play:
       // it still ends at the annotation's end (maintainer, #1080). A Stop, a
@@ -1159,7 +1162,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         pausedAnnotation !== undefined &&
         resumesAnnotationPlay({
           pausedAnnotation,
-          start: actualStartTime,
+          start: start,
           cursor: currentTimeRef.current,
           hasEnd: playDuration !== undefined,
           continuousPlay: continuousPlayRef.current,
@@ -1168,7 +1171,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       const endTime = resumesAnnotation
         ? pausedAnnotation.end
         : playDuration !== undefined
-          ? actualStartTime + playDuration
+          ? start + playDuration
           : undefined;
 
       // Is this the highlighted selection being played? (core's rule,
@@ -1177,7 +1180,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       isSelectionPlayRef.current =
         !resumesAnnotation &&
         isSelectionPlay({
-          start: actualStartTime,
+          start: start,
           end: endTime,
           selectionStart: selectionStartNow,
           selectionEnd: selectionEndRef.current,
@@ -1191,7 +1194,71 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         ? selectionStartNow
         : resumesAnnotation
           ? playStartPositionRef.current
-          : actualStartTime;
+          : start;
+      return { endTime, playStartPosition };
+    },
+    [
+      settleDragCursor,
+      playEndsWithAnnotationRef,
+      annotationPlayPausedRef,
+      continuousPlayRef,
+      annotationLookup,
+      getAnnotations,
+      selectionStartRef,
+      selectionEndRef,
+      arrangement,
+    ]
+  );
+
+  // The app can start the engine itself (`useEngineRefs().playoutRef`), after
+  // its own pause for example: the provider plays then too, as after `play()`
+  // from there (#1297). An end given to the engine is the engine's to keep: its
+  // stop is mirrored.
+  const mirrorEnginePlay = (engine: EditorEngine) => {
+    if (isOwnEnginePlayRef.current) return;
+    // Exactly where it starts: the adapter's clock may have moved on.
+    const start = engine.getState().currentTime;
+    const { endTime, playStartPosition } = planPlay(start, undefined, null);
+    // A play that waits for an engine or the audio context is replaced.
+    ++playRequestIdRef.current;
+    pendingResumeRef.current = null;
+    playStartPositionRef.current = playStartPosition;
+    playbackEndTimeRef.current = endTime ?? null;
+    setCurrentTimeRefs(start);
+    playbackStartTimeRef.current = getAudioContextTime();
+    audioStartPositionRef.current = start;
+    setIsPlaying(true);
+    startAnimationLoop();
+  };
+  // Read by the engine's listener, which outlives the render that added it.
+  const mirrorEnginePlayRef = useRef(mirrorEnginePlay);
+  useLayoutEffect(() => {
+    mirrorEnginePlayRef.current = mirrorEnginePlay;
+  });
+
+  // Playback controls
+  // `endsWithAnnotationId`: the annotation this play is a play OF, which
+  // only `playAnnotation` passes.
+  const startPlay = useCallback(
+    async (
+      startTime: number | undefined,
+      playDuration: number | undefined,
+      endsWithAnnotationId: string | null
+    ) => {
+      // Before the first ready of this mount nothing plays and nothing is
+      // queued (#812): no ref, no request id, no pending resume is touched.
+      if (refusePlayBeforeFirstReady()) return;
+      const actualStartTime = startTime ?? currentTimeRef.current;
+      // A start that is not a finite time, or a length that leaves the end
+      // NaN, plays nothing and changes nothing (#954). The computed values
+      // are tested: from plain JavaScript an argument can be anything.
+      if (!Number.isFinite(actualStartTime)) return;
+      if (playDuration !== undefined && Number.isNaN(actualStartTime + playDuration)) return;
+      const { endTime, playStartPosition } = planPlay(
+        actualStartTime,
+        playDuration,
+        endsWithAnnotationId
+      );
       const requestId = ++playRequestIdRef.current;
 
       const engine = engineRef.current;
@@ -1302,7 +1369,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       }
 
       try {
-        engine.play(starting.position, endAtStart(starting.endTime));
+        playEngine(engine, starting.position, endAtStart(starting.endTime));
       } catch (err) {
         // The engine.stop() above is suppressed (the mirror would otherwise
         // clear the flag before the seek that follows it), so nothing else
@@ -1316,21 +1383,15 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       startAnimationLoop();
     },
     [
-      settleDragCursor,
+      planPlay,
+      playEngine,
       endAtStart,
       setIsPlaying,
       stopEngineForRestart,
-      playEndsWithAnnotationRef,
-      annotationPlayPausedRef,
-      continuousPlayRef,
-      annotationLookup,
-      getAnnotations,
       startAnimationLoop,
       stopAnimationLoop,
       setCurrentTimeRefs,
       getAudioContextTime,
-      selectionStartRef,
-      selectionEndRef,
       engineRef,
       engineBuildInFlightRef,
       pendingResumeRef,
@@ -1338,7 +1399,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       bumpEngineEpoch,
       refusePlayBeforeFirstReady,
       endRefusedPlay,
-      arrangement,
     ]
   );
 
@@ -1552,7 +1612,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         playbackStartTimeRef.current = getAudioContextTime();
         audioStartPositionRef.current = start;
         try {
-          engineRef.current.play(start, endTime);
+          playEngine(engineRef.current, start, endTime);
           // The loop from here: a frame callback may have set this selection,
           // and the time of its frame says nothing about the new play.
           startAnimationLoop();
@@ -1563,6 +1623,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       }
     },
     [
+      playEngine,
       startAnimationLoop,
       stopEngineForRestart,
       setSelectionEngine,

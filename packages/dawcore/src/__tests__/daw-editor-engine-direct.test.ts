@@ -1,7 +1,8 @@
-// #1297: the page can pause or stop the engine itself (`editor.engine`), not
+// #1297: the page can pause, play or stop the engine itself (`editor.engine`), not
 // only through `pause()` and `stop()`. The editor follows it to the same
 // state, as the React editor does (engineInitiatedStopMirror.test.tsx).
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
@@ -122,10 +123,109 @@ describe('daw-editor: the page pauses the engine itself (#1297)', () => {
     expect(editor.currentTime).toBe(3);
   });
 
+  it('leaves pause() while nothing plays at one daw-pause', async () => {
+    const { editor, seen } = await setup();
+    editor.pause();
+    expect(seen).toEqual(['daw-pause: stopped']);
+  });
+
   it('leaves pause() at one daw-pause', async () => {
     const { editor, seen } = await playing();
     editor.pause();
     expect(seen).toEqual(['daw-play: playing', 'daw-pause: paused']);
+  });
+});
+
+describe('daw-editor: the page plays the engine itself (#1297)', () => {
+  it('plays again after a pause, with one daw-play and a moving playhead', async () => {
+    const { editor, clockAt, seen } = await playing();
+    editor.engine!.pause();
+    editor.engine!.play();
+    expect(seen).toEqual(['daw-play: playing', 'daw-pause: paused', 'daw-play: playing']);
+    const times: number[] = [];
+    editor.addEventListener('daw-timeupdate', (e) =>
+      times.push((e as CustomEvent<{ time: number }>).detail.time)
+    );
+    clockAt(9);
+    await frames(3);
+    expect(times).toContain(9);
+    editor.stop();
+    expect(editor.currentTime).toBe(5); // as after its own play() from there
+  });
+
+  it('carries a paused play of an annotation on to its end', async () => {
+    const { editor, clockAt } = await setup(
+      `<daw-annotation-track id="s">
+        <daw-annotation id="a" start="2" end="6">A</daw-annotation>
+      </daw-annotation-track>`
+    );
+    const track = editor.querySelector('daw-annotation-track') as DawAnnotationTrackElement;
+    track.activeAnnotationId = 'a';
+    track.playActive();
+    await tick(2);
+    clockAt(4);
+    editor.pause();
+    editor.engine!.play();
+    expect(editor.isPlaying).toBe(true);
+    clockAt(6.5);
+    await frames(3);
+    expect(editor.isPlaying).toBe(false);
+    expect(editor.currentTime).toBe(2);
+  });
+
+  it('plays from a stop, and drops the end of the play it replaces', async () => {
+    const { editor, clockAt, seen } = await setup();
+    editor.engine!.play(3);
+    expect(seen).toEqual(['daw-play: playing']);
+    await editor.play(1, 3);
+    editor.engine!.play(8);
+    clockAt(9);
+    await frames(3);
+    expect(editor.isPlaying).toBe(true);
+    editor.stop();
+    expect(editor.currentTime).toBe(8);
+  });
+
+  it('replaces a play of the selection and one of an annotation: Stop returns to its own start', async () => {
+    const { editor } = await setup(
+      `<daw-annotation-track id="s">
+        <daw-annotation id="a" start="2" end="6">A</daw-annotation>
+      </daw-annotation-track>`
+    );
+    editor.setSelection(1, 3);
+    await editor.play(1, 3);
+    editor.engine!.play(8);
+    editor.stop();
+    expect(editor.currentTime).toBe(8);
+
+    const track = editor.querySelector('daw-annotation-track') as DawAnnotationTrackElement;
+    track.activeAnnotationId = 'a';
+    track.playActive();
+    await tick(2);
+    editor.engine!.play(9);
+    editor.stop();
+    expect(editor.currentTime).toBe(9);
+  });
+
+  it('replaces a play that still waits for the audio context', async () => {
+    const { editor, adapter } = await setup();
+    let resumed = () => {};
+    (adapter.init as Mock).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (resumed = resolve))
+    );
+    const waiting = editor.play(1);
+    await tick(2);
+    editor.engine!.play(4);
+    resumed();
+    await waiting;
+    expect((adapter.play as Mock).mock.calls.map((args) => args[0])).toEqual([4]);
+  });
+
+  it('leaves the plays of the editor itself at one daw-play', async () => {
+    const { editor, adapter, seen } = await playing();
+    editor.seekTo(7); // starts the engine again
+    expect(adapter.play).toHaveBeenLastCalledWith(7, undefined);
+    expect(seen).toEqual(['daw-play: playing']);
   });
 });
 
