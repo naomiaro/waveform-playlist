@@ -61,6 +61,7 @@
     "editor-follows-arrangement-dawcore",
     "engine-paused-directly-browser",
     "engine-stopped-directly-dawcore",
+    "export-effect-tails",
     "export-two-channels",
     "export-wav-button-start",
     "fade-curve-no-room",
