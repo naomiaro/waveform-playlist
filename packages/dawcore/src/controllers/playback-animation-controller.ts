@@ -36,6 +36,8 @@ export class PlaybackAnimationController {
   private _host: ReactiveControllerHost & HTMLElement;
   private _options: PlaybackAnimationOptions;
   private _running = false;
+  /** Counts the starts, so a frame knows a later one from its own. */
+  private _run = 0;
   private _lastDispatchedTime: number | null = null;
 
   constructor(host: ReactiveControllerHost & HTMLElement, options: PlaybackAnimationOptions) {
@@ -46,6 +48,7 @@ export class PlaybackAnimationController {
 
   start(getTime: () => number): void {
     this._running = true;
+    const run = ++this._run;
     this._animation.start(() => {
       const time = getTime();
       // getTime() (the editor's frame callback) can call this.stop() mid-
@@ -57,7 +60,9 @@ export class PlaybackAnimationController {
       // re-set an annotation's "playing" highlight that daw-stop just
       // cleared). Manual stop/seek settle events are unaffected — they
       // dispatch from stop() itself, never from this wrapper.
-      if (!this._running) return;
+      // The same when a listener of that stop has started a new play: the
+      // new loop reports it.
+      if (!this._running || this._run !== run) return;
       this._options.getPlayhead()?.setPosition(this._options.timeToPixels(time));
       this._dispatchTimeUpdate(time);
     });

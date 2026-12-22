@@ -427,7 +427,7 @@ The engine's refs and clock functions (`playoutRef`, `getPlaybackTime` and the o
 
 #### Example
 
-Use `registerFrameCallback` rather than your own `requestAnimationFrame` loop — it shares the provider's single rAF, runs only while playing, and hands you a fresh `FrameData` so closure values can't go stale during zoom changes.
+Use `registerFrameCallback` rather than your own `requestAnimationFrame` loop — it shares the provider's single rAF, runs only while playing, and hands you a fresh `FrameData` so closure values can't go stale during zoom changes. A callback may call `pause()`, `stop()`, `play()`, `seekTo()` or `setSelection()` itself, for example to stop at a marker.
 
 ```tsx
 function AnimatedPlayhead() {

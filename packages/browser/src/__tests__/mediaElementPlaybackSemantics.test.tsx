@@ -1476,6 +1476,16 @@ describe('review round 2 (#782)', () => {
     expect(probe.phase).toBe('stopped');
   });
 
+  it('a seek after the player was replaced during playback starts nothing', async () => {
+    const { playout, changeTrack } = await mount();
+    await playing(playout(), 1, 4);
+    await changeTrack({ ...TRACK, name: 'Renamed' });
+    await act(async () => probe.controls.seekTo(6));
+    expect(playout().play).not.toHaveBeenCalled();
+    expect(probe.phase).toBe('stopped');
+    expect(probe.animation.currentTime).toBe(6);
+  });
+
   it('a pause, then new audio: stopped (#726)', async () => {
     const { playout, changeTrack } = await mount();
     await playing(playout(), 1, 4);
