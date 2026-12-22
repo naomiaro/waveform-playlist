@@ -836,6 +836,39 @@ describe('EffectsRack: offline function', () => {
       expect(live.getState).toHaveBeenCalledTimes(1);
     });
 
+    it('that edits its own state object after it has answered does not change the file', async () => {
+      const own = { filter: { cutoff: 1 } };
+      const { rack } = await withPlugin(plugin('BigMuff', async () => own));
+      const render = rack.captureOffline()!;
+      await new Promise((resolve) => setTimeout(resolve));
+      own.filter.cutoff = 2;
+      await render(offline(), offline());
+      expect(states).toEqual([{ filter: { cutoff: 1 } }]);
+    });
+
+    it('whose clone edits the state it was given does not change the next render', async () => {
+      const { rack } = await withPlugin(plugin('BigMuff', async () => ({ filter: { cutoff: 1 } })));
+      const render = rack.captureOffline()!;
+      await render(offline(), offline());
+      (states[0] as { filter: { cutoff: number } }).filter.cutoff = 2;
+      await render(offline(), offline());
+      expect(states[1]).toEqual({ filter: { cutoff: 1 } });
+    });
+
+    it('whose state cannot be copied is exported with the state itself, and one warning', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const own = { cutoff: 1, onChange: () => {} };
+      const { rack } = await withPlugin(plugin('BigMuff', async () => own));
+      const render = rack.captureOffline()!;
+      await render(offline(), offline());
+      await render(offline(), offline());
+      expect(states[0]).toBe(own);
+      expect(states[1]).toBe(own);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatch(/"BigMuff" cannot be copied[^]*could not be cloned/);
+      warn.mockRestore();
+    });
+
     it('removed before it has answered: rejects by name, and the live chain stays', async () => {
       const { rack, id } = await withPlugin(plugin('BigMuff', () => new Promise(() => {})));
       const kept = plugin('Phaser', async () => 'kept');

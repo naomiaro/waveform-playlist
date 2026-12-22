@@ -30,6 +30,26 @@ interface WamParamTarget {
 
 let wamInstanceCounter = 0;
 
+/**
+ * Gives a new copy of `state`, as it is now, on every call: the plugin may keep
+ * editing the object it returned, and a clone the one it was given. A state
+ * that cannot be copied (it holds a function or a DOM node) is given as it is,
+ * with a warning: the export works, without that protection.
+ */
+function stateCopies(state: unknown, name: string): () => unknown {
+  try {
+    const taken: unknown = structuredClone(state);
+    return () => structuredClone(taken);
+  } catch (err) {
+    console.warn(
+      `[waveform-playlist] WAV export: the state of the WAM plugin "${name}" cannot be copied, so ` +
+        'a change the plugin makes to it before the export has rendered it gets into the file: ' +
+        (err instanceof Error ? err.message : String(err))
+    );
+    return () => state;
+  }
+}
+
 export function createWamEffectInstance(plugin: WamPluginInstance): WamEffectInstance {
   const node = plugin.audioNode as unknown as AudioNode;
   const instanceId = 'wam_' + ++wamInstanceCounter;
@@ -38,9 +58,9 @@ export function createWamEffectInstance(plugin: WamPluginInstance): WamEffectIns
   // SDK closes its port), and the export would wait for ever.
   let onDispose: () => void = () => {};
   const disposed = new Promise<void>((resolve) => (onDispose = resolve));
-  const readState = async (): Promise<unknown> =>
+  const takeState = async (): Promise<() => unknown> =>
     Promise.race([
-      plugin.getState(),
+      (async () => stateCopies(await plugin.getState(), name))(),
       disposed.then(() => {
         throw new Error(
           `[waveform-playlist] WAV export: the WAM plugin "${name}" was removed while the export ` +
@@ -58,10 +78,10 @@ export function createWamEffectInstance(plugin: WamPluginInstance): WamEffectIns
     id: 'wam:' + name,
     instanceId,
     captureForExport: () => {
-      const state = readState();
+      const copies = takeState();
       // Reported by the render that clones it, which can come much later.
-      state.catch(() => {});
-      return { ...plugin, getState: () => state };
+      copies.catch(() => {});
+      return { ...plugin, getState: async () => (await copies)() };
     },
     dispose: () => {
       onDispose();
