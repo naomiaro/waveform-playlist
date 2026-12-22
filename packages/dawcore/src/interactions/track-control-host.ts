@@ -45,7 +45,7 @@ export interface TrackControlHost {
   removeTrack(trackId: string): void;
   reorderTrack(trackId: string, toIndex: number): void;
   /**
-   * Start the reorder drag of `trackId` from a grip's pointerdown; nothing
+   * Take a grip's pointerdown, which may become the reorder drag of `trackId`; nothing
    * when the editor is not connected or reordering is off.
    */
   _beginTrackReorder(trackId: string, e: PointerEvent, gripEl: HTMLElement): void;

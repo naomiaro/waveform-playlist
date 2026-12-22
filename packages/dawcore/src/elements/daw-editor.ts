@@ -1814,27 +1814,27 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._annotationPlayPaused = false;
     this._stopReturnPosition = null;
   }
-  /** @internal The selection a drag at rest has drawn over (pointer-handler). */
+  /** @internal The selection a press or a drag at rest has drawn over (pointer-handler). */
   _selectionBeforeDrag: StoredSelection | null = null;
-  /** Where the cursor was before a selection drag moved it while nothing
-   *  plays; null when none has. A paused play of an annotation, and where a
-   *  Stop returns, stay as they are until the release (`_placeCursor`), so a
-   *  cancelled drag changes nothing. */
+  /** Where the cursor was before a press or a selection drag moved it while
+   *  nothing plays; null when none has. A paused play of an annotation, and
+   *  where a Stop returns, stay as they are until the release
+   *  (`_placeCursor`), so a cancelled press or drag changes nothing. */
   private _cursorBeforeDrag: number | null = null;
-  /** @internal The cursor follows a selection drag while nothing plays. */
+  /** @internal The cursor follows a press and a selection drag while nothing plays. */
   _dragRestingCursor(position: number): void {
     this._cursorBeforeDrag ??= this._currentTime;
     this._drawRestingCursor(position);
   }
-  /** @internal The drag is cancelled: the cursor goes back, unless a play, a
+  /** @internal The press or drag is cancelled: the cursor goes back, unless a play, a
    *  Stop or a seek has placed it since. */
   _cancelRestingDrag(): void {
     const cursor = this._cursorBeforeDrag;
     this._cursorBeforeDrag = null;
     if (cursor !== null) this._drawRestingCursor(cursor);
   }
-  /** A Play or a Stop during such a drag acts on the cursor it has drawn, as
-   *  if the drag had been released there. */
+  /** A Play or a Stop during such a press or drag acts on the cursor it has
+   *  drawn, as if it had been released there. */
   private _settleRestingDrag(): void {
     if (this._cursorBeforeDrag !== null) this._moveRestingCursor(this._currentTime, null);
     this._cursorBeforeDrag = null;
@@ -5864,7 +5864,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
 
   /**
-   * @internal A grip's pointerdown starts the reorder drag of its track.
+   * @internal A grip's pointerdown, which may become the reorder drag of its track.
    * Refused while reordering is off (pointer events reach a disabled inner
    * button) and on a disconnected editor (its shadow root still has the
    * controls column; the drag would start on zero rects).

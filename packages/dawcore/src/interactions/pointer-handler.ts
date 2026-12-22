@@ -30,7 +30,7 @@ export interface PointerHandlerHost {
   _selectionEndTime: number;
   /** The range drawn by a drag during playback, not the selection yet (#1270). */
   _selectionPreview: StoredSelection | null;
-  /** The selection a drag at rest has drawn over: a cancel puts it back. Null
+  /** The selection a press or a drag at rest has drawn over: a cancel puts it back. Null
    *  when none has, or when a new selection has been set since. */
   _selectionBeforeDrag: StoredSelection | null;
   /** The editor's own method: stores the selection, moves the cursor and what
@@ -41,9 +41,9 @@ export interface PointerHandlerHost {
   /** The editor's `seekTo()` without its checks: moves the cursor and what
    *  plays, and sends `daw-seek`. */
   _seek(time: number): void;
-  /** The cursor follows a drag while nothing plays. */
+  /** The cursor follows a press and a drag while nothing plays. */
   _dragRestingCursor(position: number): void;
-  /** That drag is cancelled: the cursor goes back. */
+  /** That press or drag is cancelled: the cursor goes back. */
   _cancelRestingDrag(): void;
   dispatchEvent(event: Event): boolean;
   shadowRoot: ShadowRoot | null;

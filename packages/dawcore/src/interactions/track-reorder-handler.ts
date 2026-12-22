@@ -52,7 +52,7 @@ interface RowInfo {
 export class TrackReorderHandler {
   private _host: TrackReorderHost;
   private _trackId: string | null = null;
-  /** The point of the dragged row that moves with the pointer (viewport y at the grab). */
+  /** The point of the dragged row that moves with the pointer (viewport y at the press). */
   private _anchorY = 0;
   private _rows: RowInfo[] = [];
   private _lanes: (RowInfo | null)[] = []; // aligned with _rows indices; null = lane not found

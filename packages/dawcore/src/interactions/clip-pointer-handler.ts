@@ -173,14 +173,15 @@ export class ClipPointerHandler {
     return this._mode !== null;
   }
 
-  /** True once the pointer of the current press has moved past the drag
-   *  threshold: a press that has not moved is not a drag (#848). */
+  /** True once the current press is a drag: its pointer has moved past the drag
+   *  threshold, or its finger has held (`touch-optimized`). A press that has
+   *  done neither is not a drag (#848). */
   get isDragging(): boolean {
     return this._isDragging;
   }
 
   /**
-   * The clip being dragged (past the threshold) with its bounds at the drag's
+   * The clip being dragged (`isDragging`) with its bounds at the drag's
    * start, or null; null too while the release makes its one arrangement
    * call, so that call is not taken for an outside change (#848).
    */

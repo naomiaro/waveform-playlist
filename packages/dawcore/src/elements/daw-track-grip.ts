@@ -12,9 +12,11 @@ import { INSET_BUTTON_RING, UNAVAILABLE_PERCENT } from '../styles/track-button-l
  * `<daw-track>` by DOM id, or `trackId` + `editor` name a track. Its content
  * is what it draws (default `⠿`); the spoken name and title are the
  * editor's `trackControlStrings.dragToReorder(name)`, replaced by `label`.
- * A pointerdown on it starts the editor's reorder drag of the track: the
- * track's row in the controls column follows the pointer's movement, and
- * the release moves the track (one undo step).
+ * A press on it starts the editor's reorder drag of the track once the
+ * pointer has moved past 3 px up or down, or, for a finger in a
+ * `touch-optimized` editor, once it has held: the track's row in the
+ * controls column follows the pointer's movement, and the release moves the
+ * track (one undo step).
  *
  * Disabled while the editor's `track-reordering` is off, while the editor
  * is out of the page (a drag needs its drawn rows; the move and remove

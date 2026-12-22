@@ -2378,7 +2378,7 @@ import type { SnapTo } from '@waveform-playlist/core';
 function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
-The function it returns rounds to a whole sample. It reads `useZoom()`, `useAudioSettings()` and `useBeatsAndBars()`, so it works under `WebAudioProvider` and `MediaElementProvider` alike. A musical value converts through the `BeatsAndBarsProvider`'s one bpm and meter at 192 PPQN, in either `scaleMode`, without rounding to a whole tick first. Each warning is given once per value for the calling component, in development builds only.
+The function it returns rounds to a whole sample. It reads `useZoom()`, `useAudioSettings()` and `useBeatsAndBars()`, so it works under `WebAudioProvider` and `MediaElementProvider` alike. A musical value converts through the `BeatsAndBarsProvider`'s one bpm and meter at 192 PPQN, in either `scaleMode`, without rounding to a whole tick first. Each warning is given once per value for the page, whichever component reads it, in development builds only.
 
 ### useClipSplitting
 
@@ -3024,7 +3024,8 @@ interface TrackSliderElementProps extends TrackControlElementProps {
 interface DawMoveTrackButtonProps extends TrackControlElementProps {
   direction: 'up' | 'down'; // attribute too; default 'up'; another value is 'up' (one warning)
 }
-// <daw-track-grip>: pointerdown -> the editor's reorder drag (the row follows the pointer's movement).
+// <daw-track-grip>: a press that moves past 3 px up or down (a finger with touch-optimized: once it
+// has held) -> the editor's reorder drag (the row follows the pointer's movement).
 // The three buttons draw their content (default slot), else '×' / '▲' '▼' / '⠿'; spoken name and
 // title: `label`, else removeTrack / moveTrackUp / moveTrackDown / dragToReorder(name); content
 // never names them. Part control. Move buttons and grip unavailable while editor.trackReordering is
@@ -4258,10 +4259,12 @@ and TrackReorderGrip draw them with the track's name):
            'aria-label' defaults to title when given, else 'Remove track'; title defaults
            to the name
          ReorderRail props { onMoveUp, onMoveDown, upDisabled?, downDisabled?, gripRef?,
-           onGripClick?, style?, moveUpLabel?, moveDownLabel?, gripLabel? }: the grip (named and
+           onGripClick?, touchOptimized?, style?, moveUpLabel?, moveDownLabel?, gripLabel? }: the grip (named and
            titled gripLabel, default 'Drag to reorder track') between move-up and move-down
            buttons ('Move track up', 'Move track down'); a disabled one is aria-disabled;
-           24 px wide and 72 px high (three 24 × 24 px targets)
+           24 px wide and 72 px high (three 24 × 24 px targets);
+           touchOptimized (default false): a swipe that starts on the grip scrolls, for a grip
+           whose drag waits for a hold (the sensors of the DragDropProvider above)
 ```
 
 ### Custom playhead
@@ -4352,7 +4355,7 @@ interface ClipInteractionProviderProps {
 }
 ```
 
-Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap` is a value of core's `SnapTo`, or a function. `'off'`: no snap. `'smart'`: the smallest step the ruler on screen draws at the zoom (the time ruler's `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, never under one sample; under a `BeatsAndBarsProvider` in beats mode, the beats ruler's `stepBeats` of `beatRulerSteps`); no snap at a zoom where the ruler draws no step. A musical value (`'bar'`, `'beat'`, `'1/2'` … `'1/128'`, `'1/2T'` … `'1/64T'`) snaps to the beats grid of the `BeatsAndBarsProvider` above, in either of its scale modes; without one it does not snap, with a development warning, and under one with no tempo (`hasTempo` false) it does not snap either. A time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`) snaps to that step whatever the ruler shows; `'sample'` rounds to the nearest whole sample. A value that is not a `SnapTo` (a leftover boolean from plain JavaScript) does not snap, with a development warning. A function is your own snap, for moves and trims alike: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. The provider builds its snap with `useSnapFunction(snap)`, which a drag setup of your own can call too.
+Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap` is a value of core's `SnapTo`, or a function. `'off'`: no snap. `'smart'`: the smallest step the ruler on screen draws at the zoom (the time ruler's `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, never under one sample; under a `BeatsAndBarsProvider` in beats mode, the beats ruler's `stepBeats` of `beatRulerSteps`); no snap at a zoom where the ruler draws no step. A musical value (`'bar'`, `'beat'`, `'1/2'` … `'1/128'`, `'1/2T'` … `'1/64T'`) snaps to the beats grid of the `BeatsAndBarsProvider` above, in either of its scale modes; without one it does not snap, with a development warning, and under one with no tempo (`hasTempo` false) it does not snap either. A time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`) snaps to that step whatever the ruler shows; `'sample'` rounds to the nearest whole sample. A value that is not a `SnapTo` (a leftover boolean from plain JavaScript) does not snap, with a development warning. A function is your own snap, for all of these: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. The provider builds its snap with `useSnapFunction(snap)`, which a drag setup of your own can call too.
 
 ```typescript
 import type { SnapFunction } from '@waveform-playlist/browser';
@@ -4368,13 +4371,13 @@ import { ClipInteractionOptions } from '@waveform-playlist/browser'; // both pro
 
 interface ClipInteractionOptionsProps {
   enabled?: boolean; // Clips below can be dragged and trimmed (WebAudioProvider: a MediaElementProvider's track is not edited). Left out: inherited (false at the top)
-  touchOptimized?: boolean; // 24px trim handles instead of 8px; annotation edges and track grips wait for a 250 ms hold; a swipe on any of these parts scrolls. Left out: inherited (false at the top)
+  touchOptimized?: boolean; // 24px trim handles instead of 8px; annotation edges wait for a 250 ms hold; a swipe on a clip header, a trim handle, an annotation edge or a track grip may scroll. Clips and grips wait for the hold only with the sensors of the DragDropProvider above. Left out: inherited (false at the top)
   snap?: SnapTo | SnapFunction | null; // Snapping, as on ClipInteractionProvider; drawn selections, seek clicks and annotation edges read it without `enabled` too. Left out or null: inherited ('off' at the top)
   children: React.ReactNode;
 }
 ```
 
-The one source of the three clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized` and `snap`, the track grip `touchOptimized`, the selection drag and the click that seeks `snap`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors for clips: with your own `DragDropProvider` pair `touchOptimized` with `useDragSensors({ touchOptimized: true })`, and `snap` with the snap of your modifier and trim handler (else clips snap and selections do not).
+The one source of the three clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized` and `snap`, the track grip `touchOptimized`, the selection drag and the click that seeks `snap`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors for clips and track grips: with your own `DragDropProvider` pair `touchOptimized` with `useDragSensors({ touchOptimized: true })` (with other sensors a finger may drag a clip or a grip at once), and `snap` with the snap of your modifier and trim handler (else clips snap and selections do not).
 
 #### `useClipInteractionEnabled()`
 
