@@ -29,6 +29,7 @@
     "adapter-error-event",
     "adapter-failure-engine",
     "adapter-throw-on-entry",
+    "addclip-peaks-reconnect",
     "annotation-id-edit-focus",
     "annotation-play-resume",
     "annotation-row-f2-inputs",
