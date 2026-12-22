@@ -11,7 +11,8 @@
  * buffer lives. The arrival of the audio moves the record (`adopt`), and a
  * file that arrives after the audio is recorded by buffer at once (`request`),
  * so both orders count. A clip the editor no longer holds takes both its file
- * and its preview with it (`forget`).
+ * and its preview with it (`forget`). The file a clip from `addClip()` names
+ * is kept here too, until its audio arrives (`remember`).
  */
 import { drawnChannelCount, isLoadingClip, sourceLabel } from '@waveform-playlist/core';
 import type { LoadingClip, PeakData, Peaks } from '@waveform-playlist/core';
@@ -65,6 +66,8 @@ export class PeaksFiles {
   private readonly _host: PeaksFilesHost;
   /** The files of clips still loading, by clip id. */
   private _loading = new Map<string, LoadingFile>();
+  /** The `src` and `peaksSrc` of clips from `addClip()`, by clip id (`remember`). */
+  private _remembered = new Map<string, { readonly src: unknown; readonly peaksSrc: string }>();
   /** The channels of the file of a loaded clip's audio, by buffer. */
   private _channelsByBuffer = new WeakMap<AudioBuffer, number>();
   /**
@@ -85,6 +88,22 @@ export class PeaksFiles {
 
   hasPreview(clipId: string): boolean {
     return this._previews.has(clipId);
+  }
+
+  /**
+   * Keep the file a clip from `addClip()` names until its audio arrives: a
+   * disconnect aborts the fetch, and no element or take record names the file
+   * for the reconnect that asks again (#1316). A removal keeps it (`forget`
+   * too): an Undo can bring the clip back, still loading.
+   */
+  remember(clipId: string, src: unknown, peaksSrc: string): void {
+    this._remembered.set(clipId, { src, peaksSrc });
+  }
+
+  /** The file `remember` kept for a clip, undefined for none or for another `src`. */
+  rememberedSrc(clip: { readonly id: string; readonly src?: unknown }): string | undefined {
+    const kept = this._remembered.get(clip.id);
+    return kept && kept.src === clip.src ? kept.peaksSrc : undefined;
   }
 
   /** A file cut for a loading clip, or for a slice of a decoded buffer. */
@@ -172,6 +191,7 @@ export class PeaksFiles {
    * stays until the clip's peaks are made.
    */
   adopt(clipId: string, buffer: AudioBuffer): WaveformData | undefined {
+    this._remembered.delete(clipId);
     const file = this._loading.get(clipId);
     if (!file) return undefined;
     this._loading.delete(clipId);

@@ -4078,6 +4078,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._awaitedClips.get(clipDesc.clipId)?.reject(adapterErrors[0]);
     }
     if (!clipIsMidi && clipDesc.peaksSrc) {
+      // No element and no take record names this file for a reconnect (#1316).
+      if (!isDomClip(clipDesc)) {
+        this._peaksFiles.remember(clipDesc.clipId, clipSourceOf(clipDesc), clipDesc.peaksSrc);
+      }
       this._peaksFiles.request(clipDesc.clipId, clipDesc.peaksSrc);
     }
   }
@@ -4785,7 +4789,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     for (const track of this._arrangement.getTracks()) {
       for (const clip of track.clips) {
         if (!isLoadingClip(clip) || this._peaksFiles.hasPreview(clip.id)) continue;
-        const peaksSrc = this._takenPeaksSrc(clip.id);
+        const peaksSrc = this._takenPeaksSrc(clip.id) ?? this._peaksFiles.rememberedSrc(clip);
         if (peaksSrc) this._peaksFiles.request(clip.id, peaksSrc);
       }
     }
