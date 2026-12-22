@@ -826,8 +826,14 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const endPlaybackIfDue = useCallback(
     (time: number): boolean => {
       // Continuous play takes the end of the annotation being played away
-      // for the rest of this play: switched off again, playback runs on.
-      if (continuousPlayRef.current && playEndsWithAnnotationRef.current !== null) {
+      // for the rest of this play: switched off again, playback runs on. One
+      // whose range is the selection is a play of the selection and keeps its
+      // end, as under WebAudioProvider and in `<daw-editor>` (#1271).
+      if (
+        continuousPlayRef.current &&
+        playEndsWithAnnotationRef.current !== null &&
+        !isSelectionPlayRef.current
+      ) {
         playEndsWithAnnotationRef.current = null;
         playbackEndTimeRef.current = null;
       }
@@ -977,11 +983,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       const played = resumesAnnotation ? pausedAnnotation : endsWith;
       playEndsWithAnnotationRef.current = played?.id ?? null;
 
-      // Is this the highlighted selection being played? (core's rule)
+      // Is this the highlighted selection being played? (core's rule) An
+      // annotation with its range is; one carried on after a pause is not.
       const { selectionStart, selectionEnd } = selectionRef.current;
       isSelectionPlayRef.current = isSelectionPlay({
         start: actualStartTime,
-        end: endTime,
+        end: endTime ?? (resumesAnnotation ? undefined : endsWith?.end),
         selectionStart,
         selectionEnd,
       });

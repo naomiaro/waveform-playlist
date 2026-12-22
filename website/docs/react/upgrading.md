@@ -45,6 +45,20 @@ grep -rnE "playAnnotation|annotationStore|useCreateAnnotationStore" src
 
 **Replace with:** nothing to change. To play a range whatever happens to the annotation, play it as a range: `play(annotation.start, annotation.end - annotation.start)`.
 
+## `MediaElementProvider`: an annotation played over its own selection keeps its end
+
+**Packages:** `@waveform-playlist/browser`.
+
+An annotation that starts inside the highlighted selection and ends where the selection ends is played as the selection, as under `WebAudioProvider`: continuous play switched on during that play leaves its end, and a Stop or the end returns the cursor to the selection's start. In v18 continuous play took the end away, and the cursor returned to the annotation's start.
+
+**Find:**
+
+```bash
+grep -rnE "setContinuousPlay|ContinuousPlayCheckbox" src
+```
+
+**Replace with:** nothing to change. To play on past the annotation, clear the selection first (`setSelection(t, t)`), or switch continuous play on before the play starts.
+
 ## While paused, the playing annotation follows the cursor
 
 **Packages:** `@waveform-playlist/browser`.
