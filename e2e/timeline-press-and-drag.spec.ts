@@ -386,6 +386,8 @@ test.describe('a press on the ruler of the React editor (#1257)', { tag: '@react
 /**
  * A finger that presses at a point, stays there for `hold` ms, and moves by
  * (`dx`, `dy`). Chromium's emulated touch, which scrolls as a finger does.
+ * The hold is counted by the page, from its own `pointerdown`: on a busy
+ * machine the page takes the press later than the test sends it.
  */
 async function swipe(
   page: Page,
@@ -396,10 +398,23 @@ async function swipe(
   const session = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) =>
     session.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
-  await touch('touchStart', { x, y });
-  await page.waitForTimeout(hold);
-  for (let i = 1; i <= 12; i++) {
-    await touch('touchMove', { x: x + (dx * i) / 12, y: y + (dy * i) / 12 });
+  const step = (i: number) => touch('touchMove', { x: x + (dx * i) / 12, y: y + (dy * i) / 12 });
+  if (hold > 0) {
+    await page.evaluate((ms) => {
+      const state = window as unknown as { hasHeld: boolean };
+      state.hasHeld = false;
+      const start = () => setTimeout(() => (state.hasHeld = true), ms);
+      window.addEventListener('pointerdown', start, { capture: true, once: true });
+    }, hold);
+    await touch('touchStart', { x, y });
+    await page.waitForFunction(() => (window as unknown as { hasHeld: boolean }).hasHeld);
+    await step(1);
+  } else {
+    // At once, so that the page takes no hold for one.
+    await Promise.all([touch('touchStart', { x, y }), step(1), step(2), step(3)]);
+  }
+  for (let i = hold > 0 ? 2 : 4; i <= 12; i++) {
+    await step(i);
     await page.waitForTimeout(16);
   }
   await touch('touchEnd');
