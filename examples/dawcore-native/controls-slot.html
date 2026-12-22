@@ -196,6 +196,7 @@
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
+    import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
 
     // An element of the page that holds track control elements in its own shadow root.
     customElements.define('app-row', class extends HTMLElement {
@@ -233,6 +234,9 @@
 
     const heightInput = document.getElementById('wave-height');
     const heightValue = document.getElementById('wave-height-value');
+    // A scroll that starts on the slider leaves its value.
+    heightInput.style.touchAction = SLIDER_TOUCH_ACTION;
+    heightInput.addEventListener('pointerdown', (e) => followSliderTouch(heightInput, e));
     heightInput.addEventListener('input', () => {
       editor.waveHeight = Number(heightInput.value);
       heightValue.textContent = heightInput.value;

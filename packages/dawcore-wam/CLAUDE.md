@@ -34,6 +34,7 @@
 - **Spec-aligned defaults**: absent `minValue`/`maxValue` → 0..1 (WAM spec default range); absent `discreteStep` → `step="any"`; initial value = `defaultValue` clamped, else `min`.
 - **Boundary validation, never fail the panel**: malformed entries (no id, invalid range, non-object info) skip with `[waveform-playlist]` warnings; zero usable params renders a "No adjustable parameters." empty state; a non-object `getParameterInfo()` result throws.
 - **Themable via `--daw-*` vars** with fallbacks (`--daw-controls-text`, `--daw-controls-background`, `--daw-wave-color` for slider accent) + stable class names (`daw-param-panel`, `daw-param-row`, `daw-param-name`, `daw-param-value`, `daw-param-slider`).
+- **A scroll that starts on a slider changes nothing:** each `pointerdown` goes to core's `followSliderTouch` (#1293).
 
 ## Library Discovery (`src/library.ts`)
 

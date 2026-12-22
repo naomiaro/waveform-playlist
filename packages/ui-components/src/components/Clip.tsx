@@ -1,4 +1,4 @@
-import React, { FunctionComponent, ReactNode } from 'react';
+import React, { FunctionComponent, ReactNode, useCallback, useRef } from 'react';
 import styled, { css } from 'styled-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
@@ -13,6 +13,7 @@ import {
 } from '@waveform-playlist/core';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
 import { useProviderGatedDragRefs } from '../hooks/useProviderGatedDragRefs';
+import { useFocusKeptThroughDrag } from '../hooks/useFocusKeptThroughDrag';
 import type { WaveformTheme } from '../wfpl-theme';
 
 /** The opacity of a placeholder clip when the theme sets no `placeholderClipOpacity`. */
@@ -280,18 +281,30 @@ export const Clip: FunctionComponent<ClipProps> = ({
   // instructions (#1112).
   const gate = useProviderGatedDragRefs();
 
+  // The container is registered only while the clip can be moved, when the
+  // header is the handle. dnd-kit makes a draggable with no handle its own
+  // activator: a clip whose header did not drag (clip interaction off),
+  // without a header, or loading, was a nameless `role="button"` holding the
+  // header and the trim handles, and kept those attributes after it loaded
+  // (#1112).
+  const dragRef = enableDrag ? gate(clipRef) : undefined;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const setContainer = useCallback(
+    (element: HTMLDivElement | null) => {
+      containerRef.current = element;
+      dragRef?.(element);
+    },
+    [dragRef]
+  );
+  // The press that moves a clip focuses its header; the drop leaves it there.
+  useFocusKeptThroughDrag(containerRef, isDragSource);
+
   // Elevate z-index during drag (below controls z-index: 999, above other clips)
   const style = isDragSource ? { zIndex: 100 } : undefined;
 
   return (
     <ClipContainer
-      // Registered only while the clip can be moved, when the header is
-      // the handle. dnd-kit makes a draggable with no handle its own
-      // activator: a clip whose header did not drag (clip interaction off),
-      // without a header, or loading, was a nameless
-      // `role="button"` holding the header and the trim handles, and kept
-      // those attributes after it loaded (#1112).
-      ref={enableDrag ? gate(clipRef) : undefined}
+      ref={setContainer}
       style={style}
       className={className}
       $left={left}
