@@ -68,6 +68,7 @@ export * from './peaksScale';
 export * from './drawnChannels';
 export * from './monoMix';
 export * from './exportChannels';
+export * from './exportLength';
 export * from './drawnSizes';
 export * from './htmlNumbers';
 export * from './positiveFinite';

@@ -6,6 +6,7 @@ import { Analyser } from 'tone';
 import type { EffectDefinition } from '../effects/effectDefinitions';
 import { getAvailableEffects } from '../effects/customEffectFactory';
 import { EffectsRack, type ActiveEffect, type EffectParameterValue } from '../effects/effectsRack';
+import { setOfflineActivity } from '../effects/offlineActivity';
 import type { OfflineEffectsFunction } from './useExportWav';
 
 export type { ActiveEffect } from '../effects/effectsRack';
@@ -105,6 +106,7 @@ export function useDynamicEffects(fftSize: number = 256): UseDynamicEffectsRetur
   const createOfflineEffectsFunction = useMemo(() => {
     const offline: OfflineEffectsFunction = (masterGainNode, destination) =>
       rack.renderOffline(masterGainNode, destination);
+    setOfflineActivity(offline, rack.hasActiveEffects);
     return () => offline;
   }, [rack]);
 

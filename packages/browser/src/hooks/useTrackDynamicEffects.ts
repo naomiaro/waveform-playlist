@@ -5,6 +5,7 @@ import type { WamPluginInstance } from '@dawcore/wam'; // type-only — erased a
 import type { EffectDefinition } from '../effects/effectDefinitions';
 import { getAvailableEffects } from '../effects/customEffectFactory';
 import { EffectsRack, type ActiveEffect, type EffectParameterValue } from '../effects/effectsRack';
+import { setOfflineActivity } from '../effects/offlineActivity';
 import type { OfflineTrackEffectsFunction } from './useExportWav';
 
 /** An entry of a track's chain. The same shape as a master-chain entry. */
@@ -141,6 +142,7 @@ export function useTrackDynamicEffects(): UseTrackDynamicEffectsReturn {
         if (existing) return existing;
         const offline: OfflineTrackEffectsFunction = (trackInput, faderInput) =>
           rackFor(trackId).renderOffline(trackInput, faderInput);
+        setOfflineActivity(offline, () => rackFor(trackId).hasActiveEffects());
         store.offlineFunctions.set(trackId, offline);
         return offline;
       },

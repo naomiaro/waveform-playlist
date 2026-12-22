@@ -40,15 +40,21 @@ async function renderToneOfflineSerial(
   channels: number,
   sampleRate: number
 ): Promise<AudioBuffer> {
+  const frames = Math.round(duration * sampleRate);
+  // Tone multiplies the seconds by the rate and the context drops the
+  // fraction: seconds a rounding step short of a whole frame would lose it.
+  const seconds = frames / sampleRate;
+  const toneSeconds =
+    Math.floor(seconds * sampleRate) < frames ? (frames + 0.5) / sampleRate : seconds;
   const offlineContext = isNativeGlobalContext()
     ? new OfflineContext(
         new OfflineAudioContext({
           numberOfChannels: channels,
-          length: Math.round(duration * sampleRate),
+          length: frames,
           sampleRate,
         })
       )
-    : new OfflineContext(channels, duration, sampleRate);
+    : new OfflineContext(channels, toneSeconds, sampleRate);
 
   const previousContext = getContext();
   setContext(offlineContext);

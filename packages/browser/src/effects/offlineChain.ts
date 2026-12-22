@@ -47,7 +47,11 @@ export async function buildOfflineChain(
   try {
     for (const entry of entries) {
       if (entry.kind === 'tone') {
-        instances.push(createToneEffectInstance(entry.definition, entry.params));
+        const instance = createToneEffectInstance(entry.definition, entry.params);
+        instances.push(instance);
+        // Tone's Reverb makes its impulse response asynchronously and is
+        // silent until it has one: a render started before that has no reverb.
+        await (instance.input as { ready?: Promise<unknown> }).ready;
         continue;
       }
       if (entry.kind === 'custom') {

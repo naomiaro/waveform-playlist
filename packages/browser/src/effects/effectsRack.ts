@@ -468,6 +468,9 @@ export class EffectsRack {
     }
   };
 
+  /** Whether the chain holds an effect that is not bypassed: what `renderOffline` would render. */
+  hasActiveEffects = (): boolean => this.list().some((effect) => !effect.bypassed);
+
   /**
    * Builds this chain again on an offline context, for WAV export, from the
    * chain as it is when called: built-ins are re-created, WAM plugins

@@ -2,6 +2,10 @@ import { useState, useCallback, useRef } from 'react';
 import {
   gainToDb,
   exportChannelCount,
+  exportRenderFrames,
+  exportFramesPast,
+  exportEndFrame,
+  cutExport,
   trackPanLaw,
   createPanStage,
   scheduleClipFades,
@@ -25,6 +29,7 @@ import {
 import type { SoundFontCache } from '@waveform-playlist/playout';
 import type { Volume, Gain, ToneAudioNode } from 'tone';
 import { usePlayoutAdapterRef } from '../contexts/providerContexts';
+import { mayRenderEffects } from '../effects/offlineActivity';
 import { renderToneOffline } from '../utils/renderToneOffline';
 import { encodeWav, downloadBlob, type WavEncoderOptions } from '../utils/wavEncoder';
 import { timelineDuration } from '../utils/timelineDuration';
@@ -104,17 +109,20 @@ export interface ExportResult {
   audioBuffer: AudioBuffer;
   /** The WAV file as a Blob */
   blob: Blob;
-  /** Duration in seconds */
+  /** Duration of `audioBuffer` in seconds, the tail of the effects included */
   duration: number;
 }
 
 export interface UseExportWavReturn {
   /**
-   * Export the playlist to WAV. `trackStates[i]` is the mix of `tracks[i]`; a
+   * Export the playlist to WAV. The file ends at the end of the last clip, or
+   * of the last MIDI note still fading out, and with effects runs on until
+   * their tail is quiet (at most 60 s). One track's file is as long as the
+   * mix's. `trackStates[i]` is the mix of `tracks[i]`; a
    * track with no entry is rendered with its own `muted`, `soloed`, `volume`
    * and `pan` (the values it was created with, not the arrangement's current
-   * mix). An export refused at once (no tracks, an unknown `trackId`, a
-   * `channels` that is not 1 or 2) rejects and sets `error` without changing
+   * mix). An export refused at once (no tracks, no clips, an unknown
+   * `trackId`, a `channels` that is not 1 or 2) rejects and sets `error` without changing
    * `isExporting` or `progress`.
    */
   exportWav: (
@@ -163,6 +171,7 @@ function exportRequest(
   // First, as in `<daw-editor>`'s `exportAudio()`: the same refusal in both.
   const outputChannels = exportChannelCount(channels);
   if (tracks.length === 0) throw new Error('No tracks to export');
+  if (timelineDuration(tracks) === 0) throw new Error('No clips to export');
   const chosenIndex =
     trackId === undefined ? -1 : tracks.findIndex((track) => track.id === trackId);
   if (trackId !== undefined && chosenIndex === -1) {
@@ -231,14 +240,13 @@ export function useExportWav(): UseExportWavReturn {
           midiTracks.length > 0 && adapterRef ? playbackSoundFont(adapterRef.current) : undefined;
 
         // The end of the last clip, or of the last MIDI note still fading out
-        // after it, plus a small buffer (0.1 seconds) to avoid cutting off.
-        // Every track counts, also one that is not rendered, so the files of
+        // after it; the tail of the effects is found in the render. Every track counts, also one that is not rendered, so the files of
         // tracks exported one by one have one length.
         const contentEnd = Math.max(
           timelineDuration(tracks),
           ...midiTracks.map((track) => midiRingEnd(track, soundFontCache))
         );
-        const duration = contentEnd + Math.round(sampleRate * 0.1) / sampleRate;
+        const contentFrames = Math.round(contentEnd * sampleRate);
 
         // Determine which tracks to render. `trackStates[i]` is the mix of
         // `tracks[i]`; under the provider both have one entry per track. A
@@ -251,38 +259,43 @@ export function useExportWav(): UseExportWavReturn {
             volume: tracks[index].volume,
             pan: tracks[index].pan,
           };
+        const mixer = tracks.map((track, index) => ({
+          track,
+          state: stateOf(index),
+          effects: createOfflineTrackEffects?.(track.id),
+        }));
+        // The audible tracks: a muted track is silent, soloed or not (as in
+        // live playback), and with a solo only soloed tracks are heard. Only
+        // these are built.
+        const hasSolo = mixer.some(({ state }) => state.soloed);
+        const mix = mixer.filter(({ state }) => !state.muted && (!hasSolo || state.soloed));
         // One chosen track is exported as it sounds alone: choosing it is the
         // choice, so its own mute is ignored, as is every other track's solo.
-        const tracksToRender =
-          chosenIndex === -1
-            ? tracks.map((track, index) => ({ track, state: stateOf(index), index }))
-            : [
-                {
-                  track: tracks[chosenIndex],
-                  state: { ...stateOf(chosenIndex), muted: false },
-                  index: chosenIndex,
-                },
-              ];
-
-        // In the mix, a soloed track silences every track that is not soloed.
-        const hasSolo = chosenIndex === -1 && tracks.some((_, index) => stateOf(index).soloed);
+        const rendered = chosenIndex === -1 ? mix : [mixer[chosenIndex]];
 
         const reportProgress = (p: number) => {
           if (startedRef.current === exportNumber) setProgress(p);
           onProgress?.(p);
         };
 
-        const renderedBuffer = await renderOffline(
-          tracksToRender,
-          hasSolo,
-          duration,
+        reportProgress(0.1);
+
+        const renderedBuffer = await renderWithTail({
+          rendered,
+          mix,
+          masterEffects: effectsFunction,
+          contentFrames,
           sampleRate,
-          outputChannels,
-          effectsFunction,
-          createOfflineTrackEffects,
-          soundFontCache,
-          reportProgress
-        );
+          render: (tracksToRender, frames) =>
+            renderOffline(
+              tracksToRender,
+              frames / sampleRate,
+              sampleRate,
+              outputChannels,
+              effectsFunction,
+              soundFontCache
+            ),
+        });
 
         reportProgress(0.9);
 
@@ -301,7 +314,7 @@ export function useExportWav(): UseExportWavReturn {
         return {
           audioBuffer: renderedBuffer,
           blob,
-          duration,
+          duration: renderedBuffer.length / renderedBuffer.sampleRate,
         };
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Export failed';
@@ -352,8 +365,78 @@ function fileSafe(name: string): string {
   return name.replace(UNSAFE_FILE_NAME_CHARACTERS, '_');
 }
 
+/** A track to render: its mix, and its effects when it has a function for them. */
+interface RenderedTrack {
+  track: ClipTrack;
+  state: TrackState;
+  effects: OfflineTrackEffectsFunction | undefined;
+}
+
 /**
- * Render the playlist offline. Uses renderToneOffline — a hand-rolled
+ * Renders `rendered` for as long as the mix lasts: its content, and with
+ * effects on until their tail is quiet. With no effect to render nothing past
+ * the content is rendered.
+ *
+ * One track's file has the length of the mix, so files exported one by one
+ * line up. Each is an export of its own, so the end of the mix is found here,
+ * by rendering what can ring on in it: every audible track under a master
+ * effect, else the tracks with effects.
+ */
+async function renderWithTail({
+  rendered,
+  mix,
+  masterEffects,
+  contentFrames,
+  sampleRate,
+  render,
+}: {
+  rendered: readonly RenderedTrack[];
+  mix: readonly RenderedTrack[];
+  masterEffects: OfflineEffectsFunction | undefined;
+  contentFrames: number;
+  sampleRate: number;
+  render: (tracks: readonly RenderedTrack[], frames: number) => Promise<AudioBuffer>;
+}): Promise<AudioBuffer> {
+  const masterRings = mayRenderEffects(masterEffects);
+  const ringing = (tracks: readonly RenderedTrack[]) =>
+    masterRings ? tracks : tracks.filter(({ effects }) => mayRenderEffects(effects));
+  const tailFrames = exportRenderFrames(contentFrames, sampleRate);
+  const renderToQuiet = async () => {
+    const buffer = await render(rendered, tailFrames);
+    return cutExport(buffer, exportEndFrame(buffer, contentFrames));
+  };
+
+  const ringingInMix = ringing(mix);
+  const mixRings = masterRings || ringingInMix.length > 0;
+  // The mix itself, or the only track that rings on in it: this render has the
+  // tail that decides the length.
+  const hasTheTail =
+    rendered === mix ||
+    (ringingInMix.length > 0 && ringingInMix.every((entry) => rendered.includes(entry)));
+  if (mixRings && hasTheTail) return renderToQuiet();
+
+  let endFrame = contentFrames;
+  if (mixRings) {
+    try {
+      endFrame = exportEndFrame(await render(ringingInMix, tailFrames), contentFrames);
+    } catch (err) {
+      console.warn(
+        '[waveform-playlist] WAV export: the mix could not be rendered, so the file of this ' +
+          'track has the length of its own sound, not of the mix: ' +
+          (err instanceof Error ? err.message : String(err))
+      );
+      return renderToQuiet();
+    }
+  }
+  const rings = masterRings || ringing(rendered).length > 0;
+  return cutExport(
+    await render(rendered, rings ? exportFramesPast(endFrame, sampleRate) : endFrame),
+    endFrame
+  );
+}
+
+/**
+ * Render the tracks offline. Uses renderToneOffline — a hand-rolled
  * Tone.Offline variant that renders on a NATIVE OfflineAudioContext in
  * native-context mode so mixed Tone + WAM chains can be hosted (#536).
  * Mirrors the live playback graph: Player → fadeGain → trackInput →
@@ -364,30 +447,14 @@ function fileSafe(name: string): string {
  * always run after the render. Clip fades are always rendered.
  */
 async function renderOffline(
-  tracksToRender: { track: ClipTrack; state: TrackState; index: number }[],
-  hasSolo: boolean,
+  tracksToRender: readonly RenderedTrack[],
   duration: number,
   sampleRate: number,
   outputChannels: ExportChannels,
   effectsFunction: OfflineEffectsFunction | undefined,
-  createOfflineTrackEffects:
-    | ((trackId: string) => OfflineTrackEffectsFunction | undefined)
-    | undefined,
-  soundFontCache: SoundFontCache | undefined,
-  onProgress: (progress: number) => void
+  soundFontCache: SoundFontCache | undefined
 ): Promise<AudioBuffer> {
   const { Volume, Gain, Player, ToneAudioBuffer, connect } = await import('tone');
-
-  onProgress(0.1);
-
-  // The audible tracks: a muted track is silent, soloed or not (as in live
-  // playback), and with a solo only soloed tracks are heard. Only these are
-  // built.
-  const audibleTracks = tracksToRender.filter(({ state }) => {
-    if (state.muted) return false;
-    if (hasSolo && !state.soloed) return false;
-    return true;
-  });
 
   const cleanups: Array<() => void> = [];
   try {
@@ -404,7 +471,7 @@ async function renderOffline(
           masterVolume.connect(context.destination);
         }
 
-        for (const { track, state } of audibleTracks) {
+        for (const { track, state, effects: trackEffects } of tracksToRender) {
           // Track-level nodes mirror ToneTrack: input → [effects] → volume → pan → mute
           const trackInput = new Gain({ gain: 1 });
           const trackVolume = new Volume(gainToDb(state.volume));
@@ -416,13 +483,12 @@ async function renderOffline(
             state.pan,
             renderPanLaw(track, state)
           );
-          // Unity: a muted track is not built (`audibleTracks`).
+          // Unity: a muted track is not built, and a chosen one ignores its mute.
           const trackMute = new Gain(1);
 
           // Insert the track's effects chain when given (may be async — WAM cloning)
           // PRE-FADER: trackInput → effects → trackVolume, so volume and pan
           // never change how hard the effects work (parity with ToneTrack).
-          const trackEffects = createOfflineTrackEffects?.(track.id);
           if (trackEffects) {
             const cleanup = await trackEffects(trackInput, trackVolume, true);
             if (cleanup) cleanups.push(cleanup);

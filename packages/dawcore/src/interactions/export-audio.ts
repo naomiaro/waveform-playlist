@@ -4,6 +4,9 @@ import {
   trackPanLaw,
   isPositiveFinite,
   exportChannelCount,
+  exportRenderFrames,
+  exportEndFrame,
+  cutExport,
 } from '@waveform-playlist/core';
 import type { ExportChannels, Fade, PanLaw } from '@waveform-playlist/core';
 import {
@@ -23,7 +26,11 @@ export interface ExportOptions {
   sampleRate?: number;
   /** Window start in seconds. Default: 0. */
   startTime?: number;
-  /** Window length in seconds. Default: host duration minus startTime. */
+  /**
+   * Window length in seconds: exactly this much is rendered. Default: to the
+   * end of the session (its duration minus `startTime`), and with effects on
+   * until their tail is quiet, at most 60 s.
+   */
   duration?: number;
   /**
    * Channels of the buffer: 2, or 1 for the mix of both sides,
@@ -109,15 +116,33 @@ export async function exportAudioImpl(
     );
   }
 
+  const anySoloed = host.tracks.some((t) => t.soloed);
+  const masterEffects = await host.getMasterEffectsState();
+  const audible: Array<{ track: ExportTrack; effects: SerializedEffectEntry[] }> = [];
+  for (const track of host.tracks) {
+    if (track.muted || (anySoloed && !track.soloed)) {
+      continue;
+    }
+    audible.push({ track, effects: await host.getTrackEffectsState(track.id) });
+  }
+
+  // An effect may ring on after the content: render the longest tail and cut
+  // it where it is quiet. A given duration is the caller's choice, and a
+  // session without effects renders no more than its content.
+  const contentFrames = Math.round(duration * sampleRate);
+  const rings =
+    options.duration == null &&
+    (hasActiveEffect(masterEffects) || audible.some(({ effects }) => hasActiveEffect(effects)));
+
   const ctx = new OfflineAudioContext({
     numberOfChannels: channels,
-    length: Math.round(duration * sampleRate),
+    length: rings ? exportRenderFrames(contentFrames, sampleRate) : contentFrames,
     sampleRate,
   });
 
   const cleanups: Array<() => void> = [];
   try {
-    const masterChain = await buildOfflineChain(ctx, await host.getMasterEffectsState());
+    const masterChain = await buildOfflineChain(ctx, masterEffects);
     cleanups.push(masterChain.dispose);
     // Master volume stage BEFORE the master chain — parity with live
     // playback, where MasterNode's gain feeds connectMasterOutput → chain.
@@ -128,11 +153,7 @@ export async function exportAudioImpl(
     masterVolume.connect(masterChain.input);
     masterChain.output.connect(ctx.destination);
 
-    const anySoloed = host.tracks.some((t) => t.soloed);
-    for (const track of host.tracks) {
-      if (track.muted || (anySoloed && !track.soloed)) {
-        continue;
-      }
+    for (const { track, effects } of audible) {
       // exportAudio has no MIDI voices (#759): say so once per track, rather
       // than leaving the export silently short.
       const missing = track.clips.some(
@@ -150,7 +171,7 @@ export async function exportAudioImpl(
             '" has MIDI clips, which exportAudio does not render — the exported audio will not include them'
         );
       }
-      const chain = await buildOfflineChain(ctx, await host.getTrackEffectsState(track.id));
+      const chain = await buildOfflineChain(ctx, effects);
       cleanups.push(chain.dispose);
 
       // Live track order (TrackNode, #660): clips → effects → volume → pan.
@@ -172,7 +193,8 @@ export async function exportAudioImpl(
       }
     }
 
-    return await ctx.startRendering();
+    const rendered = await ctx.startRendering();
+    return rings ? cutExport(rendered, exportEndFrame(rendered, contentFrames)) : rendered;
   } finally {
     for (const dispose of cleanups) {
       try {
@@ -182,6 +204,14 @@ export async function exportAudioImpl(
       }
     }
   }
+}
+
+/**
+ * Whether a chain holds an effect that is heard: neither bypassed nor the
+ * placeholder of a plugin that failed to load.
+ */
+function hasActiveEffect(entries: readonly SerializedEffectEntry[]): boolean {
+  return entries.some((entry) => !entry.bypassed && !entry.placeholder);
 }
 
 /** Schedule one clip's source into the render window, clamping at both edges. */
