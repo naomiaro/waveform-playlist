@@ -333,6 +333,34 @@ describe('useIntegratedRecording', () => {
       expect(result.current.recordingClipName).toBeNull();
     });
 
+    it('a stop while a take is still starting leaves that take its track and name', async () => {
+      const { result } = renderHook(() =>
+        useIntegratedRecording(arrangementOf([makeTrack('track-1')]), 'track-1')
+      );
+      await act(async () => {
+        await result.current.requestMicAccess();
+      });
+      let resumed = () => {};
+      env.context.state = 'suspended';
+      env.context.resume.mockImplementationOnce(
+        () => new Promise<void>((resolve) => (resumed = resolve))
+      );
+      let starting: Promise<boolean> | undefined;
+      await act(async () => {
+        starting = result.current.startRecording({ clipName: 'Take' });
+      });
+      expect(env.context.resume).toHaveBeenCalled();
+
+      await stop(result);
+      await act(async () => {
+        resumed();
+        expect(await starting).toBe(true);
+      });
+
+      expect(result.current.recordingTrackId).toBe('track-1');
+      expect(result.current.recordingClipName).toBe('Take');
+    });
+
     // `isRecording` turns true after an await, outside the transition, so it
     // renders before the id and the name that the start wrote inside it.
     it.each(Object.keys(endings))(
