@@ -1448,7 +1448,6 @@ interface UseIntegratedRecordingReturn {
 #### Example
 
 ```tsx
-import { useCurrentTime } from '@waveform-playlist/browser';
 import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
@@ -1459,7 +1458,6 @@ import type { RecordingProgressSource } from '@waveform-playlist/core';
 function RecordingControls() {
   const arrangement = useArrangement();
   const { selectedTrackId } = useSelectedTrackId();
-  const { currentTime } = useCurrentTime();
 
   const {
     isRecording,
@@ -1474,7 +1472,7 @@ function RecordingControls() {
     requestMicAccess,
     changeDevice,
     error,
-  } = useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
+  } = useIntegratedRecording(arrangement, selectedTrackId);
 
   // Before a first grant the browser names no device: open the default one.
   if (!stream && !hasLabels) {
