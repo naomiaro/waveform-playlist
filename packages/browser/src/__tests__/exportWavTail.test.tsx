@@ -15,6 +15,8 @@ const fake = vi.hoisted(() => ({
   tailEnds: {} as Record<string, number>,
   failing: new Set<string>(),
   chains: [] as string[],
+  /** Clips started in each render. */
+  clips: [] as number[],
 }));
 
 vi.mock('tone', () => {
@@ -29,11 +31,16 @@ vi.mock('tone', () => {
     dispose() {}
   }
   const names =
-    'Volume Gain Player ToneAudioBuffer Analyser Reverb Freeverb JCReverb FeedbackDelay PingPongDelay Chorus ' +
+    'Volume Gain ToneAudioBuffer Analyser Reverb Freeverb JCReverb FeedbackDelay PingPongDelay Chorus ' +
     'Phaser Tremolo Vibrato AutoPanner AutoFilter AutoWah EQ3 Distortion BitCrusher Chebyshev ' +
     'Compressor Limiter Gate StereoWidener';
   return {
     ...Object.fromEntries(names.split(' ').map((name) => [name, class extends Node {}])),
+    Player: class extends Node {
+      start() {
+        fake.clips[fake.clips.length - 1] += 1;
+      }
+    },
     connect: () => {},
     disconnect: () => {},
   };
@@ -46,6 +53,7 @@ vi.mock('@waveform-playlist/playout', () => ({
 vi.mock('../utils/renderToneOffline', () => ({
   renderToneOffline: async (build: (context: unknown) => Promise<void>, seconds: number) => {
     fake.chains = [];
+    fake.clips.push(0);
     await build({ destination: {}, rawContext: {}, transport: { start: () => {} } });
     fake.renders.push({ seconds, chains: fake.chains });
     const end = Math.max(1, ...fake.chains.map((name) => fake.tailEnds[name] ?? 0)) * 1000;
@@ -118,6 +126,7 @@ async function exported(
 beforeEach(() => vi.stubGlobal('AudioBuffer', FakeAudioBuffer));
 afterEach(() => {
   fake.renders.length = 0;
+  fake.clips.length = 0;
   fake.tailEnds = {};
   fake.failing.clear();
   vi.unstubAllGlobals();
@@ -200,6 +209,8 @@ describe("one track's file has the length of the mix", () => {
     for (const trackId of [undefined, 'A', 'B']) {
       expect(await exported({ ...both, trackId })).toBe(3);
     }
+    // The mix; then the mix and the track, for each.
+    expect(fake.clips).toEqual([2, 2, 1, 2, 1]);
   });
 
   it('a muted track with a longer tail than the mix is cut there, with a fade', async () => {

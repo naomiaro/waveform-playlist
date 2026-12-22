@@ -70,9 +70,10 @@ export function exportEndFrame(rendered: RenderedExport, contentFrames: number):
   for (let channel = 0; channel < rendered.numberOfChannels; channel++) {
     const data = rendered.getChannelData(channel);
     const settled = data[data.length - 1];
+    // Back to the last sample that sounds, or to the end found so far.
     let last = data.length - 1;
     while (last >= end && Math.abs(data[last] - settled) <= EXPORT_QUIET_LEVEL) last--;
-    end = Math.max(end, last + 1);
+    end = last + 1;
   }
   const longest = contentFrames + Math.round(MAX_EXPORT_TAIL_SECONDS * rendered.sampleRate);
   return Math.min(end, longest);
