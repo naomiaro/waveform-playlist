@@ -4067,6 +4067,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._awaitedClips.get(clipDesc.clipId)?.reject(adapterErrors[0]);
     }
     if (!clipIsMidi && clipDesc.peaksSrc) {
+      // Recorded, so that a reconnect asks for the file again (#1316). A
+      // clip from addClip() has no element, and a handed-in track no extras.
+      if (!this._extras.has(trackId)) this._extras = new Map(this._extras).set(trackId, extras);
+      this._takeClip(trackId, clipDesc.clipId, clipDesc.peaksSrc);
       this._peaksFiles.request(clipDesc.clipId, clipDesc.peaksSrc);
     }
   }

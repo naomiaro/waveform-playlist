@@ -306,3 +306,57 @@ describe('<daw-editor>: what the peaks files give the drawing', () => {
     expect(fetchPeaks).not.toHaveBeenCalledWith('/none.dat');
   });
 });
+
+// addClip() has no element whose `peaks-src` could be read again: the editor
+// keeps it in the track's take record, or a reconnect asks for nothing (#1316).
+describe('<daw-editor>: the peaks file of a clip from addClip(), after a reconnect', () => {
+  const CONFIG = { src: '/a.wav', peaksSrc: '/a.dat', start: 0, duration: 2 };
+
+  /** An editor whose peaks fetches never answer, so the reconnect aborts them. */
+  async function withPendingFetch(html: string) {
+    stubFetch({ '/a.wav': 'ok' });
+    const fetchPeaks = vi.fn((_src: string) => new Promise<WaveformData>(() => {}));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const editor: any = await mountEditor({
+      adapter: loadingAdapter(),
+      html,
+      before: (e) => {
+        (e as unknown as { _fetchPeaks: unknown })._fetchPeaks = fetchPeaks;
+      },
+    });
+    await tick(2);
+    return { editor, fetchPeaks };
+  }
+
+  /** Add the clip, then disconnect and reconnect while its file is in flight. */
+  async function addAndReconnect(
+    editor: HTMLElement,
+    trackId: string,
+    fetchPeaks: ReturnType<typeof vi.fn>
+  ) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (editor as any).addClip(trackId, CONFIG).catch(() => {});
+    await tick(4);
+    expect(fetchPeaks).toHaveBeenCalledTimes(1);
+    await reconnect(editor);
+  }
+
+  it('asks again for a clip of a page track', async () => {
+    const { editor, fetchPeaks } = await withPendingFetch('<daw-track name="A"></daw-track>');
+
+    await addAndReconnect(editor, editor.querySelector('daw-track').trackId, fetchPeaks);
+
+    expect(fetchPeaks.mock.calls).toEqual([['/a.dat'], ['/a.dat']]);
+  });
+
+  it('asks again for a clip of a track in an arrangement handed in', async () => {
+    const { editor, fetchPeaks } = await withPendingFetch('');
+    const track = createTrack({ name: 'B', clips: [] });
+    editor.arrangement = createArrangement({ tracks: [track] });
+    await tick(2);
+
+    await addAndReconnect(editor, track.id, fetchPeaks);
+
+    expect(fetchPeaks.mock.calls).toEqual([['/a.dat'], ['/a.dat']]);
+  });
+});
