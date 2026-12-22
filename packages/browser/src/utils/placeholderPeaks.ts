@@ -11,6 +11,7 @@
  * `sampleRate` are at `contextSampleRate`, whatever the rate of the peaks.
  */
 import {
+  clipPixelWidth,
   clipSourceSamples,
   clipTimelineSamples,
   drawnChannelCount,
@@ -78,6 +79,7 @@ function build(
         samplesPerPixel: options.samplesPerPixel,
         sampleRate: rate,
         mono: options.mono,
+        fitWidth: clipPixelWidth(startSample, durationSamples, options.samplesPerPixel),
       })
     : undefined;
   const channels = drawnChannelCount({ mono: options.mono, peaksChannels: wdata?.channels });

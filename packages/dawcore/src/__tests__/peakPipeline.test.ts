@@ -177,6 +177,35 @@ describe('PeakPipeline', () => {
   });
 
   describe('a buffer at another rate than the view (#1263)', () => {
+    it('fits a five-minute slice on generation and re-extraction (#1279)', async () => {
+      const pipeline = new PeakPipeline(128, 16, () => 48000);
+      const durationSamples = 300 * 44100;
+      const buffer = { ...makeBuffer(durationSamples), sampleRate: 44100, duration: 300 };
+      const length = Math.ceil(durationSamples / 128);
+      pipeline.cacheWaveformData(
+        buffer,
+        WaveformData.create({
+          version: 2,
+          channels: 1,
+          sample_rate: 44100,
+          samples_per_pixel: 128,
+          bits: 8,
+          length,
+          data: new Array(length * 2).fill(40),
+        })
+      );
+
+      const slice = { offsetSamples: 0, durationSamples };
+      const made = await pipeline.generatePeaks(buffer, 140, false, 0, durationSamples);
+      const zoomed = pipeline
+        .reextractPeaks(new Map([['clip', buffer]]), 1024, false, new Map([['clip', slice]]))
+        .get('clip')!;
+      expect(made.length).toBe(102858);
+      expect(made.data[0]).toHaveLength(2 * 102858);
+      expect(zoomed.length).toBe(14063);
+      expect(zoomed.data[0]).toHaveLength(2 * 14063);
+    });
+
     /** The mock worker's data is 48000 Hz at scale 128; the view is at `rate`. */
     async function cachedAt(rate: () => number) {
       const pipeline = new PeakPipeline(128, 16, rate);
@@ -236,7 +265,8 @@ describe('PeakPipeline', () => {
       pipeline.reextractPeaks(clips, 256, false);
       expect(warn).not.toHaveBeenCalled();
       pipeline.reextractPeaks(clips, 255, false);
-      expect(warn).not.toHaveBeenCalled(); // 127.5 rounds to 128
+      expect(warn).toHaveBeenCalledTimes(1); // The finer whole scale is 127.
+      warn.mockClear();
       pipeline.reextractPeaks(clips, 250, false);
       expect(warn).toHaveBeenCalledTimes(1);
       // Both numbers are zooms of the view, the one asked for and the finest.
@@ -283,8 +313,8 @@ describe('PeakPipeline', () => {
     warnSpy.mockRestore();
   });
 
-  it('generatePeaks clamps when cached WaveformData scale is coarser than requested', async () => {
-    const pipeline = new PeakPipeline();
+  it('generatePeaks clamps a zoom finer than both the file and the worker can reach', async () => {
+    const pipeline = new PeakPipeline(256);
     const buf = makeBuffer();
 
     // Inject .dat-style cache at scale 256
@@ -320,8 +350,8 @@ describe('PeakPipeline', () => {
     expect(pipeline.getMaxCachedScale(clipBuffers)).toBe(0);
   });
 
-  it('cacheWaveformData injects external WaveformData and skips worker', async () => {
-    const pipeline = new PeakPipeline();
+  it('cacheWaveformData skips the worker for a file at the base scale', async () => {
+    const pipeline = new PeakPipeline(256);
     const buf = makeBuffer();
 
     pipeline.cacheWaveformData(buf, makeWaveformData(256));

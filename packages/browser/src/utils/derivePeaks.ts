@@ -28,9 +28,11 @@
  */
 
 import {
+  clipPixelWidth,
   clipSourceSamples,
   clipTimelineSamples,
   drawnChannelCount,
+  fitPeaksToWidth,
   peaksScaleAtZoom,
 } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
@@ -62,6 +64,8 @@ export interface PeakInputs {
   /** The clip on the timeline, in samples at `viewRate`. */
   startSample: number;
   durationSamples: number;
+  /** A move can change the width of a mixed-rate cut by one pixel. */
+  fitWidth: number | undefined;
   viewRate: number;
   /** The clip's times in seconds: what the slices are taken from. */
   start: number;
@@ -95,33 +99,42 @@ export const EMPTY_PEAKS_CACHE: PeaksCache = {
   result: [],
 };
 
-/**
- * The slice of `waveformData` a clip plays, drawn at the view's zoom. The
- * clip's seconds are converted at the DATA's rate (pre-computed peaks can be
- * at another rate than the view, and so can a buffer); `samplesPerPixel` is
- * scaled by the same ratio so the peaks fill the clip's box.
- */
+interface PeaksView {
+  samplesPerPixel: number;
+  sampleRate: number;
+  mono: boolean;
+  /** Width of the box on the timeline. A slice alone includes its last partial pixel. */
+  fitWidth?: number;
+}
+
+/** Cut in the data's samples. At different rates a whole scale alone drifts
+ *  from the ruler, so fit the cut to the view's pixels (#1279). */
 export function extractClipPeaks(
   clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
   waveformData: WaveformData,
-  view: { samplesPerPixel: number; sampleRate: number; mono: boolean }
+  view: PeaksView
 ): PeakData {
   const dataRate = waveformData.sample_rate;
   const { offsetSamples, durationSamples } = clipSourceSamples(clip, dataRate);
-  return extractPeaksFromWaveformDataFull(
+  const peaks = extractPeaksFromWaveformDataFull(
     waveformData,
     peaksScaleAtZoom(view.samplesPerPixel, view.sampleRate, dataRate),
     view.mono,
     offsetSamples,
     durationSamples
   );
+  if (dataRate === view.sampleRate) return peaks;
+  const width =
+    view.fitWidth ??
+    Math.ceil(clipTimelineSamples(clip, view.sampleRate).durationSamples / view.samplesPerPixel);
+  return fitPeaksToWidth(peaks, width);
 }
 
 /** The slice rule for a clip drawn from its own pre-computed peaks (path A). */
 export function extractFromOwnWaveformData(
   clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
   waveformData: WaveformData,
-  view: { samplesPerPixel: number; sampleRate: number; mono: boolean }
+  view: PeaksView
 ): PeakData | undefined {
   try {
     return extractClipPeaks(clip, waveformData, view);
@@ -134,7 +147,7 @@ export function extractFromOwnWaveformData(
 function extractFromGenerated(
   clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
   generated: WaveformData,
-  view: { samplesPerPixel: number; sampleRate: number; mono: boolean }
+  view: PeaksView
 ): PeakData | undefined {
   try {
     return extractClipPeaks(clip, generated, view);
@@ -166,6 +179,7 @@ function sameInputs(a: PeakInputs, b: PeakInputs, usesGenerated: boolean): boole
     a.sourceSamples === b.sourceSamples &&
     a.sourceRate === b.sourceRate &&
     a.durationSamples === b.durationSamples &&
+    a.fitWidth === b.fitWidth &&
     a.viewRate === b.viewRate &&
     a.samplesPerPixel === b.samplesPerPixel &&
     a.mono === b.mono &&
@@ -176,7 +190,7 @@ function sameInputs(a: PeakInputs, b: PeakInputs, usesGenerated: boolean): boole
 
 function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boolean } {
   const { waveformData, generated, samplesPerPixel, mono } = inputs;
-  const view = { samplesPerPixel, sampleRate: inputs.viewRate, mono };
+  const view = { samplesPerPixel, sampleRate: inputs.viewRate, mono, fitWidth: inputs.fitWidth };
   // Peaks of its own that are too coarse for this zoom give way to the
   // worker's, once there (`useWaveformDataCache` asks for them).
   const workerIsFiner =
@@ -247,6 +261,14 @@ export function clipPeaksFor(
     sourceRate,
     startSample: onTimeline.startSample,
     durationSamples: onTimeline.durationSamples,
+    fitWidth:
+      sourceRate !== viewRate || (waveformData && waveformData.sample_rate !== viewRate)
+        ? clipPixelWidth(
+            onTimeline.startSample,
+            onTimeline.durationSamples,
+            options.samplesPerPixel
+          )
+        : undefined,
     viewRate,
     start: clip.start,
     offset: clip.offset,

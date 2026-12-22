@@ -6,7 +6,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import WaveformData from 'waveform-data';
 import { clipKind, type AudioClip, type ClipTrack } from '@waveform-playlist/core';
-import { derivePeaks, EMPTY_PEAKS_CACHE } from '../utils/derivePeaks';
+import { derivePeaks, EMPTY_PEAKS_CACHE, extractClipPeaks } from '../utils/derivePeaks';
+import { placeholderPeaks } from '../utils/placeholderPeaks';
 
 const SAMPLE_RATE = 48000;
 const SCALE = 256;
@@ -64,6 +65,32 @@ const OPTIONS = { samplesPerPixel: 1024, sampleRate: SAMPLE_RATE, mono: false };
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('extractClipPeaks (#1279)', () => {
+  it.each([
+    [140, 102858],
+    [1024, 14063],
+  ])(
+    'covers five minutes at %i samples per pixel, including the last partial pixel',
+    (spp, width) => {
+      const clip = { start: 0, offset: 0, duration: 300 };
+      const data = makeWaveformData(Math.ceil((300 * 44100) / 128), 44100, 128);
+      const peaks = extractClipPeaks(clip, data, { ...OPTIONS, samplesPerPixel: spp });
+      expect(peaks.length).toBe(width);
+      expect(peaks.data[0]).toHaveLength(width * 2);
+    }
+  );
+
+  it('keeps the original bins of a trim at equal rates, including both partial bins', () => {
+    const clip = { start: 0, offset: 384 / SAMPLE_RATE, duration: 512 / SAMPLE_RATE };
+    const peaks = extractClipPeaks(clip, makeWaveformData(10), {
+      ...OPTIONS,
+      samplesPerPixel: SCALE,
+    });
+    expect(peaks.length).toBe(3);
+    expect(peaks.data[0]).toEqual(new Int16Array([-1, 1, -2, 2, -3, 3]));
+  });
 });
 
 describe('derivePeaks', () => {
@@ -276,9 +303,22 @@ describe('derivePeaks', () => {
       },
       EMPTY_PEAKS_CACHE
     );
-    // One second of audio at 48000 Hz and 1024 samples per pixel is ~47 px.
-    expect(result[0][0].peaks.length).toBeGreaterThanOrEqual(46);
-    expect(result[0][0].peaks.length).toBeLessThanOrEqual(48);
+    expect(result[0][0].peaks.length).toBe(46);
+  });
+
+  it('fits a loading clip to the same box as its loaded peaks (#1279)', () => {
+    const preview = placeholderPeaks(
+      {
+        id: 'a',
+        src: '/a.wav',
+        offset: 0.25,
+        duration: 1,
+        waveformData: makeWaveformData(400, 44100),
+      },
+      'track',
+      { contextSampleRate: SAMPLE_RATE, samplesPerPixel: 1024, mono: false }
+    );
+    expect(preview?.peaks.length).toBe(46);
   });
 
   it('gives a MIDI clip empty peaks as wide as the clip', () => {
@@ -379,19 +419,17 @@ describe('derivePeaks', () => {
     expect(result[0][0].peaks.length).toBe(65);
   });
 
-  it('fills the box of a clip whose buffer is at another rate than the view', () => {
+  it('fits mixed-rate peaks to both ends of the box, also after a move (#1279)', () => {
     // 400 bins of 256 samples at 44100: the worker's data for a 44100 buffer.
     const buffer = { numberOfChannels: 1, sampleRate: 44100 } as unknown as AudioBuffer;
     const generated = makeWaveformData(400, 44100);
-    const clip = makeClip('a', { audioBuffer: buffer, start: 0, duration: 1, offset: 0 });
-    const { result } = derivePeaks(
-      [makeTrack('t1', [clip])],
-      { ...OPTIONS, getGeneratedWaveformData: () => generated },
-      EMPTY_PEAKS_CACHE
-    );
-    // One second on a 48000 view at 1024 samples per pixel is 46.875 px.
-    expect(result[0][0].peaks.length).toBeGreaterThanOrEqual(46);
-    expect(result[0][0].peaks.length).toBeLessThanOrEqual(48);
+    const clip = makeClip('a', { audioBuffer: buffer, start: 0, duration: 1, offset: 0.25 });
+    const options = { ...OPTIONS, getGeneratedWaveformData: () => generated };
+    const first = derivePeaks([makeTrack('t1', [clip])], options, EMPTY_PEAKS_CACHE);
+    const moved = derivePeaks([makeTrack('t1', [{ ...clip, start: 1 }])], options, first);
+    // The same second of audio fills pixels [0, 46) and then [46, 93).
+    expect(first.result[0][0].peaks.length).toBe(46);
+    expect(moved.result[0][0].peaks.length).toBe(47);
   });
 
   it('clips that touch in seconds have boxes that touch, at 44100 and at 48000', () => {
