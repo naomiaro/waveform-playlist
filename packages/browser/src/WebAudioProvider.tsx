@@ -754,6 +754,34 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     ]
   );
 
+  // The same for a pause: the app can pause the engine itself
+  // (`useEngineRefs().playoutRef`), not only through `pause()`, and the
+  // provider is paused then too, with the cursor where the engine paused
+  // (#1297). `pause()` reaches this as well, and writes its own position after.
+  const mirrorEnginePause = useCallback(
+    (engine: EditorEngine) => {
+      // Only a play that runs is paused; while nothing plays the cursor stays
+      // (see `pause()`). The frame loop tells, not `isPlayingRef`: that one is
+      // written during render, too late for a pause in the batch of its play.
+      if (animationFrameRef.current === null) return;
+      // Play from the cursor carries on with a play of an annotation.
+      if (playEndsWithAnnotationRef.current !== null) annotationPlayPausedRef.current = true;
+      markPaused();
+      stopAnimationFrameLoop();
+      const pausedAt = engine.getCurrentTime();
+      setCurrentTimeRefs(pausedAt);
+      setCurrentTime(pausedAt);
+    },
+    [
+      animationFrameRef,
+      playEndsWithAnnotationRef,
+      annotationPlayPausedRef,
+      markPaused,
+      stopAnimationFrameLoop,
+      setCurrentTimeRefs,
+    ]
+  );
+
   // What a new engine is given and how the provider follows it. The hooks
   // own selection, loop, selected track, zoom and master volume (#826); an
   // engine is given them when it is built (the zoom in its constructor) and
@@ -769,6 +797,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       },
       follow: (engine) => {
         engine.on('stop', () => mirrorEngineStop(engine));
+        engine.on('pause', () => mirrorEnginePause(engine));
         engine.on('adaptererror', (error) => reportAdapterError(onAdapterErrorRef.current, error));
       },
     };

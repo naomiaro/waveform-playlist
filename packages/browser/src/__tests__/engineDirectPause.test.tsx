@@ -1,0 +1,160 @@
+// @vitest-environment jsdom
+//
+// #1297: the app can pause or stop the engine itself
+// (`useEngineRefs().playoutRef.current`), not only through the provider's
+// `pause()` and `stop()`. The provider follows it to the same state, as
+// `<daw-editor>` does (daw-editor-engine-direct.test.ts).
+import './jsdom-polyfills'; // must be first — sets globals the import graph needs
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { act, waitFor, cleanup } from '@testing-library/react';
+import React from 'react';
+import { createAnnotationStore } from '@waveform-playlist/core';
+import type { AnnotationStore, ClipTrack } from '@waveform-playlist/core';
+import type { EditorEngine } from '@waveform-playlist/engine';
+import { renderWithArrangement } from './helpers/arrangementProvider';
+import type { RecordingAdapter } from './helpers/arrangementProvider';
+import {
+  useCurrentTime,
+  useEngineRefs,
+  usePlaybackControls,
+  usePlaybackPhaseContext,
+  usePlaybackRefs,
+  useTimeline,
+} from '../contexts/providerContexts';
+
+const TRACK = {
+  kind: 'audio',
+  id: 'a',
+  name: 'a',
+  clips: [{ id: 'clip', start: 0, duration: 20, offset: 0 }],
+  muted: false,
+  soloed: false,
+  volume: 1,
+  pan: 0,
+} as unknown as ClipTrack;
+
+type Seen = ReturnType<typeof usePlaybackControls> & {
+  phase: ReturnType<typeof usePlaybackPhaseContext>['phase'];
+  isReady: boolean;
+  currentTime: number;
+  currentTimeRef: ReturnType<typeof usePlaybackRefs>['currentTimeRef'];
+  engine: () => EditorEngine;
+};
+let seen: Seen;
+
+const Probe: React.FC = () => {
+  const controls = usePlaybackControls();
+  const { phase } = usePlaybackPhaseContext();
+  const { isReady } = useTimeline();
+  const { currentTime } = useCurrentTime();
+  const { currentTimeRef } = usePlaybackRefs();
+  const { playoutRef } = useEngineRefs();
+  seen = {
+    ...controls,
+    phase,
+    isReady,
+    currentTime,
+    currentTimeRef,
+    engine: () => playoutRef.current!,
+  };
+  return null;
+};
+
+async function mount(annotationStore?: AnnotationStore) {
+  const { factory } = renderWithArrangement([TRACK], { children: <Probe />, annotationStore });
+  await waitFor(() => expect(seen.isReady).toBe(true));
+  return factory.latest();
+}
+
+/** Plays from 2, and the clock has come to 5. */
+async function playing() {
+  const adapter = await mount();
+  await act(() => seen.play(2));
+  expect(seen.phase).toBe('playing');
+  adapter.setTime(5);
+  return adapter;
+}
+
+/** The arguments of the last play that reached the adapter: its start and its end. */
+const lastPlay = (adapter: RecordingAdapter) => {
+  const plays = adapter.calls.filter((call) => call.method === 'play');
+  return plays[plays.length - 1].args;
+};
+
+const frames = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 60)));
+
+describe('the app pauses or stops the engine itself (#1297)', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('pause: paused where the engine is, and the frame loop ends', async () => {
+    const adapter = await playing();
+    act(() => seen.engine().pause());
+    expect(seen.phase).toBe('paused');
+    expect(seen.currentTime).toBe(5);
+
+    adapter.setTime(9); // a loop that still ran would follow the clock
+    await frames();
+    expect(seen.currentTimeRef.current).toBe(5);
+  });
+
+  it('pause: the next Play goes on from there, and Stop returns to where the play began', async () => {
+    const adapter = await playing();
+    act(() => seen.engine().pause());
+    act(() => seen.stop());
+    expect(seen.phase).toBe('stopped');
+    expect(seen.currentTime).toBe(2);
+
+    await act(() => seen.play());
+    adapter.setTime(6);
+    act(() => seen.engine().pause());
+    await act(() => seen.play());
+    expect(seen.phase).toBe('playing');
+    expect(lastPlay(adapter)[0]).toBe(6);
+  });
+
+  it('pause: a play of an annotation is carried on to its end by the next Play', async () => {
+    const annotation = { id: 'x', start: 2, end: 6, lines: ['x'] };
+    const adapter = await mount(createAnnotationStore([annotation]));
+    await act(async () => {
+      await seen.playAnnotation(annotation);
+    });
+    adapter.setTime(4);
+    act(() => seen.engine().pause());
+    await act(() => seen.play());
+    expect(lastPlay(adapter)).toEqual([4, 6]);
+  });
+
+  it('pause in the same batch as the play that it pauses', async () => {
+    await mount();
+    await act(async () => {
+      await seen.play(2);
+      seen.engine().pause();
+    });
+    expect(seen.phase).toBe('paused');
+    expect(seen.currentTime).toBe(2);
+  });
+
+  it('pause while nothing plays: the cursor stays', async () => {
+    const adapter = await mount();
+    act(() => seen.seekTo(3));
+    adapter.setTime(7);
+    act(() => seen.engine().pause());
+    expect(seen.phase).toBe('stopped');
+    expect(seen.currentTime).toBe(3);
+  });
+
+  it('stop after a pause: stopped where the play began', async () => {
+    await playing();
+    act(() => seen.pause());
+    expect(seen.phase).toBe('paused');
+    act(() => seen.engine().stop());
+    expect(seen.phase).toBe('stopped');
+    expect(seen.currentTime).toBe(2);
+  });
+});

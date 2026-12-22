@@ -1362,10 +1362,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   @state() _isPlaying = false;
   /**
    * A running play was paused and has not been stopped since (#726): read by
-   * `isPaused`. Set by `pause()` only while the engine plays; cleared by a
-   * play, `stop()` and an engine that goes away. The engine's own stops (a
-   * bounded play's end, a seek's restart) happen only while it plays, when
-   * the flag is already clear.
+   * `isPaused`. Set when the engine pauses while it plays: `pause()`, or the
+   * page on the engine itself (#1297). Cleared by a play, by every stop of the
+   * engine (the page's own included) and by an engine that goes away.
    */
   private _paused = false;
   @state() _duration = 0;
@@ -5284,11 +5283,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
     this._lastTracksVersion = -1;
     engine.on('statechange', (engineState) => this._onEngineState(engineState));
-    engine.on('pause', () => {
-      // While nothing plays the cursor stays, as in the React editor: a
-      // selection drag may have drawn it elsewhere.
-      if (this._isPlaying) this._currentTime = engine.getCurrentTime();
-    });
+    engine.on('pause', () => this._onEnginePause(engine));
     engine.on('stop', () => this._onEngineStop(engine));
     engine.on('adaptererror', (error) => this._adapterErrors.heard(error));
     this._engine = engine;
@@ -5401,6 +5396,25 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._annotations.deriveSecondsCaches();
     }
   }
+  /**
+   * The engine paused a running play: `pause()` asked it to, or the page
+   * paused the engine itself (#1297). The one place that pauses the editor.
+   */
+  private _onEnginePause(engine: EditorEngine): void {
+    // While nothing plays the cursor stays, as in the React editor: a
+    // selection drag may have drawn it elsewhere.
+    if (!this._isPlaying) return;
+    this._currentTime = engine.getCurrentTime();
+    // Not left to the engine's statechange, which comes after its 'pause': a
+    // listener of the events below reads the new state.
+    this._isPlaying = false;
+    this._paused = true;
+    // A running play of an annotation is paused: Play from the cursor
+    // carries it on. A pause while paused changes nothing.
+    if (this._annotationPlay !== null) this._annotationPlayPaused = true;
+    this._stopPlayhead();
+    this.dispatchEvent(new CustomEvent('daw-pause', { bubbles: true, composed: true }));
+  }
   private _onEngineStop(engine: EditorEngine): void {
     // Fires synchronously from EditorEngine.stop() (see engine CLAUDE.md
     // "Bounded playback" / #608) — reached via EITHER a consumer-initiated
@@ -5426,6 +5440,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (stopTarget !== null) engine.seek(stopTarget);
     this._currentTime = engine.getCurrentTime();
     this._cursorBeforeDrag = null;
+    // Before the events, as in `_onEnginePause`. The page can also stop an
+    // engine that is paused (#1297).
+    this._isPlaying = false;
+    this._paused = false;
     this._stopPlayhead();
     this._activePlayEndTime = null;
     if (!this._inConsumerStop && !this._inSeekTransition && this.isConnected) {
@@ -6564,13 +6582,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   pause() {
     this._cancelStartingPlay();
     if (!this._engine) return;
-    if (this._engine.getState().isPlaying) {
-      this._paused = true;
-      // A running play of an annotation is paused: Play from the cursor
-      // carries it on. A pause while paused changes nothing.
-      if (this._annotationPlay !== null) this._annotationPlayPaused = true;
-    }
+    const wasPlaying = this._isPlaying;
     this._engine.pause();
+    // The engine's 'pause' handler has paused a running play and announced it.
+    // A pause while nothing plays is announced here.
+    if (wasPlaying) return;
     this._stopPlayhead();
     this.dispatchEvent(new CustomEvent('daw-pause', { bubbles: true, composed: true }));
   }
