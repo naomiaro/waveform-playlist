@@ -354,6 +354,35 @@ const channels = trackChannelCount(track);
 const channels = Math.max(1, ...track.clips.map((clip) => clip.audioBuffer?.numberOfChannels ?? 1));
 ```
 
+## A WAV export runs on until its effects are quiet, and ends with the last clip without them
+
+**Package:** `@waveform-playlist/browser`.
+
+A file made by `exportWav()` or `<ExportWavButton>` ended 0.1 s after the last clip, and cut off a reverb or delay that was still ringing. Now:
+
+- **With an effect that is heard** (on the master chain or on an audible track, and not bypassed) the file runs on until the output is quiet, about -90 dBFS, at most 60 s after the last clip. An effect that still sounds then ends there, with a 10 ms fade. The export renders those 60 s and cuts them off, so it takes a little longer.
+- **Without effects** the file ends exactly at the end of the last clip, or of the last MIDI note still fading out. The 0.1 s of silence is gone.
+- **One track's file** (`trackId`) is as long as the mix, tail included. To know that length its export also renders the tracks of the mix that can ring on, so it takes longer, and `createOfflineTrackEffects` is called for every track.
+- **Tone's `Reverb` is in every export.** It makes its impulse response asynchronously, and the export of a short project started without it, so the file had no reverb.
+- `ExportResult.duration` is the length of `audioBuffer`, the tail included.
+- **Tracks without any clip** reject with `No clips to export`. Before, the file was 0.1 s of silence.
+
+**Find:** code that works out an exported file's length from the timeline:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton" src
+```
+
+**Replace with:** the length the export returns.
+
+```tsx
+// Before
+const seconds = duration + 0.1;
+
+// After
+const { duration: seconds } = await exportWav(tracks, trackStates, options);
+```
+
 ## Fades are drawn with a line along the curve, and at the lengths they play
 
 **Packages:** `@waveform-playlist/ui-components` (through `<WaveformFades />` in `@waveform-playlist/browser`).

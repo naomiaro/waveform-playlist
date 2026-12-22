@@ -118,12 +118,14 @@ export interface UseExportWavReturn {
    * Export the playlist to WAV. The file ends at the end of the last clip, or
    * of the last MIDI note still fading out, and with effects runs on until
    * their tail is quiet (at most 60 s). One track's file is as long as the
-   * mix's. `trackStates[i]` is the mix of `tracks[i]`; a
-   * track with no entry is rendered with its own `muted`, `soloed`, `volume`
-   * and `pan` (the values it was created with, not the arrangement's current
-   * mix). An export refused at once (no tracks, no clips, an unknown
-   * `trackId`, a `channels` that is not 1 or 2) rejects and sets `error` without changing
-   * `isExporting` or `progress`.
+   * mix's.
+   *
+   * `trackStates[i]` is the mix of `tracks[i]`; a track with no entry is
+   * rendered with its own `muted`, `soloed`, `volume` and `pan` (the values it
+   * was created with, not the arrangement's current mix). An export refused at
+   * once (no tracks, no clips, an unknown `trackId`, a `channels` that is not
+   * 1 or 2) rejects and sets `error` without changing `isExporting` or
+   * `progress`.
    */
   exportWav: (
     tracks: readonly ClipTrack[],
@@ -240,8 +242,9 @@ export function useExportWav(): UseExportWavReturn {
           midiTracks.length > 0 && adapterRef ? playbackSoundFont(adapterRef.current) : undefined;
 
         // The end of the last clip, or of the last MIDI note still fading out
-        // after it; the tail of the effects is found in the render. Every track counts, also one that is not rendered, so the files of
-        // tracks exported one by one have one length.
+        // after it; the tail of the effects is found in the render. Every
+        // track counts, also one that is not rendered, so the files of tracks
+        // exported one by one have one length.
         const contentEnd = Math.max(
           timelineDuration(tracks),
           ...midiTracks.map((track) => midiRingEnd(track, soundFontCache))

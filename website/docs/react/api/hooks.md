@@ -2325,7 +2325,7 @@ function useExportWav(): {
 };
 ```
 
-`trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks, an unknown `trackId`, a `channels` that is not 1 or 2) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
+`trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks, no clips, an unknown `trackId`, a `channels` that is not 1 or 2) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
 
 `progress` is a milestone, not a measured fraction of rendering. It resets to 0 on start. The `onProgress` callback reports 0.1 before offline rendering, 0.9 after it, and 1 after WAV encoding. It does not run during the offline render, so show an indeterminate state if you draw your own export button.
 
@@ -2345,7 +2345,8 @@ interface ExportOptions {
 ```
 
 - **The mix** (no `trackId`): every audible track. A muted track is left out, soloed or not; when a track is soloed, only soloed tracks are audible.
-- **One track** (`trackId`): that track as it sounds on its own, with its volume, pan and track effects, through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix (to the end of the last clip on any track, or of the last MIDI note still fading out after it, plus 0.1 s), so stems exported one by one line up (when each is exported after loading has finished: `tracks` hold loaded clips only). Any value that is not the id of one of `tracks` (`null` included; only a left-out or `undefined` `trackId` means the mix) rejects with `No track with id "<id>" to export`.
+- **One track** (`trackId`): that track as it sounds on its own, with its volume, pan and track effects, through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up (when each is exported after loading has finished: `tracks` hold loaded clips only). Any value that is not the id of one of `tracks` (`null` included; only a left-out or `undefined` `trackId` means the mix) rejects with `No track with id "<id>" to export`.
+- **Length**: the file ends at the end of the last clip on any track, rendered or not, or of the last MIDI note still fading out after it. With effects it runs on until their tail is quiet (about -90 dBFS), at most 60 s; an effect that still sounds then is cut there, with a 10 ms fade. Bypassed effects and those of a track that is not heard add nothing. An export with effects renders those 60 s and cuts them off, so it takes a little longer; one track's export also renders the tracks of the mix that can ring on, to know its length. Tone's `Reverb` makes a new random impulse response for every render, so with it the lengths of two exports of the same project differ (by up to about 0.3 s with a decay of 5 s); every file still starts at 0.
 - **Channels**: two by default, for the mix and for one track, also when every track is mono: effects and pan can differ between the sides. `channels: 1` writes the mix of both sides, (left + right) / 2; the built-in Tremolo on a centred mono track is then a fixed gain, since it moves the two sides in opposite directions. Any other value rejects with a `TypeError`.
 - **MIDI tracks** are rendered with the voices that play them: the SoundFont given to `useToneAdapter({ soundFontCache })`, read from the provider's adapter when the export starts, so `useExportWav()` in a button of your own needs no option for it; without a loaded SoundFont, the built-in synths. An export started before the engine is ready cannot know the SoundFont: it uses the synths and logs a warning. Outside `WebAudioProvider` there is no adapter, so MIDI is always rendered with the synths.
 - **Fades** are always rendered. **Effects** are rendered when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
@@ -2370,7 +2371,7 @@ type OfflineEffectsFunction = (
 interface ExportResult {
   audioBuffer: AudioBuffer; // Rendered audio buffer
   blob: Blob; // WAV file as Blob
-  duration: number; // Duration in seconds
+  duration: number; // Duration of audioBuffer in seconds, the effects' tail included
 }
 ```
 

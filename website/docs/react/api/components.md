@@ -894,6 +894,7 @@ Export the playlist to a WAV file.
 - Unavailable (`aria-disabled="true"`) while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded
 - Automatically triggers download when complete
 - Clip fades are always exported. Effects are exported when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
+- The file ends at the end of the last clip, or of the last MIDI note still fading out, and with effects runs on until their tail is quiet, at most 60 s.
 - The mix is every audible track: a muted track is left out, soloed or not, and when a track is soloed only soloed tracks are heard.
 - The file has two channels, also when every track is mono, unless `channels` is `1`.
 - The button keeps its export state to itself. To show `isExporting` or `progress` elsewhere on the page, call [`useExportWav()`](./hooks.md#useexportwav) and draw your own button.

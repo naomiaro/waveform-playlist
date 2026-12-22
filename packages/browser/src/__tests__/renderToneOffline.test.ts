@@ -37,6 +37,9 @@ class FakeNativeOfflineAudioContext {
   }
 }
 
+/** Frames whose seconds, times the rate, are a rounding step short of them. */
+const ROUNDS_SHORT = 15;
+
 const previousContext = { id: 'previous' };
 const renderedAudioBuffer = { length: 144000 };
 
@@ -67,6 +70,17 @@ describe('renderToneOffline', () => {
     state.isNative.mockReturnValue(false);
     await renderToneOffline(() => undefined, 3, 2, 48000);
     expect(state.ctorArgs[0]).toEqual([2, 3, 48000]);
+  });
+
+  it('standardized mode: every frame asked for is rendered, where seconds × rate rounds short', async () => {
+    state.isNative.mockReturnValue(false);
+    const frames = [1, 2, 3, 5, 7, 11, 13].map((n) => n * 9973).concat(ROUNDS_SHORT);
+    for (const count of frames) {
+      state.ctorArgs.length = 0;
+      await renderToneOffline(() => undefined, count / 44100, 2, 44100);
+      const [, seconds, rate] = state.ctorArgs[0] as number[];
+      expect(Math.floor(seconds * rate)).toBe(count);
+    }
   });
 
   it('sets the offline context for the build and restores the previous one before rendering', async () => {

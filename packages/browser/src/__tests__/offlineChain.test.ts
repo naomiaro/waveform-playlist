@@ -61,7 +61,7 @@ vi.mock('tone', () => {
 import { buildOfflineChain, connectOfflineChain } from '../effects/offlineChain';
 import type { OfflineChainEntry } from '../effects/offlineChain';
 import { getEffectDefinition } from '../effects/effectDefinitions';
-import { connect } from 'tone';
+import { connect, Reverb } from 'tone';
 import type { WamPluginInstance } from '@dawcore/wam';
 
 const rawContext = { raw: 'offline' } as unknown as BaseAudioContext;
@@ -105,6 +105,27 @@ describe('buildOfflineChain / connectOfflineChain', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     ensureWamHost.mockResolvedValue({ hostGroupId: 'group-1' });
+  });
+
+  it('waits for an effect that is not ready yet, a Reverb without its impulse response (#1305)', async () => {
+    let ready!: () => void;
+    vi.mocked(Reverb).mockImplementationOnce(function () {
+      return {
+        ready: new Promise<void>((resolve) => (ready = resolve)),
+        dispose: vi.fn(),
+      } as never;
+    });
+    const settled = vi.fn();
+    const chain = buildOfflineChain(
+      [nativeEntry('n1', 'reverb')],
+      () => undefined,
+      rawContext
+    ).then(settled);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(settled).not.toHaveBeenCalled();
+    ready();
+    await chain;
+    expect(settled).toHaveBeenCalledTimes(1);
   });
 
   it('builds native entries and wires from → e1 → e2 → to in order', async () => {

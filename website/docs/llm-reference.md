@@ -3363,8 +3363,10 @@ function useExportWav(): UseExportWavReturn;
 interface UseExportWavReturn {
   /** Pass useTimeline().tracks (loaded clips only: an export during loading renders what has loaded).
    *  trackStates[i] is the mix of tracks[i]; a track with no entry is rendered with its own fields (the values
-   *  it was created with). An export refused at once (no tracks, unknown trackId) rejects and sets `error`
-   *  without changing isExporting or progress. The mix leaves out every muted track, soloed or not. */
+   *  it was created with). An export refused at once (no tracks, no clips, unknown trackId) rejects and sets `error`
+   *  without changing isExporting or progress. The mix leaves out every muted track, soloed or not.
+   *  The file ends with the last clip or MIDI note, and with effects runs on until their tail is quiet,
+   *  at most 60 s; one track's file is as long as the mix's. */
   exportWav: (
     tracks: readonly ClipTrack[],
     trackStates: readonly (TrackState | undefined)[],
@@ -5003,6 +5005,23 @@ function mixPeaksToMono(channelPeaks: readonly Peaks[], bits: Bits): Peaks;
 type ExportChannels = 1 | 2;
 const DEFAULT_EXPORT_CHANNELS: ExportChannels; // 2
 function exportChannelCount(given: unknown): ExportChannels;
+
+/** How long both editors' exports are (exportLength.ts): the content, and with effects on until the
+ *  output stays within EXPORT_QUIET_LEVEL of the level it ends on, at most MAX_EXPORT_TAIL_SECONDS. */
+const EXPORT_QUIET_LEVEL: number; // 2 ** -15, about -90 dBFS
+const MAX_EXPORT_TAIL_SECONDS: number; // 60
+const EXPORT_CUT_FADE_SECONDS: number; // 0.01: the fade at an end cut while the output still sounds
+type RenderedExport = Pick<
+  AudioBuffer,
+  'length' | 'sampleRate' | 'numberOfChannels' | 'getChannelData'
+>;
+/** Frames to render: with a tail to be found, and when `frames` of them are kept. */
+function exportRenderFrames(contentFrames: number, sampleRate: number): number;
+function exportFramesPast(frames: number, sampleRate: number): number;
+/** The frame the export ends at, read from the end backwards. */
+function exportEndFrame(rendered: RenderedExport, contentFrames: number): number;
+/** The first endFrame frames as a new buffer (the same one when it is no longer). */
+function cutExport(rendered: AudioBuffer, endFrame: number): AudioBuffer;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
 // Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,

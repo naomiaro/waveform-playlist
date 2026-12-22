@@ -452,6 +452,8 @@ Bypassed effects are left out of a WAV export.
 
 Pass the offline effects functions to `useExportWav()` or `ExportWavButton`. Both hooks always return a function, the same one on every call, and it reads the chain when the export runs. With no active effect it passes the audio straight through.
 
+The file runs on after the last clip until the tail of the effects (a reverb, a delay) is quiet, at most 60 s.
+
 ```tsx
 import { useTimeline, useMixer } from '@waveform-playlist/browser/web-audio';
 import {
