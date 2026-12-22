@@ -16,7 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const HTML = `<daw-annotation-track id="s">
+const HTML = `<daw-annotation-track id="s" editable>
       <daw-annotation id="a" start="2" end="6">A</daw-annotation>
       <daw-annotation id="b" start="10" end="12">B</daw-annotation>
     </daw-annotation-track>`;
@@ -116,6 +116,66 @@ describe('daw-editor: the playing mark while paused (#1084)', () => {
     s.editor.append(s.track);
     await tick(3);
     expect(await marks({ ...s, list: makeList() })).toEqual(['b']);
+  });
+
+  describe('an edge drag counts from its release, as in the React editor', () => {
+    interface DragHandler {
+      onPointerDown(e: unknown, track: DawAnnotationTrackElement): void;
+      _onPointerMove(e: unknown): void;
+      _onPointerUp(e: unknown): void;
+      cancel(): void;
+    }
+    /** Drags the end of `a` (at 6) back to about 3 and holds it. */
+    async function dragBack(s: Setup) {
+      const target = s.editor.shadowRoot!.querySelector(
+        '.annotation-box[data-annotation-id="a"] .annotation-boundary[data-edge="end"]'
+      );
+      expect(target).not.toBeNull();
+      const at = (clientX: number) => ({
+        target,
+        clientX,
+        pointerId: 1,
+        isPrimary: true,
+        button: 0,
+        stopPropagation() {},
+        preventDefault() {},
+      });
+      const drag = (s.editor as unknown as { _annotationDrag: DragHandler })._annotationDrag;
+      drag.onPointerDown(at(500), s.track);
+      drag._onPointerMove(at(360));
+      await tick(2);
+      expect(s.track.annotations[0].end).toBeLessThan(4);
+      return { release: () => drag._onPointerUp(at(360)), cancel: () => drag.cancel() };
+    }
+
+    it('while paused', async () => {
+      const s = await paused();
+      const { release } = await dragBack(s);
+      expect(await marks(s)).toEqual(['a']);
+      release();
+      expect(await marks(s)).toEqual([]);
+    });
+
+    it('while paused, cancelled: the mark never moves', async () => {
+      const s = await paused();
+      const { cancel } = await dragBack(s);
+      s.editor.seekTo(5);
+      expect(await marks(s)).toEqual(['a']);
+      cancel();
+      expect(await marks(s)).toEqual(['a']);
+    });
+
+    it('while playing', async () => {
+      const s = await setup();
+      await s.editor.play(4);
+      expect(await marks(s)).toEqual(['a']);
+      const { release } = await dragBack(s);
+      s.setTime(5);
+      expect(await marks(s)).toEqual(['a']);
+      release();
+      s.setTime(5.1);
+      expect(await marks(s)).toEqual([]);
+    });
   });
 
   it('a Play after the seek goes on with the mark where the cursor is', async () => {

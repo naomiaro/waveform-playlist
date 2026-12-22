@@ -96,7 +96,7 @@ describe('daw-editor: splitAtPlayhead() while the adapter throws (#1227)', () =>
     expect(events[0][1]).toEqual({ operation: 'adapter', error: down });
   });
 
-  it('while playing: the same, and playback goes on from the playhead', async () => {
+  it('while playing: the same, and playback goes on without a restart', async () => {
     const fake = makeFakeAdapter();
     const editor = await editorAtOneSecond(fake);
     await editor.play();
@@ -110,9 +110,9 @@ describe('daw-editor: splitAtPlayhead() while the adapter throws (#1227)', () =>
     expect(clipCount(editor)).toBe(2);
     expect(events.map(([type]) => type)).toEqual(['daw-error', 'daw-clip-split']);
     expect(events[0][1]).toEqual({ operation: 'adapter', error: down });
-    expect(fake.adapter.play).toHaveBeenCalledTimes(plays + 1);
-    // It goes on from the split point, the playhead at 1 s.
-    expect((fake.adapter.play as Mock).mock.lastCall?.[0]).toBeCloseTo(1, 2);
+    // Nothing is stopped or started for the split.
+    expect(fake.adapter.play).toHaveBeenCalledTimes(plays);
+    expect(fake.adapter.stop).not.toHaveBeenCalled();
     expect(editor.isPlaying).toBe(true);
   });
 });

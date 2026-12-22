@@ -31,7 +31,7 @@ export interface AnnotationDragHost {
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
   /** An edge drag on `track` ended: what it wrote is committed now (#1295). */
-  _annotationsChanged(track: DawAnnotationTrackElement): void;
+  _annotationDragEnded(track: DawAnnotationTrackElement): void;
 }
 
 /** A gesture's own record, changed as the pointer moves (not annotation state). */
@@ -88,6 +88,12 @@ function restoredEdges(a: AnnotationData, was: AnnotationData | undefined): Anno
   return { ...a, ...Object.fromEntries(differing.map((key) => [key, was[key]])) };
 }
 
+/** `list` with every edge the drag has moved where it was at drag start. */
+function putBack(drag: DragState, list: readonly AnnotationData[]): AnnotationData[] {
+  const before = new Map(drag.origin.map((a) => [a.id, a]));
+  return list.map((a) => (drag.touched.has(a.id) ? restoredEdges(a, before.get(a.id)) : a));
+}
+
 /**
  * The drag with the ids a flush's re-keys gave its annotations (old → new, a swap
  * included), so a cancel after the rename puts the edges back on the same
@@ -118,6 +124,10 @@ function rekeyed(drag: DragState, renamed: ReadonlyMap<string, string>): DragSta
 export class AnnotationDragHandler {
   private _host: AnnotationDragHost;
   private _drag: DragState | null = null;
+  private _committed: {
+    of: readonly AnnotationData[];
+    list: readonly AnnotationData[];
+  } | null = null;
   private readonly _convert: EdgeConverters;
 
   constructor(host: AnnotationDragHost) {
@@ -253,7 +263,7 @@ export class AnnotationDragHandler {
    */
   private _move(drag: DragState, edge: 'start' | 'end', deltaPx: number): void {
     const convert = this._convert;
-    let moved: readonly string[] = [];
+    const touchedBefore = drag.touched;
     const problem = trackOwner(drag.track).write(
       (current) => {
         const index = current.findIndex((a) => a.id === drag.annotationId);
@@ -264,7 +274,9 @@ export class AnnotationDragHandler {
           unit === 'ticks'
             ? this._tickResults(drag, edge, base, index, deltaPx)
             : this._secondsResults(drag, edge, base, index, deltaPx);
-        moved = edgeChangedIds(base, results);
+        // Now, not after the write: its listeners ask which edges the drag has
+        // moved (`committed`).
+        drag.touched = new Set([...touchedBefore, ...edgeChangedIds(base, results)]);
         return mergeBoundaryEdges({
           current,
           base,
@@ -280,7 +292,7 @@ export class AnnotationDragHandler {
     );
     // Only a write that landed moved anything: a refused one leaves the
     // annotations, and so what the cancel puts back, as they were.
-    if (!problem) drag.touched = new Set([...drag.touched, ...moved]);
+    if (problem) drag.touched = touchedBefore;
   }
 
   /** Core boundary math in tick space over `base` (the current list's ticks). */
@@ -350,12 +362,9 @@ export class AnnotationDragHandler {
    * (#960).
    */
   private _restore(drag: DragState): void {
-    const before = new Map(drag.origin.map((a) => [a.id, a]));
     trackOwner(drag.track).write(
       (current) => {
-        const next = current.map((a) =>
-          drag.touched.has(a.id) ? restoredEdges(a, before.get(a.id)) : a
-        );
+        const next = putBack(drag, current);
         return next.some((a, i) => a !== current[i]) ? next : current;
       },
       (refused) => warnOncePerDrag(drag, refused)
@@ -389,6 +398,19 @@ export class AnnotationDragHandler {
    *  the store, and are not committed yet. */
   isDraggingOn(track: unknown): boolean {
     return this._drag !== null && this._drag.moved && this._drag.track === track;
+  }
+
+  /**
+   * `list`, the annotations of `track`, without the moves of an edge drag that
+   * may still be cancelled: what the playing mark reads, since a drag counts
+   * from its release. `list` itself when there are none.
+   */
+  committed(track: unknown, list: readonly AnnotationData[]): readonly AnnotationData[] {
+    const drag = this._drag;
+    if (drag === null || drag.track !== track || drag.touched.size === 0) return list;
+    // One object per list of the drag: the frames of a play ask with the same one.
+    if (this._committed?.of !== list) this._committed = { of: list, list: putBack(drag, list) };
+    return this._committed.list;
   }
 
   /** Cancel the drag in progress (Escape, editor disconnect): the boundaries
@@ -429,6 +451,7 @@ export class AnnotationDragHandler {
     }
     this._dropListeners(drag);
     this._drag = null;
-    this._host._annotationsChanged(drag.track);
+    this._committed = null;
+    this._host._annotationDragEnded(drag.track);
   }
 }

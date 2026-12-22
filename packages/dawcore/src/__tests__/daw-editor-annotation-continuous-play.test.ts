@@ -619,28 +619,26 @@ describe('daw-editor: a play that is still starting', () => {
     expect(playCalls(adapter).some(([start]) => start === 8)).toBe(false);
   });
 
-  it('splitAtPlayhead() whose stop is refused: the split is made, playback ends there', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { editor, adapter } = await setup();
+  it('splitAtPlayhead() leaves the play alone: its end, and no restart', async () => {
+    const { editor, adapter } = await playingInAnnotation();
     await addSplittableClip(editor);
-    await editor.play(4);
-    const plays = playCalls(adapter).length;
-    (adapter.stop as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
-      throw new Error('no stop');
-    });
+    const calls = playCalls(adapter).length;
+    const stops = (adapter.stop as ReturnType<typeof vi.fn>).mock.calls.length;
     const events: string[] = [];
-    for (const type of ['daw-clip-split', 'daw-stop', 'daw-error']) {
+    for (const type of ['daw-clip-split', 'daw-stop', 'daw-play']) {
       editor.addEventListener(type, () => events.push(type));
     }
 
     expect(editor.splitAtPlayhead()).toBe(true);
 
-    expect(events).toEqual(['daw-clip-split', 'daw-stop', 'daw-error']);
-    // Stopped again: the first stop threw, and the adapter was still playing.
-    expect(adapter.stop).toHaveBeenCalledTimes(2);
+    expect(events).toEqual(['daw-clip-split']);
+    expect(playCalls(adapter)).toHaveLength(calls);
+    expect(adapter.stop).toHaveBeenCalledTimes(stops);
+    // Still a play of the annotation (2 to 6), which stops at its end.
+    (adapter.seek as (time: number) => void)(6.1);
+    await tick(3);
     expect(editor.isPlaying).toBe(false);
-    expect(editor.currentTime).toBe(4);
-    expect(playCalls(adapter)).toHaveLength(plays);
+    expect(editor.currentTime).toBe(2);
   });
 
   it('refused from a standstill: no daw-stop, only daw-error', async () => {
@@ -734,14 +732,12 @@ describe('daw-editor: a play that is still starting', () => {
     it.each([
       ['seekTo()', 'seek', 9, (editor: Setup['editor']) => editor.seekTo(9)],
       ['a click on the timeline', 'seek', null, clickTimeline],
-      ['splitAtPlayhead()', 'play', 4, (editor: Setup['editor']) => editor.splitAtPlayhead()],
     ] as const)(
       '%s whose restart is refused ends playback: no mark, daw-stop, daw-error',
       async (_name, operation, cursor, restart) => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const made = await withList(await playingInAnnotation());
         const { editor, adapter, marked, list } = made;
-        if (operation === 'play') await addSplittableClip(editor);
         mark(editor, 4);
         expect(await marked()).toEqual([1, 1]);
         const events: string[] = [];

@@ -70,6 +70,7 @@ function stubAudioPipeline(editor: any) {
     pause: vi.fn(),
     stop: vi.fn(),
     seek: vi.fn(),
+    setPlayEnd: vi.fn(),
     getCurrentTime: vi.fn().mockReturnValue(0),
     getAudibleTime: vi.fn().mockReturnValue(0),
     getState: vi.fn().mockReturnValue({ tracks: [] }),
@@ -1238,8 +1239,9 @@ describe('seekTo semantics (audit wave 4)', () => {
     // misfire on every programmatic seek; the pointer-handler seek path
     // already has these semantics.
     expect(events).toEqual(['daw-seek']);
-    expect(editor._engine.stop).toHaveBeenCalled();
-    expect(editor._engine.play).toHaveBeenCalledWith(45, undefined);
+    expect(editor._engine.seek).toHaveBeenCalledWith(45);
+    expect(editor._engine.setPlayEnd).toHaveBeenCalledWith(undefined);
+    expect(editor._engine.stop).not.toHaveBeenCalled();
     expect(editor._currentTime).toBe(45);
     editor.remove();
   });
@@ -1271,10 +1273,10 @@ describe('seekTo semantics (audit wave 4)', () => {
 });
 
 describe('seekTo error surfacing (audit wave 4)', () => {
-  it('an engine reschedule failure dispatches daw-error instead of throwing', () => {
+  it('a seek the engine refuses while playing dispatches daw-error instead of throwing', () => {
     const editor = setupEditor();
     editor._isPlaying = true;
-    editor._engine.play = vi.fn(() => {
+    editor._engine.seek = vi.fn().mockImplementationOnce(() => {
       throw new Error('adapter wedged');
     });
     const events: CustomEvent[] = [];

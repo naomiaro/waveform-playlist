@@ -9,12 +9,13 @@ import WaveformData from 'waveform-data';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore, ClipTrack } from '@waveform-playlist/core';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
-import { recordingAdapter, TestProvider } from './arrangementProvider';
+import { recordingAdapter, testArrangement, TestProvider } from './arrangementProvider';
 import type { RecordingAdapter } from './arrangementProvider';
 import { MediaElementProvider } from '../../MediaElementProvider';
 import {
   useActiveAnnotation,
   useEditorControls,
+  useEngineRefs,
   useIsPlaying,
   usePlaybackControls,
   usePlaybackPhaseContext,
@@ -45,8 +46,10 @@ const Probe: React.FC = () => {
   return null;
 };
 export let loop: ReturnType<typeof useEditorControls>;
+export let engineRefs: ReturnType<typeof useEngineRefs>;
 const LoopProbe: React.FC = () => {
   loop = useEditorControls();
+  engineRefs = useEngineRefs();
   return null;
 };
 
@@ -57,15 +60,18 @@ export interface Player {
 export interface WebAudioPlayer extends Player {
   adapter: RecordingAdapter;
   onPlayRefused: ReturnType<typeof vi.fn>;
+  /** Gives the provider another adapter: its engine is rebuilt on it. */
+  replaceAdapter(next: RecordingAdapter): Promise<void>;
 }
 
 export const plays = (adapter: RecordingAdapter) =>
   adapter.calls.filter((call) => call.method === 'play').map((call) => call.args);
 
 export function mountWebAudio(
-  prepare: (adapter: RecordingAdapter) => void = () => {}
+  prepare: (adapter: RecordingAdapter) => void = () => {},
+  options: { movesEnd?: boolean } = {}
 ): WebAudioPlayer {
-  const adapter = recordingAdapter();
+  const adapter = recordingAdapter(undefined, options);
   prepare(adapter);
   const store = createAnnotationStore(LIST);
   const onPlayRefused = vi.fn();
@@ -79,11 +85,12 @@ export function mountWebAudio(
     volume: 1,
     pan: 0,
   } as unknown as ClipTrack;
-  render(
+  const arrangement = testArrangement([track]);
+  const tree = (createAdapter: () => RecordingAdapter) => (
     <TestProvider
-      tracks={[track]}
+      arrangement={arrangement}
       sampleRate={48000}
-      createAdapter={() => adapter}
+      createAdapter={createAdapter}
       annotationStore={store}
       onPlayRefused={onPlayRefused}
     >
@@ -91,7 +98,17 @@ export function mountWebAudio(
       <LoopProbe />
     </TestProvider>
   );
-  return { adapter, store, onPlayRefused, setTime: adapter.setTime };
+  const view = render(tree(() => adapter));
+  return {
+    adapter,
+    store,
+    onPlayRefused,
+    setTime: adapter.setTime,
+    replaceAdapter: async (next) => {
+      await act(async () => view.rerender(tree(() => next)));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    },
+  };
 }
 
 const PEAKS_PER_SECOND = 10;
@@ -105,8 +122,15 @@ const WAVEFORM_DATA = WaveformData.create({
   data: new Array(SECONDS * PEAKS_PER_SECOND * 2).fill(0),
 });
 
-export function mountMediaElement(): Player {
+export interface MediaElementPlayer extends Player {
+  /** Where each play of the player started. */
+  starts: number[];
+}
+
+/** The player arrives after the mount: a play in the same task waits for it. */
+export function mountMediaElement(): MediaElementPlayer {
   let time = 0;
+  const starts: number[] = [];
   const store = createAnnotationStore(LIST);
   const playout = {
     addTrack() {},
@@ -118,6 +142,7 @@ export function mountMediaElement(): Player {
     off() {},
     play(_when?: number, offset?: number) {
       time = offset ?? 0;
+      starts.push(time);
     },
     pause() {},
     stop() {},
@@ -139,6 +164,7 @@ export function mountMediaElement(): Player {
   );
   return {
     store,
+    starts,
     setTime: (seconds) => {
       time = seconds;
     },

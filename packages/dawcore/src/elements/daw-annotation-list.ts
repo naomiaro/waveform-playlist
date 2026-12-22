@@ -38,6 +38,10 @@ interface PlaybackHost extends HTMLElement {
   readonly isPlaying: boolean;
   readonly isPaused: boolean;
   readonly currentTime: number;
+  _committedAnnotations(
+    track: DawAnnotationTrackElement,
+    list: readonly AnnotationData[]
+  ): readonly AnnotationData[];
 }
 
 /**
@@ -264,10 +268,13 @@ export class DawAnnotationListElement extends LitElement {
     });
     const stopIds = owner.onIdsChanged((change) => this._moveFocusAfter(change));
     track.addEventListener('daw-annotation-track-drawn-change', redraw);
+    const dragEnded = () => this._markWhilePaused();
+    track.addEventListener('daw-annotation-track-drag-end', dragEnded);
     this._unwatch = () => {
       stopStore();
       stopIds();
       track.removeEventListener('daw-annotation-track-drawn-change', redraw);
+      track.removeEventListener('daw-annotation-track-drag-end', dragEnded);
     };
     this._markWhilePaused();
   }
@@ -399,7 +406,12 @@ export class DawAnnotationListElement extends LitElement {
   }
 
   private _markAt(time: number): void {
-    const playingId = this._lookup.atTime(this._listOf(this.track), time)?.id ?? null;
+    const track = this.track;
+    const list = this._listOf(track);
+    // An edge drag counts from its release.
+    const editor = this._playbackOf(track);
+    const committed = track && editor ? editor._committedAnnotations(track, list) : list;
+    const playingId = this._lookup.atTime(committed, time)?.id ?? null;
     if (playingId === this._playingId) return;
     this._playingId = playingId;
     this.requestUpdate();

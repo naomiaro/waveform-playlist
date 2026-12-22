@@ -23,6 +23,7 @@ import {
   runFrame,
 } from './helpers/annotationPlayers';
 import type { Player } from './helpers/annotationPlayers';
+import { recordingAdapter } from './helpers/arrangementProvider';
 
 installManualFrames();
 
@@ -45,7 +46,7 @@ const remove = (player: Player) =>
 
 describe.each([
   ['WebAudioProvider', () => mountWebAudio() as Player],
-  ['MediaElementProvider', mountMediaElement],
+  ['MediaElementProvider', () => mountMediaElement() as Player],
 ])('%s: the end of an annotation edited while it plays (#1295)', (_name, mount) => {
   async function playing(): Promise<Player> {
     const player = mount();
@@ -163,6 +164,41 @@ describe.each([
     await act(async () => probe.controls.setContinuousPlay(false));
     await setEnd(player, 8);
     expect(await stopsAt(player)).toBeNull();
+  });
+
+  it('continuous play switched on, the end moved behind the playhead before a frame', async () => {
+    const player = await playing();
+    await act(async () => probe.controls.setContinuousPlay(true));
+    await setEnd(player, 3);
+    expect(probe.phase).toBe('playing');
+    expect(await stopsAt(player)).toBeNull();
+  });
+
+  it.each([
+    ['equal to', 2, 6, 2],
+    ['inside, ending with', 1, 6, 1],
+    ['inside, ending before', 1, 8, 2],
+  ])('played %s the selection, the end left alone', async (_case, start, end, returnsTo) => {
+    const player = mount();
+    await ready();
+    await act(async () => probe.controls.setSelection(start, end));
+    await playA(player);
+    expect(await stopsAt(player)).toBe(6);
+    expect(probe.refs.currentTimeRef.current).toBe(returnsTo);
+  });
+
+  it('played from an object older than the list, its end now ahead of it: nothing plays', async () => {
+    const player = mount();
+    await ready();
+    await act(async () =>
+      player.store.update((list) =>
+        list.map((a) => (a.id === 'a' ? { ...a, start: 0, end: 1 } : a))
+      )
+    );
+    await act(async () => probe.controls.playAnnotation(LIST[0]));
+    expect(probe.phase).toBe('stopped');
+    expect(probe.refs.currentTimeRef.current).toBe(2);
+    expect(frames.size).toBe(0);
   });
 
   it('continuous play on from the start: an edit gives it no end', async () => {
@@ -302,6 +338,44 @@ describe('WebAudioProvider: the audio of a play whose end is edited (#1295)', ()
     expect(frames.size).toBe(0);
   });
 
+  describe('an engine rebuilt during the play still waits for its audio context', () => {
+    /** The play has moved to a new engine, at 4, whose `init()` is pending. */
+    async function carriedOver() {
+      const player = await playing();
+      const next = recordingAdapter();
+      let resume = () => {};
+      next.init = () => new Promise<void>((resolve) => (resume = resolve));
+      await player.replaceAdapter(next);
+      expect(plays(next)).toEqual([]);
+      return { player, next, resumes: () => act(async () => resume()) };
+    }
+
+    it('its end edited: it starts once, with the new end', async () => {
+      const { player, next, resumes } = await carriedOver();
+      await setEnd(player, 8);
+      expect(plays(next)).toEqual([]);
+      await resumes();
+      expect(plays(next)).toEqual([[4, 8]]);
+    });
+
+    it('its end moved behind it: nothing starts', async () => {
+      const { player, next, resumes } = await carriedOver();
+      await setEnd(player, 3);
+      await resumes();
+      expect(plays(next)).toEqual([]);
+      expect(probe.phase).toBe('stopped');
+      expect(probe.refs.currentTimeRef.current).toBe(2);
+    });
+
+    it('continuous play switched on: it starts once, with no end', async () => {
+      const { next, resumes } = await carriedOver();
+      await act(async () => probe.controls.setContinuousPlay(true));
+      expect(plays(next)).toEqual([]);
+      await resumes();
+      expect(plays(next)).toEqual([[4, undefined]]);
+    });
+  });
+
   it('an adapter that throws on the stop of an end behind the playhead: nothing plays', async () => {
     const player = await playing();
     player.adapter.stop = () => {
@@ -322,5 +396,44 @@ describe('WebAudioProvider: the audio of a play whose end is edited (#1295)', ()
     expect(probe.phase).toBe('stopped');
     expect(probe.refs.currentTimeRef.current).toBe(4);
     expect(player.onPlayRefused).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MediaElementProvider: a play of an annotation that waits for its player (#1295)', () => {
+  /** The play and the edits of `meanwhile` are in the task of the mount. */
+  async function waiting(meanwhile: (player: Player) => void) {
+    const player = mountMediaElement();
+    act(() => probe.controls.playAnnotation(LIST[0]));
+    meanwhile(player);
+    expect(player.starts).toEqual([]);
+    await ready();
+    return player;
+  }
+  const moveA = (player: Player, start: number, end: number) =>
+    act(() =>
+      player.store.update((list) => list.map((a) => (a.id === 'a' ? { ...a, start, end } : a)))
+    );
+
+  it('the annotation moved ahead of it: nothing starts', async () => {
+    const player = await waiting((p) => moveA(p, 0, 1));
+    expect(player.starts).toEqual([]);
+    expect(probe.phase).toBe('stopped');
+    expect(probe.refs.currentTimeRef.current).toBe(2);
+    expect(frames.size).toBe(0);
+  });
+
+  it('the same with continuous play switched on meanwhile: it plays on', async () => {
+    const player = await waiting((p) => {
+      moveA(p, 0, 1);
+      act(() => probe.controls.setContinuousPlay(true));
+    });
+    expect(player.starts).toEqual([2]);
+    expect(await stopsAt(player)).toBeNull();
+  });
+
+  it('its end moved: it ends there', async () => {
+    const player = await waiting((p) => moveA(p, 2, 8));
+    expect(player.starts).toEqual([2]);
+    expect(await stopsAt(player)).toBe(8);
   });
 });

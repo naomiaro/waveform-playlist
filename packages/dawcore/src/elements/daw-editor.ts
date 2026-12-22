@@ -1394,7 +1394,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * The play of an annotation (`playActive()` with continuous play off) that
    * is running or paused, else null (#1082). Set by `_playAnnotation` and by
    * a play that carries it on after a Pause; cleared by any other play, the
-   * engine's stop (a Stop, its end, a seek's restart), a seek, a cursor move,
+   * engine's stop (a Stop, its end), a seek, a cursor move,
    * a new selection, its track's continuous play switched on (#1271), a
    * failed play or an engine dispose (running or paused).
    * A play while a take records is plain, so a recording start or resume
@@ -1764,10 +1764,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     getPlayhead: () => this._getPlayhead(),
   });
   /**
-   * True while a seek-while-playing stop+play transition is in flight.
-   * Suppresses the transient settle dispatch from the engine 'stop' handler
-   * (which would otherwise leak a backward-jumping daw-timeupdate at the
-   * play-start position). Non-private: pointer-handler's seek path sets it.
+   * True while the engine is asked for a play or a change of the running one,
+   * which stops it when the adapter refuses. Suppresses what the engine 'stop'
+   * handler would send then (a daw-stop, and a daw-timeupdate at the
+   * play-start position): `_endRefusedPlayback` sends the rest position.
    */
   _inSeekTransition = false;
   /**
@@ -1786,6 +1786,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  writes the removed track's annotations. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void {
     this._annotationDrag.cancelOn(track);
+  }
+  /** @internal `list`, the annotations of `track`, without the moves of an edge
+   *  drag in progress: the playing marks read it. */
+  _committedAnnotations(
+    track: DawAnnotationTrackElement,
+    list: readonly AnnotationData[]
+  ): readonly AnnotationData[] {
+    return this._annotationDrag.committed(track, list);
+  }
+  /**
+   * @internal An edge drag on `track` ended: what it wrote counts now, for the
+   * play of an annotation and for the paused mark. The mark in a microtask: a
+   * cancelled drag puts its edges back right after this.
+   */
+  _annotationDragEnded(track: DawAnnotationTrackElement): void {
+    this._annotationsChanged(track);
+    queueMicrotask(() => {
+      this._annotations.markWhilePaused();
+      track.dispatchEvent(new Event('daw-annotation-track-drag-end'));
+    });
   }
   /**
    * @internal The annotations of `track` changed, or an edge drag on it ended.
@@ -1823,17 +1843,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const { end, isOver } = playedAnnotationEnd(play, this, heldEnd, position);
     if (end === heldEnd) return;
     try {
-      if (isOver) {
+      if (isOver)
         engine.stop(); // `_onEngineStop` ends the play
-        return;
-      }
-      // The engine starts again from here, without a 'stop'. Suppressed for
-      // one the adapter refuses, whose `daw-stop` is due from the catch.
-      this._withSeekSuppression(() => this._playEngine(engine, position, end));
-      this._activePlayEndTime = end;
+      else this._movePlayEnd(engine, end);
     } catch (err) {
-      this._endRefusedPlayback('play', position, err, true);
+      // A stop that was refused rests the cursor where that stop does.
+      const rest = isOver ? play.startPosition : position;
+      this._endRefusedPlayback('play', rest, err, true);
     }
+  }
+  /** The running play goes on with another end, or none. Suppressed for one the
+   *  engine refuses, which stops it: the caller sends its `daw-stop`. */
+  private _movePlayEnd(engine: EditorEngine, end: number | undefined): void {
+    this._withSeekSuppression(() => engine.setPlayEnd(end));
+    this._activePlayEndTime = end ?? null;
   }
   /** @internal Ends the play of an annotation, running or paused (#1082): a
    *  Stop, a seek, a cursor move, a new selection, switching continuous play
@@ -2944,12 +2967,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * The cursor is placed at `position` by a new selection, a seek or a click
-   * on the timeline. A play that is running starts again there, ending at
+   * on the timeline. A play that is running goes on from there, ending at
    * `end`, and one asked for during it is given up for that; a play still
    * waiting for the engine or the audio context starts there instead. Nothing
    * else starts. Whatever play there was, the one from here on is not of an
    * annotation, and a Stop returns to `position`. Returns false when the
-   * engine refused the restart (`_restartAt`).
+   * engine refused (`_movePlay`).
    */
   private _placeCursor(
     position: number,
@@ -2959,7 +2982,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._cursorBeforeDrag = null;
     if (this._isPlaying) {
       this._cancelStartingPlay();
-      return this._restartAt(position, end, operation);
+      return this._movePlay(position, end, operation);
     }
     const starting = this._startingPlay;
     // One that was cancelled is changed too, which nothing reads.
@@ -5507,9 +5530,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _onEngineStop(engine: EditorEngine): void {
     // Fires synchronously from EditorEngine.stop() (see engine CLAUDE.md
     // "Bounded playback" / #608) — reached via EITHER a consumer-initiated
-    // stop (editor.stop(), or a seek-adjacent stop+reschedule guarded by
-    // _inSeekTransition — pointer-handler seek, seekTo, splitAtPlayhead)
-    // OR the engine's OWN bounded-playback
+    // stop (editor.stop()), the stop of a play or a change of one that the
+    // adapter refused (guarded by _inSeekTransition), OR the engine's OWN bounded-playback
     // completion path: an adapter (Tone, native) reports `onPlaybackEnded` for a
     // duration-limited play(start, end) (selection/annotation playback),
     // and the engine calls `this.stop()` internally from a queued
@@ -5517,13 +5539,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // has no other `daw-stop` dispatcher — mirror it here so consumers
     // still get a daw-stop paired with their earlier daw-play. Consumer
     // stops dispatch their own daw-stop (editor.stop(), guarded by
-    // _inConsumerStop) or intentionally suppress it (seek-adjacent stops,
-    // guarded by _inSeekTransition) — this handler must not double-fire
+    // _inConsumerStop), and a refusal sends it once the editor has settled
+    // (`_endRefusedPlayback`) — this handler must not double-fire
     // for those.
     // A play of an annotation ends here. A Stop, or its end, returns the
     // cursor to where it began, also when it was resumed part-way in (the
     // engine itself rewinds to where ITS last play began, the resume point;
-    // #1082). A seek's restart plays from its own time right after.
+    // #1082).
     const stopTarget = this._stopTarget();
     this._endAnnotationPlay();
     if (stopTarget !== null) engine.seek(stopTarget);
@@ -6404,7 +6426,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * @internal `<daw-annotation-track>`'s `continuousPlay` switched on (#1271).
    * When this editor is playing an annotation from that track, drops the
-   * annotation's end and reschedules playback without an end, matching React's
+   * annotation's end: playback goes on without one, as in React's
    * `WebAudioProvider`. Switching continuous play off leaves playback alone,
    * and switching it on during any other play (plain, selection, another track)
    * changes nothing; an annotation whose range is the highlighted selection is
@@ -6415,29 +6437,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const annotationPlay = this._annotationPlay;
     if (!this._isPlaying || !engine || annotationPlay === null) return;
     if (annotationPlay.track !== track || annotationPlay.playsSelection) return;
-    const currentPos = engine.getCurrentTime();
-    const startPosition = annotationPlay.startPosition;
-    // End the annotation play first so _onEngineStop does not rewind to
-    // startPosition during the reschedule, and so a pause() or a later
-    // continuousPlay=false cannot revive it (even if the reschedule throws).
+    const position = engine.getCurrentTime();
+    // It is a plain play from here on: a pause() or a later
+    // continuousPlay=false cannot revive it (also when the engine refuses).
     this._endAnnotationPlay();
     try {
-      this._withSeekSuppression(() => {
-        engine.stop();
-        // engine.stop() seeks the adapter back to its old play-start position;
-        // restore currentPos immediately so neither the adapter clock nor a
-        // same-task pause() sees the backward jump.
-        engine.seek(currentPos);
-      });
-      this._playEngine(engine, currentPos);
+      this._movePlayEnd(engine, undefined);
     } catch (err) {
-      this._endRefusedPlayback('play', currentPos, err, true);
+      this._endRefusedPlayback('play', position, err, true);
       return;
     }
-    this._activePlayEndTime = null;
-    this._stopReturnPosition = startPosition;
-    this._currentTime = currentPos;
-    this._startPlayhead();
+    this._stopReturnPosition = annotationPlay.startPosition;
   }
   /**
    * The engine refused to play (its adapter or its audio context threw):
@@ -6448,8 +6458,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * restart, as React's `endRefusedPlay`. An adapter that failed can fail here
    * too; the first error is the one reported.
    *
-   * @param stoppedQuietly a restart stopped the engine without its `daw-stop`,
-   *   which is due now that the restart did not happen
+   * @param stoppedQuietly the engine was stopped by the play or the change it
+   *   refused, without the `daw-stop` that is due now
    */
   _endRefusedPlayback(
     operation: 'play' | 'seek',
@@ -6459,7 +6469,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   ): void {
     const announceStop = stoppedQuietly || this._isPlaying || this._paused;
     try {
-      // Also after a restart's quiet stop: one that threw left the adapter
+      // Also after a quiet stop: one that threw left the adapter
       // playing, with the engine already reading as stopped.
       if (stoppedQuietly || this._isPlaying) {
         this._withSeekSuppression(() => this._engine?.stop());
@@ -6671,7 +6681,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (end !== undefined && end !== starting.end && starting.from >= end) {
         // The annotation was moved ahead of the start: the play is over before
         // it began, and the cursor rests where it was to start.
-        if (this._isPlaying) engine.stop();
+        // A paused editor is stopped too, as in React.
+        if (this._isPlaying || this._paused) engine.stop();
         this._restAtPlayStart(starting.stopReturn ?? starting.from, null);
         return;
       }
@@ -6750,11 +6761,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       else void this.play(start, end);
     }
   }
-  /** Run `fn` with the stop-settle daw-timeupdate suppressed. Every
-   * stop-adjacent code path that immediately re-positions (seek, split)
-   * must use this — engine.stop() rewinds to the
-   * play-start position and the settle would leak a backward-jumping
-   * daw-timeupdate to consumers (CLAUDE.md seek-while-playing invariant).
+  /** Run `fn` with what the engine's 'stop' sends suppressed. Every engine
+   * call that can stop the play on a refusal, and is followed by
+   * `_endRefusedPlayback`, must use this: engine.stop() rewinds to the
+   * play-start position, and a backward-jumping daw-timeupdate would reach
+   * consumers.
    * The `finally` is load-bearing: a wedged true silently drops every
    * subsequent stop-settle dispatch. */
   private _withSeekSuppression(fn: () => void) {
@@ -6767,34 +6778,36 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
 
   /**
-   * The running play starts again at `position`, as a plain one ending at
-   * `end` (the engine's stop ends a play of an annotation, `_onEngineStop`).
-   * A transport needs stop+play to reschedule its audio sources at a new
-   * position, but by DIRECT engine calls (synchronous), not the public
-   * stop()/play(): those dispatch daw-stop/daw-play (spurious for a seek or a
-   * new selection: consumers keyed on them misfire) and the async play() opens
-   * a window where a user's pause is overridden by the deferred play. The
-   * engine is already initialized while playing. Every seek, click on the
-   * timeline and new selection during playback comes here (`_placeCursor`).
-   * Returns false when the engine refused (the playback is
-   * ended and `daw-error` sent).
+   * The running play goes on from `position`, as a plain one ending at `end`.
+   * It is no new play: no `daw-stop` and `daw-play`, and the transport does
+   * not count in. Every seek, click on the timeline and new selection during
+   * playback comes here (`_placeCursor`); by DIRECT engine calls
+   * (synchronous), since the async play() opens a window where a user's pause
+   * is overridden by the deferred play. Returns false when the engine refused
+   * (the playback is ended and `daw-error` sent).
    */
-  private _restartAt(
+  private _movePlay(
     position: number,
     end: number | undefined,
     operation: 'play' | 'seek'
   ): boolean {
     const engine = this._engine;
     if (!engine) return false;
+    this._endAnnotationPlay();
     try {
-      this._withSeekSuppression(() => engine.stop());
-      this._playEngine(engine, position, end);
+      // Suppressed for one the adapter refuses, whose `daw-stop` is due from
+      // the catch.
+      this._withSeekSuppression(() => {
+        engine.seek(position);
+        engine.setPlayEnd(end);
+      });
     } catch (err) {
       this._endRefusedPlayback(operation, position, err, true);
       return false;
     }
     // The old play's end goes: the rAF loop would stop this one there.
     this._activePlayEndTime = end ?? null;
+    this._stopReturnPosition = position;
     this._currentTime = position;
     this._startPlayhead();
     return true;
@@ -6940,27 +6953,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return performSplitAtPlayhead({
       selectedTrackId: this._selectedTrackId,
       currentTime: this.currentTime,
-      isPlaying: this._isPlaying,
       engine: this._engine,
       dispatchEvent: (e: Event) => this.dispatchEvent(e),
       editPastAdapter: (edit: () => void) => this._editPastAdapter('splitting a clip', edit),
-      stop: () => {
-        // Suppressed settle: without it every split during playback leaks a
-        // backward-jumping daw-timeupdate (30→0→30) before play(time) resumes.
-        this._withSeekSuppression(() => {
-          this._engine?.stop();
-          this._stopPlayhead();
-        });
-      },
-      // Call engine.play directly (synchronous) — not the async editor play()
-      // which yields to microtask queue via await engine.init(). Engine is
-      // already initialized at split time; the async gap causes audio desync.
-      play: (time: number) => {
-        if (this._engine) this._playEngine(this._engine, time);
-        this._startPlayhead();
-      },
-      endRefusedPlayback: (time: number, err: unknown) =>
-        this._endRefusedPlayback('play', time, err, true),
     });
   }
 

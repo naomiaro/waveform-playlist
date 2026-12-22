@@ -36,6 +36,12 @@ export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLEl
   _ticksToSeconds(ticks: number): number;
   /** A registered track left the editor: the editor cancels a drag on it. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void;
+  /** `list`, the annotations of `track`, without the moves of an edge drag in
+   *  progress: the playing mark counts them from the release. */
+  _committedAnnotations(
+    track: DawAnnotationTrackElement,
+    list: readonly AnnotationData[]
+  ): readonly AnnotationData[];
   /** A registered track's annotations changed (also: it was just registered);
    *  `renamed` when ids did. The play of one of them follows it (#1295). */
   _annotationsChanged(
@@ -192,8 +198,9 @@ export class AnnotationController implements ReactiveController {
     if (this._host.isPlaying || this._host.isPaused) this._markAt(e.detail.time);
   };
 
-  /** While paused no frame follows an edit of the annotations: mark again. */
-  private _markWhilePaused(): void {
+  /** While paused no frame follows an edit of the annotations, or the release of
+   *  an edge drag: mark again. */
+  markWhilePaused(): void {
     if (this._host.isPaused) this._markAt(this._host.currentTime);
   }
 
@@ -202,7 +209,8 @@ export class AnnotationController implements ReactiveController {
     let changed = false;
     const next = new Map(this._playingIds);
     for (const track of this._tracks) {
-      const playingId = this._lookupOf(track).atTime(trackOwner(track).list(), time)?.id ?? null;
+      const list = this._host._committedAnnotations(track, trackOwner(track).list());
+      const playingId = this._lookupOf(track).atTime(list, time)?.id ?? null;
       if (playingId !== (this._playingIds.get(track) ?? null)) {
         next.set(track, playingId);
         changed = true;
@@ -241,7 +249,7 @@ export class AnnotationController implements ReactiveController {
       // A change with no id change (an annotation put back) decides again too.
       if (this._focusBatches.has(el)) this._onIdsChanged(el, NO_ID_CHANGE);
       this._sweep(el);
-      this._markWhilePaused();
+      this.markWhilePaused();
       this._host._annotationsChanged(el);
       this._host.requestUpdate();
     });
@@ -255,7 +263,7 @@ export class AnnotationController implements ReactiveController {
     };
     this._unsubscribers = new Map([...this._unsubscribers, [el, unsubscribe]]);
     this._sweep(el);
-    this._markWhilePaused();
+    this.markWhilePaused();
     // Edits made while no editor drew the track were not heard.
     this._host._annotationsChanged(el);
     this._host.requestUpdate();

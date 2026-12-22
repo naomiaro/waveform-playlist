@@ -59,6 +59,7 @@ function makeTrack(id: string): ClipTrack {
 
 function createFakeAdapter() {
   const play = vi.fn();
+  let position = 0;
   // The clock the provider reads: a test moves it by hand.
   const audioContext = {
     currentTime: 0,
@@ -77,8 +78,10 @@ function createFakeAdapter() {
     play,
     pause() {},
     stop() {},
-    seek() {},
-    getCurrentTime: () => 0,
+    seek(time: number) {
+      position = time;
+    },
+    getCurrentTime: () => position,
     isPlaying: () => false,
     setMasterVolume() {},
     setTrackVolume() {},
