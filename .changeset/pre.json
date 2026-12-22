@@ -75,6 +75,7 @@
     "ime-composition-dawcore",
     "ime-composition-react",
     "load-files-undone-dawcore",
+    "loop-pass-to-its-end",
     "media-element-fade-types",
     "media-element-provider-fade-view",
     "midi-export-render",
@@ -121,6 +122,7 @@
     "track-control-colours-dawcore",
     "transaction-cancel-out",
     "undo-without-engine-dawcore",
+    "wam-bridge-position-comment",
     "wam-panel-wave-fallback"
   ]
 }
