@@ -310,6 +310,16 @@ describe('useRecording: a hidden component', () => {
     });
     expect(started).toBe(true);
     expect(result.current.isRecording).toBe(true);
+
+    // The pause belonged to the first take: this one runs, and can be paused.
+    const before = result.current.progress.getSnapshot().duration;
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(result.current.progress.getSnapshot().duration).toBeGreaterThan(before);
+    act(() => result.current.pauseRecording());
+    expect(result.current.isPaused).toBe(true);
+    expect(env.recNode.port.postMessage).toHaveBeenLastCalledWith({ command: 'pause' });
   });
 
   it('leaves a stop that is already in flight to deliver the take', async () => {

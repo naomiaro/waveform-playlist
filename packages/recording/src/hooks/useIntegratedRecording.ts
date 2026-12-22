@@ -183,6 +183,9 @@ export function useIntegratedRecording(
   // target cannot be switched mid-take, as in dawcore, where the session is
   // keyed by the track id.
   const recordingTrackIdRef = useRef<string | null>(null);
+  // The id and the name are written by each start and not cleared: the hook
+  // returns them only while `isRecording`, and a start writes both before its
+  // take runs.
   const [recordingTrackId, setRecordingTrackId] = useState<string | null>(null);
   // The take's name, as given to startRecording, captured with the track.
   const recordingClipNameRef = useRef<string | null>(null);
@@ -309,22 +312,12 @@ export function useIntegratedRecording(
 
         const started = await startRecRef.current();
         // The take runs from here, a render before `isRecording` says so: a
-        // second start in that gap must not take the running take's name, or
-        // clear its `recordingTrackId` when useRecording refuses it (the next
-        // render writes the same value).
+        // second start in that gap must not take over the running take's
+        // track, position and name (the next render writes the same value).
         if (started && !isStale()) isRecordingRef.current = true;
-        // useRecording refuses a start that a cleanup made stale, as here.
-        if (!started && !isStale()) {
-          setRecordingTrackId(null);
-          setRecordingClipName(null);
-        }
         return started;
       } catch (err) {
-        if (!isStale()) {
-          setRecordingTrackId(null);
-          setRecordingClipName(null);
-          setHookError(err instanceof Error ? err : new Error(String(err)));
-        }
+        if (!isStale()) setHookError(err instanceof Error ? err : new Error(String(err)));
         return false;
       } finally {
         // A start made after a cleanup owns the claim now.
@@ -349,8 +342,6 @@ export function useIntegratedRecording(
       const clipName = recordingClipNameRef.current;
       recordingTrackIdRef.current = null;
       recordingClipNameRef.current = null;
-      setRecordingTrackId(null);
-      setRecordingClipName(null);
       if (!trackId) return;
 
       // Read from the arrangement now, after the stop handshake (which can
@@ -499,8 +490,7 @@ export function useIntegratedRecording(
     // Recording state
     isRecording,
     isPaused,
-    // Only while a take is running: a take can also end without our
-    // stopRecording (the microphone is unplugged and useRecording stops itself).
+    // Only while a take is running: nothing clears the state behind them.
     recordingTrackId: isRecording ? recordingTrackId : null,
     recordingClipName: isRecording ? recordingClipName : null,
     meter,
