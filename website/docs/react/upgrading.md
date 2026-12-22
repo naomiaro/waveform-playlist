@@ -532,6 +532,50 @@ grep -rnE "useSelectedTrackId|setSelectedTrackId|stopPropagation" src
 <button onClick={openNotes}>Notes</button>
 ```
 
+## A scroll that starts on a slider leaves its value; a tap sets it at the release
+
+**Packages:** `@waveform-playlist/ui-components` (`BaseSlider`, `Slider`, `MasterVolumeControl`), `browser` (the track sliders and `<MasterVolumeControl />`), `core`.
+
+On a touch screen, a vertical scroll that starts on a slider scrolls the page and leaves the value as it was: `onChange` is not called, no undo step is made and the track is not selected. In v18 the value jumped to where the finger landed. A tap calls `onChange` at the release, and a horizontal drag from its first 10 px on; both called it as soon as the finger landed. The mouse, a pen and the keyboard are as before. `<daw-editor>`'s sliders do the same.
+
+**Find:** tests that touch a slider, and range inputs of your own that are not ui-components' sliders:
+
+```bash
+grep -rnE "type['\"]? *[=:,] *\{?[\"']?range|touchscreen|touchStart" src
+```
+
+**Replace with:** nothing to change for the library's sliders. A range input of your own gets the same with core's `followSliderTouch`:
+
+```tsx
+import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
+
+// Before
+<input type="range" value={volume} onChange={onChange} />;
+
+// After
+<input
+  type="range"
+  value={volume}
+  onChange={onChange}
+  style={{ touchAction: SLIDER_TOUCH_ACTION }}
+  onPointerDown={(e) => followSliderTouch(e.currentTarget, e.nativeEvent)}
+/>;
+```
+
+## A dragged clip or track keeps the focus
+
+**Packages:** `@waveform-playlist/ui-components` (`Clip`), `browser`.
+
+A press on a clip's header or on a track's reorder grip can give it the focus. In v18 the focus was on `<body>` after the drop, or after an Escape that cancelled the drag: always for a clip, and for a track once it had been dragged past another one. It now stays on the header or the grip, unless your app moved it during the drag.
+
+**Find:** code that puts the focus back after a drag:
+
+```bash
+grep -rn "onDragEnd" src
+```
+
+**Replace with:** remove a `focus()` call that was there for that only.
+
 ## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
 
 **Packages:** `@waveform-playlist/browser` (new prop `onAdapterError` of `WebAudioProvider`), `engine` (new event `adaptererror`), `recording`, `spectrogram`.

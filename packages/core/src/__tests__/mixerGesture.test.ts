@@ -9,17 +9,22 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createMixerGesture } from '../index';
 
-function fakeInput(): { input: HTMLInputElement; fire(type: string, key?: string): void } {
+function fakeInput(): {
+  input: HTMLInputElement;
+  fire(type: string, key?: string, pointer?: object): void;
+} {
   const target = new EventTarget();
   return {
     input: target as unknown as HTMLInputElement,
-    fire(type, key) {
-      const event = new Event(type);
+    fire(type, key, pointer) {
+      const event = Object.assign(new Event(type), pointer);
       if (key !== undefined) Object.defineProperty(event, 'key', { value: key });
       target.dispatchEvent(event);
     },
   };
 }
+
+const finger = (pointerId: number, isPrimary = true) => ({ pointerId, isPrimary });
 
 describe('createMixerGesture', () => {
   it('end gives a new id', () => {
@@ -103,16 +108,72 @@ describe('createMixerGesture', () => {
     expect(gesture.id).not.toBe(second);
   });
 
+  it('the lift ends it: WebKit sends no change after a tap', () => {
+    const gesture = createMixerGesture();
+    const { input, fire } = fakeInput();
+    gesture.attach(input);
+    fire('pointerdown', undefined, finger(1));
+    const tap = gesture.id;
+    fire('input');
+    expect(gesture.id).toBe(tap);
+    fire('pointerup', undefined, finger(1));
+    // An arrow key now is a step of its own.
+    expect(gesture.id).not.toBe(tap);
+  });
+
+  it('a second finger does not end the drag of the first', () => {
+    const gesture = createMixerGesture();
+    const { input, fire } = fakeInput();
+    gesture.attach(input);
+    // Not the first finger on the screen: that one is on another slider.
+    fire('pointerdown', undefined, finger(2, false));
+    const drag = gesture.id;
+    fire('pointerdown', undefined, finger(3, false));
+    fire('pointerup', undefined, finger(3, false));
+    fire('pointercancel', undefined, finger(3, false));
+    expect(gesture.id).toBe(drag);
+    fire('pointerup', undefined, finger(2, false));
+    expect(gesture.id).not.toBe(drag);
+  });
+
+  it('a press whose lift was not seen does not hold the next ones', () => {
+    const gesture = createMixerGesture();
+    const { input, fire } = fakeInput();
+    gesture.attach(input);
+    fire('pointerdown', undefined, finger(1));
+    const first = gesture.id;
+    fire('pointerdown', undefined, finger(2));
+    const second = gesture.id;
+    expect(second).not.toBe(first);
+    fire('pointerup', undefined, finger(2));
+    expect(gesture.id).not.toBe(second);
+  });
+
+  it('after a finger that scrolled, the next one is a new gesture', () => {
+    const gesture = createMixerGesture();
+    const { input, fire } = fakeInput();
+    gesture.attach(input);
+    fire('pointerdown', undefined, finger(2, false));
+    fire('pointercancel', undefined, finger(2, false));
+    const before = gesture.id;
+    fire('pointerdown', undefined, finger(3, false));
+    expect(gesture.id).not.toBe(before);
+  });
+
   it('detach removes the listeners', () => {
     const gesture = createMixerGesture();
     const { input, fire } = fakeInput();
     const detach = gesture.attach(input);
+    fire('pointerdown', undefined, finger(1));
     detach();
+
     const first = gesture.id;
     fire('change');
     fire('keydown', 'ArrowUp');
     fire('keyup', 'ArrowUp');
     fire('blur');
+    fire('pointerdown', undefined, finger(1));
+    fire('pointerup', undefined, finger(1));
     expect(gesture.id).toBe(first);
   });
 

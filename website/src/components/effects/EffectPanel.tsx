@@ -1,5 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
+import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
 import type { ActiveEffect, EffectParameter } from '@waveform-playlist/browser/tone';
 
 const PanelContainer = styled.div`
@@ -110,7 +111,11 @@ const ParameterValue = styled.span`
   font-weight: 600;
 `;
 
-const Slider = styled.input`
+const Slider = styled.input.attrs({
+  onPointerDownCapture: (e: React.PointerEvent<HTMLInputElement>) =>
+    followSliderTouch(e.currentTarget, e.nativeEvent),
+})`
+  touch-action: ${SLIDER_TOUCH_ACTION};
   width: 100%;
   height: 6px;
   border-radius: 3px;
