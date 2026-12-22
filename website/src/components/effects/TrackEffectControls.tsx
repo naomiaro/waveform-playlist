@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
+import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
 import type { UseTrackDynamicEffectsReturn } from '@waveform-playlist/browser/tone';
 import { effectCategories, useActiveEffects } from '@waveform-playlist/browser/tone';
 
@@ -276,7 +277,11 @@ const ParamLabel = styled.label`
   flex-shrink: 0;
 `;
 
-const ParamSlider = styled.input`
+const ParamSlider = styled.input.attrs({
+  onPointerDownCapture: (e: React.PointerEvent<HTMLInputElement>) =>
+    followSliderTouch(e.currentTarget, e.nativeEvent),
+})`
+  touch-action: ${SLIDER_TOUCH_ACTION};
   flex: 1;
   height: 6px;
   -webkit-appearance: none;

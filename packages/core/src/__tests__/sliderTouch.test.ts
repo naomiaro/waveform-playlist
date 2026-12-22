@@ -18,19 +18,22 @@ class FakeRange extends EventTarget {
   set value(next: string) {
     this.#value = next;
   }
+  /** Through the window's capture listeners first, then to the input's own. */
+  override dispatchEvent(event: Event): boolean {
+    Object.defineProperty(event, 'composedPath', { value: () => [this] });
+    this.ownerDocument.defaultView.dispatchEvent(event);
+    return event.cancelBubble || super.dispatchEvent(new Event(event.type));
+  }
 }
 
 let range: FakeRange;
 let input: HTMLInputElement;
 let heard: string[];
 
-/** Sends an event of the input through the window, then the input. */
 function fire(type: string, fields: object = {}): Event {
   const event = new Event(type, { bubbles: true, composed: true });
-  Object.defineProperty(event, 'composedPath', { value: () => [range] });
   for (const [key, value] of Object.entries(fields)) Object.defineProperty(event, key, { value });
-  range.ownerDocument.defaultView.dispatchEvent(event);
-  if (!event.cancelBubble) range.dispatchEvent(new Event(type));
+  range.dispatchEvent(event);
   return event;
 }
 
@@ -66,6 +69,7 @@ describe('followSliderTouch', () => {
     fire('pointercancel', at(4, -16));
     expect(range.value).toBe('1');
     // A browser that goes on moving the thumb under a scrolling finger.
+    fire('pointermove', at(40, -16));
     browserSets('0.4');
     expect(range.value).toBe('1');
     fire('touchend');
@@ -93,6 +97,13 @@ describe('followSliderTouch', () => {
     fire('pointermove', at(2, 9));
     expect(heard).toEqual([]);
     fire('pointerup', at(2, 9));
+    expect(heard).toEqual(['0.3']);
+
+    // The next touch is followed as well.
+    press();
+    browserSets('0.8');
+    fire('pointercancel', at(0, -20));
+    expect(range.value).toBe('0.3');
     expect(heard).toEqual(['0.3']);
   });
 
@@ -122,11 +133,12 @@ describe('followSliderTouch', () => {
 
   it('a mouse and a pen are left alone', () => {
     for (const pointerType of ['mouse', 'pen']) {
+      heard = [];
       press({ pointerType });
       browserSets('0.3');
+      expect(heard).toEqual(['0.3']);
       fire('pointerup', at(0, 0));
     }
-    expect(heard).toEqual(['0.3', '0.3']);
   });
 
   it('a tap that sets nothing sends no event', () => {
