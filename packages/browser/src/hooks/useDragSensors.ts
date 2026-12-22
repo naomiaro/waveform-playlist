@@ -8,7 +8,7 @@
  *   distance-based for mouse/pen
  */
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { PointerSensor, PointerActivationConstraints } from '@dnd-kit/dom';
 import type { PluginDescriptor } from '@dnd-kit/abstract';
 import { DRAG_THRESHOLD, TOUCH_HOLD_DELAY, TOUCH_HOLD_TOLERANCE } from '@waveform-playlist/core';
@@ -46,7 +46,8 @@ function isAlongTimeline(data: unknown): boolean {
 }
 
 /**
- * Returns configured sensors for @dnd-kit drag operations
+ * Returns configured sensors for @dnd-kit drag operations. The list keeps its
+ * identity; an option that changes applies from the next press.
  *
  * @param options - Configuration options for drag sensors
  * @returns Array of sensor constructors/descriptors for DragDropProvider's sensors prop
@@ -70,43 +71,37 @@ export function useDragSensors(
     mouseDistance = DRAG_THRESHOLD,
   } = options;
 
-  return useMemo(() => {
-    const distance = (source: { data?: unknown }) => [
-      new PointerActivationConstraints.Distance({
-        // dnd-kit measures `value` with its `exceedsDistance`, which takes one
-        // axis too; only the option's type says number.
-        value: isAlongTimeline(source.data)
-          ? ({ x: mouseDistance } as unknown as number)
-          : mouseDistance,
-      }),
-    ];
+  // Read at each press: dnd-kit binds a mounted draggable to the sensor's
+  // options once, and a new `sensors` list does not reach it.
+  const latest = useRef({ touchOptimized, touchDelay, touchTolerance, mouseDistance });
+  latest.current = { touchOptimized, touchDelay, touchTolerance, mouseDistance };
 
-    if (touchOptimized) {
-      // Custom activation constraints for touch-optimized mode
-      return [
-        PointerSensor.configure({
-          activationConstraints(event, source) {
-            // Touch events get delay-based activation
-            if (event.pointerType === 'touch') {
-              return [
-                new PointerActivationConstraints.Delay({
-                  value: touchDelay,
-                  tolerance: touchTolerance,
-                }),
-              ];
-            }
-            // Mouse/pen get distance-based activation
-            return distance(source);
-          },
-        }),
-      ];
-    }
-
-    // Default: PointerSensor with distance-based activation
-    return [
+  return useMemo(
+    () => [
       PointerSensor.configure({
-        activationConstraints: (_event, source) => distance(source),
+        activationConstraints(event, source) {
+          const now = latest.current;
+          // A finger holds first, so that a swipe scrolls.
+          if (now.touchOptimized && event.pointerType === 'touch') {
+            return [
+              new PointerActivationConstraints.Delay({
+                value: now.touchDelay,
+                tolerance: now.touchTolerance,
+              }),
+            ];
+          }
+          return [
+            new PointerActivationConstraints.Distance({
+              // dnd-kit measures `value` with its `exceedsDistance`, which takes one
+              // axis too; only the option's type says number.
+              value: isAlongTimeline(source.data)
+                ? ({ x: now.mouseDistance } as unknown as number)
+                : now.mouseDistance,
+            }),
+          ];
+        },
       }),
-    ];
-  }, [touchOptimized, touchDelay, touchTolerance, mouseDistance]);
+    ],
+    []
+  );
 }
