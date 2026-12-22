@@ -881,6 +881,7 @@ Export the playlist to a WAV file.
 | `filename`                  | `string`                                                        | `'export'`         | Downloaded file name (without extension). A single track's file is `<filename>_<track name>.wav`, with control characters and `/ \ : * ? " < > \|` in the track name replaced by `_`  |
 | `trackId`                   | `string`                                                        | -                  | The one track to export. Left out, the mix is exported                                                                                                                                |
 | `channels`                  | `1 \| 2`                                                        | `2`                | Channels of the file. `1` is the mix of both sides, (left + right) / 2                                                                                                                |
+| `duration`                  | `number`                                                        | -                  | Length of the file in seconds, exactly. Left out, the file ends with its content and the tail of its effects                                                                          |
 | `bitDepth`                  | `16 \| 32`                                                      | `16`               | WAV bit depth (16-bit PCM or 32-bit float)                                                                                                                                            |
 | `effectsFunction`           | `OfflineEffectsFunction`                                        | -                  | Master effects chain for the offline render, e.g. `createOfflineEffectsFunction()` of `useDynamicEffects()`                                                                           |
 | `createOfflineTrackEffects` | `(trackId: string) => OfflineTrackEffectsFunction \| undefined` | -                  | Each track's effects chain for the offline render, e.g. `createOfflineTrackEffectsFunction` of `useTrackDynamicEffects()`                                                             |
@@ -892,9 +893,11 @@ Export the playlist to a WAV file.
 **Behavior:**
 
 - Shows `exportingLabel` while it exports, without a percentage: `useExportWav().progress` moves in milestones and does not follow the render
-- Unavailable (`aria-disabled="true"`) while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded
+- Unavailable (`aria-disabled="true"`) while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded. While none has, a press fails with `No clips to export` (`onExportError`), unless `duration` is given
 - Automatically triggers download when complete
 - Clip fades are always exported. Effects are exported when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
+- The file ends at the end of the last clip, or of the last MIDI note still fading out, and with effects runs on until their tail is quiet, at most 60 s. A `duration` ends it there instead, without a fade.
+- `onExportComplete` gets the file only. For its length, call `useExportWav()`, whose result has `duration`.
 - The mix is every audible track: a muted track is left out, soloed or not, and when a track is soloed only soloed tracks are heard.
 - The file has two channels, also when every track is mono, unless `channels` is `1`.
 - The button keeps its export state to itself. To show `isExporting` or `progress` elsewhere on the page, call [`useExportWav()`](./hooks.md#useexportwav) and draw your own button.
@@ -924,7 +927,7 @@ function ExportMix() {
 
 **Single Track Export:**
 
-The track named by `trackId` is exported as it sounds on its own: with its volume, pan and track effects, and through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up when each is exported after loading has finished.
+The track named by `trackId` is exported as it sounds on its own: with its volume, pan and track effects, and through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up when each is exported after loading has finished. For all of them at once, see [One File per Track](./hooks.md#one-file-per-track).
 
 ```tsx
 import { useTimeline } from '@waveform-playlist/browser/web-audio';
@@ -942,8 +945,10 @@ function ExportFirstTrack() {
 import { Reverb } from 'tone';
 
 // Define effects chain
-const createEffectsChain = (masterVolume, destination, isOffline) => {
+const createEffectsChain = async (masterVolume, destination, isOffline) => {
   const reverb = new Reverb({ decay: 2.5, wet: 0.3 });
+  // A Reverb is silent until it has made its impulse response
+  await reverb.ready;
   masterVolume.connect(reverb);
   reverb.connect(destination);
 
@@ -960,6 +965,8 @@ const createEffectsChain = (masterVolume, destination, isOffline) => {
   effectsFunction={createEffectsChain}
 />;
 ```
+
+Stop playback before an export whose own function waits: while it does, the offline context is Tone's current one, and a clip or a node of the live playback that starts then lands on it. The functions of `useDynamicEffects()` and `useTrackDynamicEffects()` do not wait there for Tone's effects; they do for WAM plugins and registered effects.
 
 ---
 

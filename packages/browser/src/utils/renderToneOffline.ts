@@ -7,10 +7,12 @@
  * Tone.Offline's, so non-WAM exports behave exactly as before. Unlike
  * upstream, the previous global context is restored in a finally block, so a
  * failed graph build can't leave the offline context installed as the app's
- * global context.
+ * global context. The clock is `ExportOfflineContext`'s, which a hidden tab
+ * does not slow down.
  */
-import { getContext, setContext, OfflineContext } from 'tone';
+import { getContext, setContext, type OfflineContext } from 'tone';
 import { isNativeGlobalContext } from '@waveform-playlist/playout';
+import { ExportOfflineContext } from './exportOfflineContext';
 
 /** Builds the offline graph. Runs while `context` is the global Tone context. */
 export type OfflineBuildCallback = (context: OfflineContext) => Promise<void> | void;
@@ -40,15 +42,21 @@ async function renderToneOfflineSerial(
   channels: number,
   sampleRate: number
 ): Promise<AudioBuffer> {
+  const frames = Math.round(duration * sampleRate);
+  // Tone multiplies the seconds by the rate and the context drops the
+  // fraction: seconds a rounding step short of a whole frame would lose it.
+  const seconds = frames / sampleRate;
+  const toneSeconds =
+    Math.floor(seconds * sampleRate) < frames ? (frames + 0.5) / sampleRate : seconds;
   const offlineContext = isNativeGlobalContext()
-    ? new OfflineContext(
+    ? new ExportOfflineContext(
         new OfflineAudioContext({
           numberOfChannels: channels,
-          length: Math.round(duration * sampleRate),
+          length: frames,
           sampleRate,
         })
       )
-    : new OfflineContext(channels, duration, sampleRate);
+    : new ExportOfflineContext(channels, toneSeconds, sampleRate);
 
   const previousContext = getContext();
   setContext(offlineContext);
@@ -58,10 +66,5 @@ async function renderToneOfflineSerial(
     setContext(previousContext);
   }
 
-  const toneBuffer = await offlineContext.render();
-  const audioBuffer = toneBuffer.get();
-  if (!audioBuffer) {
-    throw new Error('Offline rendering produced no audio buffer');
-  }
-  return audioBuffer;
+  return offlineContext.renderAudio(seconds);
 }

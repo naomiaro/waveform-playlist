@@ -1566,7 +1566,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Render the session offline through all effect chains (per-track +
    * master), including WAM plugins (re-instantiated on the offline context
    * with their live state). Returns the rendered AudioBuffer, with two
-   * channels unless `channels: 1` asks for one.
+   * channels unless `channels: 1` asks for one. Without a `duration` it runs on
+   * after the session until the effects are quiet, at most 60 s.
    */
   exportAudio(options?: ExportOptions): Promise<AudioBuffer> {
     return exportAudioImpl(

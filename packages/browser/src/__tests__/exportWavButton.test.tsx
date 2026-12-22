@@ -102,6 +102,7 @@ describe('ExportWavButton', () => {
         trackId="A"
         filename="stem"
         channels={1}
+        duration={2.5}
         bitDepth={32}
         effectsFunction={effectsFunction}
         createOfflineTrackEffects={createOfflineTrackEffects}
@@ -116,6 +117,7 @@ describe('ExportWavButton', () => {
       filename: 'stem',
       trackId: 'A',
       channels: 1,
+      duration: 2.5,
       bitDepth: 32,
       effectsFunction,
       createOfflineTrackEffects,

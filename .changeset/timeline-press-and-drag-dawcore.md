@@ -15,4 +15,4 @@ A press on `<daw-editor>`'s timeline and the start of a drag do the same as in t
 - A second finger on the page cancels a press on the timeline.
 - A clip off the snap grid that is picked up and put back stays where it is.
 
-The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.20 <16.0.0-0`, the first core with these rules.
+The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.21 <16.0.0-0`, the first core with these rules.
