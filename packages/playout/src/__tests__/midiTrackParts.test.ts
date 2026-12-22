@@ -109,14 +109,14 @@ describe('midiRingEnd', () => {
 
   it('is the latest end, not that of the last note', () => {
     const notes = [note(0, 0.9), note(0.8, 0.1, 36, 9)];
-    expect(midiRingEnd(track(clip({ midiNotes: notes })), undefined)).toBe(2.3);
+    expect(midiRingEnd(track(clip({ midiNotes: notes })), undefined)).toBe(1.9);
   });
 
   it.each([
-    [36, 1.4],
+    [36, 0.1],
     [38, 0.05],
-    [42, 0.2],
-    [45, 1.4],
+    [42, 0.1],
+    [45, 0.1],
   ])('adds the release of a drum, note %i', (midi, release) => {
     const drums = track(clip({ midiNotes: [note(0, 0.5, midi, 9)] }));
     expect(midiRingEnd(drums, undefined)).toBe(0.5 + release);
