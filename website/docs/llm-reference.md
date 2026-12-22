@@ -4974,10 +4974,12 @@ function timelineTabIndex(area: ScrollAreaBox): 0 | -1;
 // samples at the view's rate (the AudioContext's); peaks count samples at the
 // rate of the audio they were made from.
 
-/** The scale (samples per peak) to cut peaks at so that they fill the clip's box:
- *  a whole number, at least 1, so up to half a sample per pixel off. samplesPerPixel itself when the rates are equal or
- *  one is not a positive number. */
+/** The nearest finer whole scale to cut peaks at, at least 1. Returns samplesPerPixel
+ *  itself when the rates are equal or one is not a positive finite number. */
 function peaksScaleAtZoom(samplesPerPixel: number, viewRate: number, peaksRate: number): number;
+/** Fit a mixed-rate cut to the clip's width in whole pixels. Each pixel holds the
+ *  extremes of the bins it overlaps, per channel. An empty slice stays empty. */
+function fitPeaksToWidth(peaks: PeakData, width: number): PeakData;
 /** A whole samplesPerPixel of the view that needs no finer peaks than these: a zoom floor. */
 function finestZoomOfPeaks(peaksScale: number, viewRate: number, peaksRate: number): number;
 

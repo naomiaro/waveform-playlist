@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { finestZoomOfPeaks, peaksScaleAtZoom } from '../peaksScale';
+import { finestZoomOfPeaks, fitPeaksToWidth, peaksScaleAtZoom } from '../peaksScale';
 
 describe('peaksScaleAtZoom', () => {
-  it('scales the zoom by the peaks rate over the view rate, to a whole number', () => {
+  it('cuts at the nearest finer whole scale when the rates differ (#1279)', () => {
     expect(peaksScaleAtZoom(480, 48000, 44100)).toBe(441);
-    expect(peaksScaleAtZoom(1024, 48000, 44100)).toBe(941);
+    expect(peaksScaleAtZoom(140, 48000, 44100)).toBe(128);
+    expect(peaksScaleAtZoom(1024, 48000, 44100)).toBe(940);
     expect(peaksScaleAtZoom(1024, 48000, 96000)).toBe(2048);
   });
 
@@ -17,6 +18,40 @@ describe('peaksScaleAtZoom', () => {
     for (const bad of [0, -1, NaN, Infinity, undefined as unknown as number]) {
       expect(peaksScaleAtZoom(1024, bad, 44100)).toBe(1024);
       expect(peaksScaleAtZoom(1024, 48000, bad)).toBe(1024);
+    }
+  });
+});
+
+describe('fitPeaksToWidth (#1279)', () => {
+  it('keeps the extremes of every bin a pixel covers, in each channel', () => {
+    const left = new Int16Array([-400, 100, -200, 800, -900, 300]);
+    const right = new Int16Array([-40, 10, -80, 20, -30, 90]);
+    const fitted = fitPeaksToWidth({ data: [left, right], length: 3, bits: 16 }, 2);
+    expect(fitted).toEqual({
+      length: 2,
+      bits: 16,
+      data: [new Int16Array([-400, 800, -900, 800]), new Int16Array([-80, 20, -80, 90])],
+    });
+  });
+
+  it('stretches an 8-bit channel without reading past its end', () => {
+    const data = [new Int8Array([-100, 20, -10, 90])];
+    const fitted = fitPeaksToWidth({ data, length: 2, bits: 8 }, 3);
+    expect(fitted).toEqual({
+      length: 3,
+      bits: 8,
+      data: [new Int8Array([-100, 20, -100, 90, -10, 90])],
+    });
+  });
+
+  it('reuses peaks that fit and leaves an empty slice empty', () => {
+    const peaks = { data: [new Int16Array([-1, 2])], length: 1, bits: 16 as const };
+    const empty = { data: [new Int16Array(0)], length: 0, bits: 16 as const };
+    expect(fitPeaksToWidth(peaks, 1)).toBe(peaks);
+    expect(fitPeaksToWidth(empty, 42)).toBe(empty);
+    expect(fitPeaksToWidth(peaks, 0)).toEqual(empty);
+    for (const width of [-1, 1.5, NaN, Infinity]) {
+      expect(fitPeaksToWidth(peaks, width)).toBe(peaks);
     }
   });
 });

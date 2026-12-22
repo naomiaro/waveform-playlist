@@ -14,7 +14,7 @@
  * and its preview with it (`forget`).
  */
 import { drawnChannelCount, isLoadingClip, sourceLabel } from '@waveform-playlist/core';
-import type { PeakData, Peaks } from '@waveform-playlist/core';
+import type { LoadingClip, PeakData, Peaks } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type WaveformData from 'waveform-data';
 import { extractPeaks } from '../workers/waveformDataUtils';
@@ -47,6 +47,12 @@ interface LoadingFile {
   readonly data?: WaveformData;
 }
 
+/** After decode the preview belongs to this buffer, even if the clip keeps its id. */
+interface Preview {
+  readonly peaks: PeakData;
+  readonly buffer?: AudioBuffer;
+}
+
 /**
  * The rows of a clip drawn with `count` channels: its peaks' channels, an
  * empty row for each one not there yet.
@@ -66,7 +72,7 @@ export class PeaksFiles {
    * data at the current zoom and `mono`. Kept after the audio arrives until
    * the clip's own peaks are made (`dropPreviews`).
    */
-  private _previews: ReadonlyMap<string, PeakData> = new Map();
+  private _previews: ReadonlyMap<string, Preview> = new Map();
 
   constructor(host: PeaksFilesHost) {
     this._host = host;
@@ -74,16 +80,39 @@ export class PeaksFiles {
 
   /** The preview drawn for a clip, undefined when it has none. */
   preview(clipId: string): PeakData | undefined {
-    return this._previews.get(clipId);
+    return this._previews.get(clipId)?.peaks;
   }
 
   hasPreview(clipId: string): boolean {
     return this._previews.has(clipId);
   }
 
+  /** A file cut for a loading clip, or for a slice of a decoded buffer. */
+  setPreview(clipId: string, peaks: PeakData, buffer?: AudioBuffer): void {
+    this._setPreviews(new Map(this._previews).set(clipId, { peaks, buffer }));
+  }
+
   /** The drawable data of a loading clip's file (what its length is read from). */
   loadingData(clipId: string): WaveformData | undefined {
     return this._loading.get(clipId)?.data;
+  }
+
+  /** An undo or a swap can temporarily take a loading clip out of the view. */
+  private *_activeFiles(): Iterable<[LoadingClip, WaveformData]> {
+    if (this._loading.size === 0) return;
+    for (const track of this._host._arrangement.getTracks()) {
+      for (const clip of track.clips) {
+        const data = this.loadingData(clip.id);
+        if (data && isLoadingClip(clip)) yield [clip, data];
+      }
+    }
+  }
+
+  /** The coarsest file still in use by a loading clip in the current arrangement. */
+  loadingScale(): number {
+    let scale = 0;
+    for (const [, data] of this._activeFiles()) scale = Math.max(scale, data.scale);
+    return scale;
   }
 
   /** The channels of the file of a buffer's clips, at any rate; undefined when none. */
@@ -130,15 +159,15 @@ export class PeaksFiles {
     }
     const preview = this._cut(clip, waveformData);
     this._loading.set(clipId, { channels, data: waveformData });
-    this._setPreviews(new Map(this._previews).set(clipId, preview));
+    this.setPreview(clipId, preview);
     this._host._raiseZoomFloor(waveformData.scale);
     this._host._recomputeDuration();
   }
 
   /**
    * The clip's audio arrived: its file's channels now count for the buffer,
-   * and the file's data is returned for the peak pipeline to cut from (no
-   * worker run) when it is at the buffer's rate (an adapter swapped while the
+   * and the file's data is returned for the zooms it reaches when it is
+   * at the buffer's rate (an adapter swapped while the
    * clip loaded leaves audio decoded at the old context's rate). The preview
    * stays until the clip's peaks are made.
    */
@@ -147,6 +176,8 @@ export class PeaksFiles {
     if (!file) return undefined;
     this._loading.delete(clipId);
     this._channelsByBuffer.set(buffer, file.channels);
+    const preview = this.preview(clipId);
+    if (preview) this.setPreview(clipId, preview, buffer);
     return file.data && file.data.sample_rate === buffer.sampleRate ? file.data : undefined;
   }
 
@@ -162,7 +193,7 @@ export class PeaksFiles {
     this.dropPreviews(ids);
   }
 
-  /** The previews of these clips go: their own peaks are made. */
+  /** The previews of these clips go when their own peaks are made. */
   dropPreviews(clipIds: Iterable<string>): void {
     const ids = [...clipIds].filter((id) => this._previews.has(id));
     if (ids.length === 0) return;
@@ -172,26 +203,33 @@ export class PeaksFiles {
   }
 
   /**
-   * Cut the previews again after a change of zoom or `mono`, as a loaded
-   * clip's peaks are: drawn at the old scale, or with the old channels, they
-   * would not fill the box or match the rows the clip is drawn with. Only a
-   * loading clip's file has data: its audio's arrival takes it (`adopt`).
+   * Keep adopted previews only for their own audio. A loading clip can
+   * return on an undo or swap at a different zoom. Keep its file while
+   * away and cut a fresh preview when it returns.
    */
-  recut(): void {
-    const next = new Map(this._previews);
-    let changed = false;
-    for (const track of this._host._arrangement.getTracks()) {
-      for (const clip of track.clips) {
-        const data = this._loading.get(clip.id)?.data;
-        if (!data) continue;
-        next.set(clip.id, this._cut(clip, data));
-        changed = true;
-      }
+  syncPreviews(buffers: ReadonlyMap<string, AudioBuffer>): void {
+    if (!this._previews.size && !this._loading.size) return;
+    const next = new Map<string, Preview>();
+    for (const [id, preview] of this._previews) {
+      if (preview.buffer && preview.buffer === buffers.get(id)) next.set(id, preview);
     }
-    if (changed) this._setPreviews(next);
+    for (const [clip, data] of this._activeFiles()) {
+      next.set(clip.id, this._previews.get(clip.id) ?? { peaks: this._cut(clip, data) });
+    }
+    this._previews = next;
   }
 
-  private _setPreviews(next: ReadonlyMap<string, PeakData>): void {
+  /** A change of zoom or `mono` needs a new cut of every active loading file. */
+  recut(): void {
+    let next: Map<string, Preview> | undefined;
+    for (const [clip, data] of this._activeFiles()) {
+      next ??= new Map(this._previews);
+      next.set(clip.id, { peaks: this._cut(clip, data) });
+    }
+    if (next) this._setPreviews(next);
+  }
+
+  private _setPreviews(next: ReadonlyMap<string, Preview>): void {
     this._previews = next;
     this._host.requestUpdate();
   }
