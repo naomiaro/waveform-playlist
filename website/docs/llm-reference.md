@@ -335,8 +335,8 @@ interface ActiveAnnotationContextValue {
   activeAnnotationId: string | null;
   /**
    * The annotation the playhead is in while playing (`start <= time < end`),
-   * `null` in a gap. Kept on pause, `null` once playback stops. Read-only:
-   * playback is its only writer.
+   * `null` in a gap. On pause it follows the cursor, `null` once playback
+   * stops. Read-only: the provider is its only writer.
    */
   playingAnnotationId: string | null;
 }
@@ -4077,7 +4077,7 @@ interface RenderAnnotationItemProps {
   index: number;
   /** The annotation is the selected one. */
   isActive: boolean;
-  /** The playhead is in the annotation while playing (kept on pause). */
+  /** The playhead is in the annotation while playing (on pause: the cursor is). */
   isPlaying: boolean;
   onClick: () => void;
   /** The list's own formatter, `formatAnnotationTime`: `m:ss.mmm`, `h:mm:ss.mmm` from an hour. */

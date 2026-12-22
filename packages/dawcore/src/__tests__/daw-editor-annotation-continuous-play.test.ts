@@ -699,13 +699,16 @@ describe('daw-editor: a play that is still starting', () => {
       );
 
     it('is not drawn while a play waits, after its Pause, or after a seek', async () => {
-      const { editor, track, marked, list } = await withList(await setup());
+      const { editor, adapter, track, marked, list } = await withList(await setup());
+      (adapter.init as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(() => {}));
       track.activeAnnotationId = 'a';
 
       track.playActive();
       expect(editor.currentTime).toBe(2);
       expect(await marked()).toEqual([0, 0]);
+      expect(editor.isPlaying).toBe(false);
       editor.pause();
+      expect(editor.isPaused).toBe(false); // nothing played, so nothing is paused
       editor.seekTo(3);
       expect(await marked()).toEqual([0, 0]);
       list.remove();

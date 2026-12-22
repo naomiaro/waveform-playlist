@@ -1350,6 +1350,18 @@ It concerns a page with a `<daw-annotation-track>` without `continuous-play`: a 
 
 **Replace with:** to play past annotations, set `continuous-play` on the `<daw-annotation-track>`. To resume past one paused play only, end the play of the annotation first: `editor.seekTo(editor.currentTime)` (a seek to where the cursor is ends it too), then `editor.play()`.
 
+### While paused, the playing annotation's mark follows the cursor
+
+While the editor is paused, the class `playing` and `aria-current="true"` of an annotation's box and list row are on the annotation the cursor is in: a `seekTo()`, a click on the timeline, a selection or an edit of the annotations moves them, and in a gap no annotation has them. The list scrolls to the marked row, as during playback. Before, they stayed on the annotation playback was paused in until playback ran again. Stopped, there is no mark, as before. The React editor does the same.
+
+**Find:**
+
+```bash
+grep -rnE "aria-current|\.playing" src
+```
+
+**Replace with:** nothing to change for a page that shows where the cursor is.
+
 ### An annotation's end edited while it plays moves the end of the play
 
 A play of an annotation (`playActive()`, or a click or Enter on a box or a list row, with the track's `continuous-play` off) ends where the annotation ends now: moved during the play (an attribute or property of its `<daw-annotation>`, an edge drag at its release, a boundary key, a linked neighbour, a tempo change for an annotation in ticks), the audio is scheduled again up to the new end, with no `daw-stop` or `daw-play`. An end at the playhead or behind it stops playback at once, with one `daw-stop`, and the cursor returns to the annotation's start. An annotation removed during its play leaves the play the last end it had. A play that is still starting reads the end when it starts, and does not start when that end is at or before its start. Before, the play stopped at the end the annotation had when it started. The React editor does the same.

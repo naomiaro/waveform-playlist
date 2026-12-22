@@ -586,7 +586,7 @@ describe('MediaElement playback runs one animation loop', () => {
     await act(async () => probe.controls.stop());
   });
 
-  it('the same audio in a new player keeps the cursor, the selected and the playing annotation', async () => {
+  it('the same audio in a new player keeps the cursor and the selected annotation, and marks none as playing', async () => {
     const { playout, changeTrack } = await mount({
       annotationList: { annotations: ANNOTATIONS, isContinuousPlay: true },
     });
@@ -605,8 +605,8 @@ describe('MediaElement playback runs one animation loop', () => {
     expect(probe.animation.currentTimeRef.current).toBe(2.5);
     // The resting position as state, for a consumer that shows it.
     expect(probe.animation.currentTime).toBe(2.5);
-    // Stopped where it was, as on a pause: the playing annotation is kept.
-    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: 'n2' });
+    // Stopped where it was, not paused: only a pause has a mark at rest (#1084).
+    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: null });
     expect(playhead().style.transform).toBe(`translate3d(${2.5 * PX_PER_SECOND}px, 0, 0)`);
 
     await act(async () => probe.controls.play());

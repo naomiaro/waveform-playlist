@@ -45,6 +45,20 @@ grep -rnE "playAnnotation|annotationStore|useCreateAnnotationStore" src
 
 **Replace with:** nothing to change. To play a range whatever happens to the annotation, play it as a range: `play(annotation.start, annotation.end - annotation.start)`.
 
+## While paused, the playing annotation follows the cursor
+
+**Packages:** `@waveform-playlist/browser`.
+
+`playingAnnotationId` (and with it `aria-current="true"` and the playing look of the box and the list row) is the annotation the cursor is in while playback is paused: a `seekTo`, a `setSelection`, a click on the timeline or an edit of the annotations moves it, and it is `null` in a gap. The annotation list scrolls to the marked row, as during playback. In v18 it stayed on the annotation playback was paused in until playback ran again. Stopped, it is `null` as before, and a cursor moved then marks nothing. Under `MediaElementProvider`, a player replaced for the same audio during playback (the track renamed, for example) now sets it to `null`, since playback is stopped then; in v18 it kept it. `<daw-editor>` does the same.
+
+**Find:**
+
+```bash
+grep -rnE "playingAnnotationId|isPlaying.*annotation|aria-current" src
+```
+
+**Replace with:** nothing to change for an app that shows where the cursor is. One that needs the annotation playback was paused in keeps the id itself when it pauses.
+
 ## Under `mono`, a take's live preview draws the mix of its channels
 
 **Packages:** `@waveform-playlist/browser`.

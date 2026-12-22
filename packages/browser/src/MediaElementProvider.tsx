@@ -43,6 +43,7 @@ import { centrePlayhead, useScrollFollow } from './providerInternals/useScrollFo
 import { useZoomAnchor } from './providerInternals/zoomAnchor';
 import { useMergedTheme } from './providerInternals/useMergedTheme';
 import { usePlaybackPhase } from './providerInternals/usePlaybackPhase';
+import { usePausedAnnotationMark } from './providerInternals/usePausedAnnotationMark';
 import { SelectionDragContext, useSelectionDragTarget } from './hooks/useSelectionDragTarget';
 import { useTimeFormat } from './hooks/useTimeFormat';
 import { useShallowStable } from './hooks/useShallowStable';
@@ -319,6 +320,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   } = useAnnotationState({
     annotationStore,
     annotationList,
+  });
+  usePausedAnnotationMark({
+    phase: playbackPhase,
+    currentTime,
+    annotations,
+    lookup: annotationLookup,
+    setPlayingAnnotationId,
   });
   const {
     getScrollContainers,
@@ -776,6 +784,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // whose resume returns the cursor to where that play began.
         if (wasPlaying) {
           playStartPositionRef.current = currentTimeRef.current;
+          // Stopped, not paused: nothing is marked as playing (#1084).
+          setPlayingAnnotationId(null);
         }
       }
       if (createdPlayout) {
@@ -799,6 +809,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     setActiveAnnotationId,
     annotationPlaybackStopped,
     annotationPlayPausedRef,
+    setPlayingAnnotationId,
     setIsPlaying,
     endPlayKeepingPause,
     restAt,

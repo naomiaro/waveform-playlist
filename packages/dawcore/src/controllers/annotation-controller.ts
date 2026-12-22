@@ -28,6 +28,8 @@ function boxLabelText(mode: string, a: AnnotationData, index: number): string {
 
 export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLElement {
   readonly isPlaying: boolean;
+  readonly isPaused: boolean;
+  readonly currentTime: number;
   effectiveSampleRate: number;
   /** Tick→seconds conversion (fixed BPM or variable-tempo callbacks) —
    * the editor owns tempo; the controller derives annotation seconds caches. */
@@ -75,8 +77,8 @@ export class AnnotationController implements ReactiveController {
   private _warnedUnusable = new WeakMap<DawAnnotationTrackElement, ReadonlySet<string>>();
   /** Playback-following highlight per track, separate from each track's
    *  `activeAnnotationId` (selection) so playback never disturbs selection.
-   *  Driven by daw-timeupdate while the editor plays, cleared on daw-stop,
-   *  retained on pause. Replaced immutably (a fresh Map) on every change. */
+   *  Driven by daw-timeupdate while the editor plays or is paused (#1084),
+   *  cleared on daw-stop. Replaced immutably (a fresh Map) on every change. */
   private _playingIds: Map<DawAnnotationTrackElement, string | null> = new Map();
   /** Core's per-frame lookup, one per track: each caches against its track's list. */
   private _lookups = new WeakMap<DawAnnotationTrackElement, AnnotationLookup<AnnotationData>>();
@@ -185,9 +187,18 @@ export class AnnotationController implements ReactiveController {
    * Update only on annotation-boundary crossings, not per animation frame.
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
-    // The cursor also moves while nothing plays (a seek, a play being asked for).
-    if (!this._host.isPlaying) return;
-    const time = e.detail.time;
+    // Stopped, the cursor moves too (a seek, a play being asked for), and
+    // nothing is marked.
+    if (this._host.isPlaying || this._host.isPaused) this._markAt(e.detail.time);
+  };
+
+  /** While paused no frame follows an edit of the annotations: mark again. */
+  private _markWhilePaused(): void {
+    if (this._host.isPaused) this._markAt(this._host.currentTime);
+  }
+
+  /** The playing mark of each track: the annotation `time` is in, or none. */
+  private _markAt(time: number): void {
     let changed = false;
     const next = new Map(this._playingIds);
     for (const track of this._tracks) {
@@ -200,7 +211,7 @@ export class AnnotationController implements ReactiveController {
     if (!changed) return;
     this._playingIds = next;
     this._host.requestUpdate();
-  };
+  }
 
   private _lookupOf(track: DawAnnotationTrackElement): AnnotationLookup<AnnotationData> {
     const held = this._lookups.get(track);
@@ -230,6 +241,7 @@ export class AnnotationController implements ReactiveController {
       // A change with no id change (an annotation put back) decides again too.
       if (this._focusBatches.has(el)) this._onIdsChanged(el, NO_ID_CHANGE);
       this._sweep(el);
+      this._markWhilePaused();
       this._host._annotationsChanged(el);
       this._host.requestUpdate();
     });
@@ -243,6 +255,7 @@ export class AnnotationController implements ReactiveController {
     };
     this._unsubscribers = new Map([...this._unsubscribers, [el, unsubscribe]]);
     this._sweep(el);
+    this._markWhilePaused();
     // Edits made while no editor drew the track were not heard.
     this._host._annotationsChanged(el);
     this._host.requestUpdate();

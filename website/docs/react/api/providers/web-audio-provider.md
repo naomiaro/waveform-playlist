@@ -356,8 +356,8 @@ interface ActiveAnnotationContextValue {
    *  `setActiveAnnotationId`. Playback and Stop never change it. It names an
    *  annotation the store holds (`null` once that leaves the store). */
   activeAnnotationId: string | null;
-  /** The annotation the playhead is in while playing, `null` in a gap. Kept
-   *  on pause, `null` once playback stops. Read-only. */
+  /** The annotation the playhead is in while playing, `null` in a gap.
+   *  On pause the one the cursor is in, `null` once playback stops. Read-only. */
   playingAnnotationId: string | null;
 }
 ```

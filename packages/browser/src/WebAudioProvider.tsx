@@ -50,6 +50,7 @@ import { useArrangementView } from './providerInternals/useArrangementView';
 import { useReadyOnce } from './providerInternals/useReadyOnce';
 import { useArrangementEditing } from './providerInternals/useArrangementEditing';
 import { usePlaybackPhase } from './providerInternals/usePlaybackPhase';
+import { usePausedAnnotationMark } from './providerInternals/usePausedAnnotationMark';
 import { createDragGuard } from './providerInternals/dragGuard';
 import { useArrangementKey } from './providerInternals/arrangementIdentity';
 
@@ -391,6 +392,13 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     markPaused,
   } = usePlaybackPhase();
   const [currentTime, setCurrentTime] = useState(0);
+  usePausedAnnotationMark({
+    phase: playbackPhase,
+    currentTime,
+    annotations,
+    lookup: annotationLookup,
+    setPlayingAnnotationId,
+  });
   // Live track-reorder drag preview (view-level only; see the "Track
   // Reordering" section of packages/browser/notes/track-controls-and-reorder.md).
   // Set by ClipInteractionProvider's onDragOver, cleared on drag end/cancel.

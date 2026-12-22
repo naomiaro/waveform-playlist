@@ -148,8 +148,8 @@ export interface ActiveAnnotationContextValue {
   activeAnnotationId: string | null;
   /**
    * The annotation the playhead is in while playing (`start <= time < end`),
-   * `null` in a gap. Kept on pause, `null` once playback stops. Read-only:
-   * playback is its only writer.
+   * `null` in a gap. On pause it follows the cursor, `null` once playback
+   * stops. Read-only: the provider is its only writer.
    */
   playingAnnotationId: string | null;
 }

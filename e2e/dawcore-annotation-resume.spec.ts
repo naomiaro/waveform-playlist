@@ -111,5 +111,31 @@ test.describe(
       // The cursor goes back to where the play of the annotation began.
       expect((await editorState(page)).currentTime).toBe(0);
     });
+
+    // #1084: while paused the mark follows the cursor.
+    test('paused, a click on the timeline moves the playing mark to the annotation there', async ({
+      page,
+    }) => {
+      await openAnnotationsPage(page);
+      const intro = page.getByRole('gridcell', { name: /Intro/ }).first();
+      await intro.focus();
+      await intro.press('Enter');
+      await expect(intro).toHaveAttribute('aria-current', 'true');
+      await page.locator('daw-play-pause-button button').click();
+      await expect.poll(async () => (await editorState(page)).isPaused).toBe(true);
+      await expect(intro).toHaveAttribute('aria-current', 'true');
+
+      const verse = page.locator('.annotation-box').nth(1); // 4 to 12 s
+      const box = (await verse.boundingBox())!;
+      // Below the lane, on a track, in the middle of Verse 1.
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height + 60);
+      await expect(verse).toHaveAttribute('aria-current', 'true');
+      await expect(page.getByRole('gridcell', { name: /Verse 1/ })).toHaveAttribute(
+        'aria-current',
+        'true'
+      );
+      await expect(intro).not.toHaveAttribute('aria-current', 'true');
+      expect((await editorState(page)).isPaused).toBe(true);
+    });
   }
 );
