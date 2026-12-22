@@ -391,7 +391,7 @@ describe('useIntegratedRecording', () => {
         });
 
         expect(shown[shown.length - 1]).toBe('track-2/Second');
-        expect(shown).not.toContain('track-1/Take');
+        expect(shown.filter((take) => /^track-1|Take$/.test(take))).toEqual([]);
       }
     );
   });

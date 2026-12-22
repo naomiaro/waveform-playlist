@@ -207,6 +207,12 @@ export function useIntegratedRecording(
     const epoch = mountEpochRef.current;
     return () => {
       mountEpochRef.current = epoch + 1;
+      // A start still waiting is stale from here and writes nothing more, so
+      // the track and the name it wrote are cleared for it.
+      if (startingEpochRef.current === epoch) {
+        setRecordingTrackId(null);
+        setRecordingClipName(null);
+      }
     };
   }, []);
 
@@ -324,11 +330,7 @@ export function useIntegratedRecording(
         }
         return started;
       } catch (err) {
-        if (!isStale()) {
-          setRecordingTrackId(null);
-          setRecordingClipName(null);
-          setHookError(err instanceof Error ? err : new Error(String(err)));
-        }
+        if (!isStale()) setHookError(err instanceof Error ? err : new Error(String(err)));
         return false;
       } finally {
         // A start made after a cleanup owns the claim now.
