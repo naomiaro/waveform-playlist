@@ -4053,11 +4053,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (kindError) throw kindError;
       // Built inside: a MIDI clip the factory refuses is reported as any refusal.
       const clip = clipIsMidi ? buildMidiClip(clipDesc) : buildLoadingClip(clipDesc);
-      // The peaks file of a clip no element and no take record names, for a
-      // reconnect (#1316). Before the add: a subscriber may remove the clip.
-      if (!clipIsMidi && !isDomClip(clipDesc) && clipDesc.peaksSrc) {
-        this._peaksFiles.remember(clipDesc.clipId, clipDesc.peaksSrc);
-      }
       // What the page or its script adds is not an undo step (#994), unless
       // addClip() was asked for one. A clip the playout adapter threw on
       // stays (#1224): it is not a refusal.
@@ -4067,7 +4062,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         () => arrangement.addClip(trackId, clip, { undoable })
       );
     } catch (err) {
-      if (!isDomClip(clipDesc)) this._peaksFiles.forget([clipDesc.clipId]);
       console.warn('[dawcore] _loadAndAppendClip failed: ' + String(err));
       this.dispatchEvent(
         new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
@@ -4084,6 +4078,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._awaitedClips.get(clipDesc.clipId)?.reject(adapterErrors[0]);
     }
     if (!clipIsMidi && clipDesc.peaksSrc) {
+      // No element and no take record names this file for a reconnect (#1316).
+      if (!isDomClip(clipDesc)) {
+        this._peaksFiles.remember(clipDesc.clipId, clipSourceOf(clipDesc), clipDesc.peaksSrc);
+      }
       this._peaksFiles.request(clipDesc.clipId, clipDesc.peaksSrc);
     }
   }
@@ -4791,7 +4789,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     for (const track of this._arrangement.getTracks()) {
       for (const clip of track.clips) {
         if (!isLoadingClip(clip) || this._peaksFiles.hasPreview(clip.id)) continue;
-        const peaksSrc = this._takenPeaksSrc(clip.id) ?? this._peaksFiles.rememberedSrc(clip.id);
+        const peaksSrc = this._takenPeaksSrc(clip.id) ?? this._peaksFiles.rememberedSrc(clip);
         if (peaksSrc) this._peaksFiles.request(clip.id, peaksSrc);
       }
     }

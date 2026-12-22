@@ -814,18 +814,63 @@ describe('<daw-editor>: the peaks file of a clip from addClip(), after a reconne
     expect(handed.getTracks()).toHaveLength(1);
   });
 
-  it('asks for nothing after the audio arrived or the clip was removed', async () => {
-    const { editor } = await withPendingFetch('<daw-track name="A"></daw-track>');
+  it('asks again for a clip an Undo of removeClip() brought back', async () => {
+    const { editor, fetchPeaks } = await withPendingFetch('<daw-track name="A"></daw-track>');
     const { trackId } = editor.querySelector('daw-track');
     editor.addClip(trackId, CONFIG).catch(() => {});
     await tick(4);
-    const { id } = editor.arrangement.getTracks()[0].clips[0];
-    expect(editor._peaksFiles.rememberedSrc(id)).toBe('/a.dat');
-    editor.removeClip(id);
-    expect(editor._peaksFiles.rememberedSrc(id)).toBeUndefined();
-    editor._peaksFiles.remember(id, '/a.dat');
-    editor._peaksFiles.adopt(id, makeAudioBuffer(2, RATE));
-    expect(editor._peaksFiles.rememberedSrc(id)).toBeUndefined();
+    editor.removeClip(editor.arrangement.getTracks()[0].clips[0].id);
+    editor.arrangement.undo();
+    expect(editor.arrangement.getTracks()[0].clips).toHaveLength(1);
+
+    await reconnect(editor);
+
+    expect(fetchPeaks.mock.calls).toEqual([['/a.dat'], ['/a.dat']]);
+  });
+
+  it('asks for nothing for another clip of the same id', async () => {
+    const { editor, fetchPeaks } = await withPendingFetch('<daw-track name="A"></daw-track>');
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const own = editor.arrangement;
+    editor.addClip(editor.querySelector('daw-track').trackId, CONFIG).catch(() => {});
+    await tick(4);
+    const [clip] = own.getTracks()[0].clips;
+    own.removeClip(clip.id);
+    const other = createTrack({ name: 'B', clips: [] });
+    const handed = createArrangement({ tracks: [other] });
+    handed.addClip(other.id, { ...clip, src: '/b.wav' });
+    editor.arrangement = handed;
+    await tick(2);
+
+    await reconnect(editor);
+
+    expect(isLoadingClip(handed.getTracks()[0].clips[0])).toBe(true);
+    expect(fetchPeaks.mock.calls).toEqual([['/a.dat']]);
+  });
+
+  it('keeps the file until the audio arrives', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const fake = makeFakeAdapter({ sampleRate: RATE });
+    const decode = fake.holdDecode('/a.wav');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const editor: any = await mountEditor({
+      adapter: fake.adapter,
+      html: '<daw-track name="A"></daw-track>',
+      before: (e) => {
+        vi.spyOn(e, '_fetchPeaks').mockResolvedValue(peaksFile(1));
+      },
+    });
+    editor.addClip(editor.querySelector('daw-track').trackId, CONFIG).catch(() => {});
+    await tick(4);
+    const [clip] = editor.arrangement.getTracks()[0].clips;
+    expect(editor._peaksFiles.rememberedSrc(clip)).toBe('/a.dat');
+
+    decode.resolve();
+    await vi.waitFor(() =>
+      expect(isLoadingClip(editor.arrangement.getTracks()[0].clips[0])).toBe(false)
+    );
+
+    expect(editor._peaksFiles.rememberedSrc(clip)).toBeUndefined();
   });
 
   // The file is not a claim of the page's: once the own arrangement let go

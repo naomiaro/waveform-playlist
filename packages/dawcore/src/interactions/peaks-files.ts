@@ -66,8 +66,8 @@ export class PeaksFiles {
   private readonly _host: PeaksFilesHost;
   /** The files of clips still loading, by clip id. */
   private _loading = new Map<string, LoadingFile>();
-  /** The `peaksSrc` of clips from `addClip()` still loading, by clip id (`remember`). */
-  private _sources = new Map<string, string>();
+  /** The `src` and `peaksSrc` of clips from `addClip()`, by clip id (`remember`). */
+  private _remembered = new Map<string, { readonly src: unknown; readonly peaksSrc: string }>();
   /** The channels of the file of a loaded clip's audio, by buffer. */
   private _channelsByBuffer = new WeakMap<AudioBuffer, number>();
   /**
@@ -91,17 +91,19 @@ export class PeaksFiles {
   }
 
   /**
-   * Keep the file a clip from `addClip()` asks for until its audio arrives or
-   * `forget`: a disconnect aborts the fetch, and no element or take record
-   * names the file for the reconnect that asks again (#1316).
+   * Keep the file a clip from `addClip()` names until its audio arrives: a
+   * disconnect aborts the fetch, and no element or take record names the file
+   * for the reconnect that asks again (#1316). A removal keeps it (`forget`
+   * too): an Undo can bring the clip back, still loading.
    */
-  remember(clipId: string, peaksSrc: string): void {
-    this._sources.set(clipId, peaksSrc);
+  remember(clipId: string, src: unknown, peaksSrc: string): void {
+    this._remembered.set(clipId, { src, peaksSrc });
   }
 
-  /** The file kept by `remember`, undefined when none. */
-  rememberedSrc(clipId: string): string | undefined {
-    return this._sources.get(clipId);
+  /** The file `remember` kept for a clip, undefined for none or for another `src`. */
+  rememberedSrc(clip: { readonly id: string; readonly src?: unknown }): string | undefined {
+    const kept = this._remembered.get(clip.id);
+    return kept && kept.src === clip.src ? kept.peaksSrc : undefined;
   }
 
   /** A file cut for a loading clip, or for a slice of a decoded buffer. */
@@ -189,7 +191,7 @@ export class PeaksFiles {
    * stays until the clip's peaks are made.
    */
   adopt(clipId: string, buffer: AudioBuffer): WaveformData | undefined {
-    this._sources.delete(clipId);
+    this._remembered.delete(clipId);
     const file = this._loading.get(clipId);
     if (!file) return undefined;
     this._loading.delete(clipId);
@@ -207,10 +209,7 @@ export class PeaksFiles {
    */
   forget(clipIds: Iterable<string>): void {
     const ids = [...clipIds];
-    for (const id of ids) {
-      this._loading.delete(id);
-      this._sources.delete(id);
-    }
+    for (const id of ids) this._loading.delete(id);
     this.dropPreviews(ids);
   }
 
