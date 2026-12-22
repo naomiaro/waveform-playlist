@@ -2,7 +2,8 @@ import type { ReactiveController, ReactiveControllerHost } from 'lit';
 
 export class AnimationController implements ReactiveController {
   private _rafId: number | null = null;
-  private _callback: (() => void) | null = null;
+  /** The loop that runs; another one, or none, once it was stopped. */
+  private _loop: (() => void) | null = null;
 
   constructor(host: ReactiveControllerHost) {
     host.addController(this);
@@ -10,16 +11,16 @@ export class AnimationController implements ReactiveController {
 
   start(callback: () => void) {
     this.stop();
-    this._callback = callback;
     const loop = () => {
-      this._callback?.();
-      // The callback may have called stop() (e.g. the editor's stop of a
-      // play with an end fires from inside a frame). Rescheduling then
-      // would leave a zombie loop burning frames with a null callback.
-      if (this._callback !== null) {
-        this._rafId = requestAnimationFrame(loop);
-      }
+      if (this._loop !== loop) return;
+      callback();
+      // The callback may have stopped the loop (the editor's stop of a play
+      // with an end fires from inside a frame) or started it again (a
+      // `daw-timeupdate` listener that seeks). Rescheduling then would leave a
+      // loop that runs while nothing plays, or a second one beside the new.
+      if (this._loop === loop) this._rafId = requestAnimationFrame(loop);
     };
+    this._loop = loop;
     this._rafId = requestAnimationFrame(loop);
   }
 
@@ -28,7 +29,7 @@ export class AnimationController implements ReactiveController {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
-    this._callback = null;
+    this._loop = null;
   }
 
   hostConnected() {}

@@ -54,7 +54,7 @@ Tests: `providerInternals.test.tsx` (each piece alone), `mediaElementSharedLoop.
 
 A callback that throws inside `runFrameCallbacks` stops the whole loop, under both providers.
 
-A callback may pause, stop or start playback (an app that stops at a marker). Both loops read `animationFrameRef` before and after `runFrameCallbacks` and end the frame when it changed: its `time` is not where playback is any more, and a request for the next frame would leave a loop that runs while nothing plays and writes the engine's time over a later seek. `<daw-editor>`'s `AnimationController` has the same rule. Tests: `frameCallbackEndsLoop.test.tsx`.
+A callback may pause, stop, start or move playback (an app that stops at a marker). Whatever starts the engine again while playing (a play, a seek, a selection) also calls `startAnimationLoop()`, which is how the loop sees it. Both loops read `animationFrameRef` before and after `runFrameCallbacks` and end the frame when it changed: its `time` is not where playback is any more, and a request for the next frame would leave a loop that runs while nothing plays and writes the engine's time over a later seek. `<daw-editor>`'s `AnimationController` has the same rule. Tests: `frameCallbackEndsLoop.test.tsx`.
 
 ## One Set of Context Objects for Both Providers
 

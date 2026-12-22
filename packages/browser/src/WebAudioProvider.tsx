@@ -1524,6 +1524,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         audioStartPositionRef.current = start;
         try {
           engineRef.current.play(start, endTime);
+          // The loop from here: a frame callback may have set this selection,
+          // and the time of its frame says nothing about the new play.
+          startAnimationLoop();
         } catch (err) {
           // The stop above is suppressed, as in startPlay (#870).
           endRefusedPlay(err, start);
@@ -1531,6 +1534,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       }
     },
     [
+      startAnimationLoop,
       stopEngineForRestart,
       setSelectionEngine,
       setCurrentTimeRefs,

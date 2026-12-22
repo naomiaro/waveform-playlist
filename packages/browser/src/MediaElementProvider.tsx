@@ -1068,11 +1068,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // the running play: the engine schedules fades in `play()`, so a bare
         // seek would land mid-fade at the wrong gain.
         playout.play(undefined, clampedTime);
+        // The loop from here, also when a frame callback made the seek.
+        startAnimationLoop();
       } else {
         playout.seekTo(clampedTime);
       }
     },
-    [playEndsWithAnnotationRef, annotationPlayPausedRef, releaseDragCursor]
+    [startAnimationLoop, playEndsWithAnnotationRef, annotationPlayPausedRef, releaseDragCursor]
   );
 
   // Selection. As under the WebAudio provider: the cursor moves to its start,
@@ -1119,9 +1121,17 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       if (playout) {
         replaceBoundedPlay();
         playout.play(undefined, start);
+        startAnimationLoop();
       }
     },
-    [playEndsWithAnnotationRef, annotationPlayPausedRef, heldSelection, showSelection, endDragHold]
+    [
+      startAnimationLoop,
+      playEndsWithAnnotationRef,
+      annotationPlayPausedRef,
+      heldSelection,
+      showSelection,
+      endDragHold,
+    ]
   );
 
   const setPlaybackRate = useCallback((given: number) => {

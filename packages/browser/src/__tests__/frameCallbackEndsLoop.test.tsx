@@ -23,7 +23,7 @@ import {
 } from '../contexts/providerContexts';
 
 const SECONDS = 20;
-const ANNOTATIONS = createAnnotationStore([{ id: 'a', start: 3, end: 9, lines: ['a'] }]);
+const ANNOTATIONS = createAnnotationStore([{ id: 'a', start: 5, end: 9, lines: ['a'] }]);
 
 let probe: {
   canPlay: boolean;
@@ -216,5 +216,26 @@ describe.each([
     await runFrame();
     expect(probe.phase).toBe('stopped');
     expect(probe.refs.currentTimeRef.current).toBe(1);
+  });
+
+  it('a selection set there is played to its end, and not ended by the time of that frame', async () => {
+    const player = await playingWith(() => probe.controls.setSelection(1, 2));
+    expect(probe.phase).toBe('playing');
+    expect(player.lastStart()).toBe(1);
+    expect(frames.size).toBe(1);
+
+    player.setTime(3);
+    await runFrame();
+    expect(probe.phase).toBe('stopped');
+    expect(probe.refs.currentTimeRef.current).toBe(1);
+  });
+
+  it('a seek ends the frame: nothing is marked at the time before it', async () => {
+    const player = await playingWith(() => probe.controls.seekTo(12));
+    expect(probe.phase).toBe('playing');
+    expect(player.lastStart()).toBe(12);
+    expect(frames.size).toBe(1);
+    // The frame's 6 is inside the annotation, 12 is not.
+    expect(probe.playingAnnotationId).toBeNull();
   });
 });
