@@ -541,7 +541,7 @@ On a touch screen, a vertical scroll that starts on a slider scrolls the page an
 **Find:** tests that touch a slider, and range inputs of your own that are not ui-components' sliders:
 
 ```bash
-grep -rnE "type=[\"']range|touchscreen|touchStart" src
+grep -rnE "type['\"]? *[=:,] *\{?[\"']?range|touchscreen|touchStart" src
 ```
 
 **Replace with:** nothing to change for the library's sliders. A range input of your own gets the same with core's `followSliderTouch`:
@@ -566,7 +566,7 @@ import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core'
 
 **Packages:** `@waveform-playlist/ui-components` (`Clip`), `browser`.
 
-A press on a clip's header or on a track's reorder grip can give it the focus. In v18 the drop, or an Escape that cancelled the drag, then left the focus on `<body>`. It now stays on the header or the grip, unless your app moved it during the drag.
+A press on a clip's header or on a track's reorder grip can give it the focus. In v18 the focus was on `<body>` after the drop, or after an Escape that cancelled the drag: always for a clip, and for a track once it had been dragged past another one. It now stays on the header or the grip, unless your app moved it during the drag.
 
 **Find:** code that puts the focus back after a drag:
 

@@ -138,8 +138,8 @@ export function useTrackReorderHandle(): TrackReorderHandle {
 
   // The sorting plugin moves the slot in the DOM, outside React, so what has
   // the focus in it (the grip, pressed) loses it to <body>. It goes back when
-  // the drag is over, dropped or cancelled, as in <daw-editor>, whose rows do
-  // not move until the drop (#1256).
+  // the drag is over, dropped or cancelled, as in <daw-editor>, whose rows keep
+  // their place in the DOM until the drop (#1256).
   useEffect(() => {
     const element = wiring?.elementRef.current;
     if (!isDragSource || !element) return undefined;

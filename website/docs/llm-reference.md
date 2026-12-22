@@ -2889,7 +2889,7 @@ import { createMixerGesture } from '@waveform-playlist/core';
 import type { MixerGesture } from '@waveform-playlist/core';
 // The gesture ids of one control (one helper per slider). attach() ends the gesture on the input's `change`
 // (the end of a pointer drag), except while an arrow, PageUp/PageDown, Home or End key is down: then on that
-// key's `keyup` (a held key is one step). `blur` and the next `pointerdown` end it too. Ids are unique per helper, also across two
+// key's `keyup` (a held key is one step). `blur` and the lift of the pointer that pressed it end it too. Ids are unique per helper, also across two
 // installed copies of the package. Mute and solo buttons need no helper: each click is a step.
 function createMixerGesture(): MixerGesture;
 
@@ -5118,7 +5118,7 @@ const SELECTED_TRACK_LINE_WIDTH = 2; // px, the lines along the top and the bott
  * its value (toggleInput.ts). Both editors select a track after such a click. */
 function isToggleInput(target: unknown): boolean;
 // A finger on a horizontal range input (sliderTouch.ts): a scroll that starts on it leaves its value
-// and sends no `input` event; a tap sets the value at the release, a horizontal drag from its first
+// and gives its listeners no `input` event; a tap sets the value at the release, a horizontal drag from its first
 // 10 px on. Call it at each `pointerdown`; it does nothing for a mouse or a pen. The library's own
 // sliders do. `touch-action` for the input:
 const SLIDER_TOUCH_ACTION = 'pan-y pinch-zoom';

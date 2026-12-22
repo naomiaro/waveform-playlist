@@ -1256,6 +1256,8 @@ function TrackStrip() {
 </WaveformTrackControls>;
 ```
 
+A range input of your own also needs two lines for touch screens, or a scroll that starts on it changes its value: see [Touch](/docs/react/guides/track-management#a-panel-of-your-own-with-usetrack).
+
 ### Where it throws
 
 Outside the children of `<WaveformTrackControls>` the hook throws `useTrack must be used within <WaveformTrackControls>…`. That is the case for a mixer strip elsewhere on the page: there, read `useMixer().trackStates` and call the setters of `useEditorControls()` with a track id. It is also the case everywhere under `MediaElementProvider`, which has one track and no mixer (those two hooks throw there as well). A scope that makes the pieces work outside the part is tracked in #797.

@@ -162,7 +162,7 @@
   <div id="log"></div>
 
   <script type="module">
-    import { getEffectDefinitions } from '@waveform-playlist/core';
+    import { SLIDER_TOUCH_ACTION, followSliderTouch, getEffectDefinitions } from '@waveform-playlist/core';
     import { NativePlayoutAdapter } from '@dawcore/transport';
 
     const editor = document.getElementById('editor');
@@ -234,6 +234,9 @@
           slider.max = def.max;
           slider.step = def.step;
           slider.value = effect.params[paramName];
+          // A scroll that starts on the slider leaves its value.
+          slider.style.touchAction = SLIDER_TOUCH_ACTION;
+          slider.addEventListener('pointerdown', (e) => followSliderTouch(slider, e));
 
           const value = document.createElement('span');
           value.className = 'value';

@@ -17,8 +17,8 @@
 export const SLIDER_TOUCH_ACTION = 'pan-y pinch-zoom';
 
 /**
- * How far a finger moves, in CSS px, before its direction counts: about where
- * browsers start to scroll. Less is the wobble of a tap.
+ * How far a finger moves, in px of the screen, before its direction counts:
+ * about where browsers start to scroll. Less is the wobble of a tap.
  */
 const TOUCH_SLOP = 10;
 
@@ -37,12 +37,20 @@ function writeValue(input: HTMLInputElement, value: string): void {
 }
 
 /**
+ * What the finger has shown so far. `pressed`: nothing yet, the value is kept
+ * from the listeners. `dragging`: it moved sideways, the values are the
+ * finger's. `scrolling`: the browser took it over, the thumb stays put.
+ */
+type Finger = 'pressed' | 'dragging' | 'scrolling';
+
+/**
  * Call it at each `pointerdown` of a horizontal range input; a pointer that is
  * not a finger is left alone. Until the finger lifts or has moved 10 px, more
- * sideways than up or down, the input's `input` events reach no listener. Then
- * the value is given out with one `input` event, or, when the finger scrolled,
- * the input gets the value back that it had, with no event at all: nothing is
- * heard, no undo step is made and no track is selected.
+ * sideways than up or down, the input's `input` events reach no listener on
+ * the input or on anything that holds it (only one that was capturing on the
+ * `window` before the press). Then the value is given out with one `input`
+ * event, or, when the finger scrolled, the input gets the value back that it
+ * had, with no event at all: no undo step is made and no track is selected.
  *
  * ```ts
  * slider.style.touchAction = SLIDER_TOUCH_ACTION;
@@ -57,75 +65,106 @@ export function followSliderTouch(input: HTMLInputElement, press: PointerEvent):
   if (press.pointerType !== 'touch' || !view || followed.has(input)) return;
   followed.add(input);
 
+  let finger: Finger = 'pressed';
+  /** The value to put back: the input's at the press, or the app's since. */
   let before = input.value;
   /** The value the browser set and no listener has seen. */
   let withheld: string | null = null;
-  let scrolling = false;
   let swiped = false;
 
   const listening = new AbortController();
   // On the window, before any listener on the way to the input (a track's
   // controls select their track at the new value of a slider in them).
-  const options = { capture: true, signal: listening.signal };
+  const onWindow = { capture: true, signal: listening.signal };
+  // Touch events go to where the touch began, also when that is not in the
+  // page any more.
+  const onInput = { passive: true, signal: listening.signal };
 
-  const stop = (): void => {
-    followed.delete(input);
-    listening.abort();
+  /** A value that is not the browser's is the app's (an Undo, a render). */
+  const noteAppValue = (): void => {
+    if (input.value !== withheld) before = input.value;
   };
   const giveOut = (): void => {
-    stop();
     if (withheld === null) return;
     // A render meanwhile has drawn the old value again.
     if (input.value !== withheld) writeValue(input, withheld);
     input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
   };
   const putBack = (): void => {
-    if (withheld === null) return;
-    // Not the browser's value any more: the app has set one meanwhile.
-    if (input.value !== withheld) before = input.value;
-    else writeValue(input, before);
+    noteAppValue();
+    if (input.value !== before) writeValue(input, before);
     withheld = null;
   };
-
-  const onInput = (event: Event): void => {
-    if (event.composedPath()[0] !== input) return;
-    event.stopImmediatePropagation();
-    withheld = input.value;
-    if (scrolling) putBack();
+  const stop = (): void => {
+    followed.delete(input);
+    listening.abort();
   };
-  const onMove = (event: PointerEvent): void => {
-    if (event.pointerId !== press.pointerId || scrolling) return;
-    const dx = Math.abs(event.clientX - press.clientX);
-    const dy = Math.abs(event.clientY - press.clientY);
-    swiped = dy >= TOUCH_SLOP && dy >= dx;
-    if (dx >= TOUCH_SLOP && dx > dy) giveOut();
-  };
-  const onUp = (event: PointerEvent): void => {
-    if (event.pointerId !== press.pointerId) return;
-    if (!swiped) {
-      giveOut();
-      return;
-    }
-    putBack();
+  /** The touch is over with nothing to give out. */
+  const drop = (): void => {
+    if (finger === 'pressed') putBack();
     stop();
   };
-  const onCancel = (event: PointerEvent): void => {
-    if (event.pointerId !== press.pointerId) return;
-    // The browser scrolls. The finger is still down, so a value set by its
-    // later moves is put back too, until it lifts.
-    scrolling = true;
-    putBack();
-  };
-  const onLift = (): void => {
-    if (scrolling) stop();
+  const lift = (): void => {
+    if (finger !== 'pressed' || swiped || !input.isConnected) {
+      drop();
+      return;
+    }
+    stop();
+    giveOut();
   };
 
-  view.addEventListener('input', onInput, options);
-  view.addEventListener('pointermove', onMove, options);
-  view.addEventListener('pointerup', onUp, options);
-  view.addEventListener('pointercancel', onCancel, options);
-  view.addEventListener('touchend', onLift, options);
-  view.addEventListener('touchcancel', onLift, options);
-  // A lift that was not seen: the next press is a new touch.
-  view.addEventListener('pointerdown', onLift, options);
+  const onValue = (event: Event): void => {
+    if (finger === 'dragging' || event.composedPath()[0] !== input) return;
+    event.stopImmediatePropagation();
+    withheld = input.value;
+    if (finger === 'scrolling') putBack();
+  };
+  const onMove = (event: PointerEvent): void => {
+    if (finger !== 'pressed') return;
+    noteAppValue();
+    if (event.pointerId !== press.pointerId) return;
+    // On a page zoomed by two fingers a CSS px is several of the screen.
+    const slop = TOUCH_SLOP / (view.visualViewport?.scale ?? 1);
+    const dx = Math.abs(event.clientX - press.clientX);
+    const dy = Math.abs(event.clientY - press.clientY);
+    swiped = dy >= slop;
+    if (dx < slop || dx <= dy) return;
+    finger = 'dragging';
+    giveOut();
+  };
+  const onUp = (event: PointerEvent): void => {
+    if (event.pointerId === press.pointerId) lift();
+  };
+  const onCancel = (event: PointerEvent): void => {
+    if (event.pointerId !== press.pointerId || finger !== 'pressed') return;
+    // The browser scrolls. The finger is still down, so a value set by its
+    // later moves is put back too, until it lifts.
+    finger = 'scrolling';
+    putBack();
+  };
+  // A first finger, a mouse or a pen: the finger followed here is not down any
+  // more, and its lift was not seen. (A second finger is not the first.)
+  const onPress = (event: PointerEvent): void => {
+    if (event.isPrimary) drop();
+  };
+
+  view.addEventListener('input', onValue, onWindow);
+  view.addEventListener('pointermove', onMove, onWindow);
+  view.addEventListener('pointerup', onUp, onWindow);
+  view.addEventListener('pointercancel', onCancel, onWindow);
+  view.addEventListener('pointerdown', onPress, onWindow);
+
+  /** Another finger that began on the input is still down. */
+  const touched = (event: TouchEvent): boolean =>
+    Array.from(event.touches).some((touch) => touch.target === input);
+  const onTouchEnd = (event: TouchEvent): void => {
+    if (!touched(event)) lift();
+  };
+  const onTouchCancel = (event: TouchEvent): void => {
+    if (!touched(event)) drop();
+  };
+  // After `pointercancel` only these come before the browser's next value.
+  input.addEventListener('touchmove', noteAppValue, onInput);
+  input.addEventListener('touchend', onTouchEnd, onInput);
+  input.addEventListener('touchcancel', onTouchCancel, onInput);
 }

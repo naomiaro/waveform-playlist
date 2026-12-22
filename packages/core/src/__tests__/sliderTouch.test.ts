@@ -11,7 +11,12 @@ import { followSliderTouch } from '../index';
 /** A range input with `value` as an accessor of its class, as in the DOM. */
 class FakeRange extends EventTarget {
   #value = '1';
-  ownerDocument = { defaultView: new EventTarget() };
+  isConnected = true;
+  /** The page's zoom by two fingers. */
+  viewport = { scale: 1 };
+  ownerDocument = {
+    defaultView: Object.assign(new EventTarget(), { visualViewport: this.viewport }),
+  };
   get value(): string {
     return this.#value;
   }
@@ -21,8 +26,8 @@ class FakeRange extends EventTarget {
   /** Through the window's capture listeners first, then to the input's own. */
   override dispatchEvent(event: Event): boolean {
     Object.defineProperty(event, 'composedPath', { value: () => [this] });
-    this.ownerDocument.defaultView.dispatchEvent(event);
-    return event.cancelBubble || super.dispatchEvent(new Event(event.type));
+    if (this.isConnected) this.ownerDocument.defaultView.dispatchEvent(event);
+    return event.cancelBubble || super.dispatchEvent(event);
   }
 }
 
@@ -40,6 +45,7 @@ function fire(type: string, fields: object = {}): Event {
 const at = (x: number, y: number, more: object = {}) => ({
   pointerId: 7,
   pointerType: 'touch',
+  isPrimary: true,
   clientX: 100 + x,
   clientY: 100 + y,
   ...more,
@@ -53,6 +59,10 @@ const browserSets = (value: string) => {
   range.value = value;
   fire('input');
 };
+
+/** A finger lifts, with these still down on the range (or `elsewhere`). */
+const lifts = (type: 'touchend' | 'touchcancel', still: { target: unknown }[] = []) =>
+  fire(type, { touches: still });
 
 beforeEach(() => {
   range = new FakeRange();
@@ -72,7 +82,7 @@ describe('followSliderTouch', () => {
     fire('pointermove', at(40, -16));
     browserSets('0.4');
     expect(range.value).toBe('1');
-    fire('touchend');
+    lifts('touchend');
     expect(heard).toEqual([]);
 
     // The next use is not affected: here a mouse.
@@ -199,8 +209,11 @@ describe('followSliderTouch', () => {
 
   it('a second press during the touch does not follow it twice', () => {
     press();
-    press({ pointerId: 8 });
+    press({ pointerId: 8, isPrimary: false });
     browserSets('0.3');
+    fire('pointerup', at(0, 0, { pointerId: 8 }));
+    lifts('touchend', [{ target: range }]);
+    expect(heard).toEqual([]);
     fire('pointerup', at(0, 0));
     expect(heard).toEqual(['0.3']);
   });
@@ -213,5 +226,172 @@ describe('followSliderTouch', () => {
     browserSets('0.4');
     fire('pointerup', at(0, 0));
     expect(heard).toEqual(['0.4']);
+  });
+
+  it('a value the app sets under the finger stays though the browser moves the thumb after it', () => {
+    press();
+    browserSets('0.7');
+    range.value = '0.5';
+    fire('pointermove', at(6, -2));
+    browserSets('0.75');
+    fire('pointercancel', at(6, -20));
+    expect(range.value).toBe('0.5');
+
+    // And one it sets while the finger scrolls, where only touch events come.
+    range.value = '0.6';
+    fire('touchmove');
+    browserSets('0.8');
+    expect(range.value).toBe('0.6');
+
+    // Also when it is the one the browser had set.
+    range.value = '0.8';
+    fire('touchmove');
+    browserSets('0.9');
+    expect(range.value).toBe('0.8');
+    expect(heard).toEqual([]);
+  });
+
+  it('a value the app sets before the browser sets one stays', () => {
+    press();
+    range.value = '0.5';
+    fire('touchmove');
+    browserSets('0.7');
+    fire('pointermove', at(0, -40));
+    fire('pointerup', at(0, -40));
+    expect(range.value).toBe('0.5');
+  });
+
+  it('the 10 px are of the screen: on a zoomed page a drag of fewer CSS px counts', () => {
+    range.viewport.scale = 3;
+    press();
+    browserSets('0.3');
+    fire('pointermove', at(3, 0));
+    expect(heard).toEqual([]);
+    fire('pointermove', at(4, 0));
+    expect(heard).toEqual(['0.3']);
+  });
+
+  it('touchcancel ends a scroll', () => {
+    press();
+    browserSets('0.3');
+    fire('pointercancel', at(0, -20));
+    lifts('touchcancel');
+    browserSets('0.5');
+    expect(heard).toEqual(['0.5']);
+  });
+
+  it('touchcancel with no pointercancel before it takes the value back', () => {
+    press();
+    browserSets('0.3');
+    lifts('touchcancel', [{ target: range }]);
+    expect(range.value).toBe('0.3');
+    lifts('touchcancel');
+    expect(range.value).toBe('1');
+    browserSets('0.5');
+    expect(heard).toEqual(['0.5']);
+  });
+
+  it('touchend with no pointerup before it is the lift', () => {
+    press();
+    browserSets('0.3');
+    lifts('touchend');
+    expect(heard).toEqual(['0.3']);
+    fire('pointerup', at(0, 0));
+    browserSets('0.5');
+    expect(heard).toEqual(['0.3', '0.5']);
+  });
+
+  it('a scroll goes on while another finger lifts, and ends with the last one on the input', () => {
+    press();
+    browserSets('0.3');
+    fire('pointercancel', at(0, -20));
+    lifts('touchend', [{ target: range }]);
+    browserSets('0.4');
+    expect(range.value).toBe('1');
+    lifts('touchend', [{ target: 'elsewhere' }]);
+    browserSets('0.5');
+    expect(heard).toEqual(['0.5']);
+  });
+
+  it('a slider taken out of the page during a scroll is not deaf when it comes back', () => {
+    press();
+    browserSets('0.3');
+    fire('pointercancel', at(0, -20));
+    range.isConnected = false;
+    lifts('touchend');
+    range.isConnected = true;
+    browserSets('0.5');
+    expect(heard).toEqual(['0.5']);
+  });
+
+  it('a slider taken out of the page under a finger gets its value back at the lift', () => {
+    press();
+    browserSets('0.3');
+    range.isConnected = false;
+    lifts('touchend');
+    expect(range.value).toBe('1');
+    expect(heard).toEqual([]);
+  });
+
+  it('a press whose lift was not seen ends at the next first finger or mouse press', () => {
+    for (const pointerType of ['touch', 'mouse']) {
+      heard = [];
+      range.value = '1';
+      press();
+      browserSets('0.3');
+      press({ pointerId: 9, pointerType });
+      expect(range.value).toBe('1');
+      browserSets('0.4');
+      fire('pointerup', at(0, 0, { pointerId: 9 }));
+      expect(heard).toEqual(['0.4']);
+    }
+  });
+
+  it('a second finger on a slider being dragged does not hold its value back', () => {
+    press();
+    browserSets('0.3');
+    fire('pointermove', at(12, 0));
+    press({ pointerId: 8, isPrimary: false });
+    browserSets('0.4');
+    expect(heard).toEqual(['0.3', '0.4']);
+    // The first finger lifts: the next touch is followed again.
+    fire('pointerup', at(12, 0));
+    press();
+    browserSets('0.8');
+    fire('pointercancel', at(0, -20));
+    expect(range.value).toBe('0.4');
+  });
+
+  it('a drag stays a drag through a pointercancel', () => {
+    press();
+    browserSets('0.3');
+    fire('pointermove', at(12, 0));
+    fire('pointercancel', at(12, 40));
+    browserSets('0.4');
+    lifts('touchcancel');
+    expect(range.value).toBe('0.4');
+    expect(heard).toEqual(['0.3', '0.4']);
+  });
+
+  it('a value the app sets during a drag stays at every end of it', () => {
+    for (const end of ['pointerup', 'touchend', 'touchcancel']) {
+      heard = [];
+      press();
+      browserSets('0.3');
+      fire('pointermove', at(12, 0));
+      range.value = '0.6';
+      fire(end, { ...at(12, 0), touches: [] });
+      expect(range.value, end).toBe('0.6');
+      expect(heard, end).toEqual(['0.3']);
+    }
+  });
+
+  it('a key while the finger rests on the input is heard at the lift', () => {
+    press();
+    browserSets('0.3');
+    browserSets('0.31');
+    expect(heard).toEqual([]);
+    fire('pointerup', at(0, 0));
+    expect(heard).toEqual(['0.31']);
   });
 });

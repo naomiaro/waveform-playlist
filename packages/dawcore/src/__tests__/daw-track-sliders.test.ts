@@ -115,6 +115,7 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
         new PointerEvent(type, {
           pointerId: 5,
           pointerType: 'touch',
+          isPrimary: true,
           clientX: 50,
           clientY: y,
           bubbles: true,
@@ -335,6 +336,19 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
     expect(press.defaultPrevented).toBe(true);
     range.value = '0.2';
     range.dispatchEvent(new Event('input', { bubbles: true }));
+    await el.updateComplete;
+    expect(range.value).toBe(shown);
+  });
+
+  it('unlinked: the thumb does not move under a resting finger (#1293)', async () => {
+    const el = await slider(tag);
+    const range = input(el);
+    const shown = range.value;
+    range.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerId: 5, pointerType: 'touch', isPrimary: true })
+    );
+    range.value = '0.2';
+    range.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     await el.updateComplete;
     expect(range.value).toBe(shown);
   });

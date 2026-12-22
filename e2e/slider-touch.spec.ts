@@ -81,6 +81,55 @@ async function swipeIsNoEdit(page: Page, slider: Locator): Promise<void> {
   await expect.poll(() => valueOf(slider)).toBe(tapped);
 }
 
+/** On a page zoomed to 3x: a finger lands at `from` and moves along `path` (CSS px). */
+async function zoomedFinger(
+  page: Page,
+  slider: Locator,
+  from: number,
+  path: [number, number][]
+): Promise<void> {
+  await slider.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
+  const client = await page.context().newCDPSession(page);
+  await client.send('Emulation.setPageScaleFactor', { pageScaleFactor: 3 });
+  await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBe(3);
+  const point = await slider.evaluate((el, at) => {
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const zoom = window.visualViewport!;
+    return {
+      // As the protocol takes them: CSS px from the corner of what is seen.
+      x: left + width * at - zoom.offsetLeft,
+      y: top + height / 2 - zoom.offsetTop,
+    };
+  }, from);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: object[]) =>
+    client.send('Input.dispatchTouchEvent', { type, touchPoints: touchPoints as never });
+  await send('touchStart', [point]);
+  let [dx, dy] = [0, 0];
+  for (const [toX, toY] of path) {
+    const [stepX, stepY] = [(toX - dx) / 6, (toY - dy) / 6];
+    for (let i = 0; i < 6; i++) {
+      dx += stepX;
+      dy += stepY;
+      await send('touchMove', [{ x: point.x + dx, y: point.y + dy }]);
+    }
+  }
+  await send('touchEnd', []);
+  await client.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+  await client.detach();
+}
+
+/** 7 CSS px are 21 of the screen on this page: a drag. */
+async function zoomedDrag(page: Page, slider: Locator): Promise<void> {
+  await finger(page, slider, 0, 0, 0.16);
+  await expect.poll(() => valueOf(slider)).toBeLessThan(0.3);
+  await zoomedFinger(page, slider, 0.6, [
+    [7, 0],
+    [7, 12],
+  ]);
+  expect(await valueOf(slider)).toBeGreaterThan(0.5);
+}
+
 test.describe('A finger on a slider in React', { tag: '@react' }, () => {
   test.use({ hasTouch: true });
 
@@ -97,6 +146,10 @@ test.describe('A finger on a slider in React', { tag: '@react' }, () => {
 
   test('a scroll on it makes no undo step', async ({ page }) => {
     await swipeIsNoEdit(page, page.getByRole('slider', { name: 'Volume, Kick' }));
+  });
+
+  test('a short drag on a zoomed page sets the value', async ({ page }) => {
+    await zoomedDrag(page, page.getByRole('slider', { name: 'Volume, Kick' }));
   });
 });
 
@@ -117,5 +170,9 @@ test.describe('A finger on a slider in <daw-editor>', { tag: '@webcomponents' },
 
   test('a scroll on it makes no undo step', async ({ page }) => {
     await swipeIsNoEdit(page, page.getByRole('slider', { name: 'Volume, Kick' }));
+  });
+
+  test('a short drag on a zoomed page sets the value', async ({ page }) => {
+    await zoomedDrag(page, page.getByRole('slider', { name: 'Volume, Kick' }));
   });
 });

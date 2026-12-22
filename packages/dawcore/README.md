@@ -1490,12 +1490,12 @@ grep -rnE "\.(play|playActive|pause|stop)\(" src
 
 ### A scroll that starts on a slider leaves its value; a tap sets it at the release
 
-On a touch screen, a vertical scroll that starts on `<daw-volume-slider>` or `<daw-pan-slider>`, in the strip or on its own, scrolls the page and leaves the value as it was: no `input` event reaches a listener, no undo step is made and the track is not selected. The value used to jump to where the finger landed. A tap sets the value at the release, and a horizontal drag from its first 10 px on; both set it as soon as the finger landed. The mouse, a pen and the keyboard are as before. The sliders of a parameter panel of `@dawcore/wam` and the React editor's do the same.
+On a touch screen, a vertical scroll that starts on `<daw-volume-slider>` or `<daw-pan-slider>`, in the strip or on its own, scrolls the page and leaves the value as it was: no `input` event reaches a listener on the slider or on anything that holds it, no undo step is made and the track is not selected. The value used to jump to where the finger landed. A tap sets the value at the release, and a horizontal drag from its first 10 px on; both set it as soon as the finger landed. The mouse, a pen and the keyboard are as before. The sliders of a parameter panel of `@dawcore/wam` and the React editor's do the same.
 
 **Find:** tests that touch a slider, and range inputs of your own, in a custom controls row for example:
 
 ```bash
-grep -rnE "type=[\"']range|touchscreen|touchStart" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+grep -rnE "type['\"]? *[=:,] *\{?[\"']?range|touchscreen|touchStart" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
 ```
 
 **Replace with:** nothing to change for the library's sliders. A range input of your own gets the same with core's `followSliderTouch`:

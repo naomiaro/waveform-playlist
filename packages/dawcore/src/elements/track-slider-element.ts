@@ -218,8 +218,9 @@ export abstract class TrackSliderElement extends TrackControlElement {
   };
 
   private _onPointerDown = (e: PointerEvent) => {
-    // A scroll that starts on the slider leaves its value as it was (#1293).
-    followSliderTouch(e.currentTarget as HTMLInputElement, e);
+    // A scroll that starts on the slider leaves its value as it was (#1293). An
+    // unlinked one takes no value: `_onInput` draws the shown one back at once.
+    if (this._writable) followSliderTouch(e.currentTarget as HTMLInputElement, e);
     this._onPress(e);
   };
 
