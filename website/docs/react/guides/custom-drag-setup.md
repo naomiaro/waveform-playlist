@@ -60,7 +60,7 @@ function PlaylistWithDrag() {
   const { sampleRate } = useAudioSettings();
   const { setSelectedTrackId } = useEditorControls();
 
-  // Configure drag sensors (pointer activation with 1px distance threshold)
+  // Configure drag sensors (a drag starts once the pointer has moved more than 3px)
   const sensors = useDragSensors();
 
   // Get drag event handlers for clip move and boundary trim

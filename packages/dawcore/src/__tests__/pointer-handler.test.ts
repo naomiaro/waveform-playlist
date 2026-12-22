@@ -326,6 +326,12 @@ describe('PointerHandler', () => {
         expect(host._selectedTrackId).toBe('track-1');
       });
 
+      it('left of the timeline shows its start', () => {
+        withRange();
+        handler.onPointerDown(pointerEvent('pointerdown', { clientX: -50 }));
+        expect(host._dragRestingCursor).toHaveBeenCalledExactlyOnceWith(0);
+      });
+
       it('shows the snapped time', () => {
         withRange({ snapTo: 'second' });
         handler.onPointerDown(pointerEvent('pointerdown', { clientX: 200 }));

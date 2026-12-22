@@ -8855,6 +8855,36 @@ useAnnotationKeyboardControls({
 
 A ref of your own to one element becomes a function that returns it: `getScrollContainers: () => [myRef.current]`.
 
+## A press on the timeline selects its track on the release, a drag starts past 3 px, and `snap` applies to selections
+
+**Package:** `@waveform-playlist/browser`. A press and the start of a drag do the same in the React editor and in `<daw-editor>`.
+
+- **The track is selected by the release**, of a click or of a selection drag: the track whose row was pressed. Before, the press selected it at once, so a press that ended without a release (the window lost the focus) left it selected.
+- **A drag starts once the pointer has moved more than 3 px** (`DRAG_THRESHOLD` of `@waveform-playlist/core`): a clip move or trim, an annotation's edge, a track's grip and a selection. Before, a clip, an edge and a grip started past 1 px, and a selection at the first move, so a click with a small slip on a zoomed-out view left a range. For a clip, a trim handle and an annotation's edge only the distance along the timeline counts; before, moving straight down picked the clip up.
+- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view, under either provider.
+
+**Find:**
+
+```bash
+grep -rnE 'useDragSensors|mouseDistance|<ClipInteraction(Provider|Options)|mouse\.down|mouseDown' src
+```
+
+**Replace with:** nothing for most apps. A test that presses and then reads the selected track releases first, and one that drags by 2 or 3 px moves further. In a drag setup of your own, `useDragSensors({ mouseDistance: 1 })` keeps the old distance. To snap clips and not selections, put the value on the provider and switch it off around the view:
+
+```tsx
+// Before
+<ClipInteractionProvider snap="beat">
+  <Waveform />
+</ClipInteractionProvider>
+
+// After: clips snap, selections, seek clicks and annotation edges do not
+<ClipInteractionProvider snap="beat">
+  <ClipInteractionOptions snap="off">
+    <Waveform />
+  </ClipInteractionOptions>
+</ClipInteractionProvider>
+```
+
 ## A spectrogram canvas id ends with its view's number
 
 **Package:** `@waveform-playlist/browser`, for a `SpectrogramIntegration` of your own.

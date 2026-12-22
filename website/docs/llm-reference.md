@@ -1249,7 +1249,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1498,6 +1498,11 @@ interface StoredSelection {
 function storedSelection(start: number, end: number): StoredSelection | null;
 /** The range of a pointer drag is too short (under 0.1 s) to be a selection: a click. */
 function isClickRange(range: StoredSelection): boolean;
+/** CSS pixels a press on the timeline moves before it is a drag (a clip move or trim, an
+ *  annotation's edge, a selection): past it, not at it. Both editors use it. */
+const DRAG_THRESHOLD = 3;
+/** True when a press that has moved `delta` CSS pixels, either way, is a drag. */
+function isPastDragThreshold(delta: number): boolean;
 /** A click with Ctrl on a Mac, which opens the context menu (Safari and Firefox send it). */
 function isContextMenuClick(event: { readonly ctrlKey: boolean }): boolean;
 /** A key of an input method's composition (`isComposing`, the key 'Process' or keyCode 229):
@@ -2273,14 +2278,14 @@ Reads the provider's arrangement (`useArrangement()`) and zoom level (`useZoom()
 function useDragSensors(options?: DragSensorOptions): PluginDescriptor[];
 
 interface DragSensorOptions {
-  touchOptimized?: boolean; // default false — all pointers use 1px distance activation
+  touchOptimized?: boolean; // default false — all pointers use distance activation (mouseDistance)
   touchDelay?: number; // default 250ms (only when touchOptimized)
   touchTolerance?: number; // default 5px (only when touchOptimized)
-  mouseDistance?: number; // default 1px
+  mouseDistance?: number; // px a drag starts past; default core's DRAG_THRESHOLD (3)
 }
 ```
 
-Returns configured PointerSensor descriptors for DragDropProvider's `sensors` prop. Default mode uses distance-based activation for all pointer types. Touch-optimized mode uses delay-based activation for touch and distance-based for mouse/pen.
+Returns configured PointerSensor descriptors for DragDropProvider's `sensors` prop. Default mode uses distance-based activation for all pointer types. Touch-optimized mode uses delay-based activation for touch and distance-based for mouse/pen. The distance of a clip, a trim handle or an annotation edge (drag data with a `clipId` or an `annotationId`) is counted along the timeline only; any other draggable's (a track's grip) in every direction.
 
 ### useProviderGatedDragRefs
 
@@ -4326,7 +4331,7 @@ All button/control components connect to context automatically. No props require
 import { ClipInteractionProvider } from '@waveform-playlist/browser/web-audio';
 
 interface ClipInteractionProviderProps {
-  snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims (SnapTo from @waveform-playlist/core). Left out or null: inherited from a ClipInteractionOptions/ClipInteractionProvider above ('off' at the top)
+  snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims, drawn selections, seek clicks and annotation edges (SnapTo from @waveform-playlist/core). Left out or null: inherited from a ClipInteractionOptions/ClipInteractionProvider above ('off' at the top)
   touchOptimized?: boolean; // 250ms delay activation for touch input AND wider (24px) clip trim handles on every clip below. Left out: inherited from a ClipInteractionOptions/ClipInteractionProvider above (false at the top)
   children: React.ReactNode;
 }
@@ -4349,7 +4354,7 @@ import { ClipInteractionOptions } from '@waveform-playlist/browser/web-audio';
 interface ClipInteractionOptionsProps {
   enabled?: boolean; // Clips below can be dragged and trimmed. Left out: inherited (false at the top)
   touchOptimized?: boolean; // Clips below get 24px trim handles instead of 8px. Left out: inherited (false at the top)
-  snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims, as on ClipInteractionProvider. Left out or null: inherited ('off' at the top)
+  snap?: SnapTo | SnapFunction | null; // Snapping, as on ClipInteractionProvider; drawn selections, seek clicks and annotation edges read it without `enabled` too. Left out or null: inherited ('off' at the top)
   children: React.ReactNode;
 }
 ```
@@ -5429,8 +5434,8 @@ function isGridDrawn(state: {
   hasTempo: boolean;
 }): boolean;
 
-// Snaps (both editors snap with these: the React editor's clip moves and trims through
-// useSnapFunction, every dawcore snap site through snapTickLine, snapTick and snapSample)
+// Snaps (both editors snap with these: the React editor's clip moves and trims,
+// selections, seek clicks and annotation edges through useSnapFunction, every dawcore snap site through snapTickLine, snapTick and snapSample)
 
 /**
  * The snap value of both editors: `'off'`; `'smart'`, the smallest step the

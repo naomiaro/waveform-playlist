@@ -101,11 +101,11 @@ What the view is made of is not an option of `Waveform`. To leave a part out, gi
 
 Whether clips can be dragged and trimmed, and whether their trim handles are widened for touch, is not a prop either. Wrap the view in `ClipInteractionProvider`, or, with your own `DragDropProvider`, in `ClipInteractionOptions`:
 
-| `ClipInteractionOptions` prop | Type                     | Default                       | Description                                                                                                                                       |
-| ----------------------------- | ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `enabled`                     | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed                                                                                                            |
-| `touchOptimized`              | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px                                                                                                  |
-| `snap`                        | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)) |
+| `ClipInteractionOptions` prop | Type                     | Default                       | Description                                                                                                                                                                                                                |
+| ----------------------------- | ------------------------ | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                     | `boolean`                | inherited, `false` at the top | Clips below can be dragged and trimmed                                                                                                                                                                                     |
+| `touchOptimized`              | `boolean`                | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px                                                                                                                                                                           |
+| `snap`                        | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap of drawn selections, seek clicks and annotation edges below, and the one a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)) |
 
 See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionoptions).
 
@@ -159,7 +159,7 @@ The frame of the view: the scrolling area, the timescale strip above it and the 
 | `className` | `string`    | Class of the view's outermost element                |
 | `children`  | `ReactNode` | The parts, and anything else to draw over the tracks |
 
-A press on the tracks area starts the selection drag; under `WaveformRoot` it also selects the track under the pointer.
+A press on the tracks area starts the selection drag; under `WaveformRoot` its release, of a click or a drag, also selects the track that was pressed. A press that ends without a release (the window loses the focus) changes nothing. The times snap with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above.
 
 ### Parts
 
@@ -251,7 +251,7 @@ The row is a `listbox` and each box an `option` (`aria-selected`, named by its l
 
 The part has its own `DragDropProvider` around the row and wires the drag of the edges itself. An edge can be dragged while the provider's `editable` option is on; whether it takes the edge it touches along is the provider's `linkEndpoints` option. The moves are shown as they happen and the provider's annotation store is written once, on release: the `start` and `end` of the annotations the drag touched, found by id in the store's list as it is then. A drag whose annotation is removed from the store meanwhile ends and writes nothing. Under the multitrack view an edge has no end but the limit of an annotation's times (it stops at the last time below 2^22 s): it can be dragged past the end of the audio, and the view widens to it. Under `<MediaElementWaveform />` it ends with the audio. A `DragDropProvider` of your own above the view, `ClipInteractionProvider` included, does not receive the drag of an annotation edge.
 
-The drag starts after 1 px of pointer travel. With `touchOptimized` on a `ClipInteractionOptions` or `ClipInteractionProvider` above, a touch must be held 250 ms first.
+The drag starts once the pointer has moved more than 3 px along the timeline (core's `DRAG_THRESHOLD`). With `touchOptimized` on a `ClipInteractionOptions` or `ClipInteractionProvider` above, a touch must be held 250 ms first. A dragged edge snaps with the `snap` of the same component above.
 
 The border of a box that is not active is the theme's `annotationBoxBorder`. See the [Annotations guide](/docs/react/guides/annotations).
 

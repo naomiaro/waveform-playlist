@@ -61,10 +61,13 @@ describe('useDragSensors: the distance that starts a drag', () => {
     expect(starts(data, -DRAG_THRESHOLD - 1, 0)).toBe(true);
   });
 
-  it('a clip and an annotation edge count the way along the timeline only', () => {
-    expect(starts(CLIP, 1, 40)).toBe(false);
-    expect(starts(EDGE, 1, 40)).toBe(false);
-  });
+  it.each([false, true])(
+    'a clip and an annotation edge count the way along the timeline only (touchOptimized %s)',
+    (touchOptimized) => {
+      expect(starts(CLIP, 1, 40, { touchOptimized })).toBe(false);
+      expect(starts(EDGE, 1, 40, { touchOptimized })).toBe(false);
+    }
+  );
 
   it('a track moves up and down, so any direction counts', () => {
     expect(starts(TRACK, 0, DRAG_THRESHOLD + 1)).toBe(true);
