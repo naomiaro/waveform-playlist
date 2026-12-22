@@ -59,6 +59,8 @@
     "dawcore-zoom-after-audio",
     "drum-voice-settings",
     "editor-follows-arrangement-dawcore",
+    "engine-paused-directly-browser",
+    "engine-stopped-directly-dawcore",
     "export-two-channels",
     "export-wav-button-start",
     "fade-curve-no-room",
