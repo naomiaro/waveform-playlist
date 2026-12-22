@@ -4,14 +4,16 @@
 // clip with a source fetches its peaks file.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import WaveformData from 'waveform-data';
-import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack, isLoadingClip } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
+import * as peaksWorker from '../workers/peaksWorker';
 import {
   appendTrackElement,
   makeAudioBuffer,
   makeFakeAdapter,
   mountEditor,
   restoreFetch,
+  settle,
   stubFetch,
   tick,
 } from './helpers/editor-harness';
@@ -28,21 +30,24 @@ afterEach(() => {
 
 const RATE = 48000;
 const SCALE = 128;
-/** The level of each channel of a peaks file: channel 0 at 100, channel 1 at 300. */
+/** The starting level of each channel. A left trim into the louder half changes the first peak. */
 const LEVELS = [100, 300];
 
-/** A peaks file of `seconds` at the context's rate, scale 128. */
-function peaksFile(channels: number, seconds = 2): WaveformData {
-  const length = Math.ceil((seconds * RATE) / SCALE);
+/** A peaks file of `seconds` at the context's rate. */
+function peaksFile(channels: number, seconds = 2, scale = SCALE): WaveformData {
+  const length = Math.ceil((seconds * RATE) / scale);
   const data: number[] = [];
   for (let i = 0; i < length; i++) {
-    for (let c = 0; c < channels; c++) data.push(-LEVELS[c], LEVELS[c]);
+    for (let c = 0; c < channels; c++) {
+      const level = LEVELS[c] + (i < length / 2 ? 0 : 50);
+      data.push(-level, level);
+    }
   }
   return WaveformData.create({
     version: 2,
     channels,
     sample_rate: RATE,
-    samples_per_pixel: SCALE,
+    samples_per_pixel: scale,
     bits: 16,
     length,
     data,
@@ -109,6 +114,434 @@ function holdsFile(editor: { _peaksFiles: unknown }, clipId: string) {
 }
 
 const NOTHING = { preview: false, data: false, channels: 1 };
+
+describe('<daw-editor>: a peaks file coarser than the finest zoom (#1280)', () => {
+  async function loadingFiles(scales: number[]) {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fake = makeFakeAdapter({ sampleRate: RATE });
+    const decodes = scales.map((_, i) => {
+      const src = '/' + i + '.wav';
+      stubFetch({ [src]: 'ok' });
+      fake.setDecoded(src, makeAudioBuffer(2, RATE, 2));
+      return fake.holdDecode(src);
+    });
+    // A mono file at 100 and stereo audio whose mono mix is 200.
+    const files = new Map(scales.map((scale, i) => ['/' + i + '.dat', peaksFile(1, 2, scale)]));
+    const generate = vi.fn(async ({ scale }: { scale: number }) => peaksFile(2, 2, scale));
+    vi.spyOn(peaksWorker, 'createPeaksWorker').mockReturnValue({
+      generate,
+      isTerminated: () => false,
+      terminate: () => {},
+    });
+    const editor = await mountEditor({
+      adapter: fake.adapter,
+      html: scales
+        .map(
+          (_, i) =>
+            `<daw-track><daw-clip src="/${i}.wav" peaks-src="/${i}.dat" duration="2"></daw-clip></daw-track>`
+        )
+        .join(''),
+      before: (e) => {
+        vi.spyOn(e, '_fetchPeaks').mockImplementation(async (url) => files.get(url)!);
+      },
+    });
+    const ids = Array.from(editor.querySelectorAll('daw-clip'), (clip) => clip.clipId);
+    await vi.waitFor(() =>
+      expect(ids.filter((id) => editor._peaksFiles.hasPreview(id))).toHaveLength(scales.length)
+    );
+    return { editor, decodes, ids, generate };
+  }
+
+  it('limits zoom only while loading, then draws finer peaks from the audio', async () => {
+    const { editor, decodes, ids, generate } = await loadingFiles([512]);
+    editor.samplesPerPixel = 256;
+    expect(editor.samplesPerPixel).toBe(512);
+    expect(generate).not.toHaveBeenCalled();
+    decodes[0].resolve();
+    await settle(editor);
+    expect(editor._peaksData.get(ids[0])!.data[0][1]).toBe(100);
+
+    editor.samplesPerPixel = 256;
+    await editor.updateComplete;
+    expect(editor.samplesPerPixel).toBe(256);
+    const fine = editor._peaksData.get(ids[0])!;
+    expect(fine.length).toBe(375);
+    expect(fine.data).toHaveLength(1);
+    expect(fine.data[0][1]).toBe(200);
+
+    editor.samplesPerPixel = 512;
+    await editor.updateComplete;
+    expect(editor._peaksData.get(ids[0])!.data[0][1]).toBe(100);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('recuts the peaks when lifting the floor changes the zoom in beats mode', async () => {
+    const { editor, decodes, ids } = await loadingFiles([512]);
+    editor.scaleMode = 'beats';
+    editor.ticksPerPixel = 10; // 250 samples per pixel at 120 bpm and 960 ppqn
+    await editor.updateComplete;
+    expect(editor.renderSamplesPerPixel).toBe(512);
+
+    decodes[0].resolve();
+    await settle(editor);
+    expect(editor.renderSamplesPerPixel).toBe(250);
+    expect(editor._peaksData.get(ids[0])!.data[0][1]).toBe(200);
+  });
+
+  it('keeps the floor of the other file until that clip also has its audio', async () => {
+    const { editor, decodes, ids } = await loadingFiles([1024, 512]);
+    decodes[0].resolve();
+    await vi.waitFor(() => expect(editor._peaksData.has(ids[0])).toBe(true));
+    editor.samplesPerPixel = 256;
+    expect(editor.samplesPerPixel).toBe(512);
+
+    decodes[1].resolve();
+    await settle(editor);
+    editor.samplesPerPixel = 256;
+    expect(editor.samplesPerPixel).toBe(256);
+  });
+
+  /** Decode the first clip, holding each worker request until the test releases it. */
+  async function heldWorker(scales = [512]) {
+    const { editor, decodes, ids, generate } = await loadingFiles(scales);
+    const jobs: (() => void)[] = [];
+    generate.mockImplementation(
+      ({ scale }) =>
+        new Promise((resolve) => {
+          jobs.push(() => resolve(peaksFile(2, 2, scale)));
+        })
+    );
+    decodes[0].resolve();
+    const id = ids[0];
+    await vi.waitFor(() => expect(editor._clipBuffers.has(id)).toBe(true));
+    expect(generate).toHaveBeenCalledTimes(1);
+    await editor.updateComplete;
+    return { editor, id, ids, generate, jobs };
+  }
+
+  it('uses the new trim when the worker finishes after a trim of the preview', async () => {
+    const { editor, id, generate, jobs } = await heldWorker();
+    editor.updateClip(id, { duration: 1 });
+    editor.samplesPerPixel = 256;
+    expect(editor.samplesPerPixel).toBe(512);
+
+    jobs[0]();
+    await tick();
+    editor.samplesPerPixel = 256;
+    await editor.updateComplete;
+    expect(editor.samplesPerPixel).toBe(256);
+    expect(editor._peaksData.get(id)!.length).toBe(188);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the floor when only the right half of a split survives', async () => {
+    const { editor, id, generate, jobs } = await heldWorker();
+    const buffer = editor._clipBuffers.get(id)!;
+    const arrangement = editor.arrangement;
+    arrangement.splitClip(id, 1);
+    const right = arrangement.getTracks()[0].clips[1];
+    expect(editor._clipBuffers.get(right.id)).toBe(buffer);
+    editor.removeClip(id);
+    await vi.waitFor(() =>
+      expect(arrangement.getTracks()[0].clips.map((c) => c.id)).toEqual([right.id])
+    );
+    expect(editor._peakPipeline.getCachedScale(buffer)).toBe(512);
+    editor.samplesPerPixel = 256;
+    expect(editor.samplesPerPixel).toBe(512);
+
+    jobs[0]();
+    await vi.waitFor(() => expect(editor._peakPipeline.getCachedScale(buffer)).toBe(SCALE));
+    expect(generate).toHaveBeenCalledTimes(1);
+    editor.samplesPerPixel = 256;
+    await editor.updateComplete;
+    expect(editor.samplesPerPixel).toBe(256);
+    expect(editor._peaksData.get(right.id)!.data[0][1]).toBe(250);
+  });
+
+  it('scans the floor at most once per shared worker result or cached trim edit', async () => {
+    const { editor, id, ids, generate, jobs } = await heldWorker([512, 1024]);
+    const audioBuffer = editor._clipBuffers.get(id)!;
+    const clips = Array.from({ length: 15 }, (_, i) =>
+      createClipFromSeconds({ audioBuffer, start: i * 2 })
+    );
+    const shared = [id, ...clips.map((clip) => clip.id)];
+    const track = createTrack({ name: 'Shared', clips });
+    editor.arrangement.addTrack(track);
+    await editor.updateComplete;
+    expect(shared.every((key) => editor._peaksFiles.hasPreview(key))).toBe(true);
+
+    // Count only the completions, after the structural edit's own floor check.
+    const scans = vi.spyOn(editor._peakPipeline, 'getMaxCachedScale');
+    const lookups = vi.spyOn(editor._peakPipeline, 'getCachedScale');
+    jobs[0]();
+    await tick();
+    expect(editor._peaksData.size).toBe(shared.length);
+    expect(shared.some((key) => editor._peaksFiles.hasPreview(key))).toBe(false);
+    expect(editor._peaksFiles.hasPreview(ids[1])).toBe(true);
+    editor.samplesPerPixel = 1;
+    expect(editor.samplesPerPixel).toBe(1024);
+    expect.soft(scans.mock.calls.length).toBeLessThanOrEqual(1);
+    expect.soft(lookups.mock.calls.length).toBeLessThanOrEqual(2 * shared.length);
+
+    // Trimming every copy in one edit uses the same data already in the cache.
+    scans.mockClear();
+    lookups.mockClear();
+    editor.arrangement.updateTrack(track.id, (t) => ({
+      ...t,
+      clips: t.clips.map((clip) => ({ ...clip, duration: 1 })),
+    }));
+    await tick();
+    expect(editor._peaksData.get(clips[0].id)!.length).toBe(47);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect.soft(scans.mock.calls.length).toBeLessThanOrEqual(1);
+    expect.soft(lookups.mock.calls.length).toBeLessThanOrEqual(2 * shared.length);
+    editor.samplesPerPixel = 1;
+    expect(editor.samplesPerPixel).toBe(1024);
+    editor.arrangement.removeClip(ids[1]);
+    editor.samplesPerPixel = 1;
+    expect(editor.samplesPerPixel).toBe(SCALE);
+  });
+
+  it('uses the finer scale of the buffer even when there is no preview left to drop', async () => {
+    const { editor, id, jobs } = await heldWorker();
+    editor.samplesPerPixel = 512;
+    await editor.updateComplete;
+    // The zoom has put a cut of the file in the regular drawing cache.
+    expect(editor._peaksData.get(id)!.data[0][1]).toBe(100);
+    editor._peaksFiles.dropPreviews([id]);
+    jobs[0]();
+    await tick();
+    editor.samplesPerPixel = 256;
+    await editor.updateComplete;
+    expect(editor.samplesPerPixel).toBe(256);
+    expect(editor._peaksData.get(id)!.data[0][1]).toBe(200);
+  });
+
+  it('cuts both halves of a split from the file while the shared worker runs', async () => {
+    const { editor, id, generate, jobs } = await heldWorker();
+    editor.arrangement.splitClip(id, 1);
+    await editor.updateComplete;
+    const halves = () =>
+      Array.from(editor.shadowRoot!.querySelectorAll('daw-waveform'), (wave) => [
+        wave.length,
+        wave.peaks[2 * Math.floor(wave.length / 2) + 1],
+      ]);
+    // Both clips include the bin at the split, so compare their midpoints.
+    expect(halves()).toEqual([
+      [47, 100],
+      [48, 150],
+    ]);
+    jobs[0]();
+    await tick();
+    editor.samplesPerPixel = 256;
+    await editor.updateComplete;
+    expect(halves()).toEqual([
+      [188, 200],
+      [188, 250],
+    ]);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  /** A trim changes the number of bins, and a left trim can change the first level. */
+  function drawnSlice(editor: HTMLElement) {
+    const { peaks } = editor.shadowRoot!.querySelector('daw-waveform')!;
+    return [peaks.length / 2, peaks[1]];
+  }
+
+  it.each([
+    { edge: 'left', delta: 1.1, width: 42, bins: 43, level: 150 },
+    { edge: 'right', delta: -1, width: 46, bins: 47, level: 100 },
+  ] as const)(
+    'draws the retained audio during a committed $edge trim',
+    async ({ edge, delta, width, bins, level }) => {
+      const { editor, id, generate, jobs } = await heldWorker();
+      expect(drawnSlice(editor)).toEqual([94, 100]);
+      editor.engine!.trimClip(id, edge, delta);
+      await editor.updateComplete;
+      const row = editor.shadowRoot!.querySelector<HTMLElement>('.clip-container')!;
+      expect(row.style.width).toBe(width + 'px');
+      expect(drawnSlice(editor)).toEqual([bins, level]);
+
+      jobs[0]();
+      await vi.waitFor(() => expect(editor._peaksFiles.hasPreview(id)).toBe(false));
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(drawnSlice(editor)).toEqual([bins, level]);
+      editor.samplesPerPixel = 256;
+      await editor.updateComplete;
+      expect(editor.samplesPerPixel).toBe(256);
+      expect(drawnSlice(editor)).toEqual(edge === 'left' ? [169, 250] : [188, 200]);
+    }
+  );
+
+  it('replaces a cut cached by a zoom when a trim is committed and undone', async () => {
+    const { editor, id, jobs, generate } = await heldWorker();
+    editor.samplesPerPixel = 512;
+    await editor.updateComplete;
+    expect(drawnSlice(editor)).toEqual([188, 100]);
+    editor.arrangement.trimClip(id, 'left', 1.1);
+    await editor.updateComplete;
+    expect(drawnSlice(editor)).toEqual([85, 150]);
+    editor.arrangement.undo();
+    await editor.updateComplete;
+    expect(drawnSlice(editor)).toEqual([188, 100]);
+    jobs[0]();
+    await tick();
+    editor.samplesPerPixel = 256;
+    await editor.updateComplete;
+    expect(drawnSlice(editor)).toEqual([375, 200]);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['replaced', 'removed'])(
+    'drops the adopted preview when the buffer is %s',
+    async (change) => {
+      const { editor, id, ids, jobs, generate } = await heldWorker([512, 128]);
+      const arrangement = editor.arrangement;
+      const track = arrangement.getTracks()[0];
+      const clip = track.clips[0];
+      if (isLoadingClip(clip)) throw new Error('expected decoded audio');
+      const signal = () =>
+        editor
+          .shadowRoot!.querySelector('.clip-container:not(.placeholder)')!
+          .querySelector('daw-waveform')?.peaks[1];
+      expect(signal()).toBe(100);
+      const audioBuffer = change === 'replaced' ? makeAudioBuffer(2, RATE, 2) : undefined;
+      arrangement.updateTrack(track.id, (t) => ({
+        ...t,
+        clips: [{ ...clip, src: undefined, audioBuffer }],
+      }));
+      await editor.updateComplete;
+      expect(signal()).toBeUndefined();
+      jobs[0](); // The obsolete result must not restore the old signal.
+      await tick();
+      expect(editor._clipBuffers.get(id)).toBe(audioBuffer);
+      expect(editor._peaksData.has(id)).toBe(false);
+      expect([editor._peaksFiles.hasPreview(id), signal()]).toEqual([false, undefined]);
+      expect(editor._peaksFiles.hasPreview(ids[1])).toBe(true);
+      expect(
+        editor.shadowRoot!.querySelector('.placeholder')!.querySelector('daw-waveform')!.peaks[1]
+      ).toBe(100);
+      editor.samplesPerPixel = 256;
+      expect(editor.samplesPerPixel).toBe(256);
+      if (audioBuffer) {
+        expect(generate).toHaveBeenCalledTimes(2);
+        jobs[1]();
+        await tick();
+        expect(editor._peaksData.get(id)!.data).toHaveLength(2);
+      }
+    }
+  );
+
+  it.each(['editor', 'arrangement'])(
+    'releases the loading file limit on %s.removeClip',
+    async (via) => {
+      const { editor, decodes, ids } = await loadingFiles([512, 1024]);
+      decodes[0].resolve();
+      await vi.waitFor(() => expect(editor._peaksData.has(ids[0])).toBe(true));
+      editor.samplesPerPixel = 256;
+      expect(editor.samplesPerPixel).toBe(1024);
+      if (via === 'editor') editor.removeClip(ids[1]);
+      else editor.arrangement.removeClip(ids[1]);
+      await tick(); // The editor sees the <daw-clip> leave through its observer.
+      expect(editor.shadowRoot!.querySelector('.placeholder')).toBeNull();
+      editor.samplesPerPixel = 256;
+      expect(editor.samplesPerPixel).toBe(256);
+    }
+  );
+
+  it('re-clamps the live zoom and recuts the loading preview restored by undo', async () => {
+    const { editor, decodes, ids } = await loadingFiles([512, 1024]);
+    editor.samplesPerPixel = 2048;
+    await editor.updateComplete;
+    expect(editor._peaksFiles.preview(ids[1])!.length).toBe(47);
+    editor.arrangement.removeClip(ids[1]);
+    decodes[0].resolve();
+    await vi.waitFor(() => expect(editor._peaksData.has(ids[0])).toBe(true));
+    editor.samplesPerPixel = 256;
+    await editor.updateComplete;
+    expect(editor.samplesPerPixel).toBe(256);
+
+    editor.arrangement.undo();
+    await editor.updateComplete;
+    const row = editor.shadowRoot!.querySelector<HTMLElement>('.placeholder')!;
+    expect(editor._peaksFiles.loadingData(ids[1])!.scale).toBe(1024);
+    expect(editor.samplesPerPixel).toBe(1024);
+    expect(row.style.width).toBe('93px');
+    expect(row.querySelector('daw-waveform')!.peaks.length / 2).toBe(94);
+    editor.samplesPerPixel = 256;
+    expect(editor.samplesPerPixel).toBe(1024);
+  });
+
+  it('recuts a file restored by a detached undo without fetching it again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const first = makeFakeAdapter({ sampleRate: RATE });
+    const second = makeFakeAdapter({ sampleRate: RATE });
+    // Both adapters see untagged audio bytes. Keep the clip loading across the move.
+    first.holdDecode('');
+    second.holdDecode('');
+    let requests = 0;
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url !== '/a.dat') return new Response(new ArrayBuffer(8));
+      // A second download would replace the retained file with a finer one.
+      requests++;
+      return new Response(peaksFile(1, 2, requests === 1 ? 512 : 256).toArrayBuffer());
+    });
+    const editor = await mountEditor({
+      adapter: first.adapter,
+      html: '<daw-track><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+    });
+    const id = editor.querySelector('daw-clip')!.clipId;
+    await vi.waitFor(() => expect(editor._peaksFiles.hasPreview(id)).toBe(true));
+    await editor.updateComplete;
+    expect(drawnSlice(editor)).toEqual([94, 100]);
+    editor.arrangement.removeClip(id);
+    editor.samplesPerPixel = 256;
+    await editor.updateComplete;
+    expect(editor.samplesPerPixel).toBe(256);
+    expect(editor._peaksFiles.hasPreview(id)).toBe(false);
+    expect(editor._peaksFiles.loadingData(id)!.scale).toBe(512);
+
+    editor.remove();
+    editor.arrangement.undo();
+    editor.adapter = second.adapter as unknown as typeof editor.adapter;
+    document.body.appendChild(editor);
+    await tick();
+    await editor.updateComplete;
+    expect.soft(requests).toBe(1);
+    expect(editor.samplesPerPixel).toBe(512);
+    expect(drawnSlice(editor)).toEqual([188, 100]);
+    editor.samplesPerPixel = 1;
+    expect(editor.samplesPerPixel).toBe(editor._peaksFiles.loadingScale());
+  });
+
+  it('releases the floor on a swap and restores the preview at the current zoom', async () => {
+    const { editor } = await loadingFiles([512]);
+    editor.arrangement = createArrangement({ tracks: [] });
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('.placeholder')).toBeNull();
+    editor.samplesPerPixel = 256;
+    expect(editor.samplesPerPixel).toBe(256);
+
+    editor.samplesPerPixel = 2048;
+    await editor.updateComplete;
+    editor.arrangement = null;
+    await editor.updateComplete;
+    const row = editor.shadowRoot!.querySelector<HTMLElement>('.placeholder')!;
+    expect(row.querySelector('daw-waveform')!.peaks.length / 2).toBe(47);
+    editor.samplesPerPixel = 256;
+    expect(editor.samplesPerPixel).toBe(512);
+  });
+
+  it('uses a file that reaches the finest zoom without starting the worker', async () => {
+    const { editor, decodes, ids, generate } = await loadingFiles([SCALE]);
+    decodes[0].resolve();
+    await settle(editor);
+    editor.samplesPerPixel = SCALE;
+    await editor.updateComplete;
+    expect(editor._peaksData.get(ids[0])!.data[0][1]).toBe(100);
+    expect(generate).not.toHaveBeenCalled();
+  });
+});
 
 describe('<daw-editor>: a clip that leaves takes its peaks file and preview with it', () => {
   it('a track element removed from the page', async () => {

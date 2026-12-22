@@ -114,9 +114,10 @@ export class Transport {
   private _rebasesHandled = 0;
   private _warnedDiscontinuity = false;
   private _endTime: number | undefined;
-  private _loopEnabled = false;
-  private _loopStartTick: Tick = 0 as Tick;
-  private _loopStartSeconds = 0;
+  /** The loop start of the last wrap, which positions are held at while the
+   *  clock is still behind it (by up to the lookahead). -Infinity before a
+   *  wrap and after a jump, so a play from before the loop reads as it is. */
+  private _wrapFloorSeconds = -Infinity;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private _listeners: Map<TransportEventType, Set<(...args: any[]) => void>> = new Map();
 
@@ -185,6 +186,7 @@ export class Transport {
         // re-reading the live AudioContext.currentTime (sub-ms drift).
         const timeToBoundary = loopEndSeconds - currentTimeSeconds;
         this._clock.seekTo(loopStartSeconds - timeToBoundary);
+        this._wrapFloorSeconds = loopStartSeconds;
       },
       onError: (error) => this._emitError(error),
     });
@@ -242,7 +244,7 @@ export class Transport {
    *  sources armed through the old anchor's toAudioTime() hold ABSOLUTE
    *  context times and would now fire late by the shift. Outside a count-in,
    *  re-create them from the held position (the seek-while-playing path minus
-   *  the move), clamped to loopStart like getCurrentTime() — right after a
+   *  the move), held at the loop start like getCurrentTime() — right after a
    *  wrap the clock sits behind loopStart and a resync from there would play
    *  pre-loop material. During a count-in the clicks already armed are
    *  dropped rather than regenerated (CountInPlayer counts beats, so a
@@ -255,7 +257,7 @@ export class Transport {
       this._countInPlayer.silence();
       seconds = this._countInStartPosition;
     } else {
-      seconds = this._loopEnabled && time < this._loopStartSeconds ? this._loopStartSeconds : time;
+      seconds = Math.max(time, this._wrapFloorSeconds);
       this._silenceAll();
       this._scheduler.reset(seconds);
       this._clipPlayer.onPositionJump(this._tempoMap.secondsToTicks(seconds));
@@ -328,6 +330,7 @@ export class Transport {
 
     if (startTime !== undefined) {
       this._clock.seekTo(startTime);
+      this._wrapFloorSeconds = -Infinity;
     }
 
     // Check if count-in should activate
@@ -387,6 +390,7 @@ export class Transport {
     }
     this._timer.stop();
     this._clock.reset();
+    this._wrapFloorSeconds = -Infinity;
     this._scheduler.reset(0);
     this._silenceAll();
     this._playing = false;
@@ -416,6 +420,7 @@ export class Transport {
 
     this._silenceAll();
     this._clock.seekTo(time);
+    this._wrapFloorSeconds = -Infinity;
     this._markRebasesHandled(); // seek re-creates everything below
     this._scheduler.reset(time);
     // Clear stale endTime — seeking past a previous endTime shouldn't
@@ -438,13 +443,9 @@ export class Transport {
     if (this._countingIn) {
       return this._countInStartPosition;
     }
-    const t = this._clock.getTime();
     // After a loop wrap, the clock is briefly behind loopStart (the seek
     // target accounts for lookahead offset). Clamp for display purposes.
-    if (this._loopEnabled && t < this._loopStartSeconds) {
-      return this._loopStartSeconds;
-    }
-    return t;
+    return Math.max(this._clock.getTime(), this._wrapFloorSeconds);
   }
 
   /** Current position in whole AudioContext frames (the clock's native unit
@@ -456,11 +457,8 @@ export class Transport {
       return this._clock.secondsToFrame(this._countInStartPosition);
     }
     const frame = this._clock.getFrame();
-    const loopStartFrame = this._clock.secondsToFrame(this._loopStartSeconds);
-    if (this._loopEnabled && frame < loopStartFrame) {
-      return loopStartFrame;
-    }
-    return frame;
+    if (this._wrapFloorSeconds === -Infinity) return frame;
+    return Math.max(frame, this._clock.secondsToFrame(this._wrapFloorSeconds)) as ContextFrame;
   }
 
   /** Current position in SampleTimeline samples (the `sampleRate` option's
@@ -641,12 +639,8 @@ export class Transport {
    *  `loop` event fires. (NativePlayoutAdapter translates the engine's
    *  default empty region to a disabled loop before reaching here.) */
   setLoop(enabled: boolean, startTick: Tick, endTick: Tick): void {
-    // Validate before touching any state — the scheduler would throw on the
-    // same input, but only after _loopEnabled/_loopStartTick were updated.
+    // Validate here so the error names this method, not the scheduler's.
     assertValidLoopRange('Transport.setLoop', enabled, startTick, endTick, 'tick');
-    this._loopEnabled = enabled;
-    this._loopStartTick = startTick;
-    this._loopStartSeconds = this._tempoMap.ticksToSeconds(startTick);
     this._scheduler.setLoop(enabled, startTick, endTick);
     this._clipPlayer.setLoop(enabled, startTick, endTick);
     this._emit('loop');
@@ -685,9 +679,6 @@ export class Transport {
       startTick,
       endTick
     );
-    this._loopEnabled = enabled;
-    this._loopStartTick = startTick;
-    this._loopStartSeconds = this._tempoMap.ticksToSeconds(startTick);
     this._clipPlayer.setLoopSamples(enabled, startSample, endSample);
     this._scheduler.setLoop(enabled, startTick, endTick);
     this._emit('loop');
@@ -710,10 +701,6 @@ export class Transport {
       return false;
     }
     this._replaceTempoMap(this._tempoMap.withTempo(bpm, atTick, options));
-    // Recompute cached loop start — tempo change invalidates tick→seconds mapping
-    if (this._loopEnabled) {
-      this._loopStartSeconds = this._tempoMap.ticksToSeconds(this._loopStartTick);
-    }
     this._emit('tempochange', { bpm, atTick: atTick ?? (0 as Tick) });
     return true;
   }
@@ -755,9 +742,6 @@ export class Transport {
 
   clearTempos(): void {
     this._replaceTempoMap(this._tempoMap.withoutTempos());
-    if (this._loopEnabled) {
-      this._loopStartSeconds = this._tempoMap.ticksToSeconds(this._loopStartTick);
-    }
     this._emit('tempochange', { bpm: this._tempoMap.getTempo(), atTick: 0 as Tick });
   }
 
@@ -767,9 +751,6 @@ export class Transport {
    *  the removed position. */
   removeTempo(atTick: Tick): void {
     this._replaceTempoMap(this._tempoMap.withoutTempo(atTick));
-    if (this._loopEnabled) {
-      this._loopStartSeconds = this._tempoMap.ticksToSeconds(this._loopStartTick);
-    }
     this._emit('tempochange', { bpm: this._tempoMap.getTempo(atTick), atTick });
   }
 

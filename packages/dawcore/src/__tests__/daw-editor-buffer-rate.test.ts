@@ -69,22 +69,43 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     const { editor, clip } = await mountMixedRate();
 
     expect(boxWidth(editor)).toBe(BOX_PX + 'px');
-    expect(Math.abs(editor._peaksData.get(clip.id).length - BOX_PX)).toBeLessThanOrEqual(1);
+    expect(editor._peaksData.get(clip.id).length).toBe(BOX_PX);
   });
 
   it('its peaks still fill the box after a zoom, and at the zoom floor', async () => {
     const { editor, clip } = await mountMixedRate();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    for (const zoom of [512, 1]) {
+    for (const zoom of [512, 256, 1]) {
       editor.samplesPerPixel = zoom;
       await editor.updateComplete;
       const width = parseInt(boxWidth(editor), 10);
       const { length } = editor._peaksData.get(clip.id);
-      // Peaks are cut at whole scales: at most half a sample in 128 off.
-      expect(Math.abs(length - width) / width).toBeLessThan(0.005);
+      expect(length).toBe(width);
     }
     expect(editor.samplesPerPixel).toBe(140); // scale 128 at 44.1 kHz, in 48 kHz samples
+  });
+
+  it('moves the same audio across a pixel boundary and back (#1279)', async () => {
+    const { editor, clip } = await mountMixedRate();
+    editor.arrangement.moveClip(clip.id, 0.012);
+    await tick();
+    expect(boxWidth(editor)).toBe('938px');
+    expect(editor._peaksData.get(clip.id).length).toBe(938);
+
+    editor.arrangement.undo();
+    await tick();
+    expect(boxWidth(editor)).toBe('937px');
+    expect(editor._peaksData.get(clip.id).length).toBe(937);
+  });
+
+  it('fits the box in beats mode when the zoom falls between whole scales (#1279)', async () => {
+    const { editor, clip } = await mountMixedRate();
+    editor.scaleMode = 'beats';
+    editor.bpm = 121;
+    editor.ticksPerPixel = 13;
+    await editor.updateComplete;
+    expect(editor._peaksData.get(clip.id).length).toBe(parseInt(boxWidth(editor), 10));
   });
 
   it('its spectrogram is as wide as the box, and the viewport is sent with the rate', async () => {
@@ -125,10 +146,36 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     await editor.updateComplete;
 
     expect(boxWidth(editor)).toBe('1875px');
-    expect(Math.abs(editor._peaksData.get(clip.id).length - 1875)).toBeLessThanOrEqual(2);
+    expect(editor._peaksData.get(clip.id).length).toBe(1875);
     // The floor too: scale 128 at 44.1 kHz, in 96 kHz samples.
     editor.samplesPerPixel = 1;
     expect(editor.samplesPerPixel).toBe(279);
+  });
+
+  it('refits mixed-rate peaks when a new adapter changes only ppqn in beats mode (#1279)', async () => {
+    const { editor, clip } = await mountMixedRate();
+    editor.scaleMode = 'beats';
+    editor.ticksPerPixel = 12;
+    await editor.updateComplete;
+    expect(editor.ppqn).toBe(960);
+    expect(boxWidth(editor)).toBe('3200px');
+    expect(editor._peaksData.get(clip.id).length).toBe(3200);
+
+    const parent = editor.parentElement!;
+    editor.remove();
+    const next = makeFakeAdapter({ sampleRate: 48000 }).adapter;
+    next.ppqn = 480;
+    editor.adapter = next;
+    parent.appendChild(editor);
+    await editor.updateComplete;
+
+    expect(editor.ppqn).toBe(480);
+    expect(editor.renderSamplesPerPixel).toBe(600);
+    expect(boxWidth(editor)).toBe('1600px');
+    const wave = editor.shadowRoot.querySelector('daw-waveform');
+    expect(editor._peaksData.get(clip.id).length).toBe(1600);
+    expect(wave.length).toBe(1600);
+    expect(wave.peaks.length / 2).toBe(1600);
   });
 
   it('the zoom floor of a preview stays when only the rate changes', async () => {

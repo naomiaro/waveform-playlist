@@ -62,10 +62,12 @@ function pipelineOf(
 function createMockHost(overrides: Partial<ClipPeakSyncHost> = {}): ClipPeakSyncHost {
   return {
     renderSamplesPerPixel: 1024,
+    effectiveSampleRate: 48000,
     mono: false,
     _clipBuffers: new Map(),
     _clipOffsets: new Map(),
     _peaksData: new Map(),
+    _peaksFiles: { hasPreview: () => false, setPreview: vi.fn() },
     _peakPipeline: pipelineOf({ generatePeaks: vi.fn().mockResolvedValue(makePeakData()) }),
     ...overrides,
   };
@@ -85,7 +87,10 @@ describe('syncPeaksForChangedClips', () => {
 
       syncPeaksForChangedClips(host, [track]);
 
-      expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 1024, false, 0, 48000);
+      expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 1024, false, 0, 48000, {
+        start: 0,
+        duration: 1,
+      });
     });
 
     it('stores AudioBuffer and offsets for new clips', () => {
@@ -100,6 +105,7 @@ describe('syncPeaksForChangedClips', () => {
       expect(host._clipOffsets.get('new-clip')).toEqual({
         offsetSamples: 1000,
         durationSamples: 40000,
+        timeline: { start: 0, duration: 40000 / 48000 },
       });
     });
   });
@@ -116,7 +122,10 @@ describe('syncPeaksForChangedClips', () => {
 
       syncPeaksForChangedClips(host, [track]);
 
-      expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 1024, false, 5000, 40000);
+      expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 1024, false, 5000, 40000, {
+        start: 0,
+        duration: 40000 / 48000,
+      });
     });
 
     it("compares the cached part in the buffer's own samples, whatever the editor's rate", () => {
@@ -127,7 +136,12 @@ describe('syncPeaksForChangedClips', () => {
       const host = createMockHost({
         _clipBuffers: new Map([['clip-1', buf]]),
         _peaksData: new Map([['clip-1', makePeakData()]]),
-        _clipOffsets: new Map([['clip-1', { offsetSamples: 0, durationSamples: 44100 }]]),
+        _clipOffsets: new Map([
+          [
+            'clip-1',
+            { offsetSamples: 0, durationSamples: 44100, timeline: { start: 0, duration: 1 } },
+          ],
+        ]),
       });
 
       syncPeaksForChangedClips(host, [track]);

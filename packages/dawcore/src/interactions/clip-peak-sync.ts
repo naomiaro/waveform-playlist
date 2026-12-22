@@ -1,29 +1,41 @@
-import { clipSourceSamples } from '@waveform-playlist/core';
+import { clipEndUnits, clipSourceSamples, clipTimeUnits } from '@waveform-playlist/core';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
 } from '@waveform-playlist/worklets';
-import type { ClipTrack, PeakData } from '@waveform-playlist/core';
-import type { PeakPipeline } from '../workers/peakPipeline';
+import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
+import type { PeakPipeline, PeakSlice } from '../workers/peakPipeline';
+import type { PeaksFiles } from './peaks-files';
 
 /** Host interface for clip peak synchronization. */
 export interface ClipPeakSyncHost {
   /** The effective samplesPerPixel for rendering (tick-derived in beats mode). */
   readonly renderSamplesPerPixel: number;
+  readonly effectiveSampleRate: number;
   readonly mono: boolean;
   _clipBuffers: Map<string, AudioBuffer>;
-  _clipOffsets: Map<string, { offsetSamples: number; durationSamples: number }>;
+  _clipOffsets: Map<string, PeakSlice>;
   _peaksData: Map<string, PeakData>;
+  readonly _peaksFiles: Pick<PeaksFiles, 'hasPreview' | 'setPreview'>;
   _peakPipeline: PeakPipeline;
   /** Told when a clip's peaks are made (the zoom floor, a preview to drop). */
   _clipPeaksReady?(clipId: string, audioBuffer: AudioBuffer): void;
 }
 
 /** A generation of a clip's peaks that has not settled: its buffer and the part of it. */
-interface PeaksJob {
+interface PeaksJob extends PeakSlice {
   readonly buffer: AudioBuffer;
-  readonly offsetSamples: number;
-  readonly durationSamples: number;
+}
+
+/** Keep the box's times with the slice. A new adapter can change the view rate. */
+export function peakSlice(
+  clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>,
+  bufferRate: number
+): PeakSlice {
+  return {
+    ...clipSourceSamples(clip, bufferRate),
+    timeline: { start: clip.start, duration: clip.duration, startTick: clip.startTick },
+  };
 }
 
 /**
@@ -35,6 +47,23 @@ const warnedFailures = new WeakMap<AudioBuffer, WeakSet<object>>();
 
 /** The generations in progress, by host and clip id. */
 const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
+
+/** Cut one clip from the cached file or worker data at the current zoom. */
+function cachedCut(
+  host: ClipPeakSyncHost,
+  clipId: string,
+  buffer: AudioBuffer,
+  slice: PeakSlice
+): PeakData | undefined {
+  return host._peakPipeline
+    .reextractPeaks(
+      new Map([[clipId, buffer]]),
+      host.renderSamplesPerPixel,
+      host.mono,
+      new Map([[clipId, slice]])
+    )
+    .get(clipId);
+}
 
 /**
  * The peaks of a generation, at the current scale. When the zoom (or mono)
@@ -60,32 +89,34 @@ function atCurrentScale(
   ) {
     return generated.peaks;
   }
-  return host._peakPipeline
-    .reextractPeaks(
-      new Map([[clipId, job.buffer]]),
-      host.renderSamplesPerPixel,
-      host.mono,
-      new Map([[clipId, job]])
-    )
-    .get(clipId);
+  return cachedCut(host, clipId, job.buffer, job);
 }
 
-/** Forgets a clip's part, so the next sync makes its peaks again. */
+/** Forget the part so the next sync tries again. A preview already asks for
+ *  another try and still needs the part to cut from its file on a zoom. */
 function forgetPart(host: ClipPeakSyncHost, clipId: string): void {
+  if (host._peaksFiles.hasPreview(clipId)) return;
   const offsets = new Map(host._clipOffsets);
   offsets.delete(clipId);
   host._clipOffsets = offsets;
 }
 
 /** Whether two parts of a buffer are the same, in the buffer's samples. */
-function samePart(
-  a: { offsetSamples: number; durationSamples: number } | undefined,
-  b: { offsetSamples: number; durationSamples: number }
-): boolean {
+function samePart(a: PeakSlice | undefined, b: PeakSlice): boolean {
   return (
     a !== undefined &&
     a.offsetSamples === b.offsetSamples &&
     a.durationSamples === b.durationSamples
+  );
+}
+
+function samePlace(a: PeakSlice, b: PeakSlice): boolean {
+  return (
+    a.timeline !== undefined &&
+    b.timeline !== undefined &&
+    a.timeline.startTick === b.timeline.startTick &&
+    clipTimeUnits(a.timeline.start) === clipTimeUnits(b.timeline.start) &&
+    clipEndUnits(a.timeline) === clipEndUnits(b.timeline)
   );
 }
 
@@ -109,16 +140,12 @@ export function cancelPeaksInProgress(host: ClipPeakSyncHost): void {
 }
 
 /**
- * Regenerate peaks for clips that are new, whose offset/duration changed, or
- * whose buffer was replaced under the same id (#1003): such a clip draws no
- * peaks until the new buffer's land, and none when they fail. Handles split (the
- * left half keeps its id with a shorter duration, the right half is a new id;
- * #848) and trim (same ID, changed bounds). A clip without audio (one whose
- * buffer an `updateTrack` took away) has its buffer, part and peaks dropped:
- * it draws no waveform. A clip
- * whose peaks are being made for the same part of the same buffer is not
- * sent again: two syncs before the first result (a swap or a connect, then
- * the engine's attach) make its peaks once.
+ * Regenerate peaks for new clips, changed slices and replaced buffers.
+ * A split shortens the left half and gives the right half a new id (#848).
+ * Both halves can draw from the buffer's file while one worker request runs.
+ * Replacing or removing a buffer discards its drawing even when the clip id
+ * stays the same (#1003). Repeated syncs for the same part of the same
+ * buffer share the generation already in progress.
  *
  * Called by `<daw-editor>`'s `_drawTracks`: on each structural change the
  * arrangement delivers, on a connect and on a swap.
@@ -130,13 +157,12 @@ export function syncPeaksForChangedClips(
   // Collect all current clip IDs for orphan detection
   const currentClipIds = new Set<string>();
   const jobs = runningOf(host);
+  const viewRate = host.effectiveSampleRate;
 
   for (const track of tracks) {
     for (const clip of track.clips) {
       currentClipIds.add(clip.id);
 
-      const cached = host._clipOffsets.get(clip.id);
-      const hasPeaks = host._peaksData.has(clip.id) && cached !== undefined;
       // The clip's own audio only (as in the React editor): a clip without
       // audio draws no waveform, from another clip's buffer or from audio it
       // had before (an updateTrack that took its buffer away, #1003).
@@ -153,53 +179,61 @@ export function syncPeaksForChangedClips(
       // The part of the buffer the clip plays, in the buffer's own samples:
       // peaks need regeneration for a new clip, a changed part, or a buffer
       // replaced under the same clip id (#1003).
-      const inSource = clipSourceSamples(clip, audioBuffer.sampleRate);
-      if (
-        hasPeaks &&
-        host._clipBuffers.get(clip.id) === audioBuffer &&
-        cached.offsetSamples === inSource.offsetSamples &&
-        cached.durationSamples === inSource.durationSamples
-      ) {
-        continue;
+      const inSource = peakSlice(clip, audioBuffer.sampleRate);
+      const cached = host._clipOffsets.get(clip.id);
+      const mixedRates = viewRate !== audioBuffer.sampleRate;
+      const sameSource = samePart(cached, inSource);
+      const sameBox = cached && samePlace(cached, inSource);
+      if (!sameSource || !sameBox) {
+        host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
       }
+      const cachedBuffer = host._clipBuffers.get(clip.id);
+      const bufferChanged = cachedBuffer !== audioBuffer;
+      const cutChanged = bufferChanged || !sameSource || (mixedRates && !sameBox);
+      // A trim or zoom can put a cut of the preview in _peaksData while
+      // finer peaks are still being made. The new part needs their result.
+      const hasPreview = host._peaksFiles.hasPreview(clip.id);
+      if (!cutChanged && host._peaksData.has(clip.id) && !hasPreview) continue;
 
       // The caches name the clip's buffer and part now, also when its peaks
       // are being made already (the clip came back by an undo after a
       // cleanup, or an undo returned to the part being made).
-      const cachedBuffer = host._clipBuffers.get(clip.id);
-      if (cachedBuffer !== audioBuffer) {
+      if (bufferChanged) {
         host._clipBuffers = new Map(host._clipBuffers).set(clip.id, audioBuffer);
-        // Peaks are only ever stored with the buffer they were made from, so
-        // peaks held now are another buffer's (one replaced under the same
-        // id): the clip draws nothing until its own peaks land, and nothing
-        // when they fail or are not asked for, as in the React editor, which
-        // looks peaks up by buffer (#1003).
-        if (host._peaksData.has(clip.id)) {
-          const peaks = new Map(host._peaksData);
-          peaks.delete(clip.id);
-          host._peaksData = peaks;
-        }
       }
-      if (!samePart(host._clipOffsets.get(clip.id), inSource)) {
-        host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
+      // Adoption keeps the loading cut. A trim or split needs the new
+      // slice now, including a split's new id. The worker continues below.
+      const adopting = !cachedBuffer && hasPreview;
+      const recut = cutChanged && !adopting && host._peakPipeline.hasOnlyCoarseFile(audioBuffer);
+      if (recut) {
+        const peaks = cachedCut(host, clip.id, audioBuffer, inSource);
+        if (peaks) host._peaksFiles.setPreview(clip.id, peaks, audioBuffer);
       }
-      // A buffer whose peaks failed too often is not asked for again: its
-      // clips draw no waveform, and the last failure's warning said so.
+      // Neither another buffer's peaks (#1003) nor a cut from a previous
+      // zoom may hide the current preview.
+      if ((bufferChanged || recut) && host._peaksData.has(clip.id)) {
+        const peaks = new Map(host._peaksData);
+        peaks.delete(clip.id);
+        host._peaksData = peaks;
+      }
+      // After the attempt limit only an available file can supply the waveform.
       if (host._peakPipeline.failedAttempts(audioBuffer) >= MAX_PEAK_GENERATION_ATTEMPTS) {
         continue;
       }
       const inProgress = jobs.get(clip.id);
-      if (inProgress && inProgress.buffer === audioBuffer && samePart(inProgress, inSource)) {
+      if (
+        inProgress &&
+        inProgress.buffer === audioBuffer &&
+        samePart(inProgress, inSource) &&
+        (!mixedRates || samePlace(inProgress, inSource))
+      ) {
         continue;
       }
 
-      // Generate peaks asynchronously. A result lands, and a failure clears
-      // the part (so the next sync tries again), only while the generation is
-      // the clip's latest and the caches still name its buffer and part. A
-      // generation replaced by a later one is dropped, also one for the same
-      // part (a trim away and back: the later one may be at another zoom),
-      // and so is one for a part replaced since (a trim, updateClip), for
-      // another buffer, or for a clip gone (a removal, a swap).
+      // Only the latest generation for the current buffer and part can
+      // land, even after a trim away and back. On failure, clear the part
+      // unless a preview needs it for zooms. Either way the next sync
+      // retries up to the buffer's attempt limit.
       const job: PeaksJob = { buffer: audioBuffer, ...inSource };
       jobs.set(clip.id, job);
       const samplesPerPixel = host.renderSamplesPerPixel;
@@ -214,7 +248,8 @@ export function syncPeaksForChangedClips(
           samplesPerPixel,
           mono,
           inSource.offsetSamples,
-          inSource.durationSamples
+          inSource.durationSamples,
+          inSource.timeline
         )
         .then(
           (peakData) => {

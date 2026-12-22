@@ -95,7 +95,7 @@ import {
   isToggleInput,
   mixPeaksToMono,
 } from '@waveform-playlist/core';
-import { PeakPipeline } from '../workers/peakPipeline';
+import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { drawnRows, PeaksFiles } from '../interactions/peaks-files';
 import {
   DEFAULT_TIME_SIGNATURE,
@@ -177,7 +177,11 @@ import {
 import { AdapterErrorInbox } from '../interactions/adapter-error-inbox';
 import { addRecordedClip } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
-import { cancelPeaksInProgress, syncPeaksForChangedClips } from '../interactions/clip-peak-sync';
+import {
+  cancelPeaksInProgress,
+  peakSlice,
+  syncPeaksForChangedClips,
+} from '../interactions/clip-peak-sync';
 import { spectrogramPart, type SpectrogramPart } from '../interactions/spectrogram-parts';
 import {
   buildArrangementTrack,
@@ -447,13 +451,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
 
-  /** Recompute the floor from the surviving cached scales (track removal /
-   * load cancellation / preview cleanup). Usually LOWERS the floor, freeing
-   * finer zoom — but a buffer whose scale never raised the floor (or a mix
-   * of scales) can raise it above the live spp, so re-clamp like
-   * _raiseZoomFloor. Never mutate _minSamplesPerPixel directly. */
+  /** Reconcile the active buffers and loading files after a structural
+   * change or a finer result. Undo can restore a coarser file, so clamp
+   * the live zoom just as _raiseZoomFloor does. */
   private _recomputeZoomFloor(): void {
-    this._minSamplesPerPixel = this._peakPipeline.getMaxCachedScale(this._clipBuffers);
+    this._minSamplesPerPixel = Math.max(
+      this._peaksFiles.loadingScale(),
+      this._peakPipeline.getMaxCachedScale(this._clipBuffers)
+    );
     if (this._minSamplesPerPixel > 0 && this._samplesPerPixel < this._minSamplesPerPixel) {
       this.samplesPerPixel = this._minSamplesPerPixel;
     }
@@ -1675,20 +1680,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * a spectrogram, or without audio; MIDI tracks are left out), by clip id.
    */
   private _spectrogramParts: ReadonlyMap<string, SpectrogramPart | null> = new Map();
-  _clipOffsets = new Map<string, { offsetSamples: number; durationSamples: number }>();
+  _clipOffsets = new Map<string, PeakSlice>();
   /** The clips' peaks files: their data, their channels, the previews drawn from them. */
   _peaksFiles = new PeaksFiles(this);
   _peakPipeline = new PeakPipeline(
     undefined,
     undefined,
     () => this.sampleRate,
-    (buffer) => this._peaksFiles.channelsOf(buffer)
+    (buffer) => this._peaksFiles.channelsOf(buffer),
+    (clip, spp) => this._clipBox(clip, this.effectiveSampleRate, spp).width
   );
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
   private _peaksRate: number | null = null;
+  /** Buffers whose adopted file can still give way to finer worker peaks. */
+  private readonly _pendingPeakRefinements = new WeakSet<AudioBuffer>();
   /** The finest zoom every clip's peaks can be drawn at, in samples at the
    *  editor's rate: `samplesPerPixel` cannot go below it. 0 = no limit. */
-  private _minSamplesPerPixel = 0;
+  @state() private _minSamplesPerPixel = 0;
   private _trackElements = new Map<string, DawTrackElement>();
   /**
    * Sees the `<daw-track>` and `<daw-clip>` children come, go and move. Made
@@ -1837,7 +1845,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const buf = this._clipBuffers.get(clipId);
     if (!buf) return null;
     const singleClipBuffers = new Map([[clipId, buf]]);
-    const singleClipOffsets = new Map([[clipId, clipSourceSamples(times, buf.sampleRate)]]);
+    const singleClipOffsets = new Map([[clipId, peakSlice(times, buf.sampleRate)]]);
     const result = this._peakPipeline.reextractPeaks(
       singleClipBuffers,
       this._renderSpp,
@@ -2945,9 +2953,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Follow the arrangement played again (a disconnect let it go, #848),
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
-    this._requestMissingPreviews();
     this._refreshLinkStates();
     this._drawTracks();
+    // A detached Undo can bring back a loading clip. Let _drawTracks recut
+    // its retained file before retrying any fetch the disconnect interrupted.
+    this._requestMissingPreviews();
     // A control that reads the connection (the grip) redraws (#484).
     this._notifyTrackControls();
     // A child appended while out of the page is assigned at this render (#484).
@@ -3240,9 +3250,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._startPlayhead();
     }
     // Re-extract peaks at new zoom level from cached WaveformData (near-instant).
-    // For worker-generated peaks, baseScale (128) is finest; for pre-computed .dat
-    // peaks (only cached when rates match), the file's scale is the limit.
-    // In beats mode, _renderSpp changes when ticksPerPixel or bpm changes.
+    // A file serves the zooms it reaches. Finer zooms use the worker's peaks.
+    // In beats mode the adapter's ppqn also sets the scale and the clip widths.
     // `mono` changes the derived peak data too (per-channel vs merged) —
     // without it here, toggling mono keeps the stale channel layout until
     // the next zoom change, then snaps mid-session.
@@ -3254,6 +3263,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (rateChanged && this._clipBuffers.size > 0) this._recomputeZoomFloor();
     const peaksInputChanged =
       rateChanged ||
+      (this.scaleMode === 'beats' &&
+        (changedProperties.has('_minSamplesPerPixel') || changedProperties.has('ppqn'))) ||
       changedProperties.has('samplesPerPixel') ||
       changedProperties.has('ticksPerPixel') ||
       changedProperties.has('bpm') ||
@@ -4285,7 +4296,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (boundsChanged) {
       const buffer = this._clipBuffers.get(clipId);
       if (buffer) {
-        this._clipOffsets.set(clipId, clipSourceSamples(updatedClip, buffer.sampleRate));
+        this._clipOffsets.set(clipId, peakSlice(updatedClip, buffer.sampleRate));
       }
       const peaks = this._reextractClipPeaks(clipId, updatedClip);
       if (peaks) {
@@ -4405,6 +4416,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         }));
       }
     });
+    // In the page the arrangement's delivery did this in _drawTracks. A
+    // detached editor handles removeClip itself and follows no arrangement.
+    if (!this._inPage) this._recomputeZoomFloor();
     // Its load will never be announced (an addClip() waiting for it watches
     // the arrangement and rejects).
     if (wasLoading) this._announcer.forgetClip(clipId);
@@ -4802,10 +4816,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     this.requestUpdate();
   }
-  /** The peak sync made a clip's peaks: its zoom floor holds, its preview goes. */
+  /** Each clip loses its preview. Only the first completion for a refined
+   *  buffer needs to check whether its file held the floor, even when that
+   *  clip is the surviving half of a split with no preview (#1280). */
   _clipPeaksReady(clipId: string, audioBuffer: AudioBuffer): void {
-    this._raiseZoomFloor(this._peakPipeline.getCachedScale(audioBuffer));
     this._peaksFiles.dropPreviews([clipId]);
+    const scale = this._peakPipeline.getCachedScale(audioBuffer);
+    if (this._pendingPeakRefinements.delete(audioBuffer) && scale < this._minSamplesPerPixel) {
+      this._recomputeZoomFloor();
+    } else {
+      this._raiseZoomFloor(scale);
+    }
   }
   /**
    * The errors of this editor's playout adapter, one for each change of the
@@ -5314,7 +5335,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Clips whose audio has just arrived give their `.dat`'s data to the peak
-   * pipeline (no worker run; `PeaksFiles.adopt`); then the spectrogram is
+   * pipeline (`PeaksFiles.adopt`), then the spectrogram is
    * brought in line (`_syncSpectrogramAudio`). The peak sync then makes the
    * peaks.
    */
@@ -5326,7 +5347,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         // The file's channels count for the buffer at any rate, as in the
         // React editor; its data is cut from only at the buffer's rate.
         const waveformData = this._peaksFiles.adopt(clip.id, buffer);
-        if (waveformData) this._peakPipeline.cacheWaveformData(buffer, waveformData);
+        if (waveformData) {
+          this._peakPipeline.cacheWaveformData(buffer, waveformData);
+          if (this._peakPipeline.hasOnlyCoarseFile(buffer)) {
+            this._pendingPeakRefinements.add(buffer);
+          }
+        }
       }
     }
     this._syncSpectrogramAudio(tracks);
@@ -5345,6 +5371,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._adoptLoadedClips(audioTracks);
     // Regenerate peaks for new or trimmed clips.
     syncPeaksForChangedClips(this, audioTracks);
+    // Only now do the cached buffers and the loading files describe the
+    // same arrangement, also after a removal, an undo or a swap.
+    this._recomputeZoomFloor();
+    this._peaksFiles.syncPreviews(this._clipBuffers);
     this._announceLoading();
     this.requestUpdate();
   }
@@ -7374,6 +7404,28 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (trackId && this._trackReorderDrag.draggedTrack?.trackId === trackId) this._onRowSelect(e);
   };
 
+  /** The box the clip and its mixed-rate peaks share (#1279). In beats mode
+   *  the grid uses ticks directly, before the zoom is rounded to whole samples. */
+  private _clipBox(
+    clip: Pick<AudioClip, 'start' | 'duration' | 'startTick'>,
+    rate: number,
+    spp: number
+  ) {
+    if (this.scaleMode === 'beats') {
+      const startTick = clip.startTick ?? this._secondsToTicks(clip.start);
+      const startSec =
+        clip.startTick !== undefined ? this._ticksToSeconds(clip.startTick) : clip.start;
+      const endTick = this._secondsToTicks(startSec + clip.duration);
+      const clipLeft = Math.round(startTick / this.ticksPerPixel);
+      return { clipLeft, width: Math.round(endTick / this.ticksPerPixel) - clipLeft };
+    }
+    const span = clipTimelineSamples(clip, rate);
+    return {
+      clipLeft: Math.floor(span.startSample / spp),
+      width: clipPixelWidth(span.startSample, span.durationSamples, spp),
+    };
+  }
+
   // --- Render ---
   render() {
     const sr = this.effectiveSampleRate;
@@ -7536,36 +7588,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                     ${t.track.clips.map((clip) => {
                       const peakData =
                         this._peaksData.get(clip.id) ?? this._peaksFiles.preview(clip.id);
-                      // In beats mode, derive pixel positions from tick space to
-                      // match grid lines exactly. The sample→spp path introduces
-                      // 1-2px quantization error from integer sample rounding.
-                      let clipLeft: number;
-                      let width: number;
-                      if (this.scaleMode === 'beats') {
-                        // Use startTick directly when available — stable across BPM changes.
-                        // Fall back to sample→seconds→ticks for clips without startTick.
-                        const startTick =
-                          clip.startTick !== undefined
-                            ? clip.startTick
-                            : this._secondsToTicks(clip.start);
-                        const durSec = clip.duration;
-                        const startSec =
-                          clip.startTick !== undefined
-                            ? this._ticksToSeconds(clip.startTick)
-                            : clip.start;
-                        const endTick = this._secondsToTicks(startSec + durSec);
-                        clipLeft = Math.round(startTick / this.ticksPerPixel);
-                        width = Math.round(endTick / this.ticksPerPixel) - clipLeft;
-                      } else {
-                        // The clip on the editor's timeline, in samples at its rate.
-                        const onTimeline = clipTimelineSamples(clip, sr);
-                        clipLeft = Math.floor(onTimeline.startSample / spp);
-                        width = clipPixelWidth(
-                          onTimeline.startSample,
-                          onTimeline.durationSamples,
-                          spp
-                        );
-                      }
+                      const { clipLeft, width } = this._clipBox(clip, sr, spp);
                       // Per-segment waveform rendering for variable tempo.
                       // Uses base-scale (128) peaks directly — segments handle stretching,
                       // so no BPM-dependent intermediate resampling needed.
