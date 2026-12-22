@@ -15,9 +15,17 @@ interface Heard {
   level: number;
 }
 
-/** Records the level of what reaches the speakers, once a frame. */
+/** Records the level of what reaches the speakers, once a frame, and counts the
+ *  sources that are started. */
 async function listen(page: Page): Promise<void> {
   await page.addInitScript(() => {
+    const counter = window as unknown as { startedSources: number };
+    counter.startedSources = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.context instanceof AudioContext) counter.startedSources++;
+      return start.apply(this, args);
+    };
     const heard: { at: number; level: number }[] = [];
     (window as unknown as { heard: typeof heard }).heard = heard;
     const connect = AudioNode.prototype.connect as (...args: unknown[]) => unknown;
@@ -46,6 +54,18 @@ async function loudest(page: Page, from: number, to: number): Promise<number> {
   return heard
     .filter((h) => h.at >= from && h.at <= to)
     .reduce((max, h) => Math.max(max, h.level), 0);
+}
+
+const startedSources = (page: Page) =>
+  page.evaluate(() => (window as unknown as { startedSources: number }).startedSources);
+
+/** Holds a key down for 30 repeats, as the keyboard sends them. */
+async function holdKey(page: Page, key: string): Promise<void> {
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.down(key); // from the second on, a repeat
+    await page.waitForTimeout(20);
+  }
+  await page.keyboard.up(key);
 }
 
 const now = (page: Page) => page.evaluate(() => performance.now());
@@ -95,6 +115,26 @@ test.describe(
       expect(played).toBeLessThan(5);
       // Heard after the old end, which was 2.68 s in.
       expect(await loudest(page, startedAt + 3000, stoppedAt - 100)).toBeGreaterThan(0.01);
+    });
+
+    test('by a held key: no source is started again', async ({ page, baseURL }) => {
+      await listen(page);
+      await page.goto(`${baseURL}/examples/annotations`);
+      await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+      await page.getByRole('checkbox', { name: 'Continuous Play', exact: true }).uncheck();
+      const box = page.locator('[role="option"]').nth(3);
+      await box.scrollIntoViewIfNeeded();
+      const label = await box.getAttribute('aria-label');
+      await box.click();
+      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+      await page.waitForTimeout(300);
+      const started = await startedSources(page);
+      expect(started).toBeGreaterThan(0);
+
+      await holdKey(page, '{'); // the end, earlier
+      expect(await box.getAttribute('aria-label')).not.toBe(label);
+      expect(await startedSources(page)).toBe(started);
+      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
     });
   }
 );
@@ -181,6 +221,62 @@ test.describe(
       expect(
         await page.evaluate(() => (document.getElementById('editor') as EditorProbe).currentTime)
       ).toBe(0);
+    });
+
+    test('by a held key: no source is started again', async ({ page }) => {
+      const box = page.locator('.annotation-box').first();
+      const label = await box.getAttribute('aria-label');
+      await box.click();
+      await page.waitForTimeout(500);
+      const started = await startedSources(page);
+      expect(started).toBeGreaterThan(0);
+
+      await holdKey(page, '{'); // the end, earlier
+      expect(await box.getAttribute('aria-label')).not.toBe(label);
+      expect(await startedSources(page)).toBe(started);
+      expect((await endLog(page)).events).toEqual(['daw-play']);
+    });
+
+    test("count-in 'always': one for the Play, none for a moved end or a seek", async ({
+      page,
+    }) => {
+      await page.evaluate(() => {
+        interface CountIn {
+          setCountIn(on: boolean): void;
+          setCountInMode(mode: string): void;
+          on(event: string, listener: () => void): void;
+        }
+        const editor = document.getElementById('editor') as EditorProbe & {
+          adapter: { transport: CountIn };
+        };
+        const { transport } = editor.adapter;
+        transport.setCountIn(true);
+        transport.setCountInMode('always');
+        const counted = { beats: 0, ends: 0 };
+        (window as unknown as { counted: typeof counted }).counted = counted;
+        transport.on('countIn', () => counted.beats++);
+        transport.on('countInEnd', () => counted.ends++);
+      });
+      const counted = () =>
+        page.evaluate(
+          () => (window as unknown as { counted: { beats: number; ends: number } }).counted
+        );
+      await page.locator('.annotation-box').first().click();
+      await expect.poll(async () => (await counted()).beats).toBeGreaterThan(1);
+      await page.keyboard.press('{'); // during the count-in, which goes on
+      await expect.poll(async () => (await counted()).ends, { timeout: 10000 }).toBe(1);
+      const one = await counted();
+      await page.keyboard.press('{');
+      await page.evaluate(() =>
+        (document.getElementById('editor') as EditorProbe & { seekTo(t: number): void }).seekTo(6)
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(() => (document.getElementById('editor') as EditorProbe).currentTime)
+        )
+        .toBeGreaterThan(6.2);
+      expect(await counted()).toEqual(one);
+      expect((await endLog(page)).events).toEqual(['daw-play']);
     });
 
     test('behind the playhead: playback stops at the release, not before it', async ({ page }) => {
