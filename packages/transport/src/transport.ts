@@ -150,7 +150,8 @@ export class Transport {
   private _normalBuffer: AudioBuffer | null = null;
   private _schedulerLookahead: number = 0.2;
   /** How long before the end of a count-in playback is scheduled: two timer
-   *  ticks, so that one may be late. */
+   *  ticks, so that one may be late, and never before the last click is
+   *  scheduled. */
   private _countInMargin = 0;
   private readonly _errorLog = new ListenerErrorLog('[waveform-playlist] Transport: ');
   private _ppqn: number = 960;
@@ -176,7 +177,7 @@ export class Transport {
 
     this._ppqn = ppqn;
     this._schedulerLookahead = lookahead;
-    this._countInMargin = (2 * timerIntervalMs) / 1000;
+    this._countInMargin = Math.min((2 * timerIntervalMs) / 1000, lookahead);
 
     Transport._validateOptions(
       sampleRate,
@@ -554,6 +555,9 @@ export class Transport {
   /** Tracks changed: while playing, they go on from the position. */
   private _restartTracks(trackIds: readonly string[]): void {
     if (!this._isRolling()) return;
+    // A timer held up for longer than the lookahead leaves the cursor behind
+    // the position: the next tick would start again what is started here.
+    this._scheduler.advance(this._clock.getTime());
     if (this._isWrapUnheard()) {
       // Two passes are scheduled, the end of this one and the start of the next.
       this._rescheduleFromHere();

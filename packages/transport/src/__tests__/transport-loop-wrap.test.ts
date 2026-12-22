@@ -105,6 +105,11 @@ function setUp(clipStart: number, clipDuration = 8, options?: TransportOptions) 
     context.currentTime = now;
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
   };
+  /** Time passes, and no timer tick has come yet. */
+  const hold = (seconds: number) => {
+    now += seconds;
+    context.currentTime = now;
+  };
   /** From now on each reading of the context's clock finds it a quantum on. */
   const creep = () => {
     let reading = context.currentTime;
@@ -120,7 +125,7 @@ function setUp(clipStart: number, clipDuration = 8, options?: TransportOptions) 
     now -= seconds;
     context.currentTime = now;
   };
-  return { transport, played, advanceTo, stall, creep, rebase };
+  return { transport, played, advanceTo, stall, hold, creep, rebase };
 }
 
 /** The places in the clip that sound at a context time. The clips here hold
@@ -358,6 +363,21 @@ describe('Transport: a change while playing', () => {
         advanceTo(pass * 0.35);
         expect(transport.getCurrentTime(), 'pass ' + pass).toBeCloseTo(start, 6);
       }
+      transport.stop();
+    }
+  );
+
+  it.each([0.3, 0.45, 0.6])(
+    'a track edited while the timer is held up plays a clip at %s once',
+    (clipStart) => {
+      const { transport, played, advanceTo, stall, hold } = setUp(clipStart);
+      transport.play(0);
+      advanceTo(0.1);
+      hold(0.5);
+      transport.updateTrack('track', trackWithClip(clipStart, 8));
+      stall(0.025);
+      advanceTo(1.5);
+      expect(heardAt(played, 1)).toHaveLength(1);
       transport.stop();
     }
   );
@@ -618,6 +638,38 @@ describe('Transport: a change while playing', () => {
         .filter((start) => start > BAR);
       expect(starts.length).toBeGreaterThan(0);
       expect(new Set(starts.map((start) => start.toFixed(3))).size).toBe(starts.length);
+      transport.stop();
+    });
+
+    it('every beat is counted with a lookahead shorter than two timer ticks', () => {
+      const { context } = mockContext();
+      const counting = new Transport(context as unknown as AudioContext, {
+        schedulerLookahead: 0.25,
+        timerIntervalMs: 200,
+        numerator: 16,
+        denominator: 16,
+        tempo: 300,
+      });
+      counting.setCountIn(true);
+      counting.setCountInMode('always');
+      let beats = 0;
+      counting.on('countIn', () => beats++);
+      counting.play(0);
+      for (let tick = 1; tick <= 25; tick++) {
+        context.currentTime = tick * 0.2;
+        vi.advanceTimersByTime(200);
+      }
+      expect(beats).toBe(16);
+      counting.stop();
+    });
+
+    it('a pause in the wait for the bar is over: the next play moves at once', () => {
+      const { transport, advanceTo } = awaitingBar();
+      transport.pause();
+      transport.setCountIn(false);
+      transport.play();
+      advanceTo(1.975); // still before the bar the first play waited for
+      expect(transport.getCurrentTime()).toBeCloseTo(1.55, 6);
       transport.stop();
     });
 
