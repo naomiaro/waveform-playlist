@@ -430,6 +430,8 @@ function CustomVolumeSlider() {
 }
 ```
 
+A range input of your own also needs two lines for touch screens, or a scroll that starts on it changes its value: see [Touch](/docs/react/guides/track-management#a-panel-of-your-own-with-usetrack).
+
 ## Keyboard Shortcuts
 
 `<KeyboardShortcuts>` works under either provider. Under `MediaElementProvider` the playback keys and `additionalShortcuts` work; `clipSplitting` and `undo` do nothing there (no clips to split, no edit history).

@@ -231,6 +231,7 @@
 
   <script type="module">
     import { Transport } from '@dawcore/transport';
+    import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
 
     const audioCtx = new AudioContext({ sampleRate: 48000 });
     const transport = new Transport(audioCtx, { tempo: 120, numerator: 4, denominator: 4 });
@@ -331,6 +332,9 @@
       });
     }
 
+    // A scroll that starts on the slider leaves its value.
+    tempoSlider.style.touchAction = SLIDER_TOUCH_ACTION;
+    tempoSlider.addEventListener('pointerdown', (e) => followSliderTouch(tempoSlider, e));
     tempoSlider.addEventListener('input', () => setTempo(Number(tempoSlider.value)));
 
     presetsEl.addEventListener('click', (e) => {

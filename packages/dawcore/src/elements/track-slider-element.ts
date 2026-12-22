@@ -13,7 +13,9 @@ import {
   createMixerGesture,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  SLIDER_TOUCH_ACTION,
   callTextFunction,
+  followSliderTouch,
   readableText,
 } from '@waveform-playlist/core';
 import type { MixerGesture } from '@waveform-playlist/core';
@@ -92,6 +94,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
       appearance: none;
       background: transparent;
       cursor: pointer;
+      touch-action: ${unsafeCSS(SLIDER_TOUCH_ACTION)};
     }
     /* Inside: two sliders touch, and the strip clips at its edge. */
     input[type='range']:focus-visible {
@@ -214,6 +217,13 @@ export abstract class TrackSliderElement extends TrackControlElement {
     if (!this._writable && RANGE_KEYS.has(e.key)) e.preventDefault();
   };
 
+  private _onPointerDown = (e: PointerEvent) => {
+    // A scroll that starts on the slider leaves its value as it was (#1293). An
+    // unlinked one takes no value: `_onInput` draws the shown one back at once.
+    if (this._writable) followSliderTouch(e.currentTarget as HTMLInputElement, e);
+    this._onPress(e);
+  };
+
   private _onPress = (e: Event) => {
     if (this._writable) return;
     e.preventDefault();
@@ -312,7 +322,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
         aria-valuetext=${this._valueText(value)}
         aria-disabled=${this._writable ? nothing : 'true'}
         @keydown=${this._onKeyDown}
-        @pointerdown=${this._onPress}
+        @pointerdown=${this._onPointerDown}
         @mousedown=${this._onPress}
         @input=${this._onInput}
       />`;
