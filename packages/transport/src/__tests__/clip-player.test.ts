@@ -234,6 +234,38 @@ describe('ClipPlayer', () => {
     expect((ctx.createBufferSource as any).mock.results.length).toBeGreaterThan(1);
   });
 
+  it('onPositionJump with wrap keeps ending-pass sources playing while scheduling next pass', () => {
+    const clip = makeClip({
+      startSample: 0,
+      durationSamples: 192000, // 4s clip
+      offsetSamples: 0,
+      audioBuffer: {
+        duration: 4,
+        length: 192000,
+        sampleRate: 48000,
+        numberOfChannels: 2,
+        getChannelData: vi.fn(),
+        copyFromChannel: vi.fn(),
+        copyToChannel: vi.fn(),
+      } as unknown as AudioBuffer,
+    });
+    const track = makeTrack([clip]);
+    const trackNode = createMockTrackNode('track-1');
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([track], new Map([['track-1', trackNode]]));
+    player.setLoopSamples(true, 96000 as Sample, 144000 as Sample); // [2s, 3s)
+
+    player.onPositionJump(2880 as Tick); // start mid-clip at 1.5s
+    const pass1Source = (ctx.createBufferSource as any).mock.results[0].value;
+    expect(pass1Source.start.mock.calls[0][2]).toBeCloseTo(1.5, 6);
+
+    player.onPositionJump(3840 as Tick, { wrap: true }); // wrap to 2.0s
+    expect(pass1Source.stop).not.toHaveBeenCalled();
+    const pass2Source = (ctx.createBufferSource as any).mock.results[1].value;
+    expect(pass2Source.start.mock.calls[0][1]).toBeCloseTo(2.0, 6);
+    expect(pass2Source.start.mock.calls[0][2]).toBeCloseTo(1.0, 6);
+  });
+
   it('does not generate events for clips that end before the window', () => {
     const clip = makeClip({
       startSample: 0,

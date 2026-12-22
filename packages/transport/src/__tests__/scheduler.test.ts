@@ -97,6 +97,22 @@ describe('Scheduler (tick-based)', () => {
     expect(loopCalls[0][2]).toBe(0.35); // currentTimeSeconds passed to advance()
   });
 
+  it('loop: invokes onLoop before onPositionJump and marks jump as wrap', () => {
+    const order: string[] = [];
+    const optionsSeen: Array<{ wrap?: boolean } | undefined> = [];
+    const scheduler = createScheduler(0.3, () => order.push('onLoop'));
+    const listener = createMockListener();
+    listener.onPositionJump = (_tick, options) => {
+      order.push('onPositionJump');
+      optionsSeen.push(options);
+    };
+    scheduler.addListener(listener);
+    scheduler.setLoop(true, 0 as Tick, 960 as Tick);
+    scheduler.advance(0.35);
+    expect(order).toEqual(['onLoop', 'onPositionJump']);
+    expect(optionsSeen).toEqual([{ wrap: true }]);
+  });
+
   it('loop: _rightEdge is exact integer after wrap (no drift)', () => {
     const scheduler = createScheduler(0.2);
     const listener = createMockListener();

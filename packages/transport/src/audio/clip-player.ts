@@ -242,8 +242,12 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     source.start(when, offsetSeconds, durationSeconds);
   }
 
-  onPositionJump(newTick: Tick): void {
-    this.silence();
+  onPositionJump(newTick: Tick, options?: { wrap?: boolean }): void {
+    // On a loop wrap, sources from the ending pass are already clamped to
+    // loopEnd; stopping them cuts off the lookahead tail before the boundary.
+    if (!options?.wrap) {
+      this.silence();
+    }
 
     const now = this._tempoMap.ticksToSeconds(newTick);
     const nowUnits = clipTimeUnits(now);

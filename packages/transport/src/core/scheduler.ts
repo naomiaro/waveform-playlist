@@ -201,11 +201,20 @@ export class Scheduler<T extends SchedulerEvent> {
           this._generateAndConsume(this._rightEdge, this._loopEnd);
           remaining -= distToEnd;
         }
+        // Seek clock BEFORE notifying listeners so sources created by
+        // onPositionJump() and the post-wrap window map loopStart to the
+        // boundary's audio time rather than into the past. Uses the
+        // currentTimeSeconds snapshot from advance() to avoid a live re-read.
+        this._onLoop?.(
+          tempoMap.ticksToSeconds(this._loopStart as Tick),
+          tempoMap.ticksToSeconds(this._loopEnd as Tick),
+          currentTimeSeconds
+        );
         // … then wrap. A cursor already at loopEnd (clamped there after a
         // tempo swap) wraps without generating anything first.
         for (const listener of this._listeners) {
           try {
-            listener.onPositionJump(this._loopStart as Tick);
+            listener.onPositionJump(this._loopStart as Tick, { wrap: true });
           } catch (err) {
             this._reportError({
               phase: 'positionJump',
@@ -215,13 +224,6 @@ export class Scheduler<T extends SchedulerEvent> {
             });
           }
         }
-        // Seek clock — passes the currentTimeSeconds snapshot so Transport
-        // uses the same clock reading as advance(), not a live re-read.
-        this._onLoop?.(
-          tempoMap.ticksToSeconds(this._loopStart as Tick),
-          tempoMap.ticksToSeconds(this._loopEnd as Tick),
-          currentTimeSeconds
-        );
         this._rightEdge = this._loopStart;
       }
       return;

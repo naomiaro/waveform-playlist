@@ -40,7 +40,7 @@
 
 Sliding window event generation. `advance(currentTime)` expands the window to `currentTime + lookahead` and generates/consumes events only for the new portion (`rightEdge` tracking prevents re-generation).
 
-**Loop handling:** When the window crosses `loopEnd`, generates up to the boundary, calls `onPositionJump(loopStart)` on all listeners, then continues from `loopStart` to fill remaining lookahead. All in one tick — seamless audio.
+**Loop handling:** When the window crosses `loopEnd`, generates up to the boundary, calls `onLoop` first so the clock maps `loopStart` to the boundary's audio time, calls `onPositionJump(loopStart, { wrap: true })` on all listeners (ClipPlayer keeps already-clamped sources from the ending pass running instead of calling `silence()`), then continues from `loopStart` to fill remaining lookahead. All in one tick — seamless audio.
 
 **Listener contract:** `SchedulerListener<T>` has four methods: `generate()`, `consume()`, `onPositionJump()`, `silence()`. Both `ClipPlayer` and `MetronomePlayer` implement this.
 
