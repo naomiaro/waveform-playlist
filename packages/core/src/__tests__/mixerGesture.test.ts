@@ -103,6 +103,18 @@ describe('createMixerGesture', () => {
     expect(gesture.id).not.toBe(second);
   });
 
+  it('the next press starts a new one: WebKit sends no change after a tap', () => {
+    const gesture = createMixerGesture();
+    const { input, fire } = fakeInput();
+    gesture.attach(input);
+    fire('pointerdown');
+    const tap = gesture.id;
+    fire('input');
+    expect(gesture.id).toBe(tap);
+    fire('pointerdown');
+    expect(gesture.id).not.toBe(tap);
+  });
+
   it('detach removes the listeners', () => {
     const gesture = createMixerGesture();
     const { input, fire } = fakeInput();
@@ -113,6 +125,7 @@ describe('createMixerGesture', () => {
     fire('keydown', 'ArrowUp');
     fire('keyup', 'ArrowUp');
     fire('blur');
+    fire('pointerdown');
     expect(gesture.id).toBe(first);
   });
 

@@ -61,7 +61,8 @@ function nextId(): string {
  *
  * `attach` ends the gesture on the input's `change` (the end of a pointer
  * drag), except while a key that moves the input is held down; then on that
- * key's `keyup`. A `blur` ends it too. Mute and solo buttons need no helper:
+ * key's `keyup`. A `blur` ends it too, and so does the next `pointerdown`:
+ * WebKit gives a tap no `change`. Mute and solo buttons need no helper:
  * each click is a step of its own.
  */
 export function createMixerGesture(): MixerGesture {
@@ -94,11 +95,13 @@ export function createMixerGesture(): MixerGesture {
     input.addEventListener('keyup', onKeyUp);
     input.addEventListener('change', onChange);
     input.addEventListener('blur', onBlur);
+    input.addEventListener('pointerdown', end);
     return () => {
       input.removeEventListener('keydown', onKeyDown);
       input.removeEventListener('keyup', onKeyUp);
       input.removeEventListener('change', onChange);
       input.removeEventListener('blur', onBlur);
+      input.removeEventListener('pointerdown', end);
     };
   };
 

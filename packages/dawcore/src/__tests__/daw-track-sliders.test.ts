@@ -106,6 +106,34 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
     expect(editor.tracks[0][field]).toBe(a);
   });
 
+  // Core's `followSliderTouch`; its rules are tested in core.
+  it('a finger that scrolls leaves the value and no undo step, a tap sets it (#1293)', async () => {
+    const editor = await kickEditor();
+    const el = await slider(tag, { for: 'kick' });
+    const finger = (type: string, y: number) =>
+      input(el).dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: 5,
+          pointerType: 'touch',
+          clientX: 50,
+          clientY: y,
+          bubbles: true,
+          composed: true,
+        })
+      );
+    finger('pointerdown', 50);
+    move(el, a);
+    finger('pointercancel', 30);
+    expect(input(el).value).toBe(String(initial));
+    expect(editor.tracks[0][field]).toBe(initial);
+    expect(editor.engine.canUndo).toBe(false);
+
+    finger('pointerdown', 50);
+    move(el, b);
+    finger('pointerup', 50);
+    expect(editor.tracks[0][field]).toBe(b);
+  });
+
   it('a held key is one gesture, ended by its keyup', async () => {
     const editor = await kickEditor();
     const el = await slider(tag, { for: 'kick' });
