@@ -1249,7 +1249,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `isClickRange`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1475,6 +1475,39 @@ interface AnnotationPlayResume {
 }
 
 function resumesAnnotationPlay(request: AnnotationPlayResume): boolean;
+
+/**
+ * Where a running play of an annotation ends. One rule for both
+ * editors.
+ *
+ * A play OF an annotation (a click or Enter on a box or a list row,
+ * `playActive()`; with continuous play off) ends at the end the annotation has
+ * now, not at the one it had when the play started: an edge moved, a
+ * neighbour with linked endpoints, a tempo change and an Undo all count. One
+ * that is no longer in the list has no end to follow, and the play keeps the
+ * last one it had. A play that has reached the end, because it was moved to
+ * the playhead or behind it, is over.
+ *
+ * "Now" is the list as it is committed: an edge drag moves the end at its
+ * release, not while it is drawn.
+ */
+interface AnnotationPlayEndRequest {
+  /** The annotation being played, as the list holds it now; `undefined` when it is gone. */
+  readonly annotation: { readonly end: number } | undefined;
+  /** The end the play has, in seconds. */
+  readonly heldEnd: number;
+  /** Where the play is, in seconds. */
+  readonly position: number;
+}
+
+interface AnnotationPlayEnd {
+  /** Where the play ends from here on, in seconds. */
+  readonly end: number;
+  /** The play is at its end or past it: playback stops now. */
+  readonly isOver: boolean;
+}
+
+function annotationPlayEnd(request: AnnotationPlayEndRequest): AnnotationPlayEnd;
 
 /** Whether a play with an end is the highlighted selection being played: it starts
  *  in the selection and ends at its end. While it plays, continuous play has no

@@ -34,6 +34,12 @@ export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLEl
   _ticksToSeconds(ticks: number): number;
   /** A registered track left the editor: the editor cancels a drag on it. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void;
+  /** A registered track's annotations changed (also: it was just registered);
+   *  `renamed` when ids did. The play of one of them follows it (#1295). */
+  _annotationsChanged(
+    track: DawAnnotationTrackElement,
+    renamed?: ReadonlyMap<string, string>
+  ): void;
 }
 
 /** The annotation tracks a removed node takes with it: itself, or tracks inside a wrapper. */
@@ -224,15 +230,21 @@ export class AnnotationController implements ReactiveController {
       // A change with no id change (an annotation put back) decides again too.
       if (this._focusBatches.has(el)) this._onIdsChanged(el, NO_ID_CHANGE);
       this._sweep(el);
+      this._host._annotationsChanged(el);
       this._host.requestUpdate();
     });
-    const stopIds = owner.onIdsChanged((change) => this._onIdsChanged(el, change));
+    const stopIds = owner.onIdsChanged((change) => {
+      this._onIdsChanged(el, change);
+      this._host._annotationsChanged(el, change.renamed);
+    });
     const unsubscribe = () => {
       stopStore();
       stopIds();
     };
     this._unsubscribers = new Map([...this._unsubscribers, [el, unsubscribe]]);
     this._sweep(el);
+    // Edits made while no editor drew the track were not heard.
+    this._host._annotationsChanged(el);
     this._host.requestUpdate();
   }
 

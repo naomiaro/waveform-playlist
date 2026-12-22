@@ -30,6 +30,8 @@ export interface AnnotationDragHost {
   ppqn: number;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
+  /** An edge drag on `track` ended: what it wrote is committed now (#1295). */
+  _annotationsChanged(track: DawAnnotationTrackElement): void;
 }
 
 /** A gesture's own record, changed as the pointer moves (not annotation state). */
@@ -155,7 +157,7 @@ export class AnnotationDragHandler {
 
     // A press while another drag is in progress (a second touch) replaces
     // it: its listeners go, as they did when the same element was pressed.
-    if (this._drag) this._dropListeners(this._drag);
+    if (this._drag) this._teardown();
     const drag: DragState = {
       track,
       captureEl,
@@ -383,6 +385,12 @@ export class AnnotationDragHandler {
     return this._drag?.moved ?? false;
   }
 
+  /** True while an edge drag on `track` may still be cancelled: its moves are in
+   *  the store, and are not committed yet. */
+  isDraggingOn(track: unknown): boolean {
+    return this._drag !== null && this._drag.moved && this._drag.track === track;
+  }
+
   /** Cancel the drag in progress (Escape, editor disconnect): the boundaries
    *  go back to where they were when it began (#848). */
   cancel(): void {
@@ -421,5 +429,6 @@ export class AnnotationDragHandler {
     }
     this._dropListeners(drag);
     this._drag = null;
+    this._host._annotationsChanged(drag.track);
   }
 }

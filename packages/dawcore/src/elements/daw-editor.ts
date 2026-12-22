@@ -34,7 +34,11 @@ import type {
   EditorCallOptions,
   ClipConfig,
 } from '../types';
-import { resumedAnnotationEnd } from '../annotations/annotation-play';
+import {
+  playedAnnotationEnd,
+  renamedAnnotationPlay,
+  resumedAnnotationEnd,
+} from '../annotations/annotation-play';
 import type {
   AnnotationPlay,
   AnnotationPlayTrack,
@@ -1782,6 +1786,54 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  writes the removed track's annotations. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void {
     this._annotationDrag.cancelOn(track);
+  }
+  /**
+   * @internal The annotations of `track` changed, or an edge drag on it ended.
+   * A play of one of them follows its id and its end (#1295). The end is
+   * judged in a microtask, once the edits of a call have all landed, and never
+   * inside the engine's own notification of a tempo change.
+   */
+  _annotationsChanged(track: AnnotationPlayTrack, renamed?: ReadonlyMap<string, string>): void {
+    if (renamed !== undefined && renamed.size > 0) {
+      this._annotationPlay = renamedAnnotationPlay(this._annotationPlay, track, renamed);
+      const starting = this._startingPlay;
+      if (starting) {
+        starting.annotationPlay = renamedAnnotationPlay(starting.annotationPlay, track, renamed);
+      }
+    }
+    if (this._annotationPlay?.track !== track) return;
+    queueMicrotask(() => this._followPlayedAnnotationEnd());
+  }
+  /**
+   * A running play of an annotation ends where the annotation ends now (core's
+   * `annotationPlayEnd`, the React providers' rule too, #1295). An end that
+   * moved is given to the engine, so that the audio ends there; one at the
+   * playhead or behind it stops playback, as the end of the play does. The
+   * moves of an edge drag count from its release, as in the React editor. A
+   * play still starting reads the end after its awaits, a paused one when it
+   * is carried on.
+   */
+  private _followPlayedAnnotationEnd(): void {
+    const engine = this._engine;
+    const play = this._annotationPlay;
+    const heldEnd = this._activePlayEndTime;
+    if (!this._isPlaying || !engine || play === null || heldEnd === null) return;
+    if (this._annotationDrag.isDraggingOn(play.track)) return;
+    const position = engine.getCurrentTime();
+    const { end, isOver } = playedAnnotationEnd(play, this, heldEnd, position);
+    if (end === heldEnd) return;
+    try {
+      if (isOver) {
+        engine.stop(); // `_onEngineStop` ends the play
+        return;
+      }
+      // The engine starts again from here, without a 'stop'. Suppressed for
+      // one the adapter refuses, whose `daw-stop` is due from the catch.
+      this._withSeekSuppression(() => this._playEngine(engine, position, end));
+      this._activePlayEndTime = end;
+    } catch (err) {
+      this._endRefusedPlayback('play', position, err, true);
+    }
   }
   /** @internal Ends the play of an annotation, running or paused (#1082): a
    *  Stop, a seek, a cursor move, a new selection, switching continuous play
@@ -6609,8 +6661,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         !played.playsSelection &&
         played.track.continuousPlay &&
         played.track.closest('daw-editor') === this;
-      const end = endDropped ? undefined : starting.end;
+      // Where its annotation ends now: it may have been edited since (#1295).
+      const end = endDropped
+        ? undefined
+        : played !== null && starting.end !== undefined
+          ? playedAnnotationEnd(played, this, starting.end, starting.from).end
+          : starting.end;
       this._startingPlay = null;
+      if (end !== undefined && end !== starting.end && starting.from >= end) {
+        // The annotation was moved ahead of the start: the play is over before
+        // it began, and the cursor rests where it was to start.
+        if (this._isPlaying) engine.stop();
+        this._restAtPlayStart(starting.stopReturn ?? starting.from, null);
+        return;
+      }
       // It began to play under a selection drag: the cursor is its own.
       this._cursorBeforeDrag = null;
       this._activePlayEndTime = end ?? null;

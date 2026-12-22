@@ -20,6 +20,7 @@ function makeHost() {
     updateComplete: Promise<boolean>;
     _ticksToSeconds: ReturnType<typeof vi.fn>;
     _annotationTrackDropped: ReturnType<typeof vi.fn>;
+    _annotationsChanged: ReturnType<typeof vi.fn>;
   };
   Object.assign(host, {
     effectiveSampleRate: 48000,
@@ -31,6 +32,7 @@ function makeHost() {
     updateComplete: Promise.resolve(true),
     _ticksToSeconds: vi.fn((t: number) => t / 960), // 60 BPM at ppqn 960 → 1 beat = 1 second
     _annotationTrackDropped: vi.fn(),
+    _annotationsChanged: vi.fn(),
   });
   document.body.appendChild(host);
   return host;

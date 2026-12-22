@@ -27,6 +27,24 @@ grep -rnE "useRecordingSession|setRecordingActive" src
 
 **Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
 
+## An annotation's end edited while it plays moves the end of the play
+
+**Packages:** `@waveform-playlist/browser`.
+
+A play of an annotation (a click on it, Enter, `playAnnotation`, with continuous play off) ends where the annotation ends now, when its end is moved during the play: an edge drag (at its release), a boundary key, a linked neighbour, an undo, any change of the store.
+
+- Under `WebAudioProvider`, in v18 an end moved later did not count: playback stopped at the old end. Now the audio is scheduled again up to the new end, earlier or later. An end at the playhead or behind it stops playback at once.
+- Under `MediaElementProvider`, in v18 an annotation removed or renamed during its play left the play without an end. Now a removed one leaves the play the last end it had, and a rename (with the store's `rename`) is followed.
+- A play that is still starting (the audio context) reads the end when it starts. One whose annotation was moved to end at or before the start of the play does not start.
+
+**Find:** code that writes annotations during playback:
+
+```bash
+grep -rnE "playAnnotation|annotationStore|useCreateAnnotationStore" src
+```
+
+**Replace with:** nothing to change. To play a range whatever happens to the annotation, play it as a range: `play(annotation.start, annotation.end - annotation.start)`.
+
 ## Under `mono`, a take's live preview draws the mix of its channels
 
 **Packages:** `@waveform-playlist/browser`.

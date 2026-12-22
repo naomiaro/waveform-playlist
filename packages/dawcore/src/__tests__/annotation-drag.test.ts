@@ -21,6 +21,7 @@ function makeHost() {
     ppqn: 960,
     _secondsToTicks: (s: number) => Math.round(s * 960),
     _ticksToSeconds: (t: number) => t / 960,
+    _annotationsChanged: () => {},
   };
 }
 

@@ -36,7 +36,7 @@ afterEach(() => {
 function step(options: {
   time: number;
   playingId: string | null;
-  endsWithId?: string | null;
+  endsAt?: number | null;
   annotations?: AnnotationData[];
 }) {
   const setPlayingAnnotationId = vi.fn();
@@ -45,7 +45,7 @@ function step(options: {
     lookup: createAnnotationLookup<AnnotationData>(),
     time: options.time,
     playingId: options.playingId,
-    endsWithId: options.endsWithId ?? null,
+    endsAt: options.endsAt ?? null,
     setPlayingAnnotationId,
   });
   return { reachedEnd, setPlayingAnnotationId };
@@ -100,7 +100,7 @@ describe('followAnnotations', () => {
       const { reachedEnd, setPlayingAnnotationId } = step({
         time: 1,
         playingId: 'a',
-        endsWithId: 'a',
+        endsAt: 1,
       });
       expect(reachedEnd).toBe(true);
       // Not moved on to 'b' first: the provider stops and clears it.
@@ -111,7 +111,7 @@ describe('followAnnotations', () => {
       const { reachedEnd, setPlayingAnnotationId } = step({
         time: 0.99,
         playingId: null,
-        endsWithId: 'a',
+        endsAt: 1,
       });
       expect(reachedEnd).toBe(false);
       expect(setPlayingAnnotationId).toHaveBeenCalledExactlyOnceWith('a');
@@ -120,18 +120,8 @@ describe('followAnnotations', () => {
     it('ends with ITS annotation, not with the one under the playhead', () => {
       // Started before 'c' with the play bound to 'c': passing the end of 'a'
       // and 'b' does not stop it.
-      expect(step({ time: 2, playingId: 'b', endsWithId: 'c' }).reachedEnd).toBe(false);
-      expect(step({ time: 4, playingId: 'c', endsWithId: 'c' }).reachedEnd).toBe(true);
-    });
-
-    it('plays on when that annotation is no longer in the list', () => {
-      const { reachedEnd, setPlayingAnnotationId } = step({
-        time: 3.5,
-        playingId: 'c',
-        endsWithId: 'gone',
-      });
-      expect(reachedEnd).toBe(false);
-      expect(setPlayingAnnotationId).not.toHaveBeenCalled();
+      expect(step({ time: 2, playingId: 'b', endsAt: 4 }).reachedEnd).toBe(false);
+      expect(step({ time: 4, playingId: 'c', endsAt: 4 }).reachedEnd).toBe(true);
     });
   });
 });
