@@ -32,6 +32,14 @@ export interface ExportWavButtonProps {
    * @default 2
    */
   channels?: ExportChannels;
+  /**
+   * Length of the file in seconds, exactly, for example the mix's for one
+   * track. A value that is not a finite number above 0 fails the export
+   * (`onExportError`).
+   * @default to the end of the content, and with effects on until their tail
+   * is quiet, at most 60 s
+   */
+  duration?: number;
   /** Bit depth: 16 or 32 */
   bitDepth?: 16 | 32;
   /**
@@ -69,6 +77,7 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
   filename = 'export',
   trackId,
   channels,
+  duration,
   bitDepth = 16,
   effectsFunction,
   createOfflineTrackEffects,
@@ -90,6 +99,7 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
         filename,
         trackId,
         channels,
+        duration,
         bitDepth,
         effectsFunction,
         createOfflineTrackEffects,

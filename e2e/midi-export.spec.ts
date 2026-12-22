@@ -247,9 +247,11 @@ for (const voice of ['synth', 'SoundFont']) {
       else expect(Math.abs(first - sampled)).toBeGreaterThan(0.05);
       // The last note starts at 4 s and its clip ends at 4.2 s: the SoundFont's
       // sample plays on for its 0.5 s, the synth fades out for 1 s after it.
-      expect(file.duration).toBeCloseTo((voice === 'SoundFont' ? 4.5 : 5.2) + 0.1, 3);
+      expect(file.duration).toBeCloseTo(voice === 'SoundFont' ? 4.5 : 5.2, 3);
       expect(file.fading).toBeGreaterThan(0.01);
-      expect(file.end).toBeLessThan(0.0005);
+      // The synth has faded out; the constant sample sounds until its own end.
+      if (voice === 'SoundFont') expect(file.end).toBeCloseTo(sampled, 3);
+      else expect(file.end).toBeLessThan(0.0005);
     }
   );
 }

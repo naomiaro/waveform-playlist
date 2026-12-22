@@ -16,4 +16,4 @@ A count-in plays only when Play starts. In both editors a seek, a new selection,
 
 The Tone.js adapter's `seek()` during playback moves the clips that sound; before, only the position moved.
 
-The peer ranges of `@dawcore/components` are now `>=16.0.0-next.5 <17.0.0-0` on `@waveform-playlist/engine` and `>=0.0.18-next.23 <0.0.19-0` on `@dawcore/transport`, the first with `setPlayEnd`.
+The peer ranges of `@dawcore/components` are now `>=16.0.0-next.5 <17.0.0-0` on `@waveform-playlist/engine` and `>=0.0.18-next.24 <0.0.19-0` on `@dawcore/transport`, the first with `setPlayEnd`.

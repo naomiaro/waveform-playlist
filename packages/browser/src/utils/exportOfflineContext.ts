@@ -1,0 +1,67 @@
+/**
+ * Tone's `OfflineContext` with a clock that a hidden tab does not slow down.
+ *
+ * `OfflineContext.render()` runs the clock (the ticks that drive the transport)
+ * before the audio, and waits for a `setTimeout` after every second of audio.
+ * Browsers run the timers of a hidden tab once a second, later once a minute,
+ * so an export with a 60 s tail took over a minute there. This clock yields as
+ * often, by a message, which is not throttled.
+ */
+import { OfflineContext, getContext, setContext } from 'tone';
+import { readyToRender } from './beforeRender';
+
+/** Samples between two ticks, as in `OfflineContext`. */
+const TICK_FRAMES = 128;
+
+/** Lets the page's other tasks run, also in a hidden tab. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
+}
+
+export class ExportOfflineContext extends OfflineContext {
+  /** Undefined while the constructor of `OfflineContext` runs. */
+  private clockSeconds: number | undefined = 0;
+
+  override now(): number {
+    return this.clockSeconds ?? 0;
+  }
+
+  override get currentTime(): number {
+    return this.clockSeconds ?? 0;
+  }
+
+  /** Runs the clock over `seconds`, then renders the audio. */
+  async renderAudio(seconds: number): Promise<AudioBuffer> {
+    await readyToRender(this.rawContext);
+    await this.workletsAreReady();
+    await this.runClock(seconds);
+    return this._context.startRendering();
+  }
+
+  private async runClock(seconds: number): Promise<void> {
+    const ticksPerYield = Math.floor(this.sampleRate / TICK_FRAMES);
+    for (let tick = 1; this.now() <= seconds; tick++) {
+      this.tick();
+      this.clockSeconds = this.now() + TICK_FRAMES / this.sampleRate;
+      if (tick % ticksPerYield === 0) await nextTask();
+    }
+  }
+
+  /** The callbacks of one tick; a Tone node made in one belongs to this context, as in Tone 15.5. */
+  private tick(): void {
+    const live = getContext();
+    setContext(this);
+    try {
+      this.emit('tick');
+    } finally {
+      setContext(live);
+    }
+  }
+}

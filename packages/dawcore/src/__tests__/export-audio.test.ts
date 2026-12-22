@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { exportAudioImpl, type ExportAudioHost } from '../interactions/export-audio';
 import type { SerializedEffectEntry } from '../effects/types';
-import { DEFAULT_FADE_TYPE, registerEffect } from '@waveform-playlist/core';
+import { DEFAULT_FADE_TYPE, exportRenderFrames, registerEffect } from '@waveform-playlist/core';
 import { _resetEffectRegistryForTests } from '../effects/effect-registry';
 
 const { ensureWamHost, createWamInstance, createWamInstanceFromFactory } = vi.hoisted(() => ({
@@ -55,13 +55,38 @@ function mockNode(extra: Record<string, unknown> = {}) {
   return { connect: vi.fn(), disconnect: vi.fn(), ...extra };
 }
 
+class FakeAudioBuffer {
+  readonly length: number;
+  readonly sampleRate: number;
+  readonly numberOfChannels: number;
+  private readonly channels: Float32Array[];
+  constructor(options: { length: number; sampleRate: number; numberOfChannels: number }) {
+    this.length = options.length;
+    this.sampleRate = options.sampleRate;
+    this.numberOfChannels = options.numberOfChannels;
+    this.channels = Array.from(
+      { length: options.numberOfChannels },
+      () => new Float32Array(options.length)
+    );
+  }
+  getChannelData(channel: number) {
+    return this.channels[channel];
+  }
+  copyToChannel(source: Float32Array, channel: number) {
+    this.channels[channel].set(source);
+  }
+}
+
+/** The frame the output of the next render sounds until (an effect's tail). */
+let soundsUntil = 0;
+
 const offlineInstances: MockOfflineContext[] = [];
 
 class MockOfflineContext {
   options: { numberOfChannels: number; length: number; sampleRate: number };
   sampleRate: number;
   destination = mockNode();
-  renderedBuffer = { duration: 1 } as unknown as AudioBuffer;
+  renderedBuffer: AudioBuffer;
   sources: Array<ReturnType<typeof mockNode> & { start: ReturnType<typeof vi.fn> }> = [];
   gains: Array<ReturnType<typeof mockNode> & { gain: ReturnType<typeof mockParam> }> = [];
   startRendering = vi.fn(async () => this.renderedBuffer);
@@ -69,6 +94,11 @@ class MockOfflineContext {
   constructor(options: { numberOfChannels: number; length: number; sampleRate: number }) {
     this.options = options;
     this.sampleRate = options.sampleRate;
+    const rendered = new FakeAudioBuffer(options);
+    for (let i = 0; i < Math.min(soundsUntil, options.length); i++) {
+      rendered.getChannelData(0)[i] = i % 2 ? 0.5 : -0.5;
+    }
+    this.renderedBuffer = rendered as unknown as AudioBuffer;
     offlineInstances.push(this);
   }
 
@@ -143,6 +173,7 @@ function makeHost(overrides: Partial<ExportAudioHost> = {}): ExportAudioHost {
 beforeEach(() => {
   _resetEffectRegistryForTests();
   offlineInstances.length = 0;
+  soundsUntil = 0;
   panStages.length = 0;
   ensureWamHost.mockReset().mockResolvedValue({ hostGroupId: 'off-group', hostGroupKey: 'k' });
   createWamInstance.mockReset();
@@ -150,6 +181,7 @@ beforeEach(() => {
   compileFaustToWam.mockReset();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   vi.stubGlobal('OfflineAudioContext', MockOfflineContext as any);
+  vi.stubGlobal('AudioBuffer', FakeAudioBuffer);
 });
 
 afterEach(() => {
@@ -163,7 +195,10 @@ describe('exportAudioImpl', () => {
       'invalid sampleRate the string "48000"'
     );
     await expect(exportAudioImpl(makeHost(), { duration: '5' as never })).rejects.toThrow(
-      'nothing to render (duration the string "5")'
+      'duration must be a finite number of seconds above 0, got the string "5"'
+    );
+    await expect(exportAudioImpl(makeHost(), { startTime: 1000 })).rejects.toThrow(
+      'nothing to render (duration 0)'
     );
   });
 
@@ -911,5 +946,84 @@ describe('exportAudioImpl with MIDI clips (#759)', () => {
     ['a clip after the window', { clips: [{ ...clip, start: 1 }] }, { duration: 1 }],
   ])('does not warn for %s: nothing is missing', async (_name, fields, options) => {
     expect(await exportTrack(fields, options)).toEqual([]);
+  });
+});
+
+describe('exportAudioImpl: the tail of the effects (#1305)', () => {
+  const RATE = 1000;
+  const delay = (fields: Partial<SerializedEffectEntry> = {}) =>
+    ({ kind: 'native', type: 'native-delay', params: {}, bypassed: false, ...fields }) as never;
+  /** Four seconds of content at 1000 Hz. */
+  const host = (overrides: Partial<ExportAudioHost> = {}) =>
+    makeHost({ effectiveSampleRate: RATE, ...overrides });
+  const master = (...entries: SerializedEffectEntry[]) => ({
+    getMasterEffectsState: async () => entries,
+  });
+  const lengths = async (
+    exportHost: ExportAudioHost,
+    options?: Parameters<typeof exportAudioImpl>[1]
+  ) => {
+    offlineInstances.length = 0;
+    const buffer = await exportAudioImpl(exportHost, options);
+    return { rendered: offlineInstances[0].options.length, kept: buffer.length };
+  };
+
+  it('a master or a track effect: renders the longest tail and ends where it is quiet', async () => {
+    soundsUntil = 6500;
+    const expected = { rendered: exportRenderFrames(4000, RATE), kept: 6500 };
+    expect(await lengths(host(master(delay())))).toEqual(expected);
+    expect(await lengths(host({ getTrackEffectsState: async () => [delay()] }))).toEqual(expected);
+  });
+
+  it('no effect that is heard: renders the session and no more', async () => {
+    soundsUntil = 6500;
+    const plain = { rendered: 4000, kept: 4000 };
+    expect(await lengths(host())).toEqual(plain);
+    expect(await lengths(host(master(delay({ bypassed: true }))))).toEqual(plain);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await lengths(host(master(delay({ placeholder: true }))))).toEqual(plain);
+    // The effects of a muted track.
+    const muted = host({ getTrackEffectsState: async () => [delay()] });
+    const tracks = muted.tracks.map((track) => ({ ...track, muted: true }));
+    expect(await lengths({ ...muted, tracks })).toEqual(plain);
+  });
+
+  it('an effect with nothing to play into it adds no tail', async () => {
+    soundsUntil = 6500;
+    const plain = { rendered: 4000, kept: 4000 };
+    const effects = { getTrackEffectsState: async () => [delay()] };
+    const silent = (change: object) => {
+      const base = host({ ...effects, ...master(delay()) });
+      return { ...base, tracks: base.tracks.map((track) => ({ ...track, ...change })) };
+    };
+    expect(await lengths(silent({ clips: [] }))).toEqual(plain);
+    expect(await lengths(silent({ muted: true }))).toEqual(plain);
+    const unloaded = host().tracks[0].clips.map((clip) => ({ ...clip, audioBuffer: undefined }));
+    expect(await lengths(silent({ clips: unloaded }))).toEqual(plain);
+    // The clips end before the window does.
+    const early = host().tracks[0].clips.map((clip) => ({ ...clip, start: 0, duration: 0.5 }));
+    expect(await lengths(silent({ clips: early }), { startTime: 1 })).toEqual({
+      rendered: 3000,
+      kept: 3000,
+    });
+  });
+
+  it('a length of less than half a sample is nothing to render', async () => {
+    for (const [exportHost, options] of [
+      [host({ duration: 0.0004 }), {}],
+      [host(), { duration: 0.0004 }],
+      [host(), { startTime: 3.9996 }],
+    ] as const) {
+      await expect(exportAudioImpl(exportHost, options)).rejects.toThrow('nothing to render');
+    }
+  });
+
+  it('a window from startTime has the tail too; a given duration is exact', async () => {
+    soundsUntil = 5500;
+    expect((await lengths(host(master(delay())), { startTime: 1 })).kept).toBe(5500);
+    expect(await lengths(host(master(delay())), { duration: 4 })).toEqual({
+      rendered: 4000,
+      kept: 4000,
+    });
   });
 });

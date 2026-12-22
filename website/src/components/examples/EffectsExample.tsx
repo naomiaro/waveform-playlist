@@ -448,6 +448,15 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
     try {
       const zip = new JSZip();
       const totalTracks = contextTracks.length;
+      const exportOptions = {
+        effectsFunction: offlineEffectsFunction,
+        createOfflineTrackEffects,
+        autoDownload: false,
+      };
+      // The mix first, for its length: given to each track, the files are
+      // equally long and none of them has to measure the mix.
+      const { duration } = await exportWav(contextTracks, trackStates, exportOptions);
+      setZipProgress(1 / (totalTracks + 1));
 
       for (let i = 0; i < totalTracks; i++) {
         const trackName = trackStates[i]?.name || 'track';
@@ -455,14 +464,13 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
         const safeFilename = `${i + 1}-${trackName.replace(/[^a-z0-9_-]/gi, '_')}`;
 
         const result = await exportWav(contextTracks, trackStates, {
+          ...exportOptions,
           trackId: contextTracks[i].id,
-          effectsFunction: offlineEffectsFunction,
-          createOfflineTrackEffects,
-          autoDownload: false,
+          duration,
         });
 
         zip.file(`${safeFilename}.wav`, result.blob);
-        setZipProgress((i + 1) / totalTracks);
+        setZipProgress((i + 2) / (totalTracks + 1));
       }
 
       // Generate and download the ZIP

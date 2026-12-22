@@ -1254,7 +1254,7 @@ editor.addEventListener('daw-effect-bypass', (e) => {
 interface ExportOptions {
   sampleRate?: number; // Default: audioContext.sampleRate
   startTime?: number; // Default: 0
-  duration?: number; // Default: editor.duration minus startTime
+  duration?: number; // Exact. Default: editor.duration minus startTime, and with effects on until their tail is quiet (at most 60 s)
   channels?: 1 | 2; // Default: 2 (stereo); any other value but null rejects
 }
 ```
