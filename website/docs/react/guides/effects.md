@@ -450,9 +450,9 @@ Bypassed effects are left out of a WAV export.
 
 ### Exporting with Effects
 
-Pass the offline effects functions to `useExportWav()` or `ExportWavButton`. Both hooks always return a function, the same one on every call, and it reads the chain when the export runs. With no active effect it passes the audio straight through.
+Pass the offline effects functions to `useExportWav()` or `ExportWavButton`. Both hooks always return a function, the same one on every call, and it reads the chain when the export starts. With no active effect it passes the audio straight through.
 
-The file runs on after the last clip until the tail of the effects (a reverb, a delay) is quiet, at most 60 s.
+The file runs on after the last clip until the tail of the effects (a reverb, a delay) is quiet, at most 60 s. Pass `duration` to end it at a time of your own. To export every track to a file of its own, export the mix first and pass its `duration` for each track: [One File per Track](../api/hooks.md#one-file-per-track).
 
 ```tsx
 import { useTimeline, useMixer } from '@waveform-playlist/browser/web-audio';

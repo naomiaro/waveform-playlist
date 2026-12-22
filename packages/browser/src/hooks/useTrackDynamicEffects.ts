@@ -5,7 +5,7 @@ import type { WamPluginInstance } from '@dawcore/wam'; // type-only — erased a
 import type { EffectDefinition } from '../effects/effectDefinitions';
 import { getAvailableEffects } from '../effects/customEffectFactory';
 import { EffectsRack, type ActiveEffect, type EffectParameterValue } from '../effects/effectsRack';
-import { setOfflineActivity } from '../effects/offlineActivity';
+import { setOfflineCapture } from '../effects/offlineCapture';
 import type { OfflineTrackEffectsFunction } from './useExportWav';
 
 /** An entry of a track's chain. The same shape as a master-chain entry. */
@@ -59,7 +59,7 @@ export interface UseTrackDynamicEffectsReturn {
   /**
    * Returns a track's effects function for offline rendering (the same
    * function for the same track id). It rebuilds the chain as it is when the
-   * export runs; with no active effect it passes the audio straight through.
+   * export starts; with no active effect it passes the audio straight through.
    * It is async and may reject — a WAV export never silently renders without
    * an effect the live chain has.
    */
@@ -142,7 +142,7 @@ export function useTrackDynamicEffects(): UseTrackDynamicEffectsReturn {
         if (existing) return existing;
         const offline: OfflineTrackEffectsFunction = (trackInput, faderInput) =>
           rackFor(trackId).renderOffline(trackInput, faderInput);
-        setOfflineActivity(offline, () => rackFor(trackId).hasActiveEffects());
+        setOfflineCapture(offline, () => rackFor(trackId).captureOffline());
         store.offlineFunctions.set(trackId, offline);
         return offline;
       },

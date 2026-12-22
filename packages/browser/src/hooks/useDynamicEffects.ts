@@ -6,7 +6,7 @@ import { Analyser } from 'tone';
 import type { EffectDefinition } from '../effects/effectDefinitions';
 import { getAvailableEffects } from '../effects/customEffectFactory';
 import { EffectsRack, type ActiveEffect, type EffectParameterValue } from '../effects/effectsRack';
-import { setOfflineActivity } from '../effects/offlineActivity';
+import { setOfflineCapture } from '../effects/offlineCapture';
 import type { OfflineEffectsFunction } from './useExportWav';
 
 export type { ActiveEffect } from '../effects/effectsRack';
@@ -54,7 +54,7 @@ export interface UseDynamicEffectsReturn {
 
   /**
    * Returns the effects function for offline rendering (the same function on
-   * every call). It rebuilds the chain as it is when the export runs:
+   * every call). It rebuilds the chain as it is when the export starts:
    * built-in effects are re-created on the offline context, WAM entries
    * re-instantiated with the live instance's state, registered custom effects
    * prepared and created there; with no active effect it passes the audio
@@ -106,7 +106,7 @@ export function useDynamicEffects(fftSize: number = 256): UseDynamicEffectsRetur
   const createOfflineEffectsFunction = useMemo(() => {
     const offline: OfflineEffectsFunction = (masterGainNode, destination) =>
       rack.renderOffline(masterGainNode, destination);
-    setOfflineActivity(offline, rack.hasActiveEffects);
+    setOfflineCapture(offline, rack.captureOffline);
     return () => offline;
   }, [rack]);
 

@@ -115,7 +115,7 @@ waveform-playlist/
   - `drawnChannels.ts` — `drawnChannelCount`, how many channels a clip is drawn with (React's waveform and spectrogram)
   - `monoMix.ts` — `mixPeaksToMono`, the mono mix of a clip's channel peaks, which every view draws for a clip drawn with one channel
   - `exportChannels.ts` — `exportChannelCount`, the channels both editors' exports render with (two unless one is asked for)
-  - `exportLength.ts` — how long both editors' exports are: the content, and with effects on until their tail is quiet (`exportEndFrame`, `cutExport`)
+  - `exportLength.ts` — how long both editors' exports are: the content, and with effects on until their tail is quiet (`exportEndFrame`, `cutExport`), or the caller's `duration` (`exportDuration`)
   - `drawnSizes.ts` — the sizes both editors draw with and their defaults (`DEFAULT_WAVE_HEIGHT` 100, `DEFAULT_CLIP_HEADER_HEIGHT` 24, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0, `DEFAULT_ANNOTATION_LANE_HEIGHT` 32, `DEFAULT_TIMESCALE_HEIGHT` 30, `DEFAULT_EMPTY_TRACKS_HEIGHT` 200, `DEFAULT_PLAYHEAD_WIDTH` 1, `MAX_PIXELS`) and the rules for what can be drawn (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`, and `WHOLE_PIXELS_RULE`, `WHOLE_PIXELS_OR_ZERO_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `PLAYBACK_RATE_RULE` for `numberUnder`): React's `useResolvedViewOptions` and `<WaveformAnnotationBoxes>`, dawcore's waveform number specs and lane height; the timescale height is read by React's `<WaveformTimescale>` and `WaveformViewInfoContext`, dawcore's ruler band and `<daw-ruler>`; the empty tracks height by React's `<WaveformViewOptions emptyTracksHeight>` and dawcore's scroll-area `min-height` fallback
   - `htmlNumbers.ts` — how both editors read a number given as text: HTML's parsers (lenient and strict) and `numberUnder(given, rule)`; dawcore's number attributes and React's size options read through it
   - `positiveFinite.ts` — `isPositiveFinite`, the finite-and-above-0 check every package that depends on core calls (the worklets and the spectrogram worker keep their own: no core at run time there; transport's tempo-ramp curve checks a different rule, above 0 and below 1)
@@ -776,7 +776,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `effects-manager.ts` — `EffectsManager`, per-editor ownership of the master chain + per-track chains, wiring into the transport's `connectTrackEffects` (pre-fader track insert) / `connectMasterOutput` hooks, GUI lifecycle cache, persistence (`getEffectsState()` / `setEffectsState()`), and the WAM transport bridge
   - `optional-modules.ts` — dynamic imports of the optional `@dawcore/wam` / `@dawcore/faust` peers with install-hint rethrow (the `@dawcore/midi` pattern)
   - Element API: `addEffect` / `addWamPlugin(url)` / `addFaustEffect(dspCode)` / `removeEffect` / `setEffectParams` / `setEffectBypassed` / `moveEffect` / `openEffectGui` / `closeEffectGui` on `<daw-editor>` (master chain) and `<daw-track>` (delegates to the editor); `daw-effect-*` events
-- **Offline Export (`interactions/export-audio.ts`):** `editor.exportAudio({sampleRate?, startTime?, duration?, channels?})` renders through all effect chains on an `OfflineAudioContext` — clips scheduled statically (no Transport), chains rebuilt from persisted state
+- **Offline Export (`interactions/export-audio.ts`):** `editor.exportAudio({sampleRate?, startTime?, duration?, channels?})` renders through all effect chains on an `OfflineAudioContext` — clips scheduled statically (no Transport), chains rebuilt from persisted state; with an effect and no `duration` the longest tail is rendered and cut where it is quiet (core's `exportLength.ts`)
 - **Dependencies:** Lit, `@dawcore/spectrogram`, `@waveform-playlist/worklets` (the peaks worker and the recording processor), `waveform-data`; peers: `@waveform-playlist/core`, `@waveform-playlist/engine` (required), `@dawcore/transport`, `@dawcore/midi`, `@dawcore/wam`, `@dawcore/faust` (optional — adapter, MIDI loading, WAM plugins, Faust compilation)
 - **Location:** `packages/dawcore/`
 
@@ -1460,13 +1460,13 @@ WAM transport bridge broadcasts wam-transport events (play/seek/tempo/meter)
 **Offline export path** (`editor.exportAudio()`):
 
 ```
-OfflineAudioContext
+OfflineAudioContext (the content; with an effect and no `duration`, 60 s more)
     ├─ Clips scheduled statically: source.start(when, offset, duration) — no Transport
     ├─ Chains rebuilt from persisted state (getEffectsState):
     │   ├─ native entries via the effect registry
     │   └─ WAM entries via ensureWamHost(offlineCtx) + re-instantiation with saved state
     │       (worklets are context-bound; Faust entries recompile from saved DSP)
-    └─ startRendering() → AudioBuffer → WAV
+    └─ startRendering() → AudioBuffer → cut where the tail is quiet (core's exportEndFrame, cutExport) → WAV
 ```
 
 ## Example Page Flow

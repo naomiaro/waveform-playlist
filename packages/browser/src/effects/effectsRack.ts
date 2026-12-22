@@ -468,20 +468,36 @@ export class EffectsRack {
     }
   };
 
-  /** Whether the chain holds an effect that is not bypassed: what `renderOffline` would render. */
-  hasActiveEffects = (): boolean => this.list().some((effect) => !effect.bypassed);
+  /** Bypassed entries are left out offline whichever way they are bypassed. */
+  private activeEffects(): ActiveEffect[] {
+    return this.list().filter((effect) => !effect.bypassed);
+  }
 
   /**
-   * Builds this chain again on an offline context, for WAV export, from the
-   * chain as it is when called: built-ins are re-created, WAM plugins
-   * re-instantiated with the live plugin's state, registered effects prepared
-   * and created on the offline context. With no active effect it connects
-   * `from` straight to `to`. It rejects rather than render without an effect
+   * `renderOffline` for the chain as it is now, for an export that renders
+   * later; `undefined` when it has no active effect.
+   */
+  captureOffline = (): OfflineRackFunction | undefined => {
+    const entries = this.activeEffects();
+    return entries.length === 0 ? undefined : (from, to) => this.buildOffline(entries, from, to);
+  };
+
+  /** The chain as it is when called, built again on an offline context (`buildOffline`). */
+  renderOffline: OfflineRackFunction = (from, to) =>
+    this.buildOffline(this.activeEffects(), from, to);
+
+  /**
+   * Builds `entries` again on an offline context, for WAV export: built-ins
+   * are re-created, WAM plugins re-instantiated with the live plugin's state,
+   * registered effects prepared and created on the offline context. With no
+   * entry it connects `from` straight to `to`. It rejects rather than render without an effect
    * the live chain has. Resolves with the cleanup for the offline instances.
    */
-  renderOffline: OfflineRackFunction = async (from, to) => {
-    // Bypassed entries are left out offline whichever way they are bypassed.
-    const entries = this.list().filter((effect) => !effect.bypassed);
+  private async buildOffline(
+    entries: ActiveEffect[],
+    from: ToneAudioNode,
+    to: ToneAudioNode | AudioNode
+  ): Promise<() => void> {
     if (entries.some((effect) => effect.kind !== 'tone') && !isNativeGlobalContext()) {
       throw new Error(
         '[waveform-playlist] WAV export with WAM or custom effects requires a native AudioContext. ' +
@@ -494,5 +510,5 @@ export class EffectsRack {
     const { instances, dispose } = await buildOfflineChain(entries, this.getWamPlugin, rawContext);
     connectOfflineChain(from, instances, to);
     return dispose;
-  };
+  }
 }

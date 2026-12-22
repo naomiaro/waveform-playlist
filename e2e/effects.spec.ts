@@ -326,7 +326,6 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
     test('a failed export, by the button and as a ZIP, is shown under the export controls', async ({
       page,
     }) => {
-      test.setTimeout(120_000);
       const statusLine = page.locator('[data-export-status]');
       const dropZone = page.getByText('Drop audio files or click to browse', { exact: true });
       /** Top of an element in page coordinates: a click can scroll the page. */
@@ -381,10 +380,10 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       await expect(statusLine).toHaveText('');
 
       await page.getByRole('button', { name: 'Export ZIP', exact: true }).click();
-      // The ZIP is written first: each of its files is rendered to the length of
-      // the mix, which is measured for each (#1305), about 13 s for the four.
+      // The ZIP is written first: the mix with its tail, for the length, then
+      // the four tracks (#1305).
       await expect(statusLine).toHaveText('ZIP export failed: downloads are unavailable', {
-        timeout: 90_000,
+        timeout: 20_000,
       });
       expect(await pageTop(dropZone)).toBe(dropZoneTop);
     });

@@ -27,7 +27,7 @@ For measuring a page from an ad-hoc script or an MCP browser (render counts, aud
   | `packages/recording`, `packages/worklets`                                                   | `recording`                                                             |
   | `packages/spectrogram`, `packages/dawcore-spectrogram`                                      | `spectrogram` (a few tests: a smoke check, not coverage of the package) |
   | `packages/dawcore-midi`, MIDI clips, the piano roll                                         | `midi`                                                                  |
-  | the effects hooks, `packages/dawcore-wam`                                                   | `effects` (React pages only: no e2e test loads the dawcore WAM example) |
+  | the effects hooks, `packages/dawcore-wam`                                                   | `effects` (no e2e test loads the dawcore WAM example)                   |
   | WAV export, offline rendering                                                               | `export`                                                                |
   | pre-computed peaks (`packages/browser/src/waveformDataLoader.ts`, `.dat` files)             | `peaks` (the waveform-data page)                                        |
   | shortcuts, focus, ARIA                                                                      | `accessibility`                                                         |

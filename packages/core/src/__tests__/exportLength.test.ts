@@ -4,10 +4,13 @@ import {
   EXPORT_QUIET_LEVEL,
   MAX_EXPORT_TAIL_SECONDS,
   cutExport,
+  exportDuration,
   exportEndFrame,
   exportFramesPast,
   exportRenderFrames,
+  exportTracksWithTail,
 } from '../exportLength';
+import { shownValue } from '../shownValue';
 
 class FakeAudioBuffer {
   readonly length: number;
@@ -94,6 +97,24 @@ describe('exportEndFrame (#1305)', () => {
     ).toBe(LONGEST);
   });
 
+  it('a hum at the quiet level is quiet, whatever sample it ends on', () => {
+    for (const phase of [0, 1]) {
+      const hum = rendered((i) =>
+        i < CONTENT ? 0.5 : (i + phase) % 2 ? EXPORT_QUIET_LEVEL : -EXPORT_QUIET_LEVEL
+      );
+      expect(exportEndFrame(hum, CONTENT)).toBe(CONTENT);
+    }
+  });
+
+  it('is never past what was rendered', () => {
+    expect(
+      exportEndFrame(
+        rendered(() => 0, 200),
+        CONTENT
+      )
+    ).toBe(200);
+  });
+
   it('a constant offset is not a tail', () => {
     const offset = rendered((i) => (i < 700 ? 0.5 : 0.25));
     expect(exportEndFrame(offset, CONTENT)).toBe(700);
@@ -115,14 +136,65 @@ describe('cutExport (#1305)', () => {
     }
   });
 
+  it('an end where only a constant offset is left is not faded', () => {
+    // Up and down in the content, then the offset a waveshaper leaves.
+    const offset = EXPORT_QUIET_LEVEL * 1.5;
+    const buffer = rendered((i) => (i < CONTENT ? (i % 2 ? 0.5 : -0.5) : offset));
+    const end = exportEndFrame(buffer, CONTENT);
+    expect(end).toBe(CONTENT);
+    const data = cutExport(buffer, end).getChannelData(0);
+    expect(Array.from(data.slice(-4))).toEqual([-0.5, 0.5, -0.5, 0.5]);
+  });
+
   it('fades out the last frames, to 0, when the output still sounds past the end', () => {
     // Quiet on the first frame past the end, and sounding within the fade.
-    const buffer = rendered((i) => (i === 800 ? 0 : 0.5), exportFramesPast(800, RATE));
+    const buffer = rendered(
+      (i) => (i === 800 ? 0 : i % 2 ? 0.5 : -0.5),
+      exportFramesPast(800, RATE)
+    );
     const data = cutExport(buffer, 800).getChannelData(1);
     expect(data[800 - FADE - 1]).toBe(0.5);
-    expect(data[800 - FADE / 2 - 1]).toBeCloseTo(0.25, 6);
+    expect(data[800 - FADE / 2 - 1]).toBeCloseTo(-0.25, 6);
     expect(data[799]).toBe(0);
     // The render itself is not written to.
     expect(buffer.getChannelData(1)[799]).toBe(0.5);
+  });
+});
+
+describe('cutExport, the fade (#1305)', () => {
+  it('sound below 0 past the end counts too', () => {
+    const buffer = rendered((i) => (i < 800 ? 0.5 : i === 805 ? -0.5 : 0), 810);
+    expect(cutExport(buffer, 800).getChannelData(0)[799]).toBe(0);
+  });
+
+  it('an end nearer than the fade is long is faded from the start', () => {
+    const buffer = rendered((i) => (i % 2 ? 0.5 : -0.5), 14);
+    const data = cutExport(buffer, 4).getChannelData(0);
+    expect(Array.from(data)).toEqual([-0.375, 0.25, -0.125, 0]);
+  });
+});
+
+describe('exportTracksWithTail (#1305)', () => {
+  const track = (plays: boolean, hasEffect: boolean) => ({ plays, hasEffect });
+
+  it('is the tracks that play through an effect, their own or the master', () => {
+    const tracks = [track(true, true), track(true, false), track(false, true), track(false, false)];
+    expect(exportTracksWithTail(tracks, false)).toEqual([tracks[0]]);
+    expect(exportTracksWithTail(tracks, true)).toEqual([tracks[0], tracks[1]]);
+  });
+});
+
+describe('exportDuration (#1305)', () => {
+  it('is the given seconds, and none for undefined and null', () => {
+    expect(exportDuration(0.25)).toBe(0.25);
+    expect(exportDuration(undefined)).toBeUndefined();
+    expect(exportDuration(null)).toBeUndefined();
+  });
+
+  it.each([0, -1, NaN, Infinity, '5', {}])('refuses %s', (given) => {
+    expect(() => exportDuration(given)).toThrow(TypeError);
+    expect(() => exportDuration(given)).toThrow(
+      'duration must be a finite number of seconds above 0, got ' + shownValue(given)
+    );
   });
 });

@@ -18,6 +18,7 @@ import { createToneEffectInstance, type EffectInstance } from './effectFactory';
 import { createWamEffectInstance } from './wamEffectFactory';
 import { createCustomEffectInstance } from './customEffectFactory';
 import { loadWamModule } from './loadWam';
+import { awaitBeforeRender } from '../utils/beforeRender';
 
 /** Structural subset of ActiveEffect / TrackActiveEffect used offline. */
 export interface OfflineChainEntry {
@@ -50,8 +51,10 @@ export async function buildOfflineChain(
         const instance = createToneEffectInstance(entry.definition, entry.params);
         instances.push(instance);
         // Tone's Reverb makes its impulse response asynchronously and is
-        // silent until it has one: a render started before that has no reverb.
-        await (instance.input as { ready?: Promise<unknown> }).ready;
+        // silent until it has one. The render waits for it, not this build,
+        // which runs with the offline context as Tone's global one.
+        const { ready } = instance.input as { ready?: Promise<unknown> };
+        if (ready) awaitBeforeRender(rawContext, ready);
         continue;
       }
       if (entry.kind === 'custom') {

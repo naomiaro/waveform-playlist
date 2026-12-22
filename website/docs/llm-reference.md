@@ -1704,7 +1704,7 @@ interface UseDynamicEffectsReturn {
   masterEffects: EffectsFunction;
   /**
    * Returns the effects function for offline rendering (the same function on
-   * every call). It rebuilds the chain as it is when the export runs:
+   * every call). It rebuilds the chain as it is when the export starts:
    * built-in effects are re-created on the offline context, WAM entries
    * re-instantiated with the live instance's state, registered custom effects
    * prepared and created there; with no active effect it passes the audio
@@ -1796,7 +1796,7 @@ interface UseTrackDynamicEffectsReturn {
   /**
    * Returns a track's effects function for offline rendering (the same
    * function for the same track id). It rebuilds the chain as it is when the
-   * export runs; with no active effect it passes the audio straight through.
+   * export starts; with no active effect it passes the audio straight through.
    * It is async and may reject — a WAV export never silently renders without
    * an effect the live chain has.
    */
@@ -3363,10 +3363,10 @@ function useExportWav(): UseExportWavReturn;
 interface UseExportWavReturn {
   /** Pass useTimeline().tracks (loaded clips only: an export during loading renders what has loaded).
    *  trackStates[i] is the mix of tracks[i]; a track with no entry is rendered with its own fields (the values
-   *  it was created with). An export refused at once (no tracks, no clips, unknown trackId) rejects and sets `error`
+   *  it was created with). An export refused at once (no tracks or clips and no duration, unknown trackId) rejects and sets `error`
    *  without changing isExporting or progress. The mix leaves out every muted track, soloed or not.
    *  The file ends with the last clip or MIDI note, and with effects runs on until their tail is quiet,
-   *  at most 60 s; one track's file is as long as the mix's. */
+   *  at most 60 s; one track's file is as long as the mix's. options.duration is the length instead. */
   exportWav: (
     tracks: readonly ClipTrack[],
     trackStates: readonly (TrackState | undefined)[],
@@ -3411,6 +3411,10 @@ interface ExportOptions {
   /** Channels of the file, default 2; 1 is the mix of both sides, (left + right) / 2.
    *  null is not given; any other value rejects the export with a TypeError. */
   channels?: ExportChannels; // 1 | 2, from @waveform-playlist/core
+  /** Length of the file in seconds, exactly; what it cuts off is not faded. null is not given; any other value
+   *  that is not a finite number above 0 rejects with a TypeError. One file per track: export the mix, then
+   *  each trackId with the mix's ExportResult.duration (equal lengths, and the mix is measured once). */
+  duration?: number;
   autoDownload?: boolean;
   /** Fades are always rendered; each chain is rendered when its function is given. */
   effectsFunction?: OfflineEffectsFunction;
@@ -3423,7 +3427,7 @@ interface ExportOptions {
 interface ExportResult {
   audioBuffer: AudioBuffer;
   blob: Blob;
-  duration: number;
+  duration: number; // seconds of audioBuffer, the tail included
 }
 ```
 
@@ -5007,20 +5011,23 @@ const DEFAULT_EXPORT_CHANNELS: ExportChannels; // 2
 function exportChannelCount(given: unknown): ExportChannels;
 
 /** How long both editors' exports are (exportLength.ts): the content, and with effects on until the
- *  output stays within EXPORT_QUIET_LEVEL of the level it ends on, at most MAX_EXPORT_TAIL_SECONDS. */
-const EXPORT_QUIET_LEVEL: number; // 2 ** -15, about -90 dBFS
-const MAX_EXPORT_TAIL_SECONDS: number; // 60
-const EXPORT_CUT_FADE_SECONDS: number; // 0.01: the fade at an end cut while the output still sounds
-type RenderedExport = Pick<
-  AudioBuffer,
-  'length' | 'sampleRate' | 'numberOfChannels' | 'getChannelData'
->;
+ *  output stays within 2 ** -15 (about -90 dBFS) of 0 or of the level it ends on, at most 60 s.
+ *  exportDuration: the caller's length instead; undefined for undefined and null, a TypeError for
+ *  anything else that is not a finite number above 0. */
+function exportDuration(given: unknown): number | undefined;
+/** The tracks that can ring on after the content: they play something, through an effect of their own
+ *  or of the master. None: no tail is rendered. */
+function exportTracksWithTail<T extends { readonly plays: boolean; readonly hasEffect: boolean }>(
+  tracks: readonly T[],
+  masterHasEffect: boolean
+): T[];
 /** Frames to render: with a tail to be found, and when `frames` of them are kept. */
 function exportRenderFrames(contentFrames: number, sampleRate: number): number;
 function exportFramesPast(frames: number, sampleRate: number): number;
 /** The frame the export ends at, read from the end backwards. */
-function exportEndFrame(rendered: RenderedExport, contentFrames: number): number;
-/** The first endFrame frames as a new buffer (the same one when it is no longer). */
+function exportEndFrame(rendered: AudioBuffer, contentFrames: number): number;
+/** The first endFrame frames as a new buffer (the same one when it is no longer), with a 10 ms fade
+ *  when the output still sounds after them. */
 function cutExport(rendered: AudioBuffer, endFrame: number): AudioBuffer;
 
 // Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'

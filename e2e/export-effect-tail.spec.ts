@@ -21,6 +21,8 @@ interface Measured {
   after: number;
   /** The peak of the last 10 ms. */
   end: number;
+  /** The peak of the last 2.5 ms (a period of the tone is 2.3 ms). */
+  last: number;
 }
 
 /** Added to each page: `measured(buffer)` and `tone(seconds)`. */
@@ -36,7 +38,7 @@ const PAGE_HELPERS = `
       return max;
     };
     const seconds = buffer.length / buffer.sampleRate;
-    return { seconds, after: peak(0.6, 0.9), end: peak(seconds - 0.01, seconds) };
+    return { seconds, after: peak(0.6, 0.9), end: peak(seconds - 0.01, seconds), last: peak(seconds - 0.0025, seconds) };
   };
   window.tone = (seconds) => {
     const buffer = new AudioBuffer({
@@ -81,9 +83,10 @@ test(
             id, name: id, volume: 1, pan: 0, muted: false, soloed: false,
             clips: [{ id: id + '-clip', start, duration: 0.5, offset: 0, gain: 1, audioBuffer: tone(0.5) }],
           });
-          const exported = async (tracks, trackId) => {
+          const exported = async (tracks, trackId, duration) => {
             const file = await hooks.exporter.exportWav(tracks, [], {
               trackId,
+              duration,
               autoDownload: false,
               effectsFunction: hooks.master.createOfflineEffectsFunction(),
               createOfflineTrackEffects: hooks.tracks.createOfflineTrackEffectsFunction,
@@ -106,12 +109,24 @@ test(
             // Half a second of silence between one echo and the next.
             const echoes = await effect('feedbackDelay', { delayTime: 1, feedback: 0.5 });
             const endless = await effect('freeverb', { roomSize: 1 });
+            // Leaves a constant offset, which neither runs on nor is faded.
+            const offset = await effect('chebyshev', { order: 50 });
             hooks.master.clearAllEffects();
             await hooks.tracks.addEffectToTrack('b', 'feedbackDelay');
             const two = [track('a', 0), track('b', 1)];
             const stems = [];
             for (const id of [undefined, 'a', 'b']) stems.push((await exported(two, id)).seconds);
-            return { rate: getGlobalAudioContext().sampleRate, plain, reverb, echoes, endless, stems };
+            // A random impulse response per render: only the given duration makes them equal.
+            await hooks.master.addEffect('reverb');
+            const mixed = await exported(two);
+            const given = [];
+            for (const id of ['a', 'b']) {
+              given.push((await exported(two, id, mixed.reported)).seconds);
+            }
+            const equal = given.every((seconds) => seconds === mixed.seconds);
+            const short = await exported(one, undefined, 0.25);
+            const rate = getGlobalAudioContext().sampleRate;
+            return { rate, plain, reverb, echoes, endless, offset, stems, equal, short };
           };
         `,
       },
@@ -129,7 +144,8 @@ test(
       (
         window as unknown as {
           run: () => Promise<
-            Record<'plain' | 'reverb' | 'echoes' | 'endless', Exported> & {
+            Record<'plain' | 'reverb' | 'echoes' | 'endless' | 'offset' | 'short', Exported> & {
+              equal: boolean;
               rate: number;
               stems: number[];
             }
@@ -150,6 +166,14 @@ test(
     expect(result.echoes.end).toBeLessThan(0.001);
     // Sixty seconds after the clip, for an effect that never gets quiet.
     expect(result.endless.seconds).toBeCloseTo(60.5, 6);
+
+    expect(result.offset.seconds).toBeCloseTo(0.5, 6);
+    expect(result.offset.last).toBeGreaterThan(0.9 * result.offset.end);
+
+    expect(result.equal).toBe(true);
+    // Cut in the middle of the clip, without a fade.
+    expect(result.short.seconds).toBe(0.25);
+    expect(result.short.last).toBeGreaterThan(0.01);
 
     const [mix, a, b] = result.stems;
     expect(mix).toBeGreaterThan(2);

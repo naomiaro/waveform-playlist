@@ -2,7 +2,9 @@ import { useState, useCallback, useRef } from 'react';
 import {
   gainToDb,
   exportChannelCount,
+  exportDuration,
   exportRenderFrames,
+  exportTracksWithTail,
   exportFramesPast,
   exportEndFrame,
   cutExport,
@@ -29,7 +31,7 @@ import {
 import type { SoundFontCache } from '@waveform-playlist/playout';
 import type { Volume, Gain, ToneAudioNode } from 'tone';
 import { usePlayoutAdapterRef } from '../contexts/providerContexts';
-import { mayRenderEffects } from '../effects/offlineActivity';
+import { captureOfflineEffects } from '../effects/offlineCapture';
 import { renderToneOffline } from '../utils/renderToneOffline';
 import { encodeWav, downloadBlob, type WavEncoderOptions } from '../utils/wavEncoder';
 import { timelineDuration } from '../utils/timelineDuration';
@@ -82,6 +84,16 @@ export interface ExportOptions extends WavEncoderOptions {
    * @default 2
    */
   channels?: ExportChannels;
+  /**
+   * Length of the file in seconds: exactly this much is rendered, the mix and
+   * one track alike, and what it cuts off is not faded. Give each track the
+   * `duration` of the mix's `ExportResult` for files of one length that do not
+   * each measure the mix again. `undefined` and `null` are the default; a value
+   * that is not a finite number above 0 rejects the export.
+   * @default to the end of the content, and with effects on until their tail
+   * is quiet, at most 60 s
+   */
+  duration?: number;
   /** Whether to trigger automatic download */
   autoDownload?: boolean;
   /**
@@ -118,14 +130,14 @@ export interface UseExportWavReturn {
    * Export the playlist to WAV. The file ends at the end of the last clip, or
    * of the last MIDI note still fading out, and with effects runs on until
    * their tail is quiet (at most 60 s). One track's file is as long as the
-   * mix's.
+   * mix's. A given `duration` is the file's length instead.
    *
    * `trackStates[i]` is the mix of `tracks[i]`; a track with no entry is
    * rendered with its own `muted`, `soloed`, `volume` and `pan` (the values it
    * was created with, not the arrangement's current mix). An export refused at
-   * once (no tracks, no clips, an unknown `trackId`, a `channels` that is not
-   * 1 or 2) rejects and sets `error` without changing `isExporting` or
-   * `progress`.
+   * once (no tracks or no clips and no `duration`, an unknown `trackId`, a
+   * `channels` or `duration` that is not valid) rejects and sets `error`
+   * without changing `isExporting` or `progress`.
    */
   exportWav: (
     tracks: readonly ClipTrack[],
@@ -164,22 +176,27 @@ function renderPanLaw(track: ClipTrack, state: TrackState): DecidedPanLaw {
 
 /**
  * What an export is asked to render: the position of the chosen track (-1 for
- * the mix) and the file's channels. Throws for a request that is refused.
+ * the mix), the file's channels and its length when one is given. Throws for a
+ * request that is refused.
  */
 function exportRequest(
   tracks: readonly ClipTrack[],
-  { trackId, channels }: ExportOptions
-): { chosenIndex: number; outputChannels: ExportChannels } {
+  { trackId, channels, duration }: ExportOptions
+): { chosenIndex: number; outputChannels: ExportChannels; givenDuration: number | undefined } {
   // First, as in `<daw-editor>`'s `exportAudio()`: the same refusal in both.
   const outputChannels = exportChannelCount(channels);
-  if (tracks.length === 0) throw new Error('No tracks to export');
-  if (timelineDuration(tracks) === 0) throw new Error('No clips to export');
+  const givenDuration = exportDuration(duration);
+  // Without a length to render there is nothing to take one from.
+  if (givenDuration === undefined) {
+    if (tracks.length === 0) throw new Error('No tracks to export');
+    if (timelineDuration(tracks) === 0) throw new Error('No clips to export');
+  }
   const chosenIndex =
     trackId === undefined ? -1 : tracks.findIndex((track) => track.id === trackId);
   if (trackId !== undefined && chosenIndex === -1) {
     throw new Error(`No track with id "${trackId}" to export`);
   }
-  return { chosenIndex, outputChannels };
+  return { chosenIndex, outputChannels, givenDuration };
 }
 
 /**
@@ -224,7 +241,7 @@ export function useExportWav(): UseExportWavReturn {
         setError(err instanceof Error ? err.message : String(err));
         throw err;
       }
-      const { chosenIndex, outputChannels } = request;
+      const { chosenIndex, outputChannels, givenDuration } = request;
 
       startedRef.current += 1;
       const exportNumber = startedRef.current;
@@ -245,11 +262,15 @@ export function useExportWav(): UseExportWavReturn {
         // after it; the tail of the effects is found in the render. Every
         // track counts, also one that is not rendered, so the files of tracks
         // exported one by one have one length.
-        const contentEnd = Math.max(
-          timelineDuration(tracks),
-          ...midiTracks.map((track) => midiRingEnd(track, soundFontCache))
-        );
-        const contentFrames = Math.round(contentEnd * sampleRate);
+        const contentEnd = () =>
+          Math.max(
+            timelineDuration(tracks),
+            ...midiTracks.map((track) => midiRingEnd(track, soundFontCache))
+          );
+        const contentFrames = Math.round((givenDuration ?? contentEnd()) * sampleRate);
+        if (contentFrames === 0) {
+          throw new Error('Nothing to export: the file would be shorter than one sample');
+        }
 
         // Determine which tracks to render. `trackStates[i]` is the mix of
         // `tracks[i]`; under the provider both have one entry per track. A
@@ -262,11 +283,19 @@ export function useExportWav(): UseExportWavReturn {
             volume: tracks[index].volume,
             pan: tracks[index].pan,
           };
-        const mixer = tracks.map((track, index) => ({
-          track,
-          state: stateOf(index),
-          effects: createOfflineTrackEffects?.(track.id),
-        }));
+        // The chains of the effects hooks as they are now: whether there is a
+        // tail to render and every render of this export read the same ones.
+        const masterEffects = captureOfflineEffects(effectsFunction);
+        const mixer = tracks.map((track, index): RenderedTrack => {
+          const effects = captureOfflineEffects(createOfflineTrackEffects?.(track.id));
+          return {
+            track,
+            state: stateOf(index),
+            effects,
+            hasEffect: effects !== undefined,
+            plays: playsSound(track),
+          };
+        });
         // The audible tracks: a muted track is silent, soloed or not (as in
         // live playback), and with a solo only soloed tracks are heard. Only
         // these are built.
@@ -283,22 +312,27 @@ export function useExportWav(): UseExportWavReturn {
 
         reportProgress(0.1);
 
-        const renderedBuffer = await renderWithTail({
-          rendered,
-          mix,
-          masterEffects: effectsFunction,
-          contentFrames,
-          sampleRate,
-          render: (tracksToRender, frames) =>
-            renderOffline(
-              tracksToRender,
-              frames / sampleRate,
-              sampleRate,
-              outputChannels,
-              effectsFunction,
-              soundFontCache
-            ),
-        });
+        const render = (tracksToRender: readonly RenderedTrack[], frames: number) =>
+          renderOffline(
+            tracksToRender,
+            frames / sampleRate,
+            sampleRate,
+            outputChannels,
+            masterEffects,
+            soundFontCache
+          );
+        // A given length is the caller's choice: no tail is looked for.
+        const renderedBuffer =
+          givenDuration !== undefined
+            ? await render(rendered, contentFrames)
+            : await renderWithTail({
+                rendered,
+                mix,
+                masterHasEffect: masterEffects !== undefined,
+                contentFrames,
+                sampleRate,
+                render,
+              });
 
         reportProgress(0.9);
 
@@ -373,49 +407,52 @@ interface RenderedTrack {
   track: ClipTrack;
   state: TrackState;
   effects: OfflineTrackEffectsFunction | undefined;
+  hasEffect: boolean;
+  plays: boolean;
+}
+
+/** Whether a track has a clip that is rendered: notes on a MIDI track, audio on another. */
+function playsSound(track: ClipTrack): boolean {
+  return trackKind(track) === 'midi'
+    ? track.clips.some((clip) => (clip.midiNotes?.length ?? 0) > 0)
+    : track.clips.some((clip) => clipKind(clip) !== 'midi' && clip.audioBuffer != null);
 }
 
 /**
  * Renders `rendered` for as long as the mix lasts: its content, and with
  * effects on until their tail is quiet. With no effect to render nothing past
- * the content is rendered.
+ * the content is rendered (core's `exportTracksWithTail`).
  *
  * One track's file has the length of the mix, so files exported one by one
  * line up. Each is an export of its own, so the end of the mix is found here,
- * by rendering what can ring on in it: every audible track under a master
- * effect, else the tracks with effects.
+ * by rendering what can ring on in it.
  */
 async function renderWithTail({
   rendered,
   mix,
-  masterEffects,
+  masterHasEffect,
   contentFrames,
   sampleRate,
   render,
 }: {
   rendered: readonly RenderedTrack[];
   mix: readonly RenderedTrack[];
-  masterEffects: OfflineEffectsFunction | undefined;
+  masterHasEffect: boolean;
   contentFrames: number;
   sampleRate: number;
   render: (tracks: readonly RenderedTrack[], frames: number) => Promise<AudioBuffer>;
 }): Promise<AudioBuffer> {
-  const masterRings = mayRenderEffects(masterEffects);
-  const ringing = (tracks: readonly RenderedTrack[]) =>
-    masterRings ? tracks : tracks.filter(({ effects }) => mayRenderEffects(effects));
   const tailFrames = exportRenderFrames(contentFrames, sampleRate);
   const renderToQuiet = async () => {
     const buffer = await render(rendered, tailFrames);
     return cutExport(buffer, exportEndFrame(buffer, contentFrames));
   };
 
-  const ringingInMix = ringing(mix);
-  const mixRings = masterRings || ringingInMix.length > 0;
+  const ringingInMix = exportTracksWithTail(mix, masterHasEffect);
+  const mixRings = ringingInMix.length > 0;
   // The mix itself, or the only track that rings on in it: this render has the
   // tail that decides the length.
-  const hasTheTail =
-    rendered === mix ||
-    (ringingInMix.length > 0 && ringingInMix.every((entry) => rendered.includes(entry)));
+  const hasTheTail = ringingInMix.every((entry) => rendered.includes(entry));
   if (mixRings && hasTheTail) return renderToQuiet();
 
   let endFrame = contentFrames;
@@ -431,7 +468,7 @@ async function renderWithTail({
       return renderToQuiet();
     }
   }
-  const rings = masterRings || ringing(rendered).length > 0;
+  const rings = exportTracksWithTail(rendered, masterHasEffect).length > 0;
   return cutExport(
     await render(rendered, rings ? exportFramesPast(endFrame, sampleRate) : endFrame),
     endFrame

@@ -195,7 +195,10 @@ describe('exportAudioImpl', () => {
       'invalid sampleRate the string "48000"'
     );
     await expect(exportAudioImpl(makeHost(), { duration: '5' as never })).rejects.toThrow(
-      'nothing to render (duration the string "5")'
+      'duration must be a finite number of seconds above 0, got the string "5"'
+    );
+    await expect(exportAudioImpl(makeHost(), { startTime: 1000 })).rejects.toThrow(
+      'nothing to render (duration 0)'
     );
   });
 
@@ -983,6 +986,36 @@ describe('exportAudioImpl: the tail of the effects (#1305)', () => {
     const muted = host({ getTrackEffectsState: async () => [delay()] });
     const tracks = muted.tracks.map((track) => ({ ...track, muted: true }));
     expect(await lengths({ ...muted, tracks })).toEqual(plain);
+  });
+
+  it('an effect with nothing to play into it adds no tail', async () => {
+    soundsUntil = 6500;
+    const plain = { rendered: 4000, kept: 4000 };
+    const effects = { getTrackEffectsState: async () => [delay()] };
+    const silent = (change: object) => {
+      const base = host({ ...effects, ...master(delay()) });
+      return { ...base, tracks: base.tracks.map((track) => ({ ...track, ...change })) };
+    };
+    expect(await lengths(silent({ clips: [] }))).toEqual(plain);
+    expect(await lengths(silent({ muted: true }))).toEqual(plain);
+    const unloaded = host().tracks[0].clips.map((clip) => ({ ...clip, audioBuffer: undefined }));
+    expect(await lengths(silent({ clips: unloaded }))).toEqual(plain);
+    // The clips end before the window does.
+    const early = host().tracks[0].clips.map((clip) => ({ ...clip, start: 0, duration: 0.5 }));
+    expect(await lengths(silent({ clips: early }), { startTime: 1 })).toEqual({
+      rendered: 3000,
+      kept: 3000,
+    });
+  });
+
+  it('a length of less than half a sample is nothing to render', async () => {
+    for (const [exportHost, options] of [
+      [host({ duration: 0.0004 }), {}],
+      [host(), { duration: 0.0004 }],
+      [host(), { startTime: 3.9996 }],
+    ] as const) {
+      await expect(exportAudioImpl(exportHost, options)).rejects.toThrow('nothing to render');
+    }
   });
 
   it('a window from startTime has the tail too; a given duration is exact', async () => {

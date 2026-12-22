@@ -15,6 +15,10 @@ const fake = vi.hoisted(() => ({
   tailEnds: {} as Record<string, number>,
   failing: new Set<string>(),
   chains: [] as string[],
+  /** The effects of the hooks' chains built in each render. */
+  delays: [] as number[],
+  /** Holds the renders back, as an export that runs before them does. */
+  gate: Promise.resolve() as Promise<void>,
   /** Clips started in each render. */
   clips: [] as number[],
 }));
@@ -31,11 +35,17 @@ vi.mock('tone', () => {
     dispose() {}
   }
   const names =
-    'Volume Gain ToneAudioBuffer Analyser Reverb Freeverb JCReverb FeedbackDelay PingPongDelay Chorus ' +
+    'Volume Gain ToneAudioBuffer Analyser Reverb Freeverb JCReverb PingPongDelay Chorus ' +
     'Phaser Tremolo Vibrato AutoPanner AutoFilter AutoWah EQ3 Distortion BitCrusher Chebyshev ' +
     'Compressor Limiter Gate StereoWidener';
   return {
     ...Object.fromEntries(names.split(' ').map((name) => [name, class extends Node {}])),
+    FeedbackDelay: class extends Node {
+      constructor() {
+        super();
+        if (fake.delays.length > 0) fake.delays[fake.delays.length - 1] += 1;
+      }
+    },
     Player: class extends Node {
       start() {
         fake.clips[fake.clips.length - 1] += 1;
@@ -53,7 +63,9 @@ vi.mock('@waveform-playlist/playout', () => ({
 vi.mock('../utils/renderToneOffline', () => ({
   renderToneOffline: async (build: (context: unknown) => Promise<void>, seconds: number) => {
     fake.chains = [];
+    await fake.gate;
     fake.clips.push(0);
+    fake.delays.push(0);
     await build({ destination: {}, rawContext: {}, transport: { start: () => {} } });
     fake.renders.push({ seconds, chains: fake.chains });
     const end = Math.max(1, ...fake.chains.map((name) => fake.tailEnds[name] ?? 0)) * 1000;
@@ -77,7 +89,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 import { renderHook, act } from '@testing-library/react';
-import { MAX_EXPORT_TAIL_SECONDS, exportRenderFrames } from '@waveform-playlist/core';
+import { exportFramesPast, exportRenderFrames } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { useExportWav, type ExportOptions } from '../hooks/useExportWav';
 import { useDynamicEffects } from '../hooks/useDynamicEffects';
@@ -86,6 +98,7 @@ import { FakeAudioBuffer } from './helpers/fakeAudioBuffer';
 
 /** What a render of one second of content with a tail asks for. */
 const WITH_TAIL = exportRenderFrames(RATE, RATE) / RATE;
+const LONGEST_TAIL = (exportRenderFrames(0, RATE) - exportFramesPast(0, RATE)) / RATE;
 
 const track = (id: string) =>
   ({
@@ -127,6 +140,8 @@ beforeEach(() => vi.stubGlobal('AudioBuffer', FakeAudioBuffer));
 afterEach(() => {
   fake.renders.length = 0;
   fake.clips.length = 0;
+  fake.delays.length = 0;
+  fake.gate = Promise.resolve();
   fake.tailEnds = {};
   fake.failing.clear();
   vi.unstubAllGlobals();
@@ -145,9 +160,7 @@ describe('the length of the mix', () => {
     expect(fake.renders).toEqual([{ seconds: WITH_TAIL, chains: ['master'] }]);
 
     fake.tailEnds = { A: 1000 };
-    expect(await exported({ createOfflineTrackEffects: trackChains('A') })).toBe(
-      1 + MAX_EXPORT_TAIL_SECONDS
-    );
+    expect(await exported({ createOfflineTrackEffects: trackChains('A') })).toBe(1 + LONGEST_TAIL);
   });
 
   it('the effects of a muted track add nothing', async () => {
@@ -182,6 +195,67 @@ describe('the length of the mix', () => {
     await act(() => tracks.addEffectToTrack('B', 'feedbackDelay'));
     expect(await seconds()).toEqual([WITH_TAIL]);
   });
+});
+
+describe('an export renders the chains as they were when it started (#1305)', () => {
+  const started = async (during: 'add' | 'clear', trackId?: string) => {
+    const { result } = renderHook(() => ({
+      exporter: useExportWav(),
+      master: useDynamicEffects(),
+    }));
+    const { master, exporter } = result.current;
+    if (during === 'clear') await act(() => master.addEffect('feedbackDelay'));
+    let open!: () => void;
+    fake.gate = new Promise((resolve) => (open = resolve));
+    await act(async () => {
+      const file = exporter.exportWav([track('A'), track('B')], [], {
+        autoDownload: false,
+        trackId,
+        effectsFunction: master.createOfflineEffectsFunction(),
+      });
+      if (during === 'add') await master.addEffect('feedbackDelay');
+      else master.clearAllEffects();
+      open();
+      await file;
+    });
+    return [fake.renders.map(({ seconds }) => seconds), fake.delays];
+  };
+
+  it('an effect added while it waits is not in it', async () => {
+    expect(await started('add')).toEqual([[1], [0]]);
+  });
+
+  it("an effect removed while it waits is, in one track's measuring render too", async () => {
+    const [, delays] = await started('clear', 'A');
+    expect(delays).toEqual([1, 1]);
+  });
+});
+
+describe('an effect with nothing to play into it adds no tail (#1305)', () => {
+  it('a track without clips, or whose clips have no audio', async () => {
+    fake.tailEnds = { A: 4 };
+    const [clip] = track('A').clips;
+    for (const clips of [[], [{ ...clip, audioBuffer: undefined }]]) {
+      fake.renders.length = 0;
+      const options = { createOfflineTrackEffects: trackChains('A') };
+      expect(await exported(options, [{ ...track('A'), clips }, track('B')])).toBe(1);
+      expect(fake.renders).toEqual([{ seconds: 1, chains: ['A'] }]);
+    }
+  });
+
+  it('a master effect with every track muted', async () => {
+    fake.tailEnds = { master: 4 };
+    expect(await exported({ effectsFunction: chain('master') }, undefined, [muted, muted])).toBe(1);
+    expect(fake.renders).toEqual([{ seconds: 1, chains: ['master'] }]);
+  });
+});
+
+it('content shorter than half a sample is refused (#1305)', async () => {
+  const [clip] = track('A').clips;
+  const short = { ...track('A'), clips: [{ ...clip, duration: 0.0004 }] };
+  await expect(exported({}, [short])).rejects.toThrow('Nothing to export');
+  await expect(exported({ duration: 0.0004 })).rejects.toThrow('Nothing to export');
+  expect(fake.renders).toEqual([]);
 });
 
 describe("one track's file has the length of the mix", () => {
@@ -237,6 +311,69 @@ describe("one track's file has the length of the mix", () => {
     expect(await exported({ ...chains, trackId: 'A' })).toBe(2);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain('B failed');
+  });
+});
+
+describe('a given duration (#1305)', () => {
+  const options = {
+    effectsFunction: chain('master'),
+    createOfflineTrackEffects: trackChains('A', 'B'),
+  };
+
+  it('is exact, for the mix and for one track, with one render of that length', async () => {
+    fake.tailEnds = { master: 5 };
+    for (const [duration, trackId] of [
+      [0.5, undefined],
+      [3, undefined],
+      [3, 'A'],
+      [80, 'A'],
+    ] as const) {
+      fake.renders.length = 0;
+      expect(await exported({ ...options, duration, trackId })).toBe(duration);
+      expect(fake.renders.map(({ seconds }) => seconds)).toEqual([duration]);
+    }
+  });
+
+  it('a clip or a tail it cuts off is not faded, as in <daw-editor>', async () => {
+    fake.tailEnds = { master: 5 };
+    const { result } = renderHook(() => useExportWav());
+    await act(async () => {
+      const file = await result.current.exportWav([track('A')], [], {
+        ...options,
+        duration: 0.5,
+        autoDownload: false,
+      });
+      expect(Array.from(file.audioBuffer.getChannelData(0).slice(-2))).toEqual([-0.5, 0.5]);
+    });
+  });
+
+  it("the mix's duration, given to each track, makes files of one length", async () => {
+    fake.tailEnds = { master: 2.345 };
+    const duration = await exported(options);
+    fake.tailEnds = { master: 2.5 };
+    for (const trackId of ['A', 'B']) {
+      expect(await exported({ ...options, trackId, duration })).toBe(duration);
+    }
+    expect(fake.renders).toHaveLength(3);
+  });
+
+  it('null is not given; another value is refused before the export starts', async () => {
+    expect(await exported({ duration: null as never })).toBe(1);
+    const { result } = renderHook(() => useExportWav());
+    for (const duration of [0, -1, NaN, Infinity, '5' as never]) {
+      await act(async () => {
+        await expect(result.current.exportWav([track('A')], [], { duration })).rejects.toThrow(
+          'duration must be a finite number of seconds above 0'
+        );
+      });
+    }
+    expect(result.current.error).toContain('got the string "5"');
+    expect(fake.renders).toHaveLength(1);
+  });
+
+  it('is rendered without clips or tracks too, as in <daw-editor>', async () => {
+    expect(await exported({ duration: 2 }, [{ ...track('A'), clips: [] }])).toBe(2);
+    expect(await exported({ duration: 2 }, [])).toBe(2);
   });
 });
 

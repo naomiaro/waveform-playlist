@@ -68,7 +68,15 @@ export * from './peaksScale';
 export * from './drawnChannels';
 export * from './monoMix';
 export * from './exportChannels';
-export * from './exportLength';
+// Named: the quiet level, the longest tail and the fade are read in this file alone.
+export {
+  exportDuration,
+  exportFramesPast,
+  exportRenderFrames,
+  exportTracksWithTail,
+  exportEndFrame,
+  cutExport,
+} from './exportLength';
 export * from './drawnSizes';
 export * from './htmlNumbers';
 export * from './positiveFinite';
