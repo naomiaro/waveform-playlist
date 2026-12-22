@@ -230,6 +230,62 @@ describe('ClipPlayer', () => {
     expect((ctx.createBufferSource as any).mock.results.length).toBeGreaterThan(1);
   });
 
+  describe('what a jump stops', () => {
+    function playing(count = 1) {
+      let shift = 0;
+      const player = new ClipPlayer(ctx, tempoMap, (t) => t + shift);
+      const clips = Array.from({ length: count }, (_, i) => makeClip({ id: 'clip-' + i }));
+      player.setTracks([makeTrack(clips)], new Map([['track-1', createMockTrackNode('t')]]));
+      for (const event of player.generate(0 as Tick, 384 as Tick)) player.consume(event);
+      const sources = (ctx.createBufferSource as any).mock.results.map((r: any) => r.value);
+      const jumpAt = (audioTime: number) => {
+        shift = audioTime - 5; // to 5 s, where there is no clip
+        player.onPositionJump(9600 as Tick);
+      };
+      return { player, sources, jumpAt };
+    }
+
+    it('stops at the earliest time it was told', () => {
+      const { sources, jumpAt } = playing();
+      jumpAt(0.5);
+      jumpAt(0.7);
+      expect(sources[0].stop.mock.calls).toEqual([[0.5]]);
+      jumpAt(0.3);
+      expect(sources[0].stop.mock.calls).toEqual([[0.5], [expect.closeTo(0.3, 9)]]);
+    });
+
+    it('stops now for a time before the context began', () => {
+      const { sources, jumpAt } = playing();
+      jumpAt(-1);
+      expect(sources[0].stop.mock.calls).toEqual([[0]]);
+    });
+
+    it('warns of a source that refuses, and stops the others', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sources, jumpAt } = playing(2);
+      sources[0].stop.mockImplementation(() => {
+        throw new Error('refused');
+      });
+      jumpAt(0.5);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(sources[1].stop.mock.calls).toEqual([[0.5]]);
+      warn.mockRestore();
+    });
+
+    it('does not count a source that the browser would not start', () => {
+      const player = new ClipPlayer(ctx, tempoMap, (t) => t);
+      player.setTracks([makeTrack([makeClip()])], new Map([['track-1', createMockTrackNode('t')]]));
+      const source = createMockSource();
+      source.start.mockImplementation(() => {
+        throw new RangeError('refused');
+      });
+      (ctx.createBufferSource as any).mockReturnValueOnce(source);
+      expect(() => player.consume(player.generate(0 as Tick, 384 as Tick)[0])).toThrow('refused');
+      player.onPositionJump(9600 as Tick);
+      expect(source.stop).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not generate events for clips that end before the window', () => {
     const clip = makeClip({
       startSample: 0,

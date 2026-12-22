@@ -212,11 +212,6 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     source.connect(gainNode);
     gainNode.connect(trackNode.input);
 
-    this._activeSources.set(source, {
-      trackId: event.trackId,
-      gainNode,
-    });
-
     // Clean up when source finishes
     source.addEventListener('ended', () => {
       this._activeSources.delete(source);
@@ -228,6 +223,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     });
 
     source.start(when, offsetSeconds, durationSeconds);
+    // Known only once it plays: a source the browser refused has no end to wait for.
+    this._activeSources.set(source, { trackId: event.trackId, gainNode });
   }
 
   onPositionJump(newTick: Tick): void {

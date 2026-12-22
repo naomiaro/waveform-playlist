@@ -270,7 +270,7 @@ Key design choices:
 The scheduler detects when the lookahead window (in ticks) crosses `loopEnd`:
 
 1. Generate events up to `loopEnd` (a clip that runs past it keeps its whole length: the jump in step 3 stops it at the boundary, and it plays on if the loop is switched off or moved first)
-2. Seek clock to `loopStart - timeToBoundary` where `timeToBoundary = loopEnd - clockTime` in seconds. This offset ensures post-wrap events schedule at the boundary's audio time, not at "now" (the advance runs ahead of real time by the lookahead)
+2. Move the clock (`Clock.shift()`, which keeps the anchor) to `loopStart - timeToBoundary` where `timeToBoundary = loopEnd - clockTime` in seconds. This offset ensures post-wrap events schedule at the boundary's audio time, not at "now" (the advance runs ahead of real time by the lookahead)
 3. Call `onPositionJump(loopStart)` on all listeners, after the clock has moved, so that what they do is timed for the boundary — ClipPlayer tells its sources to stop there and creates mid-clip sources that start there; MetronomePlayer is a no-op (clicks finish naturally)
 4. Continue generating from `loopStart` to fill remaining lookahead — events use the adjusted clock so `toAudioTime()` maps correctly
 5. Handles multiple wraps per advance for loop regions shorter than the lookahead
@@ -302,7 +302,7 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
 3. Timer tick: advance count-in scheduler, check whether the bar ends within two timer intervals
 4. Then (`_finishCountIn()`):
    - Remove CountInPlayer from scheduler (don't silence — clicks finish naturally)
-   - Seek clock to `_countInStartPosition` less the time left until the bar ends, so that playback sounds on the bar; the position is held until then
+   - Move the clock to `_countInStartPosition` less the time left until the bar ends, so that playback sounds on the bar; the position is held until then
    - Set `_countingIn = false`, emit `countInEnd`; a listener that pauses, stops or restarts ends it here
    - Reset main scheduler, create mid-clip sources, emit `play`
    - Timer continues — next tick falls through to main scheduler branch

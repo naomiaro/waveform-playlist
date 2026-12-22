@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { Transport } from '../transport';
+import type { Tick } from '../types';
 import { DEFAULT_TIMER_INTERVAL_MS } from '../core/timer';
 
 const RATE = 48000;
@@ -89,18 +90,31 @@ function setUp(clipStart: number, clipDuration = 8) {
   const { context, played } = mockContext();
   const transport = new Transport(context as unknown as AudioContext);
   transport.setTracks([trackWithClip(clipStart, clipDuration)]);
+  let now = 0;
   const advanceTo = (seconds: number) => {
-    while (context.currentTime < seconds - 1e-9) {
-      context.currentTime += DEFAULT_TIMER_INTERVAL_MS / 1000;
+    while (now < seconds - 1e-9) {
+      now += DEFAULT_TIMER_INTERVAL_MS / 1000;
+      context.currentTime = now;
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
     }
   };
   /** Time passes with no timer tick, then one comes. */
   const stall = (seconds: number) => {
-    context.currentTime += seconds;
+    now += seconds;
+    context.currentTime = now;
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
   };
-  return { transport, played, advanceTo, stall };
+  /** From now on each reading of the context's clock finds it a quantum on. */
+  const creep = () => {
+    let reading = context.currentTime;
+    Object.defineProperty(context, 'currentTime', {
+      get: () => (reading += 128 / RATE),
+      set: (seconds: number) => {
+        reading = seconds;
+      },
+    });
+  };
+  return { transport, played, advanceTo, stall, creep };
 }
 
 /** The places in the clip that sound at a context time. The clips here hold
@@ -184,6 +198,20 @@ describe('Transport: a pass of a loop is heard to its end (#1326)', () => {
     transport.stop();
   });
 
+  it("when the context's clock moves on during a tick", () => {
+    const { transport, played, advanceTo, creep } = setUp(0);
+    transport.setLoopSeconds(true, 2, 3);
+    transport.play(1.5);
+    creep();
+    advanceTo(3.4);
+    expectPasses(played, [
+      [0, 1.5, 1.5],
+      [1.5, 2, 2.5],
+      [2.5, 2, 3.5],
+    ]);
+    transport.stop();
+  });
+
   it('while a pause, a stop or a seek in the lookahead before the end is still at once', () => {
     for (const act of ['pause', 'stop', 'seek'] as const) {
       const { transport, played, advanceTo } = setUp(0);
@@ -253,6 +281,64 @@ describe('Transport: a change while playing', () => {
     expect(heardAt(played, 1.09)).toEqual([2.59]);
     expect(heardAt(played, 1.11)).toEqual([2.01]);
     expect(heardAt(played, 1.17)).toEqual([2.07]); // the clip at 2.65 s is not heard
+    transport.stop();
+  });
+
+  it.each(WHEN)('a slower tempo %s: the pass goes on to the loop end of the new tempo', (_, at) => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.setLoopSeconds(true, 2, 3);
+    transport.play(1.5);
+    advanceTo(at);
+    transport.setTempo(100); // the loop is 2.4 to 3.6 s now
+    advanceTo(2.4);
+    expect(heardAt(played, 1.6)).toEqual([3.1]);
+    expect(heardAt(played, 2.09)).toEqual([3.59]);
+    expect(heardAt(played, 2.11)).toEqual([2.41]);
+    transport.stop();
+  });
+
+  it.each(WHEN)(
+    'a faster tempo %s, which puts the position past the loop: it goes on inside',
+    (_, at) => {
+      const { transport, played, advanceTo } = setUp(0);
+      transport.setLoopSeconds(true, 2, 3);
+      transport.play(1.5);
+      advanceTo(at);
+      transport.setTempo(240); // the loop is 1 to 1.5 s now
+      const position = 1 + ((1.5 + at - 1.5) % 0.5);
+      expect(transport.getCurrentTime()).toBeCloseTo(position, 6);
+      expect(heardAt(played, at + 1e-7)[0]).toBeCloseTo(position, 3);
+      advanceTo(2.5);
+      for (let time = at + 0.03; time < 2.5; time += 0.07) {
+        const heard = heardAt(played, time);
+        expect(heard, 'at ' + time).toHaveLength(1);
+        expect(heard[0], 'at ' + time).toBeCloseTo(1 + ((time - at + position - 1) % 0.5), 3);
+      }
+      transport.stop();
+    }
+  );
+
+  it('a tempo that puts the loop end nearer than the next timer tick wraps on time', () => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.setLoopSeconds(true, 2, 4);
+    transport.play(1);
+    advanceTo(0.5);
+    transport.setTempo((120 * 4) / 1.51); // the loop ends at 1.51 s, 10 ms on
+    advanceTo(1);
+    expect(heardAt(played, 0.52)[0]).toBeCloseTo(0.765, 2);
+    transport.stop();
+  });
+
+  it('a tempo that puts a position past the loop back before its end: the loop goes on', () => {
+    const { transport, played, advanceTo } = setUp(0);
+    transport.setTempo(240);
+    transport.setLoop(true, 3840 as Tick, 4032 as Tick); // 1 to 1.05 s, and 2 to 2.1 s at 120
+    transport.play(1.9);
+    advanceTo(0.15);
+    transport.setTempo(120); // at 2.05 s, and events are generated to 2.25 s
+    advanceTo(0.6);
+    expect(heardAt(played, 0.19)[0]).toBeCloseTo(2.09, 3);
+    expect(heardAt(played, 0.21)[0]).toBeCloseTo(2.01, 3);
     transport.stop();
   });
 

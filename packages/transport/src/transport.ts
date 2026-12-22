@@ -192,15 +192,13 @@ export class Transport {
 
     this._scheduler = new Scheduler(this._tempoMap, {
       lookahead,
-      onLoop: (loopStartSeconds: number, loopEndSeconds: number, currentTimeSeconds: number) => {
-        // The wrap fires in the middle of advance(), which runs ahead of
-        // real time by the lookahead.  Post-wrap events use toAudioTime()
-        // which reads the clock, so the seek target must place loopStart
-        // at the audio-time of the boundary — not at "now".
-        // Uses the currentTimeSeconds snapshot from advance() to avoid
-        // re-reading the live AudioContext.currentTime (sub-ms drift).
-        const timeToBoundary = loopEndSeconds - currentTimeSeconds;
-        this._clock.seekTo(loopStartSeconds - timeToBoundary);
+      onLoop: (loopStartSeconds, loopEndSeconds, currentTimeSeconds, shiftSeconds) => {
+        // The wrap fires in the middle of advance(), which runs ahead of real
+        // time by the lookahead. Post-wrap events use toAudioTime(), so the
+        // clock is moved to where loopStart falls on the audio time of the
+        // boundary, not on "now". A shift, not a seek: the context's clock may
+        // have moved on since the tick read it, and the pass would start late.
+        this._clock.shift(shiftSeconds);
         const last = this._wraps[this._wraps.length - 1];
         const unheard = last !== undefined && currentTimeSeconds < last.start ? this._wraps : [];
         this._wraps = [...unheard, { start: loopStartSeconds, end: loopEndSeconds }];
@@ -246,7 +244,7 @@ export class Transport {
         // come, so that it begins on the bar and not at the tick after it. The
         // last click is scheduled by then and rings out.
         const remaining = this._countInDuration - time;
-        if (remaining <= this._countInMargin) this._finishCountIn(Math.max(0, remaining));
+        if (remaining <= this._countInMargin) this._finishCountIn(remaining >= 0);
         return;
       }
       if (this._endTime !== undefined && time >= this._endTime) {
@@ -460,7 +458,13 @@ export class Transport {
 
   /** The clock's position with the wraps that have not been heard undone. */
   private _unwrapped(): number {
-    let seconds = this._clock.getTime();
+    const time = this._clock.getTime();
+    return time + this._unheardSeconds(time);
+  }
+
+  /** How long the wraps are, together, that are not heard at a clock time. */
+  private _unheardSeconds(time: number): number {
+    let seconds = time;
     // At the wrap itself the clock can be a rounding short of the loop's start.
     const halfFrame = 0.5 / this._audioContext.sampleRate;
     for (let i = this._wraps.length - 1; i >= 0; i--) {
@@ -468,11 +472,11 @@ export class Transport {
       if (seconds >= wrap.start - halfFrame) break;
       seconds += wrap.end - wrap.start;
     }
-    return seconds;
+    return seconds - time;
   }
 
   private _isWrapUnheard(): boolean {
-    return this._unwrapped() !== this._clock.getTime();
+    return this._unheardSeconds(this._clock.getTime()) > 0;
   }
 
   /** The clock was moved to a new position. */
@@ -494,10 +498,11 @@ export class Transport {
   }
 
   /** Drops everything scheduled, the wraps that have not been heard included,
-   *  and schedules again from the position, which it returns. */
-  private _rescheduleFromHere(): number {
+   *  and schedules again from the position, moved by `shiftSeconds`. Returns the
+   *  position it schedules from. */
+  private _rescheduleFromHere(shiftSeconds = 0): number {
     this._silenceAll();
-    if (this._isWrapUnheard()) this._clock.seekTo(this._unwrapped());
+    this._clock.shift(this._unheardSeconds(this._clock.getTime()) + shiftSeconds);
     this._wraps = [];
     return this._scheduleFromPosition();
   }
@@ -731,20 +736,23 @@ export class Transport {
     // Validate here so the error names this method, not the scheduler's.
     assertValidLoopRange('Transport.setLoop', enabled, startTick, endTick, 'tick');
     this._scheduler.setLoop(enabled, startTick, endTick);
-    this._followLoopChange(enabled, endTick);
+    this._followLoopChange();
     this._emit('loop');
   }
 
   /** What is scheduled no longer fits a changed loop when the next pass has
    *  been scheduled already, or events after the loop's new end have. */
-  private _followLoopChange(enabled: boolean, endTick: Tick): void {
+  private _followLoopChange(): void {
     if (!this._isRolling()) return;
-    const position = this._position();
-    const endPassed =
-      enabled &&
-      position < this._tempoMap.ticksToSeconds(endTick) &&
-      this._scheduler.scheduledTo >= endTick;
-    if (this._isWrapUnheard() || endPassed) this._rescheduleFromHere();
+    if (this._isWrapUnheard() || this._isLoopEndPassedUnheard()) this._rescheduleFromHere();
+  }
+
+  /** The position is before the loop's end and what is scheduled runs past it:
+   *  a loop or tempo change moved the end into that part. */
+  private _isLoopEndPassedUnheard(): boolean {
+    const loop = this._scheduler.loop;
+    if (!loop || loop.ahead) return false;
+    return this._position() < this._tempoMap.ticksToSeconds(loop.end);
   }
 
   /** Convenience — converts seconds to ticks. Same validation as setLoop,
@@ -1197,16 +1205,17 @@ export class Transport {
     this._timer.start();
   }
 
-  /** `remaining`: how long until the bar ends, in seconds; 0 when the tick came
-   *  after it, and playback begins at once. */
-  private _finishCountIn(remaining: number): void {
+  /** `inTime`: the bar has not ended yet, so playback can be placed on its end;
+   *  after a tick that came too late it begins at once. */
+  private _finishCountIn(inTime: boolean): void {
     this._countInScheduler?.removeListener(this._countInPlayer);
     this._countInScheduler = null;
     // Don't silence — clicks are short one-shots (~40ms) that finish naturally.
     // The clock goes back before anyone is told: a listener reads the position,
     // and may pause, stop or seek.
-    this._clock.seekTo(this._countInStartPosition - remaining);
     const at = this._countInStartPosition;
+    if (inTime) this._clock.shift(at - this._countInDuration);
+    else this._clock.seekTo(at);
     this._hold = { at, until: this._clock.toAudioTime(at) };
     this._countingIn = false;
     const run = this._playRun;
@@ -1246,6 +1255,30 @@ export class Transport {
     if (this._endTime !== undefined) {
       this._scheduler.setPlayEnd(next.secondsToTicks(this._endTime));
     }
+    this._followTempoChange();
+  }
+
+  /** The position keeps its seconds and the loop its ticks: a faster tempo can
+   *  put the position past the loop's end, and playback goes on inside the
+   *  loop. A wrap that has not been heard was made for the loop's old times. */
+  private _followTempoChange(): void {
+    const loop = this._scheduler.loop;
+    if (!this._isRolling() || !loop) return;
+    if (!loop.ahead) {
+      if (this._isLoopEndPassedUnheard()) this._rescheduleFromHere();
+      return;
+    }
+    const start = this._tempoMap.ticksToSeconds(loop.start);
+    const end = this._tempoMap.ticksToSeconds(loop.end);
+    const past = this._position() - end;
+    if (past < 0 && !this._isWrapUnheard()) {
+      // The end can be nearer now than the next timer tick.
+      this._scheduler.advance(this._clock.getTime());
+      return;
+    }
+    const passes = past < 0 ? 0 : Math.floor(past / (end - start)) + 1;
+    if (passes > 0) this._hold = null;
+    this._rescheduleFromHere(-passes * (end - start));
   }
 
   /** A disposed transport has no timer or audio graph; a late play()/seek()
