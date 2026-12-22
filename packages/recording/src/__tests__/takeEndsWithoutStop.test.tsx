@@ -1,6 +1,7 @@
 // #822: a take that ends without the app's stopRecording() (the microphone is
 // unplugged, the component is hidden or unmounted) is kept, and the hooks'
 // state says what happened to the worklet and the stream.
+import { startTransition } from 'react';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
@@ -310,6 +311,49 @@ describe('useRecording: a hidden component', () => {
     });
     expect(started).toBe(true);
     expect(result.current.isRecording).toBe(true);
+
+    // The pause belonged to the first take: this one runs, and can be paused.
+    const before = result.current.progress.getSnapshot().duration;
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(result.current.progress.getSnapshot().duration).toBeGreaterThan(before);
+    act(() => result.current.pauseRecording());
+    expect(result.current.isPaused).toBe(true);
+    expect(env.recNode.port.postMessage).toHaveBeenLastCalledWith({ command: 'pause' });
+  });
+
+  it('and started again within one frame, publishes once per frame', async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let lastId = 0;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.set(++lastId, callback);
+      return lastId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+    try {
+      const stream = createMockStream('mic');
+      const { result, hide, show } = renderHookInActivity(() => useRecording(stream));
+      await act(async () => {
+        await result.current.startRecording();
+      });
+      await act(async () => hide());
+      await act(async () => show());
+      env.recNode = createMockNode();
+      await act(async () => {
+        await result.current.startRecording();
+      });
+
+      // The frame the first take had asked for is gone, or it would find a
+      // take running and go on beside the second one's loop.
+      expect(frames.size).toBe(1);
+      const due = [...frames.values()];
+      frames.clear();
+      act(() => due.forEach((callback) => callback(0)));
+      expect(frames.size).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('leaves a stop that is already in flight to deliver the take', async () => {
@@ -346,6 +390,37 @@ describe('useRecording: a hidden component', () => {
     });
     expect((buffer as AudioBuffer | null)?.length).toBe(512);
   });
+});
+
+it('a hide while a stop waits for the worklet keeps the track and the name of that take', async () => {
+  const arrangement = arrangementOf('track-1');
+  const { result, hide, show } = renderHookInActivity(() =>
+    useIntegratedRecording(arrangement, 'track-1')
+  );
+  await act(async () => {
+    await result.current.requestMicAccess();
+  });
+  await act(async () => {
+    await result.current.startRecording({ clipName: 'Take' });
+  });
+  act(() => pushSamples(512));
+  // The worklet never acknowledges: the stop waits on its safety timeout.
+  env.recNode.port.postMessage = vi.fn();
+  let stopping!: Promise<void>;
+  act(() => {
+    stopping = result.current.stopRecording();
+  });
+  await act(async () => hide());
+  await act(async () => show());
+  expect(result.current.isRecording).toBe(true);
+  expect(result.current.recordingTrackId).toBe('track-1');
+  expect(result.current.recordingClipName).toBe('Take');
+
+  await act(async () => {
+    await stopping;
+  });
+  expect(result.current.recordingTrackId).toBeNull();
+  expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
 });
 
 describe('useIntegratedRecording: a stop while the next take is starting', () => {
@@ -547,6 +622,7 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
 
     expect(started).toBe(false);
     expect(result.current.isRecording).toBe(false);
+    expect(result.current.recordingTrackId).toBeNull();
     expect(result.current.recordingClipName).toBeNull(); // Nothing is left marked as recording: the mic and a new take are free.
     await act(async () => {
       await result.current.requestMicAccess();
@@ -905,4 +981,48 @@ describe('useRecording: a stream whose microphone track has ended', () => {
     });
     expect(started).toBe(true);
   });
+});
+
+it('a start that a hide cancels leaves no track or name for a later start in a transition (#1030)', async () => {
+  const arrangement = arrangementOf('track-1', 'track-2');
+  let selected = 'track-1';
+  const shown: string[] = [];
+  const { result, hide, show } = renderHookInActivity(() => {
+    const hook = useIntegratedRecording(arrangement, selected);
+    if (hook.isRecording) shown.push(`${hook.recordingTrackId}/${hook.recordingClipName}`);
+    return hook;
+  });
+  await act(async () => {
+    await result.current.requestMicAccess();
+  });
+  let release!: () => void;
+  workletsModule.addRecordingWorkletModule.mockImplementationOnce(
+    () => new Promise<void>((resolve) => (release = resolve))
+  );
+  let starting!: Promise<boolean>;
+  act(() => {
+    starting = result.current.startRecording({ clipName: 'First' });
+  });
+  // Not recording yet: neither is shown.
+  expect(result.current.recordingTrackId).toBeNull();
+  expect(result.current.recordingClipName).toBeNull();
+  await act(async () => hide());
+  selected = 'track-2';
+  await act(async () => show());
+  await act(async () => {
+    release();
+    expect(await starting).toBe(false);
+  });
+  await act(async () => {
+    await result.current.requestMicAccess();
+  });
+
+  await act(async () => {
+    startTransition(() => {
+      void result.current.startRecording({ clipName: 'Second' });
+    });
+  });
+
+  expect(shown[shown.length - 1]).toBe('track-2/Second');
+  expect(shown.filter((take) => /^track-1|First$/.test(take))).toEqual([]);
 });

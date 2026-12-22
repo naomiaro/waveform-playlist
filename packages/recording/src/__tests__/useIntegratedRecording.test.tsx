@@ -1,3 +1,4 @@
+import { startTransition } from 'react';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
@@ -256,16 +257,143 @@ describe('useIntegratedRecording', () => {
     expect(result.current.error?.message).toMatch(/recording/i);
   });
 
-  it('rejects requestMicAccess while recording', async () => {
+  it('rejects requestMicAccess while recording (stream and selection untouched, error surfaced)', async () => {
     const { result } = await setupRecording(arrangementOf([makeTrack('track-1')]));
+    const streamBefore = result.current.stream;
+    expect(result.current.selectedDevice).toBe('dev-a');
 
     env.getUserMedia.mockClear();
+    // The default device has changed since: a request that went through would open it.
+    env.defaultDeviceId = 'dev-b';
     await act(async () => {
       await result.current.requestMicAccess();
     });
 
     expect(env.getUserMedia).not.toHaveBeenCalled();
     expect(result.current.isRecording).toBe(true);
+    expect(result.current.stream).toBe(streamBefore);
+    expect(result.current.selectedDevice).toBe('dev-a');
+    expect(result.current.error?.message).toBe(
+      'Cannot request microphone access while recording. Stop first.'
+    );
+  });
+
+  // #1030: each way to have no take running.
+  describe('recordingTrackId and recordingClipName are null while no take runs', () => {
+    type Hook = { current: ReturnType<typeof useIntegratedRecording> };
+    const start = async (result: Hook, clipName: string) => {
+      let started: boolean | undefined;
+      await act(async () => {
+        started = await result.current.startRecording({ clipName });
+      });
+      return started;
+    };
+    const stop = (result: Hook) => act(async () => result.current.stopRecording());
+
+    const endings: Record<string, (result: Hook) => Promise<void>> = {
+      'a take that was stopped': async (result) => {
+        expect(await start(result, 'Take')).toBe(true);
+        expect(result.current.recordingTrackId).toBe('track-1');
+        expect(result.current.recordingClipName).toBe('Take');
+        act(() => pushSamples(1024));
+        await stop(result);
+        expect(result.current.error).toBeNull();
+      },
+      'a take that captured nothing': async (result) => {
+        expect(await start(result, 'Take')).toBe(true);
+        await stop(result);
+      },
+      'a start that failed after it named its take': async (result) => {
+        env.context.createAudioWorkletNode.mockImplementationOnce(() => {
+          throw new Error('no worklet node');
+        });
+        expect(await start(result, 'Take')).toBe(false);
+        expect(result.current.error?.message).toBe('no worklet node');
+      },
+    };
+
+    it.each(Object.keys(endings))('after %s', async (ending) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const arrangement = arrangementOf([makeTrack('track-1')]);
+      const { result } = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
+      await act(async () => {
+        await result.current.requestMicAccess();
+      });
+
+      await endings[ending](result);
+
+      expect(result.current.isRecording).toBe(false);
+      expect(result.current.recordingTrackId).toBeNull();
+      expect(result.current.recordingClipName).toBeNull();
+      // The next take names itself, also with no name of its own.
+      await act(async () => {
+        expect(await result.current.startRecording()).toBe(true);
+      });
+      expect(result.current.recordingTrackId).toBe('track-1');
+      expect(result.current.recordingClipName).toBeNull();
+    });
+
+    it('a stop while a take is still starting leaves that take its track and name', async () => {
+      const { result } = renderHook(() =>
+        useIntegratedRecording(arrangementOf([makeTrack('track-1')]), 'track-1')
+      );
+      await act(async () => {
+        await result.current.requestMicAccess();
+      });
+      let resumed = () => {};
+      env.context.state = 'suspended';
+      env.context.resume.mockImplementationOnce(
+        () => new Promise<void>((resolve) => (resumed = resolve))
+      );
+      let starting: Promise<boolean> | undefined;
+      await act(async () => {
+        starting = result.current.startRecording({ clipName: 'Take' });
+      });
+      expect(env.context.resume).toHaveBeenCalled();
+
+      await stop(result);
+      await act(async () => {
+        resumed();
+        expect(await starting).toBe(true);
+      });
+
+      expect(result.current.recordingTrackId).toBe('track-1');
+      expect(result.current.recordingClipName).toBe('Take');
+    });
+
+    // `isRecording` turns true after an await, outside the transition, so it
+    // renders before the id and the name that the start wrote inside it.
+    it.each(Object.keys(endings))(
+      'and a start inside a transition does not show them again, after %s',
+      async (ending) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const arrangement = arrangementOf([makeTrack('track-1'), makeTrack('track-2')]);
+        const shown: string[] = [];
+        const { result, rerender } = renderHook(
+          ({ selected }) => {
+            const hook = useIntegratedRecording(arrangement, selected);
+            if (hook.isRecording) shown.push(hook.recordingTrackId + '/' + hook.recordingClipName);
+            return hook;
+          },
+          { initialProps: { selected: 'track-1' } }
+        );
+        await act(async () => {
+          await result.current.requestMicAccess();
+        });
+        await endings[ending](result);
+        rerender({ selected: 'track-2' });
+        shown.length = 0;
+
+        await act(async () => {
+          startTransition(() => {
+            void result.current.startRecording({ clipName: 'Second' });
+          });
+        });
+
+        expect(shown[shown.length - 1]).toBe('track-2/Second');
+        expect(shown.filter((take) => /^track-1|Take$/.test(take))).toEqual([]);
+      }
+    );
   });
 
   it('a take with latency skipped keeps its whole buffer as its source (#913)', async () => {

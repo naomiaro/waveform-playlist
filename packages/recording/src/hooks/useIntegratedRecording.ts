@@ -183,6 +183,10 @@ export function useIntegratedRecording(
   // target cannot be switched mid-take, as in dawcore, where the session is
   // keyed by the track id.
   const recordingTrackIdRef = useRef<string | null>(null);
+  // Cleared when a take ends, although the hook returns it only while
+  // `isRecording`: a start inside a transition writes the new id in a render
+  // that comes after the one where `isRecording` turns true, and the last
+  // take's id would be shown between the two (#1030). The same for the name.
   const [recordingTrackId, setRecordingTrackId] = useState<string | null>(null);
   // The take's name, as given to startRecording, captured with the track.
   const recordingClipNameRef = useRef<string | null>(null);
@@ -203,6 +207,12 @@ export function useIntegratedRecording(
     const epoch = mountEpochRef.current;
     return () => {
       mountEpochRef.current = epoch + 1;
+      // A start still waiting is stale from here and writes nothing more, so
+      // the track and the name it wrote are cleared for it.
+      if (startingEpochRef.current === epoch) {
+        setRecordingTrackId(null);
+        setRecordingClipName(null);
+      }
     };
   }, []);
 
@@ -320,11 +330,7 @@ export function useIntegratedRecording(
         }
         return started;
       } catch (err) {
-        if (!isStale()) {
-          setRecordingTrackId(null);
-          setRecordingClipName(null);
-          setHookError(err instanceof Error ? err : new Error(String(err)));
-        }
+        if (!isStale()) setHookError(err instanceof Error ? err : new Error(String(err)));
         return false;
       } finally {
         // A start made after a cleanup owns the claim now.
@@ -342,9 +348,16 @@ export function useIntegratedRecording(
       // The track the take was started on, not the one selected now (#756).
       // Taken out of the ref: a Stop pressed while an unplug is being handled
       // receives the same buffer, and must not add it a second time.
-      // Nothing was captured (also a stop while the next take is still
-      // starting, which must leave that take's track alone): nothing to add.
-      if (!buffer) return;
+      // Nothing was captured: nothing to add. The state is cleared as below,
+      // but not by a stop while the next take is still starting, which must
+      // leave that take's track alone.
+      if (!buffer) {
+        if (startingEpochRef.current !== mountEpochRef.current) {
+          setRecordingTrackId(null);
+          setRecordingClipName(null);
+        }
+        return;
+      }
       const trackId = recordingTrackIdRef.current;
       const clipName = recordingClipNameRef.current;
       recordingTrackIdRef.current = null;

@@ -568,7 +568,6 @@ export function useRecordingWithTakeEnded(
       }
       if (animationFrameRef.current !== null) {
         cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
       }
       // Don't close the global AudioContext - it's shared across the app
 
@@ -578,12 +577,12 @@ export function useRecordingWithTakeEnded(
       // finishes by itself (its worklet no longer answers, so on its safety
       // timeout) and delivers the take to its caller.
       if (!isRecordingRef.current || isStoppingRef.current) return;
+      // The other refs of the take (paused, the frame, the source, the track
+      // and its listener) keep their values: a start writes them before
+      // anything reads them, and a second cleanup only removes and cancels
+      // what is gone.
       isRecordingRef.current = false;
-      isPausedRef.current = false;
       workletNodeRef.current = null;
-      mediaStreamSourceRef.current = null;
-      audioTrackRef.current = null;
-      onTrackEndedRef.current = null;
       // What was received so far is the take. The worklet's last partial
       // flush and any message it had posted that was not delivered yet are
       // not in it: a cleanup cannot wait for the stop handshake and its drain.

@@ -756,6 +756,37 @@ describe('useMicrophoneAccess', () => {
       expect(second.stop).toHaveBeenCalledTimes(1);
     });
 
+    it('reports the end once when every track of the stream ends (#1030)', async () => {
+      const tracks = [0, 1].map(() => ({
+        stop: vi.fn(),
+        kind: 'audio',
+        addEventListener: vi.fn(),
+      }));
+      const endTrack = (track: (typeof tracks)[number]) => {
+        for (const [type, listener] of track.addEventListener.mock.calls) {
+          if (type === 'ended') listener();
+        }
+      };
+      getUserMediaMock.mockResolvedValueOnce({
+        id: 'two',
+        getTracks: () => tracks,
+      } as unknown as MediaStream);
+      const { result } = renderHook(() => useMicrophoneAccess());
+      await act(async () => {
+        await result.current.requestAccess();
+      });
+      act(() => endTrack(tracks[0]));
+      const reported = result.current.error;
+      expect(reported).not.toBeNull();
+
+      act(() => endTrack(tracks[1]));
+
+      // The stream was let go of with the first track: the second end is not
+      // news. The same error object, so an effect that shows it runs once.
+      expect(result.current.error).toBe(reported);
+      expect(tracks.map((track) => track.stop.mock.calls.length)).toEqual([1, 1]);
+    });
+
     it('asking again opens a microphone and clears the error', async () => {
       const s1 = createMockStream('s1');
       const s2 = createMockStream('s2');
