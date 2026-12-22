@@ -2,16 +2,19 @@
 '@waveform-playlist/engine': major
 '@waveform-playlist/browser': major
 '@waveform-playlist/recording': major
+'@waveform-playlist/worklets': major
 ---
 
-The running take is on the arrangement, and the playlist's Play, Pause and Stop act on it (#1294).
+A take cannot be paused and starts only at rest, and what pauses or stops the playlist ends and saves it (#1294). The running take is on the arrangement, where the controls reach it.
 
-Engine: `arrangement.takes` lists the takes that are starting, recording or paused, and `arrangement.addTake(take)` adds one and returns the function that removes it (types `RecordingTake`, `TakePhase`). `setTrackRecording()` of the arrangement and of `EditorEngine` is removed: `recordingTrackIds` follows the takes. A loop does not wrap while a take runs; its setting stays. `TakeTransport`, what Play, Pause and Stop do to a take, is exported for the two editors. An arrangement and an engine of an earlier 16.0.0 prerelease refuse each other.
+Recording: `pauseRecording()`, `resumeRecording()` and `isPaused` of `useIntegratedRecording` and `useRecording` are removed: end the take and record a second one. The `currentTime` option of `useIntegratedRecording` is removed: the take is placed at the playlist's cursor. `startRecording()` while the playlist plays resolves `false` and sets `error`, and playback goes on; for an overdub start the take and then `play()`. `stopRecording()` also stops the playback that runs with the take, and cancels a take that is still starting at once. A take is saved into the arrangement it was started on.
 
-Recording: `useIntegratedRecording` adds its take to the arrangement. A `pauseRecording()` while the take is starting starts it paused, and a `stopRecording()` then cancels it at once.
+Browser: `useRecordingSession`, `RecordingSessionOptions` and `setRecordingActive()` of `useEditorControls()` are removed; there is nothing to call in their place. While a take runs:
 
-Browser: `useRecordingSession`, `RecordingSessionOptions` and `setRecordingActive()` of `useEditorControls()` are removed; there is nothing to call in their place. While a take runs, also while it is paused:
+- Space, Play/Pause, `pause()`, Stop, Escape, `stop()` and a play that reaches its end end and save the take and stop playback (the take recorded on), and the cursor returns to where the take began;
+- `<PlayPauseButton>` reads "Stop" (new prop `stopLabel`);
+- the playhead cannot be moved: clicks, drags, `seekTo()`, `setSelection()`, `setCurrentTime()`, `playAnnotation()`, the `0` key and `play(time)` elsewhere do nothing, and `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled`).
 
-- Pause, Space and `pause()` pause the take and playback (the take recorded on), Play and `play()` go on with both, and Stop, Escape, `stop()` and a play that reaches its end end and save the take;
-- the playhead cannot be moved: clicks, drags, `seekTo()`, `setSelection()`, `setCurrentTime()`, `playAnnotation()`, the `0` key and `play(time)` elsewhere do nothing, and `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled`);
-- after a Stop the cursor is where the take's playback began, also after a pause.
+Engine: `arrangement.takes` lists the takes that are starting or recording, and `arrangement.addTake(take)` adds one and returns the function that removes it (types `RecordingTake`, `TakePhase`); it throws while the arrangement plays. `setTrackRecording()` of the arrangement and of `EditorEngine` is removed: `recordingTrackIds` follows the takes. A loop does not wrap while a take runs; its setting stays. `takeRefusal()` also refuses a start while the playlist plays. `attachPlayback()`, `takePosition()` and `endTakes()` are exported for the two editors and the captures. An arrangement and an engine of an earlier 16.0.0 prerelease refuse each other.
+
+Worklets: the `recording-processor` no longer takes the `pause` and `resume` commands.

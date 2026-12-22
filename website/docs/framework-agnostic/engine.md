@@ -348,7 +348,7 @@ Each per-track method stores the value in the arrangement's mix, calls the adapt
 
 `recordingTrackIds` holds the IDs of the tracks a take is recording onto. Such a track plays muted for the take: `state.tracks` and the adapter have it muted, while its mute in `arrangement.getMixer()` stays as it is and comes back when the take ends (use the set to disable that track's mute control). A mute set during the take is stored and heard after it.
 
-The set follows the arrangement's running takes. Code that records audio adds its take with `arrangement.addTake()` when it starts, and calls the function that returns once the take is saved; `useIntegratedRecording` and `<daw-editor>` do this. `arrangement.takes` lists the takes that are starting, recording or paused:
+The set follows the arrangement's running takes. Code that records audio adds its take with `arrangement.addTake()` when it starts, and calls the function that returns once the take is saved; `useIntegratedRecording` and `<daw-editor>` do this. `arrangement.takes` lists the takes that are starting or recording:
 
 ```typescript
 import { createValueSource } from '@waveform-playlist/core';
@@ -358,15 +358,13 @@ const phase = createValueSource<TakePhase>('starting'); // phase.publish('record
 const removeTake = arrangement.addTake({
   trackId: 'vocals',
   phase: phase.source,
-  pause: () => capture.pause(),
-  resume: () => capture.resume(),
   stop: () => capture.stopAndSave(), // a promise
 });
 // Once the take is saved, or its start failed:
 removeTake();
 ```
 
-With the take there, the editors' Play, Pause and Stop act on it together with playback, and they do not move the playhead. The engine's loop does not wrap while a take runs; `isLoopEnabled` and the region stay as they are, and the loop applies again afterwards. The engine's own `seek()` and `play(time)` are not refused: do not call them during a take. A take is not an undo step, and undo, redo, an aborted transaction, `setTracks()` and `clearHistory()` do not change the takes. It is not a record-arm.
+A take starts at rest and cannot be paused: `addTake()` throws while the arrangement plays (an overdub starts the take and then the playback), and what the engine alone does with it is to mute its track and hold its loop. In an editor (`WebAudioProvider`, `<daw-editor>`) whatever pauses or stops playback ends the take, the end of the last take stops the playback that runs with it, and the playhead cannot be moved while there is one. The engine's loop does not wrap while a take runs; `isLoopEnabled` and the region stay as they are, and the loop applies again afterwards. The engine's own `seek()` and `play(time)` are not refused: do not call them during a take. A take is not an undo step, and undo, redo, an aborted transaction, `setTracks()` and `clearHistory()` do not change the takes. It is not a record-arm.
 
 ### Undo & Redo
 
@@ -1362,7 +1360,7 @@ interface Arrangement {
   setTrackPanLaw(trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions): void;
 
   // the running takes (outside the history)
-  readonly takes: readonly RecordingTake[]; // starting, recording or paused
+  readonly takes: readonly RecordingTake[]; // starting or recording
   addTake(take: RecordingTake): () => void; // the returned function removes it
   readonly recordingTrackIds: ReadonlySet<string>; // the tracks they record onto: play muted
 

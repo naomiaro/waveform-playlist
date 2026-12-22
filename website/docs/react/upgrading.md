@@ -11,13 +11,94 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram` and `ui-components` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`, and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `core` also loses `trackChannelCount`, and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
 
-## Play, Pause and Stop act on a running take; `useRecordingSession` and `setRecordingActive` are removed
+## A take cannot be paused: `pauseRecording`, `resumeRecording` and `isPaused` are removed
+
+**Packages:** `@waveform-playlist/recording`, `worklets`.
+
+| Removed                                                                                                   | Instead                                                     |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `pauseRecording()`, `resumeRecording()` and `isPaused` of `useIntegratedRecording()` and `useRecording()` | end the take with `stopRecording()` and record a second one |
+| the `pause` and `resume` commands of the `recording-processor` worklet (`worklets`)                       | `stop`, and a new node for the next take                    |
+
+In v18 a paused take that was resumed was saved as one clip with the two parts joined. Two takes are two clips and two undo steps, and the second can start anywhere, on any track.
+
+**Find:**
+
+```bash
+grep -rnwE "pauseRecording|resumeRecording|isPaused|command: '(pause|resume)'" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { isRecording, isPaused, startRecording, stopRecording, pauseRecording, resumeRecording } =
+  useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
+
+<button onClick={isRecording ? stopRecording : () => startRecording()}>…</button>
+<button onClick={isPaused ? resumeRecording : pauseRecording}>{isPaused ? 'Resume' : 'Pause'}</button>;
+
+// After: the Pause button goes. To carry on where a take ended, move the cursor there and record again
+const { isRecording, startRecording, stopRecording } = useIntegratedRecording(
+  arrangement,
+  selectedTrackId
+);
+
+<button onClick={isRecording ? stopRecording : () => startRecording()}>…</button>;
+```
+
+## A take starts at rest, at the cursor; the `currentTime` option of `useIntegratedRecording` is removed
+
+**Packages:** `@waveform-playlist/recording`, `engine`.
+
+- **`startRecording()` is refused while the playlist plays,** also while a play still waits for the audio context: it resolves `false`, `error` says `Cannot start recording: the playlist is playing. …`, and playback goes on. In v18 a take could start during playback. Paused playback is not playing: a take started there begins at the cursor.
+- **An overdub starts the take first, then the playback.** `play()` followed by `startRecording()` in one handler is refused.
+- **The take is placed at the cursor by the library.** The `currentTime` option is gone: it was the app's copy of the cursor, and with `useCurrentTime()` it was the place where playback had last rested.
+
+**Find:**
+
+```bash
+grep -rnwE "startRecording|useIntegratedRecording" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { currentTime } = useCurrentTime();
+const { startRecording } = useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
+
+const overdub = async () => {
+  await play(currentTime);
+  await startRecording();
+};
+<button onClick={overdub}>Record</button>;
+
+// After
+const { isPlaying, canPlay } = useIsPlaying();
+const { isRecording, startRecording } = useIntegratedRecording(arrangement, selectedTrackId);
+
+const overdub = async () => {
+  if (await startRecording()) await play();
+};
+<button
+  ref={stopUnavailableClicks} // from @waveform-playlist/ui-components
+  aria-disabled={isRecording || isPlaying || !canPlay || undefined}
+  onClick={overdub}
+>
+  Record
+</button>;
+```
+
+A page that let the user press Record while listening stops or pauses first (`pause()`), and the take then begins where the cursor rests.
+
+## Pause and Stop end a running take; `useRecordingSession` and `setRecordingActive` are removed
 
 **Packages:** `@waveform-playlist/engine`, `browser`, `recording`.
 
-`useIntegratedRecording` now puts the running take on the arrangement (`arrangement.takes`), where the provider finds it. In v18 the app told the provider that a take runs, and only which track it was on, so the provider's Pause paused the playback while the take recorded on.
+`useIntegratedRecording` now puts the running take on the arrangement (`arrangement.takes`), where the provider finds it. In v18 the app told the provider that a take runs, and only which track it was on, so the provider's Pause and Stop acted on playback while the take recorded on.
 
 | Removed                                                        | Instead                                                                                                        |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -27,23 +108,23 @@ The breaking changes since v18.0.0, and the changes a page or a test can observe
 
 What the playlist does during a take, in both editors:
 
-- **Pause, Space and `pause()` pause the take and the playback; Play and `play()` go on with both.** `pauseRecording()` and `resumeRecording()` act on the take alone, as before.
-- **Stop, Escape and `stop()` end and save the take.** In v18 they stopped the playback and the take recorded on. A play that reaches its own end ends the take too. `stopRecording()` ends the take alone.
-- **The playhead cannot be moved,** also while the take is paused. A click or a drag on the timeline, `seekTo()`, `setSelection()`, `setCurrentTime()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing. `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled="true"`). A loop does not wrap; it stays switched on and applies again after the take. In v18 the playback moved and the rest of the take landed at the wrong time.
-- **After a Stop the cursor is where the take's playback began,** also when the take was paused and resumed. In v18 it went back to the last resume.
-- **`stopRecording()` while the take is starting cancels it at once:** `startRecording()` resolves `false` with no `error`.
+- **Space, the Play/Pause button, `pause()`, Stop, Escape, `stop()` and `stopRecording()` do one thing:** the take ends and is saved, and the playback that runs with it stops. A play that reaches its own end, and an app that pauses or stops the engine itself, end the take too. In v18 the take recorded on, and `stopRecording()` left playback running.
+- **`<PlayPauseButton>` is labelled "Stop" during a take** (the new `stopLabel` prop).
+- **The playhead cannot be moved.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `setCurrentTime()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing. `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled="true"`). A loop does not wrap; it stays switched on and applies again after the take. In v18 the playback moved and the rest of the take landed at the wrong time.
+- **After a take the cursor is where the take began.** To leave it at the end of the take, call `seekTo()` once `stopRecording()` has resolved.
+- **A stop while the take is starting cancels it at once:** `startRecording()` resolves `false` with no `error`.
 
 **Find:**
 
 ```bash
-grep -rnwE "useRecordingSession|RecordingSessionOptions|setRecordingActive|setTrackRecording|stopRecording|pauseRecording" src
+grep -rnwE "useRecordingSession|RecordingSessionOptions|setRecordingActive|setTrackRecording|stopRecording" src
 ```
 
 **Replace with:**
 
 ```tsx
 // Before
-const { play, pause, seekTo } = usePlaybackControls();
+const { play, pause } = usePlaybackControls();
 const { setRecordingActive } = useEditorControls();
 useRecordingSession({ isRecording, trackId: recordingTrackId });
 
@@ -51,15 +132,6 @@ const record = async () => {
   setRecordingActive(true, selectedTrackId);
   if (await startRecording()) await play(currentTime);
   else setRecordingActive(false);
-};
-const togglePause = () => {
-  if (isPaused) {
-    resumeRecording();
-    play(currentTime);
-  } else {
-    pauseRecording();
-    pause();
-  }
 };
 const stopTake = () => {
   stopRecording();
@@ -72,10 +144,8 @@ const { play } = usePlaybackControls();
 const record = async () => {
   if (await startRecording()) await play();
 };
-// <PlayPauseButton />, <StopButton /> and <KeyboardShortcuts playback /> do the rest
+// <PlayPauseButton />, <StopButton /> and <KeyboardShortcuts playback /> end the take
 ```
-
-A handler that leaves the cursor at the end of the take (`stopRecording()` and `pause()`, as above) keeps working: `stopRecording()` ends the take, and `pause()` then pauses the playback where it is.
 
 An app that captures audio without `useIntegratedRecording` adds its own take, so that the same controls reach it:
 
@@ -84,11 +154,10 @@ import { createValueSource } from '@waveform-playlist/core';
 import type { TakePhase } from '@waveform-playlist/engine';
 
 const phase = createValueSource<TakePhase>('starting');
+// Throws while the playlist plays: a take starts at rest
 const removeTake = arrangement.addTake({
   trackId,
-  phase: phase.source, // phase.publish('recording'), 'paused', 'stopping'
-  pause: pauseCapture,
-  resume: resumeCapture,
+  phase: phase.source, // phase.publish('recording') once it captures, 'stopping' as it ends
   stop: stopAndSaveCapture, // returns a promise
 });
 // once the take is saved, or its start failed
@@ -627,7 +696,7 @@ The library's own edits no longer throw the adapter's error:
 - a dropped clip move or trim, and the undo, redo and split shortcuts: the error was uncaught;
 - the mixer setters, `undo()` and `redo()` of `useEditorControls()`, the track controls, and the spectrogram settings: they return as for a change that worked;
 - `splitClipAt()` and `splitClipAtPlayhead()` of `useClipSplitting()` return `true`. A split the arrangement refuses, which they threw, is a console warning and `false`;
-- the take's mute: the error was thrown from the effect of `useRecordingSession()` (now removed, see [Play, Pause and Stop act on a running take](#play-pause-and-stop-act-on-a-running-take-userecordingsession-and-setrecordingactive-are-removed)), and without an error boundary React unmounted the whole tree. Now the tree stays, and the take goes on;
+- the take's mute: the error was thrown from the effect of `useRecordingSession()` (now removed, see [Pause and Stop end a running take](#pause-and-stop-end-a-running-take-userecordingsession-and-setrecordingactive-are-removed)), and without an error boundary React unmounted the whole tree. Now the tree stays, and the take goes on;
 - a recorded take is saved and `useIntegratedRecording()`'s `error` stays `null`. It said that the take could not be saved, while the take was on its track.
 
 An `arrangement` method your app calls itself still throws the error, after `onAdapterError`. A change the arrangement refuses still throws, with no `onAdapterError`, from the mixer setters too.

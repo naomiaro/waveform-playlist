@@ -245,8 +245,6 @@ export class RecordingController implements ReactiveController {
 
     try {
       this._holdTake(take);
-      // A listener of the arrangement stopped it as it was added.
-      if (take.cancelled) return;
 
       const rawCtx = this._host.audioContext;
 

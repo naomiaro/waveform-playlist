@@ -317,11 +317,12 @@ export interface Arrangement {
    * this (`useIntegratedRecording` and `<daw-editor>` do), so that what pauses
    * or stops playback ends the take, and the end of the last take stops the
    * playback that runs with it. Throws while the arrangement plays: a take
-   * starts at rest, and an overdub is played after it. Returns the function that removes it: call it
-   * once the take is saved, or its start failed. Not an undo step, and undo,
-   * redo, an abort, `setTracks` and `clearHistory` change no take. A playout
-   * adapter that throws on the take's mute is reported by its engine
-   * (`adaptererror`), not thrown here. Adding a take twice throws.
+   * starts at rest, and an overdub is played after it. Returns the function
+   * that removes it: call it once the take is saved, or its start failed. Not
+   * an undo step, and undo, redo, an abort, `setTracks` and `clearHistory`
+   * change no take. A playout adapter that throws on the take's mute is
+   * reported by its engine (`adaptererror`), not thrown here. Adding a take
+   * twice throws.
    */
   addTake(take: RecordingTake): () => void;
   /**

@@ -1490,6 +1490,18 @@ describe('RecordingController', () => {
       return { calls, removed };
     }
 
+    it('a take a listener stops as it is added is taken off, and captures nothing', async () => {
+      const removed = vi.fn();
+      host._addTake = vi.fn((take: RecordingTake) => {
+        void take.stop();
+        return removed;
+      });
+      const controller = new RecordingController(host);
+      await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+      expect(removed).toHaveBeenCalledTimes(1);
+      expect(controller.isRecording).toBe(false);
+    });
+
     it('a take mutes its track before overdub playback starts', async () => {
       const { calls } = takeMutes();
       let mutedAtPlay: unknown = null;

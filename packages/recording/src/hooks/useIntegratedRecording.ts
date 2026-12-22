@@ -145,9 +145,10 @@ export interface UseIntegratedRecordingReturn {
    *
    *  Resolves `false` and sets `error`, recording nothing, when no track is
    *  selected, before the playlist's first ready (`arrangement.canPlay`,
-   *  #1203), when the arrangement holds no track of the selected id, for a
-   *  MIDI track, and for a track that holds a clip whose audio is not loaded
-   *  (still loading, failed to load, or a clip that cannot be made from it), or while the playlist plays.
+   *  #1203), while the playlist plays, when the arrangement holds no track of
+   *  the selected id, for a MIDI track, and for a track that holds a clip whose
+   *  audio is not loaded (still loading, failed to load, or a clip that cannot
+   *  be made from it).
    *  `options.clipName` names the take (`StartRecordingOptions`). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
   /** Stop the take and add it to the track it was started on, with one

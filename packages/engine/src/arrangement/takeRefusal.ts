@@ -77,9 +77,9 @@ function loadingClipRefusal(
 
 /**
  * Why a take cannot start on `trackId`, or `null` when it can: before the
- * arrangement's first ready, while the playlist plays, a track that is not there, a MIDI track, a track
- * holding a clip whose audio is not loaded. Read from the arrangement as it
- * is now. Both editors refuse a start with it.
+ * arrangement's first ready, while the playlist plays, a track that is not
+ * there, a MIDI track, a track holding a clip whose audio is not loaded. Read
+ * from the arrangement as it is now. Both editors refuse a start with it.
  */
 export function takeRefusal(arrangement: Arrangement, trackId: string): Error | null {
   // Not before the first ready (#1203): an overdub would play nothing, and a

@@ -194,16 +194,8 @@ import {
 
 function RecordingControls() {
   const { stream } = useMicrophoneAccess();
-  const {
-    isRecording,
-    isPaused,
-    progress,
-    audioBuffer,
-    startRecording,
-    stopRecording,
-    pauseRecording,
-    resumeRecording,
-  } = useRecording(stream);
+  const { isRecording, progress, audioBuffer, startRecording, stopRecording } =
+    useRecording(stream);
   // Elapsed time changes every animation frame, so the hook returns it as a
   // source (`progress`) and does not re-render for it. useRecordingProgress
   // turns it into state at 10 updates a second, which is enough for a label.
@@ -217,12 +209,7 @@ function RecordingControls() {
       {!isRecording ? (
         <button onClick={startRecording}>Record</button>
       ) : (
-        <>
-          <button onClick={stopRecording}>Stop</button>
-          <button onClick={isPaused ? resumeRecording : pauseRecording}>
-            {isPaused ? 'Resume' : 'Pause'}
-          </button>
-        </>
+        <button onClick={stopRecording}>Stop</button>
       )}
 
       {audioBuffer && <p>Recorded {audioBuffer.duration.toFixed(1)}s of audio</p>}
@@ -230,6 +217,8 @@ function RecordingControls() {
   );
 }
 ```
+
+A recording cannot be paused: end the take and record another one.
 
 To start a take from an effect, start it on a value of your own (`shouldRecord` below), call the latest `startRecording` through a ref, and ignore the result once the effect has been cleaned up:
 
@@ -281,7 +270,7 @@ const { error, audioBuffer } = useRecording(stream);
 
 React runs the hooks' effect cleanups when the component unmounts, when an `<Activity>` around it is hidden, and on Fast Refresh. The cleanups stop the recording worklet and the microphone stream, and the hooks' state says so:
 
-- `useRecording`: `isRecording` and `isPaused` are `false`, and `audioBuffer` holds what was received until then (the worklet's last partial block, about 16 ms, and anything it had sent that had not arrived yet are not in it; `progress` keeps the last duration it published). `useIntegratedRecording` adds it to the take's track, also on an unmount.
+- `useRecording`: `isRecording` is `false`, and `audioBuffer` holds what was received until then (the worklet's last partial block, about 16 ms, and anything it had sent that had not arrived yet are not in it; `progress` keeps the last duration it published). `useIntegratedRecording` adds it to the take's track, also on an unmount.
 - `useMicrophoneAccess`: `stream` is `null` and `isLoading` is `false`, as after `stopStream()`. A request that was waiting for the browser when the component was hidden opens nothing: the microphone the browser grants it is stopped, also when that happens after the component is shown again, and a refusal sets no `error`. Call `requestAccess()` again when the component is shown (`requestMicAccess()` of `useIntegratedRecording`). That opens the default microphone (or the one the `audioConstraints` option names), which `selectedDevice` then names; a microphone chosen earlier is opened again with `changeDevice(deviceId)`. The hooks keep no memory of it: keep the id in your app to offer it again.
 
 ### Without `navigator.mediaDevices`
@@ -523,6 +512,7 @@ The hook keeps no copy of the tracks: it reads the arrangement when the take sta
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No track selected                                 | `Cannot start recording: no track selected. Select or create a track first.`                                                                               |
 | Before the playlist's first ready                 | `Cannot start recording: the playlist is not ready yet. Start the take once it is (…).`                                                                    |
+| The playlist is playing                           | `Cannot start recording: the playlist is playing. Pause or stop it first. To hear the other tracks during the take, start the take and then the playback.` |
 | The arrangement has no track of the selected id   | `Cannot start recording: the selected track "<id>" is not in the arrangement. Add it with arrangement.addTrack() first.`                                   |
 | A MIDI track                                      | `Cannot start recording: "<name>" is a MIDI track. Select or create an audio track first.`                                                                 |
 | The track holds a clip still loading              | `Cannot start recording: "<name>" holds a clip whose audio is still loading ("<clip id>"). Start the take once it has loaded.`                             |
@@ -553,7 +543,6 @@ If you have measured the actual round-trip latency of your audio interface (for 
 
 ```tsx
 const recording = useIntegratedRecording(arrangement, selectedTrackId, {
-  currentTime,
   latencyOffset: 0.023, // 23 ms externally-measured round-trip latency
 });
 ```
@@ -590,7 +579,6 @@ const LATENCY = 0.023; // your measured latency, in seconds
 
 const { isRecording, progress, recordingTrackId, recordingClipName, ... } =
   useIntegratedRecording(arrangement, selectedTrackId, {
-    currentTime,
     latencyOffset: LATENCY,
   });
 
@@ -628,18 +616,20 @@ const { isRecording, progress, recordingTrackId, recordingClipName, ... } =
 
 ### Play, Pause and Stop During a Take
 
-`useIntegratedRecording` adds the running take to the arrangement (`arrangement.takes`), so the playlist's controls act on the take and on playback together:
+A take starts at rest, records in one piece and lies where the cursor was when it began. It cannot be paused. `useIntegratedRecording` adds it to the arrangement (`arrangement.takes`), so the playlist's controls reach it: everything that pauses or stops the playlist ends the take and saves it, stops the playback that runs with it, and returns the cursor to where the take began.
 
-| Control                                            | What it does while a take runs                                                                                        |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Pause, Space, `pause()`                            | pauses the take and playback                                                                                          |
-| Play, Space, `play()`                              | goes on with a paused take, and with playback when it was paused with the take                                        |
-| Stop, Escape, `stop()`                             | ends and saves the take and stops playback; the cursor returns to where the take's playback began, also after a pause |
-| the end of a play with a length, or of a selection | ends and saves the take, as Stop does                                                                                 |
-| `pauseRecording()`, `resumeRecording()`            | act on the take only: playback goes on                                                                                |
-| `stopRecording()`                                  | ends and saves the take only: playback goes on                                                                        |
+| During a take                                                 | What happens                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Space, the Play/Pause button (its label is "Stop"), `pause()` | the take ends and is saved, playback stops                         |
+| the Stop button, Escape, `stop()`                             | the same                                                           |
+| `stopRecording()`                                             | the same                                                           |
+| a play with a length reaches its end                          | the same                                                           |
+| the app pauses or stops the engine itself                     | the same                                                           |
+| `play()`                                                      | starts playback from the cursor with the take; nothing if it plays |
 
-**An overdub** is a take with playback: start the take, then play once it has started.
+A take that is still starting (the microphone's audio context, the recording worklet) is cancelled by the same controls: `startRecording()` resolves `false` with no `error`. After a take the user can record a second one from where the first ended: move the cursor there and press Record.
+
+**An overdub** is a take with playback. Start the take first, then the playback:
 
 ```tsx
 const { play } = usePlaybackControls();
@@ -650,11 +640,29 @@ const handleOverdub = async () => {
 };
 ```
 
-A take started while the playlist plays joins the playback that runs (a punch-in): a Stop then returns to where that playback began. `pauseRecording()` leaves playback running, so what is recorded after the resume lies earlier in the take than where it was heard: use `pause()` to keep the two in step.
+The other order is refused. **A take does not start while the playlist plays**, and a play that still waits for its engine or the audio context counts as playing: `play()` followed by `startRecording()` in one handler goes on playing and records nothing (`false`, and `error` says the playlist is playing). Paused playback is not playing: a take started there begins at the cursor. Show your record button as unavailable meanwhile, with `aria-disabled` so that it keeps focus:
 
-**The playhead stays with the take**, also while the take is paused, since a take is one piece of audio. A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing; a press on a track still selects it. The Rewind, Fast Forward and skip buttons are unavailable (`aria-disabled="true"`). A loop that is on does not wrap; it stays switched on and applies again after the take.
+```tsx
+import { useIsPlaying } from '@waveform-playlist/browser';
+import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
+
+const { isPlaying, canPlay } = useIsPlaying();
+const isUnavailable = !isRecording && (isPlaying || !canPlay);
+
+<button
+  ref={stopUnavailableClicks} // stops a press while aria-disabled
+  aria-disabled={isUnavailable || undefined}
+  onClick={isRecording ? stopRecording : handleOverdub}
+>
+  {isRecording ? 'Stop recording' : 'Record'}
+</button>;
+```
+
+**The playhead stays with the take.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing; a press on a track still selects it. The Rewind, Fast Forward and skip buttons are unavailable (`aria-disabled="true"`). A loop that is on does not wrap; it stays switched on and applies again after the take.
 
 Start playback with the take or not at all: a page that starts a take alone and calls `play()` some seconds into it hears the playlist behind the take, since the playhead did not move meanwhile.
+
+`<PlayPauseButton stopLabel="…">` sets the label the button has during a take, for a translation. A `<StopButton />` beside it does the same thing then, so a page that shows both has two buttons named "Stop" during a take.
 
 ### The Recorded Track Is Muted During the Take
 
@@ -669,7 +677,7 @@ This is not a record-arm: it lasts only while a take is recorded, and the app do
 
 Edges to know:
 
-- A take does not start before the playlist's first [ready](/docs/react/guides/loading-audio#ready): `startRecording()` resolves `false` with `Cannot start recording: the playlist is not ready yet. …`. Read `useIsPlaying().canPlay` to show a record button as unavailable until then.
+- A take does not start before the playlist's first [ready](/docs/react/guides/loading-audio#ready): `startRecording()` resolves `false` with `Cannot start recording: the playlist is not ready yet. …`. The record button above is unavailable until then (`useIsPlaying().canPlay`).
 - An unmount or an `<Activity>` hide of the component that calls `useIntegratedRecording` ends the take: it is added to its track, and `isRecording` is `false` when the component is shown again.
 - Removing the take's track during a take as an undo step: the end of the take still clears its take mute, so undoing the removal after the take brings the track back with its own mute. Undone during the take, the track comes back muted until the take ends.
 - A mute control of your own that toggles from the reported value (`setMuted(!muted)`) during a take sets the track's own mute to false, because `muted` is true for the take: the track stays muted for the take and comes out of it unmuted. Make it unavailable while `isRecording`, as the built-in button is (`aria-disabled`, with `stopUnavailableClicks` from `@waveform-playlist/ui-components` as its `ref`).
@@ -762,7 +770,7 @@ import {
   WaveformViewOptions,
   PlayPauseButton,
   StopButton,
-  useCurrentTime,
+  useIsPlaying,
 } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
@@ -772,7 +780,7 @@ import {
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
-import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
+import { SegmentedVUMeter, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { createTrack, type RecordingProgressSource } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
@@ -791,7 +799,7 @@ function RecordingControls({
   selectedTrackId: string | null;
   onAddTrack: () => void;
 }) {
-  const { currentTime } = useCurrentTime();
+  const { isPlaying, canPlay } = useIsPlaying();
 
   const {
     isRecording,
@@ -802,7 +810,10 @@ function RecordingControls({
     stopRecording,
     requestMicAccess,
     error,
-  } = useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
+  } = useIntegratedRecording(arrangement, selectedTrackId);
+
+  // A take starts at rest, once the playlist is ready
+  const isUnavailable = !isRecording && (!selectedTrackId || isPlaying || !canPlay);
 
   const handleRecord = async () => {
     if (!stream) {
@@ -814,14 +825,18 @@ function RecordingControls({
     if (isRecording) {
       stopRecording(); // the take lands on its track: one undo step
     } else {
-      // Refused (false, and `error` set) when no track is selected
+      // Refused (false, and `error` set) when the take cannot start
       await startRecording();
     }
   };
 
   return (
     <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-      <button onClick={handleRecord} disabled={!isRecording && !selectedTrackId}>
+      <button
+        ref={stopUnavailableClicks}
+        aria-disabled={isUnavailable || undefined}
+        onClick={handleRecord}
+      >
         {isRecording ? (
           <>
             Stop (<ElapsedTime progress={progress} />)

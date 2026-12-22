@@ -422,13 +422,16 @@ Either provider. The actions both providers have, and the annotation store. The 
 ```typescript
 interface PlaybackControlsContextValue {
   play: (startTime?: number, playDuration?: number) => Promise<void>;
-  /** Pauses playback, and a running take with it. */
+  /**
+   * Pauses playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does.
+   */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved. A running take ends and is saved, and the cursor returns to
-   * where the take's playback began, also after a pause.
+   * it was moved. A running take ends and is saved, one that is still starting
+   * is cancelled, and the cursor returns to where the take began.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time

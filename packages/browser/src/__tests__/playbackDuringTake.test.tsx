@@ -11,7 +11,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import React from 'react';
 import { createAnnotationStore, takenBeforeAnnotationKeys } from '@waveform-playlist/core';
 import type { AnnotationStore, ArrangementTrack } from '@waveform-playlist/core';
-import { takePosition, takeRefusal } from '@waveform-playlist/engine';
+import { createArrangement, takePosition, takeRefusal } from '@waveform-playlist/engine';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import type { RecordingAdapter } from './helpers/arrangementProvider';
@@ -258,9 +258,19 @@ describe('the end of a take', () => {
     expect(() => addFakeTake(arrangement, 'a')).not.toThrow();
   });
 
+  it('stop() stops the engine once', async () => {
+    const { adapter } = await overdub();
+    const stops = () => adapter.calls.filter((call) => call.method === 'stop').length;
+    const before = stops();
+    act(() => seen.stop());
+    expect(stops()).toBe(before + 1);
+  });
+
   it('stop() ends it also while no engine is attached', () => {
     const { arrangement } = renderWithArrangement([TRACK], { children: <Probe /> });
     expect(seen.engine()).toBeNull();
+    act(() => seen.seekTo(3));
+    expect(takePosition(arrangement)).toBe(3);
     let take!: ReturnType<typeof addFakeTake>;
     act(() => {
       take = addFakeTake(arrangement, 'a', 'starting');
@@ -319,6 +329,23 @@ describe('what the controls say during a take', () => {
     expect(label()).toEqual(['Play', 'Stop']);
   });
 
+  it('before the first ready they end a take of the app too', () => {
+    const arrangement = createArrangement({ tracks: [TRACK] });
+    arrangement.holdFirstReady();
+    renderWithArrangement([], {
+      arrangement,
+      children: (
+        <>
+          <PlayPauseButton />
+          <StopButton />
+        </>
+      ),
+    });
+    expect(playPauseButton().getAttribute('aria-disabled')).toBe('true');
+    act(() => void addFakeTake(arrangement, 'a'));
+    expect(playPauseButton().getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('stopLabel translates it', () => {
     const { arrangement } = renderWithArrangement([TRACK], {
       children: <PlayPauseButton stopLabel="Arrêter" />,
@@ -348,6 +375,13 @@ describe('the start of a take', () => {
     expect(takeRefusal(arrangement, 'a')?.message).toMatch(/the playlist is playing/);
     act(() => seen.stop());
     expect(takeRefusal(arrangement, 'a')).toBeNull();
+  });
+
+  it('is placed where playback has come to by the time it captures', async () => {
+    const { arrangement, adapter } = await overdub();
+    adapter.setTime(6);
+    // Read before a frame has moved the cursor there.
+    expect(takePosition(arrangement)).toBe(6);
   });
 
   it('after a seek in the same handler it is placed at the new cursor', async () => {

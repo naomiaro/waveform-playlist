@@ -27,13 +27,11 @@ Read before adding or changing an element, its attributes or properties, the tra
 
 ### Recording: `notes/recording.md`
 
-Read before changing recording, the stop handshake, pause / resume or the recording controller.
+Read before changing recording, the stop handshake, playback during a take or the recording controller.
 
 - Recording
 - Recording Stop Handshake Test Patterns
-- Play, Pause and Stop During a Take
-- Pause/Resume Event Bus for Multi-Source State Sync
-- `togglePauseRecording()` Is `togglePlayPause()` During a Take
+- Playback and a Running Take
 
 ### The effects chain: `notes/effects.md`
 

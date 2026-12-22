@@ -888,17 +888,21 @@ interface PlaybackControlsContextValue {
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
    * `playDuration` that leaves the end NaN, plays nothing.
-   * While a take runs (`useIntegratedRecording`) it starts from the cursor or
-   * not at all, and a paused take goes on with it.
+   * While a take runs (`useIntegratedRecording`) this is how an overdub's
+   * playback starts: from the cursor or not at all, and a second one does
+   * nothing.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
-  /** Pauses playback, and a running take with it. */
+  /**
+   * Pauses playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does.
+   */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved. A running take ends and is saved, and the cursor returns to
-   * where the take's playback began, also after a pause.
+   * it was moved. A running take ends and is saved, one that is still starting
+   * is cancelled, and the cursor returns to where the take began.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
@@ -1373,15 +1377,14 @@ function useIntegratedRecording(
 ): UseIntegratedRecordingReturn;
 ```
 
-The hook keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. At the end it adds the take to the track it was started on with one `arrangement.updateTrack()`, so a take, together with the clips it trims, removes or splits (punch-in), is one undo step.
+The hook keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. The take is placed at the playlist's cursor. At the end it is added to the track it was started on with one `arrangement.updateTrack()`, so a take, together with the clips it trims, removes or splits (punch-in), is one undo step.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, before the playlist's first ready (`arrangement.canPlay`, `useIsPlaying().canPlay`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio). Each message starts with `Cannot start recording: ` and names the track, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` At the end of a take, a track that is gone (`Recording completed but track "t1" no longer exists. The recorded audio could not be saved.`) or one the arrangement refuses the take on (`Recording completed but the take could not be saved on track "t1": …`, with the arrangement's error as `cause`) sets `error` and keeps nothing.
+`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, before the playlist's first ready (`arrangement.canPlay`, `useIsPlaying().canPlay`), while the playlist plays (start the take, then `play()`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio). Each message starts with `Cannot start recording: ` and names the track, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` At the end of a take, a track that is gone (`Recording completed but track "t1" no longer exists. The recorded audio could not be saved.`) or one the arrangement refuses the take on (`Recording completed but the take could not be saved on track "t1": …`, with the arrangement's error as `cause`) sets `error` and keeps nothing.
 
 #### Options
 
 ```typescript
 interface IntegratedRecordingOptions {
-  currentTime?: number; // Current playhead position for recording start
   audioConstraints?: MediaTrackConstraints; // Override recording-optimized defaults
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
   samplesPerPixel?: number; // Default: 1024
@@ -1395,7 +1398,6 @@ interface IntegratedRecordingOptions {
 interface UseIntegratedRecordingReturn {
   // Recording state
   isRecording: boolean;
-  isPaused: boolean;
   // The track the running take will be added to (the one selected when
   // startRecording() was called); null whenever isRecording is false.
   recordingTrackId: string | null;
@@ -1428,12 +1430,11 @@ interface UseIntegratedRecordingReturn {
   /** Resolves true when the capture pipeline actually started; false (and sets error)
    *  when the take is refused. options.clipName names the take (else 'Recording'). */
   startRecording: (options?: { clipName?: string }) => Promise<boolean>;
-  /** Stops the take and adds it to the track it was started on: one undo step.
+  /** Ends the take, stops the playback that runs with it, and adds the take to the
+   *  track it was started on: one undo step. Cancels one that is still starting.
    *  A take that ends by itself (microphone unplugged, component hidden or
    *  unmounted mid-take) is added the same way. */
   stopRecording: () => Promise<void>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   requestMicAccess: () => Promise<void>;
   changeDevice: (deviceId: string) => Promise<void>;
 
@@ -2113,7 +2114,6 @@ function useRecording(
   options?: RecordingOptions
 ): {
   isRecording: boolean;
-  isPaused: boolean;
   /** Elapsed time and live-preview peaks: { duration, peaks }. A source, not
    *  state; published once per animation frame while recording. After a stop,
    *  duration is the recorded buffer's length. */
@@ -2122,8 +2122,6 @@ function useRecording(
   /** Resolves true when the capture pipeline actually started. */
   startRecording: () => Promise<boolean>;
   stopRecording: () => Promise<AudioBuffer | null>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   error: Error | null;
 };
 ```

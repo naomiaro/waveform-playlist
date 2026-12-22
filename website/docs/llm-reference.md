@@ -428,17 +428,21 @@ interface PlaybackControlsContextValue {
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
    * `playDuration` that leaves the end NaN, plays nothing.
-   * While a take runs (`useIntegratedRecording`) it starts from the cursor or
-   * not at all, and a paused take goes on with it.
+   * While a take runs (`useIntegratedRecording`) this is how an overdub's
+   * playback starts: from the cursor or not at all, and a second one does
+   * nothing.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
-  /** Pauses playback, and a running take with it. */
+  /**
+   * Pauses playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does.
+   */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved. A running take ends and is saved, and the cursor returns to
-   * where the take's playback began, also after a pause.
+   * it was moved. A running take ends and is saved, one that is still starting
+   * is cancelled, and the cursor returns to where the take began.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
@@ -2725,7 +2729,7 @@ interface Arrangement {
 
   // the running takes
   /**
-   * The takes that are being started, recorded or paused. One that is
+   * The takes that are being started or recorded. One that is
    * `'stopping'` is not in it any more. While there is one, the editors do
    * not move the playhead, and an engine's loop does not wrap (its setting
    * stays). The same array until one starts or ends; never write to it. A
@@ -2734,11 +2738,15 @@ interface Arrangement {
   readonly takes: readonly RecordingTake[];
   /**
    * Add a take that is starting or running. The capture that records it calls
-   * this (`useIntegratedRecording` and `<daw-editor>` do), so that Play, Pause
-   * and Stop reach the take. Returns the function that removes it: call it
-   * once the take is saved, or its start failed. Not an undo step. A playout
-   * adapter that throws on the take's mute is reported by its engine
-   * (`adaptererror`), not thrown here. Adding a take twice throws.
+   * this (`useIntegratedRecording` and `<daw-editor>` do), so that what pauses
+   * or stops playback ends the take, and the end of the last take stops the
+   * playback that runs with it. Throws while the arrangement plays: a take
+   * starts at rest, and an overdub is played after it. Returns the function
+   * that removes it: call it once the take is saved, or its start failed. Not
+   * an undo step, and undo, redo, an abort, `setTracks` and `clearHistory`
+   * change no take. A playout adapter that throws on the take's mute is
+   * reported by its engine (`adaptererror`), not thrown here. Adding a take
+   * twice throws.
    */
   addTake(take: RecordingTake): () => void;
   /**
@@ -2809,15 +2817,13 @@ interface EngineState {
   canRedo: boolean;
 }
 
-// A take, with what the playback controls do to it. useIntegratedRecording and
+// A take, and how the playback controls end it. It cannot be paused. useIntegratedRecording and
 // <daw-editor> make their own; code that captures audio itself makes one.
-type TakePhase = 'starting' | 'recording' | 'paused' | 'stopping';
+type TakePhase = 'starting' | 'recording' | 'stopping';
 interface RecordingTake {
   readonly trackId: string;
   readonly phase: ValueSource<TakePhase>; // core's; written by the capture only
-  pause(): void; // while 'starting': the take starts paused
-  resume(): void;
-  stop(): Promise<void>; // end and save it; while 'starting', cancel the start
+  stop(): Promise<void>; // end and save it; while 'starting', cancel the start; a second call returns the same promise
 }
 
 // Key methods on EditorEngine:
@@ -3094,16 +3100,12 @@ function useIntegratedRecording(
   selectedTrackId: string | null, // the track the next take is recorded onto
   options?: IntegratedRecordingOptions
 ): UseIntegratedRecordingReturn;
-// Reads the arrangement when a take starts and ends; keeps no copy. The take is added with
+// Reads the arrangement when a take starts and ends; keeps no copy. The take lands at the
+// playlist's cursor and replaces the clip content it overlaps. It is added with
 // one arrangement.updateTrack() (take + punch-in carve, core's withTake): one undo step. A loading tail
 // the carve dropped is listed in that change's removedClips, with cause 'requested' (#1067).
 
 interface IntegratedRecordingOptions {
-  /** Current playback/cursor position in seconds. Punch-in semantics: the
-   *  recorded clip lands exactly at this position and REPLACES any existing
-   *  clip content it overlaps (partial overlaps trimmed, covered clips
-   *  removed, spanning clips split). */
-  currentTime?: number;
   audioConstraints?: MediaTrackConstraints;
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
   samplesPerPixel?: number; // Default: 1024
@@ -3123,7 +3125,6 @@ interface StartRecordingOptions {
 
 interface UseIntegratedRecordingReturn {
   isRecording: boolean;
-  isPaused: boolean;
   /** The track the current take will be added to: the one selected when
    *  startRecording() was called. The target cannot be switched mid-take.
    *  null whenever isRecording is false. Use it for recordingState.trackId. */
@@ -3155,20 +3156,19 @@ interface UseIntegratedRecordingReturn {
    *  starting synchronized playback (overdub). Resolves false and sets `error`
    *  ("Cannot start recording: …", naming the track), recording nothing, when no
    *  track is selected, before the playlist's first ready (arrangement.canPlay,
-   *  #1203), when the arrangement holds no track of the selected id,
+   *  #1203), while the playlist plays (start the take, then play()), when the arrangement holds no track of the selected id,
    *  for a MIDI track, and for a track holding a clip whose audio is not loaded
    *  (still loading, failed, or a clip that cannot be made from it).
    *  options.clipName names the take: the clip is saved with it, trimmed, else
    *  'Recording' (core's recordedClipName, as <daw-editor>). */
   startRecording: (options?: StartRecordingOptions) => Promise<boolean>;
-  /** Stops the take and adds it to the track it was started on: one undo step.
+  /** Ends the take, stops the playback that runs with it, and adds the take to the
+   *  track it was started on: one undo step. Cancels one that is still starting.
    *  A track gone by then, or one the arrangement refuses the take on, sets
    *  `error` ("Recording completed but …") and keeps nothing. Never rejects.
    *  A take that ends by itself (microphone unplugged: `error` says so;
    *  component hidden or unmounted mid-take) is added the same way. */
   stopRecording: () => Promise<void>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   requestMicAccess: () => Promise<void>; // Refused while recording (would record silence)
   changeDevice: (deviceId: string) => Promise<void>; // Refused while recording
 }
@@ -3181,7 +3181,6 @@ function useRecording(stream: MediaStream | null, options?: RecordingOptions): U
 
 interface UseRecordingReturn {
   isRecording: boolean;
-  isPaused: boolean;
   /** Elapsed time and live-preview peaks, published once per animation frame
    *  while recording. After a stop, duration is the recorded buffer's length;
    *  the next start resets both. */
@@ -3189,8 +3188,6 @@ interface UseRecordingReturn {
   audioBuffer: AudioBuffer | null;
   startRecording: () => Promise<boolean>;
   stopRecording: () => Promise<AudioBuffer | null>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   error: Error | null;
 }
 ```
@@ -4277,6 +4274,7 @@ interface PlaybackRateSelectProps {
 interface PlayPauseButtonProps {
   playLabel?: string; // the label while stopped or paused. Default 'Play'
   pauseLabel?: string; // the label while playing. Default 'Pause'
+  stopLabel?: string; // the label while a take runs: a press ends and saves it. Default 'Stop'
   className?: string;
 }
 // One button: a press while playing pauses; otherwise it plays the highlighted selection

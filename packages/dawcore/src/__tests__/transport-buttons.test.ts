@@ -359,6 +359,83 @@ describe('Play/Pause button (#726)', () => {
   });
 });
 
+describe("the takes of the target's arrangement (#1294)", () => {
+  /** What the buttons read of an arrangement. */
+  function fakeArrangement() {
+    const listeners = new Set<() => void>();
+    let takes: unknown[] = [];
+    return {
+      get takes() {
+        return takes;
+      },
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+      set: (count: number) => {
+        takes = Array.from({ length: count }, () => ({}));
+        listeners.forEach((listener) => listener());
+      },
+      listeners,
+    };
+  }
+  const mount = async () => {
+    const all = createTransport();
+    const arrangement = fakeArrangement();
+    Object.assign(all.editor, { arrangement });
+    await settle();
+    return { ...all, arrangement };
+  };
+
+  it('a recording error of another start leaves a running take on the buttons', async () => {
+    const { editor, toggleBtn, arrangement } = await mount();
+    arrangement.set(1);
+    fireRecordingError(editor);
+    await settle();
+    expect(label(toggleBtn)).toBe('Stop');
+    arrangement.set(0);
+    await settle();
+    expect(label(toggleBtn)).toBe('Play');
+  });
+
+  it('a target that gets its arrangement later (an upgrade) is followed from the next render', async () => {
+    const { editor, toggleBtn } = createTransport();
+    await settle();
+    const arrangement = fakeArrangement();
+    arrangement.set(1);
+    Object.assign(editor, { arrangement });
+    toggleBtn.requestUpdate();
+    await settle();
+    expect(label(toggleBtn)).toBe('Stop');
+  });
+
+  it('another arrangement of the target is followed at its event, and the old one let go', async () => {
+    const { editor, toggleBtn, arrangement } = await mount();
+    const next = fakeArrangement();
+    next.set(1);
+    Object.assign(editor, { arrangement: next });
+    editor.dispatchEvent(new CustomEvent('daw-arrangement-change'));
+    await settle();
+    expect(label(toggleBtn)).toBe('Stop');
+    expect(arrangement.listeners.size).toBe(0);
+  });
+
+  it('a button that leaves the page follows none', async () => {
+    const { toggleBtn, stopBtn, recordBtn, arrangement } = await mount();
+    expect(arrangement.listeners.size).toBe(3);
+    [toggleBtn, stopBtn, recordBtn].forEach((el) => el.remove());
+    expect(arrangement.listeners.size).toBe(0);
+  });
+
+  it('Record keeps its state when playback starts with a take that is starting', async () => {
+    const { editor, recordBtn, arrangement } = await mount();
+    arrangement.set(1);
+    fire(editor, 'daw-play');
+    await settle();
+    expect(unavailable(inner(recordBtn))).toBe(false);
+  });
+});
+
 describe('Stop button', () => {
   it('is unavailable while stopped, available while playing and while paused (#726)', async () => {
     const { editor, transport, stopBtn } = createTransport();

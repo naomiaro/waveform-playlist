@@ -12,6 +12,7 @@ vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
   }),
 }));
 
+import { createArrangement } from '@waveform-playlist/engine';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
@@ -345,6 +346,25 @@ describe('the start of a take', () => {
   });
 });
 
+describe('an arrangement the editor no longer plays', () => {
+  it('takes a take while the editor plays another one', async () => {
+    const s = await setup();
+    const { arrangement: old } = s.editor;
+    s.editor.arrangement = createArrangement({ tracks: [] });
+    await s.editor.ready();
+    await tick(2);
+    await s.editor.play();
+    expect(s.editor.isPlaying).toBe(true);
+    const take = (trackId: string) => ({
+      trackId,
+      phase: { getSnapshot: () => 'recording' as const, subscribe: () => () => {} },
+      stop: async () => {},
+    });
+    expect(() => s.editor.arrangement.addTake(take('b'))).toThrow(/the playlist is playing/);
+    expect(() => old.addTake(take(s.trackId))()).not.toThrow();
+  });
+});
+
 describe('a take that is still starting', () => {
   it.each<[string, (s: Setup) => void]>([
     ['pause()', (s) => s.editor.pause()],
@@ -392,6 +412,23 @@ describe('a take that is still starting', () => {
     expect(arrangement.takes).toHaveLength(1);
     s.editor.remove();
     expect(arrangement.takes).toEqual([]);
+  });
+
+  it('a second play() while the first waits for the audio context changes nothing', async () => {
+    const s = await setup();
+    let resume = () => {};
+    s.adapter.init = vi.fn(() => new Promise<void>((resolve) => (resume = resolve)));
+    const release = s.holdSetup();
+    const started = s.record(false);
+    await tick(2);
+    const first = s.editor.play(undefined, 4);
+    await tick(2);
+    const second = s.editor.play();
+    resume();
+    await Promise.all([first, second]);
+    release();
+    await started;
+    expect(s.plays().map((args) => args.slice(0, 2))).toEqual([[0, 4]]);
   });
 
   it('play() starts the playback of an overdub, once, from the cursor', async () => {

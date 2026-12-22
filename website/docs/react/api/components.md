@@ -494,6 +494,7 @@ One button for Play and Pause. Its label names what a press does: "Play" while s
 
 - `playLabel` (default `'Play'`): the label while stopped or paused
 - `pauseLabel` (default `'Pause'`): the label while playing
+- `stopLabel` (default `'Stop'`): the label while a take is recorded
 - `className`
 
 **Behavior:**
@@ -501,7 +502,7 @@ One button for Play and Pause. Its label names what a press does: "Play" while s
 - Unavailable (`aria-disabled`, focus kept) while not playing and `useIsPlaying().canPlay` is false: under `WebAudioProvider`, before the first ready. Otherwise focus stays on it after a click: Space or Enter presses it again and toggles playback
 - With a selection highlighted (and, under `WebAudioProvider`, looping off) a press plays the selection and stops at its end. If the cursor is inside the selection, it resumes from the cursor
 - Otherwise it plays from the cursor
-- While a take is recorded it names what a press does to the take: "Pause" pauses the take and playback, "Play" goes on with both
+- While a take is recorded its label is `stopLabel`: a press ends and saves the take and stops playback, as the Stop button does. A take cannot be paused
 - Works the same way under `MediaElementProvider`, which has no loop
 
 ### StopButton
@@ -515,7 +516,7 @@ Stops playback and returns the cursor to where the last play started.
 **Behavior:**
 
 - Available while playing and while paused, under both providers; unavailable (`aria-disabled="true"`) while stopped
-- Available while a take runs: a press ends and saves the take and stops playback, and the cursor returns to where the take's playback began
+- Available while a take runs: a press ends and saves the take and stops playback, and the cursor returns to where the take began
 - After a pause, Stop returns the cursor to where the paused play started, unless the cursor was moved while paused (a click, Rewind, a skip, `seekTo`): then Stop leaves it where it was moved. The same under both providers
 
 ### RewindButton
