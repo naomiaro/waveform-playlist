@@ -301,7 +301,7 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
 4. When bar duration reached (`_finishCountIn()`):
    - Remove CountInPlayer from scheduler (don't silence — clicks finish naturally)
    - Seek clock back to `_countInStartPosition`
-   - Set `_countingIn = false`, emit `countInEnd`; a listener that pauses or stops ends it here
+   - Set `_countingIn = false`, emit `countInEnd`; a listener that pauses, stops or restarts ends it here
    - Reset main scheduler, create mid-clip sources, emit `play`
    - Timer continues — next tick falls through to main scheduler branch
 
@@ -310,7 +310,7 @@ CountInPlayer implements `SchedulerListener<CountInEvent>` — same contract as 
 **Events:**
 
 - `countIn` — fires per beat with `{ beat: number, totalBeats: number }` for UI countdown
-- `countInEnd` — fires when count-in completes and playback begins
+- `countInEnd` — fires when count-in completes; playback begins after it, unless a listener pauses or stops
 - `ended` — a bounded `play(start, end)` reached `end`; the transport stops itself (`stop` then `ended`, so an `ended` handler may restart playback). Consumer stops emit only `stop`. `NativePlayoutAdapter` forwards `ended` to the engine's `onPlaybackEnded` hook.
 - `discontinuity` — `{ seconds, shiftSeconds }`: the AudioContext's `currentTime` was read lower than before while playing. The clock held the position (`seconds` is what `getCurrentTime()` reports); outside a count-in the transport re-created every scheduled source from it, clamped to the loop start (sources armed through the old anchor hold absolute context times and would have fired late by `shiftSeconds`), during a count-in it dropped the already-armed clicks. Defensive path; nothing for a consumer to do. With no subscriber the first occurrence is warned to the console, and `transport.rebaseCount` keeps the tally.
 

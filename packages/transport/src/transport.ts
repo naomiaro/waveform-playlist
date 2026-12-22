@@ -108,6 +108,9 @@ export class Transport {
   private _soloedTrackIds: Set<string> = new Set();
   private _mutedTrackIds: Set<string> = new Set();
   private _playing = false;
+  /** Counts the play() calls that began, so that code which emits an event can
+   *  tell whether a listener restarted the transport. */
+  private _playRun = 0;
   private _disposed = false;
   /** `Clock.rebaseCount` as of the last resync; a higher count means sources
    *  armed in the old time base are still scheduled. */
@@ -215,7 +218,10 @@ export class Transport {
       const time = this._clock.getTime();
       if (this._clock.rebaseCount !== this._rebasesHandled) {
         this._rebasesHandled = this._clock.rebaseCount;
+        const run = this._playRun;
         this._resyncAfterDiscontinuity(time);
+        // A discontinuity listener may have paused, stopped or restarted.
+        if (!this._playing || this._playRun !== run) return;
       }
       if (this._countingIn) {
         const countIn = this._countInScheduler;
@@ -330,6 +336,7 @@ export class Transport {
     if (startTime !== undefined) assertFiniteSeconds('play', 'startTime', startTime);
     if (endTime !== undefined) assertFiniteSeconds('play', 'endTime', endTime);
     if (this._playing) return;
+    this._playRun++;
 
     if (startTime !== undefined) {
       this._clock.seekTo(startTime);
@@ -1124,8 +1131,10 @@ export class Transport {
     // and may pause, stop or seek.
     this._clock.seekTo(this._countInStartPosition);
     this._countingIn = false;
+    const run = this._playRun;
     this._emit('countInEnd');
-    if (!this._playing || this._countingIn) return;
+    // Stopped by a listener, or restarted: that play() has begun by itself.
+    if (!this._playing || this._playRun !== run) return;
 
     // Transition to normal playback, at the original position or where a
     // listener moved it.

@@ -295,6 +295,50 @@ describe('Transport Count-In', () => {
       transport.stop();
     });
 
+    it.each([true, false])(
+      'and a restart from a countInEnd listener is the only one (count-in: %s)',
+      (again) => {
+        const ctx = mockAudioContext();
+        const transport = withCountIn(ctx);
+        const onPlay = vi.fn();
+        let ends = 0;
+        transport.on('play', onPlay);
+        transport.on('countInEnd', () => {
+          if (++ends > 1) return;
+          transport.setCountIn(again);
+          transport.pause();
+          transport.play();
+        });
+        transport.play(5);
+        advance(ctx, 2.1);
+        expect(ends).toBe(1);
+        expect(transport.isCountingIn()).toBe(again);
+        expect(onPlay).toHaveBeenCalledTimes(again ? 0 : 1);
+        advance(ctx, 2.1);
+        expect(ends).toBe(again ? 2 : 1);
+        expect(onPlay).toHaveBeenCalledTimes(1);
+        expect(transport.getCurrentTime()).toBeGreaterThanOrEqual(5);
+        transport.stop();
+      }
+    );
+
+    it('from a discontinuity listener, and nothing is scheduled after it', () => {
+      const ctx = mockAudioContext();
+      const transport = withCountIn(ctx);
+      const jumped = vi.spyOn(
+        (transport as unknown as { _scheduler: { advance: () => void } })._scheduler,
+        'advance'
+      );
+      transport.on('discontinuity', () => transport.pause());
+      transport.play(5);
+      advance(ctx, 0.5);
+      (ctx as unknown as { currentTime: number }).currentTime = 0.3;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      expect(transport.isPlaying()).toBe(false);
+      expect(transport.getCurrentTime()).toBe(5);
+      expect(jumped).not.toHaveBeenCalled();
+    });
+
     it('while a seek from a countInEnd listener is where playback begins', () => {
       const ctx = mockAudioContext();
       const transport = withCountIn(ctx);
